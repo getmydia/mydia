@@ -1,12 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useSearch } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
+import { SegmentedControl } from "./Segmented";
+import { HeroIcon } from "./heroIcons";
+import {
+  ActiveFilters,
+  ClientShortcut,
+  DownloadActions,
+  DownloadRow,
+  EmptyState,
+  FilterBar,
+  IssueRow,
+  MoreMenu,
+  RemovedClientAlert,
+  StatsBar,
+  TabBar,
+} from "./QueueParts";
+import { buildIssues, issueCounts, issueKindLabel, matchesQuery, removedClientGroups } from "./issues";
+import { type QueueSearch, parseQueueSearch, queuePath } from "./queueSearch";
 import {
   type DownloadView,
-  type DownloadViewFilter,
+  clearRemovedClient,
+  clientsQuery,
   type RetryKind,
   clearCompleted,
   dismissDownload,
@@ -23,7 +43,8 @@ import {
   displayStatus,
   failureReasonLabel,
   formatDateTime,
-  formatEta,
+  displayTitle,
+  timeDisplayFor,
   formatFileSize,
   formatNextRetry,
   formatProgress,
@@ -40,8 +61,6 @@ import {
 } from "./format";
 import type { Translate } from "./format";
 
-const STATUS_FILTERS = ["downloading", "stalled", "paused", "queued", "importing"] as const;
-type StatusFilter = (typeof STATUS_FILTERS)[number] | "";
 
 const SORT_OPTIONS = {
   active: [
@@ -172,12 +191,22 @@ function failureMessage(e: unknown, fallback: string): string {
 export function DownloadsPage() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [view, setView] = useState<DownloadViewFilter>("active");
-  const [search, setSearch] = useState("");
-  const [clientFilter, setClientFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
+  const router = useRouter();
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const state = useMemo(() => parseQueueSearch(rawSearch), [rawSearch]);
+  const { view } = state;
+  const me = useMe();
+  const display = timeDisplayFor(me.data?.preferences);
   const [sortBy, setSortBy] = useState("added_desc");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  // Read the live location, not this render's `state`: the search box applies its change after a debounce.
+  const go = (changes: Partial<QueueSearch>) =>
+    void router.navigate({
+      href: queuePath(parseQueueSearch(router.state.location.search as Record<string, unknown>), changes),
+    });
+  const detailId = state.download;
+  const setDetailId = (id: string | null) => go({ download: id });
   const [removeConfirm, setRemoveConfirm] = useState<{
     download: DownloadView;
     kind: "cancel" | "clear";
@@ -332,11 +361,21 @@ export function DownloadsPage() {
     },
   });
 
+  const clients = useQuery(clientsQuery());
+  const clientUrls = useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const client of clients.data ?? []) if (client.web_ui_url) urls[client.name] = client.web_ui_url;
+    return urls;
+  }, [clients.data]);
+
   const activeRows = useMemo(() => allRows.filter(isActiveRow), [allRows]);
+  const issues = useMemo(() => buildIssues(t, allRows), [t, allRows]);
+  const counts = useMemo(() => issueCounts(issues), [issues]);
+  const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
   const viewRows = useMemo(() => {
     if (view === "active") return activeRows;
     if (view === "imported") return allRows.filter((row) => row.imported_at != null);
-    return allRows;
+    return [...activeRows, ...allRows.filter((row) => row.imported_at != null)];
   }, [allRows, activeRows, view]);
 
   const clientOptions = useMemo(() => {
@@ -346,15 +385,25 @@ export function DownloadsPage() {
   }, [allRows]);
 
   const filteredRows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
     const filtered = viewRows.filter((row) => {
-      if (needle && !row.title.toLowerCase().includes(needle)) return false;
-      if (clientFilter && row.download_client !== clientFilter) return false;
-      if (view === "active" && statusFilter && rowState(row) !== statusFilter) return false;
+      if (!matchesQuery([displayTitle(row), row.title], state.q)) return false;
+      if (state.client && row.download_client !== state.client) return false;
+      if (state.status && rowState(row) !== state.status) return false;
       return true;
     });
     return sortRows(filtered, sortBy);
-  }, [viewRows, view, search, clientFilter, statusFilter, sortBy]);
+  }, [viewRows, state.q, state.client, state.status, sortBy]);
+
+  const filteredIssues = useMemo(
+    () =>
+      issues.filter(
+        (issue) =>
+          (state.kind == null || issue.kind === state.kind) &&
+          (state.client == null || issue.client === state.client) &&
+          matchesQuery([issue.title, issue.subtitle], state.q),
+      ),
+    [issues, state.kind, state.client, state.q],
+  );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
   const clearableCount = useMemo(
@@ -362,53 +411,65 @@ export function DownloadsPage() {
     [allRows],
   );
   const detailDownload = detailId ? (allRows.find((row) => row.id === detailId) ?? null) : null;
-  const filtersActive = Boolean(search.trim() || clientFilter || (view === "active" && statusFilter));
+  const filtersActive = Boolean(state.q || state.client || state.status || state.kind);
 
-  const switchView = (next: DownloadViewFilter) => {
-    setView(next);
-    setSortBy("added_desc");
-    if (next !== "active") setStatusFilter("");
-  };
+  const clearRemoved = useMutation({
+    mutationFn: clearRemovedClient,
+    onSuccess: (cleared, client) => {
+      dirtyFlash(
+        "info",
+        t.nt(
+          "Cleared %{count} download referencing '%{client}'",
+          "Cleared %{count} downloads referencing '%{client}'",
+          cleared,
+          { count: cleared, client },
+        ),
+      );
+      void refresh();
+    },
+    onError: (e) => dirtyFlash("error", failureMessage(e, t("An error occurred"))),
+  });
 
-  const clearFilters = () => {
-    setSearch("");
-    setClientFilter("");
-    setStatusFilter("");
-  };
+  const clearFilters = () => go({ q: null, client: null, status: null, kind: null });
 
-  const filterChips: { key: string; label: string; clear: () => void }[] = [];
-  if (search.trim()) {
-    filterChips.push({
-      key: "q",
-      label: `"${search.trim()}"`,
-      clear: () => setSearch(""),
-    });
+  const filterChips: { key: string; label: string }[] = [];
+  if (state.q) filterChips.push({ key: "q", label: `"${state.q}"` });
+  if (state.client) filterChips.push({ key: "client", label: t("Client: %{client}", { client: state.client }) });
+  if (state.status) {
+    filterChips.push({ key: "status", label: t("Status: %{status}", { status: statusLabel(t, state.status) }) });
   }
-  if (clientFilter) {
-    filterChips.push({
-      key: "client",
-      label: t("Client: %{client}", { client: clientFilter }),
-      clear: () => setClientFilter(""),
-    });
-  }
-  if (view === "active" && statusFilter) {
-    filterChips.push({
-      key: "status",
-      label: t("Status: %{status}", { status: statusLabel(t, statusFilter) }),
-      clear: () => setStatusFilter(""),
-    });
+  if (state.kind) {
+    filterChips.push({ key: "kind", label: t("Kind: %{kind}", { kind: issueKindLabel(t, state.kind) }) });
   }
 
   const emptyState = (() => {
+    if (state.tab === "external") {
+      return {
+        icon: "inbox-stack",
+        title: t("Nothing unmanaged"),
+        description: t("Torrents in your clients that Mydia does not manage will appear here"),
+        clear: false,
+      };
+    }
     if (filtersActive) {
       return {
+        icon: "funnel",
         title: t("No downloads match"),
         description: t("Try a different search or clear the filters."),
         clear: true,
       };
     }
+    if (state.tab === "issues") {
+      return {
+        icon: "check-circle",
+        title: t("No issues"),
+        description: t("All downloads completed successfully"),
+        clear: false,
+      };
+    }
     if (view === "imported") {
       return {
+        icon: "check-circle",
         title: t("No imported downloads"),
         description: t("Imported downloads that are still seeding will appear here"),
         clear: false,
@@ -416,17 +477,75 @@ export function DownloadsPage() {
     }
     if (view === "all") {
       return {
+        icon: "arrow-down-tray",
         title: t("No downloads"),
         description: t("Nothing is downloading and nothing imported is still in your clients"),
         clear: false,
       };
     }
     return {
+      icon: "arrow-down-tray",
       title: t("Queue is empty"),
       description: t("No downloads currently in progress"),
       clear: false,
     };
   })();
+
+  const downloadsEmpty = filteredRows.length === 0;
+  const listEmpty =
+    state.tab === "issues" ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0) : state.tab === "external" ? true : downloadsEmpty;
+  const selectable =
+    state.tab === "downloads" ? filteredRows.map((row) => row.id) : state.tab === "issues" ? filteredIssues.map((issue) => issue.id) : [];
+
+  const toggleSelectAll = () => {
+    if (selectionMode && selectedIds.size > 0) {
+      setSelectedIds(new Set());
+      setSelectionMode(false);
+    } else {
+      setSelectedIds(new Set(selectable));
+      setSelectionMode(true);
+    }
+  };
+  const toggleSelect = (id: string) => {
+    const next = new Set(selectedIds);
+    if (!next.delete(id)) next.add(id);
+    setSelectedIds(next);
+    setSelectionMode(true);
+  };
+  const finishBatch = (message: string) => {
+    dirtyFlash("info", message);
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+    void refresh();
+  };
+  const batch = async (run: (row: DownloadView) => Promise<unknown>, done: (count: number) => string) => {
+    const rows = allRows.filter((row) => selectedIds.has(row.id));
+    const results = await Promise.allSettled(rows.map(run));
+    finishBatch(done(results.filter((result) => result.status === "fulfilled").length));
+  };
+  const batchRetry = () =>
+    batch(
+      (row) => (importIssue(row) != null || row.import_failed_at != null ? retryDownload(row.id, "import") : retryDownload(row.id, "regrab")),
+      (count) => t.nt("Retried %{count} issue", "Retried %{count} issues", count, { count }),
+    );
+  const batchDismiss = () => {
+    if (!window.confirm(t("Dismiss selected issues?"))) return;
+    void batch(
+      (row) => dismissDownload(row.id),
+      (count) => t.nt("Dismissed %{count} issue", "Dismissed %{count} issues", count, { count }),
+    );
+  };
+  const batchDelete = () => {
+    if (!window.confirm(t("Delete selected downloads?"))) return;
+    void batch(
+      (row) => removeDownload(row.id, "clear", true),
+      (count) => t.nt("Removing %{count} download", "Removing %{count} downloads", count, { count }),
+    );
+  };
+
+  const dismissIssue = (id: string) => {
+    if (window.confirm(t("Dismiss this issue?"))) dismiss.mutate(id);
+  };
 
   const actionsFor = (download: DownloadView, context: "row" | "drawer") => {
     if (isRemoving(download)) return null;
@@ -549,398 +668,262 @@ export function DownloadsPage() {
   };
 
   const sortOptions = SORT_OPTIONS[view];
+  const selectButton =
+    (state.tab === "downloads" && !downloadsEmpty) || (state.tab === "issues" && selectable.length > 0) ? (
+      <button id="downloads-select" type="button" className="btn btn-sm btn-primary" onClick={toggleSelectAll}>
+        {selectionMode && selectedIds.size > 0 ? (
+          <>
+            <HeroIcon name="x-mark" className="w-4 h-4" />
+            <span className="hidden sm:inline ml-1">{t("Cancel")}</span>
+          </>
+        ) : selectionMode ? (
+          <>
+            <HeroIcon name="check" className="w-4 h-4" />
+            <span className="hidden sm:inline ml-1">{t.pt("selection", "Select All")}</span>
+          </>
+        ) : (
+          <>
+            <HeroIcon name="check-circle" className="w-4 h-4" />
+            <span className="hidden sm:inline ml-1">{t.pt("selection", "Select")}</span>
+          </>
+        )}
+      </button>
+    ) : null;
+
+  const tabs = [
+    {
+      key: "downloads" as const,
+      label: t("Downloads"),
+      icon: "arrow-down-tray",
+      count: activeRows.length,
+      dot: summary.stalled > 0,
+    },
+    { key: "issues" as const, label: t("Issues"), icon: "exclamation-triangle", count: issues.length, tone: "error" as const },
+    // SIMPLIFIED(downloads): the External tab lists unmanaged client torrents from the client scan, which is not
+    // ported, so it never has a count or rows.
+    { key: "external" as const, label: t("External"), icon: "inbox-stack", count: 0 },
+  ];
 
   return (
-    <div className="flex flex-col">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col h-full">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">{t("Downloads")}</h1>
-          <p className="mt-1 text-base-content/70">{t("Monitor active downloads and troubleshoot issues")}</p>
+          <p className="text-base-content/70 mt-1">{t("Monitor active downloads and troubleshoot issues")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
+          <ClientShortcut urls={clientUrls} />
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-sm btn-ghost"
             id="downloads-refresh"
             disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            <Icon name="arrow-path" className="h-4 w-4" />
-            {t("Refresh")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            id="downloads-clear-completed"
             onClick={() => {
+              void query.refetch();
+              void clients.refetch();
+            }}
+          >
+            <HeroIcon name="arrow-path" className="w-4 h-4" />
+            <span className="hidden sm:inline ml-1">{t("Refresh")}</span>
+          </button>
+          {selectButton}
+          <MoreMenu
+            onClearCompleted={() => {
               setClearDeleteFiles(false);
               setClearOpen(true);
             }}
-          >
-            <Icon name="trash" className="h-4 w-4" />
-            {t("Clear completed…")}
-          </button>
+          />
         </div>
       </div>
 
       <FlashBanner flash={flash} />
 
-      {summary.active > 0 && (
-        <div id="downloads-stats" className="stats stats-vertical mb-4 w-full bg-base-100 shadow sm:stats-horizontal">
-          <div className="stat py-3">
-            <div className="stat-figure text-primary">
-              <Icon name="arrow-down-tray" className="h-6 w-6" />
-            </div>
-            <div className="stat-title">{t.pt("download", "Active")}</div>
-            <div className="stat-value text-2xl tabular-nums">{summary.active}</div>
-            <div className={summary.stalled > 0 ? "stat-desc text-warning" : "stat-desc"}>
-              {summary.stalled > 0
-                ? t.nt("%{count} stalled", "%{count} stalled", summary.stalled, { count: summary.stalled })
-                : t("in the queue")}
-            </div>
-          </div>
-          <div className="stat py-3">
-            <div className="stat-figure text-info">
-              <Icon name="arrow-down" className="h-6 w-6" />
-            </div>
-            <div className="stat-title">{t.pt("download speed", "Download")}</div>
-            <div className="stat-value text-2xl tabular-nums">{formatSpeed(summary.downloadSpeed)}</div>
-          </div>
-          <div className="stat py-3">
-            <div className="stat-figure text-success">
-              <Icon name="arrow-up-circle" className="h-6 w-6" />
-            </div>
-            <div className="stat-title">{t.pt("upload speed", "Upload")}</div>
-            <div className="stat-value text-2xl tabular-nums">{formatSpeed(summary.uploadSpeed)}</div>
-          </div>
-          <div className="stat py-3">
-            <div className="stat-figure text-secondary">
-              <Icon name="circle-stack" className="h-6 w-6" />
-            </div>
-            <div className="stat-title">{t("Remaining")}</div>
-            <div className="stat-value text-2xl tabular-nums">{formatFileSize(summary.remainingBytes)}</div>
-            <div className="stat-desc">
-              {summary.etaSeconds !== null
-                ? t("done in %{eta}", { eta: formatEta(t, summary.etaSeconds) })
-                : t("no estimate")}
-            </div>
-          </div>
-        </div>
-      )}
+      <StatsBar summary={summary} />
 
-      <div id="downloads-tabs" className="tabs tabs-lift">
-        {(["active", "imported", "all"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            id={`downloads-view-${value}`}
-            className={`tab gap-1.5 ${view === value ? "tab-active" : ""}`}
-            aria-pressed={view === value}
-            onClick={() => switchView(value)}
-          >
-            {value === "active"
-              ? t.pt("download", "Active")
-              : value === "imported"
-                ? t.pt("download", "Imported")
-                : t("All")}
-            {value === "active" && activeRows.some(softStalled) && (
-              <span className="status status-warning" aria-label={t("Some downloads are stalled")} />
-            )}
-          </button>
-        ))}
-        <div className="tab-content border-base-300 bg-base-100 p-3 sm:p-4">
-          <div id="downloads-toolbar" className="mb-3 flex flex-wrap items-center gap-2">
-            <form
-              id="downloads-filter-form"
-              className="flex flex-wrap items-center gap-2"
-              onSubmit={(e: FormEvent) => e.preventDefault()}
-            >
-              <label className="input input-sm w-full sm:w-72">
-                <Icon name="magnifying-glass" className="h-4 w-4 opacity-50" />
-                <input
-                  id="downloads-search"
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t("Search downloads")}
-                  aria-label={t("Search downloads")}
-                  autoComplete="off"
-                  className="grow"
-                />
+      <TabBar state={state} tabs={tabs}>
+        <div id="downloads-toolbar" className="flex flex-wrap items-center gap-2 mb-3">
+          {state.tab === "downloads" && (
+            <SegmentedControl
+              id="downloads-view"
+              value={view}
+              label={t("Which downloads to show")}
+              onSelect={(next) => {
+                setSortBy("added_desc");
+                go({ view: next, status: null, download: null });
+              }}
+              options={[
+                { value: "active", id: "downloads-view-active", label: t.pt("download", "Active") },
+                { value: "imported", id: "downloads-view-imported", label: t.pt("download", "Imported") },
+                { value: "all", id: "downloads-view-all", label: t("All") },
+              ]}
+            />
+          )}
+          <FilterBar
+            state={state}
+            clients={clientOptions}
+            showStatus={state.tab === "downloads" && view === "active"}
+            issueCounts={state.tab === "issues" ? counts : null}
+            onChange={go}
+          />
+          {state.tab === "downloads" && !downloadsEmpty && (
+            <form id="downloads-sort-form" className="sm:ml-auto" onSubmit={(e) => e.preventDefault()}>
+              <label className="sr-only" htmlFor="downloads-sort">
+                {t("Sort downloads")}
               </label>
-              {clientOptions.length > 1 && (
-                <select
-                  id="downloads-client-filter"
-                  className="select select-sm w-full sm:w-auto"
-                  aria-label={t("Download client")}
-                  value={clientFilter}
-                  onChange={(e) => setClientFilter(e.target.value)}
-                >
-                  <option value="">{t("All clients")}</option>
-                  {clientOptions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {view === "active" && (
-                <div id="downloads-status-filter" className="filter">
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${statusFilter === "" ? "btn-active" : ""}`}
-                    aria-pressed={statusFilter === ""}
-                    onClick={() => setStatusFilter("")}
-                  >
-                    {t("All")}
-                  </button>
-                  {STATUS_FILTERS.map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      id={`downloads-status-${status}`}
-                      className={`btn btn-sm ${statusFilter === status ? "btn-active" : ""}`}
-                      aria-pressed={statusFilter === status}
-                      onClick={() => setStatusFilter(status)}
-                    >
-                      {statusLabel(t, status)}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <select
+                id="downloads-sort"
+                name="sort_by"
+                className="select select-sm w-full sm:w-auto"
+                title={t("Sort downloads")}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                {sortOptions.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
             </form>
-            <select
-              id="downloads-sort"
-              className="select select-sm sm:ml-auto"
-              aria-label={t("Sort downloads")}
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              {sortOptions.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {t(label)}
-                </option>
-              ))}
-            </select>
-          </div>
+          )}
+        </div>
 
-          {filtersActive && (
-            <div id="downloads-active-filters" className="mb-3 flex flex-wrap items-center gap-2">
-              {filterChips.map((chip) => (
-                <span key={chip.key} className="badge badge-outline badge-sm gap-1">
-                  {chip.label}
-                  <button
-                    type="button"
-                    className="btn btn-circle btn-ghost btn-xs -me-1 size-4 opacity-60 hover:opacity-100"
-                    aria-label={t("Remove filter %{filter}", { filter: chip.label })}
-                    onClick={chip.clear}
-                  >
-                    ×
+        <ActiveFilters
+          chips={filterChips}
+          onRemove={(key) => go({ [key]: null } as Partial<QueueSearch>)}
+          onClear={clearFilters}
+        />
+
+        {selectedIds.size > 0 && (
+          <div
+            id="downloads-batch-bar"
+            className="alert alert-soft sticky top-[max(4rem,calc(3.5rem+env(safe-area-inset-top,0px)))] lg:top-0 z-10 mb-4 shadow-lg"
+          >
+            <div className="flex-1">
+              <span className="font-semibold">
+                {t.npt("selection count", "%{count} selected", "%{count} selected", selectedIds.size, {
+                  count: selectedIds.size,
+                })}
+              </span>
+            </div>
+            <div className="join">
+              {state.tab === "issues" ? (
+                <>
+                  <button id="downloads-batch-retry" type="button" className="btn btn-sm btn-primary join-item" onClick={() => void batchRetry()}>
+                    <HeroIcon name="arrow-path" className="w-4 h-4" /> {t("Retry")}
                   </button>
-                </span>
-              ))}
-              <button type="button" className="btn btn-link btn-xs" id="downloads-clear-filters" onClick={clearFilters}>
-                {t.pt("filters", "Clear filters")}
-              </button>
-            </div>
-          )}
-
-          {query.isLoading && <p className="py-8 text-center text-base-content/60">{t("Loading downloads…")}</p>}
-
-          {query.isError && (
-            <div role="alert" className="alert alert-error mb-4">
-              <span>{t("Failed to load downloads")}</span>
-              <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
-                {t("Retry")}
-              </button>
-            </div>
-          )}
-
-          {!query.isLoading && !query.isError && filteredRows.length === 0 && (
-            <div id="downloads-empty-state" className="flex flex-col items-center justify-center py-16 text-center">
-              <Icon name={filtersActive ? "funnel" : "arrow-down-tray"} className="mb-4 h-16 w-16 text-base-content/30" />
-              <h3 className="mb-2 text-xl font-semibold text-base-content/70">{emptyState.title}</h3>
-              <p className="text-base-content/50">{emptyState.description}</p>
-              {emptyState.clear && (
-                <button type="button" className="btn btn-primary btn-sm mt-4" id="downloads-empty-clear-filters" onClick={clearFilters}>
-                  {t.pt("filters", "Clear filters")}
+                  <button id="downloads-batch-dismiss" type="button" className="btn btn-sm join-item" onClick={batchDismiss}>
+                    <HeroIcon name="x-mark" className="w-4 h-4" /> {t("Dismiss")}
+                  </button>
+                </>
+              ) : (
+                <button id="downloads-batch-delete" type="button" className="btn btn-sm btn-error join-item" onClick={batchDelete}>
+                  <HeroIcon name="trash" className="w-4 h-4" /> {t("Delete")}
                 </button>
               )}
+              <button type="button" className="btn btn-sm join-item" onClick={toggleSelectAll}>
+                {t.pt("selection", "Clear")}
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {!query.isLoading && !query.isError && filteredRows.length > 0 && (
-            <ul id="downloads-list" className="list">
-              {filteredRows.map((download) => {
-                const badge = displayStatus(t, download);
-                const issue = importIssue(download);
-                const removing = isRemoving(download);
-                const isQueue = download.imported_at == null;
-                return (
-                  <li
-                    key={download.id}
-                    id={`download-${download.id}`}
-                    className={`list-row items-center gap-3 py-3 transition-colors hover:bg-base-300/40 ${removing ? "opacity-60" : ""}`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className={`badge badge-sm ${badge.badgeClass}`}>{badge.label}</span>
-                        {download.media_item_id ? (
-                          <Link
-                            to={`/media/${download.media_item_id}`}
-                            className="min-w-0 truncate text-sm font-medium link link-hover"
-                          >
-                            {download.title}
-                          </Link>
-                        ) : (
-                          <span className="min-w-0 truncate text-sm font-medium">{download.title}</span>
-                        )}
-                        {download.indexer && (
-                          <span className="badge badge-ghost badge-sm">{download.indexer}</span>
-                        )}
-                        {download.download_client && (
-                          <span className="badge badge-ghost badge-sm gap-1">
-                            <Icon name="server" className="h-3 w-3" />
-                            {download.download_client}
-                          </span>
-                        )}
-                        {removing && (
-                          <span className="badge badge-ghost badge-xs gap-1" id={`removing-${download.id}`}>
-                            <span className="loading loading-spinner loading-xs" />
-                            {t("Removing…")}
-                          </span>
-                        )}
-                        {download.match_status === "unresolved_files" && (
-                          <span className="badge badge-warning badge-xs">{t("Unresolved files")}</span>
-                        )}
-                      </div>
+        {query.isLoading && <p className="py-8 text-center text-base-content/60">{t("Loading downloads…")}</p>}
 
-                      {issue != null && (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-error">
-                          <Icon name="exclamation-triangle" className="h-3 w-3 shrink-0" />
-                          <span className="truncate">
-                            {`${importIssueLabel(t, issue)}: ${download.import_last_error ?? ""}`}
-                          </span>
-                          {(download.import_retry_count ?? 0) > 0 && (
-                            <>
-                              <span>•</span>
-                              <span>{t("Attempt #%{count}", { count: download.import_retry_count ?? 0 })}</span>
-                            </>
-                          )}
-                          {download.import_next_retry_at && (
-                            <>
-                              <span>•</span>
-                              <span>
-                                {t("Next retry: %{time}", {
-                                  time: formatNextRetry(t, download.import_next_retry_at),
-                                })}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      )}
+        {query.isError && (
+          <div role="alert" className="alert alert-error mb-4">
+            <span>{t("Failed to load downloads")}</span>
+            <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
+              {t("Retry")}
+            </button>
+          </div>
+        )}
 
-                      {download.removal_error && (
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-error" id={`removal-error-${download.id}`}>
-                          <Icon name="exclamation-triangle" className="h-3 w-3 shrink-0" />
-                          <span className="truncate">
-                            {t("Couldn't remove from %{client}: %{error}", {
-                              client: download.download_client ?? "",
-                              error: download.removal_error,
-                            })}
-                          </span>
-                        </div>
-                      )}
+        {!query.isLoading && !query.isError && listEmpty && (
+          <EmptyState
+            icon={emptyState.icon}
+            title={emptyState.title}
+            description={emptyState.description}
+            action={
+              emptyState.clear ? (
+                <button type="button" id="downloads-empty-clear-filters" className="btn btn-sm btn-primary" onClick={clearFilters}>
+                  {t.pt("filters", "Clear filters")}
+                </button>
+              ) : undefined
+            }
+          />
+        )}
 
-                      {softStalled(download) && !removing && (
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-warning">
-                          <Icon name="clock" className="h-3 w-3 shrink-0" />
-                          <span>{t("Download stalled")}</span>
-                        </div>
-                      )}
+        {!query.isLoading && !query.isError && state.tab === "downloads" && !downloadsEmpty && (
+          <ul id="downloads-list" className="list">
+            {filteredRows.map((download) => (
+              <DownloadRow
+                key={download.id}
+                download={download}
+                clientUrl={download.download_client ? clientUrls[download.download_client] : undefined}
+                display={display}
+                selectionMode={selectionMode}
+                selected={selectedIds.has(download.id)}
+                onToggleSelect={() => toggleSelect(download.id)}
+                onOpen={() => setDetailId(download.id)}
+                onRejectStalled={() => setRejectTarget(download)}
+                actions={
+                  <DownloadActions
+                    download={download}
+                    onDetails={() => setDetailId(download.id)}
+                    onPause={() => pause.mutate(download.id)}
+                    onResume={() => resume.mutate(download.id)}
+                    onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
+                    onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
+                  />
+                }
+              />
+            ))}
+          </ul>
+        )}
 
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/60">
-                        <span className="inline-flex items-center gap-1" title={t("Size")}>
-                          <Icon name="circle-stack" className="h-3 w-3 opacity-70" />
-                          {formatFileSize(download.size)}
-                        </span>
-                        {isQueue && (
-                          <>
-                            <span className="inline-flex items-center gap-1" title={t("Download speed")}>
-                              <Icon name="arrow-down-tray" className="h-3 w-3 opacity-70" />
-                              {formatSpeed(download.download_speed)}
-                            </span>
-                            <span className="inline-flex items-center gap-1" title={t("Upload speed")}>
-                              <Icon name="arrow-up-circle" className="h-3 w-3 opacity-70" />
-                              {formatSpeed(download.upload_speed)}
-                            </span>
-                            <span className="inline-flex items-center gap-1" title={t("Time remaining")}>
-                              <Icon name="clock" className="h-3 w-3 opacity-70" />
-                              {formatEta(t, download.eta)}
-                            </span>
-                          </>
-                        )}
-                        {!isQueue && (
-                          <>
-                            <span className="inline-flex items-center gap-1" title={t("Share ratio")}>
-                              <Icon name="scale" className="h-3 w-3 opacity-70" />
-                              {formatRatio(download.ratio)}
-                            </span>
-                            {download.imported_at && (
-                              <span className="inline-flex items-center gap-1 text-success/80">
-                                <Icon name="check-circle" className="h-3 w-3" />
-                                {t.pt("download", "Imported")} {formatDateTime(download.imported_at)}
-                              </span>
-                            )}
-                          </>
-                        )}
-                        {(download.seeders ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1" title={t("Seeders")}>
-                            {t("Seeders")}: {download.seeders}
-                          </span>
-                        )}
-                      </div>
-
-                      {isQueue && (
-                        <div className="mt-1.5 flex items-center gap-2">
-                          {["queued", "checking"].includes(download.status) ? (
-                            <>
-                              <progress className="progress h-1.5 flex-1" />
-                              <span className="w-16 shrink-0 text-right text-xs text-base-content/60">
-                                {badge.label}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <progress
-                                className={`progress h-1.5 flex-1 ${softStalled(download) ? "progress-warning" : "progress-primary"}`}
-                                value={progressValue(download.progress)}
-                                max={100}
-                              />
-                              <span className="w-12 shrink-0 text-right text-xs tabular-nums text-base-content/70">
-                                {formatProgress(download.progress)}%
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      )}
-                      {download.client_failure_category && (
-                        <div className="mt-1 text-xs text-error">
-                          {t("Failure reason")}: {failureReasonLabel(t, download.client_failure_category)}
-                          {download.client_error_detail ? ` — ${download.client_error_detail}` : ""}
-                        </div>
-                      )}
-                    </div>
-                    {actionsFor(download, "row")}
-                  </li>
-                );
-              })}
+        {!query.isLoading && !query.isError && state.tab === "issues" && (
+          <div className="flex flex-col gap-3">
+            {removedGroups.map((group) => (
+              <RemovedClientAlert
+                key={group.client}
+                group={group}
+                onClear={() => {
+                  const message = t.nt(
+                    "Clear %{count} download from '%{client}'? This removes the record from Mydia only.",
+                    "Clear %{count} downloads from '%{client}'? This removes the records from Mydia only.",
+                    group.count,
+                    { count: group.count, client: group.client },
+                  );
+                  if (window.confirm(message)) clearRemoved.mutate(group.client);
+                }}
+              />
+            ))}
+            <ul id="issues-list" className="list">
+              {filteredIssues.map((issue) => (
+                <IssueRow
+                  key={issue.id}
+                  issue={issue}
+                  clientUrl={issue.client ? clientUrls[issue.client] : undefined}
+                  selectionMode={selectionMode}
+                  selected={selectedIds.has(issue.id)}
+                  onToggleSelect={() => toggleSelect(issue.id)}
+                  onOpen={() => setDetailId(issue.id)}
+                  // SIMPLIFIED(downloads): the manual file-matching dialog is not ported; "Match files…" opens the
+                  // download's details, which list its files and match status.
+                  onMatchFiles={() => setDetailId(issue.id)}
+                  onRetryImport={() => retry.mutate({ id: issue.id, kind: "import" })}
+                  onRetryDownload={() => retry.mutate({ id: issue.id, kind: "regrab" })}
+                  onRetryRemoval={() => retryRemove.mutate(issue.id)}
+                  onDismiss={() => dismissIssue(issue.id)}
+                />
+              ))}
             </ul>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </TabBar>
 
-      {detailDownload && (
+            {detailDownload && (
         <Modal
           id="download-detail"
           title={t("Download Details")}

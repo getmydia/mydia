@@ -198,6 +198,15 @@ export async function clearCompleted(deleteFiles: boolean): Promise<number> {
   return data?.cleared ?? 0;
 }
 
+/** `Downloads.clear_downloads_for_removed_client/1`: the Issues tab's "Clear them". */
+export async function clearRemovedClient(client: string): Promise<number> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/removed-clients/clear", {
+    body: { client },
+  });
+  check(response.ok, error);
+  return data?.cleared ?? 0;
+}
+
 export async function createClient(input: ClientConfigInput): Promise<ClientView> {
   const { data, error, response } = await api.POST("/api/v1/downloads/clients", { body: input });
   check(response.ok, error);

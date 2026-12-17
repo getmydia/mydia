@@ -83,6 +83,100 @@ export function formatDateTime(iso: string | null | undefined): string {
   }
 }
 
+export type TimeDisplay = { timeZone: string; clock: "h12" | "h24" };
+
+/**
+ * `Mydia.TimeDisplay.resolve/3`: the user's `time_zone` preference when known,
+ * else UTC (the SPA cannot see the instance `TZ`), and the `clock_format`
+ * preference; `auto` is a 12-hour clock for English.
+ */
+export function timeDisplayFor(prefs: Record<string, unknown> | undefined | null): TimeDisplay {
+  let timeZone = typeof prefs?.time_zone === "string" ? prefs.time_zone : "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    timeZone = "UTC";
+  }
+  const clockPref = prefs?.clock_format;
+  const english = getLocale().split(/[_-]/)[0] === "en";
+  const clock = clockPref === "12" ? "h12" : clockPref === "24" ? "h24" : english ? "h12" : "h24";
+  return { timeZone, clock };
+}
+
+/** `MydiaWeb.DateTimeFormat.format(dt, :datetime, display)`: `Dec 17, 2026, 4:00 AM`. */
+export function formatDisplayDateTime(iso: string | null | undefined, display: TimeDisplay): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: display.timeZone,
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: display.clock === "h12" ? "h12" : "h23",
+    })
+      .formatToParts(date)
+      .map((p) => [p.type, p.value]),
+  );
+  const hour = display.clock === "h12" ? parts.hour : String(parts.hour).padStart(2, "0");
+  const time =
+    display.clock === "h12" ? `${hour}:${parts.minute} ${parts.dayPeriod}` : `${hour}:${parts.minute}`;
+  return `${parts.month} ${parts.day}, ${parts.year}, ${time}`;
+}
+
+/** `DownloadsLive.Format.format_relative_time/2`: "5m ago", falling back to `Dec 17` after a week. */
+export function formatRelativeTime(t: Translate, iso: string, display: TimeDisplay): string {
+  const date = new Date(iso);
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diff < 60) return t("just now");
+  if (diff < 3600) return t("%{count}m ago", { count: Math.floor(diff / 60) });
+  if (diff < 86400) return t("%{count}h ago", { count: Math.floor(diff / 3600) });
+  if (diff < 604800) return t("%{count}d ago", { count: Math.floor(diff / 86400) });
+  return new Intl.DateTimeFormat("en-US", { timeZone: display.timeZone, month: "short", day: "numeric" }).format(date);
+}
+
+/** `DownloadsLive.Messages.get_episode_details/1`: "S01E02 - Title", or the season a pack's release title names. */
+export function episodeDetails(t: Translate, download: DownloadView): string | null {
+  if (download.episode_id != null && download.episode_season != null && download.episode_number != null) {
+    const id = `S${String(download.episode_season).padStart(2, "0")}E${String(download.episode_number).padStart(2, "0")}`;
+    return download.episode_title ? `${id} - ${download.episode_title}` : id;
+  }
+  if (download.media_type !== "tv_show") return null;
+  const season = /\.S(\d{1,2})(?:\.|E|$)/i.exec(download.title) ?? /Season[\s.]+(\d{1,2})/i.exec(download.title);
+  if (season) return t.pt("tv", "Season %{season}", { season: Number(season[1]) });
+  if (/(Complete|Series|Collection)/i.test(download.title)) return t("Complete Series");
+  return null;
+}
+
+/** `ListView.display_title/1`: the library title when known, else the release title. */
+export function displayTitle(download: DownloadView): string {
+  return download.media_title ?? download.title;
+}
+
+/** `Index.status_dot_class/1` and `row_status_dot_class/2`. */
+export function rowStatusDotClass(download: DownloadView): string {
+  const issue = importIssue(download);
+  if (issue === "failed") return "status-error";
+  if (issue === "retrying") return "status-warning";
+  if (softStalled(download)) return "status-warning";
+  const status = download.status;
+  if (["downloading", "seeding", "completed", "imported"].includes(status)) return "status-success";
+  if (["failed", "missing"].includes(status)) return "status-error";
+  if (["cancelled", "stalled", "paused"].includes(status)) return "status-warning";
+  if (["checking", "queued"].includes(status)) return "status-info";
+  return "status-neutral";
+}
+
+/** `Format.format_protocol/1`. */
+export function formatProtocol(value: unknown): string | null {
+  if (value === "nzb") return "Usenet";
+  if (value === "torrent") return "Torrent";
+  return null;
+}
+
 /** `DownloadsLive.Format.format_next_retry/1`. */
 export function formatNextRetry(t: Translate, iso: string): string {
   const diff = Math.floor((new Date(iso).getTime() - Date.now()) / 1000);
@@ -246,22 +340,6 @@ export function failureReasonLabel(t: Translate, slug: string): string {
       const words = slug.replaceAll("_", " ");
       return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
     }
-  }
-}
-
-export function redactUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (/key|pass|token|secret|auth/i.test(key)) parsed.searchParams.set(key, "REDACTED");
-    }
-    if (parsed.username || parsed.password) {
-      parsed.username = "";
-      parsed.password = "";
-    }
-    return parsed.toString();
-  } catch {
-    return url;
   }
 }
 
