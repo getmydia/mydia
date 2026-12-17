@@ -30,16 +30,30 @@ pub struct Ctx {
     pub clock: Arc<FixedClock>,
     pub config: ConfigHandle,
     pub events: EventBus,
+    pub _dir: Option<tempfile::TempDir>,
 }
 
 pub async fn ctx_with_env(backend: Backend, env: &[(&str, &str)]) -> Ctx {
+    ctx_with_yaml_env(backend, None, env).await
+}
+
+pub async fn ctx_with_yaml_env(backend: Backend, yaml: Option<&str>, env: &[(&str, &str)]) -> Ctx {
     let test_db = TestDb::migrated(backend).await;
     let env_map: HashMap<String, String> = env
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join("config.yml");
+    if let Some(yaml) = yaml {
+        std::fs::write(&config_file, yaml).unwrap();
+    }
     let opts = LoadOptions {
-        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        config_file: if yaml.is_some() {
+            config_file
+        } else {
+            PathBuf::from("/nonexistent/mydia-config.yml")
+        },
         env: env_map,
     };
     let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
@@ -61,6 +75,7 @@ pub async fn ctx_with_env(backend: Backend, env: &[(&str, &str)]) -> Ctx {
         clock,
         config,
         events,
+        _dir: yaml.map(|_| dir),
     }
 }
 

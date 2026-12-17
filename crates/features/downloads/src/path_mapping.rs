@@ -111,8 +111,48 @@ fn view_from_model(model: path_mapping_configs::Model) -> PathMappingView {
     }
 }
 
+fn yaml_mappings(config: &mydia_config::Config) -> Vec<PathMappingView> {
+    let Some(serde_json::Value::Array(items)) = config.yaml_raw("path_mappings") else {
+        return Vec::new();
+    };
+    let mut mappings = Vec::new();
+    for item in items {
+        let serde_json::Value::Object(map) = item else {
+            tracing::warn!("Ignoring a path mapping declared in YAML: expected a map");
+            continue;
+        };
+        let field = |key: &str| {
+            map.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                .and_then(|(_, v)| v.as_str())
+        };
+        let remote = normalize_prefix(field("remote_prefix").unwrap_or(""));
+        let local = normalize_prefix(field("local_prefix").unwrap_or(""));
+        if let Err(err) = validate_prefixes(&remote, &local) {
+            // SIMPLIFIED(config:path_mappings): Elixir's config schema refuses to boot when a
+            // YAML/env path mapping fails its changeset validation; here an invalid entry is
+            // skipped with a warning. A full port validates the list in config loading and fails
+            // with the changeset errors.
+            tracing::warn!("Ignoring an invalid path mapping declared in YAML: {err}");
+            continue;
+        }
+        mappings.push(PathMappingView {
+            id: format!("{RUNTIME_PATH_MAPPING_PREFIX}{remote}"),
+            remote_prefix: remote,
+            local_prefix: local,
+            runtime: true,
+            updated_by_id: None,
+            inserted_at: None,
+            updated_at: None,
+        });
+    }
+    mappings
+}
+
 fn runtime_mappings(downloads: &Downloads) -> Vec<PathMappingView> {
-    let env = downloads.config.current().env_with_prefix("PATH_MAPPING_");
+    let config = downloads.config.current();
+    let mut mappings = yaml_mappings(&config);
+    let env = config.env_with_prefix("PATH_MAPPING_");
     let mut indices: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (key, value) in env {
         let Some(rest) = key.strip_prefix("PATH_MAPPING_") else {
@@ -126,7 +166,6 @@ fn runtime_mappings(downloads: &Downloads) -> Vec<PathMappingView> {
             .or_default()
             .insert(field.to_owned(), value);
     }
-    let mut mappings = Vec::new();
     for fields in indices.into_values() {
         let Some(remote) = fields.get("REMOTE").map(|v| normalize_prefix(v)) else {
             continue;

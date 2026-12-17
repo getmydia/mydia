@@ -16,7 +16,7 @@ mod common;
 use mydia_core::clock::Clock as _;
 
 use chrono::Duration;
-use common::{ctx, ctx_with_env, job_rows, make_job};
+use common::{ctx, ctx_with_env, ctx_with_yaml_env, job_rows, make_job};
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::blacklist::BanOptions;
@@ -66,6 +66,119 @@ async fn runtime_path_mappings_come_from_env_and_shadow_in_db() {
         assert_eq!(matching[0].id, db.id);
         assert_eq!(matching[0].local_prefix, "/db/local");
         assert!(!matching[0].runtime);
+    }
+}
+
+#[tokio::test]
+async fn yaml_download_clients_and_path_mappings_merge_with_env_and_db() {
+    for backend in backends() {
+        let yaml = r"
+DOWNLOAD_CLIENTS:
+  - Name: yaml-qbit
+    Type: qbittorrent
+    Host: qbit.lan
+    Port: 8080
+    Priority: 3
+    Use_SSL: true
+    Connection_Settings:
+      Provider: weird
+  - name: yaml-bad
+    type: qbittorrent
+    port: 8080
+  - name: yaml-debrid
+    type: debrid
+    api_key: key
+    connection_settings:
+      Provider: real_debrid
+PATH_MAPPINGS:
+  - Remote_Prefix: /yaml/downloads/
+    Local_Prefix: /data/yaml/
+  - remote_prefix: /bad
+    local_prefix: /data/bad
+  - remote_prefix: /downloads/shared
+    local_prefix: /yaml/shared
+";
+        let ctx = ctx_with_yaml_env(
+            backend,
+            Some(yaml),
+            &[
+                ("DOWNLOAD_CLIENT_1_NAME", "env-sab"),
+                ("DOWNLOAD_CLIENT_1_TYPE", "sabnzbd"),
+                ("DOWNLOAD_CLIENT_1_HOST", "sab.lan"),
+                ("DOWNLOAD_CLIENT_1_PORT", "8080"),
+                ("DOWNLOAD_CLIENT_1_API_KEY", "secret"),
+                ("PATH_MAPPING_1_REMOTE", "/env/remote"),
+                ("PATH_MAPPING_1_LOCAL", "/env/local"),
+            ],
+        )
+        .await;
+        let service = &ctx.service;
+
+        // Invalid YAML entry (network client without host) is skipped; valid
+        // YAML entries precede env entries in the runtime list.
+        let clients = service.list_client_configs().await.unwrap();
+        let names: Vec<&str> = clients.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["yaml-qbit", "yaml-debrid", "env-sab"],
+            "{backend:?}"
+        );
+        let qbit = &clients[0];
+        assert!(qbit.runtime);
+        assert_eq!(qbit.priority, 3);
+        assert!(qbit.use_ssl);
+        assert_eq!(
+            qbit.connection_settings.get("provider"),
+            Some(&json!("weird"))
+        );
+        let debrid = &clients[1];
+        assert_eq!(debrid.incomplete_grace_minutes, 1440);
+        assert_eq!(
+            debrid.connection_settings.get("provider"),
+            Some(&json!("real_debrid"))
+        );
+
+        // A DB row shadows a YAML runtime client with the same name.
+        service
+            .create_client_config(ClientConfigInput {
+                name: Some("yaml-qbit".to_owned()),
+                client_type: Some("qbittorrent".to_owned()),
+                host: Some("db.lan".to_owned()),
+                port: Some(8080),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        let clients = service.list_client_configs().await.unwrap();
+        let shadowed = clients.iter().find(|c| c.name == "yaml-qbit").unwrap();
+        assert!(!shadowed.runtime);
+        assert_eq!(shadowed.host.as_deref(), Some("db.lan"));
+
+        // YAML path mappings are normalized and merged with env; invalid
+        // entries are skipped; a DB row shadows a matching remote prefix.
+        let mappings = service.list_path_mappings().await.unwrap();
+        let yaml_mapping = mappings
+            .iter()
+            .find(|m| m.remote_prefix == "/yaml/downloads")
+            .expect("yaml mapping");
+        assert_eq!(yaml_mapping.local_prefix, "/data/yaml");
+        assert!(yaml_mapping.runtime);
+        assert!(mappings.iter().any(|m| m.remote_prefix == "/env/remote"));
+        assert!(!mappings.iter().any(|m| m.remote_prefix == "/bad"));
+        service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads/shared".to_owned()),
+                local_prefix: Some("/db/shared".to_owned()),
+            })
+            .await
+            .unwrap();
+        let mappings = service.list_path_mappings().await.unwrap();
+        let shared = mappings
+            .iter()
+            .find(|m| m.remote_prefix == "/downloads/shared")
+            .unwrap();
+        assert!(!shared.runtime);
+        assert_eq!(shared.local_prefix, "/db/shared");
     }
 }
 

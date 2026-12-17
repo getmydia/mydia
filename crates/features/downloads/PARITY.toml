@@ -102,8 +102,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.category"
@@ -111,8 +112,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.connection_settings"
@@ -120,8 +122,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.download_directory"
@@ -129,8 +132,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.enabled"
@@ -138,8 +142,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.external_torrents"
@@ -147,8 +152,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.host"
@@ -156,8 +162,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.name"
@@ -165,8 +172,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.password"
@@ -174,8 +182,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.port"
@@ -183,8 +192,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.priority"
@@ -192,8 +202,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.type"
@@ -201,8 +212,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.url_base"
@@ -210,8 +222,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.use_ssl"
@@ -219,8 +232,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.username"
@@ -228,8 +242,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:download_clients.web_ui_url"
@@ -237,8 +252,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
 [[entry]]
 id = "config:downloads.audio_language"
@@ -290,8 +306,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
     "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Loaded from PATH_MAPPING_<N>_* env declarations and DB rows; YAML path_mappings list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
 
 [[entry]]
 id = "config:path_mappings.remote_prefix"
@@ -299,8 +316,9 @@ status = "ported"
 evidence = [
     "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
     "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
-notes = "Loaded from PATH_MAPPING_<N>_* env declarations and DB rows; YAML path_mappings list parsing is not ported."
+notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
 
 [[entry]]
 id = "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor"
