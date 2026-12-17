@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
+import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, check } from "../accounts/adminUi";
@@ -189,6 +190,7 @@ export function SettingsPage() {
                 actions={<SettingControl row={row} onSave={(value) => onSave(row.key, value)} />}
               />
             ))}
+            {name === "Streaming" && general.data?.hwaccel && <HwaccelRow hwaccel={general.data.hwaccel} />}
           </AdminList>
           {name === "Media" && <SmartSpaceCard rows={byKey} onSave={onSave} />}
         </AdminSection>
@@ -209,6 +211,31 @@ export function SettingsPage() {
         </span>
       </div>
     </AdminPage>
+  );
+}
+
+/** The hardware-acceleration row Elixir renders inside the Streaming category. */
+function HwaccelRow({ hwaccel }: { hwaccel: components["schemas"]["HardwareTranscoding"] }) {
+  const t = useT();
+  const accelerated = hwaccel.backend != null;
+  const detail = accelerated
+    ? `${t("%{backend} on %{device}", { backend: hwaccel.backend as string, device: hwaccel.device ?? t("unknown device") })}${
+        hwaccel.decode_profiles.length > 0
+          ? ` · ${t("decodes %{profiles}", { profiles: hwaccel.decode_profiles.join(", ") })}`
+          : ""
+      }`
+    : t("Unavailable: %{reason}", { reason: hwaccel.reason ?? "" });
+  return (
+    <AdminRow
+      id="hwaccel-status"
+      title={t("Hardware transcoding")}
+      details={<div className="text-xs opacity-60">{detail}</div>}
+      badges={
+        <span className={`badge ${accelerated ? "badge-success" : "badge-ghost"}`}>
+          {accelerated ? t("Accelerated") : t("Software")}
+        </span>
+      }
+    />
   );
 }
 

@@ -5766,8 +5766,10 @@ export interface components {
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
             default_locale: string;
-            /** @description The instance time zone from `TZ`, or `Etc/UTC` (always present). The
-             *     profile's time zone select names it as the server default. */
+            /**
+             * @description The instance time zone from `TZ`, or `Etc/UTC` (always present). The
+             *     profile's time zone select names it as the server default.
+             */
             instance_time_zone?: string | null;
             local_enabled: boolean;
             locales: string[];
@@ -6714,6 +6716,7 @@ export interface components {
         /** @description The general settings page. */
         GeneralSettings: {
             categories: components["schemas"]["SettingsCategory"][];
+            hwaccel?: null | components["schemas"]["HardwareTranscoding"];
             /** @description Stored rows of registered settings that cannot be used. */
             invalid: components["schemas"]["InvalidSetting"][];
         };
@@ -6722,6 +6725,20 @@ export interface components {
             /** Format: int64 */
             id?: number | null;
             name?: string | null;
+        };
+        /**
+         * @description What the host's hardware can transcode (`Streaming.HardwareAccel.capabilities/0`),
+         *     for the Streaming section's "Hardware transcoding" row.
+         */
+        HardwareTranscoding: {
+            /** @description The backend in use (`vaapi`); `null` is software transcoding. */
+            backend?: string | null;
+            /** @description ffprobe names of the codecs the device decodes. */
+            decode_profiles: string[];
+            /** @description The render device, when a backend is in use. */
+            device?: string | null;
+            /** @description Why there is no backend. */
+            reason?: string | null;
         };
         /**
          * @description Canonical HDR base formats (`Mydia.Library.Hdr.base()`).
