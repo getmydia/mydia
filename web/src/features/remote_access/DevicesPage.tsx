@@ -16,6 +16,89 @@ const VISIBLE = 10;
 
 const inactive = (d: Device) => !d.online || d.is_revoked;
 
+type PlatformKind = "android" | "ios" | "web" | "macos" | "windows" | "linux" | "other";
+
+/** Maps the player's device type or OS to the icon shown beside it. */
+export function platformKind(platform: string): PlatformKind {
+  switch (platform.trim().toLowerCase()) {
+    case "android":
+      return "android";
+    case "ios":
+    case "ipados":
+      return "ios";
+    case "web":
+    case "browser":
+      return "web";
+    case "macos":
+    case "mac":
+    case "darwin":
+      return "macos";
+    case "windows":
+    case "win":
+      return "windows";
+    case "linux":
+    case "flatpak":
+      return "linux";
+    default:
+      return "other";
+  }
+}
+
+function PlatformIcon({ platform }: { platform: string }) {
+  const kind = platformKind(platform);
+  return (
+    <span
+      data-platform-icon={kind}
+      aria-hidden="true"
+      className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-base-content/60"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+        {kind === "android" && (
+          <>
+            <rect x="6" y="5" width="12" height="14" rx="2" />
+            <path d="M9 5v14M15 5v14" />
+          </>
+        )}
+        {kind === "ios" && (
+          <>
+            <rect x="7" y="3" width="10" height="18" rx="2.5" />
+            <path d="M11 18h2" />
+          </>
+        )}
+        {kind === "web" && (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+          </>
+        )}
+        {kind === "macos" && (
+          <>
+            <rect x="3" y="5" width="18" height="11" rx="1.5" />
+            <path d="M2 19h20" />
+          </>
+        )}
+        {kind === "windows" && (
+          <>
+            <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+          </>
+        )}
+        {kind === "linux" && (
+          <>
+            <rect x="4" y="4" width="16" height="11" rx="1.5" />
+            <path d="M9 19h6" />
+          </>
+        )}
+        {kind === "other" && (
+          <>
+            <rect x="5" y="4" width="14" height="16" rx="2" />
+            <path d="M9 8h6M9 12h6" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+
 /** `format_relative_time/2`. */
 function lastSeen(t: T, iso: string, now = Date.now()): string {
   const diff = Math.floor((now - new Date(iso).getTime()) / 1000);
@@ -35,6 +118,7 @@ function DeviceRow({ device, onAction }: { device: Device; onAction: (c: Confirm
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
+              <PlatformIcon platform={device.platform} />
               <span className="truncate text-sm font-medium">{device.device_name}</span>
               <span className="badge badge-ghost badge-xs">{device.platform}</span>
               {revoked ? (
@@ -101,6 +185,17 @@ function DownloadCard() {
       <div className="card-body">
         <h2 className="card-title mb-1 text-lg">{t("Get the app")}</h2>
         <p className="mb-4 text-base-content/70">{t("Install the Mydia player, then connect it with a pairing code above.")}</p>
+        <a
+          id="web-player-tile"
+          href="/player"
+          className="mb-3 flex items-center gap-3 rounded-box border border-primary/30 bg-base-200 p-4 hover:border-primary/60 hover:shadow-md"
+        >
+          <PlatformIcon platform="web" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold">{t("Web player")}</div>
+            <div className="truncate text-xs text-base-content/50">{t("Open the player in your browser")}</div>
+          </div>
+        </a>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {DOWNLOADS.map((id) => (
             <a
@@ -111,6 +206,7 @@ function DownloadCard() {
               rel="noopener"
               className="flex items-center gap-3 rounded-box border border-base-300 p-4 hover:border-primary/40 hover:shadow-md"
             >
+              <PlatformIcon platform={id} />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{downloadName(t, id)}</div>
                 <div className="truncate text-xs text-base-content/50">{downloadLabel(t, id)}</div>
@@ -129,7 +225,10 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
   const me = useMe();
   const status = useQuery(statusQuery);
   const on = status.data?.remote_access_enabled ?? false;
-  const available = on && (status.data?.enabled ?? false);
+  const running = status.data?.enabled ?? false;
+  const relay = status.data?.relay_connected ?? false;
+  const available = on && running && relay;
+  const waiting = on && (!running || !relay);
   return (
     <div id="pairing-card" className="card bg-base-100 shadow-sm">
       <div className="card-body">
@@ -152,7 +251,7 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
             <div className="flex-1">
               <div className="font-semibold">{t("Pairing is unavailable")}</div>
               <div className="text-xs text-base-content/50">
-                {status.isPending ? null : on ? (
+                {status.isPending ? null : waiting ? (
                   t("Connecting to the relay. Try again in a moment.")
                 ) : (
                   <>

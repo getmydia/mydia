@@ -23,6 +23,16 @@ test("pairing_off_notice_and_revoke_device", async ({ page }) => {
   await expect(row.getByRole("button", { name: /Revoke access/ })).toHaveCount(0);
 });
 
+test("devices_show_platform_icon_and_web_player_tile", async ({ page }) => {
+  await page.goto("/devices");
+  const row = page.locator(`#device-${SEEDED_DEVICE}`);
+  await expect(row).toContainText("Seeded Phone");
+  await expect(row.locator('[data-platform-icon="android"]')).toHaveCount(1);
+  const web = page.locator("#web-player-tile");
+  await expect(web).toHaveAttribute("href", "/player");
+  await expect(web).toContainText("Web player");
+});
+
 test("admin_devices_redirects", async ({ page }) => {
   await page.goto("/admin/devices");
   await expect(page).toHaveURL(/\/devices$/);

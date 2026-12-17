@@ -425,6 +425,7 @@ async fn device_and_claim_routes() {
             json!({
                 "remote_access_enabled": true, "enabled": true,
                 "endpoint_addr": NODE_ADDR, "connected_peers": 0,
+                "relay_connected": false,
             })
         );
 
