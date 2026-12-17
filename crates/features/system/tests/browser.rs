@@ -272,7 +272,13 @@ async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
         .unwrap();
 
         assert!(body.contains("# TYPE mydia_uptime_seconds gauge"), "{body}");
-        assert!(body.contains("mydia_build_info{version=\""), "{body}");
+        assert!(
+            body.contains(&format!(
+                "mydia_build_info{{version=\"{}\"}} 1",
+                mydia_system::compat::server_version()
+            )),
+            "{body}"
+        );
         assert!(
             body.contains("mydia_oban_jobs{queue=\"maintenance\",state=\"available\"} 1"),
             "{body}"

@@ -491,6 +491,10 @@ async fn fetch_show_episodes(
         Provider::Tmdb => {
             let mut episodes = Vec::new();
             for &season_num in season_numbers {
+                // `EpisodeSync.refresh_episodes_for_tv_show/2`: invalidate the
+                // season's cache before the refresh fetch, so a warm 24 h
+                // entry never hides a provider-side change.
+                metadata.invalidate_season(provider_id, i64::from(season_num), None, None);
                 let s = metadata
                     .fetch_season(
                         series_ref,
@@ -542,6 +546,14 @@ async fn fetch_show_episodes(
                 let Some(&tvdb_sid) = tvdb_season_ids.get(&i64::from(season_num)) else {
                     continue;
                 };
+                // `refresh_seasons/3` and `refresh_episodes_for_tv_show/2`:
+                // drop the season's cached entry before refreshing it.
+                metadata.invalidate_season(
+                    provider_id,
+                    i64::from(season_num),
+                    None,
+                    Some(tvdb_sid),
+                );
                 let s = metadata
                     .fetch_season(
                         series_ref,
@@ -620,9 +632,12 @@ impl MetadataRefreshWorker {
         };
 
         let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+        // `Refresh.fetch/5` calls uncached `Metadata.fetch_by_ref/3`, so a
+        // manual or scheduled refresh inside the hour never reads a warm
+        // details cache.
         let fetched = self
             .metadata
-            .fetch(
+            .fetch_by_ref(
                 Ref {
                     provider,
                     id: provider_id,
@@ -1353,9 +1368,10 @@ impl Worker for EpisodeFetchWorker {
         };
 
         let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+        // `EpisodeSync` fetches the show through uncached `Metadata.fetch_by_ref/3`.
         let fetched = match self
             .metadata
-            .fetch(
+            .fetch_by_ref(
                 Ref {
                     provider,
                     id: provider_id,
@@ -1612,8 +1628,10 @@ pub async fn fetch_episodes_inline(
         return Err("missing_provider_id".to_owned());
     };
     let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+    // `Media.fetch_episodes_for_new_show/2` runs `EpisodeSync`, which uses
+    // uncached `Metadata.fetch_by_ref/3`.
     let fetched = metadata
-        .fetch(
+        .fetch_by_ref(
             Ref {
                 provider,
                 id: provider_id,

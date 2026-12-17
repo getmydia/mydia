@@ -130,7 +130,7 @@ async fn health_shape() {
         serde_json::json!({
             "status": "ok",
             "service": "mydia",
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": mydia_system::compat::server_version(),
             "dev_mode": cfg!(debug_assertions),
             "timestamp": "2027-01-15T08:00:00.123456Z",
         })

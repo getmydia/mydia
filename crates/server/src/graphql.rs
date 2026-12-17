@@ -163,6 +163,17 @@ async fn graphql(
     headers: HeaderMap,
     GqlRequest(request): GqlRequest,
 ) -> Response {
+    // `MydiaWeb.Plugs.AbsintheContext`: a device-bound access token marks
+    // its paired device seen, so an HTTP player does not read as offline.
+    // A plain sign-in carries no `device_id` and changes nothing.
+    if let Some(device_id) = principal.as_ref().and_then(|p| p.device_id)
+        && let Some(devices) = state
+            .app
+            .services
+            .get::<dyn mydia_accounts::hooks::DeviceDirectory>()
+    {
+        devices.touch(device_id).await;
+    }
     let device_profile = headers
         .get(DEVICE_PROFILE_HEADER)
         .and_then(|v| v.to_str().ok())

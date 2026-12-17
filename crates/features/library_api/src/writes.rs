@@ -128,7 +128,7 @@ async fn lookup_tvdb_id(metadata: &Metadata, title: &str, year: Option<i32>) -> 
 
 async fn fetch_tvdb_metadata(metadata: &Metadata, tvdb_id: i32) -> Option<MediaMetadata> {
     metadata
-        .fetch(
+        .fetch_by_ref(
             Ref::tvdb(i64::from(tvdb_id)),
             &fetch_options(MediaKind::TvShow),
         )
@@ -160,7 +160,7 @@ pub(crate) async fn resolve_movie(
 ) -> Result<AddMediaInput, ()> {
     let metadata = Metadata::from_state(state);
     let meta = metadata
-        .fetch(
+        .fetch_by_ref(
             Ref::tmdb(i64::from(tmdb_id)),
             &fetch_options(MediaKind::Movie),
         )
@@ -239,7 +239,7 @@ pub(crate) async fn resolve_tv_show(
     }
     let tmdb_id = tmdb_id.ok_or(())?;
     let fetched = metadata
-        .fetch(
+        .fetch_by_ref(
             Ref::tmdb(i64::from(tmdb_id)),
             &fetch_options(MediaKind::TvShow),
         )

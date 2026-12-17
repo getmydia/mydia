@@ -294,6 +294,50 @@ async fn paired_tokens_authenticate() {
 }
 
 #[tokio::test]
+async fn http_graphql_touches_the_device_last_seen_at() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let (_, cookie) = app.session("alice", Role::User).await;
+        let paired = app.pair(&cookie).await;
+
+        // Forget the pairing-time liveness stamp so only a GraphQL request can
+        // set it again.
+        execute_all(
+            &app.state.db,
+            &[&format!(
+                "UPDATE remote_devices SET last_seen_at = NULL WHERE id = '{}'",
+                paired.device_id
+            )],
+        )
+        .await;
+        let reply = app.get("/api/v1/remote-access/devices", &cookie).await;
+        assert_eq!(reply.status, StatusCode::OK, "{backend:?}");
+        let devices = reply.json();
+        assert_eq!(devices[0]["last_seen_at"], Value::Null, "{devices}");
+        assert_eq!(devices[0]["online"], false, "{devices}");
+
+        // A device-bound access token on HTTP GraphQL records liveness, like
+        // AbsintheContext's RemoteAccess.touch_device_from_claims/1.
+        let reply = app
+            .graphql("{ devices { id } }", &paired.access_token)
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{backend:?}");
+        assert_eq!(
+            reply.json()["data"]["devices"][0]["id"],
+            json!(paired.device_id.to_string())
+        );
+
+        let reply = app.get("/api/v1/remote-access/devices", &cookie).await;
+        let devices = reply.json();
+        assert_eq!(
+            devices[0]["last_seen_at"], "2027-01-15T08:00:00Z",
+            "{backend:?} {devices}"
+        );
+        assert_eq!(devices[0]["online"], true, "{devices}");
+    }
+}
+
+#[tokio::test]
 async fn revoked_device_media_token_refused() {
     for backend in backends() {
         let app = App::new(backend, &[]).await;

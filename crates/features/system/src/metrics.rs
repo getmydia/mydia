@@ -69,7 +69,7 @@ pub async fn export(state: &AppState) -> Option<String> {
     let _ = writeln!(
         out,
         "mydia_build_info{{version=\"{}\"}} 1",
-        escape_label(env!("CARGO_PKG_VERSION"))
+        escape_label(&crate::compat::server_version())
     );
 
     let jobs = state

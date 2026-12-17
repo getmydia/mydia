@@ -28,7 +28,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "status": "ok",
         "service": "mydia",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::compat::server_version(),
         "dev_mode": cfg!(debug_assertions),
         "timestamp": state.clock.now().to_rfc3339_opts(SecondsFormat::AutoSi, true),
     }))

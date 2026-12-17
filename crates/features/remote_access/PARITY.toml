@@ -277,5 +277,6 @@ evidence = [
     "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
     "mydia-remote-access::host::login_device_reuses_client_device_id",
     "mydia-remote-access::host::device_token_verifies_until_revoked",
+    "mydia-server::remote_access_api::http_graphql_touches_the_device_last_seen_at",
 ]
-notes = "Device tokens are Argon2 hashes, verified against every non-revoked device; `last_seen_at` is touched at most once per 300 s."
+notes = "Device tokens are Argon2 hashes, verified against every non-revoked device; `last_seen_at` is touched at most once per 300 s by media tokens, p2p requests, access-token refresh and HTTP GraphQL requests carrying a device-bound access token (`AbsintheContext.touch_device_from_claims/1`)."

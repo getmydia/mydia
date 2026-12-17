@@ -244,6 +244,32 @@ async fn caches_answers_but_not_failures() {
 }
 
 #[tokio::test]
+async fn fetch_by_ref_bypasses_the_warm_cache_while_fetch_stays_cached() {
+    let (_db, relay, metadata) = setup(&[]).await;
+    // Normal reads use the one-hour cache: the second fetch asks nothing.
+    metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap();
+    metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap();
+    assert_eq!(relay.hits("/tmdb/movies/603").len(), 1);
+
+    // The uncached path (Refresh.fetch/5, EpisodeSync, Media.Add) always
+    // goes to the relay, even with a warm cache entry for the same key.
+    metadata
+        .fetch_by_ref(Ref::tmdb(603), &movie())
+        .await
+        .unwrap();
+    assert_eq!(relay.hits("/tmdb/movies/603").len(), 2);
+    metadata
+        .fetch_by_ref(Ref::tmdb(603), &movie())
+        .await
+        .unwrap();
+    assert_eq!(relay.hits("/tmdb/movies/603").len(), 3);
+
+    // The warm entry still answers the cached wrapper afterwards.
+    metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap();
+    assert_eq!(relay.hits("/tmdb/movies/603").len(), 3);
+}
+
+#[tokio::test]
 async fn a_guessed_type_is_vetted_against_known_ids() {
     let (_db, relay, metadata) = setup(&[]).await;
     // Listing 1396 as a show records its type.

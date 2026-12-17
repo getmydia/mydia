@@ -29,6 +29,7 @@ use mydia_http::{AppState, ProvideCtx};
 use mydia_jobs::{HistoryFilter, Job, Jobs};
 use mydia_library::Library;
 use mydia_library::api_items::ExternalId;
+use mydia_metadata::{FetchOptions, MediaKind, Metadata, Ref, default_append_to_response};
 use sea_orm::ConnectionTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -1108,6 +1109,24 @@ async fn library_api_add_movie_creates_items_reports_errors_and_queues_search() 
     for backend in backends() {
         log.lock().unwrap().clear();
         let app = App::with_env(backend, metadata_env(&relay_url)).await;
+        // Warm the cached details entry for the same ref/options; Media.Add
+        // resolves through the uncached Metadata::fetch_by_ref path, so the
+        // add must still ask the relay.
+        let metadata = Metadata::from_state(&app.state);
+        let warm_opts = FetchOptions {
+            media_type: Some(MediaKind::Movie),
+            append_to_response: Some(default_append_to_response(MediaKind::Movie)),
+            ..FetchOptions::default()
+        };
+        metadata.fetch(Ref::tmdb(603), &warm_opts).await.unwrap();
+        assert_eq!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.starts_with("/tmdb/movies/603"))
+                .count(),
+            1
+        );
         let add_movie = "mutation($input: AddMovieInput!) { addMovie(input: $input) { mediaItem { id title tmdbId monitored type } userErrors { field code message } } }";
 
         let body = app.gql(add_movie, json!({"input": {"tmdbId": 603}})).await;
@@ -1118,6 +1137,15 @@ async fn library_api_add_movie_creates_items_reports_errors_and_queues_search() 
         assert_eq!(item["tmdbId"], 603);
         assert_eq!(item["monitored"], true);
         assert_eq!(item["type"], "MOVIE");
+        assert_eq!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.starts_with("/tmdb/movies/603"))
+                .count(),
+            2,
+            "add resolution bypassed the warm cache"
+        );
         assert_eq!(
             app.library()
                 .find_by_external_id(&ExternalId::Tmdb(603), Some("movie"))

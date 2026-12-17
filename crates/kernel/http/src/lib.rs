@@ -19,6 +19,6 @@ pub use error::ApiError;
 pub use feature::{BoxedFuture, Feature, ProvideCtx};
 pub use openapi::merged_openapi;
 pub use origin::{ClientIp, public_origin, request_origin};
-pub use router::api_router;
+pub use router::{api_router, server_version};
 pub use settings::kernel_settings;
 pub use state::AppState;

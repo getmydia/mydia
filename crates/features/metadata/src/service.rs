@@ -183,6 +183,8 @@ impl Metadata {
     }
 
     /// `fetch_by_ref_cached/3` (one hour): full metadata of a movie or show.
+    /// Refreshes, episode fetches and `Media.Add` use [`Metadata::fetch_by_ref`]
+    /// (uncached), as Elixir does.
     pub async fn fetch(&self, r: Ref, opts: &FetchOptions) -> Result<MediaMetadata, MetadataError> {
         let relay = self.relay();
         let mut append = opts.append_to_response.clone().unwrap_or_default();
@@ -197,6 +199,18 @@ impl Metadata {
         self.cache
             .fetch(key, TimeDelta::hours(1), relay.fetch_by_ref(r, opts))
             .await
+    }
+
+    /// `fetch_by_ref/3` (not cached): full metadata of a movie or show,
+    /// straight from the relay. `Refresh.fetch/5`, `EpisodeSync` and
+    /// `Media.Add` call this rather than the cached wrapper so a manual
+    /// refresh inside the hour never answers from a warm cache.
+    pub async fn fetch_by_ref(
+        &self,
+        r: Ref,
+        opts: &FetchOptions,
+    ) -> Result<MediaMetadata, MetadataError> {
+        self.relay().fetch_by_ref(r, opts).await
     }
 
     /// `fetch_season_by_ref_cached/4` (24 hours): a season and its episodes.

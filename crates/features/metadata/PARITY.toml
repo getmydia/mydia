@@ -63,8 +63,9 @@ evidence = [
     "mydia-metadata::relay::curated_lists_discover_and_genres",
     "mydia-metadata::relay::collections_recommendations_and_watch_providers",
     "mydia-metadata::relay::caches_answers_but_not_failures",
+    "mydia-metadata::relay::fetch_by_ref_bypasses_the_warm_cache_while_fetch_stays_cached",
 ]
-notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, people (person search, popular people and person details with combined credits through `Metadata::search_people`/`popular_people`/`fetch_person`), and `RegionalSources` (`regional_sources::fetch`/`available_services`) through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: `NfoWriter`. SIMPLIFIED: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
+notes = "`fetch` is the 1 h `fetch_by_ref_cached/3` wrapper while `fetch_by_ref` is the uncached `fetch_by_ref/3` used by refresh, `EpisodeFetch` and `Media.Add`, so a refresh inside the hour never reads a warm details entry. Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, people (person search, popular people and person details with combined credits through `Metadata::search_people`/`popular_people`/`fetch_person`), and `RegionalSources` (`regional_sources::fetch`/`available_services`) through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: `NfoWriter`. SIMPLIFIED: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
 
 [[entry]]
 id = "job:Mydia.Jobs.AiringEpisodeRefresh"
@@ -73,7 +74,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter",
 ]
-notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 15 min), `EpisodePlaceholder` + `due_airing_seasons` selection (`hot` +/-1d vs `all` -14d..+7d via `Library`), relay season fetches, persistence of refreshed metadata/provider ids and season episodes through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: a refreshed episode title change records no activity entry and does not rewrite NFO sidecars (`NfoWriter` is not ported)."
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 15 min), `EpisodePlaceholder` + `due_airing_seasons` selection (`hot` +/-1d vs `all` -14d..+7d via `Library`), relay season fetches, persistence of refreshed metadata/provider ids and season episodes through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. Each refreshed season is invalidated before its fetch (`EpisodeSync.refresh_seasons/3`). SIMPLIFIED: a refreshed episode title change records no activity entry and does not rewrite NFO sidecars (`NfoWriter` is not ported)."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingAgeBackfill"
@@ -100,7 +101,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pending",
 ]
-notes = "Queue `media`, `max_attempts` 3, infinite unique on `media_item_id` over pending states, `enqueue_episode_fetch` / `episode_fetch_pending`, discards missing items or non-shows, fetches show and seasons from relay, persists episodes via `Library::upsert_episodes`, applies initial season monitoring, stamps `seasons_refreshed_at`, queues `Mydia.Jobs.TVShowSearch` for `search_on_add`, and emits `media_item.episodes_refreshed` `ActivityRecord`. SIMPLIFIED: a failed season returns `Outcome::Error` on every attempt instead of accepting the partial result on the final attempt, and season 0 (specials) is skipped in this background fetch."
+notes = "Queue `media`, `max_attempts` 3, infinite unique on `media_item_id` over pending states, `enqueue_episode_fetch` / `episode_fetch_pending`, discards missing items or non-shows, fetches show and seasons from relay, persists episodes via `Library::upsert_episodes`, applies initial season monitoring, stamps `seasons_refreshed_at`, queues `Mydia.Jobs.TVShowSearch` for `search_on_add`, and emits `media_item.episodes_refreshed` `ActivityRecord`. SIMPLIFIED: a failed season returns `Outcome::Error` on every attempt instead of accepting the partial result on the final attempt, and season 0 (specials) is skipped in this background fetch. The show is fetched through uncached `Metadata::fetch_by_ref` and each season's cache entry is invalidated before its refresh fetch (`EpisodeSync.refresh_episodes_for_tv_show/2`)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MetadataBackfill"
@@ -118,7 +119,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_failures",
 ]
-notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 30 min) on scheduled `refresh_all`, provider resolution (`resolve_provider`) and title-search recovery, relay detail and season fetches, persistence of refreshed metadata/provider ids/content_rating_age, reclassification and episode upserts through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `NfoWriter` is not ported, so a refresh does not rewrite `.nfo` sidecars."
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 30 min) on scheduled `refresh_all`, provider resolution (`resolve_provider`) and title-search recovery, relay detail and season fetches, persistence of refreshed metadata/provider ids/content_rating_age, reclassification and episode upserts through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. Details come from uncached `Metadata::fetch_by_ref` (`Refresh.fetch/5`) and each refreshed season's cache entry is invalidated before its fetch (`EpisodeSync.refresh_episodes_for_tv_show/2`), so a manual or scheduled refresh never reads a warm 1 h/24 h entry; non-refresh reads keep the cache. SIMPLIFIED: `NfoWriter` is not ported, so a refresh does not rewrite `.nfo` sidecars."
 
 [[entry]]
 id = "page:/discover"

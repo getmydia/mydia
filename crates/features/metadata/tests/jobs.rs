@@ -22,13 +22,15 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_jobs::{Engine, HistoryFilter, Job, JobState, Jobs, JobsConfig, Outcome, Worker};
 use mydia_library::Library;
 use mydia_library::scan::CandidateMatcher;
-use mydia_metadata::MetadataFeature;
 use mydia_metadata::jobs::{
     AIRING_EPISODE_REFRESH, AiringEpisodeRefreshWorker, AiringScope, CONTENT_RATING_AGE_BACKFILL,
     CONTENT_RATING_FETCH, ContentRatingAgeBackfillWorker, ContentRatingFetchWorker, EPISODE_FETCH,
     EpisodeFetchWorker, METADATA_BACKFILL, METADATA_REFRESH, MetadataBackfillWorker,
     MetadataRefreshWorker, due_airing_seasons, enqueue_episode_fetch, episode_fetch_pending,
     placeholder,
+};
+use mydia_metadata::{
+    FetchOptions, MediaKind, MetadataFeature, Ref, SeasonOptions, default_append_to_response,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -394,6 +396,34 @@ async fn metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_fa
             Outcome::Error("not_found".to_owned())
         );
 
+        // Warm the one-hour details cache and the 24-hour season cache for the
+        // same refs the refresh will fetch; the refresh must still go to the
+        // relay (uncached fetch_by_ref + season invalidation).
+        let metadata = env.metadata();
+        let movie_opts = FetchOptions {
+            media_type: Some(MediaKind::Movie),
+            append_to_response: Some(default_append_to_response(MediaKind::Movie)),
+            ..FetchOptions::default()
+        };
+        metadata.fetch(Ref::tmdb(603), &movie_opts).await.unwrap();
+        let show_opts = FetchOptions {
+            media_type: Some(MediaKind::TvShow),
+            append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
+            ..FetchOptions::default()
+        };
+        metadata.fetch(Ref::tvdb(81189), &show_opts).await.unwrap();
+        let season_opts = SeasonOptions {
+            tvdb_season_id: Some(30272),
+            ..SeasonOptions::default()
+        };
+        metadata
+            .fetch_season(Ref::tvdb(81189), 1, &season_opts)
+            .await
+            .unwrap();
+        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+
         // Subscribe to events to capture PassFailures ActivityRecord.
         let mut rx = env.state.events.subscribe_all();
         let outcome = worker
@@ -405,10 +435,11 @@ async fn metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_fa
             .await;
         assert_eq!(outcome, Outcome::Ok);
 
-        // Movie 603 and TVDB 81189 + Season 1 (30272) were fetched from relay.
-        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 1);
-        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
-        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+        // Movie 603 and TVDB 81189 + Season 1 (30272) were fetched from the
+        // relay again, bypassing the warm cache entries above.
+        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 2);
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 2);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 2);
 
         let evt = loop {
             let evt = rx.try_recv().expect("expected an activity event");
@@ -534,6 +565,19 @@ async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitte
                 .await,
             Outcome::Snooze(s) if (1..=900).contains(&s)
         ));
+        // A stale season cache entry must not hide provider changes: the
+        // airing refresh invalidates season 1 before fetching it.
+        let metadata = env.metadata();
+        let season_opts = SeasonOptions {
+            tvdb_season_id: Some(30272),
+            ..SeasonOptions::default()
+        };
+        metadata
+            .fetch_season(Ref::tvdb(81189), 1, &season_opts)
+            .await
+            .unwrap();
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+
         // Snoozed hot run fetches season 1 (30272) for TVDB 81189.
         assert_eq!(
             worker
@@ -545,7 +589,14 @@ async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitte
                 .await,
             Outcome::Ok
         );
-        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 2);
+
+        // Non-refresh season reads stay cached after the refresh.
+        metadata
+            .fetch_season(Ref::tvdb(81189), 1, &season_opts)
+            .await
+            .unwrap();
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 2);
     }
 }
 
@@ -648,6 +699,26 @@ async fn episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pend
             Outcome::Discard("not_found".to_owned())
         );
 
+        // Warm both caches the worker will read; EpisodeFetch fetches the
+        // show uncached and invalidates the season before refreshing it.
+        let metadata = env.metadata();
+        let show_opts = FetchOptions {
+            media_type: Some(MediaKind::TvShow),
+            append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
+            ..FetchOptions::default()
+        };
+        metadata.fetch(Ref::tvdb(81189), &show_opts).await.unwrap();
+        let season_opts = SeasonOptions {
+            tvdb_season_id: Some(30272),
+            ..SeasonOptions::default()
+        };
+        metadata
+            .fetch_season(Ref::tvdb(81189), 1, &season_opts)
+            .await
+            .unwrap();
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+
         // Drive the queued job through Engine to completion.
         let mut rx = env.state.events.subscribe_all();
         let engine = Engine::builder(env.jobs.as_ref().clone())
@@ -667,8 +738,8 @@ async fn episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pend
         assert_eq!(ran[0].1, JobState::Completed);
         assert!(!episode_fetch_pending(&env.jobs, show_id).await.unwrap());
 
-        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
-        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 2);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 2);
 
         let mut saw_refreshed = false;
         while let Ok(evt) = rx.try_recv() {

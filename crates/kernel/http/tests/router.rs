@@ -127,7 +127,7 @@ async fn health_returns_ok_json() {
     let (status, _, body) = get_json("/api/v1/health").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
-    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(body["version"], mydia_http::server_version());
 }
 
 #[tokio::test]
