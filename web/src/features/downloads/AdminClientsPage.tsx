@@ -370,6 +370,18 @@ export function AdminClientsPage() {
           title={t("Delete '%{name}'?", { name: deleting.name })}
           onClose={() => setDeleting(null)}
         >
+          {deleting.pending_download_count > 0 ? (
+            <p className="py-2">
+              {t.nt(
+                "%{count} download is still waiting on this client. Deleting it will not stop them in the client itself, and the ones still in flight move to the Issues tab where you can clear them. If you re-add a client holding these same torrents, Mydia picks them back up automatically.",
+                "%{count} downloads are still waiting on this client. Deleting it will not stop them in the client itself, and the ones still in flight move to the Issues tab where you can clear them. If you re-add a client holding these same torrents, Mydia picks them back up automatically.",
+                deleting.pending_download_count,
+                { count: deleting.pending_download_count },
+              )}
+            </p>
+          ) : (
+            <p className="py-2">{t("No downloads are waiting on this client.")}</p>
+          )}
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" id="cancel-delete-download-client" onClick={() => setDeleting(null)}>
               {t("Cancel")}

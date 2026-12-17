@@ -313,9 +313,10 @@ pub(crate) async fn list_clients(
 ) -> Result<Json<ClientListResponse>, ApiError> {
     let downloads = service(&state);
     let rows = downloads.check_all_client_health().await?;
-    let data = rows
-        .into_iter()
-        .map(|(config, health)| ClientSummary {
+    let mut data = Vec::with_capacity(rows.len());
+    for (config, health) in rows {
+        let pending_download_count = downloads.count_downloads_for_client(&config.name).await?;
+        data.push(ClientSummary {
             id: config.id,
             name: config.name,
             client_type: config.client_type,
@@ -325,8 +326,9 @@ pub(crate) async fn list_clients(
             port: config.port,
             use_ssl: config.use_ssl,
             health,
-        })
-        .collect();
+            pending_download_count,
+        });
+    }
     Ok(Json(ClientListResponse { data }))
 }
 

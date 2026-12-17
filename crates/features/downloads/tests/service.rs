@@ -503,6 +503,61 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
 }
 
 #[tokio::test]
+async fn count_downloads_for_client_excludes_imported_rows() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let pending = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Pending".to_owned(),
+                download_client: Some("qbit-main".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let imported = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Imported".to_owned(),
+                download_client: Some("qbit-main".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(imported, |active| {
+                active.imported_at = Set(Some(UtcSeconds::new(ctx.clock.now())));
+            })
+            .await
+            .unwrap();
+        service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Other".to_owned(),
+                download_client: Some("other-client".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let _ = pending;
+        assert_eq!(
+            service
+                .count_downloads_for_client("qbit-main")
+                .await
+                .unwrap(),
+            1,
+            "{backend:?}"
+        );
+        assert_eq!(
+            service
+                .count_downloads_for_client("other-client")
+                .await
+                .unwrap(),
+            1,
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn path_mapping_suggestions_and_backfill_job() {
     for backend in backends() {
         let root = tempfile::tempdir().unwrap();

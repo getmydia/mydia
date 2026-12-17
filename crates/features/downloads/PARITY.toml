@@ -467,7 +467,7 @@ evidence = [
 [[entry]]
 id = "page:/admin/clients"
 status = "ported"
-notes = "SPA `/admin/clients` page ported: client config CRUD, type-specific fields, test/refresh, enable/priority, runtime read-only detection, delete confirmation; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: unsaved-config test route and pending-download delete count (no API)."
+notes = "SPA `/admin/clients` page ported: client config CRUD, type-specific fields, test/refresh, enable/priority, runtime read-only detection, delete confirmation with pending-download count (`pending_download_count` on GET /clients); component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: unsaved-config test route."
 
 [[entry]]
 id = "page:/admin/path-mappings"

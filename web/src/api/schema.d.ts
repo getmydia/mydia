@@ -5806,6 +5806,11 @@ export interface components {
             host?: string | null;
             id: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Downloads still waiting on this client (`count_downloads_for_client/1`).
+             */
+            pending_download_count: number;
             /** Format: int32 */
             port?: number | null;
             /** Format: int32 */

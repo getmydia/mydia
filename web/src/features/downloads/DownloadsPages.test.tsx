@@ -297,6 +297,7 @@ function clientSummary(over: Record<string, unknown> = {}) {
     port: 8080,
     use_ssl: false,
     health: { status: "healthy", details: { version: "4.6.0" }, error: null, checked_at: "2026-12-16T10:00:00Z" },
+    pending_download_count: 0,
     ...over,
   };
 }
@@ -429,13 +430,33 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
   });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  // Delete confirmation.
+  // Delete confirmation warns how many downloads are still waiting.
   fireEvent.click(document.getElementById(`delete-download-client-${CLIENT_ID}`)!);
   dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Delete 'qbit-main'?")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("No downloads are waiting on this client."),
+  ).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete client" }));
   expect(await screen.findByText("Download client deleted successfully")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/downloads/clients/${CLIENT_ID}`)).toBe(true);
+});
+
+test("admin_clients_delete_modal_reports_pending_downloads", async () => {
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/clients": {
+        body: { data: [clientSummary({ pending_download_count: 3 })] },
+      },
+    }),
+  );
+  renderApp("/admin/clients");
+  await screen.findByText("qbit-main");
+  fireEvent.click(document.getElementById(`delete-download-client-${CLIENT_ID}`)!);
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    within(dialog).getByText(/3 downloads are still waiting on this client\./),
+  ).toBeInTheDocument();
 });
 
 test("admin_clients_type_fields_validation_empty_and_error_states", async () => {

@@ -515,6 +515,8 @@ pub struct ClientSummary {
     pub port: Option<i32>,
     pub use_ssl: bool,
     pub health: HealthResult,
+    /// Downloads still waiting on this client (`count_downloads_for_client/1`).
+    pub pending_download_count: u64,
 }
 
 /// A full client configuration view (admin only; secrets are never returned
