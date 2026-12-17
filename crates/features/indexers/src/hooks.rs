@@ -5,7 +5,9 @@
 //! owning slice implements them. `downloads` implements [`DownloadGrab`] in
 //! `DownloadsFeature::provide` backed by
 //! `Mydia.Downloads.Queue.initiate_download/2`, and [`ReleaseBlacklist`]
-//! backed by `Mydia.Downloads.Blacklists.reject_blacklisted/2`.
+//! backed by `Mydia.Downloads.Blacklists.reject_blacklisted/2`;
+//! [`TrackerGrabCounts`] is backed by `downloads` over its `downloads` rows
+//! (`Mydia.Indexers.TrackerLimits.grab_counts/0`).
 //! `UpgradeFinalize` has no owner yet (`Mydia.Upgrades` is not ported).
 //! Search workers resolve the hooks from `Services`; a missing grab hook is a
 //! wiring error.
@@ -49,10 +51,11 @@ pub trait UpgradeFinalize: Send + Sync {
 /// Grabs per tracker over the last 24 hours, keyed by
 /// [`crate::configs::tracker_key`] (`Mydia.Indexers.TrackerLimits.grab_counts/0`).
 ///
-/// `downloads` owns the `downloads` rows those counts come from, so it must
-/// register an implementation in `Services`; `search_all` uses it to drop a
-/// capped tracker's results when `skip_capped_trackers` is set. A missing
-/// implementation skips capped-tracker filtering with a debug log.
+/// `downloads` owns the `downloads` rows those counts come from and registers
+/// an implementation in `Services` (`DownloadsFeature::provide`); `search_all`
+/// uses it to drop a capped tracker's results when `skip_capped_trackers` is
+/// set. A missing implementation skips capped-tracker filtering with a debug
+/// log.
 #[async_trait]
 pub trait TrackerGrabCounts: Send + Sync {
     async fn grab_counts(&self) -> Result<HashMap<String, i64>, String>;

@@ -2,11 +2,11 @@
 //! (`Mydia.Indexers.TrackerRules`, `TrackerSightings`, `TrackerLimits`).
 //!
 //! SIMPLIFIED(table:tracker_sightings): Elixir's stale check also treats a
-//! tracker recently seen in `downloads.indexer` grabs as fresh and its daily
-//! grab caps count `downloads` rows from the last 24h. The `downloads` table
-//! belongs to another slice (spec §3.2 rule 2) and has no public API for
-//! those counts yet, so grab recency and `grab_limit` enforcement are not
-//! applied here; query limits and sightings are.
+//! tracker recently seen in `downloads.indexer` grabs as fresh. The
+//! `downloads` table belongs to another slice (spec §3.2 rule 2) and its
+//! public API only exposes grab counts (`TrackerGrabCounts`, used for the
+//! search `grab_limit` caps), not grab recency, so stale detection uses
+//! sightings and rule age only; query limits and sightings are.
 
 use std::collections::{HashMap, HashSet};
 

@@ -721,10 +721,9 @@ impl IndexersService {
             .as_ref()
             .and_then(|services| services.get::<dyn TrackerGrabCounts>())
         else {
-            // SIMPLIFIED(config:tracker_rules.grab_limit): Elixir counts grabs
-            // from downloads rows, which this slice cannot read directly; no
-            // slice registers TrackerGrabCounts yet, so capped tracker results
-            // are kept until downloads provides an implementation.
+            // `downloads` registers the production `TrackerGrabCounts` hook;
+            // a missing hook (partial app or test) skips capped-tracker
+            // filtering rather than failing the search.
             tracing::debug!(
                 "TrackerGrabCounts hook is not registered; capped tracker filtering skipped"
             );

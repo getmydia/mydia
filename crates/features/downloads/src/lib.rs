@@ -20,6 +20,7 @@ pub mod clients;
 pub mod entities;
 mod error;
 pub mod grab;
+mod grab_counts;
 pub mod health;
 pub mod history;
 pub mod importer;
@@ -38,6 +39,7 @@ pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
+pub use grab_counts::DownloadsTrackerGrabCounts;
 pub use importer::DownloadsImporter;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
 pub use service::Downloads;
@@ -105,6 +107,10 @@ impl Feature for DownloadsFeature {
             search_hooks::DownloadsReleaseBlacklist::new((*downloads).clone()),
         );
         services.insert(blacklist)?;
+        let grab_counts: Arc<dyn mydia_indexers::hooks::TrackerGrabCounts> = Arc::new(
+            DownloadsTrackerGrabCounts::new(ctx.db.clone(), ctx.clock.clone()),
+        );
+        services.insert(grab_counts)?;
         services.insert(downloads)
     }
 
