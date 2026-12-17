@@ -93,11 +93,14 @@ docs/          roadmap, parity report, architecture decisions, and design specs
 
 ## Development & building
 
-The reproducible Linux development environment (Rust toolchain, `cargo-nextest`, `mold`, Node 24, `pnpm`, `ffmpeg`, per-worktree PostgreSQL 17 and Redis, and Chromium for Playwright) is defined in [`flake.nix`](flake.nix):
+The reproducible Linux development environment (Rust toolchain, `cargo-nextest`, `mold`, Node 24, `pnpm`, `ffmpeg`, per-worktree PostgreSQL 17, and Chromium for Playwright) is defined with [devenv](https://devenv.sh) in [`devenv.nix`](devenv.nix):
 
 ```bash
-# Enter the Nix dev shell (or use `direnv allow`)
-nix develop
+# Enter the dev shell (or use `direnv allow`)
+devenv shell
+
+# Start this worktree's Postgres, `mydia serve` and the Vite dev server
+devenv up
 
 # Build the SPA and release server binary
 pnpm -C web build
@@ -113,7 +116,7 @@ docker build -f Dockerfile.relay -t mydia-relay:local .
 ### Checks
 
 ```bash
-cargo nextest run --workspace                      # Rust test suite (SQLite + Postgres)
+cargo nextest run --workspace                      # Rust test suite (SQLite, plus Postgres under `devenv up`)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 pnpm -C web test                                   # SPA Vitest unit & component tests
