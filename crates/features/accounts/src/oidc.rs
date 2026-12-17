@@ -200,6 +200,10 @@ impl OidcError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotConfigured => "oidc_not_configured",
+            // SIMPLIFIED(route:GET /auth/:provider): an unreachable provider
+            // answers ?error=oidc_unavailable instead of Ueberauth's timeout
+            // catch and flash text. A full port maps the timeout to that
+            // message.
             Self::ProviderUnavailable => "oidc_unavailable",
             Self::InvalidState => "oidc_invalid_state",
             Self::TokenExchange => "oidc_token_failed",
@@ -660,6 +664,10 @@ impl OidcService {
             .as_deref()
             .ok_or(OidcError::NotConfigured)?;
         let metadata = self.provider_metadata(cfg, now).await?;
+        // SIMPLIFIED(config:auth.oidc_client_secret): token exchange always
+        // authenticates with client_secret_post; Elixir also offers
+        // client_secret_basic. A full port sends HTTP Basic and omits
+        // client_secret from the form when the provider advertises basic.
         let form = vec![
             ("grant_type".to_owned(), "authorization_code".to_owned()),
             ("code".to_owned(), code.to_owned()),
@@ -784,6 +792,10 @@ impl OidcService {
                 | Algorithm::PS512
         );
         if !allowed {
+            // SIMPLIFIED(route:GET /auth/:provider/callback): ID tokens signed
+            // with HMAC (or `alg: none`) are refused; Elixir accepts them only
+            // when a userinfo response verifies the subject. A full port adds
+            // userinfo-verified symmetric tokens.
             return Err(OidcError::InvalidIdToken);
         }
         let decode_with = |set: &JwkSet| -> Option<Map<String, Value>> {

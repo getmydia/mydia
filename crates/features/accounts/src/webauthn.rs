@@ -215,6 +215,9 @@ pub fn verify_registration(
             _ => {}
         }
     }
+    // SIMPLIFIED(table:user_passkeys): only the `none` attestation format is
+    // accepted; Elixir's wax_ also accepts packed/tpm/self-attestation with no
+    // trust-root verification. A full port accepts those formats.
     if fmt.as_deref() != Some("none") {
         return Err(WebAuthnError::UnsupportedAttestation);
     }
