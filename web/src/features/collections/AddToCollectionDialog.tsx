@@ -61,7 +61,7 @@ export function AddToCollectionDialog({
             <HeroIcon name="folder-plus" className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h3 className="text-lg font-bold">{t("Add to Collection")}</h3>
+            <div className="text-lg font-bold">{t("Add to Collection")}</div>
             <div className="text-sm font-normal text-base-content/60">
               {t.nt("%{count} item selected", "%{count} items selected", ids.length)}
             </div>

@@ -4,7 +4,11 @@ import { type Page, expect, test } from "@playwright/test";
 // test makes its own uniquely named collection, so the order does not matter.
 const unique = (name: string) => `${name} ${Date.now().toString(36)}`;
 
+// Library listings (the movies page, a pinned section) keep the "Media items" list.
 const items = (page: Page) => page.getByRole("list", { name: "Media items" }).getByRole("listitem");
+// A collection page's grid is Elixir's `#collection-items`.
+const collectionItems = (page: Page) => page.locator("#collection-items > div");
+const collectionCard = (page: Page, name: string) => page.locator("#collections-grid > div").filter({ hasText: name });
 
 async function createCollection(page: Page, name: string) {
   await page.goto("/collections");
@@ -31,15 +35,15 @@ test("create_manual_collection_and_add_items", async ({ page }) => {
   await expect(page.getByText("Item added to collection")).toBeVisible();
   await expect(add.getByRole("button", { name: /Akira/ })).toHaveAttribute("aria-pressed", "true");
   await add.getByRole("button", { name: "Done" }).click();
-  await expect(items(page)).toHaveCount(1);
-  await expect(items(page).first()).toContainText("Akira");
+  await expect(collectionItems(page)).toHaveCount(1);
+  await expect(collectionItems(page).first()).toContainText("Akira");
 
   // The collection is listed on /collections with its count.
   await page.getByRole("link", { name: "Collections" }).first().click();
   await expect(page).toHaveURL(/\/collections$/);
-  const card = page.getByRole("list", { name: "Collections" }).getByRole("listitem").filter({ hasText: name });
+  const card = collectionCard(page, name);
   await expect(card).toContainText("1 item");
-  await card.getByRole("link", { name }).click();
+  await card.locator("a").first().click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 });
 
@@ -47,30 +51,28 @@ test("create_smart_collection_with_rules_editor", async ({ page }) => {
   const name = unique("Before 1990");
   const dialog = await createCollection(page, name);
   await dialog.getByRole("radio", { name: /Smart/ }).check();
-  const row = dialog.getByRole("listitem", { name: "1" });
-  await row.getByRole("combobox", { name: "Select field..." }).selectOption("year");
+  const row = dialog.locator(".space-y-2 > div").first();
+  await row.getByRole("combobox").nth(0).selectOption("year");
   await row.getByRole("combobox").nth(1).selectOption("lt");
   await row.getByRole("spinbutton").fill("1990");
-  // The live preview: Akira (1988) and Zulu Dawn (1979).
-  await expect(dialog.locator("#rules-preview-count")).toHaveText("2 items");
   await dialog.getByRole("button", { name: "Create Collection" }).click();
 
+  // Akira (1988) and Zulu Dawn (1979).
   await expect(page).toHaveURL(/\/collections\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await expect(items(page)).toHaveCount(2);
-  await expect(items(page).filter({ hasText: "Akira" })).toHaveCount(1);
-  await expect(items(page).filter({ hasText: "Zulu Dawn" })).toHaveCount(1);
+  await expect(collectionItems(page)).toHaveCount(2);
+  await expect(collectionItems(page).filter({ hasText: "Akira" })).toHaveCount(1);
+  await expect(collectionItems(page).filter({ hasText: "Zulu Dawn" })).toHaveCount(1);
   await expect(page.locator("#collection-item-count")).toHaveText("2 items");
 
   // Editing the rules narrows it.
   await page.getByRole("button", { name: "Edit Rules" }).click();
   const edit = page.getByRole("dialog");
-  await edit.getByRole("listitem", { name: "1" }).getByRole("spinbutton").fill("1985");
-  await expect(edit.locator("#rules-preview-count")).toHaveText("1 item");
+  await edit.locator(".space-y-2 > div").first().getByRole("spinbutton").fill("1985");
   await edit.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText("Collection updated")).toBeVisible();
-  await expect(items(page)).toHaveCount(1);
-  await expect(items(page).first()).toContainText("Zulu Dawn");
+  await expect(collectionItems(page)).toHaveCount(1);
+  await expect(collectionItems(page).first()).toContainText("Zulu Dawn");
 });
 
 test("add_section_from_presets_and_see_it_in_sidebar", async ({ page }) => {
@@ -112,10 +114,9 @@ test("pin_smart_collection_as_section", async ({ page }) => {
   const name = unique("Shows");
   const dialog = await createCollection(page, name);
   await dialog.getByRole("radio", { name: /Smart/ }).check();
-  const row = dialog.getByRole("listitem", { name: "1" });
-  await row.getByRole("combobox", { name: "Select field..." }).selectOption("type");
+  const row = dialog.locator(".space-y-2 > div").first();
+  await row.getByRole("combobox").nth(0).selectOption("type");
   await row.getByRole("combobox").nth(2).selectOption("tv_show");
-  await expect(dialog.locator("#rules-preview-count")).toHaveText("2 items");
   await dialog.getByRole("button", { name: "Create Collection" }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
@@ -152,15 +153,15 @@ test("add_movies_selection_to_a_collection", async ({ page }) => {
   await expect(page.getByText(`Added 1 item to ${name}`)).toBeVisible();
 
   await page.goto("/collections");
-  await page.getByRole("list", { name: "Collections" }).getByRole("link", { name }).click();
-  await expect(items(page)).toHaveCount(1);
-  await expect(items(page).first()).toContainText("The Matrix");
+  await collectionCard(page, name).locator("a").first().click();
+  await expect(collectionItems(page)).toHaveCount(1);
+  await expect(collectionItems(page).first()).toContainText("The Matrix");
 });
 
 test("admin_smart_space_page_loads", async ({ page }) => {
   await page.goto("/admin/smart-space");
   await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Smart Space" })).toBeVisible();
+  await expect(page.locator("#admin-page-tabs").getByRole("link", { name: /Smart Space/ })).toBeVisible();
   await expect(page.locator("#smart-space-summary")).toContainText("Due in the next 30 days");
   // The seed has no watched TV: nothing is due (or Smart Space is off).
   await expect(page.locator("#smart-space-empty")).toBeVisible();

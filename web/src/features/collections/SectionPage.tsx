@@ -138,7 +138,7 @@ function SectionSettings({
     <Dialog
       id="section-settings-modal"
       onClose={onClose}
-      title={<h3 className="text-lg font-bold">{t("Section settings")}</h3>}
+      title={t("Section settings")}
       actions={
         <>
           <button id="unpin-section" type="button" className="btn btn-ghost text-error" disabled={unpin.isPending} onClick={() => unpin.mutate()}>

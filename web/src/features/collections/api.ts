@@ -111,3 +111,27 @@ export class StatusFailure extends ApiFailure {
 export function checkStatus(response: Response, error: unknown) {
   if (!response.ok) throw new StatusFailure(response.status, errorMessage(error), error);
 }
+
+export type PlayableItem = { type: string; id: string; file_id: string; title: string };
+
+/**
+ * `PlayerHelpers.flutter_queue_player_url/1`: the queue player's URL for
+ * `items`, which ride in the hash as url-safe base64 JSON (keys in Elixir's
+ * map order).
+ */
+export function queuePlayerUrl(items: PlayableItem[]): string {
+  const json = JSON.stringify(items.map(({ file_id, id, title, type }) => ({ file_id, id, title, type })));
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_");
+  return `/player#/player/queue?items=${encoded}`;
+}
+
+/** Play All: the collection's playable queue, or `null` when nothing has a file. */
+export async function playAllUrl(id: string): Promise<string | null> {
+  const { data, error, response } = await api.GET("/api/v1/collections/{id}/playable", { params: { path: { id } } });
+  checkStatus(response, error);
+  const items = data?.items ?? [];
+  return items.length === 0 ? null : queuePlayerUrl(items);
+}
