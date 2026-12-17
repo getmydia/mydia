@@ -329,9 +329,29 @@ function useNextEpisode(item: Detail) {
   return episode ? { episode, state: next.state } : null;
 }
 
+function todayInZone(timeZone: unknown): string | undefined {
+  if (typeof timeZone !== "string" || timeZone.trim() === "") return undefined;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const part = (type: string) => parts.find((p) => p.type === type)?.value;
+    const year = part("year");
+    const month = part("month");
+    const day = part("day");
+    return year && month && day ? `${year}-${month}-${day}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function Detail({ item }: { item: Detail }) {
   const t = useT();
   const me = useMe().data;
+  const today = todayInZone((me?.preferences as Record<string, unknown> | undefined)?.time_zone);
   const canEdit = canEditMedia(me?.role);
   const edits = useEdits(item.id);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -569,7 +589,7 @@ function Detail({ item }: { item: Detail }) {
                           />
                           <span>{t("New seasons")}</span>
                         </label>
-                        <EpisodeMonitoringMenu episodes={episodes} onApply={(p) => edits.preset.mutate(p)} />
+                        <EpisodeMonitoringMenu episodes={episodes} today={today} onApply={(p) => edits.preset.mutate(p)} />
                       </>
                     )}
                   </div>

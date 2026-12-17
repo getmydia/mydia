@@ -81,7 +81,24 @@ function emptyReason(t: T, p: Preset): string {
 }
 
 /** The viewer's date as `YYYY-MM-DD`, what the server compares air dates with. */
-function today(): string {
+function today(timeZone?: string | null): string {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(new Date());
+      const part = (type: string) => parts.find((p) => p.type === type)?.value;
+      const year = part("year");
+      const month = part("month");
+      const day = part("day");
+      if (year && month && day) return `${year}-${month}-${day}`;
+    } catch {
+      // An invalid stored zone falls back to the browser's date.
+    }
+  }
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -120,13 +137,15 @@ function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
 export function EpisodeMonitoringMenu({
   episodes,
   onApply,
+  today: todayOverride,
 }: {
   episodes: Episode[];
   onApply: (p: Preset) => void;
+  today?: string;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const now = today();
+  const now = todayOverride ?? today();
   return (
     <div className="relative">
       <button
