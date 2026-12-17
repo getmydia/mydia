@@ -98,8 +98,8 @@ impl PluginsService {
         }
     }
 
-    /// Builds the service with the default hooks and the fail-closed runtime
-    /// placeholder (used by the server until a WASM engine is wired).
+    /// Builds the service with the default hooks and the wasmtime component
+    /// host (used when no service was registered in `Services`).
     pub fn from_state(state: &AppState) -> Self {
         if let Some(service) = state.services.get::<PluginsService>() {
             return (*service).clone();
@@ -115,8 +115,15 @@ impl PluginsService {
                 state.events.clone(),
                 state.config.clone(),
             )),
-            Arc::new(crate::runtime::UnportedWasmRuntime),
+            crate::wasm_runtime::WasmtimeRuntime::new(),
         )
+    }
+
+    /// Hands the running service to the guest runtime backend so host
+    /// functions can call the service API. Call after wrapping the service in
+    /// an `Arc`.
+    pub fn bind_backend(self: &Arc<Self>) {
+        self.runtime.backend().bind_service(Arc::downgrade(self));
     }
 
     pub fn settings(&self) -> PluginSettings {

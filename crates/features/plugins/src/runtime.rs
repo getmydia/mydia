@@ -11,9 +11,9 @@
 //!   which plugins are running, the detected contract version, single-flight
 //!   locks and the host start/end log markers.
 //!
-//! `UnportedWasmRuntime` is the fail-closed placeholder registered when no
-//! engine is wired: starting/calling a guest returns an explicit
-//! `compile_failed`/`unsupported` error rather than pretending to run it.
+//! The default engine is [`crate::wasm_runtime::WasmtimeRuntime`]; a test
+//! double implements [`GuestRuntime`] for service tests that script guest
+//! results.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -31,7 +31,7 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use uuid::Uuid;
 
 use crate::entities::plugin_logs;
-use crate::error::{PluginError, PluginErrorType};
+use crate::error::PluginError;
 
 /// The plugin contract version a guest was built against (the WIT package
 /// version). Newest first, as Elixir's `Host.@contracts`.
@@ -202,49 +202,10 @@ pub trait GuestRuntime: Send + Sync {
 
     /// Runs one invocation against a fresh guest instance.
     async fn call(&self, call: GuestCall) -> Result<GuestCallResult, PluginError>;
-}
 
-/// The fail-closed placeholder used until a wasmtime component host is
-/// wired.
-#[derive(Debug, Default)]
-pub struct UnportedWasmRuntime;
-
-#[async_trait]
-impl GuestRuntime for UnportedWasmRuntime {
-    async fn validate_component(&self, _wasm: &[u8]) -> Result<ContractVersion, PluginError> {
-        Err(PluginError::new(
-            PluginErrorType::CompileFailed,
-            "SIMPLIFIED(plugins): the WASM component runtime (wasmtime) is not yet ported in this build",
-        ))
-    }
-
-    async fn start_plugin(
-        &self,
-        _slug: &str,
-        _wasm: &[u8],
-    ) -> Result<ContractVersion, PluginError> {
-        Err(PluginError::new(
-            PluginErrorType::InstantiateFailed,
-            "SIMPLIFIED(plugins): the WASM component runtime (wasmtime) is not yet ported in this build",
-        ))
-    }
-
-    async fn stop_plugin(&self, _slug: &str) {}
-
-    fn running(&self, _slug: &str) -> bool {
-        false
-    }
-
-    fn contract_version(&self, _slug: &str) -> Option<ContractVersion> {
-        None
-    }
-
-    async fn call(&self, _call: GuestCall) -> Result<GuestCallResult, PluginError> {
-        Err(PluginError::new(
-            PluginErrorType::Unsupported,
-            "SIMPLIFIED(plugins): the WASM component runtime (wasmtime) is not yet ported in this build",
-        ))
-    }
+    /// Lets a host-callable backend reach the service that is being built
+    /// around it (host functions need the service API).
+    fn bind_service(&self, _service: std::sync::Weak<crate::service::PluginsService>) {}
 }
 
 /// Single-flight keyed async locks (`Mydia.Plugins.SingleFlight`): one
@@ -463,16 +424,11 @@ impl PluginRuntime {
 
         let duration_ms = started.elapsed().as_millis();
         let (level, outcome, detail) = match &result {
-            Ok(GuestCallResult::Page(page)) => (
-                "info",
-                "ok".to_owned(),
-                Some(format!("status={}", page.status)),
-            ),
-            Ok(_) => ("info", "ok".to_owned(), None),
+            Ok(result) => ("info", "ok".to_owned(), guest_result_summary(result)),
             Err(error) => (
                 "error",
                 error.kind.as_str().to_owned(),
-                Some(error.message.clone()),
+                Some(sanitize_log_message(&error.message)),
             ),
         };
         let mut metadata = Map::new();
@@ -589,6 +545,66 @@ impl PluginRuntime {
 
     pub fn events(&self) -> &EventBus {
         &self.events
+    }
+}
+
+/// The compact `key=value` end-marker summary (`Host.result_summary/1` and
+/// the typed `setup`/`check-health` summaries).
+fn guest_result_summary(result: &GuestCallResult) -> Option<String> {
+    match result {
+        GuestCallResult::Page(page) => Some(format!("status={}", page.status)),
+        GuestCallResult::Json(value) => result_summary(value),
+        GuestCallResult::Shelf(items) => Some(format!("items={}", items.len())),
+        GuestCallResult::Setup(screen) => {
+            let step = screen.get("step").and_then(Value::as_str).unwrap_or("");
+            let body = screen
+                .get("body")
+                .and_then(Value::as_object)
+                .and_then(|map| map.keys().next().map(String::as_str))
+                .unwrap_or("");
+            Some(format!("step={step} body={body}"))
+        }
+        GuestCallResult::Health(health) => Some(format!(
+            "status={}",
+            health
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+        )),
+    }
+}
+
+fn result_summary(value: &Value) -> Option<String> {
+    let map = value.as_object()?;
+    if map.is_empty() {
+        return None;
+    }
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort();
+    let parts: Vec<String> = keys
+        .into_iter()
+        .filter_map(|key| summary_pair(key, &map[key]))
+        .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
+}
+
+fn summary_pair(key: &str, value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::Bool(false) => None,
+        Value::Number(number) if number.as_i64() == Some(0) || number.as_f64() == Some(0.0) => None,
+        Value::String(text) if text.is_empty() => None,
+        Value::Array(items) if items.is_empty() => None,
+        Value::Object(map) if map.is_empty() => None,
+        Value::Bool(value) => Some(format!("{key}={value}")),
+        Value::Number(number) => Some(format!("{key}={number}")),
+        Value::String(text) => Some(format!("{key}={text}")),
+        Value::Array(items) => Some(format!("{key}={}", items.len())),
+        Value::Object(map) => Some(format!("{key}={}", map.len())),
     }
 }
 

@@ -77,12 +77,14 @@ pub mod setup;
 pub mod shelves;
 pub mod signature;
 pub mod sources;
+pub mod wasm_runtime;
 
 pub use error::{PluginError, PluginErrorType};
 pub use hooks::PlatformHooks;
 pub use plugin::Plugin;
 pub use runtime::{GuestRuntime, PageResponse};
 pub use service::{Activation, PluginsService};
+pub use wasm_runtime::WasmtimeRuntime;
 
 use std::sync::Arc;
 
@@ -110,15 +112,17 @@ fn build_service(
             ctx.config.clone(),
         ))
     });
-    let backend = backend.unwrap_or_else(|| Arc::new(runtime::UnportedWasmRuntime));
-    Arc::new(PluginsService::new(
+    let backend = backend.unwrap_or_else(|| WasmtimeRuntime::new());
+    let service = Arc::new(PluginsService::new(
         ctx.db.clone(),
         ctx.config.clone(),
         ctx.events.clone(),
         ctx.clock.clone(),
         hooks,
         backend,
-    ))
+    ));
+    service.bind_backend();
+    service
 }
 
 impl Feature for PluginsFeature {

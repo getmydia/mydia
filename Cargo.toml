@@ -118,6 +118,8 @@ tower-http = { version = "0.6", default-features = false, features = ["trace"] }
 url = "2"
 utoipa = { version = "5", default-features = false, features = ["macros", "uuid", "chrono"] }
 uuid = { version = "1", features = ["v4"] }
+wasmtime = { version = "51.0.0", default-features = false, features = ["async", "component-model", "cranelift", "runtime", "std"] }
+wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p2"] }
 
 [profile.release]
 lto = "thin"
