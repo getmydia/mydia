@@ -10,6 +10,7 @@ import { type Flash, FlashBanner, Modal, check, failureText, formatDate } from "
 
 type AdminUser = components["schemas"]["AdminUser"];
 type PasswordMode = components["schemas"]["PasswordModeBody"];
+type RequestStats = components["schemas"]["UserRequestStats"];
 
 const ROLES: Role[] = ["guest", "readonly", "user", "admin"];
 /** `Mydia.Media.MediaCategory.all/0`. */
@@ -76,6 +77,15 @@ export function AdminUsersPage() {
   }, [q, navigate]);
 
   const users = useQuery({ ...usersQuery(search), placeholderData: (previous) => previous });
+  const requestStats = useQuery({
+    queryKey: ["admin", "users", "request-stats"],
+    retry: false,
+    queryFn: async (): Promise<Record<string, RequestStats>> => {
+      const { data, error } = await api.GET("/api/v1/requests/stats");
+      if (error || !data) throw new Error("could not load request statistics", { cause: error });
+      return Object.fromEntries(data.users.map((u) => [u.user_id, u]));
+    },
+  });
 
   useEffect(() => {
     document.title = `${t("Manage Users")} · Mydia`;
@@ -107,6 +117,8 @@ export function AdminUsersPage() {
   const roleBadge = (role: string) =>
     ({ admin: "badge-error", user: "badge-primary", readonly: "badge-info", guest: "badge-warning" })[role] ??
     "badge-ghost";
+  const adminCount = users.data?.filter((u) => u.role === "admin").length ?? 0;
+  const lastAdmin = (user: AdminUser) => user.role === "admin" && adminCount <= 1;
 
   return (
     <div className="space-y-4 p-4">
@@ -159,6 +171,7 @@ export function AdminUsersPage() {
               <th>{t("User")}</th>
               <th>{t("Auth Type")}</th>
               <th>{t("Role")}</th>
+              <th>{t("Requests")}</th>
               <th>{t("Last Login")}</th>
               <th />
             </tr>
@@ -166,7 +179,7 @@ export function AdminUsersPage() {
           <tbody>
             {users.data?.length === 0 && (
               <tr>
-                <td colSpan={5}>{t("No users found")}</td>
+                <td colSpan={6}>{t("No users found")}</td>
               </tr>
             )}
             {users.data?.map((u) => {
@@ -198,6 +211,9 @@ export function AdminUsersPage() {
                   </td>
                   <td>
                     <span className={`badge badge-lg ${roleBadge(u.role)}`}>{roleLabel(u.role)}</span>
+                  </td>
+                  <td className="text-sm" data-request-stats={u.id}>
+                    {requestStats.data?.[u.id] ? requestStats.data[u.id].total : "-"}
                   </td>
                   <td className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</td>
                   <td>
@@ -235,7 +251,15 @@ export function AdminUsersPage() {
         <CreateUserModal onClose={() => setDialog(null)} onChanged={() => void refresh()} onFlash={setFlash} />
       )}
       {dialog?.kind === "role" && (
-        <RoleModal user={dialog.user} roleLabel={roleLabel} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />
+        <RoleModal
+          user={dialog.user}
+          isLastAdmin={lastAdmin(dialog.user)}
+          roleLabel={roleLabel}
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onNotify={notify}
+          onFail={fail}
+        />
       )}
       {dialog?.kind === "password" && <ResetPasswordModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
       {dialog?.kind === "twofa" && <ResetTwoFactorModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
@@ -483,7 +507,14 @@ function CreateUserModal({
   );
 }
 
-function RoleModal({ user, roleLabel, onClose, onDone, onFail }: ModalProps & { roleLabel: (r: string) => string }) {
+function RoleModal({
+  user,
+  isLastAdmin,
+  roleLabel,
+  onClose,
+  onDone,
+  onFail,
+}: ModalProps & { isLastAdmin: boolean; roleLabel: (r: string) => string }) {
   const t = useT();
   const [role, setRole] = useState<Role>(user.role);
   const change = useMutation({
@@ -519,7 +550,12 @@ function RoleModal({ user, roleLabel, onClose, onDone, onFail }: ModalProps & { 
       >
         <label className="form-control w-full">
           <span className="label-text mb-1 block">{t("Role")}</span>
-          <select className="select select-bordered w-full" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+          <select
+            className="select select-bordered w-full"
+            value={role}
+            disabled={isLastAdmin}
+            onChange={(e) => setRole(e.target.value as Role)}
+          >
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {roleLabel(r)}
@@ -527,8 +563,13 @@ function RoleModal({ user, roleLabel, onClose, onDone, onFail }: ModalProps & { 
             ))}
           </select>
         </label>
+        {isLastAdmin && (
+          <p role="note" className="mt-2 text-sm text-warning">
+            {t("This is the only admin. Promote another user to admin first.")}
+          </p>
+        )}
         <Actions onClose={onClose}>
-          <button type="submit" className="btn btn-primary" disabled={change.isPending}>
+          <button type="submit" className="btn btn-primary" disabled={change.isPending || isLastAdmin}>
             {t("Update Role")}
           </button>
         </Actions>

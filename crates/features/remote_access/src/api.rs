@@ -146,6 +146,8 @@ pub(crate) struct StatusView {
     enabled: bool,
     endpoint_addr: Option<String>,
     connected_peers: usize,
+    /// The p2p node is connected to an iroh relay.
+    relay_connected: bool,
 }
 
 /// The admin remote access settings and node state.
@@ -372,6 +374,7 @@ pub(crate) async fn status(
         enabled: status.enabled,
         endpoint_addr: status.endpoint_addr,
         connected_peers: status.connected_peers,
+        relay_connected: status.relay_connected,
     }))
 }
 

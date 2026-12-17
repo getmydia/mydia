@@ -279,11 +279,41 @@ type Activity =
   | { kind: "job"; at: string; job: Job }
   | { kind: "play"; at: string; title: string; user: string };
 
+/** The plays-per-day table view. */
+export function PlaysTable({ days }: { days: DayPlays[] }) {
+  const t = useT();
+  return (
+    <div id="plays-table" className="overflow-x-auto rounded-box bg-base-200">
+      <table className="table table-sm">
+        <thead>
+          <tr>
+            <th>{t("Date")}</th>
+            <th>{t("Movies")}</th>
+            <th>{t.pt("tv", "Episodes")}</th>
+            <th>{t("Total")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date} data-date={d.date}>
+              <td className="font-mono text-xs">{d.date}</td>
+              <td>{d.movies}</td>
+              <td>{d.episodes}</td>
+              <td>{d.count}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** `/admin/dashboard` (`AdminDashboardLive.Index`). */
 export function AdminDashboardPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const [range, setRange] = useState<number>(DEFAULT_RANGE);
+  const [playView, setPlayView] = useState<"chart" | "table">("chart");
   const [flash, setFlash] = useState<Flash | null>(null);
   const dashboard = useQuery(dashboardQuery);
   const stats = useQuery({ ...statsQuery(Math.max(range, STAT_WINDOW)), placeholderData: (p) => p });
@@ -404,22 +434,46 @@ export function AdminDashboardPage() {
         id="plays"
         title={t.pt("playback", "Plays")}
         actions={
-          <div role="group" aria-label={t("Plays range")} className="join">
-            {RANGES.map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={range === d}
-                className={`btn btn-sm join-item ${range === d ? "btn-active" : ""}`}
-                onClick={() => setRange(d)}
-              >
-                {d}d
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={t("Plays range")} className="join">
+              {RANGES.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={range === d}
+                  className={`btn btn-sm join-item ${range === d ? "btn-active" : ""}`}
+                  onClick={() => setRange(d)}
+                >
+                  {d}d
+                </button>
+              ))}
+            </div>
+            <div role="group" aria-label={t("Plays view")} className="join">
+              {(
+                [
+                  ["chart", t("Chart")],
+                  ["table", t("Table")],
+                ] as const
+              ).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={playView === value}
+                  className={`btn btn-sm join-item ${playView === value ? "btn-active" : ""}`}
+                  onClick={() => setPlayView(value)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
           </div>
         }
       >
-        <PlaysChart days={allDays.slice(-range)} />
+        {playView === "table" ? (
+          <PlaysTable days={allDays.slice(-range)} />
+        ) : (
+          <PlaysChart days={allDays.slice(-range)} />
+        )}
       </Section>
 
       <Section id="recent-activity" title={t("Recent Activity")}>

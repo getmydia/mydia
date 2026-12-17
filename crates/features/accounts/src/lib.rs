@@ -17,7 +17,9 @@ mod prefs;
 mod restrictions;
 mod session_profile;
 pub mod settings;
+mod system_hooks;
 mod themes;
+mod two_factor;
 mod users;
 pub mod webauthn;
 
@@ -73,9 +75,13 @@ impl Feature for AccountsFeature {
     /// service. Needs `server.guardian_secret_key`.
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let authenticator = Arc::new(AccountsAuthenticator::new(ctx)?);
-        services.insert::<Accounts>(Arc::new(authenticator.accounts().clone()))?;
+        let accounts = authenticator.accounts().clone();
+        services.insert::<Accounts>(Arc::new(accounts.clone()))?;
         services.insert::<dyn Authenticator>(authenticator.clone())?;
         services.insert::<dyn SessionProfiles>(authenticator.clone())?;
+        services.insert::<dyn mydia_system::hooks::ChangelogSeen>(Arc::new(
+            system_hooks::ChangelogSeenHook::new(accounts),
+        ))?;
         services.insert::<AccountsAuthenticator>(authenticator)
     }
 

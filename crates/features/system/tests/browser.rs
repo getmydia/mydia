@@ -1,4 +1,5 @@
-//! Browser routes: `/admin/transcodes`, `/admin/errors`, and `/metrics`.
+//! Browser routes: `/admin/transcodes` and `/metrics`; `/admin/errors` is the
+//! SPA page served by the fallback.
 #![allow(
     clippy::unwrap_used,
     reason = "test: a setup failure must fail the test"
@@ -101,7 +102,7 @@ async fn make_router(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Job
 }
 
 #[tokio::test]
-async fn admin_transcodes_and_errors_redirect_by_role() {
+async fn admin_transcodes_redirect_by_role() {
     let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
     let (router, _) = make_router(&test_db, &[]).await;
 
@@ -112,8 +113,6 @@ async fn admin_transcodes_and_errors_redirect_by_role() {
             StatusCode::MOVED_PERMANENTLY,
             "/admin/dashboard",
         ),
-        ("/admin/errors", StatusCode::FOUND, "/admin/status"),
-        ("/admin/errors/123", StatusCode::FOUND, "/admin/status"),
     ] {
         // Anonymous -> 302 /auth/login
         let anon = router
@@ -152,6 +151,14 @@ async fn admin_transcodes_and_errors_redirect_by_role() {
         assert_eq!(admin.status(), expected_admin_status, "{path}");
         assert_eq!(admin.headers()[header::LOCATION], expected_admin_target);
     }
+
+    // `/admin/errors` is not intercepted by this slice's browser routes: the
+    // SPA fallback serves the ErrorTracker page there.
+    let spa = router
+        .oneshot(Request::get("/admin/errors").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(spa.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

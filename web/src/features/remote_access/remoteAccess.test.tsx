@@ -33,7 +33,9 @@ const base = (role: "user" | "admin", extra: Record<string, unknown> = {}) =>
   ({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user(role) },
-    "GET /api/v1/remote-access/status": { body: { enabled: true, remote_access_enabled: true, connected_peers: 0, endpoint_addr: "{}" } },
+    "GET /api/v1/remote-access/status": {
+      body: { enabled: true, remote_access_enabled: true, connected_peers: 0, endpoint_addr: "{}", relay_connected: true },
+    },
     "GET /api/v1/remote-access/devices": { body: [device()] },
     ...extra,
   }) as Parameters<typeof stubApi>[0];
@@ -130,12 +132,41 @@ test("unregistered_relay_warns_and_hides_the_code", async () => {
 });
 
 test("pairing_is_unavailable_while_remote_access_is_off", async () => {
-  stubApi(base("admin", { "GET /api/v1/remote-access/status": { body: { enabled: false, remote_access_enabled: false, connected_peers: 0 } } }));
+  stubApi(
+    base("admin", {
+      "GET /api/v1/remote-access/status": {
+        body: { enabled: false, remote_access_enabled: false, connected_peers: 0, relay_connected: false },
+      },
+    }),
+  );
   renderApp("/devices");
   const notice = await screen.findByText("Pairing is unavailable");
   expect(notice).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "Turn it on" })).toHaveAttribute("href", "/admin/remote-access");
   expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
+});
+
+test("pairing_waits_for_the_relay_connection", async () => {
+  stubApi(
+    base("user", {
+      "GET /api/v1/remote-access/status": {
+        body: { enabled: true, remote_access_enabled: true, connected_peers: 0, endpoint_addr: "{}", relay_connected: false },
+      },
+    }),
+  );
+  renderApp("/devices");
+  expect(await screen.findByText("Connecting to the relay. Try again in a moment.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
+});
+
+test("devices_show_platform_icons_and_web_player_tile", async () => {
+  stubApi(base("user"));
+  renderApp("/devices");
+  const row = (await screen.findByText("Living room TV")).closest("#device-00000000-0000-4000-8000-00000000d001")!;
+  expect(row.querySelector('[data-platform-icon="android"]')).not.toBeNull();
+  const web = document.getElementById("web-player-tile");
+  expect(web).toHaveAttribute("href", "/player");
+  expect(web!.querySelector('[data-platform-icon="web"]')).not.toBeNull();
 });
 
 const config = (over: Record<string, unknown> = {}) => ({

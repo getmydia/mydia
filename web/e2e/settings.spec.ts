@@ -3,6 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
+test("settings_shows_proxy_vpn_smart_space_and_themes", async ({ page }) => {
+  await page.goto("/admin/settings");
+  for (const heading of ["Themes", "Proxy", "VPN", "Smart Space", "Language"]) {
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText("metadata.language")).toBeVisible();
+});
+
 test("admin_toggles_a_setting", async ({ page }) => {
   await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { name: "Configuration" })).toBeVisible();

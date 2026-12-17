@@ -67,6 +67,8 @@ pub struct RemoteAccessStatus {
     /// The node address (iroh `EndpointAddr` JSON) once the host is ready.
     pub endpoint_addr: Option<String>,
     pub connected_peers: usize,
+    /// The host is connected to an iroh relay (pairing needs it).
+    pub relay_connected: bool,
 }
 
 /// The remote access service. Register one per server (`Services`).
@@ -199,6 +201,7 @@ impl RemoteAccess {
                 enabled: true,
                 endpoint_addr: host.node_addr,
                 connected_peers: host.connected_peers,
+                relay_connected: host.relay_connected,
             }
         } else {
             RemoteAccessStatus::default()

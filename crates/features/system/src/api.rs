@@ -22,6 +22,7 @@ use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
 use crate::errors::{
     ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
+use crate::hooks::ChangelogSeen;
 use crate::jobs_admin::{
     AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
     WorkerCountsView,
@@ -591,8 +592,31 @@ pub(crate) struct ChangelogParams {
     )
 )]
 pub(crate) async fn list_changelog(
-    CurrentUser(_): CurrentUser,
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
     Query(params): Query<ChangelogParams>,
 ) -> Json<ChangelogResponse> {
+    // `?since=` stays available as an explicit override; without it the
+    // caller's stored last-seen version drives `unseen`, and a successful
+    // read advances it to the latest bundled release.
+    if params.since.is_none()
+        && let Some(seen) = state.services.get::<dyn ChangelogSeen>()
+    {
+        let previous = match seen.last_seen(principal.user_id).await {
+            Ok(version) => version,
+            Err(error) => {
+                tracing::warn!(%error, "Changelog: could not read last-seen version");
+                None
+            }
+        };
+        let response = changelog::entries(previous.as_deref());
+        if let Some(latest) = response.latest.as_deref()
+            && previous.as_deref() != Some(latest)
+            && let Err(error) = seen.mark_seen(principal.user_id, latest).await
+        {
+            tracing::warn!(%error, "Changelog: could not store last-seen version");
+        }
+        return Json(response);
+    }
     Json(changelog::entries(params.since.as_deref()))
 }

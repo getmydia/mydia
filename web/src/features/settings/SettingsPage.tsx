@@ -6,6 +6,7 @@ import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, check } from "../accounts/adminUi";
 import { LANGUAGES } from "../accounts/ProfilePage";
+import { ThemesSection } from "./ThemesSection";
 
 type Row = components["schemas"]["SettingRow"];
 
@@ -75,7 +76,7 @@ export function SettingsPage() {
 
   const onSave = (row: Row, value: string) => save.mutate({ key: row.key, value });
   const categories = general.data?.categories ?? [];
-  const language = categories.flatMap((c) => c.rows).find((r) => r.key === DEFAULT_LOCALE_KEY);
+  const languageCategory = categories.find((c) => c.name === "Language");
 
   return (
     <div className="space-y-6 p-4">
@@ -115,41 +116,57 @@ export function SettingsPage() {
         </div>
       )}
 
-      {language && (
-        <section id="language-settings" className="space-y-2">
-          <h2 className="text-xl font-semibold">{t("Language")}</h2>
+      <ThemesSection onFlash={setFlash} />
+
+      {languageCategory && (
+        <section id="language-settings" aria-labelledby="language-settings-title" className="space-y-2">
+          <h2 id="language-settings-title" className="text-xl font-semibold">
+            {t("Language")}
+          </h2>
           <div className="divide-y divide-base-300 rounded-box bg-base-200">
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4" data-setting={language.key}>
-              <div>
-                <div className="font-medium">
-                  <label htmlFor="language-ui-language">{t("Interface language")}</label>{" "}
-                  <SourceBadge source={language.source} />
+            {languageCategory.rows.map((row) =>
+              row.key === DEFAULT_LOCALE_KEY ? (
+                <div key={row.key} className="flex flex-wrap items-center justify-between gap-3 p-4" data-setting={row.key}>
+                  <div>
+                    <div className="font-medium">
+                      <label htmlFor="language-ui-language">{t("Interface language")}</label>{" "}
+                      <SourceBadge source={row.source} />
+                    </div>
+                    <p className="text-sm text-base-content/70">
+                      {t("Used when a user picks Automatic and their browser asks for no language Mydia has.")}
+                    </p>
+                  </div>
+                  <select
+                    id="language-ui-language"
+                    className="select select-sm select-bordered w-full sm:w-44"
+                    disabled={!row.editable}
+                    value={show(row.value)}
+                    onChange={(e) => onSave(row, e.target.value)}
+                  >
+                    {(row.options ?? LANGUAGES.map(([code]) => code)).map((code) => (
+                      <option key={code} value={code}>
+                        {LANGUAGES.find(([c]) => c === code)?.[1] ?? code}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <p className="text-sm text-base-content/70">
-                  {t("Used when a user picks Automatic and their browser asks for no language Mydia has.")}
-                </p>
-              </div>
-              <select
-                id="language-ui-language"
-                className="select select-sm select-bordered w-full sm:w-44"
-                disabled={!language.editable}
-                value={show(language.value)}
-                onChange={(e) => onSave(language, e.target.value)}
-              >
-                {(language.options ?? LANGUAGES.map(([code]) => code)).map((code) => (
-                  <option key={code} value={code}>
-                    {LANGUAGES.find(([c]) => c === code)?.[1] ?? code}
-                  </option>
-                ))}
-              </select>
-            </div>
+              ) : (
+                <div key={row.key} data-setting={row.key} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <span className="font-medium">{t(row.label)}</span> <SourceBadge source={row.source} />
+                    <div className="font-mono text-xs text-base-content/50">{row.key}</div>
+                  </div>
+                  <Control row={row} onSave={(value) => onSave(row, value)} />
+                </div>
+              ),
+            )}
           </div>
         </section>
       )}
 
       {categories.map((category) => {
-        const rows = category.rows.filter((r) => r.key !== DEFAULT_LOCALE_KEY);
-        if (rows.length === 0 && category.rows.length > 0) return null;
+        if (category.name === "Language") return null;
+        const rows = category.rows;
         return (
           <section key={category.name} id={`settings-${slug(category.name)}`} className="space-y-2">
             <h2 className="text-xl font-semibold">{t(category.name)}</h2>
@@ -232,7 +249,29 @@ function Control({ row, onSave }: { row: Row; onSave: (value: string) => void })
     );
   }
   if (row.secret) {
-    return <span className="font-mono opacity-40">{value === "" ? t("Not set") : "••••••••"}</span>;
+    if (!row.editable) {
+      return <span className="font-mono opacity-40">{value === "" ? t("Not set") : "••••••••"}</span>;
+    }
+    return (
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-xs opacity-60">{value === "" ? t("Not set") : "••••••••"}</span>
+        <input
+          key={value}
+          type="password"
+          aria-label={label}
+          className="input input-sm input-bordered w-full font-mono sm:w-44"
+          defaultValue=""
+          placeholder={t("Enter a new value")}
+          onBlur={(e) => {
+            const next = e.currentTarget.value;
+            if (next !== "") {
+              onSave(next);
+              e.currentTarget.value = "";
+            }
+          }}
+        />
+      </div>
+    );
   }
   if (value === "" && !row.editable) {
     return <span className="badge badge-ghost badge-sm">{t("Not set")}</span>;

@@ -105,10 +105,11 @@ id = "page:/admin/settings"
 status = "ported"
 evidence = [
     "settings.spec.ts::admin_toggles_a_setting",
+    "settings.spec.ts::settings_shows_proxy_vpn_smart_space_and_themes",
     "mydia-server::settings_api::general_lists_categories_with_sources",
     "mydia-server::settings_api::invalid_registered_row_is_listed_and_deletable",
 ]
-notes = "Only the category sections, the invalid-settings alert and the Language section's ui.default_locale. Themes, proxy, VPN, Smart Space and the other language keys come in Phase 5. Select rows other than ui.default_locale show raw option values; a custom scan interval shows an untranslated \"<n>s\"."
+notes = "All listed sections are wired to /api/v1/settings/general: categories, invalid-settings alert, Themes (custom theme import/export/rename/delete backed by /api/v1/accounts/themes), Proxy, VPN (including write-only secret inputs), Smart Space, and Language (ui.default_locale plus metadata.language). Remaining gap: select rows other than ui.default_locale show raw option values because SettingDef carries no option labels."
 
 [[entry]]
 id = "route:DELETE /api/v1/config/:key"

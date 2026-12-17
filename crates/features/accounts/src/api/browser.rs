@@ -529,6 +529,9 @@ fn clear_oidc_cookies(jar: CookieJar, secure: bool) -> CookieJar {
         .add(expired_cookie(OIDC_LINK_COOKIE, secure))
 }
 
+// SIMPLIFIED(route:GET /auth/:provider): an unreachable provider answers
+// ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash
+// text; failures redirect with ?error=<code> instead of Phoenix flash.
 fn oidc_error_response(jar: &CookieJar, secure: bool, code: &str, target: &str) -> Response {
     (
         clear_oidc_cookies(jar.clone(), secure),

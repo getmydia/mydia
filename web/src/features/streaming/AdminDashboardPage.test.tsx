@@ -88,6 +88,18 @@ test("chart_has_one_bar_per_day", async () => {
   await waitFor(() => expect(within(plays).getAllByTestId("plays-bar")).toHaveLength(7));
 });
 
+test("plays_chart_has_a_table_view", async () => {
+  stubApi(routes());
+  renderApp("/admin/dashboard");
+  const plays = await screen.findByRole("region", { name: "Plays" });
+  fireEvent.click(within(plays).getByRole("button", { name: "Table" }));
+  const table = await within(plays).findByRole("table");
+  expect(within(table).getByText("Date")).toBeInTheDocument();
+  expect(within(table).getAllByRole("row")).toHaveLength(31);
+  fireEvent.click(within(plays).getByRole("button", { name: "Chart" }));
+  await waitFor(() => expect(within(plays).getAllByTestId("plays-bar")).toHaveLength(30));
+});
+
 test("idle_dashboard_says_nobody_is_watching", async () => {
   stubApi(routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [], jobs: [], recent: [] } } }));
   renderApp("/admin/dashboard");

@@ -1,10 +1,5 @@
 //! OIDC (`Mydia.Accounts.OidcIdentity`, `MydiaWeb.AuthController`,
 //! `MydiaWeb.OidcRedirectUri`, `Mydia.Config.Schema.AuthChangeset`).
-//!
-//! Deliberate approximations: token exchange uses `client_secret_post`
-//! (Elixir offers `client_secret_post` and `client_secret_basic`), and an
-//! ID token signed with `alg: none` is always refused (Elixir accepts it only
-//! when a userinfo response verifies the subject).
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -643,6 +638,10 @@ impl OidcService {
         clippy::too_many_lines,
         reason = "mirrors the callback's validation sequence"
     )]
+    // SIMPLIFIED(route:GET /auth/:provider/callback): token exchange uses
+    // client_secret_post only (Elixir also offers client_secret_basic); ID
+    // tokens signed with HMAC are always refused instead of being accepted
+    // when a userinfo response verifies the subject.
     pub async fn complete_authorization(
         &self,
         cfg: &OidcConfig,

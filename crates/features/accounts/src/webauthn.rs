@@ -2,9 +2,10 @@
 //! and verification of registration attestations and assertions. Ports
 //! `Mydia.Accounts.WebAuthn`.
 //!
-//! Deliberate approximation: `wax_` accepts the packed/tpm/self-attestation
-//! formats when `verify_trust_root: false`; Mydia asks for `attestation:
-//! "none"`, so this port accepts only the `none` format browsers return.
+// SIMPLIFIED(table:user_passkeys): packed/tpm/self-attestation formats are
+// refused (only the `none` format is accepted); `wax_` accepts them when
+// `verify_trust_root: false`.
+//!
 
 use std::collections::BTreeMap;
 

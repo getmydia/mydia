@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
@@ -24,6 +24,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, api_router};
 use mydia_system::SystemFeature;
 use mydia_system::changelog;
+use mydia_system::hooks::ChangelogSeen;
 use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -71,7 +72,7 @@ impl Authenticator for StubAuth {
     }
 }
 
-async fn make_app(test_db: &TestDb) -> Router {
+async fn make_app_with_hook(test_db: &TestDb, hook: Option<Arc<dyn ChangelogSeen>>) -> Router {
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
         env: HashMap::new(),
@@ -82,6 +83,9 @@ async fn make_app(test_db: &TestDb) -> Router {
     services
         .insert::<dyn Authenticator>(Arc::new(StubAuth))
         .unwrap();
+    if let Some(hook) = hook {
+        services.insert::<dyn ChangelogSeen>(hook).unwrap();
+    }
     let state = AppState {
         db: test_db.db().clone(),
         events: EventBus::new(4),
@@ -92,6 +96,10 @@ async fn make_app(test_db: &TestDb) -> Router {
     };
     let features: Vec<Arc<dyn mydia_http::Feature>> = vec![Arc::new(SystemFeature)];
     api_router(state, &features)
+}
+
+async fn make_app(test_db: &TestDb) -> Router {
+    make_app_with_hook(test_db, None).await
 }
 
 #[tokio::test]
@@ -149,4 +157,82 @@ async fn changelog_lists_bundled_entries_and_unseen_flag() {
     // Unparseable `since` marks nothing unseen (Elixir `Changelog.unseen/1`).
     let invalid = changelog::entries(Some("not-a-version"));
     assert!(invalid.entries.iter().all(|e| !e.unseen));
+}
+
+struct FakeSeen {
+    seen: Mutex<Option<String>>,
+    marked: Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl ChangelogSeen for FakeSeen {
+    async fn last_seen(&self, _user_id: Uuid) -> Result<Option<String>, String> {
+        Ok(self.seen.lock().unwrap().clone())
+    }
+
+    async fn mark_seen(&self, _user_id: Uuid, version: &str) -> Result<(), String> {
+        *self.seen.lock().unwrap() = Some(version.to_owned());
+        self.marked.lock().unwrap().push(version.to_owned());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn changelog_reads_and_updates_last_seen_version_through_hook() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let hook = Arc::new(FakeSeen {
+        seen: Mutex::new(Some("0.19.0".to_owned())),
+        marked: Mutex::new(Vec::new()),
+    });
+    let router = make_app_with_hook(&test_db, Some(hook.clone())).await;
+
+    let first = router
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/system/changelog")
+                .header(header::AUTHORIZATION, "Bearer user-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(first.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["entries"][0]["version"], "0.20.0");
+    assert_eq!(body["entries"][0]["unseen"], true);
+    assert_eq!(body["entries"][1]["unseen"], true);
+    assert_eq!(body["entries"][2]["version"], "0.19.0");
+    assert_eq!(body["entries"][2]["unseen"], false);
+    assert_eq!(*hook.marked.lock().unwrap(), vec!["0.20.0".to_owned()]);
+
+    // The next read uses the stored version, so nothing is unseen and the
+    // preference is not rewritten.
+    let second = router
+        .oneshot(
+            Request::get("/api/v1/system/changelog")
+                .header(header::AUTHORIZATION, "Bearer user-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(second.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["unseen"] == false)
+    );
+    assert_eq!(hook.marked.lock().unwrap().len(), 1);
 }

@@ -11,6 +11,7 @@ use mydia_net::Client;
 use rand::Rng as _;
 use serde_json::{Value, json};
 
+use crate::hooks::InstallIdStore;
 use crate::update_check::{self, UpdateCheckSlot};
 
 const SPREAD_SECONDS: i64 = 24 * 3600;
@@ -32,6 +33,7 @@ pub struct UpdateCheck {
     config: ConfigHandle,
     jobs: Option<Arc<Jobs>>,
     slot: Option<Arc<UpdateCheckSlot>>,
+    store: Option<Arc<dyn InstallIdStore>>,
 }
 
 impl UpdateCheck {
@@ -41,6 +43,7 @@ impl UpdateCheck {
             config: state.config.clone(),
             jobs: state.services.get::<Jobs>(),
             slot: state.services.get::<UpdateCheckSlot>(),
+            store: state.services.get::<dyn InstallIdStore>(),
         }
     }
 
@@ -55,7 +58,14 @@ impl UpdateCheck {
             config,
             jobs,
             slot,
+            store: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_store(mut self, store: Arc<dyn InstallIdStore>) -> Self {
+        self.store = Some(store);
+        self
     }
 }
 
@@ -84,7 +94,14 @@ impl Worker for UpdateCheck {
         if job.arg("spread").and_then(Value::as_bool) == Some(true) {
             let cfg = self.config.current();
             let net = Client::new(&cfg);
-            let _ = update_check::run(&self.db, &cfg, &net, self.slot.as_deref()).await;
+            let _ = update_check::run_with_store(
+                &self.db,
+                &cfg,
+                &net,
+                self.slot.as_deref(),
+                self.store.as_deref(),
+            )
+            .await;
             return Outcome::Ok;
         }
 
