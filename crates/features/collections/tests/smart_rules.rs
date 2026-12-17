@@ -1055,6 +1055,31 @@ async fn inserted_at_comparisons_use_iso_timestamps() {
                 .await
                 .is_empty()
         );
+        // Elixir's DateTime.from_iso8601 also takes a space separator, a
+        // comma fraction and +HH / +HHMM offsets.
+        assert_eq!(
+            query(&env, &cond(field, "lt", json!("2026-01-01 03:00:00+02:00"))).await,
+            vec![early]
+        );
+        assert_eq!(
+            query(&env, &cond(field, "lt", json!("2026-01-01T03:00:00+0200"))).await,
+            vec![early]
+        );
+        assert_eq!(
+            query(
+                &env,
+                &cond(field, "gt", json!("2025-12-31T23:00:00,5+02:00"))
+            )
+            .await,
+            vec![early, late]
+        );
+        // -00:00 is refused, so the condition falls back to true.
+        assert_eq!(
+            query(&env, &cond(field, "lt", json!("2026-01-01T00:00:00-00:00")))
+                .await
+                .len(),
+            2
+        );
     }
 }
 

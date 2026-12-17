@@ -206,7 +206,7 @@ evidence = [
     "collections.spec.ts::create_smart_collection_with_rules_editor",
     "mydia-server::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "SIMPLIFIED: an `inserted_at` rule value must be RFC 3339 (Elixir takes any ISO 8601 form; others match every item here). Missing: Play All (needs the queue player). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups."
+notes = "SIMPLIFIED: a `within_last` days value is capped at a million (unobservable for real libraries; Elixir has no cap). Missing: Play All (needs the queue player). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups."
 
 [[entry]]
 id = "page:/collections/:id"
@@ -216,7 +216,7 @@ evidence = [
     "collections.spec.ts::pin_smart_collection_as_section",
     "mydia-server::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "SIMPLIFIED: no Play All (needs the queue player). SIMPLIFIED: the Add Items dialog marks members from the first 500 items only. Added: move up/down reorder buttons (Elixir has no reorder control; their labels are not Elixir msgids)."
+notes = "SIMPLIFIED: no Play All (needs the queue player). Added: move up/down reorder buttons (Elixir has no reorder control; their labels are not Elixir msgids)."
 
 [[entry]]
 id = "table:collection_items"
@@ -240,12 +240,13 @@ evidence = [
 
 [[entry]]
 id = "table:smart_space_keeps"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-collections::entities::entities_load_from_baseline",
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::smart_space_keeps::carry_episode_keeps_to_seasons_adds_one_per_unkept_season",
 ]
-notes = "SIMPLIFIED: `carry_episode_keeps_to_seasons/1` is not ported (its caller, the metadata provider switch, does not exist yet). Keep, unkeep and list (idempotent keep, target checks) are ported."
+notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. The provider-switch caller (`Mydia.Media.ProviderSwitch.adopt_provider_switch`) lives in the metadata slice and is not ported yet, so nothing calls the carry in the server."
 
 [[entry]]
 id = "table:smart_space_overrides"

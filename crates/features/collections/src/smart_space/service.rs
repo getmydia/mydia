@@ -38,10 +38,6 @@ use crate::entities::{smart_space_keeps, smart_space_overrides};
 use crate::settings;
 use crate::{Collections, CollectionsError};
 
-// SIMPLIFIED(table:smart_space_keeps): `Rules.carry_episode_keeps_to_seasons/1`
-// is not ported; the metadata provider switch that calls it must port it
-// with it.
-
 /// `@default_cap`.
 pub const DEFAULT_CAP: usize = 200;
 /// `@default_within_days`.
@@ -749,6 +745,61 @@ impl SmartSpace {
             .filter(Self::keep_condition(target))
             .one(self.collections.db.conn())
             .await?)
+    }
+
+    /// `Rules.carry_episode_keeps_to_seasons/1`: turns each episode keep of
+    /// a show into a season keep for that episode's season, unless the
+    /// season is already kept. Returns how many season keeps were inserted;
+    /// the first failed insert aborts the rest (a caller inside a provider
+    /// switch transaction rolls the switch back).
+    pub async fn carry_episode_keeps_to_seasons(
+        &self,
+        media_item_id: Uuid,
+    ) -> Result<usize, CollectionsError> {
+        let rows = smart_space_keeps::Entity::find()
+            .filter(smart_space_keeps::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .order_by_asc(smart_space_keeps::Column::InsertedAt)
+            .order_by_asc(smart_space_keeps::Column::Id)
+            .all(self.collections.db.conn())
+            .await?;
+        let mut seen_seasons: HashSet<i32> = rows.iter().filter_map(|k| k.season_number).collect();
+        let episode_ids: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|k| k.episode_id.map(|e| e.0))
+            .collect();
+        if episode_ids.is_empty() {
+            return Ok(0);
+        }
+        let episodes = self
+            .collections
+            .library
+            .episodes_by_id(&episode_ids)
+            .await?;
+        let mut added = 0usize;
+        for row in rows {
+            let Some(episode_id) = row.episode_id else {
+                continue;
+            };
+            let Some(season) = episodes.get(&episode_id.0).map(|e| e.season_number) else {
+                continue;
+            };
+            if !seen_seasons.insert(season) {
+                continue;
+            }
+            let now = UtcSeconds::from(self.collections.clock.now());
+            smart_space_keeps::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                media_item_id: Set(DbUuid(media_item_id)),
+                season_number: Set(Some(season)),
+                episode_id: Set(None),
+                created_by_id: Set(row.created_by_id),
+                inserted_at: Set(now),
+            }
+            .insert(self.collections.db.conn())
+            .await?;
+            added += 1;
+        }
+        Ok(added)
     }
 
     /// `Rules.unkeep/1`: a missing keep is fine.

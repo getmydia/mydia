@@ -184,7 +184,7 @@ pub fn supported_condition(condition: &Value) -> bool {
         return c
             .get("value")
             .and_then(Value::as_str)
-            .is_some_and(|v| chrono::DateTime::parse_from_rfc3339(v).is_ok());
+            .is_some_and(|v| crate::rules::parse_iso_datetime(v).is_some());
     }
     // `to_string(&1) == operator` never holds for a non-string operator.
     match (

@@ -8,7 +8,7 @@
 //!  "sort": {"field": "year", "direction": "desc"}, "limit": 100}
 //! ```
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveTime, TimeZone as _, Utc};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery, ItemSort};
 use serde_json::{Map, Value};
 
@@ -526,10 +526,12 @@ fn condition_predicate(
                 P::Not(Box::new(any_equal(&meta(key), items))),
             ])
         }
-        ("inserted_at", "gte" | "lte" | "gt" | "lt") => match parse_datetime(value) {
-            Some(at) => P::Cmp(ItemField::InsertedAt, cmp(op), FilterValue::Time(at)),
-            None => P::True,
-        },
+        ("inserted_at", "gte" | "lte" | "gt" | "lt") => {
+            match value.as_str().and_then(parse_iso_datetime) {
+                Some(at) => P::Cmp(ItemField::InsertedAt, cmp(op), FilterValue::Time(at)),
+                None => P::True,
+            }
+        }
         ("inserted_at", "within_last") => match positive_integer(value) {
             Some(days) => {
                 // SIMPLIFIED(page:/collections): days are capped at a million
@@ -548,15 +550,99 @@ fn condition_predicate(
     })
 }
 
-// SIMPLIFIED(page:/collections): RFC 3339 only; Elixir's
-// `DateTime.from_iso8601/1` also takes a space separator and basic-format
-// timestamps. Other forms fall back to "no condition" here (matching every
-// item) where Elixir would filter. A full port needs an ISO 8601 parser.
-/// `DateTime.from_iso8601/1`: an ISO 8601 timestamp with an offset.
-fn parse_datetime(v: &Value) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(v.as_str()?)
-        .ok()
+/// `DateTime.from_iso8601/1`: an ISO 8601 timestamp with an offset, as
+/// Elixir accepts it: `YYYY-MM-DD` with `T` or a space, `HH:MM:SS`, optional
+/// `.` or `,` fractional seconds, and `Z`, `+HH`, `+HHMM` or `+HH:MM`
+/// (and the `-` forms). `-00:00` is refused (Elixir's ISO parser does).
+/// Fractional seconds are truncated to microseconds, as Elixir's
+/// `DateTime` struct stores them.
+pub(crate) fn parse_iso_datetime(value: &str) -> Option<DateTime<Utc>> {
+    let b = value.as_bytes();
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !matches!(b[10], b'T' | b' ')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return None;
+    }
+    let digits = |from: usize, to: usize| -> Option<u32> {
+        let s = value.get(from..to)?;
+        if !s.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok()
+    };
+    let year: i32 = value.get(0..4)?.parse().ok()?;
+    let date = NaiveDate::from_ymd_opt(year, digits(5, 7)?, digits(8, 10)?)?;
+    let mut pos = 19;
+    let mut micros = 0u32;
+    if let Some(&sep) = b.get(pos)
+        && matches!(sep, b'.' | b',')
+    {
+        pos += 1;
+        let start = pos;
+        while b.get(pos).is_some_and(u8::is_ascii_digit) {
+            pos += 1;
+        }
+        if pos == start {
+            return None;
+        }
+        let frac = &value[start..pos];
+        let mut six = String::new();
+        six.extend(frac.bytes().take(6).map(char::from));
+        while six.len() < 6 {
+            six.push('0');
+        }
+        micros = six.parse().ok()?;
+    }
+    let nanos = micros.checked_mul(1_000)?;
+    let time =
+        NaiveTime::from_hms_nano_opt(digits(11, 13)?, digits(14, 16)?, digits(17, 19)?, nanos)?;
+    let offset_seconds = parse_offset(value.get(pos..)?)?;
+    let offset = FixedOffset::east_opt(offset_seconds)?;
+    offset
+        .from_local_datetime(&date.and_time(time))
+        .single()
         .map(|d| d.with_timezone(&Utc))
+}
+
+/// An ISO 8601 offset suffix: `Z`, `+HH`, `+HHMM`, `+HH:MM` (and `-` forms).
+fn parse_offset(s: &str) -> Option<i32> {
+    if s == "Z" {
+        return Some(0);
+    }
+    let (sign, rest) = match s.as_bytes().first()? {
+        b'+' => (1i32, s.get(1..)?),
+        b'-' => (-1i32, s.get(1..)?),
+        _ => return None,
+    };
+    let numeric = |part: &str| -> Option<i32> {
+        if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        part.parse().ok()
+    };
+    let (hours, minutes) = match rest.len() {
+        2 => (numeric(rest)?, 0),
+        4 => (numeric(rest.get(..2)?)?, numeric(rest.get(2..)?)?),
+        5 => {
+            if rest.as_bytes().get(2) != Some(&b':') {
+                return None;
+            }
+            (numeric(rest.get(..2)?)?, numeric(rest.get(3..)?)?)
+        }
+        _ => return None,
+    };
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    let seconds = hours * 3600 + minutes * 60;
+    if sign < 0 && seconds == 0 {
+        return None;
+    }
+    Some(sign * seconds)
 }
 
 /// `Collection.changeset/2`'s smart rules check: the text must decode and
