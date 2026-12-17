@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use common::{Env, test_config};
 use mydia_db::harness::backends;
+use mydia_db::types::UtcSeconds;
 use mydia_library::hooks::ItemKey;
 use mydia_media_servers::watch_sync::reconciler::{Change, Decision, Side, merge_remotes, resolve};
 use mydia_media_servers::{
@@ -383,6 +384,128 @@ async fn remote_watch_imports_local_unwatch_exports_and_unmatched_counts() {
                 .iter()
                 .any(|(id, change)| id == "rk1" && !change.watched),
             "{applied:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn imported_progress_is_authoritative_with_remote_timestamp_and_duration() {
+    for backend in backends() {
+        let env = Env::new(backend, &[]).await;
+        let alice = env.insert_user("alice").await;
+        let bob = env.insert_user("bob").await;
+        let movie = env
+            .insert_media_item("movie", Some(12345), None, None)
+            .await;
+        let instance = test_config("inst-1", "http://unused");
+        let remote_at = at(0);
+        // Another user's progress row supplies the duration Elixir reads with
+        // `Playback.get_progress_duration/1` (there is no media file row).
+        env.playback()
+            .update(
+                bob,
+                ItemKey::Movie(movie),
+                Attr::Int(100),
+                Attr::Int(1000),
+                "test",
+            )
+            .await
+            .unwrap();
+
+        // The first sync records a baseline snapshot without writing locally.
+        let provider = StubProvider::new(
+            vec![movie_mapping("rk1", "12345")],
+            vec![remote_state("rk1", false, Some(100), Some(remote_at))],
+        );
+        let _ = engine(&env)
+            .sync(
+                &provider,
+                "stub",
+                &instance,
+                &scope(alice),
+                &EngineOptions::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            env.playback()
+                .get(alice, ItemKey::Movie(movie))
+                .await
+                .unwrap(),
+            None
+        );
+
+        // 900 of 1000 seconds would auto-mark watched at 90%; the remote's
+        // explicit false wins, and the remote watch time is kept.
+        let later = at(5_000_000);
+        let provider = StubProvider::new(
+            vec![movie_mapping("rk1", "12345")],
+            vec![remote_state("rk1", false, Some(900), Some(later))],
+        );
+        let counts = engine(&env)
+            .sync(
+                &provider,
+                "stub",
+                &instance,
+                &scope(alice),
+                &EngineOptions::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(counts.imported, 1, "{backend:?}");
+        let row = env
+            .playback()
+            .get(alice, ItemKey::Movie(movie))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.position_seconds, 900);
+        assert_eq!(row.duration_seconds, 1000);
+        assert_eq!(row.watched, Some(false), "{backend:?}");
+        assert_eq!(
+            row.last_watched_at.map(UtcSeconds::get),
+            Some(later),
+            "{backend:?}"
+        );
+        assert_eq!(row.last_write_origin.as_deref(), Some("sync:stub"));
+
+        // A watched remote state with no position: ensure_watched keeps the
+        // remote watch time on the synthetic 0/1 row.
+        let other = env
+            .insert_media_item("movie", Some(54321), None, None)
+            .await;
+        let watched_at = at(10_000_000);
+        let provider = StubProvider::new(
+            vec![movie_mapping("rk2", "54321")],
+            vec![remote_state("rk2", true, None, Some(watched_at))],
+        );
+        let counts = engine(&env)
+            .sync(
+                &provider,
+                "stub",
+                &instance,
+                &scope(alice),
+                &EngineOptions {
+                    direction: SyncDirection::Bidirectional,
+                    refresh_mappings: RefreshMode::Force,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(counts.imported, 1, "{backend:?}");
+        let row = env
+            .playback()
+            .get(alice, ItemKey::Movie(other))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.position_seconds, 0);
+        assert_eq!(row.duration_seconds, 1);
+        assert_eq!(row.watched, Some(true));
+        assert_eq!(
+            row.last_watched_at.map(UtcSeconds::get),
+            Some(watched_at),
+            "{backend:?}"
         );
     }
 }

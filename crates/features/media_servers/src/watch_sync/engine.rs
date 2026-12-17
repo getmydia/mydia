@@ -4,14 +4,13 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
-use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::AppState;
+use mydia_library::Library;
 use mydia_library::api_items::ExternalId;
 use mydia_library::hooks::ItemKey;
-use mydia_library::{FileRef, Library};
-use mydia_streaming::playback::{Attr, Playback};
+use mydia_streaming::playback::Playback;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, IntoActiveModel as _,
@@ -622,14 +621,7 @@ impl WatchSyncEngine {
             .is_some_and(|row| row.watched == Some(true)))
     }
 
-    /// `Engine.apply_local/5`.
-    ///
-    /// `SIMPLIFIED(media_servers)`: the public `Playback` API does not expose
-    /// the authoritative-watched write or a chosen `last_watched_at`, so a
-    /// pull with a position writes through `Playback::update` (and
-    /// `mark_watched` when needed); the 90% auto-mark can win over a remote
-    /// unwatched flag, and `last_watched_at` is stamped now. A full port adds
-    /// an authoritative `save_progress` to `streaming`.
+    /// `Engine.apply_local/5`: writes the resolved change locally.
     async fn apply_local(
         &self,
         user_id: Uuid,
@@ -638,29 +630,29 @@ impl WatchSyncEngine {
         at: Option<DateTime<Utc>>,
         origin: &str,
     ) -> Result<(), WatchSyncError> {
-        let _watched_at = at.unwrap_or_else(|| self.now_seconds());
+        let watched_at = at.unwrap_or_else(|| self.now_seconds());
         let key = content.item_key();
         if !resolved.watched && self.locally_watched(user_id, content).await? {
             return self.delete_progress(user_id, key, origin).await;
         }
         if let Some(position) = resolved.position_seconds {
-            let duration = self.duration_for(content, position).await;
-            let row = self
-                .playback
-                .update(
+            let duration = self.duration_for(content, position).await?;
+            self.playback
+                .save_authoritative(
                     user_id,
                     key,
-                    Attr::Int(i64::from(position)),
-                    Attr::Int(i64::from(duration)),
+                    position,
+                    duration,
+                    resolved.watched,
+                    Some(watched_at),
                     origin,
                 )
                 .await?;
-            if resolved.watched && row.watched != Some(true) {
-                self.playback.mark_watched(user_id, key, origin).await?;
-            }
             Ok(())
         } else if resolved.watched {
-            self.playback.mark_watched(user_id, key, origin).await?;
+            self.playback
+                .ensure_watched_at(user_id, key, Some(watched_at), origin)
+                .await?;
             Ok(())
         } else {
             self.delete_progress(user_id, key, origin).await
@@ -679,38 +671,19 @@ impl WatchSyncEngine {
         }
     }
 
-    /// `SIMPLIFIED(media_servers)`: Elixir reads any user's playback-progress
-    /// duration (`Playback.get_progress_duration/1`); the public `Playback`
-    /// API has no cross-user read, so this uses the local file's metadata
-    /// duration and falls back to the imported position.
-    async fn duration_for(&self, content: ContentKey, position_seconds: i32) -> i32 {
-        let principal = Principal::new(
-            Uuid::nil(),
-            Role::Admin,
-            Restrictions::default(),
-            None,
-            AuthMethod::Session,
-        );
-        let file_ref = match content {
-            ContentKey::Movie(id) => FileRef::Movie(id),
-            ContentKey::Episode(id) => FileRef::Episode(id),
-        };
-        let duration = self
-            .library
-            .playable_file(&principal, file_ref)
-            .await
-            .ok()
-            .and_then(|file| file.duration)
-            .filter(|d| *d > 0.0)
-            .and_then(|d| {
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    reason = "media durations in seconds fit an i32"
-                )]
-                let rounded = d.round() as i32;
-                (rounded > 0).then_some(rounded)
-            });
-        duration.unwrap_or_else(|| position_seconds.max(1))
+    /// `duration_for/2`: the stored duration of any user's progress row for
+    /// the content (`Playback.get_progress_duration/1`), else the position
+    /// itself (at least 1) so the row is valid.
+    async fn duration_for(
+        &self,
+        content: ContentKey,
+        position_seconds: i32,
+    ) -> Result<i32, WatchSyncError> {
+        Ok(self
+            .playback
+            .progress_duration(content.item_key())
+            .await?
+            .unwrap_or_else(|| position_seconds.max(1)))
     }
 
     // ── Snapshot persistence ───────────────────────────────────────────

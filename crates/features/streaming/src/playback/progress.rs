@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use chrono::{DateTime, Utc};
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
@@ -279,6 +280,52 @@ impl Playback {
             .await
     }
 
+    /// `save_progress/4` with `authoritative_watched: true`: writes the
+    /// remote's watch flag as given (the 90 % auto-mark does not override
+    /// it) and stamps `last_watched_at` with the remote's watch time.
+    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    pub async fn save_authoritative(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        position: i32,
+        duration: i32,
+        watched: bool,
+        last_watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        self.write(
+            user,
+            key,
+            Attr::Int(i64::from(position)),
+            Attr::Int(i64::from(duration)),
+            Some(watched),
+            last_watched_at,
+            origin,
+        )
+        .await
+    }
+
+    /// `get_progress_duration/1`: the duration on any user's progress row
+    /// for the content, or `None`. Reads one row, as Elixir's query does.
+    pub async fn progress_duration(&self, key: ItemKey) -> Result<Option<i32>, PlaybackError> {
+        let rows = match key {
+            ItemKey::Movie(id) => {
+                playback_progress::Entity::find()
+                    .filter(playback_progress::Column::MediaItemId.eq(DbUuid(id)))
+                    .one(self.db.conn())
+                    .await?
+            }
+            ItemKey::Episode(id) => {
+                playback_progress::Entity::find()
+                    .filter(playback_progress::Column::EpisodeId.eq(DbUuid(id)))
+                    .one(self.db.conn())
+                    .await?
+            }
+        };
+        Ok(rows.and_then(|row| (row.duration_seconds > 0).then_some(row.duration_seconds)))
+    }
+
     async fn save(
         &self,
         user: Uuid,
@@ -288,19 +335,45 @@ impl Playback {
         watched: bool,
         origin: &str,
     ) -> Result<Model, PlaybackError> {
+        self.write(
+            user,
+            key,
+            position,
+            duration,
+            watched.then_some(true),
+            None,
+            origin,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    async fn write(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        position: Attr,
+        duration: Attr,
+        watched_override: Option<bool>,
+        last_watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
         let previous = self.get(user, key).await?;
         let (position, duration) = changeset(previous.as_ref(), position, duration)?;
         #[allow(clippy::cast_precision_loss, reason = "seconds of media")]
         let pct = (position as f64 / duration as f64 * 100.0).min(100.0);
         let was_watched = previous.as_ref().and_then(|p| p.watched);
-        let watched = if watched || pct >= WATCHED_THRESHOLD {
-            Some(true)
-        } else {
-            // Never cleared; a new row starts unwatched. A NULL Elixir
-            // wrote on SQLite is written as false.
-            Some(was_watched.unwrap_or(false))
+        let watched = match watched_override {
+            Some(value) => Some(value),
+            None if pct >= WATCHED_THRESHOLD => Some(true),
+            None => {
+                // Never cleared; a new row starts unwatched. A NULL Elixir
+                // wrote on SQLite is written as false.
+                Some(was_watched.unwrap_or(false))
+            }
         };
         let now = UtcSeconds::new(self.clock.now());
+        let watched_at = last_watched_at.map_or(now, UtcSeconds::new);
         let (position, duration) = (
             i32::try_from(position).unwrap_or(i32::MAX),
             i32::try_from(duration).unwrap_or(i32::MAX),
@@ -311,7 +384,7 @@ impl Playback {
             active.duration_seconds = Set(duration);
             active.completion_percentage = Set(DbFloat(pct));
             active.watched = Set(watched);
-            active.last_watched_at = Set(Some(now));
+            active.last_watched_at = Set(Some(watched_at));
             active.last_write_origin = Set(Some(origin.to_owned()));
             active.updated_at = Set(now);
             active.update(self.db.conn()).await?
@@ -329,7 +402,7 @@ impl Playback {
                 duration_seconds: Set(duration),
                 completion_percentage: Set(DbFloat(pct)),
                 watched: Set(watched),
-                last_watched_at: Set(Some(now)),
+                last_watched_at: Set(Some(watched_at)),
                 inserted_at: Set(now),
                 updated_at: Set(now),
                 last_write_origin: Set(Some(origin.to_owned())),
@@ -372,11 +445,32 @@ impl Playback {
         key: ItemKey,
         origin: &str,
     ) -> Result<(), PlaybackError> {
+        self.ensure_watched_at(user, key, None, origin).await
+    }
+
+    /// [`ensure_watched`](Self::ensure_watched) with the remote watch time
+    /// for a row it creates; an existing unwatched row is marked watched the
+    /// player way (stamping now), as Elixir's `ensure_watched/3` does.
+    pub async fn ensure_watched_at(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<(), PlaybackError> {
         match self.get(user, key).await? {
             Some(row) if row.watched == Some(true) => Ok(()),
             Some(row) => self.flag_watched(user, key, row, origin).await.map(drop),
             None => self
-                .save(user, key, Attr::Int(0), Attr::Int(1), true, origin)
+                .write(
+                    user,
+                    key,
+                    Attr::Int(0),
+                    Attr::Int(1),
+                    Some(true),
+                    watched_at,
+                    origin,
+                )
                 .await
                 .map(drop),
         }
@@ -429,7 +523,7 @@ pub struct EpisodeWatch {
     pub episode_id: Uuid,
     /// `watched`, `false` when NULL.
     pub watched: bool,
-    pub last_watched_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_watched_at: Option<DateTime<Utc>>,
 }
 
 impl Playback {

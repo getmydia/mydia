@@ -78,7 +78,7 @@ notes = "Queue integrations, max_attempts 3, unique period 120 on config_id. See
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaServerWatchedSync"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-media-servers::jobs::feature_registers_workers_and_cron",
     "mydia-media-servers::jobs::watched_sync_worker_fanout_skips_and_real_sync",
@@ -86,8 +86,9 @@ evidence = [
     "mydia-media-servers::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
     "mydia-media-servers::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
     "mydia-media-servers::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+    "mydia-media-servers::watch_sync::imported_progress_is_authoritative_with_remote_timestamp_and_duration",
 ]
-notes = "SIMPLIFIED: individual modes, skip reasons, fan-out, mapping-refresh claim/restore and Jellyfin HTTP sync mirror Elixir, but engine local writes use streaming's public Playback API: there is no authoritative watched flag or remote last_watched_at (Playback::update can auto-mark at 90% and stamps now), and duration_for falls back to the local file duration/position instead of any user's stored progress duration. A full port adds an authoritative save_progress and any-user duration lookup to streaming."
+notes = "Individual modes, skip reasons, fan-out, mapping-refresh claim/restore, Jellyfin HTTP sync and local writes mirror Elixir: `Playback::save_authoritative` keeps the remote watched flag (no 90% auto-mark) and remote `last_watched_at`, and `duration_for` reads any user's stored progress duration (`Playback::progress_duration`) before falling back to the position."
 
 [[entry]]
 id = "job:Mydia.Jobs.SyncRunCleanup"

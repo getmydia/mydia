@@ -29,7 +29,6 @@ Feature slice `media_servers` (package `mydia-media-servers`), mounted at `/api/
 ## Deliberate approximations (`SIMPLIFIED`)
 
 - Declared runtime media servers with invalid fields are skipped with a warning instead of refusing boot (`src/settings.rs`).
-- Watch-sync local writes go through streaming's public `Playback::{update, mark_watched, mark_unwatched}`; there is no authoritative watched flag or remote `last_watched_at` (`Playback::update` can auto-mark at 90% and stamps now), and `duration_for` uses the local file's duration or position instead of any user's stored progress duration (`src/watch_sync/engine.rs`). A full port adds an authoritative `save_progress` and cross-user duration lookup to `streaming`.
 - `SyncRunCleanup` uses the 30-day default; Elixir's `Application.get_env(:mydia, :sync_run_retention_days)` has no config/env surface here (`with_retention_days` exists for tests).
 
 ## Tests and ledger
