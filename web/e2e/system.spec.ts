@@ -89,7 +89,7 @@ test("admin_errors_page_renders", async ({ page }) => {
 test("changelog_page_lists_releases", async ({ page }) => {
   await page.goto("/changelog");
   await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
-  await expect(page.locator("#release-0.20.0")).toBeVisible();
+  await expect(page.locator('[id="release-0.20.0"]')).toBeVisible();
 });
 
 test("non_admin_redirected_from_admin_pages", async ({ page, browser, baseURL }) => {

@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::routing::get;
 use mydia_config::{
     ConfigError, ConfigHandle, LoadOptions, ServerConfig, SettingsRegistry, load, load_bootstrap,
 };
@@ -88,6 +89,7 @@ where
     api_router(state, features)
         .merge(graphql)
         .merge(browser)
+        .route("/auth/login", get(spa::serve))
         .fallback(spa::serve)
         // ENABLE_PLAYER=false answers 404 for every player path, whichever
         // slice serves it (`mydia_streaming::player_switch`).
