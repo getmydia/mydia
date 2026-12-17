@@ -28,4 +28,5 @@ Feature slice `quality` (package `mydia-quality`), mounted at `/api/v1/quality`.
 - `tests/scoring.rs`: release quality parsing, cam-tier source precision, attrs normalization, standards validation, scoring, comparator, and custom format pattern matching.
 - `tests/service.rs`: `QualityService` and `QualityDirectory` integration tests on SQLite and Postgres.
 - `tests/api.rs`: `/api/v1/quality/*` REST endpoint auth, CSRF, CRUD, scores, and release scoring on SQLite and Postgres.
+- `web/e2e/quality.spec.ts`: Playwright e2e for `/admin/quality` (create/score/delete) and `/admin/custom-formats` (create, live pattern test, built-in name lock, delete).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

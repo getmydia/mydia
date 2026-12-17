@@ -330,6 +330,12 @@ pub struct MediaAddResult {
 }
 
 fn unsupported(what: &str) -> PluginError {
+    // SIMPLIFIED(plugins): trait-default hook seams that use this helper
+    // (data-list pagination for media_item/library_item/playback_progress,
+    // watch_history, media:add prepare/execute, and the write seams a test
+    // double does not override) return unsupported until the owning slice
+    // exposes a public service API; DefaultHooks implements the available
+    // public APIs directly.
     PluginError::new(
         PluginErrorType::Unsupported,
         format!("{what} is not wired to a service API in this build"),
@@ -649,6 +655,9 @@ pub trait PlatformHooks: Send + Sync {
     }
 
     async fn owned_external_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
+        // SIMPLIFIED(plugins): DefaultHooks does not override this, so a shelf
+        // fill does not exclude titles already owned in the library (Elixir
+        // does); the full port wires the library's external-id ownership query.
         Ok(HashSet::new())
     }
 

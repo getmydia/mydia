@@ -1,4 +1,10 @@
 //! VPN service: Gluetun HTTP control API client and proxy URL resolution.
+//!
+//! SIMPLIFIED(vpn): the Gluetun container supervisor, settings-file writer,
+//! leak-check gate and proxy-readiness lifecycle (`Mydia.Vpn.Manager` /
+//! `Supervisor` / `Gate`) are not ported yet; this slice queries the control
+//! API and resolves proxy URLs against a Gluetun instance managed out of
+//! process (Phase 5).
 
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};

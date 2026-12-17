@@ -196,48 +196,79 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginLogCleanup"
-status = "ported"
-notes = "Worker and cron implemented; prune logic verified by mydia-plugins::platform::logs_recent_query_and_prune. The Oban worker execution path itself is not exercised by a test, and Postgres was not run (MYDIA_TEST_POSTGRES_URL unset)."
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::plugin_log_cleanup_worker_prunes_by_age_and_invocation_cap",
+  "mydia-plugins::platform::logs_recent_query_and_prune",
+]
+notes = "Worker, args defaults and cron implemented; the Oban worker execution path (age and max-invocations retention) and Logs.prune are covered by tests."
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginScheduler"
-status = "ported"
-notes = "Worker, unique options, cron and scheduler_tick/effective_interval implemented; tick against a live guest pool is not tested because the wasmtime engine is not ported (SIMPLIFIED(plugins))."
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::plugin_scheduler_worker_ticks_live_guest_pool_and_records_schedule",
+  "mydia-plugins::jobs::worker_defs_and_cron_match_elixir",
+]
+notes = "Worker, unique options, cron, scheduler_tick/effective_interval and connections_invalid handling implemented; the worker ticks the live wasmtime guest pool (on-schedule fixture), records last_scheduled_at/reset failures and honors the interval gate."
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginUpdateCheck"
-status = "ported"
-notes = "Worker and cron implemented; detect_updates is unit tested, but the networked check_for_updates worker path is not exercised by a test."
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::plugin_update_check_worker_runs_without_sources_and_with_unreachable_source",
+  "mydia-plugins::platform::index_entries_browse_detects_update_only_from_same_origin",
+]
+notes = "Worker, cron and check_for_updates implemented; the worker execution path is exercised with no installed plugins and with an installed plugin plus an unreachable/blocked source, and update comparison is unit tested. A successful signed-catalog fetch over a live source is not exercised in tests (no outbound network); the catalog verify/signature paths are covered by the minisign fixture tests."
 
 [[entry]]
 id = "job:Mydia.Jobs.ShelfFill"
-status = "ported"
-notes = "Worker and fill pipeline implemented; service fill/verifier/storage is verified by mydia-plugins::platform::shelves_fill_verify_rate_add_and_stale_refresh. The Oban worker wrapper/enqueue path itself is not exercised."
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::shelf_fill_worker_fills_live_guest_shelf",
+  "mydia-plugins::platform::shelves_fill_verify_rate_add_and_stale_refresh",
+]
+notes = "Worker and fill pipeline implemented; the Oban worker execution path runs a live 1.7 guest shelf fill, cancels a missing shelf_id and skips/keeps unknown or fresh shelves; fill/verify/rate/stale-refresh are verified by the service test."
 
 [[entry]]
 id = "job:Mydia.Plugins.Notifier.Delivery"
-status = "ported"
-notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/config); not exercised by a test. The default build uses UnportedWasmRuntime, so delivery fails closed until a wasmtime backend is wired."
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::notifier_delivery_worker_delivers_and_cancels",
+]
+notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/slug or no webhook_url); the Oban execution path is exercised with a guest-runtime double returning delivered=true, cancellation paths, and the config injection. The default WasmtimeRuntime executes guest components; no test POSTs a webhook through a bundled notifier guest."
 
 [[entry]]
 id = "page:/admin/plugins"
-status = "ported"
-notes = "SPA `/admin/plugins` page ported: installed plugin rows (provenance/status/re-approval/shelf-failure/instance badges, clamped description, network hosts), Browse store modal with catalog states, capability-approval modal (host-owned capability summary, publisher/replaces warnings), approve/re-approve, enable/disable, settings modal (schema fields, visible_when, events chips, write-only secrets) with role ceilings, logs modal (activity-log level/query filters and test-event trigger), detail modal, remove confirmation, plugin sources card (preview/trust-and-add/remove) and a sideload modal; component tests in web/src/features/plugins/AdminPluginsPage.test.tsx. SIMPLIFIED: the update-available badge is omitted because plugin.update_available records are not exposed by any API route. SIMPLIFIED: the logs modal omits the Network tab (plugin.http_request rows are not listable through the activity API, which hides them) and has no live tail (no plugin log event topic). SIMPLIFIED: fields set through the environment or config file are neither disabled nor marked read-only and a save includes them, because PluginConfig does not expose DeclaredSettings keys. SIMPLIFIED: the SPA adds a Revoke action in the detail modal (Elixir's admin UI has no revoke control) and a sideload modal (Elixir sideloads only via the CLI), both with SPA-authored strings."
+status = "verified"
+evidence = [
+  "plugins.spec.ts::admin_plugins_page_sideloads_lists_logs_and_removes_plugin",
+]
+notes = "SPA `/admin/plugins` page ported: installed plugin rows (provenance/status/re-approval/shelf-failure/instance badges, clamped description, network hosts), Browse store modal with catalog states, capability-approval modal (host-owned capability summary, publisher/replaces warnings), approve/re-approve, enable/disable, settings modal (schema fields, visible_when, events chips, write-only secrets) with role ceilings, logs modal (activity-log level/query filters and test-event trigger), detail modal, remove confirmation, plugin sources card (preview/trust-and-add/remove) and a sideload modal; component tests in web/src/features/plugins/AdminPluginsPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. SIMPLIFIED: the update-available badge is omitted because plugin.update_available records are not exposed by any API route. SIMPLIFIED: the logs modal omits the Network tab (plugin.http_request rows are not listable through the activity API, which hides them) and has no live tail (no plugin log event topic). SIMPLIFIED: fields set through the environment or config file are neither disabled nor marked read-only and a save includes them, because PluginConfig does not expose DeclaredSettings keys. SIMPLIFIED: the SPA adds a Revoke action in the detail modal (Elixir's admin UI has no revoke control) and a sideload modal (Elixir sideloads only via the CLI), both with SPA-authored strings."
 
 [[entry]]
 id = "page:/integrations"
-status = "ported"
-notes = "SPA `/integrations` page ported: connectable plugins with host-run device flow (verification URL, user code, polling with slow_down interval backoff, pending/expired/denied handling), connect/reconnect, disconnect confirmation, admin-linked account list, standing plugin permission grants with revoke; component tests in web/src/features/plugins/IntegrationsPage.test.tsx. SIMPLIFIED: linked accounts show the plugin slug instead of Elixir's instance (plugin) label because PluginAccountLinkView has no instance name and a non-admin cannot list plugin names."
+status = "verified"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/integrations` page ported: connectable plugins with host-run device flow (verification URL, user code, polling with slow_down interval backoff, pending/expired/denied handling), connect/reconnect, disconnect confirmation, admin-linked account list, standing plugin permission grants with revoke; component tests in web/src/features/plugins/IntegrationsPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. SIMPLIFIED: linked accounts show the plugin slug instead of Elixir's instance (plugin) label because PluginAccountLinkView has no instance name and a non-admin cannot list plugin names."
 
 [[entry]]
 id = "page:/plugins/:slug"
-status = "ported"
-notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx. SIMPLIFIED: a missing, disabled or not-granted page renders an in-page unavailable notice with a Home button instead of Elixir's redirect to `/`. SIMPLIFIED: the frame token is not re-minted after 45 minutes because no API re-signs a token for an existing session (a reload mints a new page session)."
+status = "verified"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. SIMPLIFIED: a missing, disabled or not-granted page renders an in-page unavailable notice with a Home button instead of Elixir's redirect to `/`. SIMPLIFIED: the frame token is not re-minted after 45 minutes because no API re-signs a token for an existing session (a reload mints a new page session)."
 
 [[entry]]
 id = "page:/plugins/:slug/activity"
-status = "ported"
-notes = "SPA `/plugins/:slug/activity` page ported: the signed-in user's journal grouped by batch newest first, applied/undone/conflict/irreversible statuses, per-entry undo and batch undo with Elixir's flash messages; component tests in web/src/features/plugins/PluginActivityPage.test.tsx. The API (like Elixir's Journal.list/3) has only a limit, so the page lists the first 100 entries with no filters or pagination; plugin logs stay in the admin logs modal as in Elixir."
+status = "verified"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/plugins/:slug/activity` page ported: the signed-in user's journal grouped by batch newest first, applied/undone/conflict/irreversible statuses, per-entry undo and batch undo with Elixir's flash messages; component tests in web/src/features/plugins/PluginActivityPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. The API (like Elixir's Journal.list/3) has only a limit, so the page lists the first 100 entries with no filters or pagination; plugin logs stay in the admin logs modal as in Elixir."
 
 [[entry]]
 id = "route:GET /plugins/:slug/app"
@@ -273,6 +304,7 @@ status = "verified"
 evidence = [
   "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
 ]
+notes = "Frame-token payload, query/body forwarding, CORS/CSP and host/guest handling verified. SIMPLIFIED: a page write and its journal row are not one cross-slice DB transaction (other slices' service APIs accept no transaction), so a journal failure returns an error after the write executed. SIMPLIFIED: undoing a media_add page write is irreversible because the library delete/in-use API is not exposed as a hook. SIMPLIFIED: report-sync-run is unsupported until media_servers exposes a public sync-run service hook. SIMPLIFIED: data-list pagination for media_item/library_item/playback_progress, watch_history, media:add, owned library item shelf exclusion, catalog metadata age filtering and CollectionView.updated_at are hook seams whose default/current implementation is partial; DefaultHooks implements the available public APIs. SIMPLIFIED: the page-session credential fingerprint uses the account updated_at/auth flags rather than Elixir's password-hash prefix, and the frame token is single-host signed and short-lived."
 
 [[entry]]
 id = "route:POST /plugins/:slug/app/*path"

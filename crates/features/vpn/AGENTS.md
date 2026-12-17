@@ -31,4 +31,4 @@ Admin-only routes (`AdminUser`) under `/api/v1/vpn` (`src/api.rs`), documented i
 - `src/settings.rs` unit tests: all 14 `SettingDef` defaults, categories, secret flags, `MYDIA_VPN_*` env overrides, and invalid port fallbacks.
 - `tests/service.rs`: mock Gluetun HTTP server tests (`gluetun_client_reads_status_ip_and_forwarded_port`, `service_status_and_proxy_url_reflect_config_and_gluetun`, `service_restart_and_connectivity_test_cycle_gluetun`).
 - `tests/api.rs`: REST auth gating (`401`/`403`), disabled/connected/restart/test endpoints, and OpenAPI `operationId`s.
-- `PARITY.toml`: all 14 `config:vpn.*` entries marked `verified` with JUnit evidence. Check with `cargo run -p mydia-parity -- check`.
+- `PARITY.toml`: all 14 `config:vpn.*` entries marked `verified` with JUnit evidence. `SIMPLIFIED(vpn)` markers cover the out-of-process Gluetun manager/gate lifecycle (Phase 5) and provider/type form validation. Check with `cargo run -p mydia-parity -- check`.

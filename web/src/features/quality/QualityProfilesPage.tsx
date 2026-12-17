@@ -31,6 +31,10 @@ function toggleValue(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
+// SIMPLIFIED(page:/admin/quality): the quality profile import-by-URL modal,
+// per-profile JSON export menu and community preset browser from
+// AdminQualityProfilesLive are deferred; the list, create/edit/duplicate/delete,
+// default profile select, scoring and custom format score assignment are ported.
 export function QualityProfilesPage() {
   const t = useT();
   const queryClient = useQueryClient();

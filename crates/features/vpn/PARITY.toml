@@ -24,7 +24,7 @@ evidence = [
     "mydia-vpn::settings::tests::defaults_when_env_unset_and_out_of_range_ports_fall_back",
     "mydia-vpn::api::vpn_routes_handle_disabled_and_connected_states",
 ]
-notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. Gluetun container supervisor/gate lifecycle stays out-of-process until downloads/proxy routing Phase 5."
+notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. SIMPLIFIED: the Gluetun container supervisor, settings-file writer, leak-check gate and proxy-readiness lifecycle (Mydia.Vpn.Manager/Supervisor/Gate) are not ported and stay out-of-process until downloads/proxy routing Phase 5."
 
 [[entry]]
 id = "config:vpn.openvpn_password"
@@ -60,7 +60,7 @@ evidence = [
     "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
     "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
 ]
-notes = "Plain string trimmed and lowercased on read (provider-table form validation comes with the Admin Settings VPN modal in Phase 5)."
+notes = "SIMPLIFIED: plain string trimmed and lowercased on read; provider-table form validation comes with the Admin Settings VPN modal in Phase 5."
 
 [[entry]]
 id = "config:vpn.proxy_port"
@@ -113,7 +113,7 @@ evidence = [
     "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
     "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
 ]
-notes = "Plain string trimmed and lowercased on read (provider-table form validation comes with the Admin Settings VPN modal in Phase 5)."
+notes = "SIMPLIFIED: plain string trimmed and lowercased on read; provider-table form validation comes with the Admin Settings VPN modal in Phase 5."
 
 [[entry]]
 id = "config:vpn.wireguard_addresses"
