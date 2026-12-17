@@ -587,8 +587,8 @@ async fn movie_and_tv_search_jobs_search_and_use_the_grab_hook() {
         let movie_id = Uuid::new_v4();
         insert_media_item(env.db.db(), movie_id, "movie", "The Matrix", true).await;
 
-        // Without a DownloadGrab hook the search side runs and the job
-        // reports the missing grab API clearly.
+        // Without a registered DownloadGrab hook the job reports the wiring
+        // error clearly.
         let state = build_state(&env, |_| {});
         let worker = jobs::workers(&state)
             .into_iter()

@@ -261,8 +261,9 @@ async fn load_items(library: &Library, kind: &str) -> Result<Vec<ApiItem>, Strin
 }
 
 /// Search one target and apply backoff. Returns:
-/// - `Ok(true)` when a result was selected and passed to the grab hook,
-/// - `Ok(false)` when there were no results (backoff recorded),
+/// - `Ok(Grabbed)` when a result was selected and passed to the grab hook,
+/// - `Ok(NoResults)` when there were no results (backoff recorded),
+/// - `Ok(SkippedBackoff)` when the target is still in backoff,
 /// - `Err(message)` when the search itself or the grab failed.
 async fn search_and_grab(
     state: &AppState,
@@ -307,29 +308,29 @@ async fn search_and_grab(
         return Ok(SearchAttempt::NoResults);
     }
     let best = &response.results[0];
-    if let Some(grab) = state.services.get::<dyn DownloadGrab>() {
-        match grab.initiate(best, &target).await {
-            Ok(()) => {
-                let _ = backoffs
-                    .reset(backoff_resource.0, backoff_resource.1, backoff_resource.2)
-                    .await;
-                Ok(SearchAttempt::Grabbed)
-            }
-            Err(reason) => {
-                let _ = backoffs
-                    .record_failure(
-                        backoff_resource.0,
-                        backoff_resource.1,
-                        "grab_failed",
-                        backoff_resource.2,
-                        now,
-                    )
-                    .await;
-                Err(format!("grab failed for {}: {reason}", best.title))
-            }
+    let grab = state
+        .services
+        .get::<dyn DownloadGrab>()
+        .ok_or_else(|| "DownloadGrab hook is not registered".to_owned())?;
+    match grab.initiate(best, &target).await {
+        Ok(()) => {
+            let _ = backoffs
+                .reset(backoff_resource.0, backoff_resource.1, backoff_resource.2)
+                .await;
+            Ok(SearchAttempt::Grabbed)
         }
-    } else {
-        Ok(SearchAttempt::GrabUnavailable)
+        Err(reason) => {
+            let _ = backoffs
+                .record_failure(
+                    backoff_resource.0,
+                    backoff_resource.1,
+                    "grab_failed",
+                    backoff_resource.2,
+                    now,
+                )
+                .await;
+            Err(format!("grab failed for {}: {reason}", best.title))
+        }
     }
 }
 
@@ -338,7 +339,6 @@ enum SearchAttempt {
     Grabbed,
     NoResults,
     SkippedBackoff,
-    GrabUnavailable,
 }
 
 fn movie_query(item: &ApiItem) -> String {
@@ -412,7 +412,6 @@ impl Worker for MovieSearchWorker {
                     total_count = candidates.len(),
                     "Starting automatic search for all monitored movies"
                 );
-                let mut grab_unavailable = false;
                 let mut errors = Vec::new();
                 for movie in candidates {
                     let target = GrabTarget {
@@ -420,24 +419,17 @@ impl Worker for MovieSearchWorker {
                         episode_id: None,
                         season_number: None,
                     };
-                    match self
+                    if let Err(error) = self
                         .search_movie(&movie, &service, target, ("movie", movie.id, None))
                         .await
                     {
-                        Ok(SearchAttempt::GrabUnavailable) => grab_unavailable = true,
-                        Ok(_) => {}
-                        Err(error) => errors.push(error),
+                        errors.push(error);
                     }
                 }
-                if grab_unavailable {
-                    Outcome::Error(
-                        "downloads grab API is unavailable: no DownloadGrab hook is registered"
-                            .to_owned(),
-                    )
-                } else if !errors.is_empty() {
-                    Outcome::Error(errors.join("; "))
-                } else {
+                if errors.is_empty() {
                     Outcome::Ok
+                } else {
+                    Outcome::Error(errors.join("; "))
                 }
             }
             "specific" => {
@@ -472,10 +464,6 @@ impl Worker for MovieSearchWorker {
                     .search_movie(&movie, &service, target, ("movie", movie.id, None))
                     .await
                 {
-                    Ok(SearchAttempt::GrabUnavailable) => Outcome::Error(
-                        "downloads grab API is unavailable: no DownloadGrab hook is registered"
-                            .to_owned(),
-                    ),
                     Ok(_) => Outcome::Ok,
                     Err(error) => Outcome::Error(error),
                 }
@@ -557,7 +545,6 @@ impl TVShowSearchWorker {
                 )
                 .await
                 {
-                    Ok(SearchAttempt::GrabUnavailable) => outcome.grab_unavailable = true,
                     Ok(_) => outcome.searches += 1,
                     Err(error) => outcome.errors.push(error),
                 }
@@ -582,7 +569,6 @@ impl TVShowSearchWorker {
                     )
                     .await
                     {
-                        Ok(SearchAttempt::GrabUnavailable) => outcome.grab_unavailable = true,
                         Ok(_) => outcome.searches += 1,
                         Err(error) => outcome.errors.push(error),
                     }
@@ -597,7 +583,6 @@ impl TVShowSearchWorker {
 struct ShowOutcome {
     searches: usize,
     errors: Vec<String>,
-    grab_unavailable: bool,
 }
 
 #[mydia_jobs::async_trait]
@@ -615,26 +600,17 @@ impl Worker for TVShowSearchWorker {
                     Ok(items) => items,
                     Err(error) => return Outcome::Error(error),
                 };
-                let mut grab_unavailable = false;
                 let mut errors = Vec::new();
                 for show in shows {
                     match self.search_show(&show, &service, None).await {
-                        Ok(outcome) => {
-                            grab_unavailable |= outcome.grab_unavailable;
-                            errors.extend(outcome.errors);
-                        }
+                        Ok(outcome) => errors.extend(outcome.errors),
                         Err(error) => errors.push(error),
                     }
                 }
-                if grab_unavailable {
-                    Outcome::Error(
-                        "downloads grab API is unavailable: no DownloadGrab hook is registered"
-                            .to_owned(),
-                    )
-                } else if !errors.is_empty() {
-                    Outcome::Error(errors.join("; "))
-                } else {
+                if errors.is_empty() {
                     Outcome::Ok
+                } else {
+                    Outcome::Error(errors.join("; "))
                 }
             }
             "specific" => {
@@ -685,10 +661,6 @@ impl Worker for TVShowSearchWorker {
                 )
                 .await
                 {
-                    Ok(SearchAttempt::GrabUnavailable) => Outcome::Error(
-                        "downloads grab API is unavailable: no DownloadGrab hook is registered"
-                            .to_owned(),
-                    ),
                     Ok(_) => Outcome::Ok,
                     Err(error) => Outcome::Error(error),
                 }
@@ -717,10 +689,6 @@ impl Worker for TVShowSearchWorker {
                 }
                 let season_filter = if mode == "season" { season } else { None };
                 match self.search_show(&show, &service, season_filter).await {
-                    Ok(outcome) if outcome.grab_unavailable => Outcome::Error(
-                        "downloads grab API is unavailable: no DownloadGrab hook is registered"
-                            .to_owned(),
-                    ),
                     Ok(outcome) if !outcome.errors.is_empty() => {
                         Outcome::Error(outcome.errors.join("; "))
                     }

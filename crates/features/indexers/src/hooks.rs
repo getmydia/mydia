@@ -1,10 +1,12 @@
-//! Hook seams for slice dependencies not yet ported in this wave.
+//! Hook seams for slice dependencies in this wave.
 //!
 //! `indexers` is registered below `downloads`/`library` in the slice order,
 //! so it defines the traits it needs and looks them up in `Services`; the
-//! owning slice implements them when its grab API lands. Until a hook is
-//! registered, search jobs run their search side and return a clear error
-//! instead of pretending a grab succeeded.
+//! owning slice implements them. `downloads` implements [`DownloadGrab`] in
+//! `DownloadsFeature::provide` backed by
+//! `Mydia.Downloads.Queue.initiate_download/2`; `UpgradeFinalize` has no
+//! owner yet (`Mydia.Upgrades` is not ported). Search workers resolve the
+//! grab hook from `Services`; a missing hook is a wiring error.
 
 use async_trait::async_trait;
 use uuid::Uuid;

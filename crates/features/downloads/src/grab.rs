@@ -1,0 +1,874 @@
+//! `Mydia.Downloads.Queue.Lifecycle.initiate_download/2` and the
+//! `Queue.Duplicates` / `Queue.ClientSelection` checks behind it, plus the
+//! `DownloadGrab` hook implementation registered by `DownloadsFeature`.
+//!
+//! Order mirrors Elixir: normalize the release, reject duplicate/active grabs
+//! and existing media files, check the target still exists, resolve the
+//! client, add the torrent/NZB, persist the download row and metadata, emit
+//! `download.initiated`, and undo a torrent the add created if the row cannot
+//! be saved.
+
+use std::collections::HashSet;
+
+use mydia_db::types::DbUuid;
+use mydia_events::activity::Severity;
+use mydia_indexers::configs::ConfigStore;
+use mydia_indexers::hooks::{DownloadGrab, GrabTarget};
+use mydia_indexers::model::{SearchResult, TrackerTerms};
+use mydia_indexers::sightings;
+use mydia_library::Library;
+use mydia_library::api_items::ApiItem;
+use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _};
+use serde_json::{Map, Value, json};
+use uuid::Uuid;
+
+use crate::blacklist;
+use crate::clients::{DownloadClient, adapter_for};
+use crate::entities::downloads;
+use crate::error::DownloadsError;
+use crate::history::NewDownload;
+use crate::model::{AddOptions, ClientConfig, Protocol, TorrentInput};
+use crate::service::Downloads;
+
+/// Season-pack context for a grab (`SearchResultMetadata.season_pack/3`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeasonPack {
+    pub season_number: i32,
+    pub episode_count: Option<i64>,
+    pub episode_ids: Vec<Uuid>,
+}
+
+/// Options for [`Downloads::initiate_download`], mirroring the keyword list
+/// `Queue.initiate_download/2` takes.
+#[derive(Debug, Clone, Default)]
+pub struct InitiateDownloadOptions {
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    /// Use this client by name instead of priority selection.
+    pub client_name: Option<String>,
+    /// Explicit category override (wins over per-content-type and legacy).
+    pub category: Option<String>,
+    /// Manual grabs skip the existing-media-files check.
+    pub manual: bool,
+    pub exclude_download_id: Option<Uuid>,
+    pub season_pack: Option<SeasonPack>,
+    pub actor_type: Option<String>,
+    pub actor_id: Option<String>,
+}
+
+/// `Downloads.Feature`'s `DownloadGrab` implementation: an automatic search
+/// job's selected result goes through `Queue.initiate_download/2`.
+#[derive(Clone)]
+pub struct DownloadsGrab {
+    downloads: Downloads,
+}
+
+impl DownloadsGrab {
+    pub fn new(downloads: Downloads) -> Self {
+        Self { downloads }
+    }
+}
+
+#[async_trait::async_trait]
+impl DownloadGrab for DownloadsGrab {
+    async fn initiate(&self, result: &SearchResult, target: &GrabTarget) -> Result<(), String> {
+        let season_pack = if target.episode_id.is_none() {
+            target.season_number.map(|season_number| SeasonPack {
+                season_number,
+                ..SeasonPack::default()
+            })
+        } else {
+            None
+        };
+        let options = InitiateDownloadOptions {
+            media_item_id: target.media_item_id,
+            episode_id: target.episode_id,
+            season_pack,
+            ..InitiateDownloadOptions::default()
+        };
+        self.downloads
+            .initiate_download(result, &options)
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn library_error(error: &mydia_library::LibraryError) -> DownloadsError {
+    DownloadsError::internal(error.to_string())
+}
+
+/// Season-pack context, normalized from the grab options.
+fn season_pack_enabled(options: &InitiateDownloadOptions) -> bool {
+    options.season_pack.is_some()
+}
+
+fn season_pack_number(options: &InitiateDownloadOptions) -> Option<i32> {
+    options.season_pack.as_ref().map(|pack| pack.season_number)
+}
+
+fn season_pack_episode_ids(options: &InitiateDownloadOptions) -> Vec<Uuid> {
+    options
+        .season_pack
+        .as_ref()
+        .map(|pack| pack.episode_ids.clone())
+        .unwrap_or_default()
+}
+
+fn season_pack_episode_count(options: &InitiateDownloadOptions) -> Option<i64> {
+    options
+        .season_pack
+        .as_ref()
+        .and_then(|pack| pack.episode_count)
+}
+
+/// `Downloads.ClientSelection.resolve_content_type/1`.
+fn resolve_content_type(
+    options: &InitiateDownloadOptions,
+    item_kind: Option<&str>,
+) -> Option<String> {
+    if options.episode_id.is_some() {
+        return Some("tv".to_owned());
+    }
+    if options.media_item_id.is_some() {
+        return match item_kind {
+            Some("movie") => Some("movie".to_owned()),
+            Some("tv_show") => Some("tv".to_owned()),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// `Downloads.ClientSelection.resolve_category/3`.
+fn resolve_category(
+    config: &ClientConfig,
+    content_type: Option<&str>,
+    explicit: Option<&str>,
+) -> Option<String> {
+    if let Some(category) = explicit {
+        return Some(category.to_owned());
+    }
+    if let Some(content_type) = content_type {
+        let mapped = config
+            .categories
+            .get(content_type)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty());
+        if let Some(value) = mapped {
+            return Some(value.to_owned());
+        }
+    }
+    config.category.clone().filter(|value| !value.is_empty())
+}
+
+fn is_managed(config: &ClientConfig) -> bool {
+    config
+        .connection_settings
+        .get("managed")
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+/// `Downloads.ClientSelection.supports_download_type?/2`.
+fn supports_download_type(config: &ClientConfig, protocol: Option<Protocol>) -> bool {
+    match protocol {
+        None => true,
+        Some(protocol) => adapter_for(config.client_type)
+            .supported_protocols()
+            .contains(&protocol),
+    }
+}
+
+fn protocol_of(result: &SearchResult) -> Option<Protocol> {
+    match result.download_protocol.as_deref() {
+        Some(value) if value.eq_ignore_ascii_case("nzb") => Some(Protocol::Nzb),
+        Some(value) if value.eq_ignore_ascii_case("torrent") => Some(Protocol::Torrent),
+        _ => None,
+    }
+}
+
+fn torrent_input(download_url: &str) -> TorrentInput {
+    // SIMPLIFIED(downloads): TorrentFetch is not ported. Magnets go straight to
+    // the client and every other URL is handed to the adapter as
+    // `TorrentInput::Url`; Elixir's redirect/cookie/FlareSolverr fetching,
+    // body classification, magnet-from-HTML extraction, tracker enrichment and
+    // banned info-hash refusal are not applied here.
+    if download_url.starts_with("magnet:") {
+        TorrentInput::Magnet(download_url.to_owned())
+    } else {
+        TorrentInput::Url(download_url.to_owned())
+    }
+}
+
+/// Whether the client held the torrent before an add (`created?/2`). Only a
+/// magnet's info hash is known without a fetch, so URL/NZB adds are `Unknown`
+/// and never undone.
+enum Presence {
+    Absent(String),
+    Unknown,
+}
+
+async fn presence(
+    adapter: &dyn DownloadClient,
+    config: &ClientConfig,
+    input: &TorrentInput,
+) -> Presence {
+    // SIMPLIFIED(downloads): only a magnet's info hash is known without a
+    // fetch, so URL and NZB adds are `Unknown` and are never undone when the
+    // download row fails to save (Elixir's presence check tries the hash of
+    // every prepared torrent input).
+    let TorrentInput::Magnet(magnet) = input else {
+        return Presence::Unknown;
+    };
+    let Some(hash) = crate::clients::torrent_hash::info_hash_from_url(magnet) else {
+        return Presence::Unknown;
+    };
+    let adapter_config = config.adapter_config();
+    let lower = matches!(
+        adapter.get_status(&adapter_config, &hash).await,
+        Err(error) if error.is_not_found()
+    );
+    let upper = matches!(
+        adapter
+            .get_status(&adapter_config, &hash.to_ascii_uppercase())
+            .await,
+        Err(error) if error.is_not_found()
+    );
+    if lower && upper {
+        Presence::Absent(hash)
+    } else {
+        Presence::Unknown
+    }
+}
+
+fn created(presence: &Presence, client_id: &str) -> bool {
+    match presence {
+        Presence::Absent(hash) => client_id.eq_ignore_ascii_case(hash),
+        Presence::Unknown => false,
+    }
+}
+
+/// `Download.occupying/1`: imported, client-failed and terminally failed rows
+/// no longer occupy their target.
+fn occupying(row: &downloads::Model) -> bool {
+    row.imported_at.is_none()
+        && row.error_message.is_none()
+        && (row.import_failed_at.is_none() || row.import_next_retry_at.is_some())
+}
+
+fn unique_client_violation(error: &DownloadsError) -> bool {
+    let message = error.to_string();
+    message.contains("UNIQUE constraint failed")
+        || message.contains("duplicate key value violates unique constraint")
+        || message.contains("downloads_download_client_download_client_id_index")
+}
+
+impl Downloads {
+    /// `Queue.initiate_download/2`: checks for duplicate/active downloads and
+    /// existing media files, verifies the target still exists, selects a
+    /// client, adds the release, persists the download and emits
+    /// `download.initiated`.
+    pub async fn initiate_download(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        // Resolved once; a target deleted mid-grab is reported after the
+        // duplicate checks, as in Elixir.
+        let item = match options.media_item_id {
+            Some(media_item_id) => library
+                .api_items(&[media_item_id])
+                .await
+                .map_err(|error| library_error(&error))?
+                .into_iter()
+                .next(),
+            None => None,
+        };
+
+        self.check_for_duplicate_download(result, options, &library, item.as_ref())
+            .await?;
+        self.ensure_targets_exist(options, &library).await?;
+
+        let download_type = protocol_of(result);
+        let content_type =
+            resolve_content_type(options, item.as_ref().map(|item| item.kind.as_str()));
+        let client = self
+            .select_download_client(options.client_name.as_deref(), download_type)
+            .await?;
+        let adapter = adapter_for(client.client_type);
+        let input = torrent_input(&result.download_url);
+        // SIMPLIFIED(downloads): WantedFiles file selection, DiskGuard, the
+        // initial SeedingLimits push, FilePreview/only_files and the default
+        // Priority pass-through are not ported; every file is added and the
+        // effective tracker terms are only recorded in the download metadata.
+        let add_options = AddOptions {
+            category: resolve_category(
+                &client,
+                content_type.as_deref(),
+                options.category.as_deref(),
+            ),
+            title: Some(result.title.clone()),
+            ..AddOptions::default()
+        };
+        tracing::info!(
+            client = %client.name,
+            content_type = ?content_type,
+            category = ?add_options.category,
+            "Adding to download client"
+        );
+
+        // Built before the add so a metadata error never leaves an orphan
+        // torrent in the client.
+        let metadata = self.build_download_metadata(result, options).await?;
+        let presence = presence(adapter, &client, &input).await;
+        let client_id = adapter
+            .add_torrent(&client.adapter_config(), input, &add_options)
+            .await
+            .map_err(|error| DownloadsError::unavailable(format!("client_error: {error}")))?;
+        let created = created(&presence, &client_id);
+        tracing::info!(
+            client = %client.name,
+            %client_id,
+            download_type = ?download_type,
+            "Added release to download client"
+        );
+
+        let new_download = NewDownload {
+            media_item_id: options.media_item_id,
+            episode_id: options.episode_id,
+            library_path_id: options.library_path_id,
+            indexer: Some(result.indexer.clone()),
+            title: result.title.clone(),
+            download_url: Some(result.download_url.clone()),
+            download_client: Some(client.name.clone()),
+            download_client_id: Some(client_id.clone()),
+            metadata: Some(metadata),
+        };
+        let download = match self
+            .create_download_record_with_retry(new_download, &client.name, &client_id)
+            .await
+        {
+            Ok(download) => download,
+            error => {
+                if created {
+                    self.undo_add(&client, adapter, &client_id).await;
+                }
+                return error;
+            }
+        };
+
+        let actor_type = options
+            .actor_type
+            .clone()
+            .unwrap_or_else(|| "system".to_owned());
+        let actor_id = options
+            .actor_id
+            .clone()
+            .unwrap_or_else(|| "downloads_context".to_owned());
+        let mut extra = Map::new();
+        if let Some(indexer) = download.indexer.clone() {
+            extra.insert("indexer".to_owned(), json!(indexer));
+        }
+        self.emit_download_event(
+            "download.initiated",
+            &download,
+            &actor_type,
+            &actor_id,
+            Severity::Info,
+            Value::Object(extra),
+        );
+        Ok(download)
+    }
+
+    async fn ensure_targets_exist(
+        &self,
+        options: &InitiateDownloadOptions,
+        library: &Library,
+    ) -> Result<(), DownloadsError> {
+        if let Some(media_item_id) = options.media_item_id
+            && library
+                .api_items(&[media_item_id])
+                .await
+                .map_err(|error| library_error(&error))?
+                .is_empty()
+        {
+            return Err(DownloadsError::conflict("media_item_deleted"));
+        }
+        if let Some(episode_id) = options.episode_id
+            && library
+                .episode_show(episode_id)
+                .await
+                .map_err(|error| library_error(&error))?
+                .is_none()
+        {
+            return Err(DownloadsError::conflict("media_item_deleted"));
+        }
+        Ok(())
+    }
+
+    /// `Queue.Duplicates.check_for_duplicate_download/2`.
+    async fn check_for_duplicate_download(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        library: &Library,
+        item: Option<&ApiItem>,
+    ) -> Result<(), DownloadsError> {
+        self.check_for_active_download(result, options, item)
+            .await?;
+        if options.manual {
+            return Ok(());
+        }
+        self.check_for_existing_media_files(options, library, item)
+            .await
+    }
+
+    /// `Queue.Duplicates.blocking_downloads_query/4` + the client check.
+    async fn check_for_active_download(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        item: Option<&ApiItem>,
+    ) -> Result<(), DownloadsError> {
+        let blocking = self.blocking_downloads(result, options, item).await?;
+        if blocking.is_empty() {
+            return Ok(());
+        }
+        if self.verify_downloads_in_client(&blocking).await? {
+            let season_info = if season_pack_enabled(options) {
+                season_pack_number(options)
+                    .map(|season| format!(" (season {season})"))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            tracing::info!(
+                media_item_id = ?options.media_item_id,
+                episode_id = ?options.episode_id,
+                "Skipping download - active download already exists{}",
+                season_info
+            );
+            return Err(DownloadsError::conflict("duplicate_download"));
+        }
+        Ok(())
+    }
+
+    async fn blocking_downloads(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        item: Option<&ApiItem>,
+    ) -> Result<Vec<downloads::Model>, DownloadsError> {
+        let mut query = downloads::Entity::find()
+            .filter(downloads::Column::ImportedAt.is_null())
+            .filter(downloads::Column::ErrorMessage.is_null())
+            .filter(
+                Condition::any()
+                    .add(downloads::Column::ImportFailedAt.is_null())
+                    .add(downloads::Column::ImportNextRetryAt.is_not_null()),
+            );
+        if let Some(exclude) = options.exclude_download_id {
+            query = query.filter(downloads::Column::Id.ne(DbUuid(exclude)));
+        }
+        let rows = if let Some(episode_id) = options.episode_id {
+            query
+                .filter(downloads::Column::EpisodeId.eq(DbUuid(episode_id)))
+                .all(self.db.conn())
+                .await?
+        } else if let Some(media_item_id) = options.media_item_id {
+            if season_pack_enabled(options) {
+                let season = season_pack_number(options);
+                let rows = query
+                    .filter(downloads::Column::MediaItemId.eq(DbUuid(media_item_id)))
+                    .all(self.db.conn())
+                    .await?;
+                rows.into_iter()
+                    .filter(|row| {
+                        let metadata = blacklist::download_metadata(row);
+                        metadata.get("season_pack").and_then(Value::as_bool) == Some(true)
+                            && metadata
+                                .get("season_number")
+                                .and_then(Value::as_i64)
+                                .and_then(|value| i32::try_from(value).ok())
+                                == season
+                    })
+                    .collect()
+            } else if item.is_some_and(|item| item.kind == "tv_show") {
+                query
+                    .filter(downloads::Column::DownloadUrl.eq(result.download_url.as_str()))
+                    .all(self.db.conn())
+                    .await?
+            } else {
+                query
+                    .filter(downloads::Column::MediaItemId.eq(DbUuid(media_item_id)))
+                    .all(self.db.conn())
+                    .await?
+            }
+        } else {
+            query
+                .filter(downloads::Column::DownloadUrl.eq(result.download_url.as_str()))
+                .all(self.db.conn())
+                .await?
+        };
+        Ok(rows.into_iter().filter(occupying).collect())
+    }
+
+    /// `Queue.ClientSelection.verify_downloads_in_client/1`: any row still in
+    /// its client blocks the grab; a row the client reports missing is marked
+    /// failed and treated as stale, and a client we cannot ask counts active.
+    async fn verify_downloads_in_client(
+        &self,
+        rows: &[downloads::Model],
+    ) -> Result<bool, DownloadsError> {
+        for row in rows {
+            if !self.verify_single_download_in_client(row.clone()).await? {
+                continue;
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    async fn verify_single_download_in_client(
+        &self,
+        row: downloads::Model,
+    ) -> Result<bool, DownloadsError> {
+        let Some(client_name) = row.download_client.as_deref() else {
+            return Ok(true);
+        };
+        let Some((config, adapter)) = self.client_for_name(client_name).await? else {
+            return Ok(true);
+        };
+        let Some(client_id) = row.download_client_id.as_deref() else {
+            return Ok(true);
+        };
+        match adapter
+            .get_status(&config.adapter_config(), client_id)
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_not_found() => {
+                tracing::warn!(
+                    download_id = %row.id.0,
+                    title = %row.title,
+                    client = %client_name,
+                    "Active download not found in client, marking as failed"
+                );
+                self.mark_download_failed(row, "Torrent no longer exists in download client")
+                    .await?;
+                Ok(false)
+            }
+            Err(error) => {
+                tracing::warn!(
+                    download_id = %row.id.0,
+                    %error,
+                    "Could not verify download in client, assuming active"
+                );
+                Ok(true)
+            }
+        }
+    }
+
+    /// `Queue.Duplicates.check_for_existing_media_files/3`.
+    async fn check_for_existing_media_files(
+        &self,
+        options: &InitiateDownloadOptions,
+        library: &Library,
+        item: Option<&ApiItem>,
+    ) -> Result<(), DownloadsError> {
+        if let Some(episode_id) = options.episode_id {
+            let filed = library
+                .episodes_with_files(&[episode_id])
+                .await
+                .map_err(|error| library_error(&error))?;
+            if !filed.is_empty() {
+                tracing::info!(
+                    %episode_id,
+                    "Skipping download - media files already exist for episode"
+                );
+                return Err(DownloadsError::conflict("already_have_files"));
+            }
+            return Ok(());
+        }
+        let Some(media_item_id) = options.media_item_id else {
+            return Ok(());
+        };
+        if season_pack_enabled(options) {
+            let mut targeted = season_pack_episode_ids(options);
+            if targeted.is_empty()
+                && let Some(season_number) = season_pack_number(options)
+            {
+                let bundles = library
+                    .show_bundles(&[media_item_id])
+                    .await
+                    .map_err(|error| library_error(&error))?;
+                if let Some(bundle) = bundles.get(&media_item_id) {
+                    targeted = bundle
+                        .episodes
+                        .iter()
+                        .filter(|episode| episode.season_number == season_number)
+                        .map(|episode| episode.id)
+                        .collect();
+                }
+            }
+            let wanted: HashSet<Uuid> = targeted.into_iter().collect();
+            if !wanted.is_empty() {
+                let ids: Vec<Uuid> = wanted.iter().copied().collect();
+                let filed = library
+                    .episodes_with_files(&ids)
+                    .await
+                    .map_err(|error| library_error(&error))?;
+                if wanted.iter().all(|id| filed.contains(id)) {
+                    tracing::info!(
+                        media_item_id = %media_item_id,
+                        season_number = ?season_pack_number(options),
+                        targeted_episodes = wanted.len(),
+                        "Skipping download - every episode this season pack targets already has a file"
+                    );
+                    return Err(DownloadsError::conflict("already_have_files"));
+                }
+            }
+            return Ok(());
+        }
+        match item.map(|item| item.kind.as_str()) {
+            Some("tv_show") => {
+                tracing::debug!(
+                    %media_item_id,
+                    "Allowing download for TV show - TV shows can have multiple season downloads"
+                );
+                Ok(())
+            }
+            Some("movie") => {
+                let filed = library
+                    .items_with_files(&[media_item_id])
+                    .await
+                    .map_err(|error| library_error(&error))?;
+                if !filed.is_empty() {
+                    tracing::info!(
+                        %media_item_id,
+                        "Skipping download - media files already exist for movie"
+                    );
+                    return Err(DownloadsError::conflict("already_have_files"));
+                }
+                Ok(())
+            }
+            None => {
+                tracing::warn!(
+                    %media_item_id,
+                    "Media item not found during duplicate check"
+                );
+                Ok(())
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// `Queue.ClientSelection.select_download_client/1`: explicit enabled
+    /// client by name, else lowest priority compatible enabled client (the
+    /// managed built-in wins a priority tie).
+    async fn select_download_client(
+        &self,
+        client_name: Option<&str>,
+        download_type: Option<Protocol>,
+    ) -> Result<ClientConfig, DownloadsError> {
+        if let Some(name) = client_name {
+            return self
+                .enabled_client_by_name(name)
+                .await?
+                .ok_or_else(|| DownloadsError::unavailable(format!("client_not_found: {name}")));
+        }
+        let client = self
+            .list_client_configs()
+            .await?
+            .into_iter()
+            .filter(|config| config.enabled && supports_download_type(config, download_type))
+            .min_by(|left, right| {
+                left.priority
+                    .cmp(&right.priority)
+                    .then_with(|| (!is_managed(left)).cmp(&(!is_managed(right))))
+                    .then_with(|| left.name.cmp(&right.name))
+            })
+            .ok_or_else(|| DownloadsError::unavailable("no_clients_configured"))?;
+        tracing::info!(
+            client = %client.name,
+            client_type = %client.client_type,
+            priority = client.priority,
+            download_type = ?download_type,
+            "Selected download client"
+        );
+        Ok(client)
+    }
+
+    /// `Queue.ClientSelection.build_download_metadata/1` plus the effective
+    /// tracker terms and release guid.
+    async fn build_download_metadata(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+    ) -> Result<Value, DownloadsError> {
+        let pack = season_pack_enabled(options);
+        let season_number = if pack {
+            season_pack_number(options)
+        } else {
+            None
+        };
+        let episode_count = if pack {
+            season_pack_episode_count(options)
+        } else {
+            None
+        };
+        let episode_ids = if pack {
+            season_pack_episode_ids(options)
+        } else {
+            Vec::new()
+        };
+        let quality = result.quality.as_ref().map_or(Value::Null, |quality| {
+            serde_json::to_value(quality).unwrap_or(Value::Null)
+        });
+        let guid = result
+            .guid
+            .as_deref()
+            .filter(|guid| !guid.is_empty())
+            .map_or_else(
+                || {
+                    blacklist::fallback_guid(
+                        Some(&result.indexer),
+                        Some(&result.title),
+                        Some(result.size),
+                    )
+                },
+                str::to_owned,
+            );
+        let mut metadata = Map::new();
+        metadata.insert("size".to_owned(), json!(result.size));
+        metadata.insert("seeders".to_owned(), option_json(result.seeders));
+        metadata.insert("leechers".to_owned(), option_json(result.leechers));
+        metadata.insert("quality".to_owned(), quality);
+        metadata.insert(
+            "season_pack".to_owned(),
+            if pack { Value::Bool(true) } else { Value::Null },
+        );
+        metadata.insert("season_number".to_owned(), json!(season_number));
+        metadata.insert("episode_count".to_owned(), json!(episode_count));
+        metadata.insert(
+            "episode_ids".to_owned(),
+            if pack && !episode_ids.is_empty() {
+                json!(episode_ids)
+            } else {
+                Value::Null
+            },
+        );
+        metadata.insert(
+            "download_protocol".to_owned(),
+            result
+                .download_protocol
+                .as_deref()
+                .map_or(Value::Null, |protocol| json!(protocol)),
+        );
+        metadata.insert("indexer".to_owned(), json!(result.indexer));
+        metadata.insert("guid".to_owned(), json!(guid));
+        if let Some(terms) = self.effective_tracker_terms(result).await? {
+            metadata.insert("tracker_terms".to_owned(), Value::Object(terms.to_map()));
+        }
+        Ok(Value::Object(metadata))
+    }
+
+    async fn effective_tracker_terms(
+        &self,
+        result: &SearchResult,
+    ) -> Result<Option<TrackerTerms>, DownloadsError> {
+        let store = ConfigStore::new(self.db.clone(), self.config.clone());
+        let rules = store
+            .list_tracker_rules()
+            .await
+            .map_err(|error| DownloadsError::internal(error.to_string()))?;
+        Ok(sightings::effective_terms(
+            result.terms.clone(),
+            Some(result.indexer.as_str()),
+            &rules,
+        ))
+    }
+
+    /// `Queue.ClientSelection.create_download_record_with_retry/4`: on a
+    /// unique `(download_client, download_client_id)` conflict, delete the
+    /// stale row and retry once.
+    async fn create_download_record_with_retry(
+        &self,
+        new_download: NewDownload,
+        client_name: &str,
+        client_id: &str,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let retry = new_download.clone();
+        match self.create_download(new_download).await {
+            Ok(download) => Ok(download),
+            Err(error) if unique_client_violation(&error) => {
+                let stale = downloads::Entity::find()
+                    .filter(downloads::Column::DownloadClient.eq(client_name))
+                    .filter(downloads::Column::DownloadClientId.eq(client_id))
+                    .one(self.db.conn())
+                    .await?;
+                let Some(stale) = stale else {
+                    return Err(error);
+                };
+                tracing::warn!(
+                    client = %client_name,
+                    %client_id,
+                    download_id = %stale.id.0,
+                    "Unique constraint on download_client_id, deleting stale record and retrying"
+                );
+                self.delete_download(stale.id.0).await?;
+                self.create_download(retry).await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `Queue.ClientSelection.undo_add/3`: remove a torrent the add created
+    /// when its download row could not be saved, unless a row tracked it in
+    /// the meantime.
+    async fn undo_add(&self, config: &ClientConfig, adapter: &dyn DownloadClient, client_id: &str) {
+        let tracked = downloads::Entity::find()
+            .filter(downloads::Column::DownloadClient.eq(config.name.as_str()))
+            .filter(downloads::Column::DownloadClientId.eq(client_id))
+            .one(self.db.conn())
+            .await;
+        match tracked {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                match adapter
+                    .remove_torrent(
+                        &config.adapter_config(),
+                        client_id,
+                        crate::model::RemoveOptions { delete_files: true },
+                    )
+                    .await
+                {
+                    Ok(()) => tracing::info!(
+                        client = %config.name,
+                        %client_id,
+                        "Removed a torrent whose download record could not be saved"
+                    ),
+                    Err(error) => tracing::warn!(
+                        client = %config.name,
+                        %client_id,
+                        %error,
+                        "Could not remove an untracked torrent after a failed grab"
+                    ),
+                }
+            }
+            Err(error) => tracing::warn!(
+                client = %config.name,
+                %client_id,
+                %error,
+                "Could not check whether a failed grab's torrent was tracked"
+            ),
+        }
+    }
+}
+
+fn option_json<T: Into<Value>>(value: Option<T>) -> Value {
+    value.map_or(Value::Null, Into::into)
+}

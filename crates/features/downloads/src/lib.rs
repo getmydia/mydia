@@ -19,6 +19,7 @@ pub mod client_removal;
 pub mod clients;
 pub mod entities;
 mod error;
+pub mod grab;
 pub mod health;
 pub mod history;
 pub mod importer;
@@ -35,6 +36,7 @@ mod torrent_removal;
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
+pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use importer::DownloadsImporter;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
 pub use service::Downloads;
@@ -95,6 +97,9 @@ impl Feature for DownloadsFeature {
             ctx.clock.clone(),
         ));
         services.insert(torrent_removal)?;
+        let grab: Arc<dyn mydia_indexers::hooks::DownloadGrab> =
+            Arc::new(DownloadsGrab::new((*downloads).clone()));
+        services.insert(grab)?;
         services.insert(downloads)
     }
 

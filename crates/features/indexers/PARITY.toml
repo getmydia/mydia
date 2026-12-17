@@ -271,14 +271,17 @@ evidence = ["mydia-indexers::jobs::indexer_stats_cleanup_prunes_old_rows"]
 [[entry]]
 id = "job:Mydia.Jobs.MovieSearch"
 status = "ported"
-evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
-notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs, dedup/rank and backoff; grabs go through the new `DownloadGrab` hook seam (no hook registered yet, so a selected release returns an explicit error). Gaps: minimum-availability/release-date gating, downloads.min_seeders/deferral, download blacklist and Upgrades eligibility; upgrade mode returns an explicit unported error."
+evidence = [
+    "mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook",
+    "mydia-downloads::grab::movie_search_job_grabs_through_the_registered_downloads_hook",
+]
+notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs, dedup/rank and backoff; grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`), and only a missing hook reports a wiring error. Gaps: minimum-availability/release-date gating, downloads.min_seeders/deferral, download blacklist and Upgrades eligibility; upgrade mode returns an explicit unported error."
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
 status = "ported"
 evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
-notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, season-pack preference heuristic, backoff and the `DownloadGrab` hook seam. Gaps: season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules and Upgrades modes (upgrade_* returns an explicit unported error)."
+notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, season-pack preference heuristic, backoff and resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Gaps: season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules and Upgrades modes (upgrade_* returns an explicit unported error)."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeFinalize"

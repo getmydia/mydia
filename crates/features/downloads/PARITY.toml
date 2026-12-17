@@ -527,8 +527,11 @@ evidence = [
     "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
     "mydia-downloads::service::retry_import_enqueues_media_import_and_clears_failure_fields",
     "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+    "mydia-downloads::grab::initiate_download_rejects_active_duplicates_by_target_and_url",
+    "mydia-downloads::grab::initiate_download_checks_existing_media_files",
+    "mydia-downloads::grab::initiate_download_adds_to_client_persists_metadata_and_emits_event",
 ]
-notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import and async removal, but queue reject_release infers the replacement search worker (movie vs tv_show) from episode id/season metadata instead of the library item type, and deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor."
+notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), but queue reject_release infers the replacement search worker (movie vs tv_show) from episode id/season metadata instead of the library item type, and deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. SIMPLIFIED(initiate_download): TorrentFetch (redirect/cookie/FlareSolverr fetching, body classification, magnet scraping, tracker enrichment and banned info-hash refusal), WantedFiles file selection, DiskGuard, the initial SeedingLimits push, FilePreview/only_files and default priority pass-through are not ported; presence/undo is checked only for magnets, so URL/NZB adds are never undone; automatic season-pack grabs carry only season_number (no episode_count/episode_ids) and fall back to the season's full episode list for existing-file checks."
 
 [[entry]]
 id = "table:path_mapping_configs"
