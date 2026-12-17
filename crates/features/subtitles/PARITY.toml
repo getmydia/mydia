@@ -169,8 +169,17 @@ status = "ported"
 evidence = [
     "mydia-subtitles::search::relay_search_and_download_through_graphql",
     "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+    "mydia-subtitles::scoring::tests::identical_release_name_scores_full_release_block",
+    "mydia-subtitles::scoring::tests::release_name_without_audio_totals_97",
+    "mydia-subtitles::scoring::tests::release_factors_use_elixir_weights",
+    "mydia-subtitles::scoring::tests::nil_on_both_sides_awards_zero_and_is_unmatched",
+    "mydia-subtitles::scoring::tests::reference_falls_back_to_analyzed_columns",
+    "mydia-subtitles::scoring::tests::degenerate_inputs_score_release_block_zero",
+    "mydia-subtitles::scoring::tests::hash_match_awards_100_only_when_search_has_a_hash",
+    "mydia-subtitles::scoring::tests::rating_and_popularity_round_like_elixir",
+    "mydia-subtitles::scoring::tests::worked_example_candidates_rank_as_specified",
 ]
-notes = "SIMPLIFIED: same weights as Elixir's `Scoring`, but the release name is read by a reduced parser (group, resolution, source, codec, audio) until the library's `ReleaseParser` port lands; unusual release names can score differently."
+notes = "SIMPLIFIED: same weights as Elixir's `Scoring` (release group 20, source 12, resolution 10, codec 5, audio 3; metadata 50; hash 100; rating 20; popularity 10), but the release name is read by a regex-based extractor (release group, resolution, source, codec, audio) instead of the V3 `Mydia.Library.ReleaseParser` (tokenizer/classifier/resolver), so unusual release names can score differently. The unit tests above cover the weights and the reduced parser; a full port swaps the parser for the V3 one."
 
 [[entry]]
 id = "gql:SubtitleCandidate.token"

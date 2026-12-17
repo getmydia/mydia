@@ -1,10 +1,11 @@
 //! `Mydia.Subtitles.Scoring`: ranks results against the file they are for.
 //! Nothing is subtracted; unmatched factors score zero.
 //!
-//! The release-name comparison reads both names with a reduced port of
-//! `Mydia.Library.ReleaseParser`'s quality and release-group extraction
-//! (standardized vocabulary). The library's full parser is not ported yet,
-//! so unusual names can parse differently from Elixir.
+//! The release-name comparison reads both names with a regex-based extractor
+//! for `Mydia.Library.ReleaseParser`'s quality and release-group fields
+//! (standardized vocabulary). The library's V3 parser (tokenizer, classifier,
+//! resolver) is not ported yet, so unusual names can parse differently from
+//! Elixir.
 
 use std::sync::LazyLock;
 
@@ -89,7 +90,7 @@ fn stem(name: &str) -> &str {
 
 /// Parses a release name (`ReleaseParser.parse(name, standardize: true)`,
 /// the fields scoring reads).
-// SIMPLIFIED(gql:SubtitleCandidate.score): reduced ReleaseParser (quality and group only); swap for the full `Mydia.Library.ReleaseParser` port.
+// SIMPLIFIED(gql:SubtitleCandidate.score): the release name is read by this regex-based extractor (release group, resolution, source, codec, audio) instead of the V3 ReleaseParser's tokenizer/classifier/resolver, so names with non-standard placement or vocabulary can score differently. A full port swaps `parse` for the V3 ReleaseParser.
 pub fn parse(name: &str) -> Reference {
     let stem = stem(name);
     let tokens: Vec<&str> = SPLIT.split(stem).filter(|t| !t.is_empty()).collect();
@@ -377,7 +378,36 @@ pub fn score(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "test")]
     use super::*;
+    use crate::providers::FileId;
+
+    fn candidate(name: Option<&str>) -> SearchResult {
+        SearchResult {
+            file_id: FileId::Int(1),
+            language: "en".into(),
+            format: Some("srt".into()),
+            subtitle_hash: "h".into(),
+            file_name: name.map(str::to_owned),
+            rating: None,
+            download_count: None,
+            hearing_impaired: false,
+            moviehash_match: false,
+            origin: None,
+        }
+    }
+
+    fn metadata() -> SearchParams {
+        SearchParams {
+            imdb_id: Some("0133093".into()),
+            ..SearchParams::default()
+        }
+    }
+
+    fn points(result: &SearchResult, reference: &Reference, key: &str) -> i64 {
+        let (_, factors) = score(result, &metadata(), Some(reference));
+        factors.iter().find(|f| f.key == key).unwrap().points
+    }
 
     #[test]
     fn parses_common_release_names() {
@@ -403,27 +433,144 @@ mod tests {
     }
 
     #[test]
-    fn scores_like_elixir() {
-        let params = SearchParams {
-            imdb_id: Some("0133093".into()),
+    fn identical_release_name_scores_full_release_block() {
+        let reference = parse("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE.mkv");
+        let result = candidate(Some("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE"));
+        let (total, _) = score(&result, &metadata(), Some(&reference));
+        assert_eq!(total, 100);
+    }
+
+    #[test]
+    fn release_name_without_audio_totals_97() {
+        let reference = parse("The.Matrix.1999.1080p.BluRay.x264-AMIABLE.mkv");
+        let result = candidate(Some("The.Matrix.1999.1080p.BluRay.x264-AMIABLE"));
+        let (total, factors) = score(&result, &metadata(), Some(&reference));
+        assert_eq!(total, 97);
+        let audio = factors.iter().find(|f| f.key == "audio").unwrap();
+        assert_eq!(audio.points, 0);
+        assert!(!audio.matched);
+    }
+
+    #[test]
+    fn release_factors_use_elixir_weights() {
+        let reference = parse("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE.mkv");
+        let same = candidate(Some("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE"));
+        assert_eq!(points(&same, &reference, "release_group"), 20);
+        assert_eq!(points(&same, &reference, "source"), 12);
+        assert_eq!(points(&same, &reference, "resolution"), 10);
+        assert_eq!(points(&same, &reference, "codec"), 5);
+        assert_eq!(points(&same, &reference, "audio"), 3);
+
+        let differing = candidate(Some("The.Matrix.1999.720p.WEB-DL"));
+        assert_eq!(points(&differing, &reference, "release_group"), 0);
+        assert_eq!(points(&differing, &reference, "source"), 0);
+        assert_eq!(points(&differing, &reference, "resolution"), 0);
+        assert_eq!(points(&differing, &reference, "codec"), 0);
+
+        let other_group = candidate(Some("The.Matrix.1999.1080p.BluRay.x264-SPARKS"));
+        assert_eq!(points(&other_group, &reference, "release_group"), 0);
+        assert_eq!(points(&other_group, &reference, "source"), 12);
+        assert_eq!(points(&other_group, &reference, "resolution"), 10);
+        assert_eq!(points(&other_group, &reference, "codec"), 5);
+        assert_eq!(points(&other_group, &reference, "audio"), 0);
+
+        let high_definition = parse("Show.S01E03.2160p.UHD.BluRay.x265.DTS-HD.MA.5.1-GROUP.mkv");
+        let audio_match = candidate(Some("Show.S01E03.2160p.BluRay.x265.DTS-HD.MA.5.1-OTHER"));
+        assert_eq!(points(&audio_match, &high_definition, "audio"), 3);
+    }
+
+    #[test]
+    fn nil_on_both_sides_awards_zero_and_is_unmatched() {
+        let reference = parse("Matrix (1999)");
+        let (_, factors) = score(
+            &candidate(Some("Matrix (1999)")),
+            &metadata(),
+            Some(&reference),
+        );
+        let group = factors.iter().find(|f| f.key == "release_group").unwrap();
+        assert_eq!(group.points, 0);
+        assert!(!group.matched);
+    }
+
+    #[test]
+    fn reference_falls_back_to_analyzed_columns() {
+        let ref_ = reference("S01E03.mkv", Some("1080p"), Some("H.264"));
+        assert_eq!(ref_.resolution.as_deref(), Some("1080p (Full HD)"));
+        assert_eq!(ref_.codec.as_deref(), Some("H.264/AVC"));
+        assert_eq!(
+            reference("S01E03.mkv", Some("4K"), None)
+                .resolution
+                .as_deref(),
+            Some("2160p (4K)")
+        );
+        let named = reference(
+            "The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE.mkv",
+            Some("720p"),
+            None,
+        );
+        assert_eq!(named.resolution.as_deref(), Some("1080p (Full HD)"));
+    }
+
+    #[test]
+    fn degenerate_inputs_score_release_block_zero() {
+        let reference = parse("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE.mkv");
+        let (no_name, _) = score(&candidate(None), &metadata(), Some(&reference));
+        assert_eq!(no_name, 50);
+        let (empty_name, _) = score(&candidate(Some("")), &metadata(), Some(&reference));
+        assert_eq!(empty_name, 50);
+        let (no_reference, _) = score(
+            &candidate(Some("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE")),
+            &metadata(),
+            None,
+        );
+        assert_eq!(no_reference, 50);
+    }
+
+    #[test]
+    fn hash_match_awards_100_only_when_search_has_a_hash() {
+        let mut result = candidate(None);
+        result.moviehash_match = true;
+        let with_hash = SearchParams {
+            file_hash: Some("abc".into()),
             ..SearchParams::default()
         };
-        let result = SearchResult {
-            file_id: crate::providers::FileId::Int(1),
-            language: "en".into(),
-            format: Some("srt".into()),
-            subtitle_hash: "h".into(),
-            file_name: Some("The.Matrix.1999.1080p.BluRay.x264-AMIABLE".into()),
-            rating: Some(8.5),
-            download_count: Some(1000),
-            hearing_impaired: false,
-            moviehash_match: true,
-            origin: None,
-        };
+        let (matched, _) = score(&result, &with_hash, None);
+        let (unmatched, _) = score(&result, &SearchParams::default(), None);
+        assert_eq!(matched, 100);
+        assert_eq!(unmatched, 0);
+    }
+
+    #[test]
+    fn rating_and_popularity_carry_their_weights() {
+        let mut result = candidate(Some("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE"));
+        result.rating = Some(8.0);
+        result.download_count = Some(5000);
+        let (total, _) = score(&result, &metadata(), None);
+        assert_eq!(total, 50 + 16 + 37);
+    }
+
+    #[test]
+    fn worked_example_candidates_rank_as_specified() {
+        let reference = parse("The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE.mkv");
+        let totals: Vec<i64> = [
+            "The.Matrix.1999.1080p.BluRay.DTS.x264-AMIABLE",
+            "The.Matrix.1999.1080p.BluRay.DTS.x264-SPARKS",
+            "The.Matrix.1999.720p.WEB-DL",
+            "Matrix (1999)",
+        ]
+        .into_iter()
+        .map(|name| score(&candidate(Some(name)), &metadata(), Some(&reference)).0)
+        .collect();
+        assert_eq!(totals, vec![100, 80, 50, 50]);
+    }
+
+    #[test]
+    fn rating_and_popularity_round_like_elixir() {
+        let mut result = candidate(Some("The.Matrix.1999.1080p.BluRay.x264-AMIABLE"));
+        result.rating = Some(8.5);
+        result.download_count = Some(1000);
         let reference = parse("The.Matrix.1999.1080p.BluRay.x264-AMIABLE.mkv");
-        let (total, factors) = score(&result, &params, Some(&reference));
-        // 20 + 12 + 10 + 5 (no audio) + 50 metadata, no hash search,
-        // round(8.5 * 2) = 17, round(log10(1000) * 10) = 30.
+        let (total, factors) = score(&result, &metadata(), Some(&reference));
         assert_eq!(total, 47 + 50 + 17 + 30);
         assert!(
             !factors
