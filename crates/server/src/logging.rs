@@ -1,11 +1,12 @@
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 /// The tracing filter a portable process starts with.
 ///
 /// `RUST_LOG` keeps its usual precedence when set. Otherwise `LOG_LEVEL`
 /// follows the Elixir process (debug, info, warning, error; unknown values
 /// use info).
-pub fn log_filter_for(env: &HashMap<String, String>) -> String {
+pub fn log_filter_for<S: BuildHasher>(env: &HashMap<String, String, S>) -> String {
     if let Some(raw) = env
         .get("RUST_LOG")
         .map(|value| value.trim())
@@ -16,7 +17,7 @@ pub fn log_filter_for(env: &HashMap<String, String>) -> String {
     match env.get("LOG_LEVEL").map(|value| value.trim()) {
         Some("debug") => "debug",
         Some("error") => "error",
-        Some("warning") | Some("warn") => "warn",
+        Some("warning" | "warn") => "warn",
         _ => "info",
     }
     .to_owned()
