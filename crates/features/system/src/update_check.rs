@@ -21,6 +21,7 @@ use utoipa::ToSchema;
 
 use crate::SystemError;
 use crate::entities::error_tracker_meta;
+use crate::hooks::InstallIdStore;
 use crate::settings::UPDATE_CHECK_ENABLED;
 
 const DEFAULT_RELAY_URL: &str = "https://relay.mydia.dev";
@@ -107,14 +108,21 @@ fn generate_install_id() -> String {
 }
 
 /// Returns this install's 64-char hex id, reading `config_settings` first
-/// (for adopted Elixir installs) and otherwise reading/creating it in
-/// `error_tracker_meta`.
-// SIMPLIFIED(job:Mydia.Jobs.UpdateCheck): reads `update_check.install_id` from
-// `config_settings` via `Config::overlay_rows` for Elixir compatibility, but
-// persists newly generated ids in `error_tracker_meta` (owned by `system`)
-// instead of `config_settings` (owned by `settings`). A full port needs a
-// settings write hook or kernel helper to store it in `config_settings`.
+/// (for adopted Elixir installs), otherwise reading or creating it through
+/// `error_tracker_meta` (the local fallback).
 pub async fn install_id(db: &Db, config: &Config) -> Result<String, SystemError> {
+    install_id_with(db, config, None).await
+}
+
+/// Like [`install_id`], persisting a newly generated id through `store` when
+/// one is provided (`settings` registers a hook that writes it to
+/// `config_settings`). Falls back to `error_tracker_meta` without a hook or
+/// when the hook fails.
+pub async fn install_id_with(
+    db: &Db,
+    config: &Config,
+    store: Option<&dyn InstallIdStore>,
+) -> Result<String, SystemError> {
     if let Some(id) = config
         .overlay_rows()
         .get(INSTALL_ID_KEY)
@@ -132,6 +140,18 @@ pub async fn install_id(db: &Db, config: &Config) -> Result<String, SystemError>
     }
 
     let id = generate_install_id();
+    if let Some(store) = store {
+        match store.store_install_id(&id).await {
+            Ok(()) => return Ok(id),
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    "Update check: could not persist update_check.install_id in config_settings; \
+                     falling back to error_tracker_meta"
+                );
+            }
+        }
+    }
     let model = error_tracker_meta::ActiveModel {
         key: Set(INSTALL_ID_KEY.to_owned()),
         value: Set(id.clone()),
@@ -165,7 +185,19 @@ pub async fn run(
     net: &Client,
     slot: Option<&UpdateCheckSlot>,
 ) -> RunOutcome {
-    run_against(db, config, net, &relay_url(config), slot).await
+    run_with_store(db, config, net, slot, None).await
+}
+
+/// Like [`run`], with an optional hook that stores a newly generated install
+/// id in `config_settings`.
+pub async fn run_with_store(
+    db: &Db,
+    config: &Config,
+    net: &Client,
+    slot: Option<&UpdateCheckSlot>,
+    store: Option<&dyn InstallIdStore>,
+) -> RunOutcome {
+    run_against_with_store(db, config, net, &relay_url(config), slot, store).await
 }
 
 /// Runs one check against an explicit `base_url` (useful for tests).
@@ -176,6 +208,18 @@ pub async fn run_against(
     base_url: &str,
     slot: Option<&UpdateCheckSlot>,
 ) -> RunOutcome {
+    run_against_with_store(db, config, net, base_url, slot, None).await
+}
+
+/// Like [`run_against`], with an optional install-id store hook.
+pub async fn run_against_with_store(
+    db: &Db,
+    config: &Config,
+    net: &Client,
+    base_url: &str,
+    slot: Option<&UpdateCheckSlot>,
+    store: Option<&dyn InstallIdStore>,
+) -> RunOutcome {
     if !is_enabled(config) {
         if let Some(slot) = slot {
             slot.forget();
@@ -183,7 +227,7 @@ pub async fn run_against(
         return RunOutcome::Disabled;
     }
 
-    let id = match install_id(db, config).await {
+    let id = match install_id_with(db, config, store).await {
         Ok(id) => id,
         Err(err) => {
             tracing::debug!(error = %err, "Update check: failed to resolve install_id");

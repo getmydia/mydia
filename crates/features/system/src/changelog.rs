@@ -29,12 +29,9 @@ pub struct ChangelogResponse {
 }
 
 /// Every bundled release note, newest first, marking entries newer than `since`
-/// as `unseen`.
-// SIMPLIFIED(page:/changelog): renders bundled changelog markdown with a safe
-// lightweight HTML subset and evaluates `unseen` against an optional `?since=`
-// query parameter instead of reading/updating `user.last_seen_changelog_version`;
-// a full port adds the `/changelog` SPA page and user last-seen persistence in
-// `accounts`.
+/// as `unseen`. The API passes the caller's stored last-seen version (or an
+/// explicit `?since=` override) and advances it after a read; the Markdown
+/// subset is rendered to escaped HTML.
 pub fn entries(since: Option<&str>) -> ChangelogResponse {
     let since_ver = since.map(str::trim).and_then(parse_semver);
     let mut out = Vec::with_capacity(bundled::BUNDLED.len());
@@ -58,6 +55,9 @@ pub fn entries(since: Option<&str>) -> ChangelogResponse {
 }
 
 /// Renders the bundled release-note Markdown subset to escaped HTML (`escape: true`).
+// SIMPLIFIED(page:/changelog): the bundled Markdown subset does not render
+// blockquotes, fenced code blocks or ordered lists; a full port needs
+// Elixir's Markdown renderer.
 fn render_markdown(markdown: &str) -> String {
     let mut out = String::new();
     let mut in_list = false;

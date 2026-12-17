@@ -22,7 +22,8 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_jobs::{CronExpr, JobState, Jobs, Outcome, Worker as _};
 use mydia_net::Client;
-use mydia_system::entities::events;
+use mydia_system::entities::{error_tracker_meta, events};
+use mydia_system::hooks::InstallIdStore;
 use mydia_system::jobs::{
     EVENT_CLEANUP, EventCleanup, UPDATE_CHECK, UpdateCheck, enqueue_after_boot,
 };
@@ -318,6 +319,68 @@ async fn update_check_reuses_adopted_install_id_from_config_settings() {
             .await
             .unwrap();
         assert_eq!(resolved, adopted, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn update_check_persists_new_install_id_through_hook() {
+    struct RecordingStore {
+        seen: Arc<Mutex<Vec<String>>>,
+        fail: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl InstallIdStore for RecordingStore {
+        async fn store_install_id(&self, id: &str) -> Result<(), String> {
+            self.seen.lock().unwrap().push(id.to_owned());
+            if self.fail {
+                Err("settings write failed".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let cfg = config(&test_db, &[]).await;
+        let store = RecordingStore {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        };
+        let id = update_check::install_id_with(test_db.db(), &cfg.current(), Some(&store))
+            .await
+            .unwrap();
+        assert_eq!(id.len(), 64, "{backend:?}");
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        let seen = store.seen.lock().unwrap().clone();
+        assert_eq!(seen, vec![id.clone()], "{backend:?}");
+        assert!(
+            error_tracker_meta::Entity::find_by_id("update_check.install_id".to_owned())
+                .one(test_db.db().conn())
+                .await
+                .unwrap()
+                .is_none(),
+            "a successful hook write must not touch error_tracker_meta ({backend:?})"
+        );
+
+        // A failing hook falls back to error_tracker_meta so it still reports.
+        let fresh = TestDb::migrated(backend).await;
+        let fresh_cfg = config(&fresh, &[]).await;
+        let failing = RecordingStore {
+            seen: Arc::new(Mutex::new(Vec::new())),
+            fail: true,
+        };
+        let fallback =
+            update_check::install_id_with(fresh.db(), &fresh_cfg.current(), Some(&failing))
+                .await
+                .unwrap();
+        let row = error_tracker_meta::Entity::find_by_id("update_check.install_id".to_owned())
+            .one(fresh.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.value, fallback, "{backend:?}");
     }
 }
 

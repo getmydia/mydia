@@ -74,6 +74,24 @@ test("status_page_shows_database", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Configuration" }).getByText("Library Paths")).toBeVisible();
 });
 
+test("admin_jobs_page_lists_jobs", async ({ page }) => {
+  await page.goto("/admin/jobs");
+  await expect(page.getByRole("heading", { level: 1, name: "Background Jobs" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Job History/ })).toBeVisible();
+});
+
+test("admin_errors_page_renders", async ({ page }) => {
+  await page.goto("/admin/errors");
+  await expect(page.getByRole("heading", { level: 1, name: "Error Tracker" })).toBeVisible();
+  await expect(page.getByText("No tracked errors")).toBeVisible();
+});
+
+test("changelog_page_lists_releases", async ({ page }) => {
+  await page.goto("/changelog");
+  await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
+  await expect(page.locator("#release-0.20.0")).toBeVisible();
+});
+
 test("non_admin_redirected_from_admin_pages", async ({ page, browser, baseURL }) => {
   const username = "status_viewer";
   const password = "status-viewer-password";

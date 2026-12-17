@@ -10,6 +10,7 @@ mod general;
 mod library_paths;
 mod library_paths_api;
 mod settings;
+mod system_hooks;
 
 pub use error::SettingsError;
 pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
@@ -71,6 +72,15 @@ impl Feature for SettingsFeature {
             ctx.clock.clone(),
         );
         let directory: Arc<dyn LibraryPathDirectory> = Arc::new(directory::Directory(paths));
-        services.insert(directory)
+        services.insert(directory)?;
+        let store: Arc<dyn mydia_system::hooks::InstallIdStore> =
+            Arc::new(system_hooks::InstallIdStoreHook::new(
+                ctx.db.clone(),
+                ctx.config.clone(),
+                ctx.events.clone(),
+                ctx.clock.clone(),
+            ));
+        services.insert(store)?;
+        Ok(())
     }
 }

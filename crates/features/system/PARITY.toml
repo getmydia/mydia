@@ -76,14 +76,16 @@ notes = "Deletes events older than 90 days (queue: maintenance, max_attempts: 3)
 
 [[entry]]
 id = "job:Mydia.Jobs.UpdateCheck"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-system::jobs::system_registers_workers_and_cron_schedules",
     "mydia-system::jobs::update_check_schedules_spread_and_fetches_latest",
     "mydia-system::jobs::update_check_reuses_adopted_install_id_from_config_settings",
+    "mydia-system::jobs::update_check_persists_new_install_id_through_hook",
     "mydia-system::jobs::update_check_enqueue_after_boot_schedules_job",
+    "mydia-settings::system_hooks::install_id_store_writes_config_settings_and_reloads_config",
 ]
-notes = "SIMPLIFIED: reads update_check.install_id from config_settings via Config::overlay_rows for adopted Elixir databases, but persists newly generated install_id values in error_tracker_meta rather than config_settings (owned by settings); a full port needs a settings write hook or kernel helper. Schedules the boot check (601..3600s) in after_start, weekly cron spreads within 24h, posts {install_id, version, arch, db} to METADATA_RELAY_URL/update-check, enforces https:// release URLs, and caches newer releases in UpdateCheckSlot."
+notes = "Reads `update_check.install_id` from `config_settings` (adopted Elixir installs), and a newly generated id is persisted there through the `InstallIdStore` hook that `settings` implements (writing the row and reloading the config); `error_tracker_meta` remains a read/write fallback without the hook or when it fails. Schedules the boot check (601..3600s) in after_start, weekly cron spreads within 24h, posts {install_id, version, arch, db} to METADATA_RELAY_URL/update-check, enforces https:// release URLs, and caches newer releases in UpdateCheckSlot."
 
 [[entry]]
 id = "page:/activity"
@@ -103,7 +105,7 @@ evidence = [
     "mydia-streaming::dashboard::dashboard_lists_live_session_and_queued_job",
     "mydia-streaming::dashboard::dashboard_lists_jobs_and_cancels_one",
 ]
-notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id), and the chart has no table view. Days are UTC dates (Elixir uses the host offset)."
+notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart with recent plays and a table view, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset)."
 
 [[entry]]
 id = "page:/admin/jobs"
@@ -111,8 +113,9 @@ status = "ported"
 evidence = [
     "mydia-system::jobs_admin::jobs_routes_require_admin_auth",
     "mydia-system::jobs_admin::jobs_list_filters_counts_and_actions_on_both_backends",
+    "system.spec.ts::admin_jobs_page_lists_jobs",
 ]
-notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented. The page has no component test yet and Playwright e2e is pending; a cross-slice manual trigger list of every feature's cron jobs is still missing."
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. A cross-slice manual trigger list of every feature's cron jobs is still missing (no cron listing/trigger API yet)."
 
 [[entry]]
 id = "page:/admin/status"
@@ -128,18 +131,20 @@ id = "page:/changelog"
 status = "ported"
 evidence = [
     "mydia-system::changelog::changelog_lists_bundled_entries_and_unseen_flag",
+    "mydia-system::changelog::changelog_reads_and_updates_last_seen_version_through_hook",
+    "system.spec.ts::changelog_page_lists_releases",
 ]
-notes = "SIMPLIFIED: renders bundled release notes (44 entries from priv/changelog/*.md) via a safe lightweight markdown-to-HTML subset and evaluates unseen against an optional ?since= query parameter on GET /api/v1/system/changelog instead of reading/updating user.last_seen_changelog_version; a full port adds the /changelog SPA page (web/) and user last-seen persistence in accounts."
+notes = "SIMPLIFIED: renders bundled release notes (44 entries from priv/changelog/*.md) via a safe lightweight markdown-to-HTML subset that omits blockquotes, fenced code blocks and ordered lists; a full port needs Elixir's markdown renderer. The /changelog SPA page and user last-seen persistence are ported: `GET /api/v1/system/changelog` reads and advances `user.last_seen_changelog_version` (stored in the user's preferences through the `ChangelogSeen` hook implemented by accounts), with `?since=` still accepted as an explicit override."
 
 [[entry]]
 id = "route:FORWARD /admin/errors"
-status = "ported"
+status = "verified"
 evidence = [
-    "mydia-system::browser::admin_transcodes_and_errors_redirect_by_role",
     "mydia-system::errors::errors_require_admin_auth",
     "mydia-system::errors::error_tracker_lifecycle_on_both_backends",
+    "system.spec.ts::admin_errors_page_renders",
 ]
-notes = "SIMPLIFIED: /admin/errors and /admin/errors/* redirect admins to /admin/status (non-admins to /, anonymous to /auth/login) while error-tracker list/detail/resolve/unresolve/mute/unmute/delete are served at /api/v1/system/errors; a full port serves an ErrorTracker dashboard/SPA page at /admin/errors."
+notes = "Served as an SPA page at /admin/errors (admin guard in the router) with list/filter/detail/resolve/unresolve/mute/unmute/delete backed by /api/v1/system/errors; the system browser routes no longer intercept /admin/errors so the SPA fallback serves it."
 
 [[entry]]
 id = "route:GET /admin"
@@ -152,7 +157,7 @@ evidence = [
 id = "route:GET /admin/transcodes"
 status = "verified"
 evidence = [
-    "mydia-system::browser::admin_transcodes_and_errors_redirect_by_role",
+    "mydia-system::browser::admin_transcodes_redirect_by_role",
 ]
 
 [[entry]]

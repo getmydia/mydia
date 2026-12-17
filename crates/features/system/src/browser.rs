@@ -1,10 +1,11 @@
-//! Browser routes outside `/api`: `/health`, `/metrics`, `/admin`,
-//! `/admin/transcodes`, and `/admin/errors`.
+//! Browser routes outside `/api`: `/health`, `/metrics`, `/admin` and
+//! `/admin/transcodes`. The `ErrorTracker` page at `/admin/errors` is an SPA
+//! route (served by the fallback), backed by `/api/v1/system/errors`.
 
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::get;
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use mydia_http::AppState;
@@ -19,8 +20,6 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/metrics", get(prometheus_metrics))
         .route("/admin", get(admin))
         .route("/admin/transcodes", get(admin_transcodes))
-        .route("/admin/errors", any(admin_errors))
-        .route("/admin/errors/{*rest}", any(admin_errors))
 }
 
 /// Unauthenticated liveness probe for Docker health checks and load
@@ -78,12 +77,4 @@ async fn admin(user: Result<CurrentUser, AuthRejection>) -> Response {
 /// Admins: 301 to `/admin/dashboard` (`RedirectController.transcodes/2`).
 async fn admin_transcodes(user: Result<CurrentUser, AuthRejection>) -> Response {
     admin_redirect(user, StatusCode::MOVED_PERMANENTLY, "/admin/dashboard")
-}
-
-/// Admin-only `ErrorTracker` entrypoint (`FORWARD /admin/errors`).
-// SIMPLIFIED(route:FORWARD /admin/errors): redirects admins to `/admin/status`
-// (while error-tracker data is exposed via `/api/v1/system/errors`); a full
-// port serves a dedicated ErrorTracker UI page at `/admin/errors`.
-async fn admin_errors(user: Result<CurrentUser, AuthRejection>) -> Response {
-    admin_redirect(user, StatusCode::FOUND, "/admin/status")
 }
