@@ -12,15 +12,16 @@ test("play_movie_direct_and_record_progress", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/play/movie/${MATRIX}$`));
 
   // The file is H.264 and AAC in mp4, which this browser plays as is.
-  const video = page.locator("video#video-player");
-  await expect(page.getByText("Direct Play", { exact: true })).toBeVisible();
+  const video = page.locator(`video#video-movie-${MATRIX}`);
+  await expect(page.getByText("Direct", { exact: true })).toBeVisible();
   await expect(video).toHaveAttribute("src", new RegExp(`/api/v1/stream/movie/${MATRIX}\\?strategy=DIRECT_PLAY$`));
-  await page.waitForFunction(() => {
-    const v = document.querySelector<HTMLVideoElement>("video#video-player");
+  await page.waitForFunction((id) => {
+    const v = document.querySelector<HTMLVideoElement>(`video#video-movie-${id}`);
     return !!v && v.currentTime > 1;
-  });
+  }, MATRIX);
 
   // Leaving the page saves where it got to; the listing's card shows the bar.
+  await page.locator(`a[href="/media/${MATRIX}"]`).click();
   await page.getByRole("link", { name: /^Movies/ }).first().click();
   await expect(page).toHaveURL(/\/movies/);
   const card = page.locator(`#grid-item-${MATRIX}`);
@@ -36,7 +37,7 @@ test("dashboard_shows_active_hls_session", async ({ page }) => {
   expect(started.ok()).toBe(true);
 
   await page.goto("/admin/dashboard");
-  const now = page.getByRole("region", { name: "Now Playing" });
+  const now = page.locator("#now-playing");
   await expect(now.getByText("The Matrix")).toBeVisible();
   await expect(page.locator("#kpi-active-streams")).toContainText("1");
 });

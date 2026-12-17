@@ -69,3 +69,14 @@ export const hlsSessionQuery = (type: PlayType, id: string, strategy: string) =>
     return { hls_url: body.hls_url, duration: body.duration };
   },
 });
+
+/** `GET /api/v1/playback/episode/{id}/context`: the episode's show and skip marks, or null when it is not visible. */
+export const episodeContextQuery = (id: string) => ({
+  queryKey: [...streamingKey, "episode-context", id] as const,
+  queryFn: async () => {
+    const { data, response } = await api.GET("/api/v1/playback/episode/{id}/context", { params: { path: { id } } });
+    if (response.status === 404) return null;
+    if (!data) throw new Error("could not load the episode");
+    return data;
+  },
+});
