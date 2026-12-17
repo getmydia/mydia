@@ -20,6 +20,13 @@ import { DetailLink } from "./PosterCard";
 import { BACKDROP_CARD_FLUID, PosterCardBody, PosterCardRailSkeleton, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
 import { usePageTitle } from "./usePageTitle";
 
+/**
+ * The server answers the nested list routes (`/downloads`, `/indexers`) without their trailing
+ * slash, which is how the OpenAPI document spells them, so the request drops it.
+ */
+const withoutTrailingSlash = (request: Request) =>
+  globalThis.fetch(new Request(request.url.replace(/\/$/, ""), request));
+
 type Home = components["schemas"]["LibraryHome"];
 type Added = components["schemas"]["LibraryRecentlyAdded"];
 type Entry = components["schemas"]["LibraryCalendarEntry"];
@@ -102,12 +109,16 @@ function StatTile({ id, icon, label, value, caption, href, detail }: {
 
 type Activity = { active: number; speed: number | null; progress: number | null };
 
+// SIMPLIFIED(page:/): Elixir's `ActivitySummary` counts on the stored `error_message`; the list
+// view only carries the live-enriched one (a download whose client is gone reads as failed), so the
+// count here is lower than Elixir's whenever a client is missing. A full port needs the downloads
+// slice to expose the summary.
 /** `Downloads.activity_summary/0`, from the downloads list: what is neither done, failed nor on its way out. */
 function useDownloadActivity(): Activity {
   const query = useQuery({
     queryKey: ["library", "home", "downloads"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/downloads/");
+      const { data, error } = await api.GET("/api/v1/downloads/", { fetch: withoutTrailingSlash });
       if (error || !data) throw new Error("could not load downloads", { cause: error });
       return data.data;
     },
@@ -335,7 +346,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
   const indexers = useQuery({
     queryKey: ["library", "home", "indexers"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/indexers/");
+      const { data, error } = await api.GET("/api/v1/indexers/", { fetch: withoutTrailingSlash });
       if (error || !data) throw new Error("could not load indexers", { cause: error });
       return data.data;
     },
