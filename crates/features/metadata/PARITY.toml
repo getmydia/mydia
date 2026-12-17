@@ -130,8 +130,11 @@ evidence = [
     "mydia-metadata::api::discover_lists_curated_titles_with_library_and_ignore_status",
     "mydia-metadata::api::discover_filters_go_to_tmdb_discover",
     "mydia-metadata::api::discover_search_marks_tvdb_shows_in_the_library",
+    "mydia-metadata::api::people_lists_popular_and_matching_people",
+    "mydia-metadata::api::regional_services_merge_movie_and_tv_lists",
+    "mydia-metadata::api::discover_country_sources_query_tmdb_with_the_source_and_filters",
 ]
-notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Grid density and saved hide-owned/show-ignored preferences are ported, with DiscoverPage tests. Missing: the People tab, the country tab and its regional rows (the metadata API exists), the detail modal and its recommendations rail. Add to library waits for library import (Phase 3), Request for the requests slice. SIMPLIFIED: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
+notes = "Movies, TV and People tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, the country tab (home country and streaming services in the user's preferences, a row per source with See all grids, the country settings dialog), library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, infinite scroll through the load-more sentinel, the loading skeleton; URL params parse leniently as `UrlParams`. Grid density and saved hide-owned/show-ignored preferences are ported, with DiscoverPage tests. Missing: the title detail modal and its recommendations rail, the person popup (people are not clickable), the monitored badge on owned cards. Add to library waits for library import (Phase 3), Request for the requests slice. SIMPLIFIED: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed), so the country rows take no certification limits; a `service-<id>` source is not checked against the user's saved services (Elixir resolves it among them; it is only a TMDB query)."
 
 [[entry]]
 id = "table:discover_ignored_titles"

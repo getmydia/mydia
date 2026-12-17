@@ -12,7 +12,7 @@ use chrono::{Duration, NaiveDate};
 use crate::error::MetadataError;
 use crate::options::DiscoverOptions;
 use crate::service::Metadata;
-use crate::types::{MediaKind, SearchResult, WatchProvider};
+use crate::types::{MediaKind, ResultsPage, SearchResult, WatchProvider};
 
 const IN_CINEMAS_DAYS: i64 = 42;
 const COMING_SOON_DAYS: i64 = 90;
@@ -99,6 +99,25 @@ impl RegionalSource {
     /// finds nothing.
     pub fn find<'a>(sources: &'a [Self], param: &str) -> Option<&'a Self> {
         sources.iter().find(|source| source.to_param() == param)
+    }
+
+    /// Parses a URL param (`in_cinemas`, `coming_soon`, `service-<id>`).
+    ///
+    /// A service's name is not part of its param, so it comes back empty; the
+    /// caller that needs a label looks it up among the user's services.
+    pub fn from_param(param: &str) -> Option<Self> {
+        match param {
+            "in_cinemas" => Some(Self::InCinemas),
+            "coming_soon" => Some(Self::ComingSoon),
+            _ => param
+                .strip_prefix("service-")
+                .and_then(|id| id.parse::<i64>().ok())
+                .filter(|id| *id > 0)
+                .map(|id| Self::Service {
+                    id,
+                    name: String::new(),
+                }),
+        }
     }
 
     /// The sort a source uses when the user has not picked one.
@@ -210,6 +229,20 @@ pub async fn fetch_mixed(
     Ok(merged)
 }
 
+/// One results page of a source with the browse filters in `extra` applied
+/// (the See all grid pages through it).
+pub async fn fetch_page(
+    metadata: &Metadata,
+    source: &RegionalSource,
+    media_type: MediaKind,
+    country: &str,
+    extra: Option<&DiscoverOptions>,
+    today: NaiveDate,
+) -> Result<ResultsPage, MetadataError> {
+    let opts = merge_options(source.opts(media_type, country, today), extra);
+    metadata.discover(media_type, &opts).await
+}
+
 /// Page 1 of a source (`RegionalSources.fetch/5`).
 pub async fn fetch(
     metadata: &Metadata,
@@ -219,9 +252,11 @@ pub async fn fetch(
     extra: Option<&DiscoverOptions>,
     today: NaiveDate,
 ) -> Result<Vec<SearchResult>, MetadataError> {
-    let opts = merge_options(source.opts(media_type, country, today), extra);
-    let page = metadata.discover(media_type, &opts).await?;
-    Ok(page.results)
+    Ok(
+        fetch_page(metadata, source, media_type, country, extra, today)
+            .await?
+            .results,
+    )
 }
 
 /// Services TMDB lists for a country, movie and TV lists merged by id and

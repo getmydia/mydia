@@ -798,3 +798,29 @@ async fn regional_sources_build_discover_queries_and_merge_services() {
     let names: Vec<&str> = providers.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, vec!["Netflix", "Disney Plus", "Prime"]);
 }
+
+#[test]
+fn regional_source_params_round_trip() {
+    use mydia_metadata::regional_sources::RegionalSource;
+
+    assert_eq!(
+        RegionalSource::from_param("in_cinemas"),
+        Some(RegionalSource::InCinemas)
+    );
+    assert_eq!(
+        RegionalSource::from_param("coming_soon"),
+        Some(RegionalSource::ComingSoon)
+    );
+    let service = RegionalSource::from_param("service-8").unwrap();
+    assert_eq!(service.to_param(), "service-8");
+    for bad in [
+        "service-",
+        "service-0",
+        "service--3",
+        "service-x",
+        "netflix",
+        "",
+    ] {
+        assert_eq!(RegionalSource::from_param(bad), None, "{bad}");
+    }
+}
