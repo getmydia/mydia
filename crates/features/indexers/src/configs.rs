@@ -412,10 +412,218 @@ fn validate_changes(
     })
 }
 
-/// Parse `INDEXER_<N>_*` environment declarations
-/// (`Config.Loader.load_indexers_env/0`).
+/// The raw fields of one YAML/env indexer before the config-schema cast
+/// (`Mydia.Config.Schema.indexer_changeset/2`).
+struct RawIndexer {
+    name: Option<String>,
+    kind: Option<String>,
+    enabled: Option<bool>,
+    priority: Option<i64>,
+    base_url: Option<String>,
+    api_key: Option<String>,
+    indexer_ids: Option<Vec<String>>,
+    categories: Option<Vec<String>>,
+    rate_limit: Option<i64>,
+    timeout: Option<i64>,
+    connection_settings: Value,
+}
+
+/// Casts and validates one indexer entry like the config schema. Invalid
+/// entries return an error message.
+fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, String> {
+    let name = raw
+        .name
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| "name can't be blank".to_owned())?;
+    let type_raw = raw
+        .kind
+        .map(|k| k.trim().to_ascii_lowercase())
+        .filter(|k| !k.is_empty())
+        .ok_or_else(|| "type can't be blank".to_owned())?;
+    let kind = if type_raw == "nzbhydra2" {
+        "newznab".to_owned()
+    } else {
+        type_raw
+    };
+    if !INDEXER_TYPES.contains(&kind.as_str()) {
+        return Err(format!("type must be one of: {}", INDEXER_TYPES.join(", ")));
+    }
+    let base_url = raw
+        .base_url
+        .map(|b| b.trim().to_owned())
+        .filter(|b| !b.is_empty())
+        .ok_or_else(|| "base_url can't be blank".to_owned())?;
+    let base_url = normalize_url(&base_url);
+    validate_base_url(&base_url).map_err(|e| format!("base_url {e}"))?;
+    let priority = raw.priority.unwrap_or(1);
+    if priority <= 0 {
+        return Err("priority must be greater than 0".to_owned());
+    }
+    let rate_limit = raw
+        .rate_limit
+        .map(|v| i32::try_from(v).map_err(|_| "rate_limit is invalid".to_owned()));
+    let rate_limit = match rate_limit {
+        Some(Ok(v)) if v > 0 => Some(v),
+        Some(Ok(_)) => return Err("rate_limit must be greater than 0".to_owned()),
+        Some(Err(e)) => return Err(e),
+        None => None,
+    };
+    let timeout = raw.timeout.unwrap_or(30_000);
+    if timeout <= 0 {
+        return Err("timeout must be greater than 0".to_owned());
+    }
+    let settings = if raw.connection_settings.is_object() {
+        raw.connection_settings
+    } else {
+        return Err("connection_settings must be a map".to_owned());
+    };
+    let settings = if kind == "newznab" {
+        let mut map = as_object(&settings);
+        let api_path = normalize_newznab_api_path(map.get("api_path").cloned())?;
+        map.insert("api_path".to_owned(), Value::String(api_path));
+        Value::Object(map)
+    } else {
+        settings
+    };
+    Ok(IndexerConfigRecord {
+        id: format!("runtime::indexer::{name}"),
+        runtime: true,
+        name,
+        kind,
+        enabled: raw.enabled.unwrap_or(true),
+        priority: i32::try_from(priority).unwrap_or(i32::MAX),
+        base_url: Some(base_url),
+        api_key: raw.api_key.filter(|v| !v.trim().is_empty()),
+        indexer_ids: raw.indexer_ids.unwrap_or_default(),
+        categories: raw.categories.unwrap_or_default(),
+        rate_limit,
+        connection_settings: settings,
+        env_name: None,
+        min_post_age_minutes: None,
+        timeout_ms: Some(timeout),
+        inserted_at: None,
+        updated_at: None,
+    })
+}
+
+fn yaml_map_value<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    map.iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v)
+}
+
+fn yaml_string(map: &Map<String, Value>, key: &str) -> Option<String> {
+    match yaml_map_value(map, key) {
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn yaml_bool_value(map: &Map<String, Value>, key: &str) -> Result<Option<bool>, String> {
+    match yaml_map_value(map, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(Value::String(s)) => match s.trim() {
+            "true" | "1" => Ok(Some(true)),
+            "false" | "0" => Ok(Some(false)),
+            _ => Err(format!("{key} is invalid")),
+        },
+        Some(_) => Err(format!("{key} is invalid")),
+    }
+}
+
+fn yaml_int_value(map: &Map<String, Value>, key: &str) -> Result<Option<i64>, String> {
+    match yaml_map_value(map, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| format!("{key} is invalid")),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<i64>()
+            .map(Some)
+            .map_err(|_| format!("{key} is invalid")),
+        Some(_) => Err(format!("{key} is invalid")),
+    }
+}
+
+fn yaml_string_list(map: &Map<String, Value>, key: &str) -> Result<Vec<String>, String> {
+    match yaml_map_value(map, key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| format!("{key} must be a list of strings"))
+            })
+            .collect(),
+        Some(_) => Err(format!("{key} must be a list of strings")),
+    }
+}
+
+/// `indexers:` YAML entries, run through the same schema cast.
+fn yaml_indexers(config: &mydia_config::Config) -> Vec<IndexerConfigRecord> {
+    let Some(Value::Array(items)) = config.yaml_raw("indexers") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Value::Object(map) = item else {
+            tracing::warn!("Ignoring an invalid indexer declared in YAML: expected a map");
+            continue;
+        };
+        let parsed = (|| -> Result<IndexerConfigRecord, String> {
+            let connection_settings = match yaml_map_value(&map, "connection_settings") {
+                None | Some(Value::Null) => Value::Object(Map::new()),
+                Some(Value::Object(obj)) => {
+                    let mut lowered = Map::new();
+                    for (k, v) in obj {
+                        lowered.insert(k.to_ascii_lowercase(), v.clone());
+                    }
+                    Value::Object(lowered)
+                }
+                Some(_) => return Err("connection_settings must be a map".to_owned()),
+            };
+            cast_runtime_indexer(RawIndexer {
+                name: yaml_string(&map, "name"),
+                kind: yaml_string(&map, "type"),
+                enabled: yaml_bool_value(&map, "enabled")?,
+                priority: yaml_int_value(&map, "priority")?,
+                base_url: yaml_string(&map, "base_url"),
+                api_key: yaml_string(&map, "api_key"),
+                indexer_ids: Some(yaml_string_list(&map, "indexer_ids")?),
+                categories: Some(yaml_string_list(&map, "categories")?),
+                rate_limit: yaml_int_value(&map, "rate_limit")?,
+                timeout: yaml_int_value(&map, "timeout")?,
+                connection_settings,
+            })
+        })();
+        match parsed {
+            Ok(record) => out.push(record),
+            Err(reason) => {
+                // SIMPLIFIED(config:indexers): Elixir's config schema refuses to boot when a
+                // YAML/env indexer fails its changeset validation; here an invalid entry is
+                // skipped with a warning. A full port validates the list in config loading and
+                // fails with the changeset errors.
+                tracing::warn!("Ignoring an invalid indexer declared in YAML: {reason}");
+            }
+        }
+    }
+    out
+}
+
+/// Parse `indexers:` YAML entries and `INDEXER_<N>_*` environment declarations
+/// (`Config.Loader.load_indexers_env/0`), YAML first as Elixir's list merge
+/// appends env entries after YAML.
 pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
-    let env = config.current().env_with_prefix("INDEXER_");
+    let current = config.current();
+    let mut out = yaml_indexers(&current);
+    let env = current.env_with_prefix("INDEXER_");
     let mut indices = BTreeSet::<String>::new();
     for key in env.keys() {
         if let Some(rest) = key.strip_prefix("INDEXER_")
@@ -424,57 +632,47 @@ pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
             indices.insert(index.to_owned());
         }
     }
-    indices
-        .into_iter()
-        .filter_map(|index| {
-            let field = |suffix: &str| {
-                env.get(&format!("INDEXER_{index}_{suffix}"))
-                    .map(|v| v.trim().to_owned())
-                    .filter(|v| !v.is_empty())
-            };
-            let name = field("NAME")?;
-            let kind = field("TYPE").unwrap_or_else(|| "public".to_owned());
-            if !INDEXER_TYPES.contains(&kind.as_str()) {
-                return None;
-            }
-            let split = |raw: Option<String>| {
-                raw.map(|v| {
-                    v.split(',')
-                        .map(|p| p.trim().to_owned())
-                        .filter(|p| !p.is_empty())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-            };
-            let mut settings = Map::new();
-            if let Some(api_path) = field("API_PATH") {
-                if let Ok(normalized) = normalize_newznab_api_path(Some(Value::String(api_path))) {
-                    settings.insert("api_path".to_owned(), Value::String(normalized));
-                }
-            }
-            Some(IndexerConfigRecord {
-                id: format!("runtime::indexer::{name}"),
-                runtime: true,
-                name,
-                kind,
-                enabled: field("ENABLED")
-                    .map(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1"))
-                    .unwrap_or(true),
-                priority: field("PRIORITY").and_then(|v| v.parse().ok()).unwrap_or(1),
-                base_url: field("BASE_URL"),
-                api_key: field("API_KEY"),
-                indexer_ids: split(field("INDEXER_IDS")),
-                categories: split(field("CATEGORIES")),
-                rate_limit: field("RATE_LIMIT").and_then(|v| v.parse().ok()),
-                connection_settings: Value::Object(settings),
-                env_name: None,
-                min_post_age_minutes: None,
-                timeout_ms: field("TIMEOUT").and_then(|v| v.parse().ok()),
-                inserted_at: None,
-                updated_at: None,
+    for index in indices {
+        let field = |suffix: &str| {
+            env.get(&format!("INDEXER_{index}_{suffix}"))
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+        };
+        let split = |raw: Option<String>| {
+            raw.map(|v| {
+                v.split(',')
+                    .map(|p| p.trim().to_owned())
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>()
             })
-        })
-        .collect()
+            .unwrap_or_default()
+        };
+        let mut settings = Map::new();
+        if let Some(api_path) = field("API_PATH") {
+            settings.insert("api_path".to_owned(), Value::String(api_path));
+        }
+        let parsed = cast_runtime_indexer(RawIndexer {
+            name: field("NAME"),
+            kind: field("TYPE"),
+            enabled: field("ENABLED")
+                .map(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1")),
+            priority: field("PRIORITY").and_then(|v| v.parse().ok()),
+            base_url: field("BASE_URL"),
+            api_key: field("API_KEY"),
+            indexer_ids: Some(split(field("INDEXER_IDS"))),
+            categories: Some(split(field("CATEGORIES"))),
+            rate_limit: field("RATE_LIMIT").and_then(|v| v.parse().ok()),
+            timeout: field("TIMEOUT").and_then(|v| v.parse().ok()),
+            connection_settings: Value::Object(settings),
+        });
+        match parsed {
+            Ok(record) => out.push(record),
+            Err(reason) => {
+                tracing::warn!("Ignoring an invalid indexer declared in the environment: {reason}");
+            }
+        }
+    }
+    out
 }
 
 /// Parse `TRACKER_RULE_<N>_*` environment declarations

@@ -202,6 +202,61 @@ async fn runtime_env_indexers_and_tracker_rules_merge() {
 }
 
 #[tokio::test]
+async fn yaml_indexers_and_timeouts_parse_like_config_schema() {
+    for backend in backends() {
+        let yaml = r"
+INDEXERS:
+  - Name: YAML Hydra
+    Type: nzbhydra2
+    Base_Url: http://hydra:5076/
+    Api_Key: secret
+    Priority: 2
+    Timeout: 45000
+    Categories: ['2000', '5000']
+    Connection_Settings:
+      Api_Path: custom/api
+  - name: bad-timeout
+    type: prowlarr
+    base_url: http://bad:9696
+    timeout: 0
+  - name: no-url
+    type: prowlarr
+";
+        let env = common::test_env(
+            backend,
+            &[
+                ("INDEXER_1_NAME", "EnvIndexer"),
+                ("INDEXER_1_TYPE", "newznab"),
+                ("INDEXER_1_BASE_URL", "http://env.example:5076"),
+                ("INDEXER_1_TIMEOUT", "12345"),
+            ],
+            yaml,
+        )
+        .await;
+        let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+        let indexers = store.list_indexers().await.unwrap();
+        assert_eq!(indexers.len(), 2, "{backend:?}");
+        let hydra = indexers
+            .iter()
+            .find(|i| i.name == "YAML Hydra")
+            .expect("yaml indexer");
+        assert_eq!(hydra.kind, "newznab");
+        assert_eq!(hydra.base_url.as_deref(), Some("http://hydra:5076"));
+        assert_eq!(hydra.priority, 2);
+        assert_eq!(hydra.timeout_ms, Some(45_000));
+        assert_eq!(hydra.api_path(), "/custom/api");
+        assert_eq!(hydra.categories, vec!["2000", "5000"]);
+        assert!(hydra.runtime);
+        let env_indexer = indexers
+            .iter()
+            .find(|i| i.name == "EnvIndexer")
+            .expect("env indexer");
+        assert_eq!(env_indexer.timeout_ms, Some(12_345));
+        assert_eq!(env_indexer.api_path(), "/api");
+    }
+}
+
+#[tokio::test]
 async fn tracker_rules_validation_effective_terms_and_sightings() {
     for backend in backends() {
         let env = common::test_env(backend, &[], "").await;
