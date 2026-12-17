@@ -13,6 +13,7 @@ mod language;
 pub mod lookup;
 pub mod matcher;
 mod options;
+pub mod regional_sources;
 mod relay;
 mod service;
 pub mod settings;
@@ -44,8 +45,9 @@ pub use options::{
 pub use service::{Metadata, OrderingEpisode, default_append_to_response};
 pub use types::{
     CastMember, Collection, CollectionPart, CrewMember, CuratedList, EpisodeData, ExternalIds,
-    Genre, ImageData, ImagesResponse, MediaKind, MediaMetadata, Provider, RecommendationPools, Ref,
-    ResultsPage, SCHEMA_VERSION, SearchResult, SeasonData, SeasonInfo, Video, WatchProvider,
+    Genre, ImageData, ImagesResponse, MediaKind, MediaMetadata, Person, PersonCredit, PersonPage,
+    PersonSearchResult, Provider, RecommendationPools, Ref, ResultsPage, SCHEMA_VERSION,
+    SearchResult, SeasonData, SeasonInfo, Video, WatchProvider,
 };
 
 /// The `metadata` slice, mounted at `/api/v1/metadata`.

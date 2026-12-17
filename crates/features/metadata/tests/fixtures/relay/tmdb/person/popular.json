@@ -1,0 +1,35 @@
+{
+ "page": 1,
+ "total_pages": 2,
+ "results": [
+  {
+   "id": 6384,
+   "name": "Keanu Reeves",
+   "profile_path": "/k.jpg",
+   "known_for_department": "Acting",
+   "known_for": [
+    {
+     "title": "The Matrix"
+    },
+    {
+     "name": "Breaking Bad"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "name": "Adult Person",
+   "adult": true
+  },
+  {
+   "id": 2,
+   "name": "No Known For",
+   "known_for_department": "Directing",
+   "known_for": [
+    {
+     "title": ""
+    }
+   ]
+  }
+ ]
+}

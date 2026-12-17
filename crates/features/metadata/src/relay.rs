@@ -849,3 +849,96 @@ fn normalize_name(name: &str) -> String {
         .trim()
         .to_owned()
 }
+
+impl Relay {
+    /// `People.fetch_person/3`: a TMDB person with combined credits.
+    pub(crate) async fn person(
+        &self,
+        tmdb_id: i64,
+        language: Option<&str>,
+    ) -> Result<crate::types::Person, MetadataError> {
+        let params = vec![
+            ("language", self.language_of(language)),
+            ("append_to_response", "combined_credits".to_owned()),
+        ];
+        let body = match self.get(&format!("/tmdb/person/{tmdb_id}"), &params).await {
+            Ok(body) => body,
+            Err(Fail::Status(404)) => {
+                return Err(MetadataError::NotFound(format!(
+                    "Person not found: {tmdb_id}"
+                )));
+            }
+            Err(fail) => return Err(fail.into_api("Fetch person")),
+        };
+        if body.get("id").is_some() {
+            crate::types::Person::from_api_response(&body)
+                .ok_or_else(|| MetadataError::Api("Person response was not a person object".into()))
+        } else {
+            Err(MetadataError::Api(
+                "Person response was not a person object".into(),
+            ))
+        }
+    }
+
+    fn person_page(body: &Value, requested: u32) -> crate::types::PersonPage {
+        let page = crate::types::positive_page(body.get("page"), requested);
+        crate::types::PersonPage {
+            results: crate::types::person_search_results(body.get("results")),
+            page,
+            total_pages: crate::types::positive_page(body.get("total_pages"), page),
+        }
+    }
+
+    async fn fetch_person_page(
+        &self,
+        path: &str,
+        params: &[(&str, String)],
+        requested: u32,
+        label: &str,
+    ) -> Result<crate::types::PersonPage, MetadataError> {
+        let body = self
+            .get(path, params)
+            .await
+            .map_err(|fail| fail.into_api(label))?;
+        if body.is_object() {
+            Ok(Self::person_page(&body, requested))
+        } else {
+            Ok(crate::types::PersonPage {
+                results: Vec::new(),
+                page: requested,
+                total_pages: requested,
+            })
+        }
+    }
+
+    /// `People.search_people/3`: adult entries always excluded.
+    pub(crate) async fn search_people(
+        &self,
+        query: &str,
+        language: Option<&str>,
+        page: u32,
+    ) -> Result<crate::types::PersonPage, MetadataError> {
+        let params = vec![
+            ("query", query.to_owned()),
+            ("language", self.language_of(language)),
+            ("include_adult", "false".to_owned()),
+            ("page", page.to_string()),
+        ];
+        self.fetch_person_page("/tmdb/person/search", &params, page, "Person search")
+            .await
+    }
+
+    /// `People.popular_people/2`.
+    pub(crate) async fn popular_people(
+        &self,
+        language: Option<&str>,
+        page: u32,
+    ) -> Result<crate::types::PersonPage, MetadataError> {
+        let params = vec![
+            ("language", self.language_of(language)),
+            ("page", page.to_string()),
+        ];
+        self.fetch_person_page("/tmdb/person/popular", &params, page, "Popular people")
+            .await
+    }
+}

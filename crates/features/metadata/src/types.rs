@@ -9,7 +9,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::NaiveDate;
+use chrono::{Datelike as _, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
@@ -1114,4 +1114,296 @@ pub(crate) fn object(pairs: Vec<(&str, Value)>) -> Value {
             .map(|(k, v)| (k.to_owned(), v))
             .collect::<Map<String, Value>>(),
     )
+}
+
+/// A TMDB person with their filmography split into movies and TV, best-known
+/// first (`Mydia.Metadata.Structs.Person`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Person {
+    pub tmdb_id: i64,
+    pub name: String,
+    pub biography: Option<String>,
+    pub birthday: Option<String>,
+    pub place_of_birth: Option<String>,
+    pub known_for_department: Option<String>,
+    pub profile_path: Option<String>,
+    pub movie_credits: Vec<PersonCredit>,
+    pub tv_credits: Vec<PersonCredit>,
+}
+
+const EXCLUDED_TV_GENRES: [i64; 2] = [10767, 10763];
+const CHARACTER_SEPARATOR: &str = " / ";
+
+/// One title in a person's filmography (`PersonCredit`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PersonCredit {
+    pub tmdb_id: i64,
+    pub media_type: MediaKind,
+    pub title: Option<String>,
+    pub year: Option<i32>,
+    pub date: Option<String>,
+    pub character: Option<String>,
+    pub episode_count: Option<i64>,
+    pub poster_path: Option<String>,
+    pub backdrop_path: Option<String>,
+    pub overview: Option<String>,
+    pub original_language: Option<String>,
+    pub vote_average: Option<f64>,
+    pub vote_count: Option<i64>,
+    pub genre_ids: Vec<i64>,
+    pub origin_country: Vec<String>,
+}
+
+/// One hit from TMDB's person search (`PersonSearchResult`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PersonSearchResult {
+    pub tmdb_id: i64,
+    pub name: String,
+    pub profile_path: Option<String>,
+    pub known_for_department: Option<String>,
+    pub known_for: Vec<String>,
+}
+
+/// One page of TMDB people (`PersonPage`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PersonPage {
+    pub results: Vec<PersonSearchResult>,
+    pub page: u32,
+    pub total_pages: u32,
+}
+
+impl PersonPage {
+    /// Whether a later page exists (`more?/1`).
+    pub fn more(&self) -> bool {
+        self.page < self.total_pages
+    }
+}
+
+fn blank_to_nil(value: Option<String>) -> Option<String> {
+    value.filter(|s| !s.trim().is_empty())
+}
+
+impl PersonCredit {
+    /// `PersonCredit.from_api_response/1`: entries without an id, a usable
+    /// media type or a title are `None`.
+    pub fn from_api(data: &Value) -> Option<Self> {
+        let tmdb_id = data.get("id")?.as_i64()?;
+        let media_type = match str_at(data, "media_type")? {
+            "movie" => MediaKind::Movie,
+            "tv" => MediaKind::TvShow,
+            _ => return None,
+        };
+        let title = match media_type {
+            MediaKind::Movie => string(data, "title"),
+            MediaKind::TvShow => string(data, "name"),
+        };
+        let title = title.filter(|s| !s.is_empty())?;
+        let date_key = match media_type {
+            MediaKind::Movie => "release_date",
+            MediaKind::TvShow => "first_air_date",
+        };
+        let release_date = str_at(data, date_key).and_then(date);
+        let year = release_date.as_deref().and_then(year_of);
+        let character = string(data, "character").filter(|s| !s.is_empty());
+        Some(Self {
+            tmdb_id,
+            media_type,
+            title: Some(title),
+            year,
+            date: release_date,
+            character,
+            episode_count: int(data, "episode_count"),
+            poster_path: string(data, "poster_path"),
+            backdrop_path: string(data, "backdrop_path"),
+            overview: string(data, "overview"),
+            original_language: string(data, "original_language"),
+            vote_average: float(data, "vote_average"),
+            vote_count: int(data, "vote_count"),
+            genre_ids: wrap(data.get("genre_ids"))
+                .into_iter()
+                .filter_map(Value::as_i64)
+                .collect(),
+            origin_country: strings(data.get("origin_country")),
+        })
+    }
+
+    /// `PersonCredit.to_search_result/1`: the title as the regular remote
+    /// filter and library-status enrichment see it.
+    pub fn to_search_result(&self) -> SearchResult {
+        let iso = self.date.clone();
+        let movie = self.media_type == MediaKind::Movie;
+        SearchResult {
+            provider_id: self.tmdb_id.to_string(),
+            provider: Provider::Tmdb,
+            media_type: self.media_type,
+            title: self.title.clone(),
+            name: None,
+            original_title: None,
+            original_name: None,
+            year: self.year,
+            release_date: if movie { iso.clone() } else { None },
+            first_air_date: if movie { None } else { iso },
+            poster_path: self.poster_path.clone(),
+            backdrop_path: self.backdrop_path.clone(),
+            id: Some(self.tmdb_id),
+            imdb_id: None,
+            overview: self.overview.clone(),
+            popularity: None,
+            vote_average: self.vote_average,
+            vote_count: self.vote_count,
+            original_language: self.original_language.clone(),
+            content_rating: None,
+            genre_ids: self.genre_ids.clone(),
+            origin_country: self.origin_country.clone(),
+        }
+    }
+}
+
+fn excluded_credit(credit: &PersonCredit) -> bool {
+    credit.media_type == MediaKind::TvShow
+        && credit
+            .genre_ids
+            .iter()
+            .any(|id| EXCLUDED_TV_GENRES.contains(id))
+}
+
+fn sum_counts(a: Option<i64>, b: Option<i64>) -> Option<i64> {
+    match (a, b) {
+        (None, other) | (other, None) => other,
+        (Some(a), Some(b)) => Some(a + b),
+    }
+}
+
+fn merge_credit(existing: &mut PersonCredit, credit: &PersonCredit) {
+    let mut characters: Vec<String> = existing
+        .character
+        .iter()
+        .chain(credit.character.iter())
+        .flat_map(|text| text.split(CHARACTER_SEPARATOR).map(str::to_owned))
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    characters.retain(|c| seen.insert(c.clone()));
+    existing.character = if characters.is_empty() {
+        None
+    } else {
+        Some(characters.join(CHARACTER_SEPARATOR))
+    };
+    existing.episode_count = sum_counts(existing.episode_count, credit.episode_count);
+}
+
+fn merge_repeats(credits: Vec<PersonCredit>) -> Vec<PersonCredit> {
+    let mut order: Vec<(MediaKind, i64)> = Vec::new();
+    let mut by_key: std::collections::HashMap<(MediaKind, i64), PersonCredit> =
+        std::collections::HashMap::new();
+    for credit in credits {
+        let key = (credit.media_type, credit.tmdb_id);
+        if let Some(existing) = by_key.get_mut(&key) {
+            merge_credit(existing, &credit);
+        } else {
+            order.push(key);
+            by_key.insert(key, credit);
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|key| by_key.remove(&key))
+        .collect()
+}
+
+fn credit_sort_key(credit: &PersonCredit, today: NaiveDate) -> (bool, i64, i32) {
+    let parsed = credit
+        .date
+        .as_deref()
+        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
+    let released = parsed.is_some_and(|d| d <= today);
+    let count = credit.vote_count.unwrap_or(0);
+    let rank = parsed.map_or(-1, |d| d.num_days_from_ce());
+    (released, count, rank)
+}
+
+fn sort_credits(credits: Vec<PersonCredit>, today: NaiveDate) -> Vec<PersonCredit> {
+    let mut credits = credits;
+    credits.sort_by_key(|credit| std::cmp::Reverse(credit_sort_key(credit, today)));
+    credits
+}
+
+impl Person {
+    /// `Person.from_api_response/1`: builds a person from a raw TMDB
+    /// `/person/{id}` response fetched with `combined_credits`.
+    pub fn from_api_response(data: &Value) -> Option<Self> {
+        let tmdb_id = data.get("id")?.as_i64()?;
+        let cast = data
+            .pointer("/combined_credits/cast")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let credits: Vec<PersonCredit> = cast
+            .iter()
+            .filter_map(PersonCredit::from_api)
+            .filter(|credit| !excluded_credit(credit))
+            .collect();
+        let credits = merge_repeats(credits);
+        let (movies, shows): (Vec<PersonCredit>, Vec<PersonCredit>) = credits
+            .into_iter()
+            .partition(|credit| credit.media_type == MediaKind::Movie);
+        let today = chrono::Utc::now().date_naive();
+        Some(Self {
+            tmdb_id,
+            name: string(data, "name").unwrap_or_default(),
+            biography: blank_to_nil(string(data, "biography")),
+            birthday: str_at(data, "birthday").and_then(date),
+            place_of_birth: blank_to_nil(string(data, "place_of_birth")),
+            known_for_department: string(data, "known_for_department"),
+            profile_path: string(data, "profile_path"),
+            movie_credits: sort_credits(movies, today),
+            tv_credits: sort_credits(shows, today),
+        })
+    }
+}
+
+fn known_for_titles(items: Option<&Value>) -> Vec<String> {
+    let Some(items) = items.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| string(item, "title").or_else(|| string(item, "name")))
+        .filter(|title| !title.is_empty())
+        .collect()
+}
+
+impl PersonSearchResult {
+    /// `PersonSearchResult.from_api_response/1`.
+    pub fn from_api(data: &Value) -> Option<Self> {
+        let tmdb_id = data.get("id")?.as_i64()?;
+        Some(Self {
+            tmdb_id,
+            name: string(data, "name").unwrap_or_default(),
+            profile_path: string(data, "profile_path"),
+            known_for_department: string(data, "known_for_department"),
+            known_for: known_for_titles(data.get("known_for")),
+        })
+    }
+}
+
+/// `People.parse_results/1`: integer ids only, adult entries always dropped.
+pub(crate) fn person_search_results(value: Option<&Value>) -> Vec<PersonSearchResult> {
+    let Some(items) = value.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter(|item| item.get("id").and_then(Value::as_i64).is_some())
+        .filter(|item| item.get("adult").and_then(Value::as_bool) != Some(true))
+        .filter_map(PersonSearchResult::from_api)
+        .collect()
+}
+
+/// `People.positive_integer/2`.
+pub(crate) fn positive_page(value: Option<&Value>, default: u32) -> u32 {
+    value
+        .and_then(Value::as_i64)
+        .filter(|n| *n > 0)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(default)
 }

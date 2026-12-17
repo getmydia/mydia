@@ -410,3 +410,65 @@ impl Metadata {
         Ok(out)
     }
 }
+
+/// `Mydia.Metadata.People`: TMDB people through the relay, cached 24 hours.
+impl Metadata {
+    fn resolved_language(&self, explicit: Option<&str>) -> String {
+        explicit.map_or_else(|| self.language(), str::to_owned)
+    }
+
+    /// `People.fetch_person_cached/3`: a person with combined credits.
+    pub async fn fetch_person(
+        &self,
+        tmdb_id: i64,
+        language: Option<&str>,
+    ) -> Result<crate::types::Person, MetadataError> {
+        let relay = self.relay();
+        let lang = self.resolved_language(language);
+        let key = format!("person:metadata_relay:{tmdb_id}:{lang}");
+        self.cache
+            .fetch(
+                key,
+                TimeDelta::hours(24),
+                relay.person(tmdb_id, Some(&lang)),
+            )
+            .await
+    }
+
+    /// `People.search_people_cached/3`.
+    pub async fn search_people(
+        &self,
+        query: &str,
+        language: Option<&str>,
+        page: u32,
+    ) -> Result<crate::types::PersonPage, MetadataError> {
+        let relay = self.relay();
+        let lang = self.resolved_language(language);
+        let key = format!("person_search:metadata_relay:{query}:{lang}:{page}");
+        self.cache
+            .fetch(
+                key,
+                TimeDelta::hours(24),
+                relay.search_people(query, Some(&lang), page),
+            )
+            .await
+    }
+
+    /// `People.popular_people_cached/2`.
+    pub async fn popular_people(
+        &self,
+        language: Option<&str>,
+        page: u32,
+    ) -> Result<crate::types::PersonPage, MetadataError> {
+        let relay = self.relay();
+        let lang = self.resolved_language(language);
+        let key = format!("person_popular:metadata_relay:{lang}:{page}");
+        self.cache
+            .fetch(
+                key,
+                TimeDelta::hours(24),
+                relay.popular_people(Some(&lang), page),
+            )
+            .await
+    }
+}

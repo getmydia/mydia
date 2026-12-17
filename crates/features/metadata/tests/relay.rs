@@ -667,3 +667,134 @@ async fn curated_hook_reads_trending_pages() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn people_search_popular_and_person_credits_parse_and_cache() {
+    let (_db, relay, metadata) = setup(&[]).await;
+
+    let page = metadata.popular_people(None, 1).await.unwrap();
+    assert_eq!(page.page, 1);
+    assert_eq!(page.total_pages, 2);
+    assert!(page.more());
+    assert_eq!(page.results.len(), 2);
+    assert_eq!(page.results[0].name, "Keanu Reeves");
+    assert_eq!(
+        page.results[0].known_for,
+        vec!["The Matrix".to_owned(), "Breaking Bad".to_owned()]
+    );
+    assert!(page.results[1].known_for.is_empty());
+    assert_eq!(relay.seen().last().unwrap().path, "/tmdb/person/popular");
+
+    let page = metadata.search_people("Keanu", None, 1).await.unwrap();
+    assert_eq!(page.results.len(), 1);
+    let hit = relay.seen().last().unwrap().clone();
+    assert_eq!(hit.path, "/tmdb/person/search");
+    assert_eq!(hit.param("query"), Some("Keanu"));
+    assert_eq!(hit.param("include_adult"), Some("false"));
+    assert_eq!(hit.param("page"), Some("1"));
+    let before = relay.hits("/tmdb/person/search").len();
+    metadata.search_people("Keanu", None, 1).await.unwrap();
+    assert_eq!(relay.hits("/tmdb/person/search").len(), before);
+
+    let page = metadata.search_people("Keanu", None, 2).await.unwrap();
+    assert_eq!(page.page, 2);
+    assert_eq!(page.results[0].name, "Page Two");
+
+    let person = metadata.fetch_person(6384, None).await.unwrap();
+    assert_eq!(person.tmdb_id, 6384);
+    assert_eq!(person.name, "Keanu Reeves");
+    assert_eq!(person.biography, None);
+    assert_eq!(person.birthday.as_deref(), Some("1964-09-02"));
+    assert_eq!(person.place_of_birth.as_deref(), Some("Beirut, Lebanon"));
+    assert_eq!(person.known_for_department.as_deref(), Some("Acting"));
+    assert_eq!(person.movie_credits.len(), 1);
+    let matrix = &person.movie_credits[0];
+    assert_eq!(matrix.title.as_deref(), Some("The Matrix"));
+    assert_eq!(matrix.year, Some(1999));
+    assert_eq!(matrix.character.as_deref(), Some("Neo / Anderson"));
+    assert_eq!(matrix.poster_path.as_deref(), Some("/m.jpg"));
+    let search = matrix.to_search_result();
+    assert_eq!(search.provider_id, "603");
+    assert_eq!(search.release_date.as_deref(), Some("1999-03-30"));
+    assert_eq!(search.first_air_date, None);
+    assert_eq!(person.tv_credits.len(), 2);
+    assert_eq!(person.tv_credits[0].title.as_deref(), Some("Breaking Bad"));
+    assert_eq!(person.tv_credits[1].title.as_deref(), Some("Unaired Show"));
+    let before = relay.hits("/tmdb/person/6384").len();
+    metadata.fetch_person(6384, None).await.unwrap();
+    assert_eq!(relay.hits("/tmdb/person/6384").len(), before);
+}
+
+#[tokio::test]
+async fn regional_sources_build_discover_queries_and_merge_services() {
+    use chrono::NaiveDate;
+    use mydia_metadata::regional_sources::{
+        RegionalService, RegionalSource, available_services, fetch, fetch_mixed,
+    };
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+    let services = [RegionalService {
+        id: 8,
+        name: "Netflix".to_owned(),
+    }];
+    let sources = RegionalSource::sources_for(Some("CA"), &services, MediaKind::Movie);
+    let params: Vec<String> = sources.iter().map(RegionalSource::to_param).collect();
+    assert_eq!(params, vec!["in_cinemas", "coming_soon", "service-8"]);
+    assert_eq!(sources[0].label(), "In cinemas".to_owned());
+    assert_eq!(sources[2].label(), "Latest on Netflix".to_owned());
+    assert!(sources[0].movies_only());
+    assert!(!sources[2].movies_only());
+    let found = RegionalSource::find(&sources, "service-8").unwrap();
+    assert_eq!(found.to_param(), "service-8");
+    assert!(RegionalSource::find(&sources, "service-999").is_none());
+
+    let tv = RegionalSource::sources_for(Some("CA"), &services, MediaKind::TvShow);
+    assert_eq!(
+        tv.iter().map(RegionalSource::to_param).collect::<Vec<_>>(),
+        vec!["service-8"]
+    );
+    assert!(RegionalSource::sources_for(None, &services, MediaKind::Movie).is_empty());
+
+    let cinema = sources[0].opts(MediaKind::Movie, "CA", today);
+    assert_eq!(cinema.region.as_deref(), Some("CA"));
+    assert_eq!(cinema.with_release_type.as_deref(), Some("2|3"));
+    assert_eq!(cinema.release_date_gte.as_deref(), Some("2026-11-04"));
+    assert_eq!(cinema.release_date_lte.as_deref(), Some("2026-12-16"));
+    assert_eq!(cinema.sort_by.as_deref(), Some("popularity.desc"));
+
+    let coming = sources[1].opts(MediaKind::Movie, "CA", today);
+    assert_eq!(coming.release_date_gte.as_deref(), Some("2026-12-17"));
+    assert_eq!(coming.release_date_lte.as_deref(), Some("2027-03-16"));
+    assert_eq!(coming.sort_by.as_deref(), Some("primary_release_date.asc"));
+
+    let service = sources[2].opts(MediaKind::TvShow, "CA", today);
+    assert_eq!(service.watch_region.as_deref(), Some("CA"));
+    assert_eq!(service.with_watch_providers.as_deref(), Some("8"));
+    assert_eq!(
+        service.with_watch_monetization_types.as_deref(),
+        Some("flatrate")
+    );
+    assert_eq!(service.release_date_lte.as_deref(), Some("2026-12-16"));
+    assert_eq!(service.min_votes.as_deref(), Some("10"));
+    assert_eq!(service.sort_by.as_deref(), Some("first_air_date.desc"));
+
+    let results = fetch(&metadata, &sources[0], MediaKind::Movie, "CA", None, today)
+        .await
+        .unwrap();
+    assert!(!results.is_empty());
+    let last = relay.seen().last().unwrap().clone();
+    assert_eq!(last.path, "/tmdb/movies/discover");
+    assert_eq!(last.param("region"), Some("CA"));
+    assert_eq!(last.param("with_release_type"), Some("2|3"));
+    assert_eq!(last.param("sort_by"), Some("popularity.desc"));
+
+    let mixed = fetch_mixed(&metadata, &sources[2], "CA", None, today)
+        .await
+        .unwrap();
+    assert!(!mixed.is_empty());
+
+    let providers = available_services(&metadata, "CA").await.unwrap();
+    let names: Vec<&str> = providers.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, vec!["Netflix", "Disney Plus", "Prime"]);
+}

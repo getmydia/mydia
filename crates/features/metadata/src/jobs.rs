@@ -792,6 +792,9 @@ impl MetadataRefreshWorker {
 
 #[mydia_jobs::async_trait]
 impl Worker for MetadataRefreshWorker {
+    // SIMPLIFIED(job:Mydia.Jobs.MetadataRefresh): NfoWriter is not ported,
+    // so a refresh does not rewrite an item's `.nfo` sidecars.
+
     fn def(&self) -> &WorkerDef {
         &METADATA_REFRESH
     }

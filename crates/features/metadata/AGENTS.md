@@ -17,6 +17,8 @@ Feature slice `metadata` (package `mydia-metadata`), mounted at `/api/v1/metadat
 - `fetch_season(Ref, n, &SeasonOptions) -> SeasonData` (24 h; TVDB needs `tvdb_season_id`), `invalidate_season`, `tvdb_raw_seasons`, `available_orderings`, `tvdb_ordering_episodes`.
 - `fetch_images(Ref, &ImageOptions) -> ImagesResponse`, `fetch_collection(id, language)`, `fetch_recommendations(tmdb_id, kind, language) -> RecommendationPools` (TMDB only).
 - `trending(kind)`, `curated(CuratedList, kind, page) -> ResultsPage` (30 min), `discover(kind, &DiscoverOptions) -> ResultsPage` (15 min), `genres(kind)`, `watch_providers(kind, region)` (24 h).
+- People (`src/service.rs`, `src/types.rs`): `search_people(query, language, page)`, `popular_people(language, page)` and `fetch_person(tmdb_id, language)` (`Person`, `PersonPage`, `PersonSearchResult`, `PersonCredit`), 24 h.
+- `regional_sources::{fetch, available_services}` (`src/regional_sources.rs`, `Metadata.People`/`RegionalSources` data over `discover`/`watch_providers`).
 - `test_connection()`, `language()`, `relay_url()`, `clear_cache()`.
 - Ignore list (`src/ignores.rs`): `ignore(user, IgnoreKey)`, `unignore`, `ignored(user) -> HashSet<IgnoreKey>`; keys are `(media_type, Ref)` because TMDB numbers movies and shows separately.
 - `image_url::{image_url, poster, backdrop, profile, still}`: TMDB image URLs.

@@ -64,7 +64,7 @@ evidence = [
     "mydia-metadata::relay::collections_recommendations_and_watch_providers",
     "mydia-metadata::relay::caches_answers_but_not_failures",
 ]
-notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: people (`Metadata.People`: person search, details and credits), `RegionalSources` (the discover country rows) and `NfoWriter`. SIMPLIFIED: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
+notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, people (person search, popular people and person details with combined credits through `Metadata::search_people`/`popular_people`/`fetch_person`), and `RegionalSources` (`regional_sources::fetch`/`available_services`) through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: `NfoWriter`. SIMPLIFIED: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
 
 [[entry]]
 id = "job:Mydia.Jobs.AiringEpisodeRefresh"
@@ -73,7 +73,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter",
 ]
-notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 15 min), `EpisodePlaceholder` + `due_airing_seasons` selection (`hot` +/-1d vs `all` -14d..+7d via `Library`), relay season fetches, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `mydia-library` does not yet expose `refresh_seasons` / episode upsert methods on `Library`, so fetched season episodes are not persisted to `episodes` yet."
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 15 min), `EpisodePlaceholder` + `due_airing_seasons` selection (`hot` +/-1d vs `all` -14d..+7d via `Library`), relay season fetches, persistence of refreshed metadata/provider ids and season episodes through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: a refreshed episode title change records no activity entry and does not rewrite NFO sidecars (`NfoWriter` is not ported)."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingAgeBackfill"
@@ -82,7 +82,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_relay_errors",
 ]
-notes = "Queue `media`, `max_attempts` 3, 3600s unique option, boot enqueue in `MetadataFeature::after_start`, and `content_rating::min_age` derivation over unrated `Library` items. SIMPLIFIED: `mydia-library` does not yet expose an optimistic `set_content_rating_age` helper on `Library` (guarded on `updated_at` and `content_rating_age IS NULL`), so derived ages are computed without persisting to `media_items`."
+notes = "Queue `media`, `max_attempts` 3, 3600s unique option, boot enqueue in `MetadataFeature::after_start`, and `content_rating::min_age` derivation over unrated `Library` items, persisted through `Library::set_content_rating_age_guarded` (guarded on `updated_at` and `content_rating_age IS NULL`, as Elixir's optimistic update)."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingFetch"
@@ -91,7 +91,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_relay_errors",
 ]
-notes = "Queue `media`, `max_attempts` 3, infinite unique on `version` over all states, custom `300 * attempt` backoff, boot enqueue in `MetadataFeature::after_start`, relay lookups for unrated TMDB items, and `Outcome::Error` on relay errors for Oban retry. SIMPLIFIED: `mydia-library` does not yet expose a write helper on `Library` to persist `metadata.content_rating` and `content_rating_age` on `media_items`."
+notes = "Queue `media`, `max_attempts` 3, infinite unique on `version` over all states, custom `300 * attempt` backoff, boot enqueue in `MetadataFeature::after_start`, relay lookups for unrated TMDB items, persistence of `metadata.content_rating` and `content_rating_age` through `Library::set_content_rating`, and `Outcome::Error` on relay errors for Oban retry."
 
 [[entry]]
 id = "job:Mydia.Jobs.EpisodeFetch"
@@ -118,7 +118,7 @@ evidence = [
     "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
     "mydia-metadata::jobs::metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_failures",
 ]
-notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 30 min) on scheduled `refresh_all`, provider resolution (`resolve_provider`) and title-search recovery, relay detail and season fetches, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `mydia-library` does not yet expose public `Library` write helpers to persist refreshed `media_items` metadata/provider IDs/content_rating_age, reclassify the item, upsert `episodes`, or write NFO sidecars (`NfoWriter`)."
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 30 min) on scheduled `refresh_all`, provider resolution (`resolve_provider`) and title-search recovery, relay detail and season fetches, persistence of refreshed metadata/provider ids/content_rating_age, reclassification and episode upserts through `Library::apply_refreshed_metadata`/`upsert_episodes`, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `NfoWriter` is not ported, so a refresh does not rewrite `.nfo` sidecars."
 
 [[entry]]
 id = "page:/discover"
@@ -131,7 +131,7 @@ evidence = [
     "mydia-metadata::api::discover_filters_go_to_tmdb_discover",
     "mydia-metadata::api::discover_search_marks_tvdb_shows_in_the_library",
 ]
-notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Missing: the People tab, the country tab and its regional rows, the detail modal and its recommendations rail, grid density, and saving hide-owned/show-ignored in user preferences (page state only). Add to library waits for library import (Phase 3), Request for the requests slice. SIMPLIFIED: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
+notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Grid density and saved hide-owned/show-ignored preferences are ported, with DiscoverPage tests. Missing: the People tab, the country tab and its regional rows (the metadata API exists), the detail modal and its recommendations rail. Add to library waits for library import (Phase 3), Request for the requests slice. SIMPLIFIED: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
 
 [[entry]]
 id = "table:discover_ignored_titles"
