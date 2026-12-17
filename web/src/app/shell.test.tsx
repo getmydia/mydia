@@ -215,3 +215,15 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
   stop();
 });
+
+test("running_jobs_follow_the_status_tracker_rules", async () => {
+  const { visibleJobs, workerName } = await import("./navData");
+  expect(workerName("Mydia.Jobs.LibraryScanner")).toBe("Library scanner");
+  expect(workerName("Mydia.Jobs.HTTPHealthCheck")).toBe("Http health check");
+  const now = Date.parse("2026-12-16T12:00:10Z");
+  const jobs = [
+    { id: 1, worker: "A", attempted_at: "2026-12-16T12:00:09Z" },
+    { id: 2, worker: "B", attempted_at: "2026-12-16T12:00:05Z" },
+  ];
+  expect(visibleJobs(jobs, now).map((j) => j.id)).toEqual([2]);
+});

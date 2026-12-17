@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
@@ -9,7 +9,15 @@ import type { PluginPageLink } from "../features/plugins/api";
 import { useT } from "../i18n";
 import { ADMIN_HUBS, hubLandingPath, hubLabel, pageForPath } from "./adminNav";
 import { type User, atLeast, canEditMedia } from "./auth";
-import { type ExecutingJob, type NavCounts, type ShellFlags, pluginPagesQuery } from "./navData";
+import {
+  type ExecutingJob,
+  JOB_SHOW_AFTER_MS,
+  type NavCounts,
+  type ShellFlags,
+  pluginPagesQuery,
+  visibleJobs,
+  workerName,
+} from "./navData";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** The enabled plugin pages (`Plugins.list_pages/0`), for the sidebar links. */
@@ -133,9 +141,18 @@ function SectionItems() {
  * The admin running-jobs line (`SidebarComponents.running_jobs/1`): one
  * collapsed row that expands into the job list, linked to Background Jobs.
  */
-function RunningJobs({ jobs }: { jobs: ExecutingJob[] }) {
+function RunningJobs({ jobs: executing }: { jobs: ExecutingJob[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const jobs = visibleJobs(executing, now);
+  // Re-check when the next job reaches the show-after delay.
+  const hidden = executing.length - jobs.length;
+  useEffect(() => {
+    if (hidden === 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), JOB_SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [hidden, executing]);
   if (jobs.length === 0) return null;
   return (
     <div id="sidebar-running-jobs-panel" className="px-4 py-1.5 border-t border-base-content/10">
@@ -168,7 +185,7 @@ function RunningJobs({ jobs }: { jobs: ExecutingJob[] }) {
         <ul className="text-xs opacity-70 space-y-0.5">
           {jobs.slice(0, 3).map((job) => (
             <li key={job.id} className="truncate">
-              {job.worker}
+              {workerName(job.worker)}
             </li>
           ))}
           {jobs.length > 3 && (

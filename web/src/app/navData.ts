@@ -73,11 +73,11 @@ const pendingRequestsQuery = queryOptions({
 });
 
 /**
- * The executing jobs, for admins.
- * SIMPLIFIED(shell): Elixir's `Jobs.StatusTracker.visible_jobs/0` leaves out
- * jobs too short to be worth showing and names each by its worker label; this
- * lists every executing job by worker module. A full port needs the tracker's
- * visibility delay and labels from the system slice.
+ * The executing jobs, for admins. As `Jobs.StatusTracker`, a job shows only
+ * once it has run for `JOB_SHOW_AFTER_MS` (see `visibleJobs`).
+ * SIMPLIFIED(shell): the tracker also keeps the line up for at least 3 s once
+ * shown, so a burst of short jobs does not flicker; this drops a job as soon
+ * as it finishes. A full port needs the tracker's hold in the system slice.
  */
 const executingJobsQuery = queryOptions({
   queryKey: ["nav", "jobs-executing"],
@@ -129,3 +129,29 @@ export const pluginPagesQuery = queryOptions({
   },
   staleTime: 30_000,
 });
+
+/** `Jobs.StatusTracker`'s `@show_after_ms`. */
+export const JOB_SHOW_AFTER_MS = 2_000;
+
+/** The jobs running for at least `JOB_SHOW_AFTER_MS` at `now`. */
+export function visibleJobs(jobs: ExecutingJob[], now: number): ExecutingJob[] {
+  return jobs.filter((job) => {
+    const started = job.attempted_at ? Date.parse(job.attempted_at) : Number.NaN;
+    return Number.isNaN(started) || now - started >= JOB_SHOW_AFTER_MS;
+  });
+}
+
+/**
+ * `Jobs.worker_display_name_from_string/1`: the module's last segment,
+ * underscored, spaced and capitalized (`Mydia.Jobs.LibraryScanner` reads
+ * "Library scanner").
+ */
+export function workerName(worker: string): string {
+  const last = worker.split(".").pop() ?? worker;
+  const snake = last
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .replace(/([a-z\d])([A-Z])/g, "$1_$2")
+    .toLowerCase();
+  const spaced = snake.replace(/_/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
