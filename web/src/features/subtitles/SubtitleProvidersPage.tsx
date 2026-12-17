@@ -3,7 +3,21 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { ApiFailure, type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { AdminPage } from "../small_admin/AdminPage";
+import { Hero } from "../small_admin/Hero";
+import {
+  AdminList,
+  AdminModal,
+  AdminModalActions,
+  AdminRow,
+  EnvLockBadge,
+  FormInput,
+  FormSelect,
+  RowAction,
+  RowActions,
+  useEnvReadOnlyReason,
+} from "../small_admin/kit";
 
 type Translate = ReturnType<typeof useT>;
 type Provider = components["schemas"]["SubtitleProvider"];
@@ -77,7 +91,6 @@ export function SubtitleProvidersPage() {
   const providers = useQuery(providersQuery);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<Provider | "new" | null>(null);
-  const [deleting, setDeleting] = useState<Provider | null>(null);
 
   useEffect(() => {
     document.title = `${t("Configuration - Subtitle Providers")} · Mydia`;
@@ -117,129 +130,52 @@ export function SubtitleProvidersPage() {
     },
     onSuccess: () => {
       setFlash({ kind: "info", text: t("Subtitle provider deleted") });
-      setDeleting(null);
       void refresh();
     },
     onError: (e) => {
       setFlash({ kind: "error", text: failure(t, e, t("Failed to delete provider")).join(" ") });
-      setDeleting(null);
       void refresh();
     },
   });
 
-  const readOnlyTip = t("Configured via environment variables (read-only)");
-  const deleteTip = t("Built-in and environment providers cannot be deleted");
+  const confirmDelete = (p: Provider) => {
+    if (window.confirm(t("Are you sure you want to delete this subtitle provider?"))) remove.mutate(p);
+  };
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Subtitle Providers")}</h1>
-        <button
-          id="subtitle-provider-add"
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => setEditing("new")}
-        >
-          {t("New")}
+    <AdminPage
+      page="subtitle_providers"
+      count={providers.data?.length ?? 0}
+      actions={
+        <button id="subtitle-provider-add" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+          <Hero name="plus" className="w-4 h-4" /> {t("New")}
         </button>
-      </div>
+      }
+    >
       <FlashBanner flash={flash} />
       {providers.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
-      {providers.data && providers.data.length === 0 && (
-        <p className="text-base-content/70">
-          {t("No subtitle providers configured yet. Built-in providers appear here on a fresh install.")}
-        </p>
+      {providers.data && (
+        <AdminList
+          id="subtitle-providers"
+          items={providers.data}
+          empty={t("No subtitle providers configured yet. Built-in providers appear here on a fresh install.")}
+          row={(p) => (
+            <ProviderRow
+              key={p.id}
+              provider={p}
+              togglePending={toggle.isPending}
+              onToggle={() => toggle.mutate(p)}
+              onTest={() => test.mutate(p)}
+              onEdit={() => setEditing(p)}
+              onDelete={() => confirmDelete(p)}
+            />
+          )}
+        />
       )}
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200" id="subtitle-providers">
-        {providers.data?.map((p) => {
-          const runtime = p.source === "runtime";
-          const registry = p.source === "registry";
-          const quota = p.quota_remaining == null ? t("unknown") : String(p.quota_remaining);
-          // Ids hold `::` and spaces; DOM ids and aria-labelledby need neither.
-          const key = p.id.replace(/[^A-Za-z0-9_-]/g, "-");
-          const nameId = `subtitle-provider-name-${key}`;
-          const labelled = (action: string) => ({
-            id: `subtitle-provider-${action}-${key}`,
-            "aria-labelledby": `subtitle-provider-${action}-${key} ${nameId}`,
-          });
-          return (
-            <li key={p.id} id={`subtitle-provider-row-${p.type}`} className="flex flex-wrap items-center justify-between gap-2 p-4">
-              <div className="min-w-0">
-                <div className="font-semibold">
-                  <span id={nameId}>{p.name}</span>{" "}
-                  {runtime && (
-                    <span className="badge badge-primary badge-xs" title={readOnlyTip}>
-                      ENV
-                    </span>
-                  )}
-                  {registry && (
-                    <span className="badge badge-ghost badge-xs" title={t("Built-in default. Saving an edit creates a database row.")}>
-                      {t("Default")}
-                    </span>
-                  )}
-                </div>
-                <div className="text-sm text-base-content/70">
-                  {p.available
-                    ? t("Priority: %{priority} · Quota: %{quota} · Circuit: available", { priority: p.priority, quota })
-                    : t("Priority: %{priority} · Quota: %{quota} · Circuit: open", { priority: p.priority, quota })}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="badge badge-sm badge-outline">{p.type}</span>
-                <span className={`badge badge-sm ${p.enabled ? "badge-success" : "badge-ghost"}`}>
-                  {p.enabled ? t("Enabled") : t("Disabled")}
-                </span>
-                <span className={`badge badge-sm ${p.available ? "badge-success" : "badge-error"}`}>
-                  {p.available ? t.pt("health status", "Healthy") : t("Circuit open")}
-                </span>
-                <input
-                  id={`subtitle-provider-toggle-${key}`}
-                  type="checkbox"
-                  className="toggle toggle-success toggle-sm"
-                  aria-label={p.enabled ? t("Disable %{name}", { name: p.name }) : t("Enable %{name}", { name: p.name })}
-                  checked={p.enabled}
-                  disabled={runtime || toggle.isPending}
-                  onChange={() => toggle.mutate(p)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  {...labelled("test")}
-                  onClick={() => test.mutate(p)}
-                >
-                  {t("Test configuration")}
-                </button>
-                <span title={runtime ? readOnlyTip : undefined}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    {...labelled("edit")}
-                    disabled={runtime}
-                    onClick={() => setEditing(p)}
-                  >
-                    {t("Edit")}
-                  </button>
-                </span>
-                <span title={runtime || registry ? deleteTip : undefined}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm text-error"
-                    {...labelled("delete")}
-                    disabled={runtime || registry}
-                    onClick={() => setDeleting(p)}
-                  >
-                    {t("Delete")}
-                  </button>
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
 
       {editing && (
         <ProviderModal
@@ -252,20 +188,95 @@ export function SubtitleProvidersPage() {
           }}
         />
       )}
-      {deleting && (
-        <Modal id="subtitle-provider-delete" title={t("Are you sure you want to delete this subtitle provider?")} onClose={() => setDeleting(null)}>
-          <p className="font-semibold">{deleting.name}</p>
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
-              {t("Cancel")}
-            </button>
-            <button type="button" className="btn btn-error" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}>
-              {t("Delete")}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
+    </AdminPage>
+  );
+}
+
+function formatType(type: string): string {
+  return type.charAt(0).toUpperCase() + type.slice(1).toLowerCase();
+}
+
+function ProviderRow({
+  provider: p,
+  togglePending,
+  onToggle,
+  onTest,
+  onEdit,
+  onDelete,
+}: {
+  provider: Provider;
+  togglePending: boolean;
+  onToggle: () => void;
+  onTest: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const t = useT();
+  const envReason = useEnvReadOnlyReason();
+  const runtime = p.source === "runtime";
+  const registry = p.source === "registry";
+  const quota = p.quota_remaining == null ? t("unknown") : String(p.quota_remaining);
+  const vars = { priority: p.priority, quota };
+  return (
+    <AdminRow
+      id={`subtitle-provider-row-${p.type}`}
+      title={
+        <>
+          {p.name}
+          {runtime && <EnvLockBadge />}
+          {registry && (
+            <span className="sm:tooltip" data-tip={t("Built-in default. Saving an edit creates a database row.")}>
+              <span className="badge badge-ghost badge-xs">{t("Default")}</span>
+            </span>
+          )}
+        </>
+      }
+      descriptor={
+        p.available
+          ? t("Priority: %{priority} · Quota: %{quota} · Circuit: available", vars)
+          : t("Priority: %{priority} · Quota: %{quota} · Circuit: open", vars)
+      }
+      badges={
+        <>
+          <span className="badge badge-sm badge-outline">{formatType(p.type)}</span>
+          <span className={`badge badge-sm ${p.enabled ? "badge-success" : "badge-ghost"}`}>
+            {p.enabled ? t("Enabled") : t("Disabled")}
+          </span>
+          <span className={`badge badge-sm ${p.available ? "badge-success" : "badge-error"}`}>
+            {p.available ? t.pt("health status", "Healthy") : t("Circuit open")}
+          </span>
+          <input
+            id={`subtitle-provider-toggle-${p.id.replace(/[^A-Za-z0-9_-]/g, "-")}`}
+            type="checkbox"
+            className="toggle toggle-success toggle-sm"
+            aria-label={p.enabled ? t("Disable %{name}", { name: p.name }) : t("Enable %{name}", { name: p.name })}
+            checked={p.enabled}
+            disabled={runtime || togglePending}
+            onChange={onToggle}
+          />
+        </>
+      }
+      actions={
+        <RowActions>
+          <RowAction icon="signal" title={t("Test configuration")} onClick={onTest} />
+          <RowAction
+            icon="pencil"
+            title={t("Edit")}
+            disabled={runtime}
+            disabledReason={runtime && envReason}
+            onClick={onEdit}
+          />
+          <RowAction
+            icon="trash"
+            title={t("Delete")}
+            destructive
+            disabled={registry || runtime}
+            disabledReason={(registry || runtime) && t("Built-in and environment providers cannot be deleted")}
+            onClick={onDelete}
+          />
+        </RowActions>
+      }
+    />
   );
 }
 
@@ -326,17 +337,24 @@ function ProviderModal({
   const secretPlaceholder = (set: boolean | undefined) => (set ? "••••••••" : undefined);
 
   return (
-    <Modal
+    <AdminModal
       id="subtitle-provider-modal"
+      icon={existing ? "pencil-square" : "plus-circle"}
       title={existing ? t("Edit Subtitle Provider") : t("Add Subtitle Provider")}
       subtitle={existing ? t("Update provider settings") : t("Configure a subtitle search provider")}
       onClose={onClose}
+      headerAside={
+        <label className="label cursor-pointer gap-2">
+          <span className="label-text text-sm">{t("Enabled")}</span>
+          <input
+            type="checkbox"
+            className="toggle toggle-success toggle-sm"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+        </label>
+      }
     >
-      {existing?.source === "registry" && (
-        <div role="status" className="alert alert-info mb-4">
-          <span>{t("Saving will create a database-managed configuration for this provider")}</span>
-        </div>
-      )}
       {errors && (
         <div role="alert" className="alert alert-error mb-4">
           <ul>
@@ -346,69 +364,61 @@ function ProviderModal({
           </ul>
         </div>
       )}
-      <form onSubmit={submit} noValidate className="space-y-4">
-        <label className="label cursor-pointer justify-end gap-2">
-          <span className="label-text text-sm">{t("Enabled")}</span>
-          <input type="checkbox" className="toggle toggle-success toggle-sm" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        </label>
-        <div className="grid grid-cols-6 gap-3">
-          <label className="form-control col-span-6 md:col-span-3">
-            <span className="label-text mb-1 block">{t("Name")}</span>
-            <input className="input input-bordered w-full" value={name} required onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="form-control col-span-3 md:col-span-2">
-            <span className="label-text mb-1 block">{t.pt("subtitle provider", "Type")}</span>
-            <select className="select select-bordered w-full" value={type} onChange={(e) => setType(e.target.value)}>
-              {options.map((o) => (
-                <option key={o.type} value={o.type}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="form-control col-span-3 md:col-span-1">
-            <span className="label-text mb-1 block">{t("Priority")}</span>
-            <input type="number" className="input input-bordered w-full" value={priority} onChange={(e) => setPriority(e.target.value)} />
-          </label>
-        </div>
-        <div className="divider my-1" />
-        <div className="space-y-3">
-          <div className="text-sm font-medium text-base-content/80">{t("Credentials")}</div>
-          <p className="text-sm text-base-content/60">{credentialsHint(t, type)}</p>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("API Key")}</span>
-            <input
+      <form id="subtitle-provider-form" onSubmit={submit} noValidate>
+        <div className="space-y-5">
+          <div className="grid grid-cols-6 gap-3">
+            <div className="col-span-6 md:col-span-3">
+              <FormInput type="text" label={t("Name")} required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="col-span-3 md:col-span-2">
+              <FormSelect label={t.pt("subtitle provider", "Type")} required value={type} onChange={(e) => setType(e.target.value)}>
+                {options.map((o) => (
+                  <option key={o.type} value={o.type}>
+                    {o.name}
+                  </option>
+                ))}
+              </FormSelect>
+            </div>
+            <div className="col-span-3 md:col-span-1">
+              <FormInput type="number" label={t("Priority")} value={priority} onChange={(e) => setPriority(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="divider my-1" />
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <Hero name="key" className="w-4 h-4" />
+              <span>{t("Credentials")}</span>
+            </div>
+            <p className="text-sm text-base-content/60">{credentialsHint(t, type)}</p>
+            <FormInput
               type="password"
-              className="input input-bordered w-full"
+              label={t("API Key")}
               value={apiKey}
               placeholder={secretPlaceholder(existing?.has_api_key) ?? t("API key")}
               onChange={(e) => setApiKey(e.target.value)}
             />
-          </label>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("Username")}</span>
-            <input className="input input-bordered w-full" value={username} onChange={(e) => setUsername(e.target.value)} />
-          </label>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("Password")}</span>
-            <input
+            <FormInput type="text" label={t("Username")} value={username} onChange={(e) => setUsername(e.target.value)} />
+            <FormInput
               type="password"
-              className="input input-bordered w-full"
+              label={t("Password")}
               value={password}
               placeholder={secretPlaceholder(existing?.has_password)}
               onChange={(e) => setPassword(e.target.value)}
             />
-          </label>
+          </div>
         </div>
-        <div className="modal-action">
+
+        <AdminModalActions>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
-            {t("Save Provider")}
+          <button type="submit" className="btn btn-primary gap-2" disabled={save.isPending}>
+            <Hero name="check" className="w-4 h-4" /> {t("Save Provider")}
           </button>
-        </div>
+        </AdminModalActions>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

@@ -51,13 +51,15 @@ test("subtitle_providers_list_shows_sources_and_disables_actions", async () => {
   expect(screen.getByText("Priority: 40 · Quota: 12 · Circuit: available")).toBeInTheDocument();
   expect(screen.getByText("Priority: 30 · Quota: unknown · Circuit: open")).toBeInTheDocument();
   expect(screen.getByText("Circuit open")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Edit Yaml OS" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Delete Yaml OS" })).toBeDisabled();
-  expect(screen.getByRole("checkbox", { name: "Disable Yaml OS" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Edit Mydia Relay" })).toBeEnabled();
-  const del = screen.getByRole("button", { name: "Delete Mydia Relay" });
+  const yaml = within(document.getElementById("subtitle-provider-row-opensubtitles") as HTMLElement);
+  expect(yaml.getByRole("button", { name: "Edit" })).toBeDisabled();
+  expect(yaml.getByRole("button", { name: "Delete" })).toBeDisabled();
+  expect(yaml.getByRole("checkbox", { name: "Disable Yaml OS" })).toBeDisabled();
+  const relay = within(document.getElementById("subtitle-provider-row-relay") as HTMLElement);
+  expect(relay.getByRole("button", { name: "Edit" })).toBeEnabled();
+  const del = relay.getByRole("button", { name: "Delete" });
   expect(del).toBeDisabled();
-  expect(del.closest("[title]")).toHaveAttribute("title", "Built-in and environment providers cannot be deleted");
+  expect(del.closest("[data-tip]")).toHaveAttribute("data-tip", "Built-in and environment providers cannot be deleted");
 });
 
 test("subtitle_provider_form_creates_and_shows_errors", async () => {
@@ -121,12 +123,13 @@ test("subtitle_provider_toggle_test_and_delete", async () => {
   renderApp("/admin/subtitle-providers");
   fireEvent.click(await screen.findByRole("checkbox", { name: "Disable Mine" }));
   expect(await screen.findByRole("checkbox", { name: "Enable Mine" })).not.toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Test configuration Mine" }));
+  fireEvent.click(screen.getByRole("button", { name: "Test configuration" }));
   expect(await screen.findByText("Provider configuration is valid")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Delete Mine" }));
-  expect(screen.getByText("Are you sure you want to delete this subtitle provider?")).toBeInTheDocument();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(confirm).toHaveBeenCalledWith("Are you sure you want to delete this subtitle provider?");
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("Subtitle provider deleted")).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByText("Mine")).not.toBeInTheDocument());
 });
