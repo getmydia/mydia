@@ -19,7 +19,7 @@ use mydia_accounts::{Accounts, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::Downloads;
 use mydia_downloads::history::NewDownload;
@@ -326,6 +326,12 @@ async fn download_queue_routes_lifecycle() {
 
         let list = app.call("GET", "/api/v1/downloads", None, &user).await;
         assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+        // The generated SPA client asks for the trailing slash.
+        let slashed = app.call("GET", "/api/v1/downloads/", None, &user).await;
+        assert_eq!(slashed.status, StatusCode::OK, "{}", slashed.body);
+        assert_eq!(slashed.body, list.body);
+        let anonymous = app.call("GET", "/api/v1/downloads/", None, "").await;
+        assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
         assert_eq!(list.body["data"][0]["id"], json!(row.id.0));
         assert_eq!(list.body["data"][0]["title"], "Queue Movie");
         let history = app
@@ -576,6 +582,7 @@ async fn path_mapping_and_blacklist_routes() {
         assert_eq!(filtered.status, StatusCode::OK);
         assert_eq!(filtered.body["total"], 1);
         assert_eq!(filtered.body["data"][0]["guid"], "guid-1");
+        assert_eq!(filtered.body["data"][0]["redacted_guid"], "guid-1");
         assert_eq!(filtered.body["failure_reasons"], json!(["no_peers"]));
 
         let forever = app
@@ -615,5 +622,213 @@ async fn path_mapping_and_blacklist_routes() {
             .call("GET", "/api/v1/downloads/release-blacklist", None, &admin)
             .await;
         assert_eq!(after.body["total"], 0);
+    }
+}
+
+const TS: &str = "2026-12-16T10:00:00Z";
+
+/// The Issues tab's support routes: library titles on the rows, the orphan
+/// clear, the built-in panel and the client summary's new fields.
+#[tokio::test]
+async fn queue_issue_support_routes() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("bob", Role::User).await;
+        let service = app.downloads();
+        let db = app.state.db.clone();
+
+        // A movie and an episode of a show: the rows carry the library title and a link target.
+        let movie = uuid::Uuid::new_v4();
+        let show = uuid::Uuid::new_v4();
+        let episode = uuid::Uuid::new_v4();
+        execute_all(
+            &db,
+            &[
+                &format!(
+                    "INSERT INTO media_items (id, type, title, monitored, category, inserted_at, updated_at) \
+                     VALUES ('{movie}', 'movie', 'Dune', TRUE, 'movie', '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, monitored, category, inserted_at, updated_at) \
+                     VALUES ('{show}', 'tv_show', 'Severance', TRUE, 'tv_show', '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, monitored, inserted_at, updated_at) \
+                     VALUES ('{episode}', '{show}', 2, 1, 'Hello, Ms. Cobel', TRUE, '{TS}', '{TS}')"
+                ),
+            ],
+        )
+        .await;
+        let movie_row = service
+            .create_download(NewDownload {
+                title: "Dune.2024.1080p".to_owned(),
+                media_item_id: Some(movie),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let episode_row = service
+            .create_download(NewDownload {
+                title: "Severance.S02E01.1080p".to_owned(),
+                episode_id: Some(episode),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let loose = service
+            .create_download(NewDownload {
+                title: "Unmatched.Release".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        let list = app.call("GET", "/api/v1/downloads/", None, &user).await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+        let rows = list.body["data"].as_array().unwrap();
+        let find = |id: uuid::Uuid| {
+            rows.iter()
+                .find(|row| row["id"] == json!(id))
+                .unwrap_or_else(|| panic!("row {id} missing from {rows:?}"))
+        };
+        let dune = find(movie_row.id.0);
+        assert_eq!(dune["media_title"], "Dune");
+        assert_eq!(dune["media_type"], "movie");
+        assert_eq!(dune["library_item_id"], json!(movie));
+        let severance = find(episode_row.id.0);
+        assert_eq!(severance["media_title"], "Severance");
+        assert_eq!(severance["media_type"], "tv_show");
+        assert_eq!(severance["library_item_id"], json!(show));
+        assert_eq!(severance["episode_season"], 2);
+        assert_eq!(severance["episode_number"], 1);
+        assert_eq!(severance["episode_title"], "Hello, Ms. Cobel");
+        let unmatched = find(loose.id.0);
+        assert!(unmatched["media_title"].is_null());
+        assert!(unmatched["library_item_id"].is_null());
+
+        // Orphans of a client Mydia no longer tracks are cleared per client, and only those.
+        let orphan = |client: &str, reason: Option<&str>| {
+            let service = service.clone();
+            let client = client.to_owned();
+            let reason = reason.map(str::to_owned);
+            async move {
+                let row = service
+                    .create_download(NewDownload {
+                        title: format!("Orphan of {client}"),
+                        download_client: Some(client),
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+                service
+                    .update_download(row.clone(), |active| {
+                        active.import_failure_reason = Set(reason);
+                    })
+                    .await
+                    .unwrap();
+                row.id.0
+            }
+        };
+        let gone = orphan("old-client", Some("no_client")).await;
+        let other_orphan = orphan("other-client", Some("no_client")).await;
+        let live = orphan("old-client", None).await;
+
+        let anonymous = app
+            .call(
+                "POST",
+                "/api/v1/downloads/removed-clients/clear",
+                Some(json!({"client": "old-client"})),
+                "",
+            )
+            .await;
+        assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+        let cleared = app
+            .call(
+                "POST",
+                "/api/v1/downloads/removed-clients/clear",
+                Some(json!({"client": "old-client"})),
+                &user,
+            )
+            .await;
+        assert_eq!(cleared.status, StatusCode::OK, "{}", cleared.body);
+        assert_eq!(cleared.body["cleared"], 1);
+        assert!(service.get_download(gone).await.unwrap().is_none());
+        assert!(service.get_download(other_orphan).await.unwrap().is_some());
+        assert!(service.get_download(live).await.unwrap().is_some());
+
+        // The built-in panel is admin-only and reports the engine as not running.
+        assert_eq!(
+            app.call("GET", "/api/v1/downloads/built-in", None, &user)
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+        let panel = app
+            .call("GET", "/api/v1/downloads/built-in", None, &admin)
+            .await;
+        assert_eq!(panel.status, StatusCode::OK, "{}", panel.body);
+        assert_eq!(panel.body["data"]["running"], false);
+        assert!(panel.body["data"]["off_reason"].is_string());
+    }
+}
+
+/// The client list reports what the Clients page shows without a second request per client.
+#[tokio::test]
+async fn client_summary_reports_page_fields() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let watch = tempfile::tempdir().unwrap();
+        let completed = tempfile::tempdir().unwrap();
+        let created = app
+            .call(
+                "POST",
+                "/api/v1/downloads/clients",
+                Some(json!({
+                    "name": "qbit",
+                    "type": "qbittorrent",
+                    "host": "qbit.local",
+                    "port": 8080,
+                    "category": "movies",
+                    "external_torrents": "adopt",
+                    "web_ui_url": "https://qbit.example/ui"
+                })),
+                &admin,
+            )
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+        let hole = app
+            .call(
+                "POST",
+                "/api/v1/downloads/clients",
+                Some(json!({
+                    "name": "hole",
+                    "type": "blackhole",
+                    "priority": 2,
+                    "connection_settings": {
+                        "watch_folder": watch.path().to_string_lossy(),
+                        "completed_folder": completed.path().to_string_lossy()
+                    }
+                })),
+                &admin,
+            )
+            .await;
+        assert_eq!(hole.status, StatusCode::CREATED, "{}", hole.body);
+
+        let list = app
+            .call("GET", "/api/v1/downloads/clients", None, &admin)
+            .await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+        let rows = list.body["data"].as_array().unwrap();
+        let qbit = rows.iter().find(|row| row["name"] == "qbit").unwrap();
+        assert_eq!(qbit["runtime"], false);
+        assert_eq!(qbit["category"], "movies");
+        assert_eq!(qbit["external_torrents"], "adopt");
+        assert_eq!(qbit["web_ui_url"], "https://qbit.example/ui");
+        assert_eq!(qbit["remote_fetch_enabled"], false);
+        let hole = rows.iter().find(|row| row["name"] == "hole").unwrap();
+        assert_eq!(hole["watch_folder"], json!(watch.path().to_string_lossy()));
+        assert!(hole["web_ui_url"].is_null());
     }
 }

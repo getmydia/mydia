@@ -129,40 +129,129 @@ pub fn failure_message(
     }
 }
 
-/// Redacts credential-bearing query parameters and URL userinfo for logging
-/// and blacklist storage (display only).
+/// Redacts credential-bearing query parameters, URL userinfo and key-like path
+/// parts (UNIT3D's `/torrent/download/<id>.<rsskey>`) for logging, blacklist
+/// storage and the admin page (display only).
 pub fn redact_url(url: &str) -> String {
     let Ok(mut parsed) = url::Url::parse(url) else {
         return url.to_owned();
     };
+    let mut changed = false;
+    if parsed.has_host() {
+        let redacted = redact_path(parsed.path());
+        if redacted != parsed.path() {
+            parsed.set_path(&redacted);
+            changed = true;
+        }
+    }
     if !parsed.username().is_empty() || parsed.password().is_some() {
         let _ = parsed.set_username("");
         let _ = parsed.set_password(None);
+        changed = true;
     }
     if parsed.query().is_some() {
+        let sensitive_key = |key: &str| {
+            let lower = key.to_ascii_lowercase();
+            ["key", "pass", "secret", "auth", "token"]
+                .iter()
+                .any(|needle| lower.contains(needle))
+        };
         let pairs: Vec<(String, String)> = parsed
             .query_pairs()
-            .map(|(k, v)| {
-                let lower = k.to_ascii_lowercase();
-                let sensitive = lower.contains("key")
-                    || lower.contains("pass")
-                    || lower.contains("secret")
-                    || lower.contains("auth")
-                    || lower.contains("token");
-                if sensitive {
-                    (k.into_owned(), "[REDACTED]".to_owned())
-                } else {
-                    (k.into_owned(), v.into_owned())
-                }
-            })
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
             .collect();
-        let mut serializer = parsed.query_pairs_mut();
-        serializer.clear();
-        for (k, v) in pairs {
-            serializer.append_pair(&k, &v);
+        // A URL carrying no credentials comes back byte for byte, as in Elixir.
+        if pairs.iter().any(|(k, _)| sensitive_key(k)) {
+            let mut serializer = parsed.query_pairs_mut();
+            serializer.clear();
+            for (k, v) in pairs {
+                let v = if sensitive_key(&k) { "[REDACTED]" } else { &v };
+                serializer.append_pair(&k, v);
+            }
+            changed = true;
         }
     }
-    parsed.to_string()
+    if changed {
+        parsed.to_string()
+    } else {
+        url.to_owned()
+    }
+}
+
+const REDACTED_PATH_PART: &str = "%5BREDACTED%5D";
+
+/// Redacts the segments of `path` (or the dot-separated parts of one, split on
+/// literal and encoded dots) that look like a key, as Elixir's `redact_path/1`.
+fn redact_path(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            let mut out = String::new();
+            let mut part = String::new();
+            let mut rest = segment;
+            while let Some(ch) = rest.chars().next() {
+                let separator = if ch == '.' {
+                    Some(1)
+                } else if rest.len() >= 3
+                    && rest.is_char_boundary(3)
+                    && rest[..3].eq_ignore_ascii_case("%2e")
+                {
+                    Some(3)
+                } else {
+                    None
+                };
+                if let Some(width) = separator {
+                    out.push_str(&redact_path_part(&std::mem::take(&mut part)));
+                    out.push_str(&rest[..width]);
+                    rest = &rest[width..];
+                } else {
+                    part.push(ch);
+                    rest = &rest[ch.len_utf8()..];
+                }
+            }
+            out.push_str(&redact_path_part(&part));
+            out
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn redact_path_part(part: &str) -> String {
+    if secret_like(&percent_decode(part)) {
+        REDACTED_PATH_PART.to_owned()
+    } else {
+        part.to_owned()
+    }
+}
+
+fn percent_decode(part: &str) -> String {
+    let bytes = part.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+        if bytes[i] == b'%'
+            && let (Some(hi), Some(lo)) = (hex(bytes.get(i + 1)), hex(bytes.get(i + 2)))
+        {
+            out.push((hi * 16 + lo) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| part.to_owned())
+}
+
+/// Elixir's `secret_like?/1`: at least 24 characters of `[A-Za-z0-9_-]`, with
+/// a letter, a digit and a 16-character alphanumeric run.
+fn secret_like(part: &str) -> bool {
+    part.chars().count() >= 24
+        && part
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && part.chars().any(|c| c.is_ascii_alphabetic())
+        && part.chars().any(|c| c.is_ascii_digit())
+        && part.split(['_', '-']).any(|run| run.len() >= 16)
 }
 
 pub fn sanitize_failure_detail(detail: Option<&str>) -> Option<String> {
@@ -206,5 +295,34 @@ pub fn parse_eta(value: Option<&Value>, min: i64) -> Option<i64> {
         Value::Number(n) => n.as_i64().filter(|v| *v >= min),
         Value::String(s) => s.trim().parse::<i64>().ok().filter(|v| *v >= min),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod redact_tests {
+    use super::redact_url;
+
+    #[test]
+    fn key_like_path_parts_are_redacted() {
+        assert_eq!(
+            redact_url("https://indexer.example/details/a1b2c3a1b2c3a1b2c3a1b2c3a1b2c3a1b2c3"),
+            "https://indexer.example/details/%5BREDACTED%5D"
+        );
+        assert_eq!(
+            redact_url("https://t.example/torrent/download/42.a1b2c3a1b2c3a1b2c3a1b2c3a1b2"),
+            "https://t.example/torrent/download/42.%5BREDACTED%5D"
+        );
+    }
+
+    #[test]
+    fn ordinary_urls_are_untouched() {
+        for url in [
+            "https://indexer.example/details/some-release-name",
+            "https://indexer.example/details/1234567890",
+            "magnet:?xt=urn:btih:abc",
+            "not a url",
+        ] {
+            assert_eq!(redact_url(url), url);
+        }
     }
 }

@@ -37,6 +37,7 @@ impl TryFrom<release_blacklist::Model> for ReleaseBlacklistView {
         Ok(Self {
             id: model.id.0,
             indexer: model.indexer,
+            redacted_guid: helpers::redact_url(&model.guid),
             guid: model.guid,
             title: model.title,
             failure_reason: model.failure_reason,

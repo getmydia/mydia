@@ -1068,6 +1068,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/built-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in torrent client's panel state (admin). */
+        get: operations["downloads_get_built_in"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/clear-completed": {
         parameters: {
             query?: never;
@@ -1290,6 +1307,26 @@ export interface paths {
         put?: never;
         /** Blocks a blacklist row forever (clears `expires_at`). */
         post: operations["downloads_block_forever_blacklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/removed-clients/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deletes the orphaned downloads that reference a client Mydia no longer
+         *     tracks (the Issues tab's "Clear them"). Removes records from Mydia only.
+         */
+        post: operations["downloads_clear_removed_client"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5770,6 +5807,17 @@ export interface components {
             needs_setup: boolean;
             oidc_enabled: boolean;
         };
+        /** @description The panel's state. */
+        BuiltInPanel: {
+            /** @description `enabled` comes from the environment, so the panel offers no Enable button. */
+            enable_locked: boolean;
+            off_reason?: null | components["schemas"]["OffReason"];
+            /** @description Whether the managed client runs. Always false in this port. */
+            running: boolean;
+        };
+        BuiltInResponse: {
+            data: components["schemas"]["BuiltInPanel"];
+        };
         /**
          * @description A bulk action.
          * @enum {string}
@@ -5920,6 +5968,10 @@ export interface components {
             /** Format: int64 */
             cleared: number;
         };
+        ClearRemovedClientRequest: {
+            /** @description The name the orphaned downloads reference. */
+            client: string;
+        };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
             /**
@@ -5966,7 +6018,13 @@ export interface components {
          *     `ClientView` for editing).
          */
         ClientSummary: {
+            /** @description Per-content-type categories (`movie`, `tv`, `music`). */
+            categories: unknown;
+            /** @description The legacy single category. */
+            category?: string | null;
             enabled: boolean;
+            /** @description How torrents already in the client are treated (`auto`, `adopt`, ...). */
+            external_torrents: string;
             health: components["schemas"]["HealthResult"];
             host?: string | null;
             id: string;
@@ -5980,8 +6038,18 @@ export interface components {
             port?: number | null;
             /** Format: int32 */
             priority: number;
+            /** @description A debrid client's provider slug. */
+            provider?: string | null;
+            /** @description Whether the client pulls completed torrents from a seedbox over SFTP. */
+            remote_fetch_enabled: boolean;
+            /** @description Declared by the environment, so read-only. */
+            runtime: boolean;
             type: components["schemas"]["ClientType"];
             use_ssl: boolean;
+            /** @description A blackhole client's watch folder. */
+            watch_folder?: string | null;
+            /** @description The browser address of the client's own web UI (`DownloadClientConfig.web_ui_url/1`). */
+            web_ui_url?: string | null;
         };
         /**
          * @description The download client types Elixir supports (`DownloadClientConfig.@client_types`).
@@ -6427,6 +6495,11 @@ export interface components {
             downloaded: number;
             /** Format: uuid */
             episode_id?: string | null;
+            /** Format: int32 */
+            episode_number?: number | null;
+            /** Format: int32 */
+            episode_season?: number | null;
+            episode_title?: string | null;
             error_message?: string | null;
             /** Format: int64 */
             eta?: number | null;
@@ -6457,6 +6530,12 @@ export interface components {
             last_progress_at?: string | null;
             /** Format: int64 */
             leechers?: number | null;
+            /**
+             * Format: uuid
+             * @description The library item the title links to: the download's own item, else
+             *     its episode's show (`ListView.media_item_id/1`).
+             */
+            library_item_id?: string | null;
             /** Format: int64 */
             live_uploaded?: number | null;
             /** Format: date-time */
@@ -6464,6 +6543,14 @@ export interface components {
             match_status?: string | null;
             /** Format: uuid */
             media_item_id?: string | null;
+            /**
+             * @description The library title the row belongs to (the show for an episode), when
+             *     the caller may see it. Set by the API layer from the library's public
+             *     lookups (`ListView.display_title/1`).
+             */
+            media_title?: string | null;
+            /** @description `movie` or `tv_show` of the library item behind `media_title`. */
+            media_type?: string | null;
             metadata: unknown;
             /** Format: int64 */
             path_mapping_affected_count?: number | null;
@@ -8333,6 +8420,11 @@ export interface components {
          * @enum {string}
          */
         NextUpKind: "continue" | "next" | "start";
+        /**
+         * @description Why the built-in client is off (`Settings.off_reason/2`).
+         * @enum {string}
+         */
+        OffReason: "env" | "ui" | "automatic" | "rqbit_missing" | "name_taken" | "unavailable";
         /** @description An operator and its label. */
         OperatorLabel: {
             label: string;
@@ -9100,6 +9192,8 @@ export interface components {
             info_hash?: string | null;
             /** Format: date-time */
             inserted_at?: string | null;
+            /** @description `guid` with credentials stripped (`Helpers.redact_url/1`), what the admin page shows. */
+            redacted_guid: string;
             title: string;
         };
         RemoteAccount: {
@@ -12777,6 +12871,33 @@ export interface operations {
             };
         };
     };
+    downloads_get_built_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Built-in client panel state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltInResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_clear_completed: {
         parameters: {
             query?: {
@@ -13421,6 +13542,37 @@ export interface operations {
             };
             /** @description Blacklist row not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_clear_removed_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearRemovedClientRequest"];
+            };
+        };
+        responses: {
+            /** @description Cleared count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearCompletedResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
