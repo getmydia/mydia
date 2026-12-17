@@ -4,12 +4,23 @@
  * are left out of the URL.
  */
 
-export type MediaType = "movie" | "tv_show";
-export type Category = "trending" | "popular" | "upcoming" | "now_playing" | "on_the_air" | "airing_today" | "discover";
+export type TitleType = "movie" | "tv_show";
+export type MediaType = TitleType | "person";
+export type Category =
+  | "trending"
+  | "popular"
+  | "upcoming"
+  | "now_playing"
+  | "on_the_air"
+  | "airing_today"
+  | "home"
+  | "discover";
 
 export type DiscoverSearch = {
-  type?: "tv_show";
+  type?: "tv_show" | "person";
   category?: Exclude<Category, "trending">;
+  /** A country source of the `home` tab (`in_cinemas`, `coming_soon`, `service-<id>`): its See all grid. */
+  source?: string;
   q?: string;
   /** One genre id is a number (so the router writes `genre=28`, not `genre="28"`); several are `28,12`. */
   genre?: string | number;
@@ -52,12 +63,19 @@ export const RATINGS = [9, 8, 7, 6, 5];
 export const DEFAULT_SORT = "popularity.desc";
 
 /** `Messages.sort_options/1`: TMDB's TV discover sorts by `first_air_date`. */
-export function sortValues(type: MediaType): string[] {
+export function sortValues(type: TitleType): string[] {
   const date = type === "tv_show" ? "first_air_date" : "primary_release_date";
   return [DEFAULT_SORT, "vote_average.desc", `${date}.desc`, `${date}.asc`];
 }
 
-const categories = (type: MediaType) => (type === "tv_show" ? TV_CATEGORIES : MOVIE_CATEGORIES);
+/** `RegionalSources.default_sort/2`: what a country source sorts by when the user has not picked one. */
+export function defaultSourceSort(source: string | undefined, type: TitleType): string {
+  if (source === "coming_soon") return "primary_release_date.asc";
+  if (source?.startsWith("service-")) return type === "tv_show" ? "first_air_date.desc" : "primary_release_date.desc";
+  return DEFAULT_SORT;
+}
+
+const categories = (type: TitleType) => (type === "tv_show" ? TV_CATEGORIES : MOVIE_CATEGORIES);
 
 function text(v: unknown): string | undefined {
   if (typeof v === "number") return String(v);
@@ -75,14 +93,22 @@ function year(v: unknown): number | undefined {
 
 /** Normalises a raw search; unknown values are dropped, a reversed year range is swapped. */
 export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
-  const type: MediaType = raw.type === "tv_show" ? "tv_show" : "movie";
+  const type: MediaType = raw.type === "tv_show" ? "tv_show" : raw.type === "person" ? "person" : "movie";
   const out: DiscoverSearch = {};
-  if (type === "tv_show") out.type = "tv_show";
-  const category = text(raw.category);
-  if (category && category !== "trending" && (category === "discover" || categories(type).includes(category as Category)))
-    out.category = category as DiscoverSearch["category"];
+  if (type !== "movie") out.type = type;
   const q = text(raw.q);
   if (q) out.q = q;
+  // People has a query and nothing else: no categories, filters or sources.
+  if (type === "person") return out;
+  const category = text(raw.category);
+  if (
+    category &&
+    category !== "trending" &&
+    (category === "discover" || category === "home" || categories(type).includes(category as Category))
+  )
+    out.category = category as DiscoverSearch["category"];
+  const source = text(raw.source);
+  if (source && out.category === "home") out.source = source;
   const genre = text(raw.genre)
     ?.split(",")
     .map((g) => g.trim())
@@ -99,11 +125,15 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
   const rating = Number(text(raw.rating));
   if (text(raw.rating) && Number.isFinite(rating) && rating >= 0 && rating <= 10) out.rating = rating;
   const sort = text(raw.sort);
-  if (sort && sort !== DEFAULT_SORT && sortValues(type).includes(sort)) out.sort = sort;
+  // A country source has its own default sort, so popularity is explicit there.
+  const defaultSort = defaultSourceSort(out.source, type);
+  if (sort && sort !== defaultSort && sortValues(type).includes(sort)) out.sort = sort;
   return out;
 }
 
-export const mediaType = (s: DiscoverSearch): MediaType => s.type ?? "movie";
+export const mediaType = (s: DiscoverSearch): TitleType => (s.type === "tv_show" ? "tv_show" : "movie");
+
+export const isPeople = (s: DiscoverSearch): boolean => s.type === "person";
 
 /** Any filter set makes the page TMDB discover ("Custom"). */
 export const filtersActive = (s: DiscoverSearch) =>
@@ -114,7 +144,12 @@ export const filtersActive = (s: DiscoverSearch) =>
   s.rating !== undefined;
 
 /** The category shown: search, discover when filtered, else the tab. */
-export function effectiveCategory(s: DiscoverSearch): Category | "search" {
+export function effectiveCategory(s: DiscoverSearch, homeCountry: string | null = null): Category | "search" {
+  if (s.category === "home") {
+    // A saved country opens the tab; without one the link is an unknown category.
+    if (homeCountry && !s.q) return "home";
+    if (!homeCountry) return filtersActive(s) ? "discover" : "trending";
+  }
   if (s.q) return "search";
   if (filtersActive(s) || s.category === "discover") return "discover";
   return s.category ?? "trending";
