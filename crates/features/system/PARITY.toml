@@ -103,9 +103,10 @@ status = "ported"
 evidence = [
     "streaming.spec.ts::dashboard_shows_active_hls_session",
     "mydia-streaming::dashboard::dashboard_lists_live_session_and_queued_job",
+    "mydia-streaming::dashboard::dashboard_lists_direct_and_remux_sessions",
     "mydia-streaming::dashboard::dashboard_lists_jobs_and_cancels_one",
 ]
-notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
+notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
 
 [[entry]]
 id = "page:/admin/jobs"

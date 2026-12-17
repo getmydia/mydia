@@ -6598,7 +6598,7 @@ export interface components {
             jobs: components["schemas"]["JobView"][];
             /** @description The 15 most recently updated finished (ready or failed) jobs. */
             recent: components["schemas"]["JobView"][];
-            /** @description Running HLS sessions, newest first. */
+            /** @description Running HLS, direct play and remux sessions, newest first. */
             sessions: components["schemas"]["SessionView"][];
         };
         /** @description Who is watching, or who started a job. */
@@ -9928,7 +9928,7 @@ export interface components {
             totp_required: boolean;
             user?: null | components["schemas"]["User"];
         };
-        /** @description A running HLS session. */
+        /** @description A running playback session: HLS, direct play or remux. */
         SessionView: {
             /** @description `SxxEyy` and the episode title, for an episode. */
             episode?: string | null;
@@ -9936,9 +9936,9 @@ export interface components {
             id: string;
             /** Format: uuid */
             media_file_id: string;
-            /** @description `copy` or `transcode`. */
+            /** @description `copy`, `transcode`, `direct` or `remux`. */
             mode: string;
-            plan: components["schemas"]["PlanView"];
+            plan?: null | components["schemas"]["PlanView"];
             progress?: null | components["schemas"]["SessionProgress"];
             /** Format: date-time */
             started_at: string;

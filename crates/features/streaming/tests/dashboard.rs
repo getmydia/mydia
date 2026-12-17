@@ -31,8 +31,10 @@ use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{FileRef, GeneratedMediaBase, Library};
 use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_streaming::StreamingFeature;
+use mydia_streaming::direct::DirectSessions;
 use mydia_streaming::entities::transcode_jobs;
 use mydia_streaming::hls::manager::{HlsManager, SessionOpts};
+use mydia_streaming::hls::plan::StreamPlan;
 use sea_orm::EntityTrait as _;
 use serde_json::Value;
 use tower::ServiceExt as _;
@@ -288,6 +290,13 @@ impl Env {
         ])
         .await;
         file
+    }
+
+    /// Puts bytes where `file`'s row says its media is.
+    fn materialize(&self, file: Uuid, bytes: &[u8]) {
+        let folder = self.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("film.mkv"), bytes).unwrap();
     }
 
     /// A movie with a synthesized 12 s mkv.
@@ -636,5 +645,62 @@ async fn dashboard_lists_live_session_and_queued_job() {
         assert_eq!(jobs[0]["id"], queued.to_string());
         assert_eq!(jobs[0]["status"], "pending");
         hls.stop_all().await;
+    }
+}
+
+#[tokio::test]
+async fn dashboard_lists_direct_and_remux_sessions() {
+    // The dashboard enumerates every session type, not just HLS
+    // (`Streaming.list_active_sessions/0`).
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let admin = env.user(Role::Admin).await;
+        let viewer = env.user(Role::User).await;
+        let file = env.file("movie", None, None).await;
+        env.materialize(file, b"0123456789");
+
+        // Direct play through the real route creates a direct session.
+        let res = env
+            .get(
+                &format!("/api/v1/stream/{file}?strategy=DIRECT_PLAY"),
+                &viewer,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+
+        // A remux session carries its stream plan.
+        let playable = Library::from_state(&env.state)
+            .playable_file(&viewer, FileRef::File(file))
+            .await
+            .unwrap();
+        let sessions = env.state.services.get::<DirectSessions>().unwrap();
+        let plan = StreamPlan::for_remux(&playable, None, false);
+        sessions
+            .touch_remux(file, viewer.user_id, plan)
+            .await
+            .unwrap();
+
+        let body = env.get("/api/v1/streaming/dashboard", &admin).await.json();
+        let listed = body["sessions"].as_array().unwrap();
+        assert_eq!(listed.len(), 2, "{body}");
+        let direct = listed.iter().find(|s| s["mode"] == "direct").unwrap();
+        assert_eq!(direct["media_file_id"], file.to_string());
+        assert_eq!(direct["title"], "Film");
+        assert_eq!(direct["user"]["id"], viewer.user_id.to_string());
+        assert_eq!(direct["user"]["username"], name(viewer.user_id));
+        assert!(direct["plan"].is_null(), "direct play runs no ffmpeg plan");
+        assert!(direct["started_at"].is_string());
+        let remux = listed.iter().find(|s| s["mode"] == "remux").unwrap();
+        assert_eq!(remux["media_file_id"], file.to_string());
+        assert_eq!(remux["title"], "Film");
+        assert_eq!(remux["plan"]["encode_video"], false);
+        assert_eq!(remux["plan"]["encode_audio"], false);
+
+        // The session's rows are direct/remux jobs, not download jobs.
+        assert!(body["jobs"].as_array().unwrap().is_empty());
+        sessions.stop_all().await;
+
+        let body = env.get("/api/v1/streaming/dashboard", &admin).await.json();
+        assert!(body["sessions"].as_array().unwrap().is_empty());
     }
 }

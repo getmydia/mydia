@@ -49,6 +49,7 @@ use crate::direct::{self, DirectSessions, SessionStart};
 use crate::error::StreamingError;
 use crate::hls::audio;
 use crate::hls::manager::{HlsManager, HlsMode, SessionOpts};
+use crate::hls::plan::StreamPlan;
 use crate::playback;
 use crate::profile::DeviceProfile;
 use crate::remux;
@@ -193,14 +194,22 @@ async fn stream(
         }
         _ => {}
     }
-    if let Some(sessions) = state.services.get::<DirectSessions>() {
-        match sessions.touch(file.id, p.user_id).await {
-            Ok(SessionStart::Started) => playback::publish_started(&state.events, p.user_id, &file),
-            Ok(SessionStart::Existing) => {}
-            Err(error) => tracing::warn!(%error, "failed to start direct play session tracker"),
+    // A HEAD request only probes headers: it must not create a session row
+    // or record a play (`stream_file_direct/3` guards on `method != "HEAD"`).
+    if *method != Method::HEAD {
+        if let Some(sessions) = state.services.get::<DirectSessions>() {
+            match sessions.touch(file.id, p.user_id).await {
+                Ok(SessionStart::Started) => {
+                    playback::publish_started(&state.events, p.user_id, &file);
+                }
+                Ok(SessionStart::Existing) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "failed to start direct play session tracker");
+                }
+            }
+        } else {
+            tracing::warn!("no direct play session tracker registered");
         }
-    } else {
-        tracing::warn!("no direct play session tracker registered");
     }
     direct::send_ranged(&source, method, headers, HeaderMap::new()).await
 }
@@ -220,9 +229,10 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
     if method == Method::HEAD {
         return response;
     }
-    if let Err(response) = direct::local_source(file) {
-        return response;
-    }
+    let input = match direct::local_source(file) {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
     let Ok(tools) = Tools::from_env() else {
         tracing::error!("ffmpeg is not installed, cannot remux {}", file.id);
         return remux_failure(StatusCode::INTERNAL_SERVER_ERROR, "Streaming not available");
@@ -231,9 +241,13 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
     let (configured, prefer_default) = audio::configured(&state.config.current());
     let audio_index = audio::select(file, Some(&preferred), None, &configured, prefer_default);
     let transcode_audio = audio_index.is_some_and(|index| needs_aac(file, index));
+    // `get_duration_for_remux/2`: metadata first, else a fresh probe, so the
+    // fMP4 `moov` carries the real duration (`-t <duration - seek>`).
+    let duration = remux::duration_for_remux(&tools, file, &input).await;
+    let plan = StreamPlan::for_remux(file, audio_index, transcode_audio);
     let sessions = state.services.get::<DirectSessions>();
     if let Some(sessions) = &sessions {
-        match sessions.touch_kind(file.id, p.user_id, "remux").await {
+        match sessions.touch_remux(file.id, p.user_id, plan).await {
             Ok(SessionStart::Started) => playback::publish_started(&state.events, p.user_id, file),
             Ok(SessionStart::Existing) => {}
             Err(error) => tracing::warn!(%error, "failed to start remux session tracker"),
@@ -257,7 +271,7 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
         heartbeat: Some(heartbeat),
         ..remux::Watch::default()
     };
-    match remux::stream_watched(&tools, file, audio_index, transcode_audio, watch) {
+    match remux::stream_watched(&tools, file, audio_index, transcode_audio, duration, watch) {
         Ok(body) => {
             *response.body_mut() = body;
             response

@@ -27,6 +27,7 @@ use serde::Serialize;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::direct::{DirectSessionSummary, DirectSessions};
 use crate::downloads::{self, DownloadError};
 use crate::entities::transcode_jobs;
 use crate::hls::manager::{HlsManager, SessionSummary};
@@ -106,7 +107,7 @@ impl From<&StreamPlan> for PlanView {
     }
 }
 
-/// A running HLS session.
+/// A running playback session: HLS, direct play or remux.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct SessionView {
     id: Uuid,
@@ -116,9 +117,10 @@ pub(crate) struct SessionView {
     title: String,
     /// `SxxEyy` and the episode title, for an episode.
     episode: Option<String>,
-    /// `copy` or `transcode`.
+    /// `copy`, `transcode`, `direct` or `remux`.
     mode: String,
-    plan: PlanView,
+    /// What ffmpeg does; absent for a direct play, which runs none.
+    plan: Option<PlanView>,
     progress: Option<SessionProgress>,
     started_at: DateTime<Utc>,
 }
@@ -145,7 +147,7 @@ pub(crate) struct JobView {
 /// The dashboard's live state.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct Dashboard {
-    /// Running HLS sessions, newest first.
+    /// Running HLS, direct play and remux sessions, newest first.
     sessions: Vec<SessionView>,
     /// Download jobs queued or transcoding.
     jobs: Vec<JobView>,
@@ -253,17 +255,53 @@ async fn progress_of(
     })
 }
 
+/// One live session of any kind, before it becomes a [`SessionView`].
+struct ActiveSession {
+    id: Uuid,
+    file_id: Uuid,
+    user_id: Uuid,
+    mode: &'static str,
+    plan: Option<PlanView>,
+    started_at: DateTime<Utc>,
+}
+
+impl From<SessionSummary> for ActiveSession {
+    fn from(s: SessionSummary) -> Self {
+        Self {
+            id: s.id,
+            file_id: s.file_id,
+            user_id: s.user_id,
+            mode: s.mode.as_str(),
+            plan: Some(PlanView::from(&s.plan)),
+            started_at: s.started_at,
+        }
+    }
+}
+
+impl From<DirectSessionSummary> for ActiveSession {
+    fn from(s: DirectSessionSummary) -> Self {
+        Self {
+            id: s.id,
+            file_id: s.file_id,
+            user_id: s.user_id,
+            mode: s.kind,
+            plan: s.plan.as_ref().map(PlanView::from),
+            started_at: s.started_at,
+        }
+    }
+}
+
 async fn sessions(
     state: &AppState,
     p: &Principal,
-    summaries: Vec<SessionSummary>,
+    live: Vec<ActiveSession>,
     users: &HashMap<Uuid, Option<String>>,
     titles: &HashMap<Uuid, FileTitle>,
 ) -> Vec<SessionView> {
     let library = Library::from_state(state);
     let playback = Playback::from_state(state);
-    let mut out = Vec::with_capacity(summaries.len());
-    for s in summaries {
+    let mut out = Vec::with_capacity(live.len());
+    for s in live {
         // As Elixir: a session whose user or media is gone is not listed.
         let (Some(username), Some(title)) = (users.get(&s.user_id), titles.get(&s.file_id)) else {
             continue;
@@ -281,8 +319,8 @@ async fn sessions(
             },
             title: title.title.clone(),
             episode: title.episode.clone(),
-            mode: s.mode.as_str().to_owned(),
-            plan: PlanView::from(&s.plan),
+            mode: s.mode.to_owned(),
+            plan: s.plan,
             progress,
             started_at: s.started_at,
         });
@@ -307,14 +345,23 @@ pub(crate) async fn dashboard(
     State(state): State<AppState>,
     AtLeast(p): AdminUser,
 ) -> Result<Json<Dashboard>, ApiError> {
-    let summaries = match state.services.get::<HlsManager>() {
+    let hls = match state.services.get::<HlsManager>() {
         Some(hls) => hls.list().await,
         None => Vec::new(),
     };
+    let direct = match state.services.get::<DirectSessions>() {
+        Some(sessions) => sessions.list().await,
+        None => Vec::new(),
+    };
+    let live: Vec<ActiveSession> = hls
+        .into_iter()
+        .map(ActiveSession::from)
+        .chain(direct.into_iter().map(ActiveSession::from))
+        .collect();
     let active = jobs_with(&state, &["pending", "transcoding"], true, None).await?;
     let recent = jobs_with(&state, &["ready", "failed"], false, Some(RECENT_LIMIT)).await?;
 
-    let user_ids: Vec<Uuid> = summaries
+    let user_ids: Vec<Uuid> = live
         .iter()
         .map(|s| s.user_id)
         .chain(
@@ -324,7 +371,7 @@ pub(crate) async fn dashboard(
                 .filter_map(|j| j.user_id.map(|u| u.0)),
         )
         .collect();
-    let file_ids: Vec<Uuid> = summaries
+    let file_ids: Vec<Uuid> = live
         .iter()
         .map(|s| s.file_id)
         .chain(active.iter().chain(&recent).map(|j| j.media_file_id.0))
@@ -336,7 +383,7 @@ pub(crate) async fn dashboard(
         .map_err(library_error)?;
 
     Ok(Json(Dashboard {
-        sessions: sessions(&state, &p, summaries, &users, &titles).await,
+        sessions: sessions(&state, &p, live, &users, &titles).await,
         jobs: active
             .iter()
             .map(|j| job_view(j, &users, &titles))

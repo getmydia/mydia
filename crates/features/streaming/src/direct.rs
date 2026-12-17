@@ -32,6 +32,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::entities::transcode_jobs;
+use crate::hls::plan::StreamPlan;
 
 /// `config :mydia, :streaming, session_timeout` (`config/config.exs`: 30
 /// minutes; the module's compile-time default of 10 is overridden).
@@ -48,10 +49,26 @@ pub enum SessionStart {
     Existing,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Session {
     job_id: Uuid,
+    started_at: DateTime<Utc>,
     last_activity: DateTime<Utc>,
+    plan: Option<StreamPlan>,
+}
+
+/// A direct-play or remux session as the dashboard lists it
+/// (`Streaming.list_active_sessions/0`): the `transcode_jobs` row id is the
+/// session's id, and a remux session carries its `StreamPlan`.
+#[derive(Debug, Clone)]
+pub struct DirectSessionSummary {
+    pub id: Uuid,
+    pub file_id: Uuid,
+    pub user_id: Uuid,
+    /// `direct` or `remux`.
+    pub kind: &'static str,
+    pub started_at: DateTime<Utc>,
+    pub plan: Option<StreamPlan>,
 }
 
 /// The direct-play sessions of this server, one per (file, user).
@@ -101,10 +118,36 @@ impl DirectSessions {
         user_id: Uuid,
         kind: &'static str,
     ) -> Result<SessionStart, sea_orm::DbErr> {
+        self.touch_with_plan(file_id, user_id, kind, None).await
+    }
+
+    /// [`touch_kind`](Self::touch_kind) for a remux session, recording the
+    /// plan the dashboard shows. A reused session gets the new plan
+    /// (`DirectPlaySession.update_plan/2`).
+    pub async fn touch_remux(
+        &self,
+        file_id: Uuid,
+        user_id: Uuid,
+        plan: StreamPlan,
+    ) -> Result<SessionStart, sea_orm::DbErr> {
+        self.touch_with_plan(file_id, user_id, "remux", Some(plan))
+            .await
+    }
+
+    async fn touch_with_plan(
+        &self,
+        file_id: Uuid,
+        user_id: Uuid,
+        kind: &'static str,
+        plan: Option<StreamPlan>,
+    ) -> Result<SessionStart, sea_orm::DbErr> {
         let now = self.clock.now();
         let mut sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get_mut(&(file_id, user_id, kind)) {
             session.last_activity = now;
+            if plan.is_some() {
+                session.plan = plan;
+            }
             if kind != "direct" {
                 let at = UtcSeconds::new(now);
                 transcode_jobs::Entity::update_many()
@@ -142,10 +185,33 @@ impl DirectSessions {
             (file_id, user_id, kind),
             Session {
                 job_id,
+                started_at: now,
                 last_activity: now,
+                plan,
             },
         );
         Ok(SessionStart::Started)
+    }
+
+    /// Every live direct-play and remux session, as the dashboard lists
+    /// them (`Streaming.list_active_sessions/0`).
+    pub async fn list(&self) -> Vec<DirectSessionSummary> {
+        let mut out: Vec<DirectSessionSummary> = self
+            .sessions
+            .lock()
+            .await
+            .iter()
+            .map(|((file_id, user_id, kind), session)| DirectSessionSummary {
+                id: session.job_id,
+                file_id: *file_id,
+                user_id: *user_id,
+                kind,
+                started_at: session.started_at,
+                plan: session.plan.clone(),
+            })
+            .collect();
+        out.sort_by_key(|session| session.started_at);
+        out
     }
 
     /// Ends every session idle for [`SESSION_TIMEOUT`] or longer and deletes

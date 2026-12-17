@@ -67,7 +67,7 @@ async fn remux_mkv_produces_fragmented_mp4() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = video(dir.path(), "in", &Synth::default());
-    let body = remux::stream(&tools, &playable(path), None, false).unwrap();
+    let body = remux::stream(&tools, &playable(path), None, false, Some(2.0)).unwrap();
     let bytes = collect(body).await;
     assert!(contains_box(&bytes, *b"moof"), "no movie fragments");
     let probed = probe_bytes(&tools, dir.path(), &bytes).await;
@@ -89,7 +89,7 @@ async fn remux_transcodes_ac3_audio_to_aac() {
     let path = video(dir.path(), "in", &synth);
     let source = probe(&tools, &path, Duration::from_secs(20)).await.unwrap();
     assert_eq!(source.audio_codec_name.as_deref(), Some("ac3"));
-    let body = remux::stream(&tools, &playable(path), Some(1), true).unwrap();
+    let body = remux::stream(&tools, &playable(path), Some(1), true, None).unwrap();
     let probed = probe_bytes(&tools, dir.path(), &collect(body).await).await;
     assert_eq!(probed.audio_codec_name.as_deref(), Some("aac"));
     assert_eq!(probed.video_codec_name.as_deref(), Some("h264"));
@@ -134,7 +134,7 @@ async fn remux_client_disconnect_kills_ffmpeg() {
     };
     let path = video(dir.path(), "disconnect-probe", &synth);
     let needle = path.to_str().unwrap().to_owned();
-    let mut body = remux::stream(&tools, &playable(path), None, false).unwrap();
+    let mut body = remux::stream(&tools, &playable(path), None, false, None).unwrap();
     assert_eq!(live_pids(&needle).len(), 1, "one ffmpeg while streaming");
     let mut read = 0;
     while read < 64 * 1024 {
@@ -179,7 +179,7 @@ async fn remux_heartbeat_false_ends_the_response_and_kills_ffmpeg() {
         activity_interval: Duration::ZERO,
         ..Watch::default()
     };
-    let body = remux::stream_watched(&tools, &playable(path), None, false, watch).unwrap();
+    let body = remux::stream_watched(&tools, &playable(path), None, false, None, watch).unwrap();
     // The first beat passes, the second halts: the body ends well short of
     // the whole output.
     let bytes = collect(body).await;
@@ -207,7 +207,7 @@ async fn remux_stall_kills_ffmpeg() {
         stall_timeout: Duration::from_millis(500),
         ..Watch::default()
     };
-    let body = remux::stream_watched(&tools, &playable(fifo), None, false, watch).unwrap();
+    let body = remux::stream_watched(&tools, &playable(fifo), None, false, None, watch).unwrap();
     let bytes = tokio::time::timeout(Duration::from_secs(5), collect(body))
         .await
         .expect("a stalled remux ends");
@@ -329,8 +329,8 @@ fn audio_selection_ties_break_on_default_then_channels_then_index() {
 
 #[test]
 fn remux_args_match_elixir() {
-    let args = |a, t| {
-        remux::args(Path::new("/m/in.mkv"), a, t)
+    let args = |a, t, d, s| {
+        remux::args(Path::new("/m/in.mkv"), a, t, d, s)
             .iter()
             .map(|s| s.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
@@ -338,9 +338,65 @@ fn remux_args_match_elixir() {
     };
     let tail =
         "-movflags +frag_keyframe+empty_moov+default_base_moof -f mp4 -loglevel error pipe:1";
-    assert_eq!(args(None, false), format!("-i /m/in.mkv -c copy {tail}"));
     assert_eq!(
-        args(Some(2), true),
+        args(None, false, None, None),
+        format!("-i /m/in.mkv -c copy {tail}")
+    );
+    assert_eq!(
+        args(Some(2), true, None, None),
         format!("-i /m/in.mkv -map 0:V:0? -map 0:2? -c:v copy -c:a aac -b:a 128k -ac 2 {tail}")
     );
+    // The duration tells fMP4's moov the real length; a non-positive one
+    // leaves `-t` off.
+    assert_eq!(
+        args(None, false, Some(300.5), None),
+        format!("-i /m/in.mkv -c copy -t 300.5 {tail}")
+    );
+    assert_eq!(
+        args(None, false, Some(300.0), None),
+        format!("-i /m/in.mkv -c copy -t 300.0 {tail}")
+    );
+    assert_eq!(
+        args(None, false, Some(0.0), None),
+        format!("-i /m/in.mkv -c copy {tail}")
+    );
+    // Seek is input seeking, and `-t` accounts for it (`max(0, duration - seek)`).
+    assert_eq!(
+        args(None, false, Some(300.0), Some(120.0)),
+        format!("-ss 120 -i /m/in.mkv -c copy -t 180.0 {tail}")
+    );
+    assert_eq!(
+        args(None, false, Some(30.0), Some(40.0)),
+        format!("-ss 40 -i /m/in.mkv -c copy -t 0 {tail}")
+    );
+}
+
+#[tokio::test]
+async fn duration_for_remux_prefers_metadata_then_probes() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = video(
+        dir.path(),
+        "duration",
+        &Synth {
+            seconds: 2,
+            ..Synth::default()
+        },
+    );
+    let mut file = playable(path.clone());
+    file.duration = Some(42.0);
+    assert_eq!(
+        remux::duration_for_remux(&tools, &file, &path).await,
+        Some(42.0)
+    );
+    // Absent or non-positive metadata falls back to a fresh ffprobe.
+    for metadata in [None, Some(0.0)] {
+        file.duration = metadata;
+        let probed = remux::duration_for_remux(&tools, &file, &path)
+            .await
+            .expect("probed duration");
+        assert!((probed - 2.0).abs() < 0.5, "probed {probed} for a 2 s file");
+    }
 }

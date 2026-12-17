@@ -24,6 +24,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
+use mydia_events::activity::ActivityRecord;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -587,6 +588,7 @@ async fn head_sends_headers_only() {
     let file = env
         .file(Owner::Movie(movie), FileSpec::on_disk("Film.mp4", &bytes))
         .await;
+    let mut records = env.state.events.subscribe::<ActivityRecord>();
     let res = env
         .request(
             Method::HEAD,
@@ -600,6 +602,20 @@ async fn head_sends_headers_only() {
     assert_eq!(res.header("content-length"), Some("100"));
     assert_eq!(res.header("content-type"), Some("video/mp4"));
     assert!(res.body.is_empty());
+    // A HEAD is a probe, not a play: it creates no direct-play session row
+    // and publishes no `playback.started` activity (`stream_file_direct/3`
+    // guards on `method != "HEAD"`).
+    assert!(env.jobs().await.is_empty(), "HEAD started a session");
+    assert!(
+        records.try_recv().is_err(),
+        "HEAD published a playback event"
+    );
+
+    // The same request as GET plays and records the session.
+    let res = env.get(&format!("/api/v1/stream/{file}"), &ann, &[]).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(env.jobs().await.len(), 1);
+    assert!(records.try_recv().is_ok());
 }
 
 #[tokio::test]
@@ -992,7 +1008,7 @@ async fn s3_backed_file_plays_directly_through_a_ranged_proxy() {
 
 #[tokio::test]
 async fn remux_strategy_streams_fragmented_mp4() {
-    let Some(_tools) = mydia_media::synth::require_ffmpeg() else {
+    let Some(tools) = mydia_media::synth::require_ffmpeg() else {
         return;
     };
     let env = Env::new(Backend::Sqlite).await;
@@ -1011,12 +1027,37 @@ async fn remux_strategy_streams_fragmented_mp4() {
     assert_eq!(res.header("x-streaming-mode"), Some("remux"));
     assert!(res.headers.get("content-length").is_none());
     assert!(res.body.windows(4).any(|w| w == b"moof"));
+    // No metadata duration: the route probes the 2 s source and passes `-t`,
+    // so the fragmented MP4 declares the duration to the player.
+    let probed = probe_body(&tools, &env.dir, &res.body).await;
+    let duration = probed.duration_seconds.expect("output duration");
+    assert!((duration - 2.0).abs() < 0.5, "fallback duration {duration}");
     let jobs = env.jobs().await;
     assert_eq!(jobs.len(), 1);
     assert_eq!(
         (jobs[0].r#type.as_str(), jobs[0].status.as_str()),
         ("remux", "playing")
     );
+    // The session listing carries it with its remux plan for the dashboard.
+    let sessions = env.state.services.get::<DirectSessions>().unwrap();
+    let listed = sessions.list().await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].kind, "remux");
+    assert_eq!(listed[0].file_id, file);
+    assert_eq!(listed[0].user_id, ann.user_id);
+    assert!(listed[0].plan.is_some());
+
+    // Metadata duration wins over the probe: `-t` trims the output to it.
+    env.sql(&[format!(
+        "UPDATE media_files SET metadata = '{{\"container\": \"mkv\", \"duration\": 1.0}}' \
+         WHERE id = '{file}'"
+    )])
+    .await;
+    let res = env.get(&uri, &ann, &[]).await;
+    assert_eq!(res.status, StatusCode::OK);
+    let probed = probe_body(&tools, &env.dir, &res.body).await;
+    let duration = probed.duration_seconds.expect("output duration");
+    assert!((duration - 1.0).abs() < 0.5, "metadata duration {duration}");
 
     let head = env.request(Method::HEAD, &uri, Some(&ann), &[], None).await;
     assert_eq!(head.status, StatusCode::OK);
@@ -1027,4 +1068,16 @@ async fn remux_strategy_streams_fragmented_mp4() {
     env.restrict(&ann, &["tv"]);
     let hidden = env.get(&uri, &ann, &[]).await;
     assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+}
+
+async fn probe_body(
+    tools: &mydia_media::Tools,
+    dir: &tempfile::TempDir,
+    body: &[u8],
+) -> mydia_media::Probe {
+    let out = dir.path().join("remux-output.mp4");
+    std::fs::write(&out, body).unwrap();
+    mydia_media::probe(tools, &out, std::time::Duration::from_secs(20))
+        .await
+        .unwrap()
 }

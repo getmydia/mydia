@@ -331,6 +331,37 @@ async fn restricted_user_cannot_record_progress_for_hidden_item() {
     }
 }
 
+#[tokio::test]
+async fn anonymous_rails_return_empty_lists() {
+    // Elixir's `DiscoveryResolver` has no auth middleware on these three: an
+    // anonymous query gets `{:ok, []}`, not an authentication error.
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let v = env
+            .gql_anonymous(
+                http(),
+                "{ continueWatching { id } upNext { episode { id } } unwatched { id } }",
+            )
+            .await;
+        assert!(v.get("errors").is_none(), "{v}");
+        assert_eq!(v["data"]["continueWatching"], json!([]), "{v}");
+        assert_eq!(v["data"]["upNext"], json!([]), "{v}");
+        assert_eq!(v["data"]["unwatched"], json!([]), "{v}");
+
+        // Mutations keep their auth guard.
+        let v = env
+            .gql_anonymous(
+                http(),
+                &format!(
+                    r#"mutation {{ markMovieWatched(movieId: "{}") {{ id }} }}"#,
+                    Uuid::new_v4()
+                ),
+            )
+            .await;
+        assert_eq!(error(&v), "Authentication required", "{v}");
+    }
+}
+
 #[test]
 fn sdl_matches_elixir_for_playback_types() {
     let snapshot = include_str!("../../../../parity/graphql/schema.graphql");

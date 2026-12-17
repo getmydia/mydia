@@ -55,27 +55,29 @@ pub fn safe_path(dir: &Path, name: &str) -> Option<PathBuf> {
     (depth > 0).then_some(out)
 }
 
-/// `SessionFiles.content_type/1`, by extension.
+/// `SessionFiles.content_type/1`, by extension, with the `; charset=utf-8`
+/// that Elixir's `Plug.Conn.put_resp_content_type/3` appends to every HLS
+/// response (`text/vtt`, playlists and segments alike).
 pub fn content_type(name: &str) -> &'static str {
     let ext = Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
     match ext {
-        "m3u8" => "application/vnd.apple.mpegurl",
-        "ts" => "video/mp2t",
-        "mp4" | "m4v" => "video/mp4",
-        "m4s" => "video/iso.segment",
-        "mkv" => "video/x-matroska",
-        "avi" => "video/x-msvideo",
-        "mov" => "video/quicktime",
-        "webm" => "video/webm",
-        "vtt" => "text/vtt",
-        "mks" => "application/x-matroska",
-        "jpg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        _ => "application/octet-stream",
+        "m3u8" => "application/vnd.apple.mpegurl; charset=utf-8",
+        "ts" => "video/mp2t; charset=utf-8",
+        "mp4" | "m4v" => "video/mp4; charset=utf-8",
+        "m4s" => "video/iso.segment; charset=utf-8",
+        "mkv" => "video/x-matroska; charset=utf-8",
+        "avi" => "video/x-msvideo; charset=utf-8",
+        "mov" => "video/quicktime; charset=utf-8",
+        "webm" => "video/webm; charset=utf-8",
+        "vtt" => "text/vtt; charset=utf-8",
+        "mks" => "application/x-matroska; charset=utf-8",
+        "jpg" => "image/jpeg; charset=utf-8",
+        "png" => "image/png; charset=utf-8",
+        "webp" => "image/webp; charset=utf-8",
+        _ => "application/octet-stream; charset=utf-8",
     }
 }
 
@@ -150,7 +152,18 @@ mod tests {
         assert_eq!(cache_control("index.m3u8"), "no-cache");
         assert_eq!(cache_control("subs_1.vtt"), "no-cache");
         assert_eq!(cache_control("subs_1.mks"), "no-cache");
-        assert_eq!(content_type("subs_1.vtt"), "text/vtt");
-        assert_eq!(content_type("segment_00000.ts"), "video/mp2t");
+        assert_eq!(content_type("subs_1.vtt"), "text/vtt; charset=utf-8");
+        assert_eq!(
+            content_type("segment_00000.ts"),
+            "video/mp2t; charset=utf-8"
+        );
+        assert_eq!(
+            content_type("index.m3u8"),
+            "application/vnd.apple.mpegurl; charset=utf-8"
+        );
+        assert_eq!(
+            content_type("unknown.bin"),
+            "application/octet-stream; charset=utf-8"
+        );
     }
 }

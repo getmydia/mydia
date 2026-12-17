@@ -296,7 +296,16 @@ impl Env {
     }
 
     pub async fn gql(&self, who: &Principal, source: Source, query: &str) -> Value {
-        let ctx = GqlCtx::new(self.state.clone(), Some(who.clone()), source, None);
+        self.gql_as(Some(who.clone()), source, query).await
+    }
+
+    /// Runs `query` signed out, as an anonymous player request.
+    pub async fn gql_anonymous(&self, source: Source, query: &str) -> Value {
+        self.gql_as(None, source, query).await
+    }
+
+    async fn gql_as(&self, who: Option<Principal>, source: Source, query: &str) -> Value {
+        let ctx = GqlCtx::new(self.state.clone(), who, source, None);
         let mut resp = schema().execute(Request::new(query).data(ctx)).await;
         errors::absinthe_compat(&mut resp);
         errors::to_json(&resp)

@@ -102,6 +102,34 @@ impl StreamPlan {
         }
     }
 
+    /// `StreamPlan.for_remux/2`: the plan of an fMP4 remux. Video is always
+    /// copied; audio is re-encoded when the mapped stream is not AAC (this
+    /// crate's remux policy, as `remux::stream_watched` actually runs it).
+    pub fn for_remux(
+        file: &PlayableFile,
+        audio_index: Option<usize>,
+        transcode_audio: bool,
+    ) -> Self {
+        let (from_width, from_height) = source_dimensions(file);
+        let selected = audio_index.and_then(|index| audio_stream(file, index));
+        let audio_codec = selected
+            .and_then(|s| s.codec.clone())
+            .or_else(|| file.audio_codec.clone());
+        Self {
+            encode_video: false,
+            encode_audio: transcode_audio,
+            max_height: None,
+            scale_width: from_width,
+            scale_height: from_height,
+            bitrate: None,
+            tonemap: None,
+            accel: None,
+            audio_index,
+            video_codec: file.video_codec.clone(),
+            audio_codec,
+        }
+    }
+
     /// The encode tier, `None` for a video copy.
     pub fn tier(&self) -> Option<Tier> {
         self.accel.as_ref().map(|a| a.tier)

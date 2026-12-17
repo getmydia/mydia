@@ -152,24 +152,33 @@ const jobTypeLabel = (t: T) => t.pt("transcode type", "Download");
 const statusLabel = (t: T, s: string) =>
   s === "pending" || s === "transcoding" || s === "ready" || s === "failed" ? t.pt("transcode status", s) : s;
 
-/** `mode_label`: what the stream costs the server. */
+/** `mode_label`: what the stream costs the server; a direct play has no plan. */
 function modeLabel(t: T, s: Session): string {
+  if (s.mode === "direct" || !s.plan) return t.pt("playback mode", "Direct Play");
   return s.plan.encode_video ? t.pt("playback mode", "Transcode") : t.pt("playback mode", "Remux");
+}
+
+/** `mode_class/1`: direct play is green, a copy blue, an encode warning. */
+function modeClass(s: Session): string {
+  if (s.mode === "direct" || !s.plan) return "badge-success";
+  return s.plan.encode_video ? "badge-warning" : "badge-info";
 }
 
 function planLines(t: T, s: Session) {
   const p = s.plan;
+  const label = { video: t("Video"), res: t.pt("resolution abbreviation", "Res"), audio: t("Audio") };
+  if (!p) return { video: null, resolution: null, audio: null, label };
   const video = p.video_codec ? (p.encode_video ? p.video_codec : t("%{codec} (copy)", { codec: p.video_codec })) : null;
   const resolution = p.scale_width && p.scale_height ? `${p.scale_width}x${p.scale_height}` : null;
   const audio = p.audio_codec ? (p.encode_audio ? p.audio_codec : t("%{codec} (copy)", { codec: p.audio_codec })) : null;
-  return { video, resolution, audio, label: { video: t("Video"), res: t.pt("resolution abbreviation", "Res"), audio: t("Audio") } };
+  return { video, resolution, audio, label };
 }
 
 function SessionCard({ session }: { session: Session }) {
   const t = useT();
   const { position_seconds: pos, duration_seconds: dur } = session.progress ?? { position_seconds: 0, duration_seconds: null };
   const pct = session.progress && dur && dur > 0 ? Math.min((pos / dur) * 100, 100) : null;
-  const mbps = session.plan.bitrate ? (session.plan.bitrate / 1000).toFixed(1) : null;
+  const mbps = session.plan?.bitrate ? (session.plan.bitrate / 1000).toFixed(1) : null;
   const lines = planLines(t, session);
   const user = session.user.username || t("Unknown");
   return (
@@ -188,7 +197,7 @@ function SessionCard({ session }: { session: Session }) {
           <div className="truncate text-xs opacity-60">{user}</div>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <span className={`badge badge-xs badge-outline ${session.plan.encode_video ? "badge-warning" : "badge-info"}`}>
+          <span className={`badge badge-xs badge-outline ${modeClass(session)}`}>
             {modeLabel(t, session)}
           </span>
           {mbps && <span className="font-mono text-xs opacity-60">{t("%{rate} Mbps", { rate: mbps })}</span>}

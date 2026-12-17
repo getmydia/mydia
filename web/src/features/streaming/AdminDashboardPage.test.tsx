@@ -79,6 +79,18 @@ test("renders_sessions_and_cancels_job", async () => {
   expect(calls.find((c) => c.method === "DELETE")?.headers.get("x-mydia-csrf")).toBe("1");
 });
 
+test("renders_direct_and_remux_sessions", async () => {
+  const direct = { ...session, id: "00000000-0000-4000-8000-00000000b002", title: "Heat", mode: "direct", plan: null };
+  const remux = { ...session, id: "00000000-0000-4000-8000-00000000b003", title: "Alien", mode: "remux", plan: { encode_video: false, encode_audio: false } };
+  stubApi(routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [direct, remux], jobs: [], recent: [] } } }));
+  renderApp("/admin/dashboard");
+  const now = await screen.findByText("Heat").then(() => document.getElementById("now-playing")!);
+  expect(within(now).getByText("Heat")).toBeInTheDocument();
+  expect(within(now).getByText("Alien")).toBeInTheDocument();
+  expect(within(now).getByText("Direct Play")).toBeInTheDocument();
+  expect(within(now).getByText("Remux")).toBeInTheDocument();
+});
+
 test("chart_has_one_bar_per_day", async () => {
   stubApi(routes());
   renderApp("/admin/dashboard");

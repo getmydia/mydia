@@ -1,7 +1,8 @@
 //! The whole-schema gate: the assembled player schema against Elixir's SDL
 //! and the player's own documents (`parity/graphql`, synced from the
 //! player at `parity/graphql/COMMIT`): the SDL is Elixir's, every player
-//! operation validates, every non-public root field needs a user, and the
+//! operation validates, every non-public root field needs a user (except the three
+//! anonymous-empty rails), and the
 //! documents the player opens with run cleanly on the Phase 1 fixture
 //! library (`web/e2e/fixtures/library.sql`) for an admin and for a
 //! restricted user, on every backend.
@@ -50,6 +51,10 @@ const PUBLIC_ROOT_FIELDS: &[&str] = &[
     "refreshAccessToken",
     "serverCompatibility",
 ];
+
+/// The rails Elixir's `DiscoveryResolver` answers `[]` to anonymously (no
+/// auth middleware), while every other non-public field refuses.
+const ANONYMOUS_EMPTY_ROOT_FIELDS: &[&str] = &["continueWatching", "upNext", "unwatched"];
 
 /// `parity/graphql` at the workspace root.
 fn contract_dir() -> PathBuf {
@@ -475,11 +480,27 @@ async fn every_non_public_root_field_requires_auth() {
                     e["message"] == "Authentication required" && e["path"] == json!([field])
                 })
             });
-            let public = PUBLIC_ROOT_FIELDS.contains(&field.as_str());
-            if public == refused {
+            let name = field.as_str();
+            let public = PUBLIC_ROOT_FIELDS.contains(&name);
+            let anonymous_empty = ANONYMOUS_EMPTY_ROOT_FIELDS.contains(&name);
+            let wrong = if public {
+                refused
+            } else if anonymous_empty {
+                refused || body.get("errors").is_some() || body["data"][name] != json!([])
+            } else {
+                !refused
+            };
+            if wrong {
                 failures.push(format!(
-                    "{keyword} {field} ({}): {document} -> {messages:?}",
-                    if public { "public" } else { "non-public" }
+                    "{keyword} {field} ({}): {document} -> {messages:?} {}",
+                    if public {
+                        "public"
+                    } else if anonymous_empty {
+                        "anonymous-empty"
+                    } else {
+                        "non-public"
+                    },
+                    body["data"]
                 ));
             }
         }

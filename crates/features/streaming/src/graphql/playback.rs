@@ -292,16 +292,20 @@ pub struct PlaybackQuery;
 #[Object]
 impl PlaybackQuery {
     /// Get items the user is currently watching (in-progress)
-    #[graphql(guard = "RequireAuth")]
     async fn continue_watching(
         &self,
         ctx: &Context<'_>,
         #[graphql(default = 10)] first: Option<i32>,
         after: Option<String>,
     ) -> Result<Option<Vec<Option<ContinueWatchingItem>>>> {
+        // No auth middleware in Elixir: an anonymous query answers an empty
+        // rail (`discovery_resolver.ex`).
+        let Some(p) = ctx.gql().principal.as_ref() else {
+            return Ok(Some(Vec::new()));
+        };
         let (offset, first) = rail_page(first, after.as_deref());
         let entries = playback(ctx)
-            .continue_watching(ctx.user()?, offset.saturating_add(first))
+            .continue_watching(p, offset.saturating_add(first))
             .await
             .map_err(|e| err(&e))?;
         Ok(Some(
@@ -316,7 +320,6 @@ impl PlaybackQuery {
 
     /// Get next episodes to watch across all TV shows
     #[graphql(
-        guard = "RequireAuth",
         deprecation = "Merged into continueWatching, which now carries next episodes as well"
     )]
     async fn up_next(
@@ -325,9 +328,12 @@ impl PlaybackQuery {
         #[graphql(default = 10)] first: Option<i32>,
         after: Option<String>,
     ) -> Result<Option<Vec<Option<UpNextItem>>>> {
+        let Some(p) = ctx.gql().principal.as_ref() else {
+            return Ok(Some(Vec::new()));
+        };
         let (offset, first) = rail_page(first, after.as_deref());
         let entries = playback(ctx)
-            .continue_watching(ctx.user()?, offset.saturating_add(first))
+            .continue_watching(p, offset.saturating_add(first))
             .await
             .map_err(|e| err(&e))?;
         Ok(Some(
@@ -349,7 +355,6 @@ impl PlaybackQuery {
     }
 
     /// Get unwatched items with files
-    #[graphql(guard = "RequireAuth")]
     async fn unwatched(
         &self,
         ctx: &Context<'_>,
@@ -359,7 +364,9 @@ impl PlaybackQuery {
         category: Option<MediaCategory>,
         sort: Option<SortInput>,
     ) -> Result<Option<Vec<Option<RecentlyAddedItem>>>> {
-        let p = ctx.user()?;
+        let Some(p) = ctx.gql().principal.as_ref() else {
+            return Ok(Some(Vec::new()));
+        };
         let lib = library(ctx);
         let category_str = category.map(MediaCategory::as_str);
         let mut items = lib

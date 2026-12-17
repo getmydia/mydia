@@ -62,15 +62,26 @@ impl std::fmt::Debug for Watch {
     }
 }
 
-/// The ffmpeg arguments (`build_ffmpeg_args/2` without seek and duration).
-/// `0:V:0` skips attached pictures; both maps end in `?` so an index gone
-/// stale after a file replacement degrades to a missing stream.
+/// The ffmpeg arguments (`build_ffmpeg_args/2`). `0:V:0` skips attached
+/// pictures; both maps end in `?` so an index gone stale after a file
+/// replacement degrades to a missing stream.
+///
+/// `duration` is the media's total length in seconds; it becomes `-t
+/// <duration - seek>` so the fragmented MP4's `moov` carries the real
+/// duration instead of leaving players with an unknown or growing one. A
+/// non-positive duration emits no `-t`, as Elixir does.
 pub fn args(
     input: &std::path::Path,
     audio_index: Option<usize>,
     transcode_audio: bool,
+    duration: Option<f64>,
+    seek_seconds: Option<f64>,
 ) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec!["-i".into(), input.into()];
+    let mut args: Vec<OsString> = Vec::new();
+    if let Some(seek) = seek_seconds.filter(|seek| *seek > 0.0) {
+        args.extend(["-ss".into(), seek.to_string().into()]);
+    }
+    args.extend(["-i".into(), input.into()]);
     if let Some(index) = audio_index {
         args.extend(["-map", "0:V:0?", "-map"].map(OsString::from));
         args.push(format!("0:{index}?").into());
@@ -92,6 +103,13 @@ pub fn args(
     } else {
         args.extend(["-c", "copy"].map(OsString::from));
     }
+    if let Some(duration) = duration.filter(|duration| *duration > 0.0) {
+        let effective = match seek_seconds.filter(|seek| *seek > 0.0) {
+            Some(seek) => (duration - seek).max(0.0),
+            None => duration,
+        };
+        args.extend(["-t".into(), duration_arg(effective).into()]);
+    }
     args.extend(
         [
             "-movflags",
@@ -107,6 +125,45 @@ pub fn args(
     args
 }
 
+/// Elixir's `to_string/1` of the effective duration: a float keeps its
+/// decimal (`300.0`, `180.5`), except `max(0, duration - seek)` which yields
+/// the integer `0`.
+fn duration_arg(seconds: f64) -> String {
+    if seconds == 0.0 {
+        return "0".to_owned();
+    }
+    let text = seconds.to_string();
+    if text.contains(['.', 'e', 'E']) {
+        text
+    } else {
+        format!("{text}.0")
+    }
+}
+
+/// The duration for a remux (`StreamController.get_duration_for_remux/2`):
+/// the file's metadata duration when positive, else a fresh ffprobe of the
+/// input. `None` leaves `-t` off.
+pub async fn duration_for_remux(
+    tools: &Tools,
+    file: &PlayableFile,
+    input: &std::path::Path,
+) -> Option<f64> {
+    if let Some(duration) = file.duration.filter(|duration| *duration > 0.0) {
+        return Some(duration);
+    }
+    match crate::thumbnail_generation::tools::duration(tools, input).await {
+        Ok(duration) if duration > 0.0 => {
+            tracing::info!(duration, "probed fresh remux duration");
+            Some(duration)
+        }
+        Ok(_) => None,
+        Err(error) => {
+            tracing::debug!(%error, "could not probe remux duration");
+            None
+        }
+    }
+}
+
 /// Remuxes `file` to fragmented MP4 with no watcher.
 /// `audio_index` is `hls::audio::select`'s answer; `transcode_audio`
 /// encodes it to stereo AAC instead of copying.
@@ -115,8 +172,16 @@ pub fn stream(
     file: &PlayableFile,
     audio_index: Option<usize>,
     transcode_audio: bool,
+    duration: Option<f64>,
 ) -> Result<Body, MediaError> {
-    stream_watched(tools, file, audio_index, transcode_audio, Watch::default())
+    stream_watched(
+        tools,
+        file,
+        audio_index,
+        transcode_audio,
+        duration,
+        Watch::default(),
+    )
 }
 
 /// [`stream`] with a heartbeat and timings. Dropping the body kills ffmpeg.
@@ -125,6 +190,7 @@ pub fn stream_watched(
     file: &PlayableFile,
     audio_index: Option<usize>,
     transcode_audio: bool,
+    duration: Option<f64>,
     watch: Watch,
 ) -> Result<Body, MediaError> {
     let input = file.local_path.as_deref().ok_or_else(|| {
@@ -133,7 +199,10 @@ pub fn stream_watched(
             "file has no local path",
         ))
     })?;
-    let mut child = tools.spawn(Tool::Ffmpeg, &args(input, audio_index, transcode_audio))?;
+    let mut child = tools.spawn(
+        Tool::Ffmpeg,
+        &args(input, audio_index, transcode_audio, duration, None),
+    )?;
     let stdout = child
         .stdout()
         .ok_or_else(|| MediaError::Io(io::Error::other("ffmpeg has no stdout pipe")))?;

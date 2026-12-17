@@ -33,7 +33,7 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 - `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
 - e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
-- Ledger status: `serverCompatibility` is `verified`; `/admin/dashboard` stays `ported` (generic "Episode" titles in Recent Activity, UTC day buckets; the Dashboard and Remote Access tabs show without Elixir's player-enabled gate); `/admin/errors` is an SPA page backed by `/api/v1/system/errors`.
+- Ledger status: `serverCompatibility` is `verified`; `/admin/dashboard` stays `ported` (generic "Episode" titles in Recent Activity, UTC day buckets; the Dashboard and Remote Access tabs show without Elixir's player-enabled gate); `/admin/errors` is an SPA page backed by `/api/v1/system/errors`. The dashboard's `/api/v1/streaming/dashboard` session list covers HLS, direct play and remux sessions (`mydia-streaming`), matching `Streaming.list_active_sessions/0`.
 
 ## Player GraphQL
 
