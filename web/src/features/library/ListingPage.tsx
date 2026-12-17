@@ -196,6 +196,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const [density, setDensity] = useGridDensity();
   const [selecting, setSelecting] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [pickerVersion, setPickerVersion] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
@@ -595,7 +596,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               onClick={() => (selecting ? endSelection() : setSelecting(true))}
             >
               <Icon name="check-circle" className="h-4 w-4" />
-              <span>{selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}</span>
+              <span className="hidden sm:inline">{selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}</span>
             </button>
           )}
           {section?.actions}
@@ -744,6 +745,16 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             ))}
           </select>
         </div>
+        {showLetters && (
+          <LetterPicker
+            key={pickerVersion}
+            offsets={offsets}
+            onJump={(l) => {
+              setPickerVersion((v) => v + 1);
+              jump(l);
+            }}
+          />
+        )}
         {filtered(params) && (
           <button
             type="button"
@@ -1079,6 +1090,29 @@ function DescriptionDivider() {
 }
 
 /** The A-Z strip: letters with titles jump, the rest are dimmed and inert. */
+/** `alpha_jump_picker/1`: phones get a select in the toolbar instead of the strip. */
+function LetterPicker({ offsets, onJump }: { offsets: Record<string, number>; onJump: (letter: string) => void }) {
+  const t = useT();
+  return (
+    <form id="alpha-jump-picker" className="sm:hidden" onSubmit={(e) => e.preventDefault()}>
+      <select
+        name="letter"
+        aria-label={t("Jump to letter")}
+        className="select select-sm select-bordered w-full"
+        defaultValue=""
+        onChange={(e) => e.target.value && onJump(e.target.value)}
+      >
+        <option value="">{t("Jump to letter")}</option>
+        {LETTERS.filter((l) => offsets[l] !== undefined).map((l) => (
+          <option key={l} value={l}>
+            {l.toUpperCase()}
+          </option>
+        ))}
+      </select>
+    </form>
+  );
+}
+
 function LetterBar({ offsets, onJump }: { offsets: Record<string, number>; onJump: (letter: string) => void }) {
   const t = useT();
   return (
