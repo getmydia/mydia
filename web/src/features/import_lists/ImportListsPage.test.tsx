@@ -164,7 +164,7 @@ test("import_lists_toggle_sync_sync_all_add_pending_and_delete", async () => {
   expect(await screen.findByText("TMDB Trending Movies disabled")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/toggle`)).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Sync TMDB Trending Movies" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sync" }));
   expect(await screen.findByText("Sync started for TMDB Trending Movies")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/sync`)).toBe(true);
 
@@ -178,10 +178,10 @@ test("import_lists_toggle_sync_sync_all_add_pending_and_delete", async () => {
     calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/add-pending`),
   ).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Delete TMDB Trending Movies" }));
-  const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Are you sure you want to delete this import list?")).toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(confirm).toHaveBeenCalledWith("Are you sure you want to delete this import list?");
+  confirm.mockRestore();
   expect(await screen.findByText("TMDB Trending Movies deleted")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/import-lists/${LIST_ID}`)).toBe(true);
   await waitFor(() => expect(screen.queryByText("TMDB Trending Movies")).not.toBeInTheDocument());
@@ -340,7 +340,8 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit TMDB List" }));
+  const row = (await screen.findByText("TMDB List")).closest('[id^="import-list-"]') as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
   dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Edit Import List")).toBeInTheDocument();
   expect(within(dialog).getByLabelText("List Type")).toHaveValue("TMDB List");
@@ -405,7 +406,7 @@ test("import_list_items_filters_add_reset_and_ignore", async () => {
   );
 
   renderApp("/admin/import-lists");
-  fireEvent.click(await screen.findByRole("button", { name: "Items TMDB Trending Movies" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Items" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("TMDB Trending Movies - Items")).toBeInTheDocument();
   expect(await within(dialog).findByText("Arrival")).toBeInTheDocument();
@@ -467,7 +468,7 @@ test("import_lists_handles_all_owned_items_and_empty_items_states", async () => 
   );
 
   renderApp("/admin/import-lists");
-  fireEvent.click(await screen.findByRole("button", { name: "Items TMDB Trending Movies" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Items" }));
   const dialog = await screen.findByRole("dialog");
   expect(
     await within(dialog).findByText("Everything on this list is already in your library."),
