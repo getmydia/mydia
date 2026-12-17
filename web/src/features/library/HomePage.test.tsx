@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
 
@@ -65,16 +65,24 @@ test("home_renders_recently_added_with_new_episode_badge", async () => {
   stubApi(home());
   renderApp("/");
   expect(await screen.findByRole("heading", { name: "Welcome to Mydia" })).toBeInTheDocument();
-  const rail = await screen.findByRole("region", { name: "Recently Added" });
-  const cards = within(rail).getAllByRole("listitem");
+  expect(document.title).toBe("Home · Mydia");
+  expect(screen.getByRole("button", { name: "Edit Home" })).toBeInTheDocument();
+  const rail = await waitFor(() => {
+    const el = document.getElementById("recently-added-rail");
+    if (!el) throw new Error("rail missing");
+    return el;
+  });
+  expect(within(rail).getByRole("heading", { name: "Recently Added" })).toBeInTheDocument();
+  const cards = [...rail.querySelectorAll("[id^='recently-added-rail-item-']")] as HTMLElement[];
   expect(cards).toHaveLength(2);
-  expect(within(cards[0]!).getByRole("link", { name: "Severance" })).toHaveAttribute("href", `/tv/${SEVERANCE}`);
+  expect(within(cards[0]!).getByText("Severance")).toBeInTheDocument();
+  expect(within(cards[0]!).getByRole("link")).toHaveAttribute("href", `/media/${SEVERANCE}`);
   expect(within(cards[0]!).getByText("2 new episodes")).toBeInTheDocument();
-  expect(within(cards[1]!).getByRole("link", { name: "The Matrix" })).toHaveAttribute("href", `/movies/${MATRIX}`);
+  expect(within(cards[1]!).getByRole("link")).toHaveAttribute("href", `/media/${MATRIX}`);
   // A movie's arrival is the card itself: no badge.
   expect(within(cards[1]!).queryByText(/new episode/)).toBeNull();
   // Widgets outside the default order are not shown.
-  expect(screen.queryByRole("region", { name: "Recently Added Movies" })).toBeNull();
+  expect(document.getElementById("recently-added-movies-rail")).toBeNull();
   // Library stats and the activity lists.
   expect(screen.getByText("1 added this week")).toBeInTheDocument();
   expect(screen.getByText(/3 episodes/)).toBeInTheDocument();
@@ -85,8 +93,23 @@ test("home_renders_recently_added_with_new_episode_badge", async () => {
 test("home_follows_the_home_widgets_preference", async () => {
   stubApi(home({ home_widgets: ["episodes", "hero", "recently_added_tv", "recently_added_tv", "bogus"] }));
   renderApp("/");
-  await screen.findByRole("region", { name: "Recently Added TV Shows" });
+  await waitFor(() => expect(document.getElementById("recently-added-tv-rail")).not.toBeNull());
   const keys = [...document.querySelectorAll("[id^='home-widget-']")].map((e) => e.id);
-  // Unported widgets are skipped silently; the rest keep the stored order.
-  expect(keys).toEqual(["home-widget-episodes", "home-widget-recently_added_tv"]);
+  // Unknown and repeated keys are dropped; the rest keep the stored order.
+  expect(keys).toEqual(["home-widget-episodes", "home-widget-hero", "home-widget-recently_added_tv"]);
+});
+
+test("home_edit_modal_toggles_and_saves_widgets", async () => {
+  const calls = stubApi({
+    ...home({ home_widgets: ["recently_added"] }),
+    "PATCH /api/v1/accounts/me/preferences": { body: {} },
+  });
+  renderApp("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Home" }));
+  const modal = await screen.findByRole("dialog");
+  expect(within(modal).getByText("Customize Home")).toBeInTheDocument();
+  fireEvent.click(within(modal).getByRole("checkbox", { name: /Library stats/ }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  const sent = calls.find((c) => c.method === "PATCH")?.body as { home_widgets: string[] };
+  expect(sent.home_widgets).toEqual(["recently_added", "library_stats"]);
 });
