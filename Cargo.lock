@@ -4300,6 +4300,7 @@ dependencies = [
  "regex",
  "rust-embed",
  "sea-orm",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -4308,6 +4309,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "utoipa",
  "uuid",
 ]
 

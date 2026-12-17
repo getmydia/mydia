@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use mydia_http::Feature;
 
-/// All 18 slices, in a stable order.
+/// All 18 slices, in a stable order, then the shell's own routes
+/// ([`crate::shell::ShellFeature`]).
 pub fn features() -> Vec<Arc<dyn Feature>> {
     vec![
         Arc::new(mydia_accounts::AccountsFeature),
@@ -25,6 +26,7 @@ pub fn features() -> Vec<Arc<dyn Feature>> {
         Arc::new(mydia_vpn::VpnFeature),
         Arc::new(mydia_plugins::PluginsFeature),
         Arc::new(mydia_media_servers::MediaServersFeature),
+        Arc::new(crate::shell::ShellFeature),
     ]
 }
 
@@ -36,7 +38,11 @@ mod tests {
 
     #[test]
     fn lists_all_eighteen_slices_once() {
-        let mut names: Vec<_> = features().iter().map(|f| f.name()).collect();
+        let mut names: Vec<_> = features()
+            .iter()
+            .map(|f| f.name())
+            .filter(|name| *name != "shell")
+            .collect();
         assert_eq!(names.len(), 18);
         names.sort_unstable();
         names.dedup();

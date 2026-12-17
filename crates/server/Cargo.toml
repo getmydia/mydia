@@ -45,12 +45,14 @@ mydia-subtitles = { path = "../features/subtitles" }
 mydia-system = { path = "../features/system" }
 mydia-vpn = { path = "../features/vpn" }
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+utoipa.workspace = true
 
 [dev-dependencies]
 assert_cmd = "2"
