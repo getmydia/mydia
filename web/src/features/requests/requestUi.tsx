@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { posterUrl } from "../../app/media";
-import { getLocale, useT } from "../../i18n";
+import { useT } from "../../i18n";
+import { type TimeDisplay, formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
-import type { MediaRequestView, MediaTypeFilter, RequestMediaType, RequestStatus, RequestUserView } from "./api";
+import type { MediaRequestView, RequestMediaType, RequestStatus, RequestUserView } from "./api";
 
 type T = ReturnType<typeof useT>;
 
@@ -53,45 +54,14 @@ export function isDetailable(request: MediaRequestView): boolean {
   return request.tmdb_id != null || request.tvdb_id != null;
 }
 
-export function formatRequestDate(t: T, iso: string | null | undefined): string {
+export function formatRequestDate(t: T, iso: string | null | undefined, display: TimeDisplay): string {
   if (!iso) return t("N/A");
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return t("N/A");
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
+  return formatDisplay(iso, "datetime", display);
 }
 
 export function userDisplayLabel(t: T, user: RequestUserView | null | undefined): string {
   if (!user) return t("Unknown");
   return user.display_name || user.username || user.email || t("Unknown");
-}
-
-export function MediaTypeFilterSelect({
-  value,
-  onChange,
-}: {
-  value: MediaTypeFilter;
-  onChange: (value: MediaTypeFilter) => void;
-}) {
-  const t = useT();
-  return (
-    <select
-      aria-label={t("Filter by media type")}
-      className="select select-bordered select-sm"
-      value={value}
-      onChange={(e) => onChange(e.target.value as MediaTypeFilter)}
-    >
-      <option value="all">{t.pt("selection", "All")}</option>
-      <option value="movie">{t("Movie")}</option>
-      <option value="tv_show">{t("TV Show")}</option>
-    </select>
-  );
 }
 
 // SIMPLIFIED(page:/requests): Detail modal displays stored request metadata, identifiers, and notes rather than fetching live TMDB/TVDB details from a relay endpoint.
@@ -105,6 +75,7 @@ export function RequestDetailModal({
   actions?: ReactNode;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   return (
     <Modal id="request-detail-modal" title={request.title} onClose={onClose}>
       <div className="space-y-4">
@@ -131,7 +102,7 @@ export function RequestDetailModal({
               {request.imdb_id && <span className="badge badge-xs badge-outline">IMDB: {request.imdb_id}</span>}
             </div>
             <p className="text-sm text-base-content/70">
-              {t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at) })}
+              {t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at, display) })}
             </p>
           </div>
         </div>
