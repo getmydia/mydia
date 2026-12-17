@@ -54,13 +54,13 @@ enum Rule {
 }
 
 /// `UserPreference.validate_preferences/1`, in Elixir's order, for the keys
-/// this port validates.
-///
-/// `SIMPLIFIED(table:user_preferences)`: `light_theme`, `dark_theme`,
-/// `discover_home_country`, `discover_streaming_services`, `home_widgets`,
-/// `poster_fields` and `library_listing` are stored unchecked, and
-/// `add_quality_profile_id` is not checked against quality profiles. A full
-/// port validates those keys and quality-profile references.
+/// this port validates. `add_quality_profile_id` is not checked against
+/// quality profiles.
+// SIMPLIFIED(table:user_preferences): `light_theme`, `dark_theme`,
+// `discover_home_country`, `discover_streaming_services`, `home_widgets`,
+// `poster_fields`, `library_listing` and `add_quality_profile_id` are stored
+// unchecked; a full port validates them like Elixir's
+// `UserPreference.validate_preferences/1`.
 const RULES: &[(&str, Rule)] = &[
     ("theme", Rule::OneOf(&["system", "light", "dark"])),
     (

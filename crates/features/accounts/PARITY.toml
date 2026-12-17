@@ -49,7 +49,7 @@ evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
 ]
-notes = "OIDC_CLIENT_SECRET, secret setting. SIMPLIFIED: token exchange authenticates with client_secret_post only (Elixir offers post and basic)."
+notes = "OIDC_CLIENT_SECRET, secret setting; the provider flow is configured only when OIDC_ENABLED is true and client id, secret and issuer/discovery URI are present."
 
 [[entry]]
 id = "config:auth.oidc_default_role"
@@ -535,21 +535,21 @@ notes = "Admin browser route: 302 /auth/login when signed out, 302 / when not an
 
 [[entry]]
 id = "route:GET /auth/:provider"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
     "mydia-accounts::oidc::discovery_failure_redirects_with_error",
 ]
-notes = "Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s. Errors redirect to /auth/login?error=<code> (Elixir flash) or /profile?error=<code> when a link intent is pending. SIMPLIFIED(oidc): an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text."
+notes = "SIMPLIFIED: an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text; failures redirect with ?error=<code> instead of Phoenix flash. Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s."
 
 [[entry]]
 id = "route:GET /auth/:provider/callback"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
     "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
 ]
-notes = "Verifies the signed state cookie and nonce, exchanges the code with PKCE, verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in. SIMPLIFIED: only oidc is a provider, ID tokens signed with HMAC are rejected, and failures redirect with ?error=<code> instead of Phoenix flash."
+notes = "SIMPLIFIED: token exchange uses client_secret_post only (Elixir also offers client_secret_basic), ID tokens signed with HMAC are always rejected instead of being accepted when userinfo verifies the subject, and failures redirect with ?error=<code> instead of Phoenix flash. Verifies the signed state cookie and nonce, exchanges the code with PKCE, verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in."
 
 [[entry]]
 id = "route:GET /auth/auto-login"
@@ -715,24 +715,24 @@ evidence = [
 
 [[entry]]
 id = "table:user_passkeys"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-accounts::entities::entities_load_from_baseline",
     "mydia-accounts::passkeys::registration_requires_password_and_stores_credentials",
     "mydia-accounts::passkeys::assertions_check_challenge_rp_user_handle_and_sign_count",
 ]
-notes = "COSE public key is stored as Erlang external-term bytes like Elixir's term_to_binary (decoded subset: int/binary/map), transports are a JSON string, credential_id is base64url without padding. SIMPLIFIED: attestation format none only (no packed/tpm trust roots); ES256 and RS256 verification."
+notes = "SIMPLIFIED: packed/tpm/self-attestation formats are refused (only the none format is accepted); a full port needs the other attestation formats Elixir's wax accepts with verify_trust_root false. COSE public key is stored as Erlang external-term bytes like Elixir's term_to_binary (decoded subset: int/binary/map), transports are a JSON string, credential_id is base64url without padding, and ES256 and RS256 signatures are verified."
 
 [[entry]]
 id = "table:user_preferences"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-accounts::entities::entities_load_from_baseline",
     "mydia-accounts::users::preferences_defaults_and_merge_keep_unknown_keys",
     "mydia-accounts::session::me_updates_profile_password_and_preferences",
     "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
 ]
-notes = "SIMPLIFIED: keys without a Phase 1 reader (theme slots, Discover, home widgets, poster fields, add-defaults) are stored untouched and not yet validated. A full port validates them like Elixir."
+notes = "SIMPLIFIED: light_theme, dark_theme, discover_home_country, discover_streaming_services, home_widgets, poster_fields, library_listing and add_quality_profile_id are stored unchecked (add-defaults is now surfaced in the profile UI; its library-path ids are checked against library paths); a full port validates those remaining keys like Elixir's UserPreference.validate_preferences/1."
 
 [[entry]]
 id = "table:user_recovery_codes"
