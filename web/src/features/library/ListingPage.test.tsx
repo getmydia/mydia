@@ -249,3 +249,65 @@ test("playback_badges_follow_the_poster_field", async () => {
   // The bar is not part of the field, as in Elixir.
   expect(within(cards[0]!).getByTestId("progress-bar")).toBeInTheDocument();
 });
+
+test("grid_density_toggle_changes_columns_and_persists", async () => {
+  window.localStorage.clear();
+  stubApi(base());
+  renderApp("/movies");
+  const list = await screen.findByRole("list", { name: "Media items" });
+  expect(list.className).toContain("sm:grid-cols-3");
+  fireEvent.click(screen.getByRole("radio", { name: "Compact" }));
+  await waitFor(() => expect(list.className).toContain("sm:grid-cols-4"));
+  expect(window.localStorage.getItem("mydia_grid_density")).toBe("compact");
+  fireEvent.click(screen.getByRole("radio", { name: "Dense" }));
+  await waitFor(() => expect(list.className).toContain("sm:grid-cols-6"));
+  expect(window.localStorage.getItem("mydia_grid_density")).toBe("dense");
+  window.localStorage.clear();
+});
+
+test("category_override_marker_is_shown_on_rows", async () => {
+  const rows = [
+    row({ id: AKIRA, title: "Akira", category: "anime_movie", category_override: true }),
+    row({ id: MATRIX, category_override: false }),
+  ];
+  stubApi(base({}, "admin", { "GET /api/v1/library/items": { body: page(rows) } }));
+  renderApp("/movies");
+  const cards = await findCards();
+  expect(within(cards[0]!).getByTitle("Anime (Manual override)")).toBeInTheDocument();
+  expect(within(cards[1]!).getByTitle("Movie (Auto-detected)")).toBeInTheDocument();
+});
+
+test("batch_edit_and_reclassify_actions_call_the_api_and_flash", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/edit": { body: { updated: 1 } },
+      "POST /api/v1/library/items/batch/reclassify": { body: { total: 2, updated: 1, skipped: 1, unchanged: 0 } },
+      "GET /api/v1/quality/profiles": { body: [{ id: "p1", name: "HD" }] },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await screen.findByRole("option", { name: "HD" });
+  fireEvent.change(screen.getByLabelText("Quality Profile"), { target: { value: "p1" } });
+  fireEvent.change(screen.getByLabelText("Monitored Status"), { target: { value: "true" } });
+  fireEvent.submit(document.getElementById("batch-edit-form")!);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.endsWith("/batch/edit"))?.body).toEqual({
+      ids: [AKIRA],
+      quality_profile_id: "p1",
+      monitored: true,
+    }),
+  );
+  expect(await screen.findByText("1 item updated successfully")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Re-classify" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.endsWith("/batch/reclassify"))?.body).toEqual({ ids: [AKIRA] }),
+  );
+  expect(await screen.findByText("Reclassified 1 item, 1 skipped (category override)")).toBeInTheDocument();
+});

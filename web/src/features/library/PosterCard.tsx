@@ -166,10 +166,28 @@ export function categoryLabel(t: T, category: string): string {
   }
 }
 
-export function CategoryBadge({ category, size = "xs" }: { category: string; size?: "xs" | "sm" }) {
+export function CategoryBadge({
+  category,
+  size = "xs",
+  override = false,
+}: {
+  category: string;
+  size?: "xs" | "sm";
+  override?: boolean;
+}) {
   const t = useT();
+  const label = categoryLabel(t, category);
+  const title = override
+    ? t("%{category} (Manual override)", { category: label })
+    : t("%{category} (Auto-detected)", { category: label });
   return (
-    <span className={`badge badge-${size} ${CATEGORY_CLASS[category] ?? "badge-ghost"}`}>{categoryLabel(t, category)}</span>
+    <span
+      className={`badge badge-${size} inline-flex items-center ${override ? "gap-1" : ""} ${CATEGORY_CLASS[category] ?? "badge-ghost"}`}
+      title={title}
+    >
+      {override && <Icon name="pencil-square" className={size === "xs" ? "h-2.5 w-2.5" : "h-3 w-3"} />}
+      {label}
+    </span>
   );
 }
 
@@ -367,7 +385,9 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
                   {show("status") && <StatusBadge status={row.status} />}
-                  {show("category") && row.category && <CategoryBadge category={row.category} />}
+                  {show("category") && row.category && (
+                    <CategoryBadge category={row.category} override={row.category_override} />
+                  )}
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
                   {show("content_rating") && row.content_rating && (

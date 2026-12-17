@@ -79,7 +79,7 @@ export function ListRow({ row, href, canEdit, selecting, selected, onToggleSelec
               <div className="line-clamp-1 text-sm text-base-content/60">{row.original_title}</div>
             )}
           </div>
-          {row.category && <CategoryBadge category={row.category} />}
+          {row.category && <CategoryBadge category={row.category} override={row.category_override} />}
           <ListProgressBadge progress={row.progress} />
         </div>
       </td>

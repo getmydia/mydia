@@ -194,3 +194,55 @@ test("failed_edit_shows_elixir_message_and_can_be_dismissed", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("lock_category_checkbox_starts_from_the_current_override", async () => {
+  stubApi(routes("admin", detail({ category_override: true })));
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  expect(screen.getByRole("checkbox", { name: /Lock category/ })).toBeChecked();
+  expect((screen.getByLabelText("Select Category") as HTMLSelectElement).value).toBe("tv_show");
+});
+
+test("category_edits_flash_success_and_failure_and_reset_reports_the_category", async () => {
+  const calls = stubApi(
+    routes("admin", detail({ category_override: true }), {
+      [`PATCH /api/v1/library/items/${SHOW}`]: { body: detail({ category: "anime_series", category_override: true }) },
+      [`POST /api/v1/library/items/${SHOW}/category/reset`]: { body: detail({ category: "tv_show", category_override: false }) },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Lock category/ }));
+  fireEvent.change(screen.getByLabelText("Select Category"), { target: { value: "anime_series" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Category" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ category: "anime_series", category_override: false }),
+  );
+  expect(await screen.findByText("Category updated successfully")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset to Auto" }));
+  expect(await screen.findByText("Category reset to auto-detected: TV Show")).toBeInTheDocument();
+});
+
+test("category_save_failure_and_monitoring_flashes", async () => {
+  stubApi(
+    routes("admin", detail(), {
+      [`PATCH /api/v1/library/items/${SHOW}`]: [
+        { status: 422, body: { error: { code: "invalid", message: "not a valid category" } } },
+        { body: detail({ monitored: false }) },
+      ],
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.change(screen.getByLabelText("Select Category"), { target: { value: "tv_show" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Category" }));
+  expect(await screen.findByText("Failed to update category")).toBeInTheDocument();
+
+  fireEvent.click(document.querySelector<HTMLElement>("#media-monitor-toggle")!);
+  expect(await screen.findByText("Monitoring disabled")).toBeInTheDocument();
+});

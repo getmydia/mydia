@@ -6,11 +6,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type User, canEditMedia, meQuery, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
+import { GridDensityToggle, useGridDensity } from "../../app/GridDensityToggle";
+import { gridColumnsClass } from "../../app/gridDensity";
 import { useT } from "../../i18n";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useFlash } from "../collections/flash";
@@ -188,9 +190,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   // A flash carried over a navigation (removing a section lands here).
   const [flash, setFlash] = useFlash(!section);
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [density, setDensity] = useGridDensity();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
   const sectionId = section?.id;
   const basePath = sectionId ? `/sections/${sectionId}` : BASE_PATH[kind];
   const heading = section ? section.name : kind === "movies" ? t("Movies") : t("TV Shows");
@@ -202,6 +206,14 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   // Libraries: the filter is offered only when two or more fit this page, and
   // a URL library that is not one of them is ignored.
   const options = useQuery({ ...optionsQuery, enabled: !section });
+  const qualityProfiles = useQuery({
+    queryKey: ["quality", "profiles"],
+    queryFn: async () => {
+      const { data } = await api.GET("/api/v1/quality/profiles");
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: batchEditOpen,
+  });
   const libraries = section ? [] : (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
   const offerLibraries = libraries.length >= 2;
   const filters: Filters = useMemo(() => {
@@ -397,6 +409,46 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
   });
+  const batchEdit = useMutation({
+    mutationFn: async (change: { monitored: boolean | null; quality_profile_id: string | null }) => {
+      const body: { ids: string[]; monitored?: boolean; quality_profile_id?: string } = { ids: [...selected] };
+      if (change.monitored !== null) body.monitored = change.monitored;
+      if (change.quality_profile_id) body.quality_profile_id = change.quality_profile_id;
+      const { data, error } = await api.POST("/api/v1/library/items/batch/edit", { body });
+      if (error || !data) throw new Error("could not update", { cause: error });
+      return data.updated;
+    },
+    onSuccess: (count) => {
+      setFlash({
+        kind: "info",
+        text: t.nt("%{count} item updated successfully", "%{count} items updated successfully", count),
+      });
+      setBatchEditOpen(false);
+      setSelecting(false);
+      setSelected(new Set());
+      void refresh();
+    },
+    onError: () => {
+      setFlash({ kind: "error", text: t("Failed to update items") });
+      setBatchEditOpen(false);
+    },
+  });
+  const batchReclassify = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST("/api/v1/library/items/batch/reclassify", {
+        body: { ids: [...selected] },
+      });
+      if (error || !data) throw new Error("could not reclassify", { cause: error });
+      return data;
+    },
+    onSuccess: (summary) => {
+      setFlash({ kind: "info", text: reclassifyFlash(t, summary) });
+      setSelecting(false);
+      setSelected(new Set());
+      void refresh();
+    },
+    onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
+  });
 
   // Selection: "Select all" means every match, not only the rows loaded.
   const total = summary?.total ?? 0;
@@ -505,6 +557,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           {section?.actions}
           <div className="ml-auto flex flex-nowrap items-center gap-2">
             <ViewToggle view={view} onChange={setView} />
+            {view === "grid" && <GridDensityToggle density={density} onChange={setDensity} />}
             {view === "grid" && (
               <PosterFieldsMenu
                 fields={fields}
@@ -622,7 +675,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       </div>
 
       {loading && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6" aria-hidden="true">
+        <div className={`grid gap-3 md:gap-4 ${gridColumnsClass(density)}`} aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (
             <div key={i} className="skeleton aspect-[2/3] w-full" />
           ))}
@@ -651,7 +704,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         {!loading && !empty && view === "grid" && (
           <ul
             aria-label={t("Media items")}
-            className="grid grid-cols-2 gap-3 pb-6 sm:grid-cols-3 md:grid-cols-4 md:gap-4 md:pb-8 lg:grid-cols-5 xl:grid-cols-6"
+            className={`grid gap-3 pb-6 md:gap-4 md:pb-8 ${gridColumnsClass(density)}`}
           >
             {rows.flatMap(({ row, index }) => [
               ...(index === matchStart ? [<DescriptionDivider key="description-divider" />] : []),
@@ -741,6 +794,28 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
                 <Icon name="bookmark-slash" className="h-4 w-4" />
               </button>
             </span>
+            <span className="tooltip tooltip-top" data-tip={t("Edit")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm"
+                aria-label={t("Edit")}
+                disabled={selected.size === 0}
+                onClick={() => setBatchEditOpen(true)}
+              >
+                <Icon name="pencil-square" className="h-4 w-4" />
+              </button>
+            </span>
+            <span className="tooltip tooltip-top" data-tip={t("Re-classify")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm"
+                aria-label={t("Re-classify")}
+                disabled={selected.size === 0 || batchReclassify.isPending}
+                onClick={() => batchReclassify.mutate()}
+              >
+                <Icon name="tag" className="h-4 w-4" />
+              </button>
+            </span>
             <span className="tooltip tooltip-top" data-tip={t("Add to Collection")}>
               <button
                 type="button"
@@ -775,6 +850,124 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           }}
         />
       )}
+
+      {batchEditOpen && (
+        <BatchEditModal
+          count={selected.size}
+          profiles={qualityProfiles.data ?? []}
+          busy={batchEdit.isPending}
+          onClose={() => setBatchEditOpen(false)}
+          onSubmit={(change) => batchEdit.mutate(change)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** `MediaLive.Index.ReclassifyFlash.message/1`. */
+function reclassifyFlash(t: ReturnType<typeof useT>, s: { updated: number; skipped: number; unchanged: number }): string {
+  if (s.updated > 0 && s.skipped > 0) {
+    return t.nt(
+      "Reclassified %{count} item, %{skipped} skipped (category override)",
+      "Reclassified %{count} items, %{skipped} skipped (category override)",
+      s.updated,
+      { skipped: s.skipped },
+    );
+  }
+  if (s.updated > 0) return t.nt("Reclassified %{count} item", "Reclassified %{count} items", s.updated);
+  if (s.skipped > 0) {
+    return t.nt(
+      "No changes - %{count} item has category override",
+      "No changes - %{count} items have category override",
+      s.skipped,
+    );
+  }
+  return t("No category changes detected");
+}
+
+/** `MediaLive.Index`'s batch edit modal: only changed fields are sent. */
+function BatchEditModal({
+  count,
+  profiles,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  count: number;
+  profiles: { id: string; name: string }[];
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (change: { monitored: boolean | null; quality_profile_id: string | null }) => void;
+}) {
+  const t = useT();
+  const [profileId, setProfileId] = useState("");
+  const [monitored, setMonitored] = useState("no_change");
+  const title = useId();
+  return (
+    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={title}>
+      <div className="modal-box">
+        <h3 id={title} className="mb-4 text-lg font-bold">
+          {t("Batch Edit")}
+        </h3>
+        <div role="note" className="alert alert-info mb-4">
+          <span>
+            {t.nt(
+              "Editing %{count} item. Only fields you change will be updated.",
+              "Editing %{count} items. Only fields you change will be updated.",
+              count,
+            )}
+          </span>
+        </div>
+        <form
+          id="batch-edit-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit({
+              quality_profile_id: profileId || null,
+              monitored: monitored === "no_change" ? null : monitored === "true",
+            });
+          }}
+        >
+          <label className="label" htmlFor="batch-edit-quality-profile">
+            <span className="label-text">{t("Quality Profile")}</span>
+          </label>
+          <select
+            id="batch-edit-quality-profile"
+            className="select select-bordered mb-4 w-full"
+            value={profileId}
+            onChange={(e) => setProfileId(e.target.value)}
+          >
+            <option value="">{t("— No change —")}</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <label className="label" htmlFor="batch-edit-monitored">
+            <span className="label-text">{t("Monitored Status")}</span>
+          </label>
+          <select
+            id="batch-edit-monitored"
+            className="select select-bordered w-full"
+            value={monitored}
+            onChange={(e) => setMonitored(e.target.value)}
+          >
+            <option value="no_change">{t("— No change —")}</option>
+            <option value="true">{t.pt("monitoring", "Monitored")}</option>
+            <option value="false">{t.pt("monitoring", "Unmonitored")}</option>
+          </select>
+        </form>
+        <div className="modal-action">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {t("Cancel")}
+          </button>
+          <button type="submit" form="batch-edit-form" className="btn btn-primary" disabled={busy}>
+            <Icon name="check" className="h-4 w-4" /> {t("Apply Changes")}
+          </button>
+        </div>
+      </div>
+      <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
 }

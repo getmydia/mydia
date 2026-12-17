@@ -2913,6 +2913,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/batch/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets `monitored` and/or `quality_profile_id` on several items
+         *     (`BulkWrites.update_media_items_batch/4`), skipping items the caller may
+         *     not see.
+         */
+        post: operations["library_batch_edit_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/batch/monitored": {
         parameters: {
             query?: never;
@@ -2927,6 +2948,26 @@ export interface paths {
          *     skipped.
          */
         post: operations["library_set_items_monitored"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/batch/reclassify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reclassifies several items from their metadata (`ReclassifyFlash`'s
+         *     action), skipping hidden items the caller may not see.
+         */
+        post: operations["library_reclassify_items"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7267,9 +7308,18 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        LibraryBatchEditBody: {
+            ids: string[];
+            monitored?: boolean | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+        };
         LibraryBatchMonitoredBody: {
             ids: string[];
             monitored: boolean;
+        };
+        LibraryBatchReclassifyBody: {
+            ids: string[];
         };
         /**
          * @description One calendar entry (Elixir `Media.Structs.CalendarEntry`, without the
@@ -7947,6 +7997,13 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description Summary of a reclassification pass (`Media.reclassify_media_items/2`). */
+        LibraryReclassifySummary: {
+            skipped: number;
+            total: number;
+            unchanged: number;
+            updated: number;
+        };
         /** @enum {string} */
         LibraryReviewBand: "all" | "ready" | "needs_attention" | "no_match";
         /** @description One listing card. */
@@ -7957,6 +8014,11 @@ export interface components {
              */
             added_at: string;
             category?: string | null;
+            /**
+             * @description Whether the category was set by hand (automatic reclassification
+             *     leaves it alone).
+             */
+            category_override: boolean;
             /** @description `metadata.content_rating`. */
             content_rating?: string | null;
             episode_count?: null | components["schemas"]["LibraryEpisodeCount"];
@@ -17375,6 +17437,44 @@ export interface operations {
             };
         };
     };
+    library_batch_edit_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBatchEditBody"];
+            };
+        };
+        responses: {
+            /** @description Items written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The quality profile does not exist */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_set_items_monitored: {
         parameters: {
             query?: never;
@@ -17395,6 +17495,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reclassify_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBatchReclassifyBody"];
+            };
+        };
+        responses: {
+            /** @description Reclassification summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReclassifySummary"];
                 };
             };
             /** @description May not edit media */

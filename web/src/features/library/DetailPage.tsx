@@ -25,7 +25,7 @@ import {
   categoryLabel,
   formatFileSize,
 } from "./PosterCard";
-import { EpisodeMonitoringMenu, FileRow, SeasonList, formatDate } from "./SeasonList";
+import { EpisodeMonitoringMenu, FileRow, SeasonList, formatDate, presetLabel } from "./SeasonList";
 
 type Detail = components["schemas"]["LibraryMediaDetail"];
 type Preset = components["schemas"]["LibraryMonitoringPreset"];
@@ -106,8 +106,8 @@ function CategoryModal({
   const t = useT();
   const title = useId();
   const select = useId();
-  const [value, setValue] = useState("");
-  const [lock, setLock] = useState(true);
+  const [value, setValue] = useState(item.category ?? "");
+  const [lock, setLock] = useState(item.category_override);
   const lockId = useId();
   const options = item.type === "movie" ? MOVIE_CATEGORIES : SERIES_CATEGORIES;
   return (
@@ -188,31 +188,63 @@ function useEdits(id: string) {
   const queryClient = useQueryClient();
   const t = useT();
   const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const path = { id };
-  // One mutation per action; each failure names itself with Elixir's flash.
-  const options = <V,>(
-    fn: (v: V) => Promise<{ error?: unknown; response: Response }>,
-    message: string,
-  ): UseMutationOptions<void, Error, V> => ({
+  // One mutation per action; each failure names itself with Elixir's flash,
+  // and each success shows Elixir's confirmation.
+  const options = <V, R = unknown>(
+    fn: (v: V) => Promise<{ data?: R; error?: unknown; response: Response }>,
+    failureText: string,
+    notice?: (data: R | undefined, v: V) => string,
+  ): UseMutationOptions<R | undefined, Error, V> => ({
     mutationFn: async (v: V) => {
-      const { error, response } = await fn(v);
+      const { data, error, response } = await fn(v);
       if (error || !response.ok) throw new Error("edit failed", { cause: error });
+      return data;
     },
-    onMutate: () => setFailure(null),
-    onError: () => setFailure(message),
+    onMutate: () => {
+      setFailure(null);
+      setNotice(null);
+    },
+    onSuccess: (data, v) => {
+      if (notice) setNotice(notice(data, v));
+    },
+    onError: () => setFailure(failureText),
     onSettled: () => refresh(queryClient),
   });
-  const item = useMutation(
+  const category = useMutation(
     options(
-      (body: components["schemas"]["LibraryItemPatch"]) =>
+      (body: { category: string; category_override: boolean }) =>
         api.PATCH("/api/v1/library/items/{id}", { params: { path }, body }),
+      t("Failed to update category"),
+      () => t("Category updated successfully"),
+    ),
+  );
+  const monitoring = useMutation(
+    options(
+      (monitored: boolean) => api.PATCH("/api/v1/library/items/{id}", { params: { path }, body: { monitored } }),
       t("Failed to update monitoring"),
+      (_data, monitored) => (monitored ? t("Monitoring enabled") : t("Monitoring disabled")),
+    ),
+  );
+  const newSeasons = useMutation(
+    options(
+      (monitor_new_seasons: "all" | "none") =>
+        api.PATCH("/api/v1/library/items/{id}", { params: { path }, body: { monitor_new_seasons } }),
+      t("Failed to update monitoring"),
+      (_data, mode) =>
+        mode === "all" ? t("New seasons will be monitored") : t("New seasons will not be monitored"),
     ),
   );
   const reset = useMutation(
     options(
       (_: void) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }),
       t("Failed to reset category"),
+      (data) => {
+        const updated = data as Detail | undefined;
+        const label = updated?.category ? categoryOption(t, updated.category) : t("Unknown");
+        return t("Category reset to auto-detected: %{category}", { category: label });
+      },
     ),
   );
   const episode = useMutation(
@@ -220,6 +252,7 @@ function useEdits(id: string) {
       (v: { id: string; monitored: boolean }) =>
         api.PATCH("/api/v1/library/episodes/{id}", { params: { path: { id: v.id } }, body: { monitored: v.monitored } }),
       t("Failed to update monitoring"),
+      (_, v) => (v.monitored ? t("Episode monitoring enabled") : t("Episode monitoring disabled")),
     ),
   );
   const season = useMutation(
@@ -230,15 +263,44 @@ function useEdits(id: string) {
           body: { monitored: v.monitored },
         }),
       t("Failed to update season monitoring"),
+      (data, v) => {
+        const count = (data as { updated?: number } | undefined)?.updated ?? 0;
+        return v.monitored
+          ? t.nt("Monitoring enabled for %{count} episode in Season %{season}", "Monitoring enabled for %{count} episodes in Season %{season}", count, { season: v.season })
+          : t.nt("Monitoring disabled for %{count} episode in Season %{season}", "Monitoring disabled for %{count} episodes in Season %{season}", count, { season: v.season });
+      },
     ),
   );
   const preset = useMutation(
     options(
       (p: Preset) => api.POST("/api/v1/library/items/{id}/episode-monitoring", { params: { path }, body: { preset: p } }),
       t("Failed to apply episode monitoring"),
+      (data, p) => {
+        const count = (data as { updated?: number } | undefined)?.updated ?? 0;
+        return t.nt(
+          "Applied '%{preset}' monitoring to %{count} episode",
+          "Applied '%{preset}' monitoring to %{count} episodes",
+          count,
+          { preset: presetLabel(t, p) },
+        );
+      },
     ),
   );
-  return { item, reset, episode, season, preset, failure, dismiss: () => setFailure(null) };
+  return {
+    category,
+    monitoring,
+    newSeasons,
+    reset,
+    episode,
+    season,
+    preset,
+    failure,
+    notice,
+    dismiss: () => {
+      setFailure(null);
+      setNotice(null);
+    },
+  };
 }
 
 function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
@@ -315,8 +377,8 @@ function Detail({ item }: { item: Detail }) {
                   id="media-monitor-toggle"
                   className={`btn btn-sm gap-1 ${item.monitored ? "btn-primary" : "btn-ghost"}`}
                   aria-pressed={item.monitored}
-                  disabled={edits.item.isPending}
-                  onClick={() => edits.item.mutate({ monitored: !item.monitored })}
+                  disabled={edits.monitoring.isPending}
+                  onClick={() => edits.monitoring.mutate(!item.monitored)}
                 >
                   <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
                   {item.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
@@ -460,9 +522,12 @@ function Detail({ item }: { item: Detail }) {
             </ul>
           )}
 
-          {edits.failure && (
-            <div role="alert" className="alert alert-error">
-              <span>{edits.failure}</span>
+          {(edits.notice || edits.failure) && (
+            <div
+              role={edits.failure ? "alert" : "status"}
+              className={`alert ${edits.failure ? "alert-error" : "alert-success"}`}
+            >
+              <span>{edits.notice ?? edits.failure}</span>
               <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Dismiss")} onClick={edits.dismiss}>
                 <Icon name="x-mark" className="h-4 w-4" />
               </button>
@@ -499,7 +564,7 @@ function Detail({ item }: { item: Detail }) {
                             className="checkbox checkbox-xs"
                             checked={item.monitor_new_seasons === "all"}
                             onChange={(e) =>
-                              edits.item.mutate({ monitor_new_seasons: e.target.checked ? "all" : "none" })
+                              edits.newSeasons.mutate(e.target.checked ? "all" : "none")
                             }
                           />
                           <span>{t("New seasons")}</span>
@@ -534,9 +599,9 @@ function Detail({ item }: { item: Detail }) {
       {categoryOpen && (
         <CategoryModal
           item={item}
-          busy={edits.item.isPending || edits.reset.isPending}
+          busy={edits.category.isPending || edits.reset.isPending}
           onClose={() => setCategoryOpen(false)}
-          onSave={(category, lock) => edits.item.mutate({ category, category_override: lock }, { onSuccess: () => setCategoryOpen(false) })}
+          onSave={(category, lock) => edits.category.mutate({ category, category_override: lock }, { onSuccess: () => setCategoryOpen(false) })}
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
         />
       )}
@@ -547,7 +612,7 @@ function Detail({ item }: { item: Detail }) {
 function CategoryBadgeOrFallback({ item }: { item: Detail }) {
   const t = useT();
   return item.category ? (
-    <CategoryBadge category={item.category} size="sm" />
+    <CategoryBadge category={item.category} size="sm" override={item.category_override} />
   ) : (
     <span className="badge badge-ghost">{item.type === "movie" ? t("Movie") : t("TV Show")}</span>
   );
