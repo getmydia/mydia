@@ -379,6 +379,53 @@ async fn download_monitor_soft_stalls_then_rejects_escalated_download() {
 }
 
 #[tokio::test]
+async fn download_monitor_stall_escalation_emits_only_download_failed() {
+    for backend in backends() {
+        let (url, _mock) = spawn_mock(json!([torrent("stall", "Stall", 4, 0.5)])).await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Stall".to_owned(),
+                indexer: Some("idx".to_owned()),
+                metadata: Some(json!({"guid": "g-stall"})),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("stall".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let now = ctx.clock.now();
+        let very_old = mydia_db::types::UtcMicros::new(now - Duration::minutes(181));
+        let recent = mydia_db::types::UtcMicros::new(now - Duration::seconds(30));
+        service
+            .update_download(row.clone(), |active| {
+                active.stalled_since = Set(Some(very_old));
+                active.last_progress_at = Set(Some(very_old));
+                active.last_observed_at = Set(Some(recent));
+                active.last_known_bytes = Set(Some(100));
+            })
+            .await
+            .unwrap();
+
+        let mut events = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok);
+        assert!(service.get_download(row.id.0).await.unwrap().is_none());
+
+        let mut kinds = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            kinds.push(event.kind);
+        }
+        assert_eq!(kinds, vec!["download.failed".to_owned()], "{backend:?}");
+    }
+}
+
+#[tokio::test]
 async fn download_monitor_removes_imported_download_when_remove_completed() {
     for backend in backends() {
         let (url, mock) = spawn_mock(json!([torrent("done", "Done", 0, 1.0)])).await;

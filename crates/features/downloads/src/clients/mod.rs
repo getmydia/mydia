@@ -152,6 +152,17 @@ impl AdapterConfig {
         }
     }
 
+    /// A non-negative integer under `connection_settings` (a JSON number or a
+    /// numeric string).
+    #[must_use]
+    pub fn setting_u64(&self, key: &str) -> Option<u64> {
+        match self.connection_settings.get(key)? {
+            Value::Number(number) => number.as_u64(),
+            Value::String(text) => text.trim().parse().ok(),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn api_key(&self) -> Option<&str> {
         self.api_key

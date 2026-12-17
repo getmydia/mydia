@@ -393,7 +393,10 @@ id = "integration:download_client:qbittorrent"
 status = "verified"
 evidence = [
     "mydia-downloads::adapters::qbittorrent_adapter_logs_in_and_parses_torrents",
+    "mydia-downloads::adapters::qbittorrent_add_verifies_torrent_present_on_retry",
+    "mydia-downloads::adapters::qbittorrent_add_fails_when_torrent_never_lands",
 ]
+notes = "add_torrent verifies the torrent actually landed by polling `/api/v2/torrents/info?hashes=<hash>` (defaults 5 attempts / 250ms, configurable through connection_settings `post_add_poll_attempts` and `post_add_poll_interval_ms`) and returns Elixir's `Torrent not present in qBittorrent after add (may have been silently rejected)` api_error when it never appears."
 
 [[entry]]
 id = "integration:download_client:rqbit"
@@ -421,7 +424,9 @@ id = "integration:download_client:transmission"
 status = "verified"
 evidence = [
     "mydia-downloads::adapters::transmission_adapter_handles_session_and_rpc",
+    "mydia-downloads::adapters::transmission_add_url_does_not_fetch_locally_and_records_rpc_hash",
 ]
+notes = "add_torrent sends magnet/URL/metainfo to `torrent-add` and records the hash from `torrent-added`/`torrent-duplicate`; URL inputs are never fetched locally (matching Elixir, which never calls TorrentHash.extract for Transmission)."
 
 [[entry]]
 id = "job:Mydia.Jobs.BlacklistCleanup"
@@ -438,9 +443,10 @@ evidence = [
     "mydia-downloads::monitor::download_monitor_does_not_mark_missing_when_client_unreachable",
     "mydia-downloads::monitor::download_monitor_flags_stuck_download_and_enqueues_retry",
     "mydia-downloads::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
+    "mydia-downloads::monitor::download_monitor_stall_escalation_emits_only_download_failed",
     "mydia-downloads::monitor::download_monitor_removes_imported_download_when_remove_completed",
 ]
-notes = "SIMPLIFIED(download_monitor): the pre-completion content check, auto-reject cap, rqbit early import, untracked-torrent matching, external-torrent adoption scan, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Core poll implemented and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection/client-removal follow-up/fast-followup enqueue."
+notes = "SIMPLIFIED(download_monitor): the pre-completion content check, auto-reject cap, rqbit early import, untracked-torrent matching, external-torrent adoption scan, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Core poll implemented and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection/client-removal follow-up/fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
@@ -527,11 +533,12 @@ evidence = [
     "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
     "mydia-downloads::service::retry_import_enqueues_media_import_and_clears_failure_fields",
     "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+    "mydia-downloads::monitor::download_monitor_stall_escalation_emits_only_download_failed",
     "mydia-downloads::grab::initiate_download_rejects_active_duplicates_by_target_and_url",
     "mydia-downloads::grab::initiate_download_checks_existing_media_files",
     "mydia-downloads::grab::initiate_download_adds_to_client_persists_metadata_and_emits_event",
 ]
-notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), but queue reject_release infers the replacement search worker (movie vs tv_show) from episode id/season metadata instead of the library item type, and deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. SIMPLIFIED(initiate_download): TorrentFetch (redirect/cookie/FlareSolverr fetching, body classification, magnet scraping, tracker enrichment and banned info-hash refusal), WantedFiles file selection, DiskGuard, the initial SeedingLimits push, FilePreview/only_files and default priority pass-through are not ported; presence/undo is checked only for magnets, so URL/NZB adds are never undone; automatic season-pack grabs carry only season_number (no episode_count/episode_ids) and fall back to the season's full episode list for existing-file checks."
+notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), but queue reject_release infers the replacement search worker (movie vs tv_show) from episode id/season metadata instead of the library item type, deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters, and reject_release supports Elixir's event option (`RejectEvent::None` suppresses `download.cancelled`, used by the monitor's stall escalation which emits `download.failed`); monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. SIMPLIFIED(initiate_download): TorrentFetch (redirect/cookie/FlareSolverr fetching, body classification, magnet scraping, tracker enrichment and banned info-hash refusal), WantedFiles file selection, DiskGuard, the initial SeedingLimits push, FilePreview/only_files and default priority pass-through are not ported; presence/undo is checked only for magnets, so URL/NZB adds are never undone; automatic season-pack grabs carry only season_number (no episode_count/episode_ids) and fall back to the season's full episode list for existing-file checks."
 
 [[entry]]
 id = "table:path_mapping_configs"

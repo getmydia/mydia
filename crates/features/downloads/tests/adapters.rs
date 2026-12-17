@@ -14,6 +14,7 @@
 mod common;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
@@ -128,6 +129,49 @@ async fn transmission_rpc(
         _ => json!({"result": "unsupported"}),
     };
     Json(response).into_response()
+}
+
+async fn trap_torrent(State(hits): State<Arc<AtomicUsize>>) -> impl IntoResponse {
+    hits.fetch_add(1, Ordering::SeqCst);
+    (StatusCode::OK, "not a torrent")
+}
+
+#[tokio::test]
+async fn transmission_add_url_does_not_fetch_locally_and_records_rpc_hash() {
+    let state = TransmissionState::default();
+    let app = Router::new()
+        .route("/transmission/rpc", post(transmission_rpc))
+        .with_state(state.clone());
+    let url = spawn_router(app).await;
+
+    // A trap HTTP server: any request means Mydia fetched the .torrent itself
+    // instead of handing the URL to Transmission.
+    let traps = Arc::new(AtomicUsize::new(0));
+    let trap_app = Router::new()
+        .route("/release.torrent", get(trap_torrent))
+        .with_state(traps.clone());
+    let trap_url = spawn_router(trap_app).await;
+    let torrent_url = format!("{trap_url}/release.torrent");
+
+    let cfg = config(ClientType::Transmission, &url);
+    let adapter = adapter_for(ClientType::Transmission);
+    let hash = adapter
+        .add_torrent(
+            &cfg,
+            TorrentInput::Url(torrent_url.clone()),
+            &AddOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hash, "ABCDEF0123456789ABCDEF0123456789ABCDEF01");
+    assert_eq!(traps.load(Ordering::SeqCst), 0);
+
+    let log = state.log.lock().unwrap();
+    let add = log
+        .iter()
+        .find(|entry| entry["method"] == "torrent-add")
+        .unwrap();
+    assert_eq!(add["arguments"]["filename"], json!(torrent_url));
 }
 
 #[tokio::test]
@@ -392,6 +436,114 @@ async fn qbittorrent_adapter_logs_in_and_parses_torrents() {
     let add = log.iter().find(|(kind, _, _)| kind == "add").unwrap();
     assert!(add.2.contains("urls=magnet"));
     assert!(add.2.contains("category=movies"));
+}
+
+#[derive(Clone)]
+struct QbitVerifyState {
+    info_calls: Arc<AtomicUsize>,
+    /// First `/torrents/info` call (1-based) that reports the torrent; `0`
+    /// means it never appears.
+    present_from_call: usize,
+}
+
+async fn qbit_verify_login() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(header::SET_COOKIE, "SID=session-cookie; Path=/")],
+        "Ok.",
+    )
+}
+
+async fn qbit_verify_add() -> impl IntoResponse {
+    (StatusCode::OK, "Ok.")
+}
+
+async fn qbit_verify_info(
+    State(state): State<QbitVerifyState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let call = state.info_calls.fetch_add(1, Ordering::SeqCst) + 1;
+    let hash = query.get("hashes").cloned().unwrap_or_default();
+    if state.present_from_call != 0 && call >= state.present_from_call {
+        Json(json!([{
+            "hash": hash.to_ascii_lowercase(),
+            "name": "Movie.mkv",
+            "state": "downloading",
+            "save_path": "/downloads"
+        }]))
+    } else {
+        Json(json!([]))
+    }
+}
+
+fn qbit_verify_router(state: QbitVerifyState) -> Router {
+    Router::new()
+        .route("/api/v2/auth/login", post(qbit_verify_login))
+        .route("/api/v2/torrents/add", post(qbit_verify_add))
+        .route("/api/v2/torrents/info", get(qbit_verify_info))
+        .with_state(state)
+}
+
+#[tokio::test]
+async fn qbittorrent_add_verifies_torrent_present_on_retry() {
+    let state = QbitVerifyState {
+        info_calls: Arc::default(),
+        present_from_call: 2,
+    };
+    let url = spawn_router(qbit_verify_router(state.clone())).await;
+    let mut cfg = qbit_cfg(&url);
+    cfg.connection_settings = json!({
+        "post_add_poll_attempts": 3,
+        "post_add_poll_interval_ms": 1,
+    });
+    let adapter = adapter_for(ClientType::Qbittorrent);
+
+    let hash = adapter
+        .add_torrent(
+            &cfg,
+            TorrentInput::Magnet(
+                "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01".to_owned(),
+            ),
+            &AddOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hash, "abcdef0123456789abcdef0123456789abcdef01");
+    assert_eq!(state.info_calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn qbittorrent_add_fails_when_torrent_never_lands() {
+    let state = QbitVerifyState {
+        info_calls: Arc::default(),
+        present_from_call: 0,
+    };
+    let url = spawn_router(qbit_verify_router(state.clone())).await;
+    let mut cfg = qbit_cfg(&url);
+    cfg.connection_settings = json!({
+        "post_add_poll_attempts": 2,
+        "post_add_poll_interval_ms": 1,
+    });
+    let adapter = adapter_for(ClientType::Qbittorrent);
+
+    let error = adapter
+        .add_torrent(
+            &cfg,
+            TorrentInput::Magnet(
+                "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01".to_owned(),
+            ),
+            &AddOptions::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ClientError::ApiError(_)), "{error:?}");
+    assert!(
+        error
+            .message()
+            .contains("Torrent not present in qBittorrent after add"),
+        "{error}"
+    );
+    assert_eq!(state.info_calls.load(Ordering::SeqCst), 2);
 }
 
 // ── SABnzbd ────────────────────────────────────────────────────────────────

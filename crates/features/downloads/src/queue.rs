@@ -13,6 +13,16 @@ use crate::history::NewDownload;
 use crate::model::{AddOptions, ClientConfig, Protocol, RetryKind, TorrentInput};
 use crate::service::Downloads;
 
+/// The `:event` option of `Queue.reject_release/2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RejectEvent {
+    /// `:cancelled` (the default): emit `download.cancelled`.
+    Cancelled,
+    /// `:none`: emit nothing; the caller emits its own more specific event
+    /// (the download monitor's stall escalation emits `download.failed`).
+    None,
+}
+
 impl Downloads {
     pub(crate) async fn client_for_name(
         &self,
@@ -75,7 +85,8 @@ impl Downloads {
     }
 
     /// `Queue.reject_release/2`: blacklists the release, removes it from its
-    /// client (best effort), deletes the row, and queues a replacement search.
+    /// client (best effort), deletes the row, queues a replacement search and
+    /// emits `download.cancelled`.
     /// SIMPLIFIED(queue): replacement search worker selection infers movie vs
     /// `tv_show` from the download's episode id and season-pack metadata
     /// instead of looking up `media_items.type` (owned by the library slice).
@@ -85,6 +96,28 @@ impl Downloads {
         failure_reason: &str,
         ttl_days: Option<i64>,
         actor_id: &str,
+    ) -> Result<(), DownloadsError> {
+        self.reject_release_with_event(
+            download,
+            failure_reason,
+            ttl_days,
+            actor_id,
+            RejectEvent::Cancelled,
+        )
+        .await
+    }
+
+    /// `Queue.reject_release/2` with its `:event` option: `RejectEvent::None`
+    /// suppresses `download.cancelled` so callers that emit their own more
+    /// specific event (the download monitor's `download.failed`) do not write
+    /// two activity entries for one rejection.
+    pub async fn reject_release_with_event(
+        &self,
+        download: downloads::Model,
+        failure_reason: &str,
+        ttl_days: Option<i64>,
+        actor_id: &str,
+        event: RejectEvent,
     ) -> Result<(), DownloadsError> {
         self.blacklist_download(&download, failure_reason, ttl_days)
             .await;
@@ -106,14 +139,16 @@ impl Downloads {
         if let Some(job) = search {
             self.jobs.insert(job).await?;
         }
-        self.emit_download_event(
-            "download.cancelled",
-            &download,
-            "user",
-            actor_id,
-            mydia_events::activity::Severity::Info,
-            json!({}),
-        );
+        if event == RejectEvent::Cancelled {
+            self.emit_download_event(
+                "download.cancelled",
+                &download,
+                "user",
+                actor_id,
+                mydia_events::activity::Severity::Info,
+                json!({}),
+            );
+        }
         Ok(())
     }
 

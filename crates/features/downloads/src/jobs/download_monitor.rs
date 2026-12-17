@@ -23,6 +23,7 @@ use crate::entities::downloads;
 use crate::history::ListDownloads;
 use crate::jobs::DOWNLOAD_MONITOR;
 use crate::model::DownloadView;
+use crate::queue::RejectEvent;
 use crate::service::Downloads;
 
 const OBSERVATION_GAP_SECONDS: i64 = 360;
@@ -398,11 +399,12 @@ impl DownloadMonitor {
                     let message = format!("no progress for {}", format_window(grace + escalation));
                     match self
                         .downloads
-                        .reject_release(
+                        .reject_release_with_event(
                             row.clone(),
                             "stalled",
                             Some(STALL_BLACKLIST_TTL_DAYS),
                             "download_monitor",
+                            RejectEvent::None,
                         )
                         .await
                     {

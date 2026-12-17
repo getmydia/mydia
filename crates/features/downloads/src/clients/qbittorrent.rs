@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use mydia_net::{Method, RawRequest};
@@ -14,6 +15,13 @@ use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, ListOptions, Protocol, RemoveOptions,
     TorrentInput,
 };
+
+/// How many times to poll `/torrents/info` after add before declaring the
+/// torrent was silently rejected by qBittorrent (Elixir
+/// `@default_post_add_poll_attempts`).
+const DEFAULT_POST_ADD_POLL_ATTEMPTS: u64 = 5;
+/// Delay between those polls (Elixir `@post_add_poll_interval_ms`).
+const DEFAULT_POST_ADD_POLL_INTERVAL_MS: u64 = 250;
 
 static SESSION_CACHE: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -354,6 +362,49 @@ async fn get_info(
     http::json_body(&reply)
 }
 
+/// `QBittorrent.verify_torrent_present/3`: qBittorrent answers "Ok." even when
+/// it silently drops bad input, so poll `/api/v2/torrents/info?hashes=<hash>`
+/// (Elixir default 5 attempts, 250ms apart) and fail the add when the torrent
+/// never lands. Attempts and interval come from `connection_settings`
+/// (`post_add_poll_attempts`, `post_add_poll_interval_ms`), mirroring Elixir's
+/// `config[:options]`.
+async fn verify_torrent_present(config: &AdapterConfig, hash: &str) -> Result<(), ClientError> {
+    let attempts = config
+        .setting_u64("post_add_poll_attempts")
+        .unwrap_or(DEFAULT_POST_ADD_POLL_ATTEMPTS);
+    let interval_ms = config
+        .setting_u64("post_add_poll_interval_ms")
+        .unwrap_or(DEFAULT_POST_ADD_POLL_INTERVAL_MS);
+    let mut attempts_left = attempts;
+    loop {
+        if attempts_left == 0 {
+            tracing::debug!(
+                hash,
+                attempts,
+                "qBittorrent did not report the added torrent"
+            );
+            return Err(ClientError::api_error(
+                "Torrent not present in qBittorrent after add (may have been silently rejected)",
+            ));
+        }
+        let present = match get_info(config, vec![("hashes".to_owned(), hash.to_owned())]).await {
+            Ok(Value::Array(items)) => !items.is_empty(),
+            Ok(_) => false,
+            Err(error @ (ClientError::AuthenticationFailed(_) | ClientError::InvalidConfig(_))) => {
+                return Err(error);
+            }
+            Err(_) => false,
+        };
+        if present {
+            return Ok(());
+        }
+        if attempts_left > 1 {
+            tokio::time::sleep(Duration::from_millis(interval_ms)).await;
+        }
+        attempts_left -= 1;
+    }
+}
+
 async fn toggle(
     config: &AdapterConfig,
     client_id: &str,
@@ -419,6 +470,7 @@ impl DownloadClient for QBittorrent {
         if text.trim().eq_ignore_ascii_case("fails.") {
             return Err(ClientError::api_error("Failed to add torrent"));
         }
+        verify_torrent_present(config, &hash).await?;
         Ok(hash)
     }
 

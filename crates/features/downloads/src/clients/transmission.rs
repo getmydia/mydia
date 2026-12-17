@@ -6,7 +6,6 @@ use mydia_net::{Method, RawRequest};
 use serde_json::{Value, json};
 
 use super::helpers::{self, parse_non_negative_i64, parse_timestamp_unix};
-use super::torrent_hash;
 use super::{AdapterConfig, ClientError, DownloadClient, http};
 use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, ListOptions, Protocol, RemoveOptions,
@@ -276,7 +275,9 @@ impl DownloadClient for Transmission {
         input: TorrentInput,
         opts: &AddOptions,
     ) -> Result<String, ClientError> {
-        let hash = torrent_hash::extract(input.clone(), false).await?;
+        // Elixir sends magnet/URL/metainfo to the RPC and takes the hash from
+        // the `torrent-added`/`torrent-duplicate` response; it never extracts
+        // the hash locally, so a URL grab is fetched by Transmission, not Mydia.
         let arguments = add_arguments(&input, opts, config);
         let reply = rpc_call(config, "torrent-add", arguments).await?;
         let result = reply
@@ -291,8 +292,14 @@ impl DownloadClient for Transmission {
         let added = reply
             .pointer("/arguments/torrent-added/hashString")
             .or_else(|| reply.pointer("/arguments/torrent-duplicate/hashString"))
-            .and_then(Value::as_str);
-        Ok(added.map_or(hash, str::to_owned))
+            .and_then(Value::as_str)
+            .filter(|hash| !hash.is_empty());
+        match added {
+            Some(hash) => Ok(hash.to_owned()),
+            None => Err(ClientError::api_error(
+                "Failed to add torrent: response did not include a torrent hash",
+            )),
+        }
     }
 
     async fn get_status(
