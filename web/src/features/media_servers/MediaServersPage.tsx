@@ -1,24 +1,33 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { AdminPage } from "../small_admin/AdminPage";
+import { Hero, type HeroName } from "../small_admin/Hero";
+import {
+  AdminList,
+  AdminRow,
+  EnvLockBadge,
+  RowAction,
+  RowActions,
+  useEnvReadOnlyReason,
+} from "../small_admin/kit";
+import { formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import {
   type MediaServerConfigView,
   deleteConfig,
   healthMap,
   listAllSyncRuns,
   listConfigs,
+  listLinks,
   mediaServersKeys,
   syncNow,
   testConfig,
 } from "./api";
 import { LinksModal } from "./LinksModal";
 import { ServerFormModal } from "./ServerFormModal";
-import { SyncRunsModal } from "./SyncRunsModal";
 import {
-  formatDateTime,
   healthOf,
   healthStatusClass,
   healthStatusLabel,
@@ -36,12 +45,23 @@ registerEventInvalidations("settings.config_reloaded", [
 ]);
 registerEventInvalidations("jobs.finished", [["media-servers", "runs"]]);
 
+function healthIcon(status: string): HeroName {
+  switch (status) {
+    case "healthy":
+      return "check-circle";
+    case "unhealthy":
+      return "x-circle";
+    case "disabled":
+      return "pause-circle";
+    default:
+      return "question-mark-circle";
+  }
+}
+
 type Dialog =
   | { kind: "create" }
   | { kind: "edit"; server: MediaServerConfigView }
-  | { kind: "delete"; server: MediaServerConfigView }
-  | { kind: "links"; server: MediaServerConfigView }
-  | { kind: "runs"; server: MediaServerConfigView };
+  | { kind: "links"; server: MediaServerConfigView };
 
 function messageFor(err: unknown, fallback: string): string {
   return err instanceof ApiFailure && err.message ? err.message : fallback;
@@ -119,7 +139,6 @@ export function MediaServersPage() {
   const deleteMutation = useMutation({
     mutationFn: (server: MediaServerConfigView) => deleteConfig(server.id),
     onSuccess: () => {
-      setDialog(null);
       setFlash({ kind: "info", text: t("Media server deleted successfully") });
       refreshAll();
     },
@@ -129,74 +148,84 @@ export function MediaServersPage() {
   });
 
   const serverList = configs.data ?? [];
-  const readOnlyEditReason = t(
-    "Cannot edit runtime-configured media server. This server is configured via environment variables and is read-only in the UI.",
-  );
-  const readOnlyDeleteReason = t(
-    "Cannot delete runtime-configured media server. This server is configured via environment variables and is read-only in the UI.",
-  );
-  const mappingReason = t("Account mapping needs a database-managed server");
+  const display = useTimeDisplay();
+  const envReason = useEnvReadOnlyReason();
+  const linkQueries = useQueries({
+    queries: serverList.map((server) => ({
+      queryKey: mediaServersKeys.links(server.id),
+      queryFn: () => listLinks(server.id),
+      enabled: !server.read_only,
+    })),
+  });
+  const linkCounts = new Map(serverList.map((server, i) => [server.id, linkQueries[i]?.data?.length ?? 0]));
+  const confirmDelete = (server: MediaServerConfigView) => {
+    if (window.confirm(t("Are you sure you want to delete this media server?"))) deleteMutation.mutate(server);
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <h1 id="admin-page-title" className="text-3xl font-bold">
-            {t("Media Servers")}
-          </h1>
-          {configs.data && <span className="badge badge-neutral">{serverList.length}</span>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-outline btn-sm" onClick={refreshAll}>
-            <Icon name="arrow-path" className="h-4 w-4" />
-            {t("Refresh")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => setDialog({ kind: "create" })}
+    <AdminPage
+      page="media_servers"
+      count={serverList.length}
+      actions={
+        <div id="add-server-menu" className="dropdown dropdown-end w-full sm:w-auto">
+          <div tabIndex={0} role="button" className="btn btn-sm btn-primary">
+            <Hero name="plus" className="w-4 h-4" /> {t("Add server")}
+          </div>
+          <ul
+            tabIndex={0}
+            className="dropdown-content menu bg-base-100 rounded-box z-10 w-56 p-2 shadow border border-base-300"
           >
-            <Icon name="plus-circle" className="h-4 w-4" />
-            {t("Add server")}
-          </button>
+            <li>
+              <button
+                id="new-media-server"
+                type="button"
+                onClick={() => {
+                  (document.activeElement as HTMLElement | null)?.blur();
+                  setDialog({ kind: "create" });
+                }}
+              >
+                Jellyfin
+              </button>
+            </li>
+          </ul>
         </div>
-      </div>
-
+      }
+    >
       <FlashBanner flash={flash} />
 
-      {configs.isPending && (
-        <span className="loading loading-spinner" aria-label={t("Loading...")} />
-      )}
+      {configs.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {configs.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
 
-      {configs.isSuccess && serverList.length === 0 && (
-        <div className="rounded-lg border border-base-300 bg-base-200 p-8 text-center">
-          <h2 className="font-semibold">{t("No media servers connected")}</h2>
-          <p className="mx-auto mt-2 max-w-2xl text-sm text-base-content/70">
-            {t(
-              "Connect a server, or add one from the Add server menu, and Mydia refreshes its library as soon as an import finishes, so new episodes show up without waiting for the server's next scheduled scan.",
-            )}{" "}
-            {t(
-              "Both also sync watched status in both directions, mapped separately for each account on the server so nobody inherits anyone else's history.",
-            )}
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm mt-4"
-            onClick={() => setDialog({ kind: "create" })}
-          >
-            {t("Connect a server")}
-          </button>
-        </div>
-      )}
-
-      {serverList.length > 0 && (
-        <section aria-label={t("Media Servers")} className="space-y-3">
-          {serverList.map((server) => {
+      {configs.isSuccess && (
+        <AdminList
+          id="media-servers"
+          items={serverList}
+          empty={
+            <>
+              <span className="block font-semibold">{t("No media servers connected")}</span>
+              <span className="block mt-1">
+                {t(
+                  "Connect a server, or add one from the Add server menu, and Mydia refreshes its library as soon as an import finishes, so new episodes show up without waiting for the server's next scheduled scan.",
+                )}{" "}
+                {t(
+                  "Both also sync watched status in both directions, mapped separately for each account on the server so nobody inherits anyone else's history.",
+                )}
+              </span>
+              <button
+                id="media-servers-empty-cta"
+                type="button"
+                className="btn btn-sm btn-primary mt-3"
+                onClick={() => setDialog({ kind: "create" })}
+              >
+                <Hero name="plus" className="w-4 h-4" /> {t("Connect a server")}
+              </button>
+            </>
+          }
+          row={(server) => {
             const serverHealth = healthOf(health.data, server.id);
             const watched = watchSyncEnabled(server.connection_settings);
             const lastSync = lastSyncedAt(server.connection_settings);
@@ -204,154 +233,124 @@ export function MediaServersPage() {
               (run) => run.provider === server.type && run.provider_instance_id === server.id,
             );
             const readOnly = server.read_only;
+            const linkCount = linkCounts.get(server.id) ?? 0;
             return (
-              <article
+              <AdminRow
                 key={server.id}
-                aria-label={server.name}
-                className={`rounded-lg border border-base-300 bg-base-200 p-4 ${server.enabled ? "" : "opacity-60"}`}
-              >
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Icon name="server" className="h-5 w-5 text-base-content/60" />
-                      <h2 className="text-lg font-semibold">{server.name}</h2>
-                      {readOnly && (
-                        <span className="badge badge-outline badge-sm">{t("Read-only")}</span>
-                      )}
-                    </div>
-                    <div className="font-mono text-sm text-base-content/70">
-                      {server.url ?? "—"}
-                    </div>
+                id={`media-server-${server.id}`}
+                className={!server.enabled && "opacity-60"}
+                title={
+                  <>
+                    <Hero name={server.type === "jellyfin" ? "tv" : "server"} className="w-5 h-5 text-base-content/60" />
+                    {server.name}
+                    {readOnly && <EnvLockBadge />}
+                  </>
+                }
+                descriptor={<span className="font-mono">{server.url}</span>}
+                details={
+                  <>
                     {serverHealth.error && (
-                      <div className="break-words text-sm text-error/80">{serverHealth.error}</div>
+                      <div data-test="health-error" title={serverHealth.error} className="text-error/80 break-words">
+                        {serverHealth.error}
+                      </div>
                     )}
                     {watched && (
-                      <div className="text-sm" data-test="watched-sync-enabled">
-                        <span>{t("Watched sync enabled")}</span>
-                        {lastSync && (
-                          <span> &middot; {t("Last synced %{time}", { time: formatDateTime(lastSync) })}</span>
-                        )}
+                      <div data-test="watched-sync-enabled">
+                        {t("Watched sync enabled")}
+                        {lastSync && <> &middot; {t("Last synced %{time}", { time: lastSync })}</>}
                       </div>
                     )}
                     {lastRun && (
-                      <div className="space-y-0.5" data-test="last-sync-run">
-                        <span className={`badge badge-xs ${runStatusBadgeClass(lastRun.status)}`}>
-                          {runLabel(t, lastRun)}
-                        </span>
-                        {lastRun.status === "skipped" && lastRun.skip_reason && (
-                          <div className="text-xs text-warning">
-                            {humanizeSkip(t, lastRun.skip_reason)}
+                      <div data-test="last-sync-run" className="space-y-0.5">
+                        <span className={`badge badge-xs ${runStatusBadgeClass(lastRun.status)}`}>{runLabel(t, lastRun)}</span>
+                        {lastRun.status === "skipped" && (
+                          <div id={`sync-skip-${server.id}`} className="text-warning">
+                            {lastRun.skip_reason && humanizeSkip(t, lastRun.skip_reason)}
                           </div>
                         )}
                         {lastRun.status === "error" && lastRun.error && (
-                          <div className="break-words text-xs text-error/80">{lastRun.error}</div>
+                          <div id={`sync-error-${server.id}`} className="text-error/80 break-words">
+                            {lastRun.error}
+                          </div>
                         )}
                       </div>
                     )}
-                    {readOnly && (
-                      <div className="text-xs text-base-content/60" data-test="env-config-note">
-                        {t("Configured via environment variables, read-only")}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 md:justify-end">
-                    <span className="badge badge-outline badge-sm">
-                      {serverTypeLabel(server.type)}
+                    {readOnly && <div data-test="env-config-note">{t("Configured via environment variables, read-only")}</div>}
+                  </>
+                }
+                badges={
+                  <>
+                    <span className="badge badge-sm badge-outline">{serverTypeLabel(server.type)}</span>
+                    <span className={`badge badge-sm badge-outline ${server.enabled ? "badge-success" : "badge-ghost"}`}>
+                      {server.enabled ? t.pt("server status", "Active") : t.pt("server status", "Inactive")}
                     </span>
                     <span
-                      className={`badge badge-outline badge-sm ${server.enabled ? "badge-success" : "badge-ghost"}`}
+                      role="img"
+                      aria-label={healthStatusLabel(t, serverHealth.status)}
+                      className={`badge badge-sm badge-outline gap-1 ${healthStatusClass(serverHealth.status)}`}
                     >
-                      {server.enabled
-                        ? t.pt("server status", "Active")
-                        : t.pt("server status", "Inactive")}
-                    </span>
-                    <span
-                      className={`badge badge-outline badge-sm ${healthStatusClass(serverHealth.status)}`}
-                    >
+                      <Hero name={healthIcon(serverHealth.status)} className="w-3 h-3" />
                       {healthStatusLabel(t, serverHealth.status)}
                     </span>
-                    {serverHealth.checked_at && (
-                      <span className="text-xs text-base-content/50">
-                        {t("Checked %{time}", { time: formatDateTime(serverHealth.checked_at) })}
+                    {linkCount > 0 && (
+                      <span className="badge badge-sm badge-outline">
+                        {t.nt("%{count} account", "%{count} accounts", linkCount)}
                       </span>
                     )}
-                    <div className="flex w-full flex-wrap items-center gap-1 md:w-auto md:justify-end">
-                      {watched && server.type === "jellyfin" && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            aria-label={t("Accounts")}
-                            title={readOnly ? mappingReason : t("Accounts")}
-                            disabled={readOnly}
-                            onClick={() => setDialog({ kind: "links", server })}
-                          >
-                            <Icon name="user" className="h-4 w-4" />
-                            {t("Accounts")}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            aria-label={t("Sync now")}
-                            title={t("Sync now")}
-                            disabled={syncMutation.isPending}
-                            onClick={() => syncMutation.mutate(server)}
-                          >
-                            <Icon name="arrow-path" className="h-4 w-4" />
-                            {t("Sync now")}
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label={t("Sync runs")}
-                        title={t("Sync runs")}
-                        onClick={() => setDialog({ kind: "runs", server })}
-                      >
-                        {t("Sync runs")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label={t("Test")}
-                        title={t("Test")}
-                        disabled={testMutation.isPending}
-                        onClick={() => testMutation.mutate(server)}
-                      >
-                        <Icon name="check-circle" className="h-4 w-4" />
-                        {t("Test")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label={t("Edit")}
-                        title={readOnly ? readOnlyEditReason : t("Edit")}
-                        disabled={readOnly}
-                        onClick={() => setDialog({ kind: "edit", server })}
-                      >
-                        <Icon name="pencil-square" className="h-4 w-4" />
-                        {t("Edit")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm text-error"
-                        aria-label={t("Delete")}
-                        title={readOnly ? readOnlyDeleteReason : t("Delete")}
-                        disabled={readOnly}
-                        onClick={() => setDialog({ kind: "delete", server })}
-                      >
-                        <Icon name="trash" className="h-4 w-4" />
-                        {t("Delete")}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </article>
+                    {serverHealth.checked_at && (
+                      <span className="text-xs text-base-content/50">
+                        {t("Checked %{time}", { time: formatDisplay(serverHealth.checked_at, "time", display) })}
+                      </span>
+                    )}
+                  </>
+                }
+                actions={
+                  <RowActions>
+                    {watched && server.type === "jellyfin" && (
+                      <>
+                        <RowAction
+                          icon="user-group"
+                          title={linkCount > 0 ? t("Accounts (%{count})", { count: linkCount }) : t("Accounts")}
+                          data-test="map-accounts"
+                          disabled={readOnly}
+                          disabledReason={readOnly && t("Account mapping needs a database-managed server")}
+                          onClick={() => setDialog({ kind: "links", server })}
+                        />
+                        <RowAction
+                          icon="arrow-path"
+                          title={t("Sync now")}
+                          disabled={syncMutation.isPending}
+                          onClick={() => syncMutation.mutate(server)}
+                        />
+                      </>
+                    )}
+                    <RowAction
+                      icon="signal"
+                      title={t.pt("plugin instance", "Test")}
+                      disabled={testMutation.isPending}
+                      onClick={() => testMutation.mutate(server)}
+                    />
+                    <RowAction
+                      icon="pencil"
+                      title={t("Edit")}
+                      disabled={readOnly}
+                      disabledReason={readOnly && envReason}
+                      onClick={() => setDialog({ kind: "edit", server })}
+                    />
+                    <RowAction
+                      icon="trash"
+                      title={t("Delete")}
+                      destructive
+                      disabled={readOnly}
+                      disabledReason={readOnly && envReason}
+                      onClick={() => confirmDelete(server)}
+                    />
+                  </RowActions>
+                }
+              />
             );
-          })}
-        </section>
+          }}
+        />
       )}
 
       {dialog?.kind === "create" && (
@@ -376,24 +375,6 @@ export function MediaServersPage() {
           }}
         />
       )}
-      {dialog?.kind === "delete" && (
-        <Modal id="delete-media-server-modal" title={t("Delete media server?")} onClose={() => setDialog(null)}>
-          <p className="text-sm">{t("Are you sure you want to delete this media server?")}</p>
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={() => setDialog(null)}>
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-error"
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate(dialog.server)}
-            >
-              {t("Delete")}
-            </button>
-          </div>
-        </Modal>
-      )}
       {dialog?.kind === "links" && (
         <LinksModal
           server={dialog.server}
@@ -406,9 +387,6 @@ export function MediaServersPage() {
           }}
         />
       )}
-      {dialog?.kind === "runs" && (
-        <SyncRunsModal server={dialog.server} onClose={() => setDialog(null)} />
-      )}
-    </div>
+    </AdminPage>
   );
 }
