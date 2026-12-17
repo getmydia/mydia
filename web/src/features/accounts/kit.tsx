@@ -253,6 +253,53 @@ export function AdminPage({
   );
 }
 
+/** `AdminListComponents.admin_section/1`: a titled subsection with an optional count badge and header actions. */
+export function AdminSection({
+  id,
+  title,
+  icon,
+  count,
+  actions,
+  children,
+}: {
+  id?: string;
+  title: string;
+  icon: string;
+  count?: number | null;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={id && `${id}-title`} className="text-lg font-semibold flex items-center gap-2">
+          <HeroIcon name={icon} className="w-5 h-5 opacity-60" />
+          {title}
+          {count !== null && count !== undefined && <span className="badge badge-ghost">{count}</span>}
+        </h2>
+        {actions && (
+          <div id={id && `${id}-actions`} className="flex flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export type ConfigSource = "environment_variable" | "database" | "yaml" | "default";
+
+/** `config_source_badge/1`: the ENV / DB / YAML / Default badge beside a configurable value. */
+export function ConfigSourceBadge({ source, size = "sm" }: { source: ConfigSource; size?: "sm" | "xs" }) {
+  const t = useT();
+  const tone =
+    source === "environment_variable" ? "badge-info" : source === "database" ? "badge-primary" : source === "yaml" ? "badge-secondary" : "badge-ghost";
+  const label =
+    source === "environment_variable" ? "ENV" : source === "database" ? "DB" : source === "yaml" ? "YAML" : t("Default");
+  return <span className={`badge ${size === "xs" ? "badge-xs" : "badge-sm"} ${tone}`}>{label}</span>;
+}
+
 /** `AdminListComponents.admin_list/1`: the list container, or the info alert when empty. */
 export function AdminList({
   id,

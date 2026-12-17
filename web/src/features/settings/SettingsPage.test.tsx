@@ -22,12 +22,13 @@ const GENERAL = {
       rows: [
         row({ key: "server.port", label: "Port", kind: "int", value: 4000, source: "environment_variable", editable: false }),
         row({ key: "server.host", label: "Host", kind: "string", value: null, source: "default", editable: false }),
+        // Registered but not on Elixir's page.
         row({ key: "server.secret_key_base", label: "Secret key base", secret: true, value: "••••••••", editable: false, source: "environment_variable" }),
       ],
     },
     {
-      name: "Downloads",
-      rows: [row({ key: "downloads.enabled", label: "Enabled downloads", kind: "bool", value: false, source: "database" })],
+      name: "Library",
+      rows: [row({ key: "library.auto_repair_enabled", label: "Auto-Repair Database Issues", kind: "bool", value: false, source: "database" })],
     },
     {
       name: "Language",
@@ -46,23 +47,36 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
     "GET /api/v1/settings/general": { body: GENERAL },
     "GET /api/v1/accounts/themes": { body: [] },
+    "GET /api/v1/accounts/users": { body: [] },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
 
+const rowOf = (id: string) => document.getElementById(id) as HTMLElement;
+
 test("env_setting_renders_read_only_with_env_badge", async () => {
   stubApi(base());
   renderApp("/admin/settings");
-  const port = (await screen.findByText("Port")).closest("[data-setting]") as HTMLElement;
+  await screen.findByRole("heading", { name: "Server" });
+  const port = rowOf("setting-server-port");
   expect(within(port).getByText("ENV")).toBeInTheDocument();
   expect(within(port).getByText("4000")).toBeInTheDocument();
+  expect(within(port).getByText("server.port")).toBeInTheDocument();
   expect(within(port).queryByRole("textbox")).not.toBeInTheDocument();
-  const host = screen.getByText("Host").closest("[data-setting]") as HTMLElement;
+  const host = rowOf("setting-server-host");
   expect(within(host).getByText("Not set")).toBeInTheDocument();
   expect(within(host).getByText("Default")).toBeInTheDocument();
-  const secret = screen.getByText("Secret key base").closest("[data-setting]") as HTMLElement;
-  expect(within(secret).getByText(/••••••••/)).toBeInTheDocument();
+  // Only the settings Elixir's page lists are shown.
+  expect(screen.queryByText("Secret key base")).not.toBeInTheDocument();
   expect(screen.getByText("Environment (read-only)")).toBeInTheDocument();
+});
+
+test("settings_page_is_a_system_hub_page", async () => {
+  stubApi(base());
+  renderApp("/admin/settings");
+  expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
+  expect(document.title).toBe("Configuration - Settings · Mydia");
+  expect(screen.getByText("Runtime server settings")).toBeInTheDocument();
 });
 
 test("toggle_saves_and_shows_flash", async () => {
@@ -73,38 +87,38 @@ test("toggle_saves_and_shows_flash", async () => {
         body: {
           ...GENERAL,
           categories: GENERAL.categories.map((c) =>
-            c.name === "Downloads"
-              ? { ...c, rows: [row({ key: "downloads.enabled", label: "Enabled downloads", kind: "bool", value: enabled, source: "database" })] }
+            c.name === "Library"
+              ? { ...c, rows: [row({ key: "library.auto_repair_enabled", label: "Auto-Repair Database Issues", kind: "bool", value: enabled, source: "database" })] }
               : c,
           ),
         },
       }),
-      "PUT /api/v1/settings/general/downloads.enabled": () => {
+      "PUT /api/v1/settings/general/library.auto_repair_enabled": () => {
         enabled = true;
-        return { body: row({ key: "downloads.enabled", kind: "bool", value: true, source: "database" }) };
+        return { body: row({ key: "library.auto_repair_enabled", kind: "bool", value: true, source: "database" }) };
       },
     }),
   );
   renderApp("/admin/settings");
-  const box = await screen.findByRole("checkbox", { name: "Enabled downloads" });
+  const box = await screen.findByRole("checkbox", { name: "Auto-Repair Database Issues" });
   expect(box).not.toBeChecked();
   fireEvent.click(box);
   expect(await screen.findByText("Setting updated successfully")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ value: "true" });
-  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Enabled downloads" })).toBeChecked());
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Auto-Repair Database Issues" })).toBeChecked());
 });
 
 test("env_controlled_refusal_shows_error", async () => {
   stubApi(
     base({
-      "PUT /api/v1/settings/general/downloads.enabled": {
+      "PUT /api/v1/settings/general/library.auto_repair_enabled": {
         status: 422,
         body: { error: { code: "invalid", message: "x" } },
       },
     }),
   );
   renderApp("/admin/settings");
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Enabled downloads" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Auto-Repair Database Issues" }));
   expect(await screen.findByText("Invalid setting value")).toBeInTheDocument();
 });
 
@@ -135,7 +149,7 @@ test("language_select_saves_default_locale_and_invalid_rows_can_be_removed", asy
 });
 
 test("renders_proxy_vpn_smart_space_and_language_sections", async () => {
-  stubApi(
+  const calls = stubApi(
     base({
       "GET /api/v1/settings/general": {
         body: {
@@ -144,54 +158,54 @@ test("renders_proxy_vpn_smart_space_and_language_sections", async () => {
             ...GENERAL.categories,
             {
               name: "Proxy",
-              rows: [row({ key: "proxy.url", label: "proxy.url", kind: "string", value: "http://proxy:8080" })],
-            },
-            {
-              name: "VPN",
               rows: [
-                row({
-                  key: "vpn.enabled",
-                  label: "Use the VPN",
-                  kind: "bool",
-                  value: false,
-                }),
-                row({
-                  key: "vpn.openvpn_password",
-                  label: "OpenVPN Password",
-                  kind: "string",
-                  value: "••••••••",
-                  secret: true,
-                }),
+                row({ key: "proxy.url", label: "Proxy URL", value: "http://user:secret@proxy:8080", source: "database" }),
+                row({ key: "proxy.indexers", label: "Proxy indexers", kind: "bool", value: true }),
+                row({ key: "proxy.metadata", label: "Proxy metadata", kind: "bool", value: false }),
+                row({ key: "proxy.other", label: "Proxy other", kind: "bool", value: true }),
               ],
+            },
+            { name: "VPN", rows: [row({ key: "vpn.enabled", label: "Use the VPN", kind: "bool", value: false })] },
+            {
+              name: "Media",
+              rows: [row({ key: "media.movies_path", label: "Movies Path", value: "/movies" })],
             },
             {
               name: "Smart Space",
-              rows: [row({ key: "smart_space.enabled", label: "Clean up watched TV", kind: "bool", value: true })],
+              rows: [
+                row({ key: "smart_space.enabled", label: "Clean up watched TV", kind: "bool", value: true }),
+                row({ key: "smart_space.unit", label: "What to clean up", kind: "select", options: ["season", "episode"], value: "season" }),
+                row({ key: "smart_space.grace_days", label: "Grace period (days)", kind: "int", value: 7 }),
+                row({ key: "smart_space.watched_by", label: "Who has to have watched it", kind: "select", options: ["all_started", "any", "selected"], value: "all_started" }),
+                row({ key: "smart_space.selected_users", label: "Selected people", kind: "list", value: [] }),
+              ],
             },
           ],
           invalid: [],
         },
       },
-      "PUT /api/v1/settings/general/vpn.openvpn_password": {
-        body: row({ key: "vpn.openvpn_password", label: "OpenVPN Password", secret: true, value: "••••••••", source: "database" }),
-      },
+      "GET /api/v1/accounts/users": { body: [{ ...user(), username: "alice" }] },
+      "PUT /api/v1/settings/general/smart_space.grace_days": { body: row({ key: "smart_space.grace_days", value: 3 }) },
     }),
   );
   renderApp("/admin/settings");
-  expect(await screen.findByRole("heading", { name: "Proxy" })).toBeInTheDocument();
-  expect(document.querySelector('[data-setting="proxy.url"]')).not.toBeNull();
-  expect(screen.getByRole("heading", { name: "VPN" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Smart Space" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Outbound proxy" })).toBeInTheDocument();
+  expect(rowOf("proxy-url-value").textContent).toBe("http://user:****@proxy:8080");
+  expect(rowOf("proxy-categories-value").textContent).toBe("Used for: Indexers, Other");
+  expect(screen.getByRole("heading", { name: "Built-in VPN" })).toBeInTheDocument();
+  expect(rowOf("vpn-state-value").textContent).toBe("Not configured");
   expect(screen.getByRole("heading", { name: "Language" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Smart Space" })).toBeInTheDocument();
 
-  const secret = screen.getByLabelText("OpenVPN Password");
-  fireEvent.change(secret, { target: { value: "new-secret" } });
-  fireEvent.blur(secret);
+  await screen.findByRole("heading", { name: "Smart Space" });
+  fireEvent.change(document.getElementById("smart-space-grace-days") as HTMLElement, { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.getByText("Setting updated successfully")).toBeInTheDocument());
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ value: "3" });
 });
 
-test("language_section_renders_metadata_language_row", async () => {
-  stubApi(
+test("language_section_renders_the_elixir_rows", async () => {
+  const calls = stubApi(
     base({
       "GET /api/v1/settings/general": {
         body: {
@@ -200,9 +214,20 @@ test("language_section_renders_metadata_language_row", async () => {
             {
               name: "Language",
               rows: [
-                row({ key: "ui.default_locale", label: "Interface language", kind: "select", options: ["en", "es"], value: "en" }),
+                row({ key: "ui.default_locale", label: "Interface language", kind: "select", options: ["es", "en"], value: "en" }),
                 row({ key: "metadata.language", label: "Metadata language", kind: "string", value: "en-US", source: "database" }),
               ],
+            },
+            {
+              name: "Downloads",
+              rows: [
+                row({ key: "downloads.audio_language", label: "Download audio", value: "original" }),
+                row({ key: "downloads.subtitle_language", label: "Subtitle languages", kind: "list", value: ["en"] }),
+              ],
+            },
+            {
+              name: "Streaming",
+              rows: [row({ key: "streaming.audio_language", label: "Playback audio", kind: "list", value: ["ja", "en"] })],
             },
           ],
           invalid: [],
@@ -211,15 +236,29 @@ test("language_section_renders_metadata_language_row", async () => {
       "PUT /api/v1/settings/general/metadata.language": {
         body: row({ key: "metadata.language", label: "Metadata language", value: "de-DE", source: "database" }),
       },
+      "PUT /api/v1/settings/general/downloads.subtitle_language": { body: row({ key: "downloads.subtitle_language" }) },
+      "PUT /api/v1/settings/general/streaming.audio_language": { body: row({ key: "streaming.audio_language" }) },
     }),
   );
   renderApp("/admin/settings");
-  const lang = await screen.findByRole("region", { name: "Language" });
-  expect(within(lang).getByLabelText("Interface language")).toBeInTheDocument();
-  const input = within(lang).getByLabelText("Metadata language");
+  const lang = await screen.findByRole("heading", { name: "Language" });
+  expect(lang).toBeInTheDocument();
+  const section = document.getElementById("language-settings") as HTMLElement;
+  expect(within(section).getByLabelText("Interface language")).toHaveValue("en");
+  expect(within(section).getAllByRole("option", { name: "Español" })).toHaveLength(1);
+  const input = within(section).getByLabelText("Metadata language");
   fireEvent.change(input, { target: { value: "de-DE" } });
   fireEvent.blur(input);
   await waitFor(() => expect(screen.getByText("Setting updated successfully")).toBeInTheDocument());
+
+  // The last acquisition chip cannot be cleared; adding one writes the whole list.
+  expect(within(section).getByRole("checkbox", { name: "English" })).toBeDisabled();
+  fireEvent.click(within(section).getByRole("checkbox", { name: "Spanish" }));
+  await waitFor(() => expect(calls.find((c) => c.path.endsWith("downloads.subtitle_language"))?.body).toEqual({ value: "en,es" }));
+
+  // Playback audio keeps Preferred then Fallback.
+  fireEvent.change(document.getElementById("language-playback-fallback") as HTMLElement, { target: { value: "fr" } });
+  await waitFor(() => expect(calls.find((c) => c.path.endsWith("streaming.audio_language"))?.body).toEqual({ value: "ja,fr" }));
 });
 
 test("themes_section_imports_renames_and_deletes", async () => {
@@ -248,13 +287,19 @@ test("themes_section_imports_renames_and_deletes", async () => {
       "DELETE /api/v1/accounts/themes/00000000-0000-4000-8000-0000000000a1": { status: 204 },
     }),
   );
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   renderApp("/admin/settings");
-  const section = await screen.findByRole("region", { name: "Themes" });
+  const section = document.getElementById("custom-themes") as HTMLElement | null ?? (await waitFor(() => {
+    const el = document.getElementById("custom-themes");
+    if (!el) throw new Error("no themes section");
+    return el;
+  }));
   expect(await within(section).findByText("Dracula")).toBeInTheDocument();
-  expect(within(section).getByRole("link", { name: "Export" })).toHaveAttribute("href", "/admin/themes/dracula/export.css");
+  expect(within(section).getByRole("link", { name: "Export as CSS" })).toHaveAttribute("href", "/admin/themes/dracula/export.css");
+  expect(within(section).getByRole("heading", { name: /Themes\s*1/ })).toBeInTheDocument();
 
-  fireEvent.click(within(section).getByRole("button", { name: "Import Theme" }));
-  const importDialog = await screen.findByRole("dialog", { name: "Import Theme" });
+  fireEvent.click(within(section).getByRole("button", { name: "Import theme" }));
+  const importDialog = await screen.findByRole("dialog", { name: "Import theme" });
   fireEvent.change(within(importDialog).getByLabelText("Theme CSS"), { target: { value: "@plugin css" } });
   fireEvent.click(within(importDialog).getByRole("button", { name: "Import" }));
   expect(await screen.findByText("Theme imported.")).toBeInTheDocument();
@@ -268,8 +313,6 @@ test("themes_section_imports_renames_and_deletes", async () => {
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ label: "Dracula Updated" });
 
   fireEvent.click(within(section).getAllByRole("button", { name: "Delete" })[0]);
-  const deleteDialog = await screen.findByRole("dialog", { name: "Delete Theme" });
-  fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("Theme deleted.")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE")).toBe(true);
 });

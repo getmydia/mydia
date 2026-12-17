@@ -1,14 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
-import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, check } from "../accounts/adminUi";
-import { LANGUAGES } from "../accounts/ProfilePage";
+import {
+  AdminList,
+  AdminPage,
+  AdminRow,
+  AdminSection,
+  ConfigSourceBadge,
+  HeroIcon,
+  RowAction,
+} from "../accounts/kit";
+import { LanguageSection } from "./LanguageSection";
+import { ProxySection, VpnSection } from "./ProxyVpn";
+import { SmartSpaceCard } from "./SmartSpaceCard";
 import { ThemesSection } from "./ThemesSection";
-
-type Row = components["schemas"]["SettingRow"];
+import { type Row, SettingControl } from "./controls";
 
 export const settingsKey = ["admin", "settings"] as const;
 registerEventInvalidations("settings.config_reloaded", [[...settingsKey]]);
@@ -22,10 +31,38 @@ const generalQuery = {
   },
 };
 
-const DEFAULT_LOCALE_KEY = "ui.default_locale";
+/**
+ * The rows `AdminSettingsLive` lists, by category and in its order. The API
+ * returns every registered setting; Elixir's page shows these, the language
+ * keys in their own section and the proxy, VPN and Smart Space keys in theirs.
+ */
+const PAGE_KEYS: Record<string, readonly string[]> = {
+  Authentication: ["auth.local_enabled", "auth.oidc_enabled", "auth.oidc_link_by_email", "auth.oidc_default_role"],
+  "Crash Reporting": ["crash_reporting.enabled"],
+  Database: ["database.path", "database.pool_size"],
+  Downloads: ["downloads.monitor_interval_minutes", "downloads.min_seeders"],
+  Feedback: ["feedback.enabled"],
+  Library: ["library.auto_repair_enabled", "library.auto_repair_threshold"],
+  Media: ["media.movies_path", "media.tv_path", "media.minimum_availability"],
+  Server: ["server.port", "server.host", "server.url_scheme", "server.url_host"],
+  Streaming: ["streaming.max_transcode_height"],
+  Updates: ["update_check.enabled"],
+};
+
+const CATEGORY_ICONS: Record<string, string> = {
+  Server: "server",
+  Database: "circle-stack",
+  Authentication: "finger-print",
+  Media: "film",
+  Downloads: "arrow-down-tray",
+  Streaming: "play-circle",
+  "Crash Reporting": "bug-ant",
+  Notifications: "bell",
+  Library: "folder-open",
+  Updates: "arrow-path",
+};
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const show = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 export function SettingsPage() {
   const t = useT();
@@ -74,13 +111,15 @@ export function SettingsPage() {
     },
   });
 
-  const onSave = (row: Row, value: string) => save.mutate({ key: row.key, value });
-  const categories = general.data?.categories ?? [];
-  const languageCategory = categories.find((c) => c.name === "Language");
+  const onSave = (key: string, value: string) => save.mutate({ key, value });
+  const byKey: Record<string, Row | undefined> = {};
+  for (const category of general.data?.categories ?? []) for (const row of category.rows) byKey[row.key] = row;
+  const sections = Object.keys(PAGE_KEYS)
+    .map((name) => [name, PAGE_KEYS[name].map((key) => byKey[key]).filter((r): r is Row => !!r)] as const)
+    .filter(([, rows]) => rows.length > 0);
 
   return (
-    <div className="space-y-6 p-4">
-      <h1 className="text-3xl font-bold">{t("Configuration")}</h1>
+    <AdminPage page="settings">
       <FlashBanner flash={flash} />
       {general.isError && (
         <div role="alert" className="alert alert-error">
@@ -89,8 +128,9 @@ export function SettingsPage() {
       )}
 
       {general.data && general.data.invalid.length > 0 && (
-        <div id="invalid-config-settings" className="alert alert-warning items-start">
-          <div className="w-full">
+        <div id="invalid-config-settings" className="alert alert-warning">
+          <HeroIcon name="exclamation-triangle" className="w-5 h-5" />
+          <div>
             <h3 className="font-bold">{t("Some saved settings are not being applied")}</h3>
             <p className="text-sm">
               {t(
@@ -99,16 +139,20 @@ export function SettingsPage() {
             </p>
             <ul className="mt-3 space-y-2">
               {general.data.invalid.map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-3">
+                <li
+                  key={item.id}
+                  id={`invalid-config-setting-${item.key.replaceAll(".", "-")}`}
+                  className="flex items-center justify-between gap-3"
+                >
                   <span className="font-mono text-sm">{item.reason}</span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm text-error"
+                  <RowAction
+                    id={`delete-invalid-config-setting-${item.key.replaceAll(".", "-")}`}
+                    icon="trash"
+                    title={t("Remove")}
+                    destructive
                     disabled={remove.isPending}
                     onClick={() => remove.mutate({ id: item.id, key: item.key })}
-                  >
-                    {t("Remove")}
-                  </button>
+                  />
                 </li>
               ))}
             </ul>
@@ -116,84 +160,41 @@ export function SettingsPage() {
         </div>
       )}
 
+      {general.data && <LanguageSection rows={byKey} onSave={onSave} />}
+
       <ThemesSection onFlash={setFlash} />
 
-      {languageCategory && (
-        <section id="language-settings" aria-labelledby="language-settings-title" className="space-y-2">
-          <h2 id="language-settings-title" className="text-xl font-semibold">
-            {t("Language")}
-          </h2>
-          <div className="divide-y divide-base-300 rounded-box bg-base-200">
-            {languageCategory.rows.map((row) =>
-              row.key === DEFAULT_LOCALE_KEY ? (
-                <div key={row.key} className="flex flex-wrap items-center justify-between gap-3 p-4" data-setting={row.key}>
-                  <div>
-                    <div className="font-medium">
-                      <label htmlFor="language-ui-language">{t("Interface language")}</label>{" "}
-                      <SourceBadge source={row.source} />
-                    </div>
-                    <p className="text-sm text-base-content/70">
-                      {t("Used when a user picks Automatic and their browser asks for no language Mydia has.")}
-                    </p>
-                  </div>
-                  <select
-                    id="language-ui-language"
-                    className="select select-sm select-bordered w-full sm:w-44"
-                    disabled={!row.editable}
-                    value={show(row.value)}
-                    onChange={(e) => onSave(row, e.target.value)}
-                  >
-                    {(row.options ?? LANGUAGES.map(([code]) => code)).map((code) => (
-                      <option key={code} value={code}>
-                        {LANGUAGES.find(([c]) => c === code)?.[1] ?? code}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div key={row.key} data-setting={row.key} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <span className="font-medium">{t(row.label)}</span> <SourceBadge source={row.source} />
-                    <div className="font-mono text-xs text-base-content/50">{row.key}</div>
-                  </div>
-                  <Control row={row} onSave={(value) => onSave(row, value)} />
-                </div>
-              ),
-            )}
-          </div>
-        </section>
-      )}
+      {general.data && <ProxySection rows={byKey} onSave={onSave} />}
+      {general.data && <VpnSection rows={byKey} onSave={onSave} />}
 
-      {categories.map((category) => {
-        if (category.name === "Language") return null;
-        const rows = category.rows;
-        return (
-          <section key={category.name} id={`settings-${slug(category.name)}`} className="space-y-2">
-            <h2 className="text-xl font-semibold">{t(category.name)}</h2>
-            {rows.length === 0 ? (
-              <p className="text-base-content/70">{t("No settings in this category.")}</p>
-            ) : (
-              <div className="divide-y divide-base-300 rounded-box bg-base-200">
-                {rows.map((row) => (
-                  <div
-                    key={row.key}
-                    data-setting={row.key}
-                    className="flex flex-wrap items-center justify-between gap-3 p-4"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-medium">{t(row.label)}</span> <SourceBadge source={row.source} />
-                      <div className="font-mono text-xs text-base-content/50">{row.key}</div>
-                    </div>
-                    <Control row={row} onSave={(value) => onSave(row, value)} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
+      {sections.map(([name, rows]) => (
+        <AdminSection
+          key={name}
+          id={`settings-${slug(name)}`}
+          title={t(name)}
+          icon={CATEGORY_ICONS[name] ?? "cog-6-tooth"}
+        >
+          <AdminList id={`settings-${slug(name)}-list`} isEmpty={false} empty={t("No settings in this category.")}>
+            {rows.map((row) => (
+              <AdminRow
+                key={row.key}
+                id={`setting-${row.key.replaceAll(".", "-")}`}
+                title={
+                  <>
+                    {t(row.label)} <ConfigSourceBadge source={row.source} />
+                  </>
+                }
+                descriptor={<span className="font-mono">{row.key}</span>}
+                details={DESCRIPTIONS[row.key] ? t(DESCRIPTIONS[row.key]) : undefined}
+                actions={<SettingControl row={row} onSave={(value) => onSave(row.key, value)} />}
+              />
+            ))}
+          </AdminList>
+          {name === "Media" && <SmartSpaceCard rows={byKey} onSave={onSave} />}
+        </AdminSection>
+      ))}
 
-      <div className="flex flex-wrap justify-center gap-3 text-xs opacity-60 sm:gap-4">
+      <div className="text-xs opacity-60 flex flex-wrap gap-3 sm:gap-4 justify-center">
         <span className="flex items-center gap-1">
           <span className="badge badge-info badge-xs">ENV</span> {t("Environment (read-only)")}
         </span>
@@ -201,109 +202,29 @@ export function SettingsPage() {
           <span className="badge badge-primary badge-xs">DB</span> {t("Database stored")}
         </span>
         <span className="flex items-center gap-1">
-          <span className="badge badge-secondary badge-xs">YAML</span> {t("Config file")}
+          <ConfigSourceBadge source="yaml" size="xs" /> {t("Config file")}
         </span>
         <span className="flex items-center gap-1">
           <span className="badge badge-ghost badge-xs">{t("Default")}</span> {t("Built-in value")}
         </span>
       </div>
-    </div>
+    </AdminPage>
   );
 }
 
-function SourceBadge({ source }: { source: Row["source"] }) {
-  const t = useT();
-  switch (source) {
-    case "environment_variable":
-      return <span className="badge badge-info badge-xs">ENV</span>;
-    case "database":
-      return <span className="badge badge-primary badge-xs">DB</span>;
-    case "yaml":
-      return <span className="badge badge-secondary badge-xs">YAML</span>;
-    default:
-      return <span className="badge badge-ghost badge-xs">{t("Default")}</span>;
-  }
-}
-
-function Control({ row, onSave }: { row: Row; onSave: (value: string) => void }) {
-  const t = useT();
-  const label = t(row.label);
-  const value = show(row.value);
-
-  if (row.kind === "bool") {
-    const on = row.value === true;
-    if (!row.editable) {
-      return <span className={`badge ${on ? "badge-success" : "badge-ghost"}`}>{on ? t("Enabled") : t("Disabled")}</span>;
-    }
-    return (
-      <label className="label cursor-pointer gap-2">
-        <span className="label-text text-xs">{on ? t("On") : t("Off")}</span>
-        <input
-          type="checkbox"
-          className="toggle toggle-primary toggle-sm"
-          aria-label={label}
-          checked={on}
-          onChange={() => onSave(String(!on))}
-        />
-      </label>
-    );
-  }
-  if (row.secret) {
-    if (!row.editable) {
-      return <span className="font-mono opacity-40">{value === "" ? t("Not set") : "••••••••"}</span>;
-    }
-    return (
-      <div className="flex items-center gap-2">
-        <span className="font-mono text-xs opacity-60">{value === "" ? t("Not set") : "••••••••"}</span>
-        <input
-          key={value}
-          type="password"
-          aria-label={label}
-          className="input input-sm input-bordered w-full font-mono sm:w-44"
-          defaultValue=""
-          placeholder={t("Enter a new value")}
-          onBlur={(e) => {
-            const next = e.currentTarget.value;
-            if (next !== "") {
-              onSave(next);
-              e.currentTarget.value = "";
-            }
-          }}
-        />
-      </div>
-    );
-  }
-  if (value === "" && !row.editable) {
-    return <span className="badge badge-ghost badge-sm">{t("Not set")}</span>;
-  }
-  if (row.kind === "select" && row.options) {
-    if (!row.editable) return <kbd className="kbd kbd-sm">{value}</kbd>;
-    return (
-      <select
-        aria-label={label}
-        className="select select-sm select-bordered w-full sm:w-44"
-        value={value}
-        onChange={(e) => onSave(e.target.value)}
-      >
-        {row.options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
-    );
-  }
-  if (!row.editable) return <kbd className="kbd kbd-sm font-mono">{value}</kbd>;
-  return (
-    <input
-      // Remount when the stored value changes so the field shows what was saved.
-      key={value}
-      aria-label={label}
-      type={row.kind === "int" ? "number" : "text"}
-      className="input input-sm input-bordered w-full font-mono sm:w-44"
-      defaultValue={value}
-      placeholder={row.placeholder ?? ""}
-      onBlur={(e) => e.currentTarget.value !== value && onSave(e.currentTarget.value)}
-    />
-  );
-}
+/** `Labels.description/1`, by msgid. */
+const DESCRIPTIONS: Record<string, string> = {
+  "auth.oidc_default_role":
+    "Role given to an account created by its first SSO sign-in when the identity provider's roles or groups claims grant none. Existing accounts keep their role. Admin is not offered: it would make everyone at the identity provider an admin.",
+  "media.minimum_availability":
+    "When automatic search may start looking for a movie. Announced searches as soon as it is added. In cinemas waits for its theatrical release date. Released waits for the earliest of its digital release, its physical release, and 90 days after its theatrical date. A movie with no dates waits while it is still unreleased. Releases offered before then are almost always fakes. Each movie can override this, and Search buttons you click ignore it.",
+  "downloads.min_seeders":
+    'Minimum seeders a result must report for automatic searches to consider it. This is a hard filter applied before ranking, so a torrent below it is removed rather than demoted. Manual searches have their own control, and Usenet results report no seeders at all and are exempt. 0, the default, filters nothing. Careful above 0: some indexers report 0 when they mean "unknown" rather than "dead", so a floor can silently empty their results.',
+  "streaming.max_transcode_height":
+    "Ceiling in pixels on the output height of any transcode, for example 720. Empty means no ceiling and a transcode keeps the source resolution, which a small server may not sustain in realtime for a 4K file. Never upscales, and never applies when the file is streamed without re-encoding.",
+  "update_check.enabled":
+    "Shortly after startup and once a week, ask the metadata relay whether a newer Mydia release exists, and show it on the System page. The check sends a random install ID, the Mydia version, the CPU architecture and the database type. That also lets the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent, and the relay does not store your address.",
+  "library.auto_repair_enabled":
+    "Automatically queue a library re-scan on startup when database issues (orphaned files) are detected",
+  "library.auto_repair_threshold": "Minimum number of issues required to trigger auto-repair",
+};
