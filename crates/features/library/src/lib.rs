@@ -14,6 +14,7 @@ pub mod entities;
 pub mod export;
 pub mod files;
 pub mod filter;
+pub mod franchise;
 pub mod graphql;
 pub mod home;
 pub mod hooks;

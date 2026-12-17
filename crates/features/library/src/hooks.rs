@@ -623,3 +623,37 @@ pub trait DownloadImporter: Send + Sync {
 
     async fn record_rematch_failure(&self, download_id: Uuid, error: &str) -> Result<(), String>;
 }
+
+/// A torrent still in a download client that the client should forget when
+/// its media item is removed (`Mydia.Media.Deletion.client_torrents/1`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ClientTorrentRef {
+    pub client: String,
+    pub client_id: String,
+}
+
+/// Client-torrent cleanup for a removed media item, provided by `downloads`.
+/// `Deletion.enqueue_client_removals/2` enqueues one `RemoveClientTorrent`
+/// job per torrent inside the deleting transaction; the library reads the
+/// media files' provenance before deletion and calls this after the delete
+/// commits. Without a hook, torrents already in a client are left behind.
+#[async_trait]
+pub trait TorrentRemoval: Send + Sync {
+    async fn enqueue_removals(
+        &self,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+        torrents: &[ClientTorrentRef],
+        delete_files: bool,
+    ) -> Result<(), String>;
+}
+
+/// Subtitle-sidecar cleanup for deleted media files, provided by `subtitles`.
+/// `Mydia.Media.DiskRemoval.run/1` removes subtitle rows' files that sit in
+/// the same directory as a video file that was removed; the library passes
+/// `(media_file_id, video_path)` for each removed file. Without a hook,
+/// external subtitle files are left on disk.
+#[async_trait]
+pub trait SubtitleRemoval: Send + Sync {
+    async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String>;
+}

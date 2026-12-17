@@ -1,13 +1,13 @@
 //! Removing media items (`Mydia.Media.Deletion`, `DiskRemoval` and the
 //! import-candidate parking of `ImportCandidates.Store`).
 //!
-//! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing a media item
-//! cascades its download rows in the database, but enqueueing
-//! `RemoveClientTorrent` belongs to the `downloads` slice (which this slice
-//! cannot call), so a torrent already in a client is left for the operator.
-//! Sidecar NFO/subtitle row deletion (`NfoWriter`, `Subtitles`) and hosted
-//! poster cleanup (`PosterStore`) are also not done here; a folder is still
-//! removed when no media remains inside it.
+//! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing an item calls
+//! the [`crate::hooks::TorrentRemoval`] hook with the torrent provenance read
+//! before deletion; the `downloads` slice must implement that trait to
+//! enqueue `RemoveClientTorrent` jobs (this slice cannot call it). External
+//! subtitle sidecars go through [`crate::hooks::SubtitleRemoval`], which
+//! `subtitles` must implement; without either hook nothing is enqueued or
+//! deleted on the other slice's behalf.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,6 +21,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
+use crate::hooks::ClientTorrentRef;
 use crate::maintenance::dirs;
 use crate::maintenance::move_item;
 use crate::scan::anchor::anchor_for;
@@ -36,6 +37,34 @@ pub struct DeleteMediaItemResult {
     pub files_deleted: usize,
     pub folders_removed: Vec<String>,
     pub folders_kept: Vec<String>,
+}
+
+/// `Path.rootname(path) <> ".nfo"` (`NfoWriter.delete_nfo_for_file/1`).
+fn nfo_path_for(path: &str) -> String {
+    let (dir, name) = match path.rsplit_once('/') {
+        Some((dir, name)) => (Some(dir), name),
+        None => (None, path),
+    };
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    match dir {
+        Some(dir) => format!("{dir}/{stem}.nfo"),
+        None => format!("{stem}.nfo"),
+    }
+}
+
+/// The torrent a media file's extra metadata names (`Deletion.provenance/1`).
+fn torrent_ref(file: &media_files::Model) -> Option<ClientTorrentRef> {
+    let value: Value = serde_json::from_str(file.metadata.as_deref()?).ok()?;
+    let extra = value.get("extra")?.as_object()?;
+    let client = extra.get("download_client")?.as_str()?;
+    let client_id = extra.get("download_client_id")?.as_str()?;
+    if client.is_empty() || client_id.is_empty() {
+        return None;
+    }
+    Some(ClientTorrentRef {
+        client: client.to_owned(),
+        client_id: client_id.to_owned(),
+    })
 }
 
 fn storage_path(file: &media_files::Model, roots: &HashMap<Uuid, String>) -> Option<String> {
@@ -153,6 +182,18 @@ async fn upsert_candidate(
     Ok(())
 }
 
+/// `PosterStore.delete/1`: removes the hosted poster file for a
+/// `/generated/posters/<name>` URL, ignoring every other value.
+async fn delete_hosted_poster(base: &std::path::Path, poster: Option<&str>) {
+    let Some(name) = poster.and_then(|url| url.strip_prefix("/generated/posters/")) else {
+        return;
+    };
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return;
+    }
+    let _ = tokio::fs::remove_file(base.join("posters").join(name)).await;
+}
+
 impl Library {
     /// `Mydia.Media.delete_media_item/3`: delete the item (cascading its
     /// database rows) and, when `delete_files`, remove its files and empty
@@ -191,6 +232,14 @@ impl Library {
             .filter(cond)
             .all(self.db.conn())
             .await?;
+
+        let mut torrents: Vec<ClientTorrentRef> =
+            planned_files.iter().filter_map(torrent_ref).collect();
+        torrents.sort_by(|a, b| {
+            (a.client.as_str(), a.client_id.as_str())
+                .cmp(&(b.client.as_str(), b.client_id.as_str()))
+        });
+        torrents.dedup();
 
         let lp_ids: Vec<Uuid> = planned_files
             .iter()
@@ -339,12 +388,30 @@ impl Library {
             }),
         });
 
+        if let Some(hook) = &self.torrent_removal
+            && !torrents.is_empty()
+        {
+            let ids: Vec<Uuid> = episode_ids.iter().map(|e| e.0).collect();
+            if let Err(error) = hook
+                .enqueue_removals(id, &ids, &torrents, delete_files)
+                .await
+            {
+                tracing::warn!(
+                    media_item_id = %id,
+                    %error,
+                    "Failed to enqueue client torrent removals"
+                );
+            }
+        }
+        delete_hosted_poster(&self.generated_base, item.poster_override.as_deref()).await;
+
         let mut result = DeleteMediaItemResult::default();
         if !delete_files {
             return Ok(result);
         }
 
         let storage = self.storage();
+        let mut removed_paths: Vec<(Uuid, String)> = Vec::new();
         for file in &planned_files {
             let Some(path) = storage_path(file, &roots) else {
                 result.files_failed += 1;
@@ -352,8 +419,21 @@ impl Library {
             };
             match storage.at(&path).await {
                 Ok(source) => match source.delete().await {
-                    Ok(()) => result.files_deleted += 1,
-                    Err(error) if error.is_not_found() => result.files_deleted += 1,
+                    Ok(()) => {
+                        result.files_deleted += 1;
+                        let nfo = nfo_path_for(&path);
+                        if let Ok(nfo_source) = storage.at(&nfo).await
+                            && let Err(error) = nfo_source.delete().await
+                            && !error.is_not_found()
+                        {
+                            tracing::warn!(path = %nfo, %error, "Failed to delete NFO sidecar");
+                        }
+                        removed_paths.push((file.id.0, path.clone()));
+                    }
+                    Err(error) if error.is_not_found() => {
+                        result.files_deleted += 1;
+                        removed_paths.push((file.id.0, path.clone()));
+                    }
                     Err(error) => {
                         tracing::warn!(path = %path, %error, "Failed to delete media file");
                         result.files_failed += 1;
@@ -364,6 +444,12 @@ impl Library {
                     result.files_failed += 1;
                 }
             }
+        }
+        if let Some(hook) = &self.subtitle_removal
+            && !removed_paths.is_empty()
+            && let Err(error) = hook.remove_sidecars(&removed_paths).await
+        {
+            tracing::warn!(%error, "Failed to remove subtitle sidecars");
         }
 
         for folder in folders {

@@ -17,7 +17,7 @@ use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
     DownloadActivity, DownloadImporter, LibraryPathDirectory, MetadataLookup, SectionExclusions,
-    SubtitleTracks, WatchState,
+    SubtitleRemoval, SubtitleTracks, TorrentRemoval, WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -102,6 +102,8 @@ pub struct Library {
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
     pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
     pub(crate) subtitles: Option<Arc<dyn SubtitleTracks>>,
+    pub(crate) subtitle_removal: Option<Arc<dyn SubtitleRemoval>>,
+    pub(crate) torrent_removal: Option<Arc<dyn TorrentRemoval>>,
     pub(crate) metadata: Option<Arc<dyn MetadataLookup>>,
     pub(crate) download_importer: Option<Arc<dyn DownloadImporter>>,
     pub(crate) events: EventBus,
@@ -128,6 +130,8 @@ impl Library {
             sections: None,
             quality: None,
             subtitles: None,
+            subtitle_removal: None,
+            torrent_removal: None,
             metadata: None,
             download_importer: None,
             events,
@@ -150,6 +154,8 @@ impl Library {
         lib.sections = state.services.get::<dyn SectionExclusions>();
         lib.quality = state.services.get::<dyn QualityDirectory>();
         lib.subtitles = state.services.get::<dyn SubtitleTracks>();
+        lib.subtitle_removal = state.services.get::<dyn SubtitleRemoval>();
+        lib.torrent_removal = state.services.get::<dyn TorrentRemoval>();
         lib.metadata = state.services.get::<dyn MetadataLookup>();
         lib.download_importer = state.services.get::<dyn DownloadImporter>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
