@@ -357,6 +357,7 @@ fn request(
         body: None,
         content_type: None,
         timeout,
+        redirects: true,
     }
 }
 

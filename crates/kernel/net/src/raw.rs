@@ -32,6 +32,9 @@ pub struct RawRequest {
     pub body: Option<Vec<u8>>,
     pub content_type: Option<String>,
     pub timeout: Duration,
+    /// Follow redirects automatically. Off for a caller that revalidates
+    /// each hop itself (the custom-URL import provider's SSRF guard).
+    pub redirects: bool,
 }
 
 impl RawRequest {
@@ -51,6 +54,7 @@ impl RawRequest {
             body: None,
             content_type: None,
             timeout,
+            redirects: true,
         }
     }
 
@@ -69,6 +73,13 @@ impl RawRequest {
     pub fn raw_body(mut self, body: impl Into<Vec<u8>>, content_type: Option<&str>) -> Self {
         self.body = Some(body.into());
         self.content_type = content_type.map(str::to_owned);
+        self
+    }
+
+    /// Returns redirect answers instead of following them.
+    #[must_use]
+    pub fn no_redirects(mut self) -> Self {
+        self.redirects = false;
         self
     }
 
@@ -119,13 +130,18 @@ impl Client {
                 pairs.append_pair(k, v);
             }
         }
+        let client = if request.redirects {
+            &self.inner
+        } else {
+            &self.no_redirect
+        };
         let mut builder = match request.method {
-            Method::Get => self.inner.get(url),
-            Method::Post => self.inner.post(url),
-            Method::Put => self.inner.put(url),
-            Method::Delete => self.inner.delete(url),
-            Method::Patch => self.inner.patch(url),
-            Method::Head => self.inner.head(url),
+            Method::Get => client.get(url),
+            Method::Post => client.post(url),
+            Method::Put => client.put(url),
+            Method::Delete => client.delete(url),
+            Method::Patch => client.patch(url),
+            Method::Head => client.head(url),
         }
         .timeout(request.timeout);
         if let Some(content_type) = &request.content_type {

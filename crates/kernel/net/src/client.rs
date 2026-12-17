@@ -53,6 +53,7 @@ pub struct JsonReply {
 #[derive(Clone)]
 pub struct Client {
     pub(crate) inner: reqwest::Client,
+    pub(crate) no_redirect: reqwest::Client,
     rule: Option<Arc<ProxyRule>>,
     category: Egress,
 }
@@ -102,30 +103,42 @@ impl Client {
     fn build(rule: Option<ProxyRule>, category: Egress) -> Self {
         install_crypto_provider();
         let rule = rule.map(Arc::new);
-        let mut builder = reqwest::Client::builder()
-            .user_agent(user_agent())
-            // Proxies come from the rule alone, never from the process
-            // environment behind its back.
-            .no_proxy();
-        if let Some(rule) = &rule {
-            let auth = rule.auth().cloned();
-            let routing = rule.clone();
-            let mut proxy =
-                reqwest::Proxy::custom(move |url| routing.proxy_for(category, url).cloned());
-            if let Some((user, pass)) = auth {
-                proxy = proxy.basic_auth(&user, &pass);
+        let builder = || {
+            let mut builder = reqwest::Client::builder()
+                .user_agent(user_agent())
+                // Proxies come from the rule alone, never from the process
+                // environment behind its back.
+                .no_proxy();
+            if let Some(rule) = &rule {
+                let auth = rule.auth().cloned();
+                let routing = rule.clone();
+                let mut proxy =
+                    reqwest::Proxy::custom(move |url| routing.proxy_for(category, url).cloned());
+                if let Some((user, pass)) = auth {
+                    proxy = proxy.basic_auth(&user, &pass);
+                }
+                builder = builder.proxy(proxy);
             }
-            builder = builder.proxy(proxy);
-        }
+            builder
+        };
         #[allow(
             clippy::expect_used,
             reason = "fails only when TLS cannot initialise, and the ring provider is installed above"
         )]
-        let inner = builder
+        let inner = builder()
+            .build()
+            .expect("an HTTP client with the ring TLS provider");
+        #[allow(
+            clippy::expect_used,
+            reason = "fails only when TLS cannot initialise, and the ring provider is installed above"
+        )]
+        let no_redirect = builder()
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("an HTTP client with the ring TLS provider");
         Self {
             inner,
+            no_redirect,
             rule,
             category,
         }
