@@ -402,7 +402,7 @@ async fn library_detail_and_edit_routes() {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["category_override"], false);
-        assert_eq!(body["category"], "anime_movie");
+        assert_eq!(body["category"], "movie");
 
         let (status, body, _) = app
             .call(
