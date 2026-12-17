@@ -16,10 +16,10 @@
 mod common;
 
 use common::FakeServer;
-use mydia_indexers::adapters::cardigann::{CardigannConfig, search_defined};
+use mydia_indexers::adapters::cardigann::{CardigannConfig, DEFAULT_USER_AGENT, search_defined};
 use mydia_indexers::adapters::{AdapterConfig, SearchOptions, jackett, newznab, prowlarr};
 use mydia_indexers::cardigann;
-use mydia_indexers::cardigann::template::{TemplateContext, render};
+use mydia_indexers::cardigann::template::{TemplateContext, render, render_encoded};
 use mydia_indexers::category;
 use mydia_indexers::model::SearchResult;
 use mydia_indexers::ranking;
@@ -911,4 +911,661 @@ async fn cardigann_post_search_sends_form_body() {
         req.headers.get("content-type").map(String::as_str),
         Some("application/x-www-form-urlencoded")
     );
+}
+
+fn cardigann_simple_yaml(
+    base: &str,
+    id: &str,
+    path: &str,
+    extra_root: &str,
+    extra_search: &str,
+) -> String {
+    format!(
+        r#"---
+id: {id}
+name: {id}
+description: test
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - {base}/
+{extra_root}caps:
+  categorymappings:
+    - {{id: "10", cat: "Movies/HD", desc: "HD"}}
+    - {{id: "20", cat: "TV/HD", desc: "TV HD"}}
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: '{path}'
+      response:
+        type: html
+  inputs:
+    q: "{{{{ .Keywords }}}}"
+{extra_search}  rows:
+    selector: "table tr.row"
+  fields:
+    category:
+      selector: td.cat
+    title:
+      selector: td.title
+    download:
+      selector: td.dl a
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seed
+"#
+    )
+}
+
+#[tokio::test]
+async fn cardigann_path_template_values_are_url_encoded() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "encoded",
+        r#"search/{{ or .Keywords "none" }}/1/"#,
+        "",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &Client::direct(),
+        &parsed,
+        &CardigannConfig::new("encoded", None),
+        "What If...? /: &",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+    let req = server.last_request();
+    assert_eq!(req.path, "/search/What%20If...%3F%20%2F%3A%20%26/1/");
+    // Query parameters are rendered raw and let the HTTP client encode them.
+    assert_eq!(req.query_value("q"), Some("What If...? /: &"));
+    assert_eq!(
+        percent_encode_unreserved("What If...? /: &"),
+        "What%20If...%3F%20%2F%3A%20%26"
+    );
+    assert_eq!(
+        render_encoded("{{ .Keywords }}", &ctx_for("What If...? /: &")),
+        "What%20If...%3F%20%2F%3A%20%26"
+    );
+}
+
+fn ctx_for(keywords: &str) -> TemplateContext {
+    let mut ctx = TemplateContext::default();
+    keywords.clone_into(&mut ctx.keywords);
+    ctx
+}
+
+fn percent_encode_unreserved(value: &str) -> String {
+    cardigann::template::percent_encode_unreserved(value)
+}
+
+const INVALID_ROWS_PAGE: &str = r#"<html><body><table>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title"><a href="/details/ok">Valid Release 1080p</a></td>
+  <td class="dl"><a href="/download/ok.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">42</td>
+</tr>
+<tr class="row">
+  <td class="cat">unmapped</td>
+  <td class="title"><a href="/details/nocat">Unmapped Category</a></td>
+  <td class="dl"><a href="/download/nocat.torrent">dl</a></td>
+  <td class="size">512 MB</td>
+  <td class="seed">50</td>
+</tr>
+<tr class="row">
+  <td class="cat">20</td>
+  <td class="title"><a href="/details/nosize">No Size</a></td>
+  <td class="dl"><a href="/download/nosize.torrent">dl</a></td>
+  <td class="size"></td>
+  <td class="seed">50</td>
+</tr>
+</table></body></html>"#;
+
+#[tokio::test]
+async fn cardigann_search_drops_invalid_releases_unless_interactive() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, INVALID_ROWS_PAGE)
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "invalidfilter",
+        "search/{{ .Keywords }}",
+        "",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let net = Client::direct();
+    let config = CardigannConfig::new("Fake", None);
+
+    let outcome = search_defined(&net, &parsed, &config, "valid", &SearchOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(outcome.results.len(), 1);
+    assert_eq!(outcome.results[0].title, "Valid Release 1080p");
+
+    let interactive = search_defined(
+        &net,
+        &parsed,
+        &config,
+        "valid",
+        &SearchOptions {
+            interactive: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(interactive.results.len(), 3);
+}
+
+#[tokio::test]
+async fn cardigann_search_applies_seed_size_and_limit_filters() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "filters", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let net = Client::direct();
+    let config = CardigannConfig::new("Fake", None);
+
+    let by_seeders = search_defined(
+        &net,
+        &parsed,
+        &config,
+        "matrix",
+        &SearchOptions {
+            min_seeders: Some(10),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_seeders.results.len(), 1);
+    assert_eq!(by_seeders.results[0].seeders, Some(42));
+
+    let by_max_size = search_defined(
+        &net,
+        &parsed,
+        &config,
+        "matrix",
+        &SearchOptions {
+            max_size: Some(1_000_000_000),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_max_size.results.len(), 1);
+    assert_eq!(by_max_size.results[0].size, 536_870_912);
+
+    let by_min_size = search_defined(
+        &net,
+        &parsed,
+        &config,
+        "matrix",
+        &SearchOptions {
+            min_size: Some(1_000_000_000),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_min_size.results.len(), 1);
+    assert_eq!(by_min_size.results[0].size, 1_610_612_736);
+
+    let by_limit = search_defined(
+        &net,
+        &parsed,
+        &config,
+        "matrix",
+        &SearchOptions {
+            limit: Some(1),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_limit.results.len(), 1);
+    assert_eq!(
+        by_limit.results[0].title,
+        "The Matrix 1999 1080p BluRay x264"
+    );
+}
+
+#[tokio::test]
+async fn cardigann_cloudflare_detection_is_status_specific_and_fingerprints_block_pages() {
+    let net = Client::direct();
+    let config = |name: &'static str| CardigannConfig::new(name, None);
+
+    // A normal 200 result page mentioning Cloudflare in a footer still parses.
+    let body = format!("{HTML_PAGE}<footer>Protected by Cloudflare (cf_clearance)</footer>");
+    let server = FakeServer::start(FakeServer::handler(move |_| {
+        common::xml_response(200, body.clone())
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "footer", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &net,
+        &parsed,
+        &config("footer"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+
+    // A 200 interstitial challenge title is rejected.
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        FakeServer::text(
+            200,
+            "<html><head><title>Just a moment...</title></head><body>checking</body></html>",
+        )
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "challenge", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let error = search_defined(
+        &net,
+        &parsed,
+        &config("challenge"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("Cloudflare protection detected"),
+        "{error}"
+    );
+
+    // 200 text mentioning "just a moment" is not a title match.
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, format!("{HTML_PAGE}<p>just a moment...</p>"))
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "moment", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &net,
+        &parsed,
+        &config("moment"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+
+    // 403 with a Cloudflare indicator is rejected.
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        FakeServer::text(403, "<html><body>cf_clearance required</body></html>")
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "forbidden", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let error = search_defined(
+        &net,
+        &parsed,
+        &config("forbidden"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("Cloudflare protection detected"),
+        "{error}"
+    );
+
+    // A 200 block/parked page with no matching rows is rejected.
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        FakeServer::text(
+            200,
+            "<html><head><title>This website is blocked</title></head><body>ISP notice</body></html>",
+        )
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "blocked", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let error = search_defined(
+        &net,
+        &parsed,
+        &config("blocked"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Blocked page: This website is blocked"),
+        "{error}"
+    );
+
+    // A matching row selector means the block title alone is not enough.
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(
+            200,
+            HTML_PAGE.replace(
+                "<html><body>",
+                "<html><head><title>This website is blocked</title></head><body>",
+            ),
+        )
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "blockedrows",
+        "search/{{ .Keywords }}",
+        "",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &net,
+        &parsed,
+        &config("blockedrows"),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+}
+
+#[tokio::test]
+async fn cardigann_default_user_agent_and_definition_override() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    let net = Client::direct();
+
+    let yaml = cardigann_simple_yaml(&server.base, "ua_default", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("ua_default", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        server
+            .last_request()
+            .headers
+            .get("user-agent")
+            .map(String::as_str),
+        Some(DEFAULT_USER_AGENT)
+    );
+
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "ua_override",
+        "search/{{ .Keywords }}",
+        "",
+        "  headers:\n    User-Agent: [\"CustomUA/1.0\"]\n",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("ua_override", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        server
+            .last_request()
+            .headers
+            .get("user-agent")
+            .map(String::as_str),
+        Some("CustomUA/1.0")
+    );
+}
+
+#[tokio::test]
+async fn cardigann_request_delay_throttles_requests() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "throttled",
+        "search/{{ .Keywords }}",
+        "requestDelay: 0.2\n",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    assert_eq!(parsed.request_delay_ms, Some(200));
+    let milliseconds = cardigann::parse_definition(&cardigann_simple_yaml(
+        &server.base,
+        "throttled_ms",
+        "search/{{ .Keywords }}",
+        "requestDelay: 250\n",
+        "",
+    ))
+    .unwrap();
+    assert_eq!(milliseconds.request_delay_ms, Some(250));
+
+    let net = Client::direct();
+    let config = CardigannConfig::new("throttled", None);
+    search_defined(&net, &parsed, &config, "matrix", &SearchOptions::default())
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    search_defined(&net, &parsed, &config, "matrix", &SearchOptions::default())
+        .await
+        .unwrap();
+    assert!(
+        started.elapsed() >= std::time::Duration::from_millis(100),
+        "second request should wait for requestDelay, took {:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn cardigann_allow_empty_inputs_and_failed_render_are_omitted() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    let inputs = "    year: \"{{ .Query.Season }}\"\n    broken: \"{{ .Keywords\"\n";
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "empty_omitted",
+        "search/{{ .Keywords }}",
+        "",
+        inputs,
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let net = Client::direct();
+    search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("empty_omitted", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    let req = server.last_request();
+    assert_eq!(req.query_value("q"), Some("matrix"));
+    assert_eq!(req.query_value("year"), None);
+    assert_eq!(req.query_value("broken"), None);
+
+    let extra_search = format!("{inputs}  allowEmptyInputs: true\n");
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "empty_kept",
+        "search/{{ .Keywords }}",
+        "",
+        &extra_search,
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("empty_kept", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    let req = server.last_request();
+    assert_eq!(req.query_value("q"), Some("matrix"));
+    assert_eq!(req.query_value("year"), Some(""));
+    assert_eq!(req.query_value("broken"), None);
+}
+
+#[tokio::test]
+async fn cardigann_follow_redirect_respects_definition_and_path_flags() {
+    let server = FakeServer::start(FakeServer::handler(|req| {
+        if req.path == "/final" {
+            common::xml_response(200, HTML_PAGE)
+        } else {
+            (
+                302,
+                vec![("location".to_owned(), "/final".to_owned())],
+                Vec::new(),
+            )
+        }
+    }))
+    .await;
+    let net = Client::direct();
+
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "no_redirect",
+        "search/{{ .Keywords }}",
+        "followredirect: false\n",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let before = server.requests.lock().unwrap().len();
+    let error = search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("no_redirect", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Redirected (HTTP 302) to /final"),
+        "{error}"
+    );
+    assert_eq!(server.requests.lock().unwrap().len(), before + 1);
+
+    let yaml = cardigann_simple_yaml(
+        &server.base,
+        "follow_default",
+        "search/{{ .Keywords }}",
+        "",
+        "",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("follow_default", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+
+    let path_redirect_yaml = |id: &str, follow: bool| {
+        cardigann_simple_yaml(&server.base, id, "search/{{ .Keywords }}", "", "").replace(
+            "      response:\n        type: html\n",
+            &format!("      followredirect: {follow}\n      response:\n        type: html\n"),
+        )
+    };
+    let parsed =
+        cardigann::parse_definition(&path_redirect_yaml("path_no_redirect", false)).unwrap();
+    let before = server.requests.lock().unwrap().len();
+    assert!(
+        search_defined(
+            &net,
+            &parsed,
+            &CardigannConfig::new("path_no_redirect", None),
+            "matrix",
+            &SearchOptions::default(),
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(server.requests.lock().unwrap().len(), before + 1);
+
+    let parsed =
+        cardigann::parse_definition(&path_redirect_yaml("path_follow_override", true)).unwrap();
+    let outcome = search_defined(
+        &net,
+        &parsed,
+        &CardigannConfig::new("path_follow_override", None),
+        "matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+}
+
+#[test]
+fn cardigann_query_id_aliases_resolve() {
+    let parsed = cardigann::parse_definition(&cardigann_simple_yaml(
+        "http://example.test",
+        "aliases",
+        "search/{{ .Keywords }}",
+        "",
+        "",
+    ))
+    .unwrap();
+    let ctx = cardigann::build_context(
+        &parsed,
+        "Query",
+        &json!({}),
+        Some(2),
+        Some(3),
+        Some("tt1234567"),
+        Some(42),
+        Some(99),
+        &[],
+        None,
+    );
+    assert_eq!(render("{{ .Query.IMDB }}", &ctx), "tt1234567");
+    assert_eq!(render("{{ .Query.IMDBIDShort }}", &ctx), "1234567");
+    assert_eq!(render("{{ .Query.TMDB }}", &ctx), "42");
+    assert_eq!(render("{{ .Query.TMDBID }}", &ctx), "42");
+    assert_eq!(render("{{ .Query.TVDB }}", &ctx), "99");
+    assert_eq!(render("{{ .Query.TVDBID }}", &ctx), "99");
+    assert_eq!(render("{{ .Query.Season }}", &ctx), "2");
+    assert_eq!(render("{{ .Query.Episode }}", &ctx), "3");
+    assert_eq!(render("{{ .Query.Series }}", &ctx), "Query");
 }

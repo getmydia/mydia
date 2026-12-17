@@ -122,6 +122,9 @@ pub struct SearchOptions {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<i32>,
     pub tvdb_id: Option<i32>,
+    /// A user's manual search; Cardigann keeps releases Prowlarr's validity
+    /// rule would drop (see `AdapterSupport.drop_invalid_releases/3`).
+    pub interactive: bool,
 }
 
 /// Capability map (`Adapter.get_capabilities/2`).

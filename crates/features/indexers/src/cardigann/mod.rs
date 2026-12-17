@@ -316,7 +316,8 @@ fn parse_search_paths(search: &serde_yaml::Mapping) -> Result<Vec<SearchPath>, S
                 let response_type = map_get(&map, "response")
                     .and_then(Yaml::as_mapping)
                     .and_then(|m| yaml_string(map_get(m, "type")));
-                let follow_redirect = map_get(&map, "followredirect").and_then(Yaml::as_bool);
+                let follow_redirect =
+                    map_get(&map, "followredirect").map(|v| yaml_bool(Some(v), true));
                 Ok(SearchPath {
                     path,
                     categories,
@@ -501,11 +502,20 @@ pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerErro
     let fields_yaml = map_get(search_yaml, "fields")
         .ok_or_else(|| IndexerError::InvalidConfig("missing_fields".to_owned()))?;
     let fields = parse_fields(fields_yaml).map_err(IndexerError::InvalidConfig)?;
+    // RequestDelay is milliseconds, except that values under 10 are seconds
+    // (CardigannSearchEngine.apply_rate_limit/2).
     let request_delay_ms = map_get(map, "requestDelay")
         .or_else(|| map_get(map, "requestdelay"))
         .map(value_to_string)
         .and_then(|v| v.parse::<f64>().ok())
-        .map(|seconds| (seconds * 1000.0) as u64);
+        .filter(|v| *v > 0.0)
+        .map(|delay| {
+            if delay < 10.0 {
+                (delay * 1000.0) as u64
+            } else {
+                delay as u64
+            }
+        });
     let follow_redirect = yaml_bool(map_get(map, "followredirect"), true);
     Ok(ParsedDefinition {
         id,
@@ -575,12 +585,15 @@ pub fn build_context(
     }
     if let Some(v) = imdb_id {
         ctx.query.insert("imdbid".to_owned(), v.to_owned());
+        ctx.query.insert("imdb_id".to_owned(), v.to_owned());
     }
     if let Some(v) = tmdb_id {
         ctx.query.insert("tmdbid".to_owned(), v.to_string());
+        ctx.query.insert("tmdb_id".to_owned(), v.to_string());
     }
     if let Some(v) = tvdb_id {
         ctx.query.insert("tvdbid".to_owned(), v.to_string());
+        ctx.query.insert("tvdb_id".to_owned(), v.to_string());
     }
     let filtered = filters::apply_keywords(&definition.search.keywords_filters, query, &ctx);
     ctx.keywords.clone_from(&filtered);

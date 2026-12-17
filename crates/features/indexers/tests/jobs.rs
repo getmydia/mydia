@@ -1554,3 +1554,143 @@ async fn automatic_search_applies_min_seeders_setting_and_emits_no_results() {
         assert_eq!(backoff.failure_count, 1);
     }
 }
+
+const CARDIGANN_FILTER_HTML: &str = r#"<html><body><table>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title"><a href="/details/1">Matrix 1999 1080p BluRay x264-GRP</a></td>
+  <td class="dl"><a href="/download/1.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">42</td>
+</tr>
+<tr class="row">
+  <td class="cat">unmapped</td>
+  <td class="title"><a href="/details/2">Matrix 1999 720p WEB-DL x264-GRP</a></td>
+  <td class="dl"><a href="/download/2.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">50</td>
+</tr>
+<tr class="row">
+  <td class="cat">20</td>
+  <td class="title"><a href="/details/3">Matrix 1999 2160p WEB-DL x265-GRP</a></td>
+  <td class="dl"><a href="/download/3.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">7</td>
+</tr>
+</table></body></html>"#;
+
+#[tokio::test]
+async fn service_search_all_populates_cardigann_search_options_and_interactive() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(200, CARDIGANN_FILTER_HTML)
+        }))
+        .await;
+        let env = common::test_env(backend, &[("ENABLE_CARDIGANN", "true")], "").await;
+        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let definition = format!(
+            r#"---
+id: filterservice
+name: FilterService
+description: Cardigann service filter test
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - {base}/
+caps:
+  categorymappings:
+    - {{id: "10", cat: "Movies/HD", desc: "HD"}}
+    - {{id: "20", cat: "TV/HD", desc: "TV HD"}}
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search/{{{{ .Keywords }}}}
+      response:
+        type: html
+  inputs:
+    q: "{{{{ .Keywords }}}}"
+  rows:
+    selector: "table tr.row"
+  fields:
+    category:
+      selector: td.cat
+    title:
+      selector: td.title
+    download:
+      selector: td.dl a
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seed
+"#,
+            base = server.base
+        );
+        cardigann_definitions::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            indexer_id: Set("filterservice".to_owned()),
+            name: Set("FilterService".to_owned()),
+            description: Set(None),
+            language: Set(Some("en-US".to_owned())),
+            r#type: Set("public".to_owned()),
+            encoding: Set(Some("UTF-8".to_owned())),
+            links: Set(json!({"default": format!("{}/", server.base)}).to_string()),
+            capabilities: Set(json!({}).to_string()),
+            definition: Set(definition),
+            schema_version: Set("v11".to_owned()),
+            enabled: Set(true),
+            config: Set(None),
+            last_synced_at: Set(Some(UtcSeconds::new(now))),
+            inserted_at: Set(UtcSeconds::new(now)),
+            updated_at: Set(UtcSeconds::new(now)),
+            health_status: Set(Some("unknown".to_owned())),
+            last_health_check_at: Set(None),
+            last_successful_query_at: Set(None),
+            consecutive_failures: Set(Some(0)),
+            flaresolverr_required: Set(Some(false)),
+            flaresolverr_enabled: Set(Some(false)),
+            active_link: Set(None),
+            link_status: Set(None),
+            in_library: Set(true),
+        }
+        .insert(env.db.db().conn())
+        .await
+        .unwrap();
+        let state = build_state(&env, |_| {});
+        let service = IndexersService::from_state(&state);
+
+        let response = service
+            .search_all(
+                "matrix",
+                &mydia_indexers::SearchAllOptions {
+                    min_seeders: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.indexers_searched, 1, "{backend:?}");
+        assert_eq!(response.results.len(), 1, "{response:?}");
+        assert_eq!(
+            response.results[0].title,
+            "Matrix 1999 1080p BluRay x264-GRP"
+        );
+        assert_eq!(response.results[0].seeders, Some(42));
+
+        // Manual searches (`interactive: true`) keep releases the validity
+        // rule would drop.
+        let response = service
+            .search_all(
+                "matrix",
+                &mydia_indexers::SearchAllOptions {
+                    interactive: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.results.len(), 3, "{response:?}");
+    }
+}

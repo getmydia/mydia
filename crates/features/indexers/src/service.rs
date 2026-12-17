@@ -39,6 +39,9 @@ pub struct SearchAllOptions {
     pub deadline_ms: u64,
     pub max_concurrency: usize,
     pub skip_capped_trackers: bool,
+    /// A user's manual search; Cardigann keeps releases Prowlarr's validity
+    /// rule would drop (see `AdapterSupport.drop_invalid_releases/3`).
+    pub interactive: bool,
 }
 
 impl Default for SearchAllOptions {
@@ -52,6 +55,7 @@ impl Default for SearchAllOptions {
             deadline_ms: 120_000,
             max_concurrency: 16,
             skip_capped_trackers: false,
+            interactive: false,
         }
     }
 }
@@ -608,7 +612,9 @@ impl IndexersService {
         };
         let search_opts = SearchOptions {
             categories: resolved.categories.clone(),
-            limit: Some(100),
+            limit: Some(i64::try_from(opts.max_results).unwrap_or(i64::MAX)),
+            min_seeders: Some(opts.min_seeders),
+            interactive: opts.interactive,
             ..SearchOptions::default()
         };
         let net = self.net();
@@ -694,7 +700,9 @@ impl IndexersService {
         };
         let search_opts = SearchOptions {
             categories: opts.categories.clone(),
-            limit: Some(100),
+            limit: Some(i64::try_from(opts.max_results).unwrap_or(i64::MAX)),
+            min_seeders: Some(opts.min_seeders),
+            interactive: opts.interactive,
             ..SearchOptions::default()
         };
         let result = match self.runtime.gate(&id, &name, Some(3)) {

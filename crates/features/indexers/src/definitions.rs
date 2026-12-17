@@ -412,12 +412,19 @@ impl Definitions {
         } else {
             "ubuntu"
         };
+        // The health probe counts parsed rows before adapter validity filtering,
+        // as Elixir's CardigannHealthCheck does (a stale category mapping keeps
+        // the indexer healthy while automatic searches come back empty).
+        let probe_opts = crate::adapters::SearchOptions {
+            interactive: true,
+            ..crate::adapters::SearchOptions::default()
+        };
         let result = match crate::adapters::cardigann::search_defined(
             net,
             &parsed,
             &config,
             probe_query,
-            &crate::adapters::SearchOptions::default(),
+            &probe_opts,
         )
         .await
         {

@@ -2,9 +2,10 @@
 //!
 //! SIMPLIFIED(integration:indexer:cardigann): login/post-login flows,
 //! FlareSolverr clearance, the Prowlarr wasm engine and charset conversion are
-//! not implemented. GET search paths send rendered inputs as query parameters
-//! and `method: post` paths send them as a form body.
+//! not implemented.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use mydia_net::{Client, Method, RawReply, RawRequest};
@@ -15,12 +16,16 @@ use super::{
     SearchCapabilities, SearchMode, SearchOptions,
 };
 use crate::cardigann::result::parse_results;
-use crate::cardigann::template::render;
+use crate::cardigann::template::{render, try_render, try_render_encoded};
 use crate::cardigann::{
     ParsedDefinition, build_context, has_mode, matching_search_paths, value_to_string,
 };
 use crate::error::IndexerError;
 use crate::model::SearchResult;
+
+/// The desktop Chrome user agent Cardigann sends when a definition declares no
+/// user-agent header (`RequestHeaders.@default_user_agent`).
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
 /// Per-definition adapter configuration.
 #[derive(Debug, Clone)]
@@ -96,6 +101,7 @@ pub fn capabilities(definition: &ParsedDefinition) -> Capabilities {
 }
 
 fn encode_path_text(path: &str) -> String {
+    // Links.encode_path_text/1: keep URI.char_unescaped? characters and '%'.
     let mut out = String::with_capacity(path.len());
     for byte in path.bytes() {
         let ch = byte as char;
@@ -121,6 +127,9 @@ fn encode_path_text(path: &str) -> String {
                     | '='
                     | '%'
                     | '?'
+                    | '#'
+                    | '['
+                    | ']'
             );
         if keep {
             out.push(ch);
@@ -172,10 +181,17 @@ fn request_headers(
             format!("{};q=0.9,*/*;q=0.8", definition.encoding),
         ));
     }
+    let mut has_user_agent = false;
     for (name, values) in &definition.search.headers {
+        if name.eq_ignore_ascii_case("user-agent") {
+            has_user_agent = true;
+        }
         for value in values {
             headers.push((name.clone(), render(value, ctx)));
         }
+    }
+    if !has_user_agent {
+        headers.insert(0, ("User-Agent".to_owned(), DEFAULT_USER_AGENT.to_owned()));
     }
     if let Some(cookie) = config.config.get("cookie").and_then(Value::as_str)
         && !cookie.is_empty()
@@ -198,19 +214,62 @@ fn build_inputs(
     for (key, value) in &path.inputs {
         merged.insert(key.clone(), value.clone());
     }
+    let allow_empty = definition.search.allow_empty_inputs;
     merged
         .into_iter()
-        .map(|(key, value)| {
+        .filter_map(|(key, value)| {
             let raw = value_to_string(&value);
-            let rendered = if raw.contains("{{") {
-                render(&raw, ctx)
+            let template = raw.strip_prefix("$raw:").unwrap_or(&raw);
+            let rendered = if template.contains("{{") {
+                if let Some(rendered) = try_render(template, ctx) {
+                    rendered
+                } else {
+                    tracing::warn!(
+                        definition = %definition.id,
+                        input = %key,
+                        "Cardigann input did not render and was omitted"
+                    );
+                    return None;
+                }
             } else {
-                raw
+                template.to_owned()
             };
-            (key, rendered)
+            if rendered.is_empty() && !allow_empty {
+                return None;
+            }
+            Some((key, rendered))
         })
-        .filter(|(key, value)| !(key.is_empty() && value.is_empty()))
         .collect()
+}
+
+static CARDIGANN_THROTTLE: LazyLock<Mutex<HashMap<String, tokio::time::Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// `CardigannSearchEngine.apply_rate_limit/2`: spaces requests to one
+/// definition by its `requestDelay`. Slots are reserved atomically so
+/// concurrent callers queue `delay` apart instead of all sleeping the same
+/// interval; the first call returns immediately.
+async fn throttle_definition(definition_id: &str, delay_ms: Option<u64>) {
+    let Some(delay) = delay_ms.filter(|delay| *delay > 0) else {
+        return;
+    };
+    let slot = {
+        let mut guard = CARDIGANN_THROTTLE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = tokio::time::Instant::now();
+        let next = guard.get(definition_id).copied().unwrap_or(now);
+        let slot = next.max(now);
+        guard.insert(
+            definition_id.to_owned(),
+            slot + Duration::from_millis(delay),
+        );
+        slot
+    };
+    let wait = slot.saturating_duration_since(tokio::time::Instant::now());
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
 }
 
 async fn execute_on_candidates(
@@ -224,8 +283,9 @@ async fn execute_on_candidates(
 ) -> Result<(RawReply, String), IndexerError> {
     let timeout = Duration::from_millis(config.timeout_ms.max(1));
     let mut last_error = None;
+    let rendered_path = try_render_encoded(&path.path, ctx)
+        .ok_or_else(|| IndexerError::search_failed("Search path failed to render"))?;
     for candidate in base_candidates {
-        let rendered_path = render(&path.path, ctx);
         let url = join_url(candidate, &rendered_path);
         let inputs = build_inputs(definition, path, ctx);
         let is_post = path.method.trim().eq_ignore_ascii_case("post");
@@ -245,49 +305,66 @@ async fn execute_on_candidates(
             }
             req
         };
+        let follow_redirect = path.follow_redirect.unwrap_or(definition.follow_redirect);
+        if !follow_redirect {
+            req = req.no_redirects();
+        }
         for (name, value) in request_headers(definition, config, ctx) {
             req = req.header(name, value);
         }
+        throttle_definition(&definition.id, definition.request_delay_ms).await;
         match net.raw(req).await {
             Ok(reply) => {
-                if reply.status == 429 {
-                    return Err(IndexerError::rate_limited(
-                        "Rate limit exceeded",
-                        retry_after(reply.header("retry-after")),
-                        None,
-                        None,
-                    ));
-                }
-                if reply.status != 200 {
-                    let body = String::from_utf8_lossy(&reply.body);
-                    let error = if is_block_page(reply.status, &body) {
-                        IndexerError::ConnectionFailed(
-                            "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
-                                .to_owned(),
-                        )
-                    } else {
-                        IndexerError::search_failed_status(
-                            format!("HTTP {}", reply.status),
-                            reply.status,
-                        )
-                    };
+                let body = String::from_utf8_lossy(&reply.body).into_owned();
+                if cloudflare_challenge(reply.status, &body) {
+                    let error = IndexerError::ConnectionFailed(
+                        "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
+                            .to_owned(),
+                    );
                     if is_retryable(&error) {
                         last_error = Some(error);
                         continue;
                     }
                     return Err(error);
                 }
-                let body = String::from_utf8_lossy(&reply.body).into_owned();
-                if is_block_page(200, &body) {
-                    last_error = Some(IndexerError::ConnectionFailed(
-                        "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
-                            .to_owned(),
-                    ));
+                let error = match reply.status {
+                    200 => {
+                        if let Some(title) = block_page_fingerprint(&body)
+                            && !row_selector_has_rows(definition, &body)
+                        {
+                            last_error = Some(IndexerError::search_failed(format!(
+                                "Blocked page: {title}"
+                            )));
+                            continue;
+                        }
+                        let promoted = (candidate != first_tried).then(|| candidate.clone());
+                        let _ = promoted;
+                        return Ok((reply, candidate.clone()));
+                    }
+                    429 => {
+                        return Err(IndexerError::rate_limited(
+                            "Rate limit exceeded",
+                            retry_after(reply.header("retry-after")),
+                            None,
+                            None,
+                        ));
+                    }
+                    301..=399 => IndexerError::search_failed(redirect_message(
+                        reply.status,
+                        reply.header("location"),
+                    )),
+                    401 | 403 => IndexerError::ConnectionFailed("Authentication failed".to_owned()),
+                    status if status >= 500 => IndexerError::search_failed_status(
+                        format!("Server error: HTTP {status}"),
+                        status,
+                    ),
+                    status => IndexerError::search_failed_status(format!("HTTP {status}"), status),
+                };
+                if is_retryable(&error) {
+                    last_error = Some(error);
                     continue;
                 }
-                let promoted = (candidate != first_tried).then(|| candidate.clone());
-                let _ = promoted;
-                return Ok((reply, candidate.clone()));
+                return Err(error);
             }
             Err(error) => {
                 let mapped = match error {
@@ -315,33 +392,199 @@ fn is_retryable(error: &IndexerError) -> bool {
     match error {
         IndexerError::ConnectionFailed(_) | IndexerError::Timeout(_) => true,
         IndexerError::SearchFailed {
-            tracker_status: Some(status),
-            ..
-        } => *status == 404 || *status >= 500 || *status == 403,
+            message,
+            tracker_status,
+        } => {
+            tracker_status.is_some_and(|status| status == 404 || status >= 500)
+                || message.contains("Blocked page:")
+                || message.contains("Redirected (HTTP 3")
+                || message.contains("Server error: HTTP 5")
+                || message.contains("HTTP 404")
+        }
         _ => false,
     }
 }
 
-fn is_block_page(status: u16, body: &str) -> bool {
-    if status != 200 && status != 403 && status != 503 {
+fn redirect_message(status: u16, location: Option<&str>) -> String {
+    let suffix = match location {
+        Some(location) => format!(" to {location}"),
+        None => " with no Location header".to_owned(),
+    };
+    format!("Redirected (HTTP {status}){suffix} and the redirect was not followed")
+}
+
+const CHALLENGE_TITLES: [&str; 4] = [
+    "<title>Just a moment...</title>",
+    "<title>Attention Required! | Cloudflare</title>",
+    "<title>Please Wait... | Cloudflare</title>",
+    "<title>DDoS-Guard</title>",
+];
+
+/// `CardigannSearchEngine.cloudflare_challenge?/1`: generic indicators only
+/// count for 403/503; a 200 page is a challenge only with an interstitial
+/// `<title>`.
+fn cloudflare_challenge(status: u16, body: &str) -> bool {
+    match status {
+        403 => {
+            let indicators = [
+                "cf-browser-verification",
+                "cf_clearance",
+                "Cloudflare",
+                "cloudflare",
+                "challenge-platform",
+                "jschl-answer",
+                "cf-chl-bypass",
+                "ddos-guard",
+                "DDoS-Guard",
+            ];
+            indicators.iter().any(|indicator| body.contains(indicator)) || challenge_title(body)
+        }
+        503 => body.contains("Cloudflare") || body.contains("cloudflare") || challenge_title(body),
+        _ => challenge_title(body),
+    }
+}
+
+fn challenge_title(body: &str) -> bool {
+    CHALLENGE_TITLES.iter().any(|title| body.contains(title))
+}
+
+/// `Cardigann.BlockPage.fingerprint/1`: the `<title>` when the page is an ISP
+/// block, parked or for-sale notice.
+fn block_page_fingerprint(body: &str) -> Option<String> {
+    static TITLE_RE: LazyLock<Option<regex::Regex>> =
+        LazyLock::new(|| regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>").ok());
+    static MARKERS: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)website is blocked|site (?:has been|is) blocked|(?:domain|website|site) (?:is )?for sale|domain (?:is )?parked|buy this domain",
+        )
+        .ok()
+    });
+    let title = TITLE_RE.as_ref()?.captures(body)?.get(1)?.as_str().trim();
+    let markers = MARKERS.as_ref()?;
+    markers.is_match(title).then(|| title.to_owned())
+}
+
+/// `Cardigann.BlockPage.no_rows?/2`: whether the definition's row selector
+/// matches anything in `body`. An unparseable selector counts as no rows.
+fn row_selector_has_rows(definition: &ParsedDefinition, body: &str) -> bool {
+    let selector = definition.search.rows.selector.trim();
+    if selector.is_empty() {
         return false;
     }
-    let lower = body.to_ascii_lowercase();
-    let indicators = [
-        "cf-browser-verification",
-        "cf_clearance",
-        "cloudflare",
-        "challenge-platform",
-        "jschl-answer",
-        "ddos-guard",
-        "just a moment...",
-        "attention required!",
-    ];
-    indicators.iter().any(|i| lower.contains(i))
+    match scraper::Selector::parse(selector) {
+        Ok(selector) => scraper::Html::parse_document(body)
+            .select(&selector)
+            .next()
+            .is_some(),
+        Err(_) => false,
+    }
 }
 
 fn retry_after(header: Option<&str>) -> Option<u64> {
     super::newznab::retry_after_ms(header)
+}
+
+fn invalid_release_reason(result: &SearchResult) -> Option<&'static str> {
+    if !matches!(result.category, Some(category) if category > 0) {
+        return Some("no_category");
+    }
+    if result.size <= 0 {
+        return Some("no_size");
+    }
+    None
+}
+
+/// `AdapterSupport.drop_invalid_releases/3`: outside an interactive search, a
+/// release with no mapped category or no size is dropped.
+fn drop_invalid_releases(
+    results: Vec<SearchResult>,
+    interactive: bool,
+    indexer_name: &str,
+) -> Vec<SearchResult> {
+    if interactive {
+        return results;
+    }
+    let total = results.len();
+    let mut dropped: Vec<(String, &'static str)> = Vec::new();
+    let mut kept = Vec::with_capacity(total);
+    for result in results {
+        if let Some(reason) = invalid_release_reason(&result) {
+            dropped.push((result.title, reason));
+        } else {
+            kept.push(result);
+        }
+    }
+    if dropped.is_empty() {
+        return kept;
+    }
+    let mut counts: std::collections::BTreeMap<&'static str, usize> =
+        std::collections::BTreeMap::new();
+    for (title, reason) in &dropped {
+        tracing::debug!(
+            indexer = indexer_name,
+            title = %title,
+            reason = reason,
+            "Cardigann dropped invalid release"
+        );
+        *counts.entry(reason).or_insert(0) += 1;
+    }
+    let summary = counts
+        .iter()
+        .map(|(reason, count)| format!("{reason}: {count}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let dropped_count = dropped.len();
+    if dropped_count == total {
+        tracing::warn!(
+            "{indexer_name} dropped all {total} releases ({summary}) as invalid outside a manual search; the definition's category mappings may be stale"
+        );
+    } else {
+        tracing::warn!(
+            "{indexer_name} dropped {dropped_count} of {total} releases ({summary}) as invalid outside a manual search"
+        );
+    }
+    kept
+}
+
+/// `AdapterSupport.apply_search_filters/2`.
+fn apply_search_filters(results: Vec<SearchResult>, opts: &SearchOptions) -> Vec<SearchResult> {
+    let results = match opts.min_seeders {
+        Some(min_seeders) if min_seeders > 0 => results
+            .into_iter()
+            .filter(|result| result.seeders.is_none_or(|seeders| seeders >= min_seeders))
+            .collect(),
+        _ => results,
+    };
+    let results = match opts.min_size {
+        Some(min_size) => results
+            .into_iter()
+            .filter(|result| result.size >= min_size)
+            .collect(),
+        None => results,
+    };
+    let results = match opts.max_size {
+        Some(max_size) => results
+            .into_iter()
+            .filter(|result| result.size <= max_size)
+            .collect(),
+        None => results,
+    };
+    match opts.limit {
+        Some(limit) if limit >= 0 => results
+            .into_iter()
+            .take(usize::try_from(limit).unwrap_or(usize::MAX))
+            .collect(),
+        _ => results,
+    }
+}
+
+fn filter_results(
+    results: Vec<SearchResult>,
+    opts: &SearchOptions,
+    indexer_name: &str,
+) -> Vec<SearchResult> {
+    let results = drop_invalid_releases(results, opts.interactive, indexer_name);
+    apply_search_filters(results, opts)
 }
 
 /// Search a Cardigann definition over HTTP.
@@ -413,7 +656,7 @@ pub async fn search_defined(
     )?;
     if results.is_empty() || paths.len() <= 1 {
         return Ok(SearchOutcome {
-            results,
+            results: filter_results(results, opts, &config.name),
             promoted_link,
         });
     }
@@ -460,7 +703,7 @@ pub async fn search_defined(
         }
     }
     Ok(SearchOutcome {
-        results,
+        results: filter_results(results, opts, &config.name),
         promoted_link,
     })
 }
@@ -527,7 +770,10 @@ pub async fn test_defined(
     } else {
         "ubuntu"
     };
-    let opts = SearchOptions::default();
+    let opts = SearchOptions {
+        interactive: true,
+        ..SearchOptions::default()
+    };
     let mut probe_config = config.clone();
     probe_config.active_link = Some(base);
     search_defined(net, definition, &probe_config, probe_query, &opts).await?;

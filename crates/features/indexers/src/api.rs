@@ -593,6 +593,9 @@ pub(crate) async fn search(
             .unwrap_or(100),
         deduplicate: query.deduplicate.unwrap_or(true),
         deadline_ms: query.deadline_ms.unwrap_or(120_000),
+        // `/search` is the manual search UI (`ManualSearch`), which keeps
+        // releases the automatic validity rule would drop.
+        interactive: true,
         ..SearchAllOptions::default()
     };
     if let Some(kind) = query.library_type.as_deref()

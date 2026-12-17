@@ -229,8 +229,18 @@ evidence = [
     "mydia-indexers::adapters::cardigann_xml_rows_and_fields",
     "mydia-indexers::adapters::cardigann_template_and_filters",
     "mydia-indexers::adapters::cardigann_post_search_sends_form_body",
+    "mydia-indexers::adapters::cardigann_path_template_values_are_url_encoded",
+    "mydia-indexers::adapters::cardigann_search_drops_invalid_releases_unless_interactive",
+    "mydia-indexers::adapters::cardigann_search_applies_seed_size_and_limit_filters",
+    "mydia-indexers::adapters::cardigann_cloudflare_detection_is_status_specific_and_fingerprints_block_pages",
+    "mydia-indexers::adapters::cardigann_default_user_agent_and_definition_override",
+    "mydia-indexers::adapters::cardigann_request_delay_throttles_requests",
+    "mydia-indexers::adapters::cardigann_allow_empty_inputs_and_failed_render_are_omitted",
+    "mydia-indexers::adapters::cardigann_follow_redirect_respects_definition_and_path_flags",
+    "mydia-indexers::adapters::cardigann_query_id_aliases_resolve",
+    "mydia-indexers::jobs::service_search_all_populates_cardigann_search_options_and_interactive",
 ]
-notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; GET search paths send inputs as query parameters and `method: post` paths send a form body; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
+notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Ported: release validity filtering and min_seeders/min_size/max_size/limit options (interactive manual searches keep invalid releases), URL-encoded path template values (query parameters rendered raw for the HTTP client), status-specific Cloudflare challenge detection (200 interstitial titles only; 403/503 indicators) with block-page fingerprinting, requestDelay throttling, followredirect (definition and per path), allowEmptyInputs and failed-render omission, the desktop Chrome default User-Agent with definition override, and .Query IMDB/IMDBIDShort/TMDB/TMDBID/TVDB/TVDBID aliases. Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; GET search paths send inputs as query parameters and `method: post` paths send a form body; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
 
 [[entry]]
 id = "integration:indexer:jackett"

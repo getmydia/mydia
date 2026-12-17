@@ -56,11 +56,7 @@ fn field_value(path: &str, ctx: &TemplateContext) -> String {
         .strip_prefix(".Query.")
         .or_else(|| path.strip_prefix(".query."))
     {
-        let key = rest.to_ascii_lowercase();
-        return match key.as_str() {
-            "series" | "keywords" => ctx.keywords.clone(),
-            other => ctx.query.get(other).cloned().unwrap_or_default(),
-        };
+        return query_value(rest, ctx);
     }
     match lower.as_str() {
         ".keywords" => return ctx.keywords.clone(),
@@ -86,14 +82,31 @@ fn field_value(path: &str, ctx: &TemplateContext) -> String {
             _ => String::new(),
         };
     }
-    if let Some(rest) = path.strip_prefix(".Query.") {
-        return ctx
-            .query
-            .get(&rest.to_ascii_lowercase())
-            .cloned()
-            .unwrap_or_default();
-    }
     String::new()
+}
+
+/// `CardigannTemplate.get_query_value/2`: maps a `.Query.<Name>` segment to its
+/// context value, including Prowlarr's id aliases (`IMDB`, `IMDBIDShort`,
+/// `TMDB`, `TMDBID`, `TVDB`, `TVDBID`).
+fn query_value(key: &str, ctx: &TemplateContext) -> String {
+    let lower = key.to_ascii_lowercase();
+    let get = |names: &[&str]| -> String {
+        names
+            .iter()
+            .find_map(|name| ctx.query.get(*name))
+            .cloned()
+            .unwrap_or_default()
+    };
+    match lower.as_str() {
+        "series" | "keywords" => ctx.keywords.clone(),
+        "season" => get(&["season"]),
+        "ep" | "episode" => get(&["episode", "ep"]),
+        "imdb" | "imdbid" | "imdb_id" => get(&["imdb_id", "imdbid"]),
+        "imdbidshort" => get(&["imdb_id", "imdbid"]).replace("tt", ""),
+        "tmdb" | "tmdbid" | "tmdb_id" => get(&["tmdb_id", "tmdbid"]),
+        "tvdb" | "tvdbid" | "tvdb_id" => get(&["tvdb_id", "tvdbid"]),
+        other => get(&[other]),
+    }
 }
 
 pub fn json_to_string(value: &Value) -> String {
@@ -455,12 +468,94 @@ fn evaluate_condition(expr: &str, ctx: &TemplateContext) -> bool {
     values.last().is_some_and(|v| truthy(v))
 }
 
-/// Render a template string with `ctx`.
+/// Render a template string with `ctx` without URL-encoding interpolated
+/// values (`CardigannTemplate.render/3` with `url_encode: false`).
 pub fn render(template: &str, ctx: &TemplateContext) -> String {
-    render_inner(template, ctx, 0)
+    render_with(template, ctx, false)
 }
 
-fn render_inner(template: &str, ctx: &TemplateContext, depth: usize) -> String {
+/// Render a template string with `URL-encoded` interpolated values
+/// (`CardigannTemplate.render/3`'s default for search path templates).
+pub fn render_encoded(template: &str, ctx: &TemplateContext) -> String {
+    render_with(template, ctx, true)
+}
+
+/// Render `template` exactly as `render/2`, or `None` when the template fails
+/// to parse (Elixir's `{:error, ...}` branch).
+pub fn try_render(template: &str, ctx: &TemplateContext) -> Option<String> {
+    validate_template(template).then(|| render(template, ctx))
+}
+
+/// Like [`try_render`], with URL-encoded interpolated values.
+pub fn try_render_encoded(template: &str, ctx: &TemplateContext) -> Option<String> {
+    validate_template(template).then(|| render_encoded(template, ctx))
+}
+
+fn render_with(template: &str, ctx: &TemplateContext, url_encode: bool) -> String {
+    render_inner(template, ctx, url_encode, 0)
+}
+
+/// A small template syntax check: unclosed tags, unbalanced quotes/parens in a
+/// tag, or unmatched `if`/`range`/`with`/`end` blocks make a render fail.
+fn validate_template(template: &str) -> bool {
+    let mut pos = 0;
+    let mut depth = 0i32;
+    while let Some(open_rel) = template[pos..].find("{{") {
+        let open = pos + open_rel;
+        let Some(close_rel) = template[open + 2..].find("}}") else {
+            return false;
+        };
+        let close = open + 2 + close_rel;
+        let raw_tag = template[open + 2..close].trim();
+        let tag = raw_tag.trim_start_matches('-').trim_end_matches('-').trim();
+        if tag.is_empty() {
+            return false;
+        }
+        let mut paren_depth = 0i32;
+        let mut quote: Option<char> = None;
+        let mut escaped = false;
+        for ch in tag.chars() {
+            if let Some(q) = quote {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == q {
+                    quote = None;
+                }
+                continue;
+            }
+            match ch {
+                '"' | '\'' => quote = Some(ch),
+                '(' => paren_depth += 1,
+                ')' => {
+                    paren_depth -= 1;
+                    if paren_depth < 0 {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if quote.is_some() || paren_depth != 0 {
+            return false;
+        }
+        match tag.split_whitespace().next().unwrap_or("") {
+            "if" | "range" | "with" => depth += 1,
+            "end" => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+        pos = close + 2;
+    }
+    depth == 0
+}
+
+fn render_inner(template: &str, ctx: &TemplateContext, url_encode: bool, depth: usize) -> String {
     if depth > 32 {
         return String::new();
     }
@@ -491,9 +586,9 @@ fn render_inner(template: &str, ctx: &TemplateContext, depth: usize) -> String {
                 if let Some(blocks) = find_if_blocks(template, after_tag) {
                     let if_body = &template[after_tag..blocks.if_end];
                     let rendered = if evaluate_condition(condition, ctx) {
-                        render_inner(if_body, ctx, depth + 1)
+                        render_inner(if_body, ctx, url_encode, depth + 1)
                     } else if let Some((else_start, else_end)) = blocks.else_body {
-                        render_inner(&template[else_start..else_end], ctx, depth + 1)
+                        render_inner(&template[else_start..else_end], ctx, url_encode, depth + 1)
                     } else {
                         String::new()
                     };
@@ -521,6 +616,11 @@ fn render_inner(template: &str, ctx: &TemplateContext, depth: usize) -> String {
             }
             _ => {
                 let value = eval_expr(tag, ctx);
+                let value = if url_encode {
+                    percent_encode_unreserved(&value)
+                } else {
+                    value
+                };
                 if trim_right {
                     out.push_str(value.trim_end());
                 } else {
@@ -531,6 +631,21 @@ fn render_inner(template: &str, ctx: &TemplateContext, depth: usize) -> String {
         }
     }
     out.push_str(&template[pos..]);
+    out
+}
+
+/// `CardigannTemplate.url_encode/1`: percent-encodes bytes outside the URI
+/// unreserved set (`A-Z a-z 0-9 - . _ ~`).
+pub fn percent_encode_unreserved(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~');
+        if keep {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
     out
 }
 
