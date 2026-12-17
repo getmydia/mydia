@@ -38,7 +38,6 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
           type="checkbox"
           className="toggle toggle-primary toggle-sm"
           value="true"
-          aria-label={label}
           checked={on}
           onChange={() => onSave(String(!on))}
         />
@@ -81,7 +80,6 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
       <input
         // Remount when the stored value changes so the field shows what was saved.
         key={value}
-        aria-label={label}
         type={row.kind === "int" ? "number" : "text"}
         className="grow font-mono text-sm"
         defaultValue={value}

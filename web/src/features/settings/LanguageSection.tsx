@@ -186,7 +186,6 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
               <select
                 id="language-download-audio"
                 name="download_audio_language"
-                aria-label={t("Download audio")}
                 className="select select-sm select-bordered w-full sm:w-56"
                 disabled={!downloadAudio.editable}
                 value={downloadValue}
@@ -279,7 +278,6 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
                   type="checkbox"
                   name="prefer_default_audio_track"
                   value="true"
-                  aria-label={t("Use the file's default track")}
                   className="toggle toggle-primary toggle-sm"
                   checked={defaultTrack.value === true}
                   disabled={!defaultTrack.editable}
@@ -344,7 +342,6 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
                 id="language-metadata-language"
                 type="text"
                 name="metadata_language"
-                aria-label={t("Metadata language")}
                 defaultValue={show(metadata.value)}
                 placeholder="en-US"
                 disabled={!metadata.editable}
@@ -365,7 +362,6 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
               <select
                 id="language-ui-language"
                 name="ui_language"
-                aria-label={t("Interface language")}
                 disabled={!ui.editable}
                 className="select select-sm select-bordered w-full sm:w-44"
                 value={show(ui.value)}

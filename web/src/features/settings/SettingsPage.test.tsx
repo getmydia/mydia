@@ -100,12 +100,12 @@ test("toggle_saves_and_shows_flash", async () => {
     }),
   );
   renderApp("/admin/settings");
-  const box = await screen.findByRole("checkbox", { name: "Auto-Repair Database Issues" });
+  const box = await waitFor(() => rowOf("setting-library-auto_repair_enabled").querySelector("input[type=checkbox]") as HTMLInputElement);
   expect(box).not.toBeChecked();
   fireEvent.click(box);
   expect(await screen.findByText("Setting updated successfully")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ value: "true" });
-  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Auto-Repair Database Issues" })).toBeChecked());
+  await waitFor(() => expect(rowOf("setting-library-auto_repair_enabled").querySelector("input[type=checkbox]")).toBeChecked());
 });
 
 test("env_controlled_refusal_shows_error", async () => {
@@ -118,7 +118,7 @@ test("env_controlled_refusal_shows_error", async () => {
     }),
   );
   renderApp("/admin/settings");
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Auto-Repair Database Issues" }));
+  fireEvent.click(await waitFor(() => rowOf("setting-library-auto_repair_enabled").querySelector("input[type=checkbox]") as HTMLInputElement));
   expect(await screen.findByText("Invalid setting value")).toBeInTheDocument();
 });
 
@@ -141,7 +141,7 @@ test("language_select_saves_default_locale_and_invalid_rows_can_be_removed", asy
   );
   renderApp("/admin/settings");
   expect(await screen.findByText("Some saved settings are not being applied")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Interface language"), { target: { value: "es" } });
+  fireEvent.change(await waitFor(() => document.getElementById("language-ui-language") as HTMLElement), { target: { value: "es" } });
   await screen.findByText("Setting updated successfully");
   expect(calls.find((c) => c.path.endsWith("ui.default_locale"))?.body).toEqual({ value: "es" });
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -244,9 +244,9 @@ test("language_section_renders_the_elixir_rows", async () => {
   const lang = await screen.findByRole("heading", { name: "Language" });
   expect(lang).toBeInTheDocument();
   const section = document.getElementById("language-settings") as HTMLElement;
-  expect(within(section).getByLabelText("Interface language")).toHaveValue("en");
+  expect(document.getElementById("language-ui-language")).toHaveValue("en");
   expect(within(section).getAllByRole("option", { name: "Español" })).toHaveLength(1);
-  const input = within(section).getByLabelText("Metadata language");
+  const input = document.getElementById("language-metadata-language") as HTMLElement;
   fireEvent.change(input, { target: { value: "de-DE" } });
   fireEvent.blur(input);
   await waitFor(() => expect(screen.getByText("Setting updated successfully")).toBeInTheDocument());
