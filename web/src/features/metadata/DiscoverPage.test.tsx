@@ -190,3 +190,41 @@ test("discover_search_params_fall_back_to_defaults", () => {
     rating: 6.5,
   });
 });
+
+test("discover_grid_density_and_saved_filters", async () => {
+  window.localStorage.clear();
+  const baseUser = user("user");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": {
+        body: {
+          ...baseUser,
+          preferences: {
+            ...baseUser.preferences,
+            discover_hide_owned: true,
+            discover_show_ignored: true,
+          },
+        },
+      },
+      "GET /api/v1/metadata/discover": page([
+        item(603, "The Matrix", { library_item_id: "00000000-0000-4000-8000-0000000000a1" }),
+        item(27205, "Inception", { ignored: true }),
+      ]),
+      "GET /api/v1/metadata/ignores": { body: [{ media_type: "movie", ref: "tmdb:27205" }] },
+      "PATCH /api/v1/accounts/me/preferences": (call) => ({ body: call.body as object }),
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("listitem", { name: "Inception" });
+  expect(screen.queryByRole("listitem", { name: "The Matrix" })).not.toBeInTheDocument();
+  const list = screen.getByRole("list", { name: "Discover" });
+  expect(list.className).toContain("sm:grid-cols-3");
+  fireEvent.click(screen.getByRole("radio", { name: "Dense" }));
+  await waitFor(() => expect(list.className).toContain("sm:grid-cols-6"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Hide in library" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ discover_hide_owned: false }),
+  );
+  expect(await screen.findByRole("listitem", { name: "The Matrix" })).toBeInTheDocument();
+  window.localStorage.clear();
+});

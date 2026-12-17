@@ -3,6 +3,9 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { type User, meQuery, useMe } from "../../app/auth";
+import { GridDensityToggle, useGridDensity } from "../../app/GridDensityToggle";
+import { gridColumnsClass } from "../../app/gridDensity";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import {
@@ -85,11 +88,33 @@ export function DiscoverPage() {
   const queryClient = useQueryClient();
   const type = mediaType(search);
   const category = effectiveCategory(search);
+  const me = useMe();
+  const prefs = me.data?.preferences as Record<string, unknown> | undefined;
   const [hideOwned, setHideOwned] = useState(false);
   const [showIgnored, setShowIgnored] = useState(false);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [density, setDensity] = useGridDensity();
   const [query, setQuery] = useState(search.q ?? "");
   const [toast, setToast] = useState<{ title: string; key: Ignored } | null>(null);
   useEffect(() => setQuery(search.q ?? ""), [search.q]);
+  useEffect(() => {
+    if (!prefs || prefsLoaded) return;
+    setPrefsLoaded(true);
+    if (typeof prefs.discover_hide_owned === "boolean") setHideOwned(prefs.discover_hide_owned);
+    if (typeof prefs.discover_show_ignored === "boolean") setShowIgnored(prefs.discover_show_ignored);
+  }, [prefs, prefsLoaded]);
+  const savePrefs = useMutation({
+    mutationFn: async (delta: Record<string, boolean>) => {
+      const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: delta });
+      if (error || !data) throw new Error("could not save preferences", { cause: error });
+      return data;
+    },
+    onSuccess: (merged) => {
+      queryClient.setQueryData<User | null>(meQuery.queryKey, (u) =>
+        u ? { ...u, preferences: merged } : u,
+      );
+    },
+  });
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 8000);
@@ -253,7 +278,11 @@ export function DiscoverPage() {
                 <input
                   type="checkbox"
                   checked={hideOwned}
-                  onChange={(e) => setHideOwned(e.target.checked)}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setHideOwned(next);
+                    savePrefs.mutate({ discover_hide_owned: next });
+                  }}
                   className="toggle toggle-primary toggle-sm"
                 />
                 <span className={`text-sm ${hideOwned ? "" : "text-base-content/50"}`}>{t("Hide in library")}</span>
@@ -263,7 +292,11 @@ export function DiscoverPage() {
                   <input
                     type="checkbox"
                     checked={showIgnored}
-                    onChange={(e) => setShowIgnored(e.target.checked)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setShowIgnored(next);
+                      savePrefs.mutate({ discover_show_ignored: next });
+                    }}
                     className="toggle toggle-primary toggle-sm"
                   />
                   <span className={`text-sm ${showIgnored ? "" : "text-base-content/50"}`}>
@@ -271,6 +304,7 @@ export function DiscoverPage() {
                   </span>
                 </label>
               )}
+              <GridDensityToggle density={density} onChange={setDensity} />
             </div>
 
             {category === "search" ? (
@@ -412,7 +446,7 @@ export function DiscoverPage() {
         </div>
       ) : (
         <>
-          <ul aria-label={t("Discover")} className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 lg:grid-cols-5 xl:grid-cols-6">
+          <ul aria-label={t("Discover")} className={`grid gap-4 md:gap-5 ${gridColumnsClass(density)}`}>
             {visible.map((item) => (
               <Card
                 key={refOf(item)}
