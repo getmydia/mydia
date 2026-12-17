@@ -5643,6 +5643,8 @@ export interface components {
         /** @description One row of the admin user list. */
         AdminUser: {
             auth_type: components["schemas"]["AuthType"];
+            /** @description The avatar image URL the user set, shown in the admin list. */
+            avatar_url?: string | null;
             display_name?: string | null;
             email?: string | null;
             has_totp: boolean;
