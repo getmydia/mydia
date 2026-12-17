@@ -52,7 +52,7 @@ impl DeclaredMediaServer {
     /// `Schema.media_server_changeset/2`: name, type and url required,
     /// and type must be `jellyfin` (Elixir's only native provider).
     ///
-    /// SIMPLIFIED(media_servers): invalid declared YAML/env entries (missing
+    /// `SIMPLIFIED(media_servers)`: invalid declared YAML/env entries (missing
     /// name/url, unsupported type or unaddressable url) are skipped with a
     /// warning instead of refusing boot as Elixir's changeset does.
     fn cast(self) -> Option<ServerConfig> {
