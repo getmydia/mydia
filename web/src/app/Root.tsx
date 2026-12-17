@@ -1,14 +1,19 @@
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { resolveLocale, setLocale } from "../i18n";
+import { getLocale, resolveLocale, setLocale, useT } from "../i18n";
 import { useBootstrap, useMe } from "./auth";
 import { applyTheme } from "./theme";
+import { useRouteTitle } from "./title";
 
 /**
  * The root layout: applies the interface language and theme from the
- * signed-in user's preferences (or the defaults when signed out).
+ * signed-in user's preferences (or the defaults when signed out), and the
+ * route's document title.
  */
 export function Root() {
+  useT(); // re-render on a locale change, so the title follows it
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useRouteTitle(pathname, getLocale());
   const me = useMe();
   const bootstrap = useBootstrap();
   const prefs = me.data?.preferences;
@@ -23,7 +28,7 @@ export function Root() {
   }, [preference, instanceDefault]);
 
   useEffect(() => {
-    applyTheme(prefs ?? {});
+    applyTheme(prefs ?? {}, prefs ? "user" : "default");
   }, [prefs]);
 
   return <Outlet />;

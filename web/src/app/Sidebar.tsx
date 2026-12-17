@@ -1,237 +1,441 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRouter, useRouterState } from "@tanstack/react-router";
-import type { MouseEvent, ReactNode } from "react";
-import { api } from "../api/client";
-import { AddSectionButton, SidebarSections } from "../features/collections/SidebarSections";
+import { useRouterState } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { AppLink, cx, navActive } from "../components/AppLink";
+import { HeroIcon } from "../components/HeroIcon";
+import { Wordmark } from "../components/Wordmark";
+import { sectionsQuery } from "../features/collections/api";
 import type { PluginPageLink } from "../features/plugins/api";
-import { Icon, isIconName } from "../features/system/icons";
 import { useT } from "../i18n";
-import { RequireRole } from "./RequireRole";
-import { type User, canEditMedia } from "./auth";
-
-/** Library counts shown beside Movies and TV Shows; absent means no count. */
-export type SidebarCounts = { movies?: number; tv?: number };
-
-/**
- * The count source the Shell passes to the Sidebar: the movies and shows the
- * user can see. Under the `library` key, so library events refresh it.
- */
-export function useSidebarCounts(): SidebarCounts {
-  const counts = useQuery({
-    queryKey: ["library", "counts"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/library/counts");
-      if (error || !data) throw new Error("could not load library counts", { cause: error });
-      return data;
-    },
-    staleTime: 30_000,
-  });
-  return counts.data ? { movies: counts.data.movies, tv: counts.data.tv_shows } : {};
-}
+import { ADMIN_HUBS, hubLandingPath, hubLabel, pageForPath } from "./adminNav";
+import { type User, atLeast, canEditMedia } from "./auth";
+import { type ExecutingJob, type NavCounts, type ShellFlags, pluginPagesQuery } from "./navData";
+import { ThemeToggle } from "./ThemeToggle";
 
 /** The enabled plugin pages (`Plugins.list_pages/0`), for the sidebar links. */
 export function useSidebarPluginPages(): PluginPageLink[] {
-  const pages = useQuery({
-    queryKey: ["plugins", "pages"],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/v1/plugins/pages");
-      if (!response.ok || error || !data) throw new Error("could not load plugin pages", { cause: error });
-      return data;
-    },
-    staleTime: 30_000,
-  });
-  return pages.data ?? [];
+  return useQuery(pluginPagesQuery).data ?? [];
 }
 
-function pageIcon(icon: string): string {
-  return icon.startsWith("hero-") ? icon.slice(5) : icon;
+function useCurrentPath(): string {
+  return useRouterState({ select: (s) => s.location.pathname });
 }
 
 /**
- * A client-side link to any path, registered as a route or not (admin pages
- * arrive in later tasks). Modified clicks keep the browser's behaviour.
+ * One sidebar link (`SidebarComponents.nav_item/1`). Badges mean "needs
+ * attention" and render only above zero; library totals are plain muted
+ * numbers.
  */
-function NavLink({
-  to,
-  exact = false,
+function NavItem({
   id,
-  className,
-  children,
+  path,
+  icon,
+  label,
+  exact = false,
+  badge,
+  badgeId,
+  count,
+  countId,
 }: {
-  to: string;
-  exact?: boolean;
   id?: string;
-  className?: string;
-  children: ReactNode;
+  path: string;
+  icon: string;
+  label: string;
+  exact?: boolean;
+  badge?: number;
+  badgeId?: string;
+  count?: number | null;
+  countId?: string;
 }) {
-  const router = useRouter();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
-  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    void router.navigate({ href: to });
-  };
-  return (
-    <a
-      id={id}
-      href={to}
-      onClick={onClick}
-      className={[className, active && "menu-active"].filter(Boolean).join(" ") || undefined}
-      aria-current={active ? "page" : undefined}
-    >
-      {children}
-    </a>
-  );
-}
-
-function Item({ to, label, count, exact }: { to: string; label: string; count?: number; exact?: boolean }) {
+  const active = navActive(useCurrentPath(), path, exact);
   return (
     <li>
-      <NavLink to={to} exact={exact}>
-        <span>{label}</span>
-        {count !== undefined && (
-          <span className="text-xs tabular-nums text-base-content/50" aria-hidden="true">
+      <AppLink
+        id={id}
+        to={path}
+        className={cx(active && "menu-active")}
+        aria-current={active ? "page" : undefined}
+      >
+        <HeroIcon name={icon} className="w-5 h-5" /> <span>{label}</span>{" "}
+        {badge !== undefined && badge > 0 && (
+          <span id={badgeId} className="badge badge-primary badge-sm">
+            {badge}
+          </span>
+        )}{" "}
+        {count !== undefined && count !== null && (
+          <span id={countId} className="text-xs tabular-nums text-base-content/50">
             {count}
           </span>
         )}
-      </NavLink>
+      </AppLink>
     </li>
   );
 }
 
+/** A sidebar section heading (`SidebarComponents.nav_title/1`). */
+function NavTitle({ id, label, action }: { id: string; label: string; action?: ReactNode }) {
+  return (
+    <li id={id} className="menu-title mt-4 flex flex-row items-center justify-between">
+      <span>{label}</span>
+      {action}
+    </li>
+  );
+}
+
+/**
+ * The sidebar's Admin section (`AdminComponents.admin_nav/1`): one link per
+ * hub, opening its first page; the hub holding the current page is active.
+ */
+function AdminNav({ pendingRequests, flags }: { pendingRequests: number; flags: ShellFlags }) {
+  const current = pageForPath(useCurrentPath());
+  const gates = { playerEnabled: flags.player_enabled };
+  return (
+    <>
+      {ADMIN_HUBS.map((hub) => (
+        <li key={hub.key}>
+          <AppLink
+            id={`admin-nav-${hub.key}`}
+            to={hubLandingPath(hub.key, gates)}
+            className={cx(current?.hub === hub.key && "menu-active")}
+          >
+            <HeroIcon name={hub.icon} className="w-5 h-5" /> {hubLabel(hub.key)}{" "}
+            {hub.key === "administration" && pendingRequests > 0 && (
+              <span className="badge badge-primary badge-sm">{pendingRequests}</span>
+            )}
+          </AppLink>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** The pinned sections (`@sections`), one nav item each with its count. */
+function SectionItems() {
+  const sections = useQuery(sectionsQuery);
+  return (
+    <>
+      {(sections.data ?? []).map((s) => (
+        <NavItem
+          key={s.id}
+          id={`nav-section-${s.id}`}
+          path={`/sections/${s.id}`}
+          icon={s.sidebar_icon || "hero-squares-2x2"}
+          label={s.name}
+          count={s.count}
+          countId={`nav-section-count-${s.id}`}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The admin running-jobs line (`SidebarComponents.running_jobs/1`): one
+ * collapsed row that expands into the job list, linked to Background Jobs.
+ */
+function RunningJobs({ jobs }: { jobs: ExecutingJob[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  if (jobs.length === 0) return null;
+  return (
+    <div id="sidebar-running-jobs-panel" className="px-4 py-1.5 border-t border-base-content/10">
+      <button
+        type="button"
+        id="sidebar-running-jobs-toggle"
+        aria-expanded={open}
+        aria-controls="sidebar-running-jobs"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium hover:bg-base-200 transition-colors"
+      >
+        <span className="loading loading-spinner loading-xs text-primary"></span>{" "}
+        <span className="flex-1 text-left">
+          {t.nt("%{count} job running", "%{count} jobs running", jobs.length)}
+        </span>{" "}
+        <HeroIcon
+          id="sidebar-running-jobs-chevron"
+          name="hero-chevron-up"
+          className={cx("w-3 h-3 opacity-60 transition-transform", open && "rotate-180")}
+        />
+      </button>
+      <AppLink
+        id="sidebar-running-jobs"
+        to="/admin/jobs"
+        className={cx(
+          open ? "block" : "hidden",
+          "mt-1 bg-base-200 rounded-lg p-2 hover:bg-base-100 transition-colors",
+        )}
+      >
+        <ul className="text-xs opacity-70 space-y-0.5">
+          {jobs.slice(0, 3).map((job) => (
+            <li key={job.id} className="truncate">
+              {job.worker}
+            </li>
+          ))}
+          {jobs.length > 3 && (
+            <li className="text-primary">{t("+%{count} more...", { count: jobs.length - 3 })}</li>
+          )}
+        </ul>
+      </AppLink>
+    </div>
+  );
+}
+
+/** `User.display_label/1`. */
 function displayName(user: User): string {
   return user.display_name || user.username || user.email || "";
 }
 
+/**
+ * The account chip pinned to the bottom of the sidebar
+ * (`SidebarComponents.account_menu/1`). Its menu opens upward and holds the
+ * personal pages, the theme switcher, What's new and Log out.
+ *
+ * SIMPLIFIED(shell): Elixir also shows "Install app" (PWA, hidden until the
+ * browser offers it), "Send feedback" while `Mydia.Feedback` is enabled, and a
+ * "New" badge on What's new while release notes are unread; the SPA has no
+ * PWA, no feedback slice, and reading the changelog marks it seen.
+ */
+function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
+  const t = useT();
+  const current = useCurrentPath();
+  const name = displayName(me);
+  return (
+    <div
+      id="sidebar-account"
+      className="px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] border-t border-base-content/10"
+    >
+      <div className="dropdown dropdown-top w-full">
+        <div
+          id="sidebar-user-menu"
+          tabIndex={0}
+          role="button"
+          aria-label={t("Account menu")}
+          className="btn btn-ghost w-full justify-start gap-3 h-auto py-2"
+        >
+          <div className="avatar avatar-placeholder">
+            <div className="bg-neutral text-neutral-content rounded-full w-8 overflow-hidden">
+              {me.avatar_url ? (
+                <img src={me.avatar_url} alt={t("Avatar")} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs">{name.slice(0, 2).toUpperCase()}</span>
+              )}
+            </div>
+          </div>{" "}
+          <div className="flex-1 min-w-0 text-left">
+            <div className="text-sm font-medium truncate">{name}</div>{" "}
+            <div className="text-xs opacity-60 capitalize">{me.role}</div>
+          </div>{" "}
+          <HeroIcon name="hero-chevron-up-down" className="w-4 h-4 opacity-60" />
+        </div>
+
+        <div tabIndex={0} className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg">
+          <div className="px-3 py-2">
+            <div className="text-sm font-semibold truncate">{name}</div>{" "}
+            {me.email && <div className="text-xs text-base-content/60 truncate">{me.email}</div>}
+          </div>
+
+          <ul className="menu w-full p-0">
+            <li>
+              <AppLink
+                id="user-menu-profile"
+                to="/profile"
+                className={cx(navActive(current, "/profile") && "menu-active")}
+              >
+                <HeroIcon name="hero-user-circle" className="w-4 h-4" /> {t("Profile")}
+              </AppLink>
+            </li>
+            <li>
+              <AppLink
+                id="user-menu-integrations"
+                to="/integrations"
+                className={cx(navActive(current, "/integrations") && "menu-active")}
+              >
+                <HeroIcon name="hero-puzzle-piece" className="w-4 h-4" /> {t("Integrations")}
+              </AppLink>
+            </li>
+            {flags.player_enabled && (
+              <li>
+                <AppLink
+                  id="user-menu-devices"
+                  to="/devices"
+                  className={cx(navActive(current, "/devices") && "menu-active")}
+                >
+                  <HeroIcon name="hero-device-phone-mobile" className="w-4 h-4" /> {t("Devices")}
+                </AppLink>
+              </li>
+            )}
+          </ul>
+
+          <div className="my-1 border-t border-base-content/10"></div>
+
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+            <span className="text-sm">{t("Theme")}</span>{" "}
+            <ThemeToggle id="theme-toggle-account" />
+          </div>
+
+          <ul className="menu w-full p-0">
+            <li>
+              <AppLink id="user-menu-changelog" to="/changelog">
+                <HeroIcon name="hero-sparkles" className="w-4 h-4" /> {t("What's new")}
+              </AppLink>
+            </li>
+          </ul>
+
+          <div className="my-1 border-t border-base-content/10"></div>
+
+          <ul className="menu w-full p-0">
+            <li>
+              {/* A server route: it clears the session cookie and redirects. */}
+              <a href="/auth/logout" className="text-error">
+                <HeroIcon name="hero-arrow-right-on-rectangle" className="w-4 h-4" /> {t("Log out")}
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The sidebar of Elixir's `Layouts.app/1`: brand and Player button, the
+ * navigation by role (Library for everyone, Acquisition for editors, the
+ * Admin hubs for admins), the running-jobs line and the account chip.
+ *
+ * SIMPLIFIED(shell): Elixir shows fatal health alerts to admins above the
+ * navigation (`health_alert_banner/1`, from `Mydia.Health.Alerts`); the
+ * system slice exposes no alert feed yet, so the banner never renders.
+ */
 export function Sidebar({
   me,
-  counts = {},
+  counts,
+  flags,
   pluginPages = [],
 }: {
   me: User;
-  counts?: SidebarCounts;
+  counts: NavCounts;
+  flags: ShellFlags;
   pluginPages?: PluginPageLink[];
 }) {
   const t = useT();
-  const name = displayName(me);
+  const admin = atLeast(me.role, "admin");
   return (
-    <aside className="flex h-full w-64 flex-col bg-base-300">
-      <div id="sidebar-brand" className="flex items-center gap-2 border-b border-base-300 px-4 pt-4 pb-4">
-        <img src="/images/logo.svg" alt="" className="h-8 w-8" />
-        <span className="font-display text-2xl font-semibold">Mydia</span>
-      </div>
-
-      <nav aria-label="Sidebar" className="min-h-0 flex-1 overflow-y-auto">
-        <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
-          <Item to="/" label={t("Home")} exact />
-          <Item to="/discover" label={t("Discover")} />
-          <li id="nav-title-library" className="menu-title mt-4 flex flex-row items-center justify-between">
-            <span>{t("Library")}</span>
-            <AddSectionButton Link={NavLink} />
-          </li>
-          <Item to="/movies" label={t("Movies")} count={counts.movies} />
-          <Item to="/tv" label={t("TV Shows")} count={counts.tv} />
-          <SidebarSections Link={NavLink} />
-          <Item to="/collections" label={t("Collections")} />
-          <Item to="/calendar" label={t("Calendar")} />
-          {pluginPages.map((page) => {
-            const icon = pageIcon(page.icon);
-            return (
-              <li key={page.slug}>
-                <NavLink id={`plugin-nav-${page.slug}`} to={`/plugins/${page.slug}`}>
-                  {isIconName(icon) && <Icon name={icon} className="h-4 w-4" />}
-                  <span>{page.title}</span>
-                </NavLink>
-              </li>
-            );
-          })}
-          {canEditMedia(me.role) && (
-            <>
-              <li className="menu-title mt-4">
-                <span>{t("Acquisition")}</span>
-              </li>
-              <Item to="/search" label={t("Search")} />
-              <Item to="/downloads" label={t("Downloads")} />
-              <Item to="/import" label={t("Import")} />
-              <Item to="/activity" label={t("Activity")} />
-            </>
+    <aside className="flex flex-col w-64 h-full bg-base-300">
+      <div id="sidebar-brand" className="px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-base-300">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <img src="/images/logo.svg" alt="" className="w-8 h-8" />
+            <h1 className="flex items-center">
+              <span className="sr-only">Mydia</span> <Wordmark className="h-7 w-auto" />
+            </h1>
+          </div>
+          {flags.player_enabled && (
+            <a
+              id="sidebar-player-link"
+              href="/player"
+              className="btn btn-primary btn-sm gap-1.5 rounded-full shadow-sm hover:shadow-md transition-shadow"
+              title={t("Open Player")}
+            >
+              <HeroIcon name="hero-play-solid" className="w-4 h-4" />{" "}
+              <span className="text-sm font-semibold">{t("Player")}</span>
+            </a>
           )}
-          <RequireRole min="admin">
-            <li className="menu-title mt-4">
-              <span>{t("Admin")}</span>
-            </li>
-            <Item to="/admin/dashboard" label={t("Dashboard")} />
-            <Item to="/admin/users" label={t("Users")} />
-            <Item to="/admin/api-keys" label={t("API Keys")} />
-            <Item to="/admin/settings" label={t("Settings")} />
-            <Item to="/admin/library-paths" label={t("Library Paths")} />
-            <Item to="/admin/subtitle-providers" label={t("Subtitle Providers")} />
-            <Item to="/admin/storage-backends" label={t("Storage")} />
-            <Item to="/admin/clients" label={t("Clients")} />
-            <Item to="/admin/indexers" label={t("Indexers")} />
-            <Item to="/admin/path-mappings" label={t("Path Mappings")} />
-            <Item to="/admin/media-servers" label={t("Media Servers")} />
-            <Item to="/admin/release-blacklist" label={t("Release Blacklist")} />
-            <Item to="/admin/import-lists" label={t("Import Lists")} />
-            <Item to="/admin/trash" label={t("Trash")} />
-            <Item to="/admin/quality" label={t("Quality")} />
-            <Item to="/admin/custom-formats" label={t("Custom Formats")} />
-            <Item to="/admin/smart-space" label={t("Smart Space")} />
-            <Item to="/admin/duplicates" label={t("Duplicates")} />
-            <Item to="/admin/remote-access" label={t("Remote Access")} />
-            <Item to="/admin/status" label={t("Status")} />
-            <Item to="/admin/plugins" label={t("Plugins")} />
-          </RequireRole>
-        </ul>
-      </nav>
-
-      <div id="sidebar-account" className="border-t border-base-content/10 px-2 pt-2 pb-2">
-        <div className="dropdown dropdown-top w-full">
-          <div
-            id="sidebar-user-menu"
-            tabIndex={0}
-            role="button"
-            aria-label={t("Account menu")}
-            className="btn btn-ghost h-auto w-full justify-start gap-3 py-2"
-          >
-            <div className="avatar avatar-placeholder">
-              <div className="w-8 rounded-full bg-neutral text-neutral-content">
-                <span className="text-xs">{name.slice(0, 2).toUpperCase()}</span>
-              </div>
-            </div>
-            <div className="min-w-0 flex-1 text-left">
-              <div className="truncate text-sm font-medium">{name}</div>
-              <div className="text-xs capitalize opacity-60">{me.role}</div>
-            </div>
-          </div>
-          <div tabIndex={0} className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg">
-            <ul className="menu w-full p-0">
-              <li>
-                <NavLink id="user-menu-profile" to="/profile">
-                  {t("Profile")}
-                </NavLink>
-              </li>
-              <li>
-                <NavLink id="user-menu-integrations" to="/integrations">
-                  {t("Integrations")}
-                </NavLink>
-              </li>
-              <li>
-                <NavLink id="user-menu-devices" to="/devices">
-                  {t("Devices")}
-                </NavLink>
-              </li>
-              <li>
-                {/* A server route: it clears the session cookie and redirects. */}
-                <a href="/auth/logout" className="text-error">
-                  {t("Log out")}
-                </a>
-              </li>
-            </ul>
-          </div>
         </div>
       </div>
+
+      <nav aria-label="Sidebar" className="flex-1 min-h-0 overflow-y-auto">
+        <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
+          <NavItem id="nav-home" path="/" icon="hero-home" label={t("Home")} exact />
+          <NavItem id="nav-discover" path="/discover" icon="hero-sparkles" label={t("Discover")} />
+          {me.role === "guest" && (
+            <NavItem id="nav-my-requests" path="/requests" icon="hero-queue-list" label={t("My Requests")} exact />
+          )}
+
+          <NavTitle
+            id="nav-title-library"
+            label={t("Library")}
+            action={
+              <AppLink
+                id="nav-add-section"
+                to="/sections/new"
+                className="btn btn-ghost btn-xs btn-square"
+                aria-label={t("Add section")}
+                title={t("Add section")}
+              >
+                <HeroIcon name="hero-plus" className="w-4 h-4" />
+              </AppLink>
+            }
+          />
+          <NavItem
+            path="/movies"
+            icon="hero-film"
+            label={t("Movies")}
+            count={counts.movies ?? 0}
+            countId="nav-movie-count"
+          />
+          <NavItem path="/tv" icon="hero-tv" label={t("TV Shows")} count={counts.tv ?? 0} countId="nav-tv-count" />
+          <SectionItems />
+          <NavItem path="/collections" icon="hero-folder" label={t("Collections")} />
+          <NavItem path="/calendar" icon="hero-calendar" label={t("Calendar")} />
+
+          {pluginPages.map((page) => (
+            <NavItem
+              key={page.slug}
+              id={`plugin-nav-${page.slug}`}
+              path={`/plugins/${page.slug}`}
+              icon={page.icon}
+              label={page.title}
+            />
+          ))}
+
+          {canEditMedia(me.role) && (
+            <>
+              <NavTitle id="nav-title-acquisition" label={t("Acquisition")} />
+              <NavItem path="/search" icon="hero-magnifying-glass" label={t("Search")} />
+              <NavItem
+                path="/downloads"
+                icon="hero-arrow-down-tray"
+                label={t("Downloads")}
+                badge={counts.downloads}
+                badgeId="nav-downloads-badge"
+              />
+              <NavItem
+                path="/import"
+                icon="hero-inbox-stack"
+                label={t("Import")}
+                badge={counts.imports}
+                badgeId="nav-import-badge"
+              />
+              {admin && flags.import_lists_enabled && (
+                <NavItem
+                  id="nav-import-lists"
+                  path="/admin/import-lists"
+                  icon="hero-arrow-down-on-square-stack"
+                  label={t("Import Lists")}
+                />
+              )}
+              <NavItem path="/activity" icon="hero-clock" label={t("Activity")} />
+            </>
+          )}
+
+          {admin && (
+            <>
+              <NavTitle id="nav-title-admin" label={t("Admin")} />
+              <AdminNav pendingRequests={counts.requests} flags={flags} />
+            </>
+          )}
+        </ul>
+        {/* Bottom fade, so a list cut off by the footer reads as one that continues. */}
+        <div
+          id="sidebar-nav-fade"
+          aria-hidden="true"
+          className="pointer-events-none sticky bottom-0 -mt-6 h-6 bg-gradient-to-t from-base-300"
+        ></div>
+      </nav>
+
+      {admin && <RunningJobs jobs={counts.jobs} />}
+
+      <AccountMenu me={me} flags={flags} />
     </aside>
   );
 }

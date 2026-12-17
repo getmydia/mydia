@@ -1,23 +1,157 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { AppLink, cx, navActive } from "../components/AppLink";
+import { FlashGroup } from "../components/Flash";
+import { HeroIcon } from "../components/HeroIcon";
+import { Wordmark } from "../components/Wordmark";
 import { useT } from "../i18n";
-import { useMe } from "./auth";
-import { LoadError } from "./LoadError";
+import { type User, useMe } from "./auth";
 import { useLiveEvents } from "./events";
-import { Sidebar, useSidebarCounts, useSidebarPluginPages } from "./Sidebar";
+import { LoadError } from "./LoadError";
+import { useNavCounts, useShellFlags } from "./navData";
+import { Sidebar, useSidebarPluginPages } from "./Sidebar";
+import { ThemeToggle } from "./ThemeToggle";
+
+/** One link of the mobile dock (Elixir `Layouts.dock_link/1`). */
+function DockLink({
+  path,
+  current,
+  icon,
+  label,
+  exact = false,
+}: {
+  path: string;
+  current: string;
+  icon: string;
+  label: string;
+  exact?: boolean;
+}) {
+  const active = navActive(current, path, exact);
+  return (
+    <AppLink
+      to={path}
+      data-dock-link=""
+      data-active={active ? "true" : undefined}
+      className={cx(
+        "flex flex-col items-center justify-center flex-1 min-w-0 sm:flex-none sm:min-w-[52px] py-1.5 rounded-xl",
+        "transition-[color,opacity] duration-300 ease-in-out relative z-10",
+        active ? "text-primary opacity-100" : "opacity-50 hover:opacity-80",
+      )}
+    >
+      <HeroIcon name={icon} className="size-5" />{" "}
+      <span className="text-xs mt-0.5 max-w-full truncate">{label}</span>
+    </AppLink>
+  );
+}
 
 /**
- * The authenticated layout: sidebar (a drawer below `lg`), page outlet and
- * the live-update stream. Rendered only under `requireAuth`.
+ * The mobile navigation dock (Elixir `Layouts.mobile_dock/1`), below `lg`.
+ * The indicator is `position: fixed` from the active link's measured box, as
+ * the `DockNav` hook places it, and follows resizes.
+ */
+function MobileDock({ me, current }: { me: User; current: string }) {
+  const t = useT();
+  const nav = useRef<HTMLElement>(null);
+  const indicator = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+
+  useLayoutEffect(() => {
+    const move = (animate: boolean) => {
+      const el = indicator.current;
+      const active = nav.current?.querySelector<HTMLElement>("[data-dock-link][data-active]");
+      if (!el) return;
+      if (!active) {
+        el.style.opacity = "0";
+        return;
+      }
+      const rect = active.getBoundingClientRect();
+      if (!animate) el.style.transition = "none";
+      el.style.left = `${rect.left}px`;
+      el.style.top = `${rect.top}px`;
+      el.style.width = `${rect.width}px`;
+      el.style.height = `${rect.height}px`;
+      el.style.opacity = "1";
+      if (!animate) {
+        void el.offsetHeight;
+        el.style.transition = "";
+      }
+    };
+    move(moved.current);
+    moved.current = true;
+    const onResize = () => move(false);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [current]);
+
+  return (
+    <nav
+      id="mobile-dock"
+      ref={nav}
+      className={[
+        "lg:hidden fixed z-50 left-3 right-3",
+        "bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))]",
+        "flex items-center justify-around",
+        "rounded-2xl px-1 py-2",
+        "transition-[opacity,visibility] duration-200 ease-out",
+        "bg-base-100/60 backdrop-blur-3xl backdrop-saturate-150",
+        "border border-white/20",
+        "shadow-[0_8px_32px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.2)]",
+      ].join(" ")}
+    >
+      <div
+        id="dock-indicator"
+        ref={indicator}
+        className="fixed rounded-xl bg-primary/10 pointer-events-none transition-all duration-300 ease-in-out"
+        style={{ opacity: 0 }}
+      ></div>
+
+      <DockLink path="/" current={current} icon="hero-home" label={t("Home")} exact />
+      <DockLink path="/discover" current={current} icon="hero-sparkles" label={t("Discover")} />
+      {me.role === "guest" ? (
+        <DockLink path="/requests" current={current} icon="hero-queue-list" label={t("Requests")} />
+      ) : (
+        <>
+          <DockLink path="/movies" current={current} icon="hero-film" label={t("Movies")} />
+          <DockLink path="/tv" current={current} icon="hero-tv" label={t("TV")} />
+          <DockLink path="/downloads" current={current} icon="hero-arrow-down-tray" label={t("Downloads")} />
+        </>
+      )}
+    </nav>
+  );
+}
+
+/**
+ * The authenticated layout (Elixir `Layouts.app/1`): sidebar (a drawer below
+ * `lg`), mobile header and dock, page outlet, flash toasts and the
+ * live-update stream. Rendered only under `requireAuth`.
+ *
+ * SIMPLIFIED(shell): Elixir shows a "New in Mydia v…" banner above the page
+ * while release notes are unread; reading the changelog API marks them seen,
+ * so the SPA shell cannot ask without dismissing them.
  */
 export function Shell() {
   const t = useT();
   const me = useMe();
-  const counts = useSidebarCounts();
+  const flags = useShellFlags();
+  const counts = useNavCounts(me.data?.role);
   const pluginPages = useSidebarPluginPages();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const href = useRouterState({ select: (s) => s.location.href });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   useLiveEvents();
+
+  // Each LiveView mount reloads the navigation counts; so does each
+  // navigation here (the first load fetches them anyway).
+  const firstPath = useRef(true);
+  useEffect(() => {
+    if (firstPath.current) {
+      firstPath.current = false;
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["nav"] });
+  }, [pathname, queryClient]);
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
   // once, with the page the user was on (the location changes while the
@@ -38,33 +172,44 @@ export function Shell() {
     return me.isError ? <LoadError retry={() => void me.refetch()} busy={me.isFetching} /> : null;
   }
   return (
-    <div className="drawer lg:drawer-open min-h-screen bg-base-200 text-base-content">
-      <input id="main-drawer" type="checkbox" className="drawer-toggle" />
-      <div className="drawer-content flex flex-col">
-        <header
-          id="mobile-header"
-          className="navbar sticky top-0 z-30 border-b border-base-content/10 bg-base-300/95 backdrop-blur lg:hidden"
-        >
-          <div className="flex-none">
-            <label htmlFor="main-drawer" className="btn btn-square btn-ghost" aria-label={t("Open sidebar")}>
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-              </svg>
-            </label>
-          </div>
-          <div className="flex flex-1 items-center gap-2">
-            <img src="/images/logo.svg" alt="" className="h-7 w-7" />
-            <span className="font-display text-xl font-semibold">Mydia</span>
-          </div>
-        </header>
-        <main className="flex-1 px-3 pt-3 pb-6 sm:px-4 sm:pt-4 md:px-6 md:pt-6 lg:p-8">
-          <Outlet />
-        </main>
+    <>
+      <div className="drawer lg:drawer-open">
+        <input id="main-drawer" type="checkbox" className="drawer-toggle" />
+
+        <div className="drawer-content flex flex-col">
+          <header
+            id="mobile-header"
+            className="lg:hidden sticky top-0 z-30 navbar pt-[calc(0.5rem+env(safe-area-inset-top,0px))] bg-base-300/95 backdrop-blur border-b border-base-content/10"
+          >
+            <div className="flex-none">
+              <label htmlFor="main-drawer" className="btn btn-square btn-ghost">
+                <HeroIcon name="hero-bars-3" className="w-6 h-6" />
+              </label>
+            </div>
+            <div className="flex-1 flex items-center gap-2">
+              <img src="/images/logo.svg" alt="" className="w-7 h-7" />
+              <h1 className="flex items-center">
+                <span className="sr-only">Mydia</span> <Wordmark className="h-6 w-auto" />
+              </h1>
+            </div>
+            <div className="flex-none">
+              <ThemeToggle />
+            </div>
+          </header>
+
+          <main className="flex-1 px-3 pt-3 sm:px-4 sm:pt-4 md:px-6 md:pt-6 lg:p-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
+            <Outlet />
+          </main>
+          <MobileDock me={me.data} current={pathname} />
+        </div>
+
+        <div className="drawer-side z-40">
+          <label htmlFor="main-drawer" aria-label={t("Close sidebar")} className="drawer-overlay"></label>
+          <Sidebar me={me.data} counts={counts} flags={flags} pluginPages={pluginPages} />
+        </div>
       </div>
-      <div className="drawer-side z-40">
-        <label htmlFor="main-drawer" aria-label={t("Close sidebar")} className="drawer-overlay" />
-        <Sidebar me={me.data} counts={counts} pluginPages={pluginPages} />
-      </div>
-    </div>
+
+      <FlashGroup />
+    </>
   );
 }
