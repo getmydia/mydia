@@ -637,30 +637,19 @@ impl PluginsService {
 
     /// Discovers bundled manifests and seeds/reconciles them.
     pub async fn ensure_bundled(&self) -> Result<(), PluginError> {
-        let dir = bundled_dir();
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return Ok(());
-        };
         let settings = self.settings();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let Ok(json) = std::fs::read_to_string(&path) else {
-                continue;
-            };
+        for (label, json) in bundled_manifests() {
             let raw: Value = match serde_json::from_str(&json) {
                 Ok(v) => v,
                 Err(error) => {
-                    tracing::warn!(path = %path.display(), %error, "could not load bundled manifest");
+                    tracing::warn!(manifest = %label, %error, "could not load bundled manifest");
                     continue;
                 }
             };
             let manifest = match Manifest::parse(&raw) {
                 Ok(m) => m,
                 Err(error) => {
-                    tracing::warn!(path = %path.display(), %error, "could not load bundled manifest");
+                    tracing::warn!(manifest = %label, %error, "could not load bundled manifest");
                     continue;
                 }
             };
@@ -1645,6 +1634,57 @@ fn read_within(dir: &Path, path: &Path) -> Option<Vec<u8>> {
         return None;
     }
     std::fs::read(canonical_path).ok()
+}
+
+/// The bundled plugin manifests the Elixir release ships in `priv/plugins`,
+/// compiled into the binary (copies of the files at the baseline commit).
+const EMBEDDED_MANIFESTS: [(&str, &str); 3] = [
+    ("plex.json", include_str!("../bundled/plex.json")),
+    (
+        "simkl_sync.json",
+        include_str!("../bundled/simkl_sync.json"),
+    ),
+    (
+        "webhook_notifier.json",
+        include_str!("../bundled/webhook_notifier.json"),
+    ),
+];
+
+/// Every bundled manifest as `(label, JSON text)`: the `*.json` files of
+/// [`bundled_dir`], then the embedded manifests of slugs it does not shadow.
+/// `MYDIA_BUNDLED_PLUGINS_DIR` set means that directory alone (tests and dev
+/// control exactly what is bundled).
+fn bundled_manifests() -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(bundled_dir()) {
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            if let Ok(json) = std::fs::read_to_string(&path) {
+                found.push((path.display().to_string(), json));
+            }
+        }
+    }
+    if std::env::var_os("MYDIA_BUNDLED_PLUGINS_DIR").is_none() {
+        for (name, json) in EMBEDDED_MANIFESTS {
+            let slug = |text: &str| {
+                serde_json::from_str::<Value>(text)
+                    .ok()
+                    .and_then(|v| v.get("slug").and_then(Value::as_str).map(str::to_owned))
+            };
+            let embedded_slug = slug(json);
+            if embedded_slug.is_some() && found.iter().any(|(_, text)| slug(text) == embedded_slug)
+            {
+                continue;
+            }
+            found.push((format!("embedded:{name}"), json.to_owned()));
+        }
+    }
+    found
 }
 
 /// Bundled plugin artifacts directory (`priv/plugins`, or the env override
