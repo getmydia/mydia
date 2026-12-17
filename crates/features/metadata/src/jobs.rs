@@ -1226,6 +1226,10 @@ impl Worker for EpisodeFetchWorker {
             Err(e) => return Outcome::Error(e.to_string()),
         };
 
+        // SIMPLIFIED(job:Mydia.Jobs.EpisodeFetch): season 0 (specials) is
+        // skipped, and a failed season returns Outcome::Error on every attempt
+        // instead of accepting the partial result on the final attempt. A full
+        // port includes specials and accepts partial results on the last try.
         let season_nums: Vec<i32> = fetched
             .seasons
             .as_deref()
