@@ -32,6 +32,7 @@ use crate::calendar::{
     CalendarEntry, CalendarKind, CalendarMissing, CalendarStatus, EntryType, MAX_RANGE_DAYS,
 };
 use crate::home::{Home, HomeStats, LatestEpisode, RecentlyAdded};
+use crate::storage_summary::{Storage, StorageBreakdown, StorageCapacity};
 
 use crate::detail::{
     CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
@@ -62,6 +63,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/calendar", get(calendar))
         .route("/calendar/missing", get(calendar_missing))
         .route("/home", get(home))
+        .route("/storage", get(storage))
         .route("/scan", post(trigger_scan))
         .route("/paths/{id}/reorganize", post(reorganize_path))
         .route("/paths/{id}/rename", post(rename_path))
@@ -97,6 +99,7 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         calendar,
         calendar_missing,
         home,
+        storage,
         trigger_scan,
         reorganize_path,
         rename_path,
@@ -138,6 +141,9 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         EntryType,
         Home,
         HomeStats,
+        Storage,
+        StorageBreakdown,
+        StorageCapacity,
         RecentlyAdded,
         LatestEpisode,
         ScanRequest,
@@ -658,6 +664,25 @@ pub(crate) async fn home(
     CurrentUser(p): CurrentUser,
 ) -> Result<Json<Home>, ApiError> {
     Ok(Json(library(&state).home(&p).await?))
+}
+
+/// The Home Storage tile: bytes used by library type, and the capacity of
+/// the volumes the local libraries sit on when it can be measured.
+#[utoipa::path(
+    get,
+    path = "/storage",
+    operation_id = "library_get_storage",
+    tag = "library",
+    responses(
+        (status = 200, description = "Storage usage and capacity", body = Storage),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn storage(
+    State(state): State<AppState>,
+    CurrentUser(_p): CurrentUser,
+) -> Result<Json<Storage>, ApiError> {
+    Ok(Json(library(&state).storage_summary().await?))
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]

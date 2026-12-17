@@ -317,3 +317,58 @@ async fn latest_episode_prefers_a_matched_slot_on_a_tie() {
         assert_eq!(latest.map(|e| e.id), Some(ep), "{backend:?}");
     }
 }
+
+#[tokio::test]
+async fn storage_breakdown_sums_files_by_library_type() {
+    use common::fakes::TestPaths;
+    use mydia_library::hooks::LibraryPathDirectory;
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let (movies_lp, series_lp, mixed_lp, disabled_lp) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let movie = fx.insert_movie(Item::new("Movie")).await;
+        fx.insert_movie_file(movie, File::new().library(movies_lp).size(100)).await;
+        fx.insert_movie_file(movie, File::new().library(movies_lp).size(50).trashed()).await;
+        fx.insert_movie_file(movie, File::new().library(series_lp).size(30)).await;
+        fx.insert_movie_file(movie, File::new().library(mixed_lp).size(7)).await;
+        fx.insert_movie_file(movie, File::new().library(disabled_lp).size(1000)).await;
+        fx.insert_movie_file(movie, File::new().size(2000)).await;
+        let mut paths = TestPaths::new(vec![
+            TestPaths::lp(movies_lp, "/m", "movies"),
+            TestPaths::lp(series_lp, "/s", "series"),
+            TestPaths::lp(mixed_lp, "/x", "mixed"),
+            TestPaths::lp(disabled_lp, "/d", "movies"),
+        ]);
+        paths.disabled.push(disabled_lp.to_string());
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(paths);
+        let breakdown = lib(db)
+            .with_library_paths(paths)
+            .storage_breakdown()
+            .await
+            .unwrap();
+        assert_eq!(
+            (breakdown.movies, breakdown.tv, breakdown.other, breakdown.total),
+            (100, 30, 7, 137),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn storage_capacity_is_unknown_without_libraries_or_with_s3() {
+    use common::fakes::TestPaths;
+    use mydia_library::hooks::LibraryPathDirectory;
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        assert!(lib(db).storage_capacity().await.unwrap().is_none());
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![
+            TestPaths::lp(Uuid::new_v4(), "/tmp", "movies"),
+            TestPaths::lp(Uuid::new_v4(), "s3://bucket/media", "series"),
+        ]));
+        let capacity = lib(db).with_library_paths(paths).storage_capacity().await;
+        assert!(capacity.unwrap().is_none(), "{backend:?}");
+    }
+}

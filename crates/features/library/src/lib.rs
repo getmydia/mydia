@@ -17,6 +17,7 @@ pub mod filter;
 pub mod franchise;
 pub mod graphql;
 pub mod home;
+pub mod storage_summary;
 pub mod hooks;
 pub mod ics;
 pub mod imports;
