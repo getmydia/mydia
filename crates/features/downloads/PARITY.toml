@@ -467,22 +467,22 @@ evidence = [
 [[entry]]
 id = "page:/admin/clients"
 status = "ported"
-notes = "SPA `/admin/clients` page ported: client config CRUD, type-specific fields, test/refresh, enable/priority, runtime read-only detection, delete confirmation with pending-download count (`pending_download_count` on GET /clients); component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: unsaved-config test route."
+notes = "SIMPLIFIED: SPA `/admin/clients` matches the Elixir `admin_page` chrome (hub heading, lifted tab strip, count, descriptor line with the client web UI link, pending-download count on delete) with client CRUD, type-specific fields, test, enable/priority and runtime read-only detection; `ClientSummary` carries the page fields (runtime, category(ies), external_torrents, watch_folder, provider, remote_fetch_enabled, web_ui_url) and `GET /built-in` reports the built-in torrent panel, but the managed rqbit engine is not ported so the panel always reports `running: false` with the Elixir-derived off reason. Missing: unsaved-config test route. Component tests in web/src/features/downloads/DownloadsPages.test.tsx; server tests in downloads_api.rs (`client_summary_reports_page_fields`, `queue_issue_support_routes`)."
 
 [[entry]]
 id = "page:/admin/path-mappings"
 status = "ported"
-notes = "SPA `/admin/path-mappings` page ported: mapping CRUD, validation, runtime/read-only status, empty/error states; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: backfill trigger and local filesystem suggestion API."
+notes = "SIMPLIFIED: SPA `/admin/path-mappings` matches the Elixir admin chrome with mapping CRUD, validation, runtime/read-only status and empty/error states; the local-prefix directory datalist is not ported (no filesystem suggestion endpoint) and the backfill trigger is missing. Component tests in web/src/features/downloads/DownloadsPages.test.tsx."
 
 [[entry]]
 id = "page:/admin/release-blacklist"
 status = "ported"
-notes = "SPA `/admin/release-blacklist` page ported: list/filter, manual add, block/delete, cleanup, TTL display; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: search (no query parameter in API) and cleanup label is SPA-invented."
+notes = "SIMPLIFIED: SPA `/admin/release-blacklist` matches the Elixir admin chrome with list, block/delete, TTL display and the server-redacted GUID (`redacted_guid` on the view, tested in `path_mapping_and_blacklist_routes`); search (no query parameter in the API) is missing. Component tests in web/src/features/downloads/DownloadsPages.test.tsx."
 
 [[entry]]
 id = "page:/downloads"
 status = "ported"
-notes = "SPA `/downloads` page ported: active/history rows with filters, progress/status/size, queue actions and confirmations, failed-import details, polling refresh; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: Issues/External tabs, match/re-match, file selection, stall reset and apply-path-mapping actions (no API); live refresh polls every 3s (no downloads SSE event topics)."
+notes = "SIMPLIFIED: SPA `/downloads` follows the Elixir LiveView: Downloads/Issues/External tabs with `tab, view, q, client, status, kind, download` query state, stats bar, toolbar (segmented view, search, client select, status chips, sort), library titles on rows (`attach_titles` through the library slice's public API), per-kind issue classification, removed-client banners with `POST /removed-clients/clear`, selection mode with batch retry/dismiss/delete, and the detail modal. Not ported: the External tab's torrent scan (always the empty state), `needs_matching` issues and the manual match-files dialog, the stall grace countdown and Keep waiting, the seeding-goal chip and the Change match menu; refresh polls every 3s (no downloads SSE topic). Component tests in web/src/features/downloads/DownloadsPages.test.tsx; `GET /api/v1/downloads/` is also served with a trailing slash (downloads_api::download_queue_routes_lifecycle)."
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients"

@@ -10,6 +10,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use mydia_core::auth::Principal;
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
@@ -23,12 +24,14 @@ use crate::model::{
     PathMappingView, ReleaseBlacklistInput, ReleaseBlacklistView, RemovalKind, RetryKind,
 };
 use crate::service::Downloads;
+use crate::titles::attach_titles;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_downloads))
         .route("/history", get(list_history))
         .route("/clear-completed", post(clear_completed))
+        .route("/removed-clients/clear", post(clear_removed_client))
         .route("/{id}", get(show_download).delete(dismiss_download))
         .route("/{id}/pause", post(pause_download))
         .route("/{id}/resume", post(resume_download))
@@ -47,6 +50,7 @@ pub(crate) fn routes() -> Router<AppState> {
                 .delete(delete_client),
         )
         .route("/clients/{id}/test", post(test_client))
+        .route("/built-in", get(built_in_panel))
         .route(
             "/path-mappings",
             get(list_path_mappings).post(create_path_mapping),
@@ -71,10 +75,16 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
+/// The list route with its trailing slash (`GET /api/v1/downloads/`).
+pub(crate) fn legacy_routes() -> Router<AppState> {
+    Router::new().route("/api/v1/downloads/", get(list_downloads))
+}
+
 #[derive(OpenApi)]
 #[openapi(
     paths(
         list_clients,
+        built_in_panel,
         create_client,
         show_client,
         update_client,
@@ -93,6 +103,7 @@ pub(crate) fn routes() -> Router<AppState> {
         retry_removal,
         dismiss_download,
         clear_completed,
+        clear_removed_client,
         list_path_mappings,
         path_mapping_suggestions,
         create_path_mapping,
@@ -107,6 +118,9 @@ pub(crate) fn routes() -> Router<AppState> {
     ),
     components(schemas(
         ClientListResponse,
+        BuiltInResponse,
+        crate::built_in::BuiltInPanel,
+        crate::built_in::OffReason,
         ClientResponse,
         HealthResponse,
         ClientSummary,
@@ -120,6 +134,7 @@ pub(crate) fn routes() -> Router<AppState> {
         RetryDownloadRequest,
         ClearCompletedRequest,
         ClearCompletedResponse,
+        ClearRemovedClientRequest,
         PathMappingListResponse,
         PathMappingSuggestionsResponse,
         PathMappingResponse,
@@ -145,6 +160,11 @@ pub(crate) struct Doc;
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct ClientListResponse {
     pub data: Vec<ClientSummary>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct BuiltInResponse {
+    pub data: crate::built_in::BuiltInPanel,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -193,6 +213,12 @@ pub(crate) struct ClearCompletedRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct ClearCompletedResponse {
     pub cleared: u64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct ClearRemovedClientRequest {
+    /// The name the orphaned downloads reference.
+    pub client: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -316,20 +342,32 @@ pub(crate) async fn list_clients(
     let mut data = Vec::with_capacity(rows.len());
     for (config, health) in rows {
         let pending_download_count = downloads.count_downloads_for_client(&config.name).await?;
-        data.push(ClientSummary {
-            id: config.id,
-            name: config.name,
-            client_type: config.client_type,
-            enabled: config.enabled,
-            priority: config.priority,
-            host: config.host,
-            port: config.port,
-            use_ssl: config.use_ssl,
-            health,
-            pending_download_count,
-        });
+        data.push(ClientSummary::new(&config, health, pending_download_count));
     }
     Ok(Json(ClientListResponse { data }))
+}
+
+/// The built-in torrent client's panel state (admin).
+#[utoipa::path(
+    get,
+    path = "/built-in",
+    operation_id = "downloads_get_built_in",
+    tag = "downloads",
+    responses(
+        (status = 200, description = "Built-in client panel state", body = BuiltInResponse),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn built_in_panel(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<BuiltInResponse>, ApiError> {
+    let clients = service(&state).list_client_configs().await?;
+    let inputs = crate::built_in::PanelInputs::from_config(&state.config.current());
+    let path = std::env::var_os("PATH");
+    Ok(Json(BuiltInResponse {
+        data: crate::built_in::panel(&inputs, &clients, path.as_deref()),
+    }))
 }
 
 /// Creates a download client configuration.
@@ -481,9 +519,11 @@ pub(crate) async fn refresh_clients(
 
 async fn list_views(
     state: &AppState,
+    principal: &Principal,
     params: &ListDownloads,
 ) -> Result<Json<DownloadListResponse>, ApiError> {
-    let data = service(state).list_downloads_with_status(params).await?;
+    let mut data = service(state).list_downloads_with_status(params).await?;
+    attach_titles(state, principal, &mut data).await?;
     Ok(Json(DownloadListResponse { data }))
 }
 
@@ -511,10 +551,10 @@ fn download_params(params: &DownloadListParams) -> Result<ListDownloads, Downloa
 )]
 pub(crate) async fn list_downloads(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    CurrentUser(principal): CurrentUser,
     Query(params): Query<DownloadListParams>,
 ) -> Result<Json<DownloadListResponse>, ApiError> {
-    list_views(&state, &download_params(&params)?).await
+    list_views(&state, &principal, &download_params(&params)?).await
 }
 
 /// Lists download history (the same rows, filter defaults to all).
@@ -531,12 +571,13 @@ pub(crate) async fn list_downloads(
 )]
 pub(crate) async fn list_history(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    CurrentUser(principal): CurrentUser,
     Query(params): Query<HistoryParams>,
 ) -> Result<Json<DownloadListResponse>, ApiError> {
     let filter = parse_filter(params.filter.as_ref())?.or_else(|| Some("all".to_owned()));
     list_views(
         &state,
+        &principal,
         &ListDownloads {
             filter,
             media_item_id: parse_uuid_param(params.media_item_id.as_ref(), "media_item_id")?,
@@ -560,12 +601,13 @@ pub(crate) async fn list_history(
 )]
 pub(crate) async fn show_download(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    CurrentUser(principal): CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
-    Ok(Json(DownloadResponse {
-        data: service(&state).download_view(id).await?,
-    }))
+    let mut data = [service(&state).download_view(id).await?];
+    attach_titles(&state, &principal, &mut data).await?;
+    let [data] = data;
+    Ok(Json(DownloadResponse { data }))
 }
 
 async fn load_row(
@@ -868,6 +910,30 @@ pub(crate) async fn clear_completed(
         .unwrap_or(false);
     let cleared = service(&state)
         .clear_all_completed(delete_files, &p.user_id.to_string())
+        .await?;
+    Ok(Json(ClearCompletedResponse { cleared }))
+}
+
+/// Deletes the orphaned downloads that reference a client Mydia no longer
+/// tracks (the Issues tab's "Clear them"). Removes records from Mydia only.
+#[utoipa::path(
+    post,
+    path = "/removed-clients/clear",
+    operation_id = "downloads_clear_removed_client",
+    tag = "downloads",
+    request_body = ClearRemovedClientRequest,
+    responses(
+        (status = 200, description = "Cleared count", body = ClearCompletedResponse),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn clear_removed_client(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Json(body): Json<ClearRemovedClientRequest>,
+) -> Result<Json<ClearCompletedResponse>, ApiError> {
+    let cleared = service(&state)
+        .clear_downloads_for_removed_client(&body.client)
         .await?;
     Ok(Json(ClearCompletedResponse { cleared }))
 }

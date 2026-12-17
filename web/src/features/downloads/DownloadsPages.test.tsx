@@ -120,6 +120,7 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
 
   expect(await screen.findByRole("heading", { name: "Downloads" })).toBeInTheDocument();
   expect(await screen.findByText("Dune.2024.1080p.BluRay")).toBeInTheDocument();
+  expect(document.title).toBe("Downloads · Mydia");
   expect(screen.getByText("Andor.S01E01.1080p")).toBeInTheDocument();
   expect(screen.queryByText("Arrival.2016.1080p")).not.toBeInTheDocument();
   expect(document.getElementById("downloads-stats")).toHaveTextContent("Active");
@@ -146,6 +147,7 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   fireEvent.change(screen.getByLabelText("Search downloads"), { target: { value: "Dune" } });
   await waitFor(() => expect(screen.queryByText("Andor.S01E01.1080p")).not.toBeInTheDocument());
   fireEvent.change(screen.getByLabelText("Search downloads"), { target: { value: "" } });
+  expect(await screen.findByText("Andor.S01E01.1080p")).toBeInTheDocument();
 
   // Pause and resume actions.
   const d1Row = document.getElementById(`download-${D1}`)!;
@@ -183,8 +185,8 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   });
 });
 
-test("downloads_page_retries_rejects_retries_removal_dismisses_and_shows_detail", async () => {
-  const importFailed = download({
+test("downloads_page_shows_import_problems_and_detail", async () => {
+  const importRetrying = download({
     title: "Severance.S02E01.1080p",
     status: "seeding",
     progress: 100,
@@ -193,59 +195,36 @@ test("downloads_page_retries_rejects_retries_removal_dismisses_and_shows_detail"
     import_failure_reason: "path_mapping_mismatch",
     import_reported_path: "/downloads/complete/severance.mkv",
     import_retry_count: 2,
-    import_next_retry_at: "2026-12-16T12:00:00Z",
+    import_next_retry_at: "2099-12-16T12:00:00Z",
     path_mapping_suggestion: { remote_prefix: "/downloads", local_prefix: "/data" },
-    removal_error: "Could not remove from client",
-  });
-  const failed = download({
-    id: D2,
-    title: "Bad.Release.2024",
-    status: "failed",
-    progress: 0,
-    download_client: null,
-    indexer: "Tracker",
-    error_message: "Download failed in client",
-    metadata: { quality: "2160p" },
+    media_title: "Severance",
+    media_type: "tv_show",
+    library_item_id: "00000000-0000-4000-8000-0000000000a1",
+    episode_id: "00000000-0000-4000-8000-0000000000e1",
+    episode_season: 2,
+    episode_number: 1,
+    episode_title: "Hello, Ms. Cobel",
   });
 
-  const calls = stubApi(
-    baseRoutes({
-      "GET /api/v1/downloads/": { body: { data: [importFailed, failed] } },
-      [`POST /api/v1/downloads/${D1}/retry`]: { body: { data: importFailed } },
-      [`POST /api/v1/downloads/${D1}/reject`]: { body: { data: importFailed } },
-      [`POST /api/v1/downloads/${D1}/retry-removal`]: { status: 202, body: { data: importFailed } },
-      [`DELETE /api/v1/downloads/${D2}`]: { status: 204 },
-    }),
-  );
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [importRetrying] } } }));
 
   renderApp("/downloads");
-  expect(await screen.findByText("Severance.S02E01.1080p")).toBeInTheDocument();
-  expect(screen.getByText(/Import retrying: Permission denied/)).toBeInTheDocument();
-  expect(screen.getByText(/Next retry:/)).toBeInTheDocument();
-  expect(screen.getByText(/Attempt #2/)).toBeInTheDocument();
-  expect(screen.getByText(/Couldn't remove from qbit: Could not remove from client/)).toBeInTheDocument();
-
-  const row = document.getElementById(`download-${D1}`)!;
-  fireEvent.click(within(row).getByRole("button", { name: "Retry import" }));
-  expect(await screen.findByText("Import retry initiated")).toBeInTheDocument();
-  expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/retry`)?.body).toEqual({ kind: "import" });
-
-  fireEvent.click(within(row).getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(screen.getByText("Download re-initiated")).toBeInTheDocument());
-  expect(
-    calls.filter((c) => c.path === `/api/v1/downloads/${D1}/retry`).at(-1)?.body,
-  ).toEqual({ kind: "regrab" });
-
-  fireEvent.click(within(row).getByRole("button", { name: "Retry removal" }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.path === `/api/v1/downloads/${D1}/retry-removal`)).toBe(true),
+  const row = await waitFor(() => {
+    const el = document.getElementById(`download-${D1}`);
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+  // The library title links to the item; the release title sits under it; the episode is spelled out.
+  expect(within(row).getByRole("link", { name: "Severance" })).toHaveAttribute(
+    "href",
+    "/media/00000000-0000-4000-8000-0000000000a1",
   );
-
-  fireEvent.click(within(row).getByRole("button", { name: "Reject release" }));
-  const rejectDialog = await screen.findByRole("dialog");
-  fireEvent.click(within(rejectDialog).getByRole("button", { name: "Reject release" }));
-  expect(await screen.findByText("Release blacklisted. Mydia is removing it and will search again.")).toBeInTheDocument();
-  expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/reject`)?.body).toEqual({});
+  expect(within(row).getByText("S02E01 - Hello, Ms. Cobel")).toBeInTheDocument();
+  expect(within(row).getByText("Severance.S02E01.1080p")).toBeInTheDocument();
+  expect(within(row).getByText(/Import retrying: Permission denied/)).toBeInTheDocument();
+  expect(within(row).getByText(/Attempt #2/)).toBeInTheDocument();
+  expect(within(row).getByText(/Next retry:/)).toBeInTheDocument();
+  expect(within(row).getByTitle("Import retrying")).toHaveClass("status-warning");
 
   // Detail modal shows metadata and path mapping guidance.
   fireEvent.click(within(row).getByRole("button", { name: "Details" }));
@@ -257,16 +236,199 @@ test("downloads_page_retries_rejects_retries_removal_dismisses_and_shows_detail"
     "/admin/path-mappings",
   );
   fireEvent.click(within(detail).getByRole("button", { name: "Close" }));
+});
 
-  // Failed rows appear in the All view and can be dismissed.
-  fireEvent.click(document.getElementById("downloads-view-all")!);
-  expect(await screen.findByText("Bad.Release.2024")).toBeInTheDocument();
-  const failedRow = document.getElementById(`download-${D2}`)!;
-  fireEvent.click(within(failedRow).getByRole("button", { name: "Dismiss" }));
-  const dismissDialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dismissDialog).getByRole("button", { name: "Dismiss" }));
-  expect(await screen.findByText("Download removed from history")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/downloads/${D2}`)).toBe(true);
+test("downloads_page_rejects_a_stalled_release", async () => {
+  const stalled = download({
+    stalled_since: "2026-12-16T09:00:00Z",
+    last_progress_at: "2026-12-16T08:00:00Z",
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [stalled] } },
+      [`POST /api/v1/downloads/${D1}/reject`]: { body: { data: stalled } },
+    }),
+  );
+  renderApp("/downloads");
+  fireEvent.click(await screen.findByRole("button", { name: "Remove and find another" }));
+  const rejectDialog = await screen.findByRole("dialog");
+  fireEvent.click(within(rejectDialog).getByRole("button", { name: "Reject release" }));
+  expect(await screen.findByText("Release blacklisted. Mydia is removing it and will search again.")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/reject`)?.body).toEqual({});
+});
+
+const D4 = "00000000-0000-4000-8000-0000000000d4";
+const D5 = "00000000-0000-4000-8000-0000000000d5";
+const D6 = "00000000-0000-4000-8000-0000000000d6";
+
+test("downloads_issues_tab_classifies_filters_and_resolves_issues", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const removalFailed = download({
+    id: D1,
+    title: "Removal.Release.1080p",
+    status: "seeding",
+    removal_error: "Could not remove from client",
+    updated_at: "2026-12-16T10:05:00Z",
+  });
+  const importFailed = download({
+    id: D2,
+    title: "Import.Release.1080p",
+    status: "seeding",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    import_last_error: "Permission denied",
+    import_retry_count: 3,
+    updated_at: "2026-12-16T10:04:00Z",
+  });
+  const downloadFailed = download({
+    id: D3,
+    title: "Failed.Release.1080p",
+    status: "failed",
+    error_message: "Download failed in client",
+    updated_at: "2026-12-16T10:03:00Z",
+  });
+  const missing = download({
+    id: D4,
+    title: "Missing.Release.1080p",
+    status: "missing",
+    updated_at: "2026-12-16T10:02:00Z",
+  });
+  const unresolved = download({
+    id: D5,
+    title: "Unresolved.Release.1080p",
+    status: "seeding",
+    match_status: "unresolved_files",
+    media_title: "Unresolved Movie",
+    updated_at: "2026-12-16T10:01:00Z",
+  });
+  const orphan = download({
+    id: D6,
+    title: "Orphan.Release.1080p",
+    status: "failed",
+    download_client: "old-client",
+    error_message: "Download client 'old-client' is no longer configured in Mydia.",
+    import_failure_reason: "no_client",
+    updated_at: "2026-12-16T10:00:00Z",
+  });
+  const healthy = download({ id: "00000000-0000-4000-8000-0000000000d7", title: "Healthy.Release.1080p" });
+
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": {
+        body: { data: [removalFailed, importFailed, downloadFailed, missing, unresolved, orphan, healthy] },
+      },
+      "GET /api/v1/downloads/clients": {
+        body: { data: [clientSummary({ name: "qbit", web_ui_url: "http://qbit.local:8080/" })] },
+      },
+      [`POST /api/v1/downloads/${D1}/retry-removal`]: { status: 202, body: { data: removalFailed } },
+      [`POST /api/v1/downloads/${D2}/retry`]: { body: { data: importFailed } },
+      [`POST /api/v1/downloads/${D3}/retry`]: { body: { data: downloadFailed } },
+      [`DELETE /api/v1/downloads/${D4}`]: { status: 204 },
+      "POST /api/v1/downloads/removed-clients/clear": { body: { cleared: 1 } },
+    }),
+  );
+
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByRole("link", { name: /Issues\s*6/ })).toHaveAttribute("href", "/downloads?tab=issues");
+  const list = await waitFor(() => {
+    const el = document.getElementById("issues-list");
+    expect(el?.children.length).toBe(6);
+    return el as HTMLElement;
+  });
+
+  // Kind chips with counts, in chip order; rows follow the same order.
+  expect(screen.getByRole("radio", { name: "Unresolved files 1" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Import failed 1" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Download failed 2" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Missing from client 1" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Couldn't remove 1" })).toBeInTheDocument();
+  expect(screen.getByText("Some files could not be matched")).toBeInTheDocument();
+  expect(within(list).getByText("Unresolved Movie")).toBeInTheDocument();
+  expect(screen.getByText("Import failed: Permission denied")).toBeInTheDocument();
+  expect(screen.getByText("Attempt #3")).toBeInTheDocument();
+  expect(screen.getByText("Download failed: Download failed in client")).toBeInTheDocument();
+  expect(screen.getByText("Removed from client")).toBeInTheDocument();
+  expect(screen.getByText("Couldn't remove from qbit: Could not remove from client")).toBeInTheDocument();
+  expect(Array.from(list.children).map((li) => li.querySelector("[title][aria-label]")?.getAttribute("title"))).toEqual([
+    "Unresolved files",
+    "Import failed",
+    "Download failed",
+    "Download failed",
+    "Missing from client",
+    "Couldn't remove",
+  ]);
+
+  // The orphaned rows of a client Mydia no longer tracks get a banner.
+  expect(
+    screen.getByText("1 download references 'old-client', which Mydia is no longer tracking"),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clear them" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.path === "/api/v1/downloads/removed-clients/clear")?.body).toEqual({
+      client: "old-client",
+    }),
+  );
+  expect(confirm).toHaveBeenLastCalledWith(
+    "Clear 1 download from 'old-client'? This removes the record from Mydia only.",
+  );
+  expect(await screen.findByText("Cleared 1 download referencing 'old-client'")).toBeInTheDocument();
+
+  // Per-kind primary actions.
+  fireEvent.click(screen.getByRole("button", { name: "Retry import" }));
+  await waitFor(() => expect(calls.find((c) => c.path === `/api/v1/downloads/${D2}/retry`)?.body).toEqual({ kind: "import" }));
+  fireEvent.click(document.getElementById(`retry-download-${D3}`)!);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path === `/api/v1/downloads/${D3}/retry`).at(-1)?.body).toEqual({ kind: "regrab" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retry removal" }));
+  await waitFor(() => expect(calls.some((c) => c.path === `/api/v1/downloads/${D1}/retry-removal`)).toBe(true));
+  fireEvent.click(document.getElementById(`dismiss-${D4}`)!);
+  expect(confirm).toHaveBeenLastCalledWith("Dismiss this issue?");
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/downloads/${D4}`)).toBe(true));
+
+  // Filtering by kind narrows the list and shows a chip.
+  fireEvent.click(screen.getByRole("radio", { name: "Import failed 1" }));
+  await waitFor(() => expect(document.getElementById("issues-list")?.children.length).toBe(1));
+  expect(document.getElementById("downloads-filter-chip-kind")).toHaveTextContent("Kind: Import failed");
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(document.getElementById("issues-list")?.children.length).toBe(6));
+  confirm.mockRestore();
+});
+
+test("downloads_page_tabs_follow_the_query_and_the_external_tab_is_empty", async () => {
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [download()] } } }));
+  renderApp("/downloads");
+  expect(await screen.findByText("Dune.2024.1080p.BluRay")).toBeInTheDocument();
+  const issuesTab = screen.getByRole("link", { name: "Issues" });
+  expect(issuesTab).toHaveAttribute("href", "/downloads?tab=issues");
+  expect(screen.getByRole("link", { name: /^Downloads\s*1$/ })).toHaveAttribute("aria-current", "page");
+  fireEvent.click(issuesTab);
+  expect(await screen.findByText("No issues")).toBeInTheDocument();
+  expect(screen.getByText("All downloads completed successfully")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "External" }));
+  expect(await screen.findByText("Nothing unmanaged")).toBeInTheDocument();
+});
+
+test("downloads_page_selection_mode_batches_a_delete", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [download(), download({ id: D2, title: "Andor.S01E01.1080p" })] } },
+      [`POST /api/v1/downloads/${D1}/remove`]: { status: 202, body: { data: download() } },
+      [`POST /api/v1/downloads/${D2}/remove`]: { status: 202, body: { data: download({ id: D2 }) } },
+    }),
+  );
+  renderApp("/downloads");
+  expect(await screen.findByText("Dune.2024.1080p.BluRay")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  expect(await screen.findByText("2 selected")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-batch-delete")!);
+  expect(confirm).toHaveBeenLastCalledWith("Delete selected downloads?");
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/remove")).length).toBe(2));
+  expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/remove`)?.body).toEqual({
+    kind: "clear",
+    delete_files: true,
+  });
+  confirm.mockRestore();
 });
 
 test("downloads_page_empty_and_error_states", async () => {
@@ -298,6 +460,14 @@ function clientSummary(over: Record<string, unknown> = {}) {
     use_ssl: false,
     health: { status: "healthy", details: { version: "4.6.0" }, error: null, checked_at: "2026-12-16T10:00:00Z" },
     pending_download_count: 0,
+    runtime: false,
+    category: null,
+    categories: {},
+    external_torrents: "auto",
+    watch_folder: null,
+    provider: null,
+    remote_fetch_enabled: false,
+    web_ui_url: null,
     ...over,
   };
 }
@@ -342,6 +512,7 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
       priority: 10,
       host: "env.local",
       port: 9091,
+      runtime: true,
       health: { status: "unknown", details: {}, error: null, checked_at: null },
     }),
   ];
@@ -352,7 +523,9 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
       [`POST /api/v1/downloads/clients/${CLIENT_ID}/test`]: {
         body: { data: { status: "healthy", details: { version: "4.6.0" }, error: null, checked_at: null } },
       },
-      "POST /api/v1/downloads/clients/refresh": { status: 202, body: { message: "Health check refresh initiated" } },
+      "GET /api/v1/downloads/built-in": {
+        body: { data: { running: false, off_reason: "automatic", enable_locked: false } },
+      },
       [`PATCH /api/v1/downloads/clients/${CLIENT_ID}`]: (call: Call) => ({
         body: { data: clientView({ ...(call.body as Record<string, unknown>) }) },
       }),
@@ -365,28 +538,24 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
   );
 
   renderApp("/admin/clients");
-  expect(await screen.findByRole("heading", { name: "Download Clients" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
+  expect(document.title).toBe("Configuration - Download Clients · Mydia");
+  expect(await screen.findByRole("link", { name: /^Clients\s*2$/ })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByText("qbit-main")).toBeInTheDocument();
   expect(screen.getByText("env-client")).toBeInTheDocument();
   expect(document.getElementById(`edit-download-client-${RUNTIME_CLIENT_ID}`)).toBeDisabled();
   expect(document.getElementById(`delete-download-client-${RUNTIME_CLIENT_ID}`)).toBeDisabled();
-  expect(document.getElementById(`toggle-download-client-${RUNTIME_CLIENT_ID}`)).toBeDisabled();
+  // The Elixir page has neither a refresh button nor an enable toggle.
+  expect(document.getElementById("refresh-download-clients")).toBeNull();
+  expect(document.getElementById(`toggle-download-client-${CLIENT_ID}`)).toBeNull();
+  // The built-in client's panel.
+  expect(await screen.findByText("Built-in torrent client")).toBeInTheDocument();
 
   fireEvent.click(document.getElementById(`test-download-client-${CLIENT_ID}`)!);
   expect(await screen.findByText("Connection successful! Version: 4.6.0")).toBeInTheDocument();
   expect(
     calls.some((c) => c.method === "POST" && c.path === `/api/v1/downloads/clients/${CLIENT_ID}/test`),
   ).toBe(true);
-
-  fireEvent.click(document.getElementById("refresh-download-clients")!);
-  expect(await screen.findByText("Health check refresh initiated")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/downloads/clients/refresh")).toBe(true);
-
-  fireEvent.click(document.getElementById(`toggle-download-client-${CLIENT_ID}`)!);
-  expect(await screen.findByText("Download client disabled")).toBeInTheDocument();
-  expect(
-    calls.find((c) => c.method === "PATCH" && c.path === `/api/v1/downloads/clients/${CLIENT_ID}`)?.body,
-  ).toEqual({ enabled: false });
 
   // Edit loads the full client view and saves changes.
   fireEvent.click(document.getElementById(`edit-download-client-${CLIENT_ID}`)!);
@@ -551,7 +720,10 @@ test("admin_path_mappings_lists_suggests_creates_edits_and_deletes", async () =>
   );
 
   renderApp("/admin/path-mappings");
-  expect(await screen.findByRole("heading", { name: "Path Mappings" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
+  expect(document.title).toBe("Configuration - Path Mappings · Mydia");
+  // The active tab carries the row count (0 is shown too, as in Elixir).
+  expect(await screen.findByRole("link", { name: /^Path Mappings\s*2$/ })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByText("/downloads")).toBeInTheDocument();
   expect(screen.getByText("/data")).toBeInTheDocument();
   expect(document.getElementById(`edit-path-mapping-${RUNTIME_MAPPING_ID}`)).toBeDisabled();
@@ -586,12 +758,12 @@ test("admin_path_mappings_lists_suggests_creates_edits_and_deletes", async () =>
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  // Delete mapping confirmation.
+  // Delete asks the browser to confirm, as Elixir's `data-confirm` does.
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(document.getElementById(`delete-path-mapping-${MAPPING_ID}`)!);
-  dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Are you sure you want to delete this path mapping?")).toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(confirm).toHaveBeenCalledWith("Are you sure you want to delete this path mapping?");
   expect(await screen.findByText("Path mapping deleted")).toBeInTheDocument();
+  confirm.mockRestore();
   expect(
     calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/downloads/path-mappings/${MAPPING_ID}`),
   ).toBe(true);
@@ -643,6 +815,7 @@ function blacklistRow(over: Record<string, unknown> = {}) {
     id: BLACKLIST_ID,
     indexer: "tracker",
     guid: "https://tracker.example/download?passkey=secret&id=1",
+    redacted_guid: "https://tracker.example/download?passkey=%5BREDACTED%5D&id=1",
     title: "Dune.2024.1080p",
     failure_reason: "no_peers",
     expires_at: "2027-01-01T00:00:00Z",
@@ -653,13 +826,14 @@ function blacklistRow(over: Record<string, unknown> = {}) {
   };
 }
 
-test("admin_release_blacklist_filters_adds_blocks_removes_and_cleans_up", async () => {
+test("admin_release_blacklist_filters_blocks_and_removes", async () => {
   const row1 = blacklistRow();
   const row2 = blacklistRow({
     id: BLACKLIST_ID_2,
     title: "Rejected.Release",
     indexer: "other",
     guid: "guid-2",
+    redacted_guid: "guid-2",
     failure_reason: "rejected_by_user",
     expires_at: null,
   });
@@ -671,20 +845,16 @@ test("admin_release_blacklist_filters_adds_blocks_removes_and_cleans_up", async 
         }
         return { body: { data: [row1, row2], total: 2, failure_reasons: ["no_peers", "rejected_by_user"] } };
       },
-      "POST /api/v1/downloads/release-blacklist": {
-        status: 201,
-        body: { data: blacklistRow({ id: "new-blacklist", title: "Manual.Release" }) },
-      },
       [`POST /api/v1/downloads/release-blacklist/${BLACKLIST_ID}/block-forever`]: {
         body: { data: { ...row1, expires_at: null } },
       },
       [`DELETE /api/v1/downloads/release-blacklist/${BLACKLIST_ID_2}`]: { status: 204 },
-      "POST /api/v1/downloads/release-blacklist/cleanup": { body: { deleted: 3 } },
     }),
   );
 
   renderApp("/admin/release-blacklist");
-  expect(await screen.findByRole("heading", { name: "Release Blacklist" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Administration" })).toBeInTheDocument();
+  expect(document.title).toBe("Release Blacklist · Mydia");
   expect(await screen.findByText("Dune.2024.1080p")).toBeInTheDocument();
   expect(screen.getByText("Rejected.Release")).toBeInTheDocument();
   const row1El = document.getElementById(`blacklist-row-${BLACKLIST_ID}`)!;
@@ -693,7 +863,7 @@ test("admin_release_blacklist_filters_adds_blocks_removes_and_cleans_up", async 
   expect(within(row2El).getByText("Rejected by user")).toBeInTheDocument();
   expect(within(row2El).getByText("forever")).toBeInTheDocument();
   expect(screen.queryByText(/passkey=secret/)).not.toBeInTheDocument();
-  expect(screen.getByText(/passkey=REDACTED/)).toBeInTheDocument();
+  expect(screen.getByText(/passkey=%5BREDACTED%5D/)).toBeInTheDocument();
   expect(document.getElementById(`block-forever-${BLACKLIST_ID_2}`)).toBeNull();
   expect(document.getElementById(`block-forever-${BLACKLIST_ID}`)).toBeInTheDocument();
 
@@ -706,47 +876,26 @@ test("admin_release_blacklist_filters_adds_blocks_removes_and_cleans_up", async 
   fireEvent.click(document.getElementById("clear-filter-btn")!);
   expect(await screen.findByText(/Showing 2 of 2 rows/)).toBeInTheDocument();
 
-  // Add/block a release manually.
-  fireEvent.click(document.getElementById("new-blacklist-entry")!);
-  let dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Manual.Release" } });
-  fireEvent.change(within(dialog).getByLabelText("Indexer"), { target: { value: "manual" } });
-  fireEvent.change(within(dialog).getByLabelText("GUID"), { target: { value: "manual-guid" } });
-  fireEvent.change(within(dialog).getByLabelText("TTL (days)"), { target: { value: "7" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Block release" }));
-  expect(await screen.findByText("Release added to blacklist")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/downloads/release-blacklist")?.body).toEqual({
-    title: "Manual.Release",
-    indexer: "manual",
-    guid: "manual-guid",
-    failure_reason: "rejected_by_user",
-    ttl_days: 7,
-  });
-
-  // Block forever.
+  // Block forever and remove ask the browser to confirm.
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(document.getElementById(`block-forever-${BLACKLIST_ID}`)!);
-  dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Block this release forever?")).toBeInTheDocument();
-  fireEvent.click(document.getElementById("block-forever-submit")!);
+  expect(confirm).toHaveBeenLastCalledWith("Block this release forever?");
   expect(await screen.findByText("Release will be blocked forever.")).toBeInTheDocument();
   expect(
     calls.some((c) => c.method === "POST" && c.path === `/api/v1/downloads/release-blacklist/${BLACKLIST_ID}/block-forever`),
   ).toBe(true);
 
-  // Remove/unblock.
   fireEvent.click(document.getElementById(`remove-${BLACKLIST_ID_2}`)!);
-  dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Remove this release from the blacklist?")).toBeInTheDocument();
-  fireEvent.click(document.getElementById("remove-blacklist-submit")!);
+  expect(confirm).toHaveBeenLastCalledWith("Remove this release from the blacklist?");
   expect(await screen.findByText("Release removed from blacklist.")).toBeInTheDocument();
   expect(
     calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/downloads/release-blacklist/${BLACKLIST_ID_2}`),
   ).toBe(true);
+  confirm.mockRestore();
 
-  // Cleanup expired.
-  fireEvent.click(document.getElementById("cleanup-blacklist")!);
-  expect(await screen.findByText("Removed 3 expired blacklist rows")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/downloads/release-blacklist/cleanup")).toBe(true);
+  // The Elixir page has no cleanup button and no manual create form.
+  expect(document.getElementById("cleanup-blacklist")).toBeNull();
+  expect(document.getElementById("new-blacklist-entry")).toBeNull();
 });
 
 test("admin_release_blacklist_pagination_empty_and_error_states", async () => {

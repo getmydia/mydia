@@ -170,6 +170,12 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         removal_delete_files: download.removal_delete_files,
         removal_error: download.removal_error.clone(),
         status_as_of: None,
+        media_title: None,
+        media_type: None,
+        library_item_id: download.media_item_id.as_ref().map(|id| id.0),
+        episode_season: None,
+        episode_number: None,
+        episode_title: None,
     }
 }
 
@@ -543,6 +549,22 @@ impl Downloads {
             .all(self.db.conn())
             .await?;
         Ok(rows.len() as u64)
+    }
+
+    /// `History.clear_downloads_for_removed_client/1`: deletes the orphaned
+    /// (`import_failure_reason = "no_client"`) rows that reference
+    /// `client_name`, returning how many went. Nothing is removed from the
+    /// client, which no longer exists.
+    pub async fn clear_downloads_for_removed_client(
+        &self,
+        client_name: &str,
+    ) -> Result<u64, DownloadsError> {
+        let result = downloads::Entity::delete_many()
+            .filter(downloads::Column::DownloadClient.eq(client_name))
+            .filter(downloads::Column::ImportFailureReason.eq("no_client"))
+            .exec(self.db.conn())
+            .await?;
+        Ok(result.rows_affected)
     }
 
     /// `History.list_path_mapping_mismatches_under_prefix/1`.

@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
+import { AdminPage } from "./AdminPage";
+import { BuiltInPanel } from "./BuiltInPanel";
+import { HeroIcon } from "./heroIcons";
 import {
   type ClientConfigInput,
   type ClientSummary,
@@ -13,19 +16,15 @@ import {
   createClient,
   deleteClient,
   downloadsKeys,
-  refreshClients,
   testClient,
   updateClient,
 } from "./api";
 import {
-  externalProviderLabel,
   healthBadgeClass,
   healthDetails,
   healthLabel,
 } from "./format";
 import type { Translate } from "./format";
-
-const RUNTIME_PREFIX = "runtime::download_client::";
 
 const CLIENT_TYPES: { value: ClientType; label: string }[] = [
   { value: "qbittorrent", label: "qBittorrent" },
@@ -82,30 +81,70 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-function isRuntime(client: ClientSummary): boolean {
-  return (
-    (client as ClientSummary & { runtime?: boolean }).runtime === true ||
-    client.id.startsWith(RUNTIME_PREFIX)
-  );
+const CATEGORY_AWARE_TYPES: ClientType[] = ["qbittorrent", "transmission", "rtorrent", "sabnzbd", "nzbget"];
+
+function providerLabel(provider: string | null | undefined): string {
+  switch (provider) {
+    case "real_debrid":
+      return "Real-Debrid";
+    case "all_debrid":
+      return "AllDebrid";
+    case "premiumize":
+      return "Premiumize";
+    case "tor_box":
+      return "TorBox";
+    default:
+      return `Unknown (${JSON.stringify(provider)})`;
+  }
 }
 
-function endpointLabel(client: ClientSummary): string {
-  const rawSettings = (client as ClientSummary & { connection_settings?: unknown }).connection_settings;
-  if (client.type === "blackhole") {
-    const watch = asRecord(rawSettings).watch_folder;
-    return typeof watch === "string" && watch ? watch : "Blackhole";
+/** `Components.endpoint_label/1`. */
+function endpointLabel(t: Translate, client: ClientSummary): string {
+  if (client.type === "blackhole") return client.watch_folder || t("No watch folder");
+  if (client.type === "debrid") return client.provider ? providerLabel(client.provider) : t("No provider");
+  return `${client.use_ssl ? "https://" : "http://"}${client.host ?? ""}:${client.port ?? ""}`;
+}
+
+/** `CategoryRoutingComponents.category_summary/1`. */
+function categorySummary(t: Translate, client: ClientSummary): string {
+  const categories = asRecord(client.categories);
+  const present = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+  const legacy = present(client.category);
+  const resolved: [string, string][] = [];
+  for (const [key, label] of [
+    ["movie", t("Movies")],
+    ["tv", t("TV Shows")],
+    ["music", t("Music")],
+  ] as const) {
+    const value = present(categories[key]) ?? legacy;
+    if (value) resolved.push([label, value]);
   }
-  if (client.type === "debrid") {
-    const provider = externalProviderLabel(asRecord(rawSettings).provider);
-    return provider || "Debrid";
+  const unique = new Set(resolved.map(([, value]) => value));
+  if (unique.size === 0) return t("No category");
+  if (unique.size === 1 && resolved.length === 3) return t("Category: %{category}", { category: resolved[0][1] });
+  return resolved
+    .map(([label, value]) => t("%{content_type}: %{category}", { content_type: label, category: value }))
+    .join(", ");
+}
+
+function externalTorrentsLabel(t: Translate, mode: string): string {
+  switch (mode) {
+    case "adopt":
+      return t("Adopt any match");
+    case "category_only":
+      return t("Only my category");
+    case "ignore":
+      return t("Ignore");
+    default:
+      return mode;
   }
-  return `${client.use_ssl ? "https" : "http"}://${client.host ?? ""}:${client.port ?? ""}`;
 }
 
 function errorText(e: unknown, fallback: string): string {
   return e instanceof ApiFailure && e.message ? e.message : fallback;
 }
 
+/** `/admin/clients` (`AdminDownloadClientsLive.Index`). */
 export function AdminClientsPage() {
   const t = useT();
   const queryClient = useQueryClient();
@@ -119,29 +158,6 @@ export function AdminClientsPage() {
   }, [t]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.clients() });
-
-  const refreshAll = useMutation({
-    mutationFn: refreshClients,
-    onSuccess: (message) => {
-      setFlash({ kind: "info", text: message ? t(message) : t("Refreshed") });
-      void refresh();
-    },
-    onError: (e) => setFlash({ kind: "error", text: errorText(e, t("Failed to refresh download clients")) }),
-  });
-
-  const toggle = useMutation({
-    mutationFn: (client: ClientSummary) => updateClient(client.id, { enabled: !client.enabled }),
-    onSuccess: (_, client) => {
-      setFlash({
-        kind: "info",
-        text: client.enabled
-          ? t("Download client disabled")
-          : t("Download client enabled"),
-      });
-      void refresh();
-    },
-    onError: (e) => setFlash({ kind: "error", text: errorText(e, t("Failed to save download client")) }),
-  });
 
   const test = useMutation({
     mutationFn: (client: ClientSummary) => testClient(client.id),
@@ -188,41 +204,26 @@ export function AdminClientsPage() {
     },
   });
 
-  const editTip = t("Cannot edit runtime-configured clients");
-  const deleteTip = t("Cannot delete runtime-configured clients");
+  const rows = clients.data ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">{t("Download Clients")}</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            id="refresh-download-clients"
-            className="btn btn-sm btn-ghost"
-            disabled={refreshAll.isPending}
-            onClick={() => refreshAll.mutate()}
-          >
-            <Icon name="arrow-path" className="h-4 w-4" />
-            {t("Refresh")}
-          </button>
-          <button
-            type="button"
-            id="new-download-client"
-            className="btn btn-sm btn-primary"
-            onClick={() => setEditing("new")}
-          >
-            <Icon name="plus-circle" className="h-4 w-4" />
-            {t("New")}
-          </button>
-        </div>
-      </div>
-
+    <AdminPage
+      page="clients"
+      count={clients.data ? rows.length : null}
+      actions={
+        <button
+          type="button"
+          id="new-download-client"
+          className="btn btn-sm btn-primary"
+          onClick={() => setEditing("new")}
+        >
+          <HeroIcon name="plus" className="w-4 h-4" /> {t("New")}
+        </button>
+      }
+    >
       <FlashBanner flash={flash} />
 
-      {clients.isLoading && <p className="text-base-content/60">{t("Loading…")}</p>}
+      <BuiltInPanel />
 
       {clients.isError && (
         <div role="alert" className="alert alert-error">
@@ -233,123 +234,126 @@ export function AdminClientsPage() {
         </div>
       )}
 
-      {clients.data && clients.data.length === 0 && (
-        <div id="download-clients-empty" className="py-10 text-center text-base-content/70">
-          {t("No download clients configured yet. Add qBittorrent or Transmission to get started.")}
-        </div>
-      )}
-
-      {clients.data && clients.data.length > 0 && (
-        <ul id="download-clients" className="divide-y divide-base-300 rounded-box bg-base-200">
-          {clients.data.map((client) => {
-            const runtime = isRuntime(client);
+      {clients.data && (
+        <AdminList
+          id="download-clients"
+          items={rows}
+          empty={t("No download clients configured yet. Add qBittorrent or Transmission to get started.")}
+          row={(client) => {
             const health = client.health;
             const details = healthDetails(health);
             const version = typeof details.version === "string" ? details.version : null;
+            const status = health.status === "healthy" || health.status === "unhealthy" ? health.status : "unknown";
+            const external = client.external_torrents;
             return (
-              <li
+              <AdminRow
                 key={client.id}
                 id={`download-client-${client.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 p-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 font-semibold">
-                    <span id={`download-client-name-${client.id}`}>{client.name}</span>
-                    {runtime && (
-                      <span
-                        className="badge badge-primary badge-xs gap-1"
-                        title={t("Configured via environment variables (read-only)")}
-                      >
-                        <Icon name="shield-exclamation" className="h-3 w-3" />
-                        ENV
+                title={
+                  <>
+                    {client.name} {client.runtime && <EnvLockBadge />}
+                  </>
+                }
+                descriptor={
+                  <>
+                    <span className="font-mono">{endpointLabel(t, client)}</span>{" "}
+                    {CATEGORY_AWARE_TYPES.includes(client.type) && (
+                      <span id={`client-category-${client.id}`} className="ml-2">
+                        {categorySummary(t, client)}
+                      </span>
+                    )}{" "}
+                    {external && external !== "auto" && (
+                      <span className="ml-2">
+                        {t("External: %{mode}", { mode: externalTorrentsLabel(t, external) })}
                       </span>
                     )}
-                  </div>
-                  <div className="font-mono text-sm text-base-content/70">{endpointLabel(client)}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="badge badge-outline badge-sm">{client.type}</span>
+                  </>
+                }
+                badges={
+                  <>
+                    <span className="badge badge-sm badge-outline">{client.type}</span>
                     <span
-                      className="badge badge-outline badge-sm"
+                      id={`client-priority-${client.id}`}
+                      className="badge badge-sm badge-outline"
                       title={t("Grabs go to the enabled client with the lowest priority")}
                     >
                       {t("Priority %{priority}", { priority: client.priority })}
                     </span>
+                    {client.remote_fetch_enabled && (
+                      <span
+                        className="badge badge-sm badge-outline gap-1"
+                        title={t("Pulls completed torrents from a remote seedbox over SFTP")}
+                      >
+                        <HeroIcon name="cloud-arrow-down" className="w-3 h-3" /> {t("Seedbox")}
+                      </span>
+                    )}
                     <span className={`badge badge-sm ${client.enabled ? "badge-success" : "badge-ghost"}`}>
                       {client.enabled ? t("Enabled") : t("Disabled")}
                     </span>
-                    <span
-                      className={`badge badge-sm ${healthBadgeClass(health.status)}`}
-                      title={
-                        health.status === "unhealthy" && health.error
-                          ? health.error
-                          : version
-                            ? t("Version: %{version}", { version })
-                            : undefined
-                      }
-                    >
-                      {healthLabel(t, health)}
+                    <span className={`badge badge-sm ${healthBadgeClass(status)}`}>
+                      <HeroIcon
+                        name={
+                          status === "healthy" ? "check-circle" : status === "unhealthy" ? "x-circle" : "question-mark-circle"
+                        }
+                        className="w-3 h-3 mr-1"
+                      />
+                      {healthLabel(t, { ...health, status })}
                     </span>
-                    {health.status === "unhealthy" && health.error && (
-                      <span className="text-xs text-error">{health.error}</span>
+                    {status === "unhealthy" && health.error && (
+                      <div className="tooltip tooltip-left" data-tip={health.error}>
+                        <HeroIcon name="information-circle" className="w-4 h-4 text-error" />
+                      </div>
                     )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    id={`test-download-client-${client.id}`}
-                    className="btn btn-ghost btn-sm"
-                    disabled={test.isPending}
-                    onClick={() => test.mutate(client)}
-                  >
-                    {t("Test connection")}
-                  </button>
-                  <span title={runtime ? editTip : undefined}>
-                    <button
-                      type="button"
-                      id={`toggle-download-client-${client.id}`}
-                      className="btn btn-ghost btn-sm"
-                      disabled={runtime || toggle.isPending}
-                      onClick={() => toggle.mutate(client)}
-                    >
-                      {client.enabled ? t("Disable") : t("Enable")}
-                    </button>
-                  </span>
-                  <span title={runtime ? editTip : undefined}>
-                    <button
-                      type="button"
+                    {status === "healthy" && version && (
+                      <div className="tooltip tooltip-left" data-tip={t("Version: %{version}", { version })}>
+                        <HeroIcon name="information-circle" className="w-4 h-4 text-success" />
+                      </div>
+                    )}
+                  </>
+                }
+                actions={
+                  <RowActions>
+                    <RowAction
+                      id={`test-download-client-${client.id}`}
+                      icon="signal"
+                      title={t("Test connection")}
+                      loading={test.isPending && test.variables?.id === client.id}
+                      onClick={() => test.mutate(client)}
+                    />
+                    <RowAction
                       id={`edit-download-client-${client.id}`}
-                      className="btn btn-ghost btn-sm"
-                      disabled={runtime}
+                      icon="pencil"
+                      title={t("Edit")}
+                      disabled={client.runtime}
+                      disabledReason={client.runtime ? t("Cannot edit runtime-configured clients") : null}
                       onClick={() => setEditing(client.id)}
-                    >
-                      {t("Edit")}
-                    </button>
-                  </span>
-                  <span title={runtime ? deleteTip : undefined}>
-                    <button
-                      type="button"
+                    />
+                    <RowAction
                       id={`delete-download-client-${client.id}`}
-                      className="btn btn-ghost btn-sm text-error"
-                      disabled={runtime}
+                      icon="trash"
+                      title={t("Delete")}
+                      destructive
+                      disabled={client.runtime}
+                      disabledReason={client.runtime ? t("Cannot delete runtime-configured clients") : null}
                       onClick={() => setDeleting(client)}
-                    >
-                      {t("Delete")}
-                    </button>
-                  </span>
-                </div>
-              </li>
+                    />
+                  </RowActions>
+                }
+              />
             );
-          })}
-        </ul>
+          }}
+        />
       )}
 
-      {clients.data && clients.data.length > 0 && (
-        <p id="download-clients-seeding-note" className="text-sm text-base-content/70">
-          {t(
-            "When Mydia grabs a release from a tracker with seeding rules, qBittorrent receives the minimum ratio and seed time, and Transmission the minimum ratio. rTorrent and rqbit receive nothing. On every torrent client, Remove After Import waits until the tracker's rules are met.",
-          )}
-        </p>
+      {rows.length > 0 && (
+        <div id="download-clients-seeding-note" className="flex gap-2 mt-4 text-sm text-base-content/70">
+          <HeroIcon name="arrow-up-circle" className="size-4 shrink-0 mt-0.5" />
+          <p>
+            {t(
+              "When Mydia grabs a release from a tracker with seeding rules, qBittorrent receives the minimum ratio and seed time, and Transmission the minimum ratio. rTorrent and rqbit receive nothing. On every torrent client, Remove After Import waits until the tracker's rules are met.",
+            )}
+          </p>
+        </div>
       )}
 
       {editing !== null && (
@@ -365,10 +369,33 @@ export function AdminClientsPage() {
       )}
 
       {deleting && (
-        <Modal
+        <AdminModal
           id="delete-download-client-modal"
+          tone="error"
+          icon="trash"
           title={t("Delete '%{name}'?", { name: deleting.name })}
           onClose={() => setDeleting(null)}
+          actions={
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                id="cancel-delete-download-client"
+                onClick={() => setDeleting(null)}
+              >
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-error"
+                id="confirm-delete-download-client"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(deleting)}
+              >
+                {t("Delete client")}
+              </button>
+            </>
+          }
         >
           {deleting.pending_download_count > 0 ? (
             <p className="py-2">
@@ -382,23 +409,9 @@ export function AdminClientsPage() {
           ) : (
             <p className="py-2">{t("No downloads are waiting on this client.")}</p>
           )}
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" id="cancel-delete-download-client" onClick={() => setDeleting(null)}>
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-error"
-              id="confirm-delete-download-client"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(deleting)}
-            >
-              {t("Delete client")}
-            </button>
-          </div>
-        </Modal>
+        </AdminModal>
       )}
-    </div>
+    </AdminPage>
   );
 }
 
@@ -425,8 +438,9 @@ function ClientModal({
   const detail = useQuery({ ...clientQuery(clientId ?? ""), enabled: clientId !== null });
   if (clientId !== null && !detail.data) {
     return (
-      <Modal
+      <AdminModal
         id="download-client-modal"
+        icon="pencil-square"
         title={t("Edit Download Client")}
         subtitle={t("Update client settings")}
         onClose={onClose}
@@ -438,7 +452,7 @@ function ClientModal({
         ) : (
           <p className="text-base-content/60">{t("Loading…")}</p>
         )}
-      </Modal>
+      </AdminModal>
     );
   }
   return (
@@ -636,8 +650,9 @@ function ClientForm({
   const placeholders = type === "qbittorrent" ? {} : (PRIORITY_PLACEHOLDERS[type] ?? {});
 
   return (
-    <Modal
+    <AdminModal
       id="download-client-modal"
+      icon={existing ? "pencil-square" : "plus-circle"}
       title={existing ? t("Edit Download Client") : t("Add Download Client")}
       subtitle={existing ? t("Update client settings") : t("Configure a new download client")}
       onClose={onClose}
@@ -972,6 +987,6 @@ function ClientForm({
           </button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

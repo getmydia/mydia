@@ -4,12 +4,14 @@ import { AdminClientsPage } from "./AdminClientsPage";
 import { AdminPathMappingsPage } from "./AdminPathMappingsPage";
 import { AdminReleaseBlacklistPage } from "./AdminReleaseBlacklistPage";
 import { DownloadsPage } from "./DownloadsPage";
+import { validateQueueSearch } from "./queueSearch";
 
 /** Downloads queue and the admin downloads configuration pages; registered under the authenticated shell. */
 export const downloadsRoutes = (parent: AnyRoute) => [
   createRoute({
     getParentRoute: () => parent,
     path: "/downloads",
+    validateSearch: validateQueueSearch,
     component: DownloadsPage,
   }),
   createRoute({

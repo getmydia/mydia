@@ -13,6 +13,7 @@
 mod activity;
 mod api;
 pub mod blacklist;
+pub mod built_in;
 pub mod client_configs;
 pub mod client_removal;
 pub mod clients;
@@ -28,6 +29,7 @@ pub mod queue;
 pub mod removal;
 mod service;
 pub mod settings;
+mod titles;
 
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
@@ -57,6 +59,13 @@ impl Feature for DownloadsFeature {
 
     fn routes(&self) -> Router<AppState> {
         api::routes()
+    }
+
+    /// Phoenix ignores a trailing slash and the generated SPA client asks for
+    /// `/api/v1/downloads/`, but axum's nest of `/` answers only
+    /// `/api/v1/downloads`.
+    fn legacy_routes(&self) -> Router<AppState> {
+        api::legacy_routes()
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {

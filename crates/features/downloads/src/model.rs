@@ -517,6 +517,61 @@ pub struct ClientSummary {
     pub health: HealthResult,
     /// Downloads still waiting on this client (`count_downloads_for_client/1`).
     pub pending_download_count: u64,
+    /// Declared by the environment, so read-only.
+    pub runtime: bool,
+    /// The legacy single category.
+    pub category: Option<String>,
+    /// Per-content-type categories (`movie`, `tv`, `music`).
+    pub categories: Value,
+    /// How torrents already in the client are treated (`auto`, `adopt`, ...).
+    pub external_torrents: String,
+    /// A blackhole client's watch folder.
+    pub watch_folder: Option<String>,
+    /// A debrid client's provider slug.
+    pub provider: Option<String>,
+    /// Whether the client pulls completed torrents from a seedbox over SFTP.
+    pub remote_fetch_enabled: bool,
+    /// The browser address of the client's own web UI (`DownloadClientConfig.web_ui_url/1`).
+    pub web_ui_url: Option<String>,
+}
+
+impl ClientSummary {
+    #[must_use]
+    pub fn new(config: &ClientConfig, health: HealthResult, pending_download_count: u64) -> Self {
+        let setting = |key: &str| {
+            config
+                .connection_settings
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        // `enabled` is stored as whatever the form submitted: the boolean or the string "true".
+        let remote_fetch_enabled = config
+            .connection_settings
+            .get("remote_fetch")
+            .and_then(|v| v.get("enabled"))
+            .is_some_and(|v| *v == Value::Bool(true) || v.as_str() == Some("true"));
+        Self {
+            id: config.id.clone(),
+            name: config.name.clone(),
+            client_type: config.client_type,
+            enabled: config.enabled,
+            priority: config.priority,
+            host: config.host.clone(),
+            port: config.port,
+            use_ssl: config.use_ssl,
+            health,
+            pending_download_count,
+            runtime: config.runtime,
+            category: config.category.clone(),
+            categories: config.categories.clone(),
+            external_torrents: config.external_torrents.clone(),
+            watch_folder: setting("watch_folder"),
+            provider: setting("provider"),
+            remote_fetch_enabled,
+            web_ui_url: config.web_ui_url(),
+        }
+    }
 }
 
 /// A full client configuration view (admin only; secrets are never returned
@@ -606,6 +661,8 @@ pub struct ReleaseBlacklistView {
     pub id: Uuid,
     pub indexer: String,
     pub guid: String,
+    /// `guid` with credentials stripped (`Helpers.redact_url/1`), what the admin page shows.
+    pub redacted_guid: String,
     pub title: String,
     pub failure_reason: String,
     pub expires_at: Option<DateTime<Utc>>,
@@ -695,6 +752,18 @@ pub struct DownloadView {
     pub removal_delete_files: bool,
     pub removal_error: Option<String>,
     pub status_as_of: Option<DateTime<Utc>>,
+    /// The library title the row belongs to (the show for an episode), when
+    /// the caller may see it. Set by the API layer from the library's public
+    /// lookups (`ListView.display_title/1`).
+    pub media_title: Option<String>,
+    /// `movie` or `tv_show` of the library item behind `media_title`.
+    pub media_type: Option<String>,
+    /// The library item the title links to: the download's own item, else
+    /// its episode's show (`ListView.media_item_id/1`).
+    pub library_item_id: Option<Uuid>,
+    pub episode_season: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub episode_title: Option<String>,
 }
 
 /// Parameters for removing a download asynchronously (`Removal.request/3`).
