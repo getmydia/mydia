@@ -881,3 +881,34 @@ fn dedup_ranking_and_scoring() {
     assert!(ranking::score_title_match("Completely Different", Some("The Matrix")) < 1.0);
     assert_eq!(ranking::score_title_match("Anything", None), 0.0);
 }
+
+#[tokio::test]
+async fn cardigann_post_search_sends_form_body() {
+    let server = FakeServer::start(FakeServer::handler(|req| {
+        if req.method == "POST" && req.path.starts_with("/search/") {
+            common::xml_response(200, HTML_PAGE)
+        } else {
+            FakeServer::text(404, "not found")
+        }
+    }))
+    .await;
+    let yaml = cardigann_yaml(&server.base).replace(
+        "      response:\n        type: html",
+        "      method: post\n      response:\n        type: html",
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let config = CardigannConfig::new("FakeTracker", Some(json!({"sort": "seeders"})));
+    let net = Client::direct();
+    let outcome = search_defined(&net, &parsed, &config, "matrix", &SearchOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(outcome.results.len(), 2);
+    let req = server.last_request();
+    assert_eq!(req.method, "POST");
+    assert!(req.query.is_empty(), "{:?}", req.query);
+    assert!(req.body.contains("q=matrix"), "{}", req.body);
+    assert_eq!(
+        req.headers.get("content-type").map(String::as_str),
+        Some("application/x-www-form-urlencoded")
+    );
+}

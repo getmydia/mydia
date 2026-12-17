@@ -1,15 +1,13 @@
 //! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`).
 //!
 //! SIMPLIFIED(integration:indexer:cardigann): login/post-login flows,
-//! FlareSolverr clearance, the Prowlarr wasm engine, charset conversion and
-//! POST form search bodies are not implemented. HTTP search paths run as GET
-//! with the rendered inputs as query parameters; `method: post` definitions
-//! are sent the same way and need `mydia-net` raw form-body support for full
-//! parity.
+//! FlareSolverr clearance, the Prowlarr wasm engine and charset conversion are
+//! not implemented. GET search paths send rendered inputs as query parameters
+//! and `method: post` paths send them as a form body.
 
 use std::time::Duration;
 
-use mydia_net::{Client, RawReply, RawRequest};
+use mydia_net::{Client, Method, RawReply, RawRequest};
 use serde_json::Value;
 
 use super::{
@@ -230,10 +228,23 @@ async fn execute_on_candidates(
         let rendered_path = render(&path.path, ctx);
         let url = join_url(candidate, &rendered_path);
         let inputs = build_inputs(definition, path, ctx);
-        let mut req = RawRequest::get(url, timeout);
-        for (key, value) in inputs {
-            req = req.query(key, value);
-        }
+        let is_post = path.method.trim().eq_ignore_ascii_case("post");
+        let mut req = if is_post {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            for (key, value) in inputs {
+                form.append_pair(&key, &value);
+            }
+            RawRequest::method(Method::Post, url, timeout).raw_body(
+                form.finish().into_bytes(),
+                Some("application/x-www-form-urlencoded"),
+            )
+        } else {
+            let mut req = RawRequest::get(url, timeout);
+            for (key, value) in inputs {
+                req = req.query(key, value);
+            }
+            req
+        };
         for (name, value) in request_headers(definition, config, ctx) {
             req = req.header(name, value);
         }

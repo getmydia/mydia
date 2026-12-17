@@ -228,8 +228,9 @@ evidence = [
     "mydia-indexers::adapters::cardigann_json_rows_attribute_and_parent_selectors",
     "mydia-indexers::adapters::cardigann_xml_rows_and_fields",
     "mydia-indexers::adapters::cardigann_template_and_filters",
+    "mydia-indexers::adapters::cardigann_post_search_sends_form_body",
 ]
-notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; POST search bodies are unsupported by net RawRequest and send rendered inputs as query parameters; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
+notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; GET search paths send inputs as query parameters and `method: post` paths send a form body; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
 
 [[entry]]
 id = "integration:indexer:jackett"
