@@ -17,6 +17,7 @@ use std::sync::Arc;
 use chrono::{DateTime, TimeZone as _, Utc};
 use common::fakes::{FakeImporter, TestPaths};
 use common::{Episode, Fixture, Item, TS};
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
@@ -284,13 +285,24 @@ async fn episode_rematch_flips_parent_and_moves_to_season_folder() {
             .await;
         write_source(&e, "Wrong/ep.mkv", b"ep-bytes");
         let download_id = Uuid::new_v4();
-        e.insert_media_file(
-            "Wrong/ep.mkv",
-            e.lp_id,
-            None,
-            Some(old_ep),
-            download_id,
-            b"ep-bytes".len() as i64,
+        let file_id = e
+            .insert_media_file(
+                "Wrong/ep.mkv",
+                e.lp_id,
+                None,
+                Some(old_ep),
+                download_id,
+                b"ep-bytes".len() as i64,
+            )
+            .await;
+        // The old parent's join row, which must not survive the relink.
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, updated_at) \
+                 VALUES ('{}', '{file_id}', '{old_ep}', '{TS}', '{TS}')",
+                Uuid::new_v4()
+            )],
         )
         .await;
         e.importer.state.lock().unwrap().record =
@@ -305,6 +317,35 @@ async fn episode_rematch_flips_parent_and_moves_to_season_folder() {
         assert_eq!(rows[0]["relative_path"], "My Show/Season 02/ep.mkv");
         assert!(e.library_root.join("My Show/Season 02/ep.mkv").exists());
         assert!(!e.library_root.join("Wrong/ep.mkv").exists());
+
+        // The relink rewrote media_file_episodes to the corrected episode only.
+        let links = e
+            .query("SELECT media_file_id, episode_id FROM media_file_episodes")
+            .await;
+        assert_eq!(links.len(), 1, "{backend:?}");
+        assert_eq!(links[0]["media_file_id"], file_id.to_string());
+        assert_eq!(links[0]["episode_id"], new_ep.to_string());
+
+        // Episode-facing detail reads through media_file_episodes, so the new
+        // episode shows the file and the old one no longer does.
+        let p = Principal::new(
+            Uuid::nil(),
+            Role::Admin,
+            Restrictions::default(),
+            None,
+            AuthMethod::Session,
+        );
+        let detail = e.lib.detail(&p, show).await.unwrap();
+        let episodes: Vec<_> = detail
+            .seasons
+            .iter()
+            .flat_map(|s| s.episodes.iter())
+            .collect();
+        let old = episodes.iter().find(|ep| ep.id == old_ep).unwrap();
+        assert!(old.files.is_empty(), "{old:?}");
+        let new = episodes.iter().find(|ep| ep.id == new_ep).unwrap();
+        assert_eq!(new.files.len(), 1, "{new:?}");
+        assert_eq!(new.files[0].id, file_id);
     }
 }
 

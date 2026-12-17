@@ -57,6 +57,19 @@ pub trait DownloadActivity: Send + Sync {
     /// rule as [`DownloadActivity::in_flight_episodes`], matched on
     /// `downloads.media_item_id`. For the calendar's movies.
     async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
+
+    /// The client torrents of the downloads attached to a media item or its
+    /// episodes (`Deletion.client_torrents/1`): `download_client` and
+    /// `download_client_id` where both are set. Read before the delete
+    /// transaction, since deleting the item cascades its download rows away.
+    /// Without an override there are no download rows.
+    async fn client_torrents(
+        &self,
+        _media_item_id: Uuid,
+        _episode_ids: &[Uuid],
+    ) -> Result<Vec<ClientTorrentRef>, String> {
+        Ok(Vec::new())
+    }
 }
 
 /// A movie or an episode: what a playback progress row is about.
@@ -634,9 +647,10 @@ pub struct ClientTorrentRef {
 
 /// Client-torrent cleanup for a removed media item, provided by `downloads`.
 /// `Deletion.enqueue_client_removals/2` enqueues one `RemoveClientTorrent`
-/// job per torrent inside the deleting transaction; the library reads the
-/// media files' provenance before deletion and calls this after the delete
-/// commits. Without a hook, torrents already in a client are left behind.
+/// job per torrent for a deleting item: the union of the downloads rows
+/// (`DownloadActivity::client_torrents`), which cascade away with the item,
+/// and the media files' flattened provenance, both read before the delete
+/// transaction. Without a hook, torrents already in a client are left behind.
 #[async_trait]
 pub trait TorrentRemoval: Send + Sync {
     async fn enqueue_removals(

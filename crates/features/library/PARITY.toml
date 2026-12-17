@@ -2601,9 +2601,10 @@ id = "job:Mydia.Jobs.DeleteImportCandidates"
 status = "ported"
 evidence = [
     "mydia-library::imports::delete_drain_removes_files_and_records_failures_and_owned_paths",
+    "mydia-library::imports::review::tests::delete_claim_ownership_check_runs_inside_the_claim_transaction",
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
 ]
-notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain claims each queued delete row, skips paths any library owns, unlinks the rest (local and S3 roots), and records/restores failures with queue_error. SIMPLIFIED: delete failures report the OS error text rather than Elixir's :file.format_error/1 wording."
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain locks the library path (FOR UPDATE on Postgres, SQLite's BEGIN IMMEDIATE), deletes each queued delete row and checks whether any library path owns the file inside the same transaction, then unlinks the claimed paths only after commit (local and S3 roots), and records/restores failures with queue_error. SIMPLIFIED: delete failures report the OS error text rather than Elixir's :file.format_error/1 wording."
 [[entry]]
 id = "job:Mydia.Jobs.ExtraClassification"
 status = "verified"
@@ -2641,10 +2642,12 @@ evidence = [
     "mydia-library::imports::match_failures_record_backoff_and_clear_outstanding",
     "mydia-library::imports::unattended_guards_keep_returned_extra_low_confidence_and_cross_provider_in_review",
     "mydia-library::imports::stop_and_boot_reconciliation_release_runs_and_requeue_stranded_drains",
+    "mydia-library::imports::import_run_scan_skips_samples_trailers_and_extras",
+    "mydia-library::imports::promoted_anime_movie_and_series_are_auto_classified",
     "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
     "mydia-metadata::matcher::metadata_lookup_fetches_provider_metadata_and_matches_candidates",
 ]
-notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy, updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize and subtitle sidecar reconciliation after promotion are skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added/classification."
+notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy, updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize and subtitle sidecar reconciliation after promotion are skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
@@ -2684,9 +2687,10 @@ evidence = [
     "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
     "mydia-library::scan::an_empty_or_missing_library_marks_nothing_missing",
     "mydia-library::scan::the_scanner_job_scans_by_id_by_type_and_all_monitored",
+    "mydia-library::scan::parse::tests::parsed_sample_trailer_and_extra_flags_follow_sample_detector",
     "mydia-settings::library_paths::record_scan_writes_the_scan_columns",
 ]
-notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max). SIMPLIFIED: the metadata matching seam: no `CandidateMatcher` is registered until the metadata client and `FileIngest` are ported, so discovered candidates stay outstanding (Elixir's BatchMatcher/MetadataMatcher auto-promote confident matches). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser, and is_sample/is_trailer/is_extra are always false. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: sidecar reconciliation after a scan (EDL commercial segments, subtitle sidecars) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
+notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max). SIMPLIFIED: the metadata matching seam: no `CandidateMatcher` is registered until the metadata client and `FileIngest` are ported, so discovered candidates stay outstanding (Elixir's BatchMatcher/MetadataMatcher auto-promote confident matches). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: sidecar reconciliation after a scan (EDL commercial segments, subtitle sidecars) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
@@ -2717,13 +2721,16 @@ evidence = [
     "mydia-library::media_rematch::rematch_failures_and_deleted_stamp_edge_cases",
     "mydia-downloads::importer::records_success_failure_and_metadata_updates",
 ]
-notes = "Queue default, max_attempts 10, infinite unique on download_id over suspended/available/scheduled/retryable/executing; validates imported_at and match_status, locates the single imported file by metadata.imported_from_download_id, resolves the destination library through TargetResolver, computes the destination folder and auto-rename filename, places without rename (hardlink/copy, conflict detection, S3 object copy), relinks the media_files row in one transaction with parent flip and duplicate adoption, stamps provenance metadata on the download, deletes the source after the relink (recording pending source deletes on failure) and records re-match failures on the row. SIMPLIFIED: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); media-server notify_all and download broadcast are not ported."
+notes = "Queue default, max_attempts 10, infinite unique on download_id over suspended/available/scheduled/retryable/executing; validates imported_at and match_status, locates the single imported file by metadata.imported_from_download_id, resolves the destination library through TargetResolver, computes the destination folder and auto-rename filename, places without rename (hardlink/copy, conflict detection, S3 object copy), relinks the media_files row in one transaction with parent flip and duplicate adoption (replacing stale media_file_episodes links with the corrected parent episode so episode-facing queries see the file), stamps provenance metadata on the download, deletes the source after the relink (recording pending source deletes on failure) and records re-match failures on the row. SIMPLIFIED: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); media-server notify_all and download broadcast are not ported."
 
 [[entry]]
 id = "job:Mydia.Jobs.MonitoringRepair"
 status = "ported"
-evidence = ["mydia-library::repair_jobs::monitoring_repair_restores_disabled_items_skips_reenabled_and_batches"]
-notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching and 5s reschedule. SIMPLIFIED: scans decision events via `System::event_feed` instead of a targeted `resource_id IN` query on `events`, and publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
+evidence = [
+    "mydia-library::repair_jobs::monitoring_repair_restores_disabled_items_skips_reenabled_and_batches",
+    "mydia-library::repair_jobs::monitoring_repair_recheck_skips_a_reenable_written_after_selection",
+]
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching, 5s reschedule and a latest-decision recheck inside the same write transaction as the update (row locked on Postgres) so a concurrent operator re-enable is never overwritten. SIMPLIFIED: scans decision events via `System::event_feed` instead of a targeted `resource_id IN` query on `events`, and publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
 
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"
@@ -2989,10 +2996,11 @@ evidence = [
     "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
     "mydia-library::imports::match_failures_record_backoff_and_clear_outstanding",
     "mydia-library::imports::rematch_drain_ingests_matches_and_counts_matcher_errors",
+    "mydia-library::imports::import_run_scan_skips_samples_trailers_and_extras",
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
     "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
 ]
-notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
+notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths; import-run scans reject sample/trailer/extra files before insertion), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
 [[entry]]
 id = "table:import_runs"
 status = "ported"
@@ -3010,8 +3018,9 @@ evidence = [
     "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::calendar::calendar_includes_multi_episode_file_coverage",
+    "mydia-library::media_rematch::episode_rematch_flips_parent_and_moves_to_season_folder",
 ]
-notes = "Links every episode a file covers (primary episode_id plus multi-episode extras from import promotion and local-show creation, scan relinks, and metadata episode upserts), and is read for coverage/calendar/listings."
+notes = "Links every episode a file covers (primary episode_id plus multi-episode extras from import promotion and local-show creation, scan relinks, and metadata episode upserts), replaces stale links on a media rematch relink, and is read for coverage/detail/calendar/listings."
 [[entry]]
 id = "table:media_files"
 status = "ported"
@@ -3019,10 +3028,16 @@ evidence = [
     "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
     "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
     "mydia-library::imports::delete_drain_removes_files_and_records_failures_and_owned_paths",
+    "mydia-library::delete::delete_enqueues_client_torrents_from_flattened_provenance_and_download_rows",
+    "mydia-library::delete::delete_passes_episode_ids_and_delete_files_to_torrent_removal",
+    "mydia-library::delete::local_delete_removes_folder_with_only_samples_and_trailers",
+    "mydia-library::delete::local_delete_keeps_folder_with_foreign_media",
+    "mydia-library::delete::s3_delete_removes_folder_prefix_and_keeps_blocked_folders",
+    "mydia-library::delete::s3_delete_of_an_empty_prefix_is_absent_and_candidate_rows_block_prefix_delete",
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::listing::size_sort_puts_fileless_last_both_directions",
 ]
-notes = "Read by listing/detail/player; written by scan maintenance, import promotion/local-show (media_item_id for movies or episode_id plus media_file_episodes links for shows, size/relative_path/library_path_id), delete drains, analysis and segment detection state."
+notes = "Read by listing/detail/player; written by scan maintenance, import promotion/local-show (media_item_id for movies or episode_id plus media_file_episodes links for shows, size/relative_path/library_path_id), delete drains, analysis and segment detection state. Media item deletion reads flattened `download_client`/`download_client_id` provenance before the delete transaction (union with downloads rows through the DownloadActivity hook) and removes folders with storage-aware blockers (SampleDetector-excluded disk blockers, S3 prefix listing/deletion via ItemFolders.finish)."
 [[entry]]
 id = "table:media_items"
 status = "ported"
@@ -3032,7 +3047,7 @@ evidence = [
     "mydia-library::detail::monitor_edit_publishes_activity_record_with_changes",
     "mydia-library::entities::entities_load_from_baseline",
 ]
-notes = "Read by listing/detail/calendar/home/import matching; written by edits and import promotion (provider metadata create/update/stamp-source, provider ids with free-id collision guard, metadata_source for shows, provider pin, monitored true on create)."
+notes = "Read by listing/detail/calendar/home/import matching; written by edits and import promotion (provider metadata create/update/stamp-source, provider ids with free-id collision guard, metadata_source for shows, provider pin, monitored true on create, and CategoryClassifier category on create)."
 [[entry]]
 id = "table:media_segments"
 status = "ported"

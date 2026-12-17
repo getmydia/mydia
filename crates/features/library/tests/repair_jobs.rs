@@ -408,6 +408,62 @@ async fn monitoring_repair_restores_disabled_items_skips_reenabled_and_batches()
 }
 
 #[tokio::test]
+async fn monitoring_repair_recheck_skips_a_reenable_written_after_selection() {
+    let now = DateTime::parse_from_rfc3339("2026-10-01T12:00:00Z")
+        .unwrap()
+        .to_utc();
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db();
+        let fx = Fixture::new(db);
+        let item = fx.insert_movie(Item::new("Item").monitored(true)).await;
+        insert_event(
+            db,
+            "media_item.updated",
+            item,
+            &json!({ "reason": "Monitoring disabled" }),
+            now - TimeDelta::minutes(10),
+        )
+        .await;
+        let (state, _jobs, _engine) = make_state(&tdb, now, Vec::new()).await;
+        let lib = Library::from_state(&state);
+        assert!(
+            monitoring_repair::pending_ids(&lib, 10)
+                .await
+                .unwrap()
+                .contains(&item)
+        );
+
+        // The operator re-enable lands after `pending_ids` chose the item but
+        // before `repair_one` takes its write transaction.
+        insert_event(
+            db,
+            "media_item.updated",
+            item,
+            &json!({ "reason": "Monitoring enabled" }),
+            now - TimeDelta::minutes(1),
+        )
+        .await;
+        let mut rx = state.events.subscribe::<ActivityRecord>();
+        assert_eq!(
+            monitoring_repair::repair_one(&lib, item).await.unwrap(),
+            RepairOneOutcome::Skipped,
+            "{backend:?}"
+        );
+        let row = media_items::Entity::find_by_id(DbUuid(item))
+            .one(db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.monitored, Some(true), "{backend:?}");
+        assert!(
+            rx.try_recv().is_err(),
+            "a skipped repair must not record a monitoring_changed event: {backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn show_file_repair_relinks_demotes_skips_and_paginates() {
     let now = DateTime::parse_from_rfc3339("2026-10-01T12:00:00Z")
         .unwrap()

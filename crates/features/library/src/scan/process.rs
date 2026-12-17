@@ -641,6 +641,8 @@ impl Scanner {
                             continue;
                         };
                         let sp = txn.begin().await?;
+                        let row_id = row.id;
+                        let row_episode = row.episode_id;
                         let mut model: media_files::ActiveModel = row.clone().into();
                         model.library_path_id = Set(Some(DbUuid(lp_id)));
                         model.relative_path = Set(Some(rel));
@@ -652,14 +654,30 @@ impl Scanner {
                         model.metadata = Set(Some(drop_trash_state(row.metadata.as_deref())));
                         model.updated_at = Set(now);
                         match model.update(&sp).await {
-                            Ok(_) => {
+                            Ok(updated) => {
+                                // `Library.update_media_file_scan/2` taps
+                                // `EpisodeLinks.ensure_episode_link/1`.
+                                if let Some(episode) = row_episode
+                                    && let Err(error) = ensure_episode_link(
+                                        &sp,
+                                        updated.id.0,
+                                        episode.0,
+                                        now,
+                                    )
+                                    .await
+                                {
+                                    sp.rollback().await?;
+                                    tracing::warn!(media_file_id = %row_id.0, to = %info.path, %error, "Could not relink a renamed or moved file; treating it as new");
+                                    failed.push((row, info));
+                                    continue;
+                                }
                                 sp.commit().await?;
-                                tracing::info!(media_file_id = %row.id.0, to = %info.path, "Relinked a file renamed or moved outside Mydia");
+                                tracing::info!(media_file_id = %row_id.0, to = %info.path, "Relinked a file renamed or moved outside Mydia");
                                 relinked.push((row, info));
                             }
                             Err(error) => {
                                 sp.rollback().await?;
-                                tracing::warn!(media_file_id = %row.id.0, to = %info.path, %error, "Could not relink a renamed or moved file; treating it as new");
+                                tracing::warn!(media_file_id = %row_id.0, to = %info.path, %error, "Could not relink a renamed or moved file; treating it as new");
                                 failed.push((row, info));
                             }
                         }

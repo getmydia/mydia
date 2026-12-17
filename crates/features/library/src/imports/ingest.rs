@@ -1399,11 +1399,10 @@ async fn persist_media_item(
                 updated_at: Set(*now),
                 quality_profile_id: Set(None),
                 category: Set(Some(
-                    if attrs.media_type == "tv_show" {
-                        "tv_show"
-                    } else {
-                        "movie"
-                    }
+                    crate::maintenance::reclassify::classify(
+                        &attrs.media_type,
+                        attrs.metadata_json.as_deref(),
+                    )
                     .to_owned(),
                 )),
                 category_override: Set(false),

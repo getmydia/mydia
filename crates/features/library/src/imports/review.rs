@@ -3,6 +3,7 @@
 //! `LocalShows`, `SelectionScope`).
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use mydia_core::auth::Principal;
@@ -11,9 +12,9 @@ use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_jobs::{JobState, Jobs, JobsError, Unique, UniqueStates, WorkerDef};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait as _, EntityTrait as _,
-    IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
-    Set,
+    ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait as _, DatabaseTransaction,
+    EntityTrait as _, IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _,
+    QuerySelect as _, Set,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -26,6 +27,14 @@ use crate::entities::{episodes, import_candidates, media_file_episodes, media_fi
 use crate::hooks::CandidateMatchOutcome;
 use crate::scan::walk;
 use crate::{Library, LibraryError};
+
+/// Test seam between the delete claim and the ownership check (Elixir's
+/// `after_claim` test option): runs inside the claim transaction.
+type PreClaimHook = Arc<
+    dyn for<'a> Fn(&'a DatabaseTransaction) -> futures::future::BoxFuture<'a, Result<(), DbError>>
+        + Send
+        + Sync,
+>;
 
 /// Confidence threshold at or above which a candidate group is `ready`.
 pub const AUTO_ACCEPT_THRESHOLD: f64 = 0.85;
@@ -2295,11 +2304,11 @@ impl Library {
         Ok(())
     }
 
-    async fn library_owns_path(
-        &self,
+    async fn library_owns_path_on(
+        conn: &impl sea_orm::ConnectionTrait,
         path: &str,
         roots: &[(Uuid, String)],
-    ) -> Result<bool, LibraryError> {
+    ) -> Result<bool, DbError> {
         let path_norm = normalize_fs_path(path);
         for (lp_id, root) in roots {
             let root_norm = normalize_fs_path(root);
@@ -2315,8 +2324,9 @@ impl Library {
                 .filter(media_files::Column::LibraryPathId.eq(DbUuid(*lp_id)))
                 .filter(media_files::Column::RelativePath.eq(rel))
                 .limit(1)
-                .one(self.db.conn())
-                .await?
+                .one(conn)
+                .await
+                .map_err(DbError::from)?
                 .is_some()
             {
                 return Ok(true);
@@ -2326,10 +2336,19 @@ impl Library {
     }
 
     /// `ImportCandidates.Deletion.drain_delete/2`.
-    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
     pub async fn drain_delete_candidates(
         &self,
         library_path_id: Uuid,
+    ) -> Result<DrainDeleteStats, LibraryError> {
+        self.drain_delete_candidates_inner(library_path_id, None)
+            .await
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
+    async fn drain_delete_candidates_inner(
+        &self,
+        library_path_id: Uuid,
+        pre_claim: Option<PreClaimHook>,
     ) -> Result<DrainDeleteStats, LibraryError> {
         let mut stats = DrainDeleteStats::default();
         let roots: Vec<(Uuid, String)> = match &self.paths {
@@ -2373,14 +2392,15 @@ impl Library {
                 } else {
                     normalize_fs_path(&walk::absolute(&root, &candidate.relative_path))
                 };
-                // Claim the row and check whether another library owns the path.
+                // Claim the row and check whether another library owns the
+                // path, both inside the same transaction (`claim_for_delete/2`):
+                // a promotion that gets there first leaves either no queued row
+                // or a media_files row the check below sees.
                 let lp = candidate.library_path_id;
                 let id = candidate.id;
-                let owned_hint = if is_s3 {
-                    false
-                } else {
-                    self.library_owns_path(&path, &roots).await?
-                };
+                let path_for_txn = path.clone();
+                let roots_for_txn = roots.clone();
+                let hook_for_txn = pre_claim.clone();
                 let claimed = self
                     .db
                     .write_txn(move |txn| {
@@ -2401,7 +2421,12 @@ impl Library {
                             if deleted == 0 {
                                 return Ok::<u8, DbError>(0);
                             }
-                            if owned_hint {
+                            if let Some(hook) = &hook_for_txn {
+                                hook(txn).await?;
+                            }
+                            if Self::library_owns_path_on(txn, &path_for_txn, &roots_for_txn)
+                                .await?
+                            {
                                 return Ok(1);
                             }
                             Ok(2)
@@ -2559,6 +2584,11 @@ enum DeleteFailure {
 }
 
 fn normalize_fs_path(path: &str) -> String {
+    // Elixir `Dirs.normalize/1` keeps an `s3://` root as a plain trimmed
+    // prefix instead of resolving it like a local path.
+    if path.starts_with("s3://") {
+        return path.trim_end_matches('/').to_owned();
+    }
     let mut out = String::new();
     for part in path.split('/') {
         match part {
@@ -2582,5 +2612,160 @@ fn normalize_fs_path(path: &str) -> String {
         format!("/{out}")
     } else {
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "unit test: setup failures must fail the test"
+    )]
+
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use mydia_core::clock::FixedClock;
+    use mydia_db::harness::{TestDb, backends, execute_all};
+    use mydia_events::EventBus;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::hooks::{LibraryPathData, LibraryPathDirectory};
+
+    struct RootPath {
+        id: Uuid,
+        path: String,
+    }
+
+    impl RootPath {
+        fn data(&self) -> LibraryPathData {
+            LibraryPathData {
+                id: self.id.to_string(),
+                path: self.path.clone(),
+                r#type: "movies".to_owned(),
+                monitored: true,
+                scan_interval: None,
+                last_scan_at: None,
+                auto_organize: false,
+                auto_import: false,
+                write_nfo: false,
+                auto_rename: false,
+                tv_metadata_source: None,
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl LibraryPathDirectory for RootPath {
+        async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+            Ok(vec![self.data()])
+        }
+
+        async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+            Ok((self.id.to_string() == id).then(|| self.data()))
+        }
+
+        async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+            Ok(ids
+                .iter()
+                .filter(|id| **id == self.id)
+                .map(|id| (*id, self.path.clone()))
+                .collect())
+        }
+    }
+
+    /// A `media_files` row created in the claim window (as a concurrent
+    /// promotion would) must be seen by the in-transaction ownership check,
+    /// so the bytes are not unlinked.
+    #[tokio::test]
+    async fn delete_claim_ownership_check_runs_inside_the_claim_transaction() {
+        for backend in backends() {
+            let tdb = TestDb::migrated(backend).await;
+            let db = tdb.db().clone();
+            let root = tempfile::tempdir().unwrap();
+            let root_path = root.path().display().to_string();
+            let file_path = root.path().join("gone.mkv");
+            std::fs::write(&file_path, b"movie").unwrap();
+            let lp_id = Uuid::new_v4();
+            let item_id = Uuid::new_v4();
+            let candidate_id = Uuid::new_v4();
+            let now = UtcSeconds::new(
+                DateTime::parse_from_rfc3339("2026-08-18T21:01:36Z")
+                    .unwrap()
+                    .to_utc(),
+            );
+            execute_all(
+                &db,
+                &[
+                    &format!(
+                        "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                         VALUES ('{lp_id}', '{}', 'movies', '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')",
+                        root_path.replace('\'', "''")
+                    ),
+                    &format!(
+                        "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
+                         VALUES ('{item_id}', 'movie', 'Film', '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+                    ),
+                    &format!(
+                        "INSERT INTO import_candidates (id, library_path_id, relative_path, anchor_key, \
+                         size, parsed_info, attempts, queued_op, queued_at, discovered_at, \
+                         inserted_at, updated_at) \
+                         VALUES ('{candidate_id}', '{lp_id}', 'gone.mkv', 'gone', 5, '{{}}', 0, \
+                         'delete', '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z', \
+                         '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+                    ),
+                ],
+            )
+            .await;
+            let lib = Library::new(
+                db.clone(),
+                Arc::new(FixedClock::new(now.get())),
+                EventBus::new(8),
+            )
+            .with_library_paths(Arc::new(RootPath {
+                id: lp_id,
+                path: root_path,
+            }));
+
+            // Between the old pre-transaction ownership check and the claim
+            // transaction, a promotion creates the owning media_files row.
+            let hook_sql = format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 size, inserted_at, updated_at) \
+                 VALUES ('{}', '{item_id}', '{lp_id}', 'gone.mkv', 5, \
+                 '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')",
+                Uuid::new_v4()
+            );
+            let hook: PreClaimHook = Arc::new(move |txn: &DatabaseTransaction| {
+                let sql = hook_sql.clone();
+                Box::pin(async move {
+                    txn.execute_unprepared(&sql).await?;
+                    Ok(())
+                })
+            });
+
+            let stats = lib
+                .drain_delete_candidates_inner(lp_id, Some(hook))
+                .await
+                .unwrap();
+            assert_eq!(stats.deleted, 0, "{backend:?}");
+            assert_eq!(stats.skipped, 1, "{backend:?}");
+            assert_eq!(stats.failed, 0, "{backend:?}");
+            assert!(file_path.exists(), "{backend:?}: owned file must stay");
+            let candidates = import_candidates::Entity::find()
+                .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(lp_id)))
+                .all(db.conn())
+                .await
+                .unwrap();
+            assert!(candidates.is_empty(), "{backend:?}");
+            let files = media_files::Entity::find()
+                .filter(media_files::Column::LibraryPathId.eq(DbUuid(lp_id)))
+                .all(db.conn())
+                .await
+                .unwrap();
+            assert_eq!(files.len(), 1, "{backend:?}");
+        }
     }
 }

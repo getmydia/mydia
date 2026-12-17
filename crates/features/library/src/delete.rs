@@ -3,11 +3,12 @@
 //!
 //! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing an item calls
 //! the [`crate::hooks::TorrentRemoval`] hook with the torrent provenance read
-//! before deletion; the `downloads` slice must implement that trait to
-//! enqueue `RemoveClientTorrent` jobs (this slice cannot call it). External
-//! subtitle sidecars go through [`crate::hooks::SubtitleRemoval`], which
-//! `subtitles` must implement; without either hook nothing is enqueued or
-//! deleted on the other slice's behalf.
+//! before deletion (the flattened media-file provenance plus the downloads
+//! rows via `DownloadActivity::client_torrents`); the `downloads` slice's
+//! implementation enqueues `RemoveClientTorrent` jobs. External subtitle
+//! sidecars go through [`crate::hooks::SubtitleRemoval`], which `subtitles`
+//! must implement; without either hook nothing is enqueued or deleted on the
+//! other slice's behalf.
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,7 +27,6 @@ use crate::maintenance::dirs;
 use crate::maintenance::move_item;
 use crate::scan::anchor::anchor_for;
 use crate::scan::parse::parse_with_path;
-use crate::storage::is_s3_path;
 use crate::{Library, LibraryError};
 
 /// What deleting an item did on disk (`Mydia.Media.DiskRemoval`).
@@ -52,12 +52,13 @@ fn nfo_path_for(path: &str) -> String {
     }
 }
 
-/// The torrent a media file's extra metadata names (`Deletion.provenance/1`).
+/// The torrent a media file's flattened metadata names (`Deletion.provenance/1`).
+/// Elixir's `FileMetadata.to_map/1` merges `extra` into the top level, and
+/// the Rust writers store `download_client`/`download_client_id` flat there.
 fn torrent_ref(file: &media_files::Model) -> Option<ClientTorrentRef> {
     let value: Value = serde_json::from_str(file.metadata.as_deref()?).ok()?;
-    let extra = value.get("extra")?.as_object()?;
-    let client = extra.get("download_client")?.as_str()?;
-    let client_id = extra.get("download_client_id")?.as_str()?;
+    let client = value.get("download_client")?.as_str()?;
+    let client_id = value.get("download_client_id")?.as_str()?;
     if client.is_empty() || client_id.is_empty() {
         return None;
     }
@@ -233,13 +234,24 @@ impl Library {
             .all(self.db.conn())
             .await?;
 
-        let mut torrents: Vec<ClientTorrentRef> =
-            planned_files.iter().filter_map(torrent_ref).collect();
-        torrents.sort_by(|a, b| {
-            (a.client.as_str(), a.client_id.as_str())
-                .cmp(&(b.client.as_str(), b.client_id.as_str()))
-        });
-        torrents.dedup();
+        let mut torrents: Vec<ClientTorrentRef> = Vec::new();
+        let episode_uuids: Vec<Uuid> = episode_ids.iter().map(|e| e.0).collect();
+        if let Some(activity) = &self.activity {
+            match activity.client_torrents(id, &episode_uuids).await {
+                Ok(from_downloads) => torrents.extend(from_downloads),
+                Err(error) => {
+                    tracing::warn!(
+                        media_item_id = %id,
+                        %error,
+                        "Failed to read client torrents from downloads"
+                    );
+                }
+            }
+        }
+        torrents.extend(planned_files.iter().filter_map(torrent_ref));
+        // Elixir's `Enum.uniq(from_downloads ++ files)` keeps first-seen order.
+        let mut seen: HashSet<ClientTorrentRef> = HashSet::new();
+        torrents.retain(|torrent| seen.insert(torrent.clone()));
 
         let lp_ids: Vec<Uuid> = planned_files
             .iter()
@@ -453,27 +465,14 @@ impl Library {
         }
 
         for folder in folders {
-            if move_item::folder_has_blockers(self, &folder).await {
-                result.folders_kept.push(folder.absolute);
-                continue;
-            }
-            let removed = if is_s3_path(&folder.library_root) {
-                match storage.location(&folder.library_root).await {
-                    Ok(location) => location.delete_prefix(&folder.relative).await.is_ok(),
-                    Err(_) => false,
+            match move_item::finish_folder(self, &folder).await {
+                move_item::FolderFinish::Removed => {
+                    result.folders_removed.push(folder.absolute);
                 }
-            } else {
-                tokio::fs::remove_dir_all(&folder.absolute).await.is_ok()
-            };
-            if removed {
-                if !is_s3_path(&folder.library_root)
-                    && let Some(parent) = std::path::Path::new(&folder.absolute).parent()
-                {
-                    dirs::prune_empty(&parent.to_string_lossy(), &folder.library_root).await;
+                move_item::FolderFinish::KeptBlocked | move_item::FolderFinish::KeptError => {
+                    result.folders_kept.push(folder.absolute);
                 }
-                result.folders_removed.push(folder.absolute);
-            } else {
-                result.folders_kept.push(folder.absolute);
+                move_item::FolderFinish::Absent => {}
             }
         }
         Ok(result)

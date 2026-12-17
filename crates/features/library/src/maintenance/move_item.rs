@@ -29,7 +29,6 @@ use crate::scan::walk::video_file;
 use crate::storage::{Storage, StorageErrorKind, TRASH_DIR_NAME, is_s3_path};
 
 const MIN_TITLE_SIMILARITY: f64 = 0.9;
-const BLOCKER_LIMIT: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedMove {
@@ -540,12 +539,137 @@ pub(crate) async fn folder_has_blockers(lib: &Library, folder: &Folder) -> bool 
         return true;
     }
 
-    local_disk_has_video_blocker(&folder.absolute, BLOCKER_LIMIT).await
+    if is_s3_path(&folder.library_root) {
+        let storage = lib.storage();
+        let Ok(location) = storage.location(&folder.library_root).await else {
+            return true;
+        };
+        let Ok(entries) = location.child(&folder.relative).list().await else {
+            return true;
+        };
+        entries.iter().any(|entry| {
+            let path = dirs::join_storage(&folder.absolute, &entry.relative_path);
+            let name = Path::new(&entry.relative_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&entry.relative_path);
+            foreign_video(&path, name)
+        })
+    } else {
+        local_disk_has_video_blocker(&folder.absolute).await
+    }
 }
 
-async fn local_disk_has_video_blocker(root: &str, limit: usize) -> bool {
+/// `SampleDetector` exclusion applied to disk blockers: a video that is a
+/// sample, trailer or extra is not something that keeps a folder.
+fn foreign_video(path: &str, name: &str) -> bool {
+    video_file(Path::new(name)) && !crate::imports::media_import::placement::sample_or_extra(path)
+}
+
+/// Result of [`finish_folder`] (`ItemFolders.finish/1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FolderFinish {
+    Removed,
+    KeptBlocked,
+    KeptError,
+    Absent,
+}
+
+/// `ItemFolders.finish/1`: removes `folder` when nothing media-like beyond
+/// the deleted item's files remains. Local folders are removed only when both
+/// the library root and the folder exist and the recursive disk walk finds no
+/// foreign video; S3 folders are removed with `Storage.delete_prefix` after a
+/// storage listing succeeds and finds no blockers. A missing or unreadable
+/// folder is `Absent`, never a delete.
+pub(crate) async fn finish_folder(lib: &Library, folder: &Folder) -> FolderFinish {
+    if is_s3_path(&folder.library_root) {
+        return finish_s3_folder(lib, folder).await;
+    }
+    let root_is_dir = tokio::fs::metadata(&folder.library_root)
+        .await
+        .is_ok_and(|m| m.is_dir());
+    let folder_is_dir = tokio::fs::metadata(&folder.absolute)
+        .await
+        .is_ok_and(|m| m.is_dir());
+    if !root_is_dir || !folder_is_dir {
+        return FolderFinish::Absent;
+    }
+    if folder_has_blockers(lib, folder).await {
+        tracing::info!(
+            path = %folder.absolute,
+            "Kept item folder: it holds other media"
+        );
+        return FolderFinish::KeptBlocked;
+    }
+    match tokio::fs::remove_dir_all(&folder.absolute).await {
+        Ok(()) => {
+            tracing::info!(path = %folder.absolute, "Removed item folder");
+            if let Some(parent) = Path::new(&folder.absolute).parent() {
+                dirs::prune_empty(&parent.to_string_lossy(), &folder.library_root).await;
+            }
+            FolderFinish::Removed
+        }
+        Err(error) => {
+            tracing::error!(
+                path = %folder.absolute,
+                %error,
+                "Failed to remove item folder"
+            );
+            FolderFinish::KeptError
+        }
+    }
+}
+
+async fn finish_s3_folder(lib: &Library, folder: &Folder) -> FolderFinish {
+    let storage = lib.storage();
+    let location = match storage.location(&folder.library_root).await {
+        Ok(location) => location,
+        Err(error) => {
+            tracing::warn!(
+                path = %folder.absolute,
+                reason = %error.message,
+                "Could not list item folder; leaving it alone"
+            );
+            return FolderFinish::Absent;
+        }
+    };
+    match location.child(&folder.relative).list().await {
+        Ok(entries) if entries.is_empty() => return FolderFinish::Absent,
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(
+                path = %folder.absolute,
+                reason = %error.message,
+                "Could not list item folder; leaving it alone"
+            );
+            return FolderFinish::Absent;
+        }
+    }
+    if folder_has_blockers(lib, folder).await {
+        tracing::info!(
+            path = %folder.absolute,
+            "Kept item folder: it holds other media"
+        );
+        return FolderFinish::KeptBlocked;
+    }
+    match location.delete_prefix(&folder.relative).await {
+        Ok(()) => {
+            tracing::info!(path = %folder.absolute, "Removed item folder");
+            FolderFinish::Removed
+        }
+        Err(error) => {
+            tracing::warn!(
+                path = %folder.absolute,
+                reason = %error.message,
+                "Could not remove item folder"
+            );
+            FolderFinish::KeptError
+        }
+    }
+}
+
+async fn local_disk_has_video_blocker(root: &str) -> bool {
     let mut stack = vec![root.to_owned()];
-    let mut found = 0usize;
     while let Some(dir) = stack.pop() {
         let Ok(mut rd) = tokio::fs::read_dir(&dir).await else {
             return true;
@@ -561,11 +685,8 @@ async fn local_disk_has_video_blocker(root: &str, limit: usize) -> bool {
             };
             if meta.file_type().is_dir() {
                 stack.push(path);
-            } else if meta.file_type().is_file() && video_file(Path::new(&name)) {
-                found += 1;
-                if found >= limit || found > 0 {
-                    return true;
-                }
+            } else if meta.file_type().is_file() && foreign_video(&path, &name) {
+                return true;
             }
         }
     }
@@ -897,7 +1018,14 @@ async fn relink_file(
                 active.relative_path = Set(Some(new_rel));
                 active.library_path_id = Set(Some(DbUuid(target_uuid)));
                 active.updated_at = Set(now);
-                active.update(txn).await?;
+                let updated = active.update(txn).await?;
+                // `Library.update_media_file/2` funnels through
+                // `EpisodeLinks.ensure_episode_link/1`: a row with an episode
+                // gets its join row even if it predates the link table.
+                if let Some(episode) = updated.episode_id {
+                    crate::episode_links::ensure_episode_link(txn, updated.id, episode, now)
+                        .await?;
+                }
                 Ok::<_, mydia_db::DbError>(Ok(()))
             })
         })

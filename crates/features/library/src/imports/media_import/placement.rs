@@ -138,8 +138,18 @@ pub(crate) enum Detection {
 }
 
 impl Detection {
-    fn excluded(&self) -> bool {
+    pub(crate) fn excluded(&self) -> bool {
         !matches!(self, Self::None)
+    }
+
+    /// `(is_sample, is_trailer, is_extra)` from `SampleDetector.detect/1`.
+    pub(crate) fn flags(&self) -> (bool, bool, bool) {
+        match self {
+            Self::None => (false, false, false),
+            Self::Sample { .. } => (true, false, false),
+            Self::Trailer { .. } => (false, true, false),
+            Self::Extra { .. } => (false, false, true),
+        }
     }
 
     fn reason(&self) -> Option<String> {
@@ -252,6 +262,22 @@ fn detect_filename(path: &str) -> Detection {
 
 pub(crate) fn detect(path: &str) -> Detection {
     detect_folder(path).unwrap_or_else(|| detect_filename(path))
+}
+
+/// `ImportRun.sample_or_extra?/1`: a path `SampleDetector.skip_detection?/1`
+/// does not skip whose detection marks it as a sample, trailer or extra.
+pub(crate) fn sample_or_extra(path: &str) -> bool {
+    !skip_detection(path) && detect(path).excluded()
+}
+
+/// `SampleDetector.apply_detection/2`: `(is_sample, is_trailer, is_extra)`
+/// for `path`; skip-detection extensions keep the parsed defaults.
+pub(crate) fn detection_flags(path: &str) -> (bool, bool, bool) {
+    if skip_detection(path) {
+        (false, false, false)
+    } else {
+        detect(path).flags()
+    }
 }
 
 fn filter_extras_and_samples(files: &[SourceFile]) -> Vec<SourceFile> {

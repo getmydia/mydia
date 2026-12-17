@@ -237,6 +237,50 @@ impl MetadataLookup for FakeLookup {
                 ),
                 episodes: Vec::new(),
             }),
+            ("tmdb", 7001) if media_type == "movie" => Ok(ProviderMetadata {
+                provider_type: "tmdb".into(),
+                provider_id: 7001,
+                media_type: "movie".into(),
+                title: "Anime Film".into(),
+                original_title: Some("Anime Film".into()),
+                year: Some(2020),
+                tmdb_id: Some(7001),
+                tvdb_id: None,
+                imdb_id: None,
+                metadata_json: Some(
+                    r#"{"title":"Anime Film","release_date":"2020-01-01","genres":["Animation"],"origin_country":["JP"],"original_language":"ja"}"#
+                        .into(),
+                ),
+                episodes: Vec::new(),
+            }),
+            ("tvdb", 9001) if media_type == "tv_show" => Ok(ProviderMetadata {
+                provider_type: "tvdb".into(),
+                provider_id: 9001,
+                media_type: "tv_show".into(),
+                title: "Anime Show".into(),
+                original_title: Some("Anime Show".into()),
+                year: Some(2021),
+                tmdb_id: None,
+                tvdb_id: Some(9001),
+                imdb_id: None,
+                metadata_json: Some(
+                    r#"{"title":"Anime Show","first_air_date":"2021-01-01","genres":["Animation"],"origin_country":["JP"],"original_language":"ja"}"#
+                        .into(),
+                ),
+                episodes: if fetch_episodes {
+                    vec![ProviderEpisode {
+                        season_number: 1,
+                        episode_number: 1,
+                        title: Some("Episode One".into()),
+                        air_date: None,
+                        absolute_number: None,
+                        provider_episode_id: Some("9001-101".into()),
+                        metadata_json: None,
+                    }]
+                } else {
+                    Vec::new()
+                },
+            }),
             _ => Err(MetadataFetchError::NotFound),
         }
     }
@@ -304,6 +348,41 @@ impl MetadataLookup for FakeLookup {
                         from_local_db: false,
                         season: Some(1),
                         episodes: vec![episode],
+                        is_sample: false,
+                        is_trailer: false,
+                        is_extra: false,
+                    })
+                }
+            } else if lower.contains("anime") {
+                let media_type = candidate.media_type.as_deref().unwrap_or("movie");
+                if media_type == "tv_show" {
+                    CandidateMatchOutcome::Matched(CandidateMatchResult {
+                        candidate_id: candidate.id,
+                        provider_type: "tvdb".into(),
+                        provider_id: "9001".into(),
+                        title: "Anime Show".into(),
+                        year: Some(2021),
+                        media_type: "tv_show".into(),
+                        confidence: 0.95,
+                        from_local_db: false,
+                        season: Some(1),
+                        episodes: vec![1],
+                        is_sample: false,
+                        is_trailer: false,
+                        is_extra: false,
+                    })
+                } else {
+                    CandidateMatchOutcome::Matched(CandidateMatchResult {
+                        candidate_id: candidate.id,
+                        provider_type: "tmdb".into(),
+                        provider_id: "7001".into(),
+                        title: "Anime Film".into(),
+                        year: Some(2020),
+                        media_type: "movie".into(),
+                        confidence: 0.95,
+                        from_local_db: false,
+                        season: None,
+                        episodes: Vec::new(),
                         is_sample: false,
                         is_trailer: false,
                         is_extra: false,
@@ -1090,6 +1169,117 @@ async fn delete_drain_removes_files_and_records_failures_and_owned_paths() {
         assert_eq!(rows[0]["relative_path"], "missing.mkv");
         assert_eq!(rows[0]["queued_op"], "");
         assert!(rows[0]["queue_error"].starts_with("Could not delete from disk:"));
+    }
+}
+
+#[tokio::test]
+async fn import_run_scan_skips_samples_trailers_and_extras() {
+    for backend in backends() {
+        let e = env(
+            backend,
+            "movies",
+            None,
+            &[
+                "Film/film.mkv",
+                "Film/Sample/film-sample.mkv",
+                "Film/film-trailer.mkv",
+                "Film/Extras/behind the scenes.mkv",
+            ],
+        )
+        .await;
+        let p = admin();
+        let run = e
+            .lib
+            .start_import_run(&p, e.lp_id, ImportMode::Review, Some(&e.jobs))
+            .await
+            .unwrap();
+        assert_eq!(
+            e.lib.run_import_scan_phase(run.id).await.unwrap(),
+            ImportPhaseOutcome::Completed
+        );
+        let done = e.lib.load_import_run(run.id).await.unwrap().unwrap();
+        assert_eq!(done.files_discovered, 1, "{backend:?}");
+        let cands = e
+            .query("SELECT relative_path, parsed_info FROM import_candidates")
+            .await;
+        assert_eq!(cands.len(), 1, "{backend:?}");
+        assert_eq!(cands[0]["relative_path"], "Film/film.mkv");
+        assert!(cands[0]["parsed_info"].contains("\"is_sample\":false"));
+        assert!(cands[0]["parsed_info"].contains("\"is_trailer\":false"));
+        assert!(cands[0]["parsed_info"].contains("\"is_extra\":false"));
+    }
+}
+
+#[tokio::test]
+async fn promoted_anime_movie_and_series_are_auto_classified() {
+    for backend in backends() {
+        let movie = env(backend, "movies", None, &["Anime.2020.mkv"]).await;
+        let run = movie
+            .lib
+            .start_import_run(
+                &admin(),
+                movie.lp_id,
+                ImportMode::Unattended,
+                Some(&movie.jobs),
+            )
+            .await
+            .unwrap();
+        movie.run_import_job().await;
+        assert_eq!(
+            movie
+                .lib
+                .load_import_run(run.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "done",
+            "{backend:?}"
+        );
+        let items = movie.query("SELECT title, category FROM media_items").await;
+        assert_eq!(items.len(), 1, "{backend:?}");
+        assert_eq!(items[0]["category"], "anime_movie");
+
+        let series = env(
+            backend,
+            "series",
+            None,
+            &["Anime Show/Season 01/Anime.Show.S01E01.mkv"],
+        )
+        .await;
+        let run = series
+            .lib
+            .start_import_run(
+                &admin(),
+                series.lp_id,
+                ImportMode::Unattended,
+                Some(&series.jobs),
+            )
+            .await
+            .unwrap();
+        series.run_import_job().await;
+        assert_eq!(
+            series
+                .lib
+                .load_import_run(run.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "done",
+            "{backend:?}"
+        );
+        let items = series
+            .query("SELECT title, category FROM media_items")
+            .await;
+        assert_eq!(items.len(), 1, "{backend:?}");
+        assert_eq!(items[0]["category"], "anime_series");
+        assert_eq!(
+            series
+                .query("SELECT COUNT(*) AS n FROM media_file_episodes")
+                .await[0]["n"],
+            "1"
+        );
     }
 }
 

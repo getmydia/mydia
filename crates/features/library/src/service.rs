@@ -268,10 +268,19 @@ impl Library {
     }
 
     /// Uses `activity` for download state (the listing's `downloading`
-    /// status). Without one, nothing is downloading.
+    /// status, the calendar's in-flight files and delete's client torrents).
+    /// Without one, nothing is downloading and there are no download rows.
     #[must_use]
     pub fn with_download_activity(mut self, activity: Arc<dyn DownloadActivity>) -> Self {
         self.activity = Some(activity);
+        self
+    }
+
+    /// Uses `torrent_removal` for client-torrent cleanup after an item delete
+    /// (`Deletion.enqueue_client_removals/2`).
+    #[must_use]
+    pub fn with_torrent_removal(mut self, torrent_removal: Arc<dyn TorrentRemoval>) -> Self {
+        self.torrent_removal = Some(torrent_removal);
         self
     }
 

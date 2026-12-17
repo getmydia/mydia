@@ -30,6 +30,7 @@ pub mod removal;
 mod service;
 pub mod settings;
 mod titles;
+mod torrent_removal;
 
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
@@ -37,6 +38,7 @@ pub use error::DownloadsError;
 pub use importer::DownloadsImporter;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
 pub use service::Downloads;
+pub use torrent_removal::DownloadsTorrentRemoval;
 
 use std::sync::Arc;
 
@@ -45,7 +47,7 @@ use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Worker};
-use mydia_library::hooks::{DownloadActivity, DownloadImporter};
+use mydia_library::hooks::{DownloadActivity, DownloadImporter, TorrentRemoval};
 use utoipa::OpenApi as _;
 
 /// The `downloads` slice, mounted at `/api/v1/downloads`.
@@ -88,6 +90,11 @@ impl Feature for DownloadsFeature {
         let importer: Arc<dyn DownloadImporter> =
             Arc::new(DownloadsImporter::new((*downloads).clone()));
         services.insert(importer)?;
+        let torrent_removal: Arc<dyn TorrentRemoval> = Arc::new(DownloadsTorrentRemoval::new(
+            ctx.db.clone(),
+            ctx.clock.clone(),
+        ));
+        services.insert(torrent_removal)?;
         services.insert(downloads)
     }
 

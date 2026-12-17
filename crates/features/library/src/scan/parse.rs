@@ -20,13 +20,15 @@ pub struct Parsed {
 
 // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir parses with the V3
 // `Mydia.Library.ReleaseParser` (tokenizer, classifier, resolver, folder
-// priors, `SampleDetector`). Until it is ported this uses the shared
-// `mydia_media_names` parser: episode markers make a `tv_show`, otherwise a
-// parsable title makes a `movie`, else `unknown`; `is_sample`, `is_trailer`
-// and `is_extra` are always false. A full port needs `release_parser/*`,
-// `path_parser.ex` and `sample_detector.ex`.
+// priors). Until it is ported this uses the shared `mydia_media_names`
+// parser: episode markers make a `tv_show`, otherwise a parsable title makes
+// a `movie`, else `unknown`. Sample/trailer/extra flags come from the
+// existing `SampleDetector` port (`imports::media_import::placement`). A full
+// port needs `release_parser/*` and `path_parser.ex`.
 /// Parses `path` (absolute) the way discovery does.
 pub fn parse_with_path(path: &str) -> Parsed {
+    let (is_sample, is_trailer, is_extra) =
+        crate::imports::media_import::placement::detection_flags(path);
     let p = Path::new(path);
     let root = p.parent().and_then(Path::parent).unwrap_or(Path::new("/"));
     match parser::parse(p, root, LibraryKind::Mixed) {
@@ -39,26 +41,26 @@ pub fn parse_with_path(path: &str) -> Parsed {
                 r#type: "tv_show",
                 season: Some(season),
                 episodes: (episode..=episode_end.unwrap_or(episode).max(episode)).collect(),
-                is_sample: false,
-                is_trailer: false,
-                is_extra: false,
+                is_sample,
+                is_trailer,
+                is_extra,
             },
             ParsedKind::Movie => Parsed {
                 r#type: "movie",
                 season: None,
                 episodes: Vec::new(),
-                is_sample: false,
-                is_trailer: false,
-                is_extra: false,
+                is_sample,
+                is_trailer,
+                is_extra,
             },
         },
         None => Parsed {
             r#type: "unknown",
             season: None,
             episodes: Vec::new(),
-            is_sample: false,
-            is_trailer: false,
-            is_extra: false,
+            is_sample,
+            is_trailer,
+            is_extra,
         },
     }
 }
@@ -113,5 +115,23 @@ mod tests {
         assert!(!type_compatible("series", "movie"));
         assert!(type_compatible("mixed", "movie"));
         assert!(type_compatible("series", "unknown"));
+    }
+
+    #[test]
+    fn parsed_sample_trailer_and_extra_flags_follow_sample_detector() {
+        let sample = parse_with_path("/m/Movie (2020)/Sample/Movie.2020.mkv");
+        assert!(sample.is_sample);
+        assert!(!sample.is_trailer && !sample.is_extra);
+        let trailer = parse_with_path("/m/Movie (2020)/Movie.2020-trailer.mkv");
+        assert!(trailer.is_trailer);
+        assert!(!trailer.is_sample && !trailer.is_extra);
+        let extra = parse_with_path("/m/Movie (2020)/Extras/behind.mkv");
+        assert!(extra.is_extra);
+        assert!(!extra.is_sample && !extra.is_trailer);
+        let regular = parse_with_path("/m/Movie (2020)/Movie.2020.mkv");
+        assert!(!regular.is_sample && !regular.is_trailer && !regular.is_extra);
+        // `.m2ts` is a skip-detection extension: flags stay false.
+        let m2ts = parse_with_path("/m/Movie (2020)/Sample/Movie.2020-sample.m2ts");
+        assert!(!m2ts.is_sample && !m2ts.is_trailer && !m2ts.is_extra);
     }
 }

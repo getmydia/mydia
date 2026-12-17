@@ -420,6 +420,12 @@ async fn relink(
                 active.episode_id = Set(parent_episode.map(DbUuid));
                 active.updated_at = Set(now);
                 let updated = active.update(txn).await?;
+                // A relink can change which episode (or item) the file belongs
+                // to; episode-facing queries read `media_file_episodes`, so the
+                // old parent's links must not linger and the new parent must
+                // be linked.
+                let covered: Vec<Uuid> = parent_episode.into_iter().collect();
+                crate::episode_links::replace_episode_links(txn, updated.id, &covered, now).await?;
                 Ok(Ok(updated))
             })
         })

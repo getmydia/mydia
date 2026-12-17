@@ -23,6 +23,8 @@ use crate::scan::parse::{self, type_compatible};
 use crate::scan::walk::{self, WalkError};
 use crate::{Library, LibraryError};
 
+use super::media_import::placement;
+
 /// `use Oban.Worker, queue: :imports, max_attempts: 3, unique: [period: :infinity,
 /// states: [:available, :scheduled, :executing, :retryable, :suspended],
 /// keys: [:import_run_id]]`.
@@ -772,6 +774,21 @@ impl Library {
                 return Err(ImportPhaseError::Message(reason));
             }
         };
+        // `ImportRun.sample_or_extra?/1`: samples, trailers and extras never
+        // become import candidates or count in files_discovered.
+        let found: Vec<walk::FoundFile> = found
+            .into_iter()
+            .filter(|file| {
+                let skip = placement::sample_or_extra(&file.path);
+                if skip {
+                    tracing::debug!(
+                        path = %file.path,
+                        "Skipping extra/sample/trailer file during import scan"
+                    );
+                }
+                !skip
+            })
+            .collect();
 
         for batch in found.chunks(100) {
             if self

@@ -6,8 +6,11 @@ use std::collections::HashSet;
 use async_trait::async_trait;
 use mydia_db::Db;
 use mydia_db::types::DbUuid;
-use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
-use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use mydia_library::hooks::{ActiveDownloads, ClientTorrentRef, DownloadActivity};
+use sea_orm::{
+    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    QuerySelect as _,
+};
 use uuid::Uuid;
 
 use crate::entities::downloads;
@@ -102,6 +105,65 @@ impl DownloadActivity for DownloadsActivity {
     async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
         self.chunked(downloads::Column::MediaItemId, media_item_ids, in_flight)
             .await
+    }
+
+    /// `Deletion.client_torrents/1`'s downloads-table half: rows attached to
+    /// `media_item_id` or any of `episode_ids` whose client pair is set.
+    async fn client_torrents(
+        &self,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<Vec<ClientTorrentRef>, String> {
+        let not_null = Condition::all()
+            .add(downloads::Column::DownloadClient.is_not_null())
+            .add(downloads::Column::DownloadClientId.is_not_null());
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        let mut push = |client: String, client_id: String| {
+            if client.is_empty() || client_id.is_empty() {
+                return;
+            }
+            if seen.insert((client.clone(), client_id.clone())) {
+                out.push(ClientTorrentRef { client, client_id });
+            }
+        };
+
+        let item_rows: Vec<(Option<String>, Option<String>)> = downloads::Entity::find()
+            .select_only()
+            .column(downloads::Column::DownloadClient)
+            .column(downloads::Column::DownloadClientId)
+            .filter(not_null.clone())
+            .filter(downloads::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .order_by_asc(downloads::Column::Id)
+            .into_tuple()
+            .all(self.db.conn())
+            .await
+            .map_err(|e| e.to_string())?;
+        for (client, client_id) in item_rows {
+            if let (Some(client), Some(client_id)) = (client, client_id) {
+                push(client, client_id);
+            }
+        }
+        for chunk in episode_ids.chunks(ID_CHUNK) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let rows: Vec<(Option<String>, Option<String>)> = downloads::Entity::find()
+                .select_only()
+                .column(downloads::Column::DownloadClient)
+                .column(downloads::Column::DownloadClientId)
+                .filter(not_null.clone())
+                .filter(downloads::Column::EpisodeId.is_in(keys))
+                .order_by_asc(downloads::Column::Id)
+                .into_tuple()
+                .all(self.db.conn())
+                .await
+                .map_err(|e| e.to_string())?;
+            for (client, client_id) in rows {
+                if let (Some(client), Some(client_id)) = (client, client_id) {
+                    push(client, client_id);
+                }
+            }
+        }
+        Ok(out)
     }
 }
 

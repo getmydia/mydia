@@ -13,8 +13,8 @@ use mydia_jobs::{
 };
 use mydia_system::System;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
-    QueryFilter as _, QueryOrder as _, Set,
+    ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait as _, EntityTrait as _,
+    IntoActiveModel as _, QueryFilter as _, QueryOrder as _, Set,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -179,21 +179,33 @@ pub enum RepairOneOutcome {
 /// Restores `monitored = false` on `id` if its latest recorded decision is
 /// still `Disable` (`MonitoringRepair.repair_one/1`).
 pub async fn repair_one(lib: &Library, id: Uuid) -> Result<RepairOneOutcome, String> {
-    // Re-check decision immediately before mutating so an operator re-enable
-    // recorded after `pending_ids` ran is never undone.
-    if latest_decision(lib, id).await? != Some(Decision::Disable) {
-        tracing::info!(
-            media_item_id = %id,
-            "Monitoring repair skipped item: a newer decision was recorded after selection"
-        );
-        return Ok(RepairOneOutcome::Skipped);
-    }
-
     let now = lib.clock.now();
+    let lib_for_txn = lib.clone();
     let updated_item = lib
         .db
         .write_txn(move |txn| {
             Box::pin(async move {
+                // Serialize with an operator's monitoring edit on Postgres the
+                // way SQLite's `BEGIN IMMEDIATE` already does.
+                if txn.get_database_backend() == sea_orm::DbBackend::Postgres {
+                    txn.execute_unprepared(&format!(
+                        "SELECT id FROM media_items WHERE id = '{id}' FOR UPDATE"
+                    ))
+                    .await?;
+                }
+                // Re-check the decision inside the write transaction so an
+                // operator re-enable recorded after `pending_ids` ran is never
+                // undone (`MonitoringRepair.repair_one_tx/1`).
+                let decision = latest_decision(&lib_for_txn, id)
+                    .await
+                    .map_err(|e| mydia_db::DbError::Query(sea_orm::DbErr::Custom(e)))?;
+                if decision != Some(Decision::Disable) {
+                    tracing::info!(
+                        media_item_id = %id,
+                        "Monitoring repair skipped item: a newer decision was recorded after selection"
+                    );
+                    return Ok(None);
+                }
                 let Some(item) = media_items::Entity::find_by_id(DbUuid(id)).one(txn).await? else {
                     return Ok(None);
                 };
