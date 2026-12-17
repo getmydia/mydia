@@ -251,6 +251,32 @@ impl IndexersService {
         Ok(self.perform_health_check(&record).await)
     }
 
+    /// `Indexers.test_connection/1` for an unsaved admin-modal form: probes the
+    /// validated input exactly as a save would, without storing it.
+    pub async fn test_unsaved_indexer(
+        &self,
+        input: IndexerConfigInput,
+    ) -> Result<HealthResult, IndexerError> {
+        let record = self.configs().build_indexer(&input)?;
+        let net = self.net();
+        let config = AdapterConfig::from_record(&record)?;
+        match adapters::test_connection(&net, &config).await {
+            Ok(info) => {
+                let capabilities = adapters::get_capabilities(&net, &config).await.ok();
+                let paused: Vec<PausedIndexer> = if config.kind == "prowlarr" {
+                    adapters::list_paused_indexers(&net, &config)
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let details = health_details(&info, capabilities.as_ref(), &paused);
+                Ok(HealthResult::healthy(details, self.now()))
+            }
+            Err(error) => Ok(HealthResult::unhealthy(error.to_string(), self.now())),
+        }
+    }
+
     async fn perform_health_check(
         &self,
         record: &crate::configs::IndexerConfigRecord,

@@ -38,6 +38,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_indexers).post(create_indexer))
         .route("/refresh", post(refresh_indexers))
+        .route("/test", post(test_unsaved_indexer))
         .route("/search", get(search))
         .route("/search/stats", get(search_stats))
         .route("/search/failures", get(search_failures))
@@ -122,6 +123,7 @@ pub(crate) fn routes() -> Router<AppState> {
         update_indexer,
         delete_indexer,
         test_indexer,
+        test_unsaved_indexer,
         reset_failures
     ),
     components(schemas(
@@ -484,6 +486,28 @@ pub(crate) async fn test_indexer(
         Err(IndexerError::NotFound(_)) => Ok(not_found()),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Tests connection settings before an indexer is saved.
+#[utoipa::path(
+    post,
+    path = "/test",
+    operation_id = "indexers_test_unsaved_indexer",
+    tag = "indexers",
+    request_body = IndexerConfigInput,
+    responses(
+        (status = 200, description = "Test result with health status", body = Value),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Invalid configuration", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn test_unsaved_indexer(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<IndexerConfigInput>,
+) -> Result<Json<Value>, ApiError> {
+    let health = service(&state).test_unsaved_indexer(input).await?;
+    Ok(Json(json!({"data": health})))
 }
 
 /// Resets the failure counter for a specific indexer.

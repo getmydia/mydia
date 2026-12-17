@@ -172,6 +172,12 @@ export async function testIndexer(id: string): Promise<IndexerHealth | null> {
   return healthFromTestResponse(data);
 }
 
+export async function testUnsavedIndexer(body: IndexerConfigInput): Promise<IndexerHealth | null> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/test", { body });
+  check(response.ok, error);
+  return healthFromTestResponse(data);
+}
+
 export async function resetIndexerFailures(id: string): Promise<string> {
   const { data, error, response } = await api.POST("/api/v1/indexers/{id}/reset-failures", {
     params: { path: { id } },

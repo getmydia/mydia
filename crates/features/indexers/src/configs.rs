@@ -784,6 +784,39 @@ impl ConfigStore {
         Ok(IndexerConfigRecord::from_model(row))
     }
 
+    /// Validates an indexer input without storing it, for the admin modal's
+    /// unsaved-connection test.
+    pub fn build_indexer(
+        &self,
+        input: &IndexerConfigInput,
+    ) -> Result<IndexerConfigRecord, IndexerError> {
+        let changes = validate_changes(None, &input.clone().into(), true)?;
+        let connection_settings = changes
+            .connection_settings
+            .clone()
+            .unwrap_or_else(|| Value::Object(Map::new()));
+        let timeout_ms = connection_settings.get("timeout").and_then(Value::as_i64);
+        Ok(IndexerConfigRecord {
+            id: "unsaved".to_owned(),
+            runtime: false,
+            name: changes.name.unwrap_or_default(),
+            kind: changes.kind.unwrap_or_default(),
+            enabled: changes.enabled.unwrap_or(true),
+            priority: changes.priority.unwrap_or(1),
+            base_url: changes.base_url,
+            api_key: changes.api_key,
+            indexer_ids: changes.indexer_ids.unwrap_or_default(),
+            categories: changes.categories.unwrap_or_default(),
+            rate_limit: changes.rate_limit,
+            connection_settings,
+            env_name: changes.env_name,
+            min_post_age_minutes: changes.min_post_age_minutes,
+            timeout_ms,
+            inserted_at: None,
+            updated_at: None,
+        })
+    }
+
     pub async fn create_indexer(
         &self,
         input: IndexerConfigInput,

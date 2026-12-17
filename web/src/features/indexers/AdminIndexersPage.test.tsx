@@ -275,6 +275,36 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
   expect(callsTo(calls, "DELETE", `/api/v1/indexers/${INDEXER_ID}`)).toHaveLength(1);
 });
 
+test("admin_indexers_tests_unsaved_config_before_saving", async () => {
+  const calls = stubApi(
+    baseRoutes({
+      "POST /api/v1/indexers/test": {
+        body: { data: { status: "healthy", details: { version: "9.9.9" }, error: null, checked_at: null } },
+      },
+    }),
+  );
+  renderApp("/admin/indexers");
+  await screen.findByRole("button", { name: "Add Indexer" });
+  fireEvent.click(screen.getByRole("button", { name: "Add Indexer" }));
+  const dialog = screen.getByRole("dialog", { name: "Add Indexer" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Unsaved" } });
+  fireEvent.change(within(dialog).getByLabelText("Base URL"), {
+    target: { value: "http://unsaved:9696" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
+  expect(
+    await within(dialog).findByText("Connection successful! Version: 9.9.9"),
+  ).toBeInTheDocument();
+  const testCalls = callsTo(calls, "POST", "/api/v1/indexers/test");
+  expect(testCalls).toHaveLength(1);
+  expect(testCalls[0]!.body).toMatchObject({
+    name: "Unsaved",
+    type: "prowlarr",
+    base_url: "http://unsaved:9696",
+  });
+  expect(callsTo(calls, "POST", "/api/v1/indexers/")).toHaveLength(0);
+});
+
 test("admin_indexers_shows_empty_and_error_states", async () => {
   stubApi(baseRoutes());
   renderApp("/admin/indexers");

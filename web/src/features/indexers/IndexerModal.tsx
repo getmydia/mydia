@@ -10,6 +10,7 @@ import {
   createIndexer,
   indexerDetailQuery,
   prowlarrIndexersQuery,
+  testUnsavedIndexer,
   updateIndexer,
 } from "./api";
 import { errorText } from "./presentation";
@@ -119,6 +120,7 @@ function IndexerForm({
   const [minPostAge, setMinPostAge] = useState("");
   const [selectedIndexerIds, setSelectedIndexerIds] = useState<string[]>(existing?.indexer_ids ?? []);
   const [failure, setFailure] = useState<string | null>(null);
+  const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isNewznab = type === "newznab";
   const isProwlarr = type === "prowlarr";
@@ -130,38 +132,65 @@ function IndexerForm({
   const prowlarrList = isProwlarr && existing ? prowlarr.data : undefined;
   const selectedSet = useMemo(() => new Set(selectedIndexerIds), [selectedIndexerIds]);
 
+  const buildBody = (): IndexerConfigInput => {
+    const settings = settingsRecord(existing);
+    if (isNewznab) settings.api_path = apiPath.trim() || "/api";
+    if (timeout.trim() === "") {
+      delete settings.timeout;
+    } else {
+      const parsed = Number(timeout);
+      if (Number.isFinite(parsed)) settings.timeout = parsed;
+    }
+    const parsedCategories = categories
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value !== "");
+    const key = apiKey.trim();
+    return {
+      name: name.trim(),
+      type,
+      enabled,
+      priority: parseOptionalInt(priority),
+      base_url: baseUrl.trim() === "" ? null : baseUrl.trim(),
+      ...(key !== "" && key !== "***" ? { api_key: key } : {}),
+      categories: parsedCategories,
+      rate_limit: parseOptionalInt(rateLimit),
+      connection_settings: settings,
+      min_post_age_minutes: isNzbCapable ? parseOptionalInt(minPostAge) : null,
+      ...(isProwlarr ? { indexer_ids: selectedIndexerIds } : {}),
+    };
+  };
+
   const save = useMutation({
     mutationFn: async () => {
-      const settings = settingsRecord(existing);
-      if (isNewznab) settings.api_path = apiPath.trim() || "/api";
-      if (timeout.trim() === "") {
-        delete settings.timeout;
-      } else {
-        const parsed = Number(timeout);
-        if (Number.isFinite(parsed)) settings.timeout = parsed;
-      }
-      const parsedCategories = categories
-        .split(",")
-        .map((value) => value.trim())
-        .filter((value) => value !== "");
-      const key = apiKey.trim();
-      const body: IndexerConfigInput = {
-        name: name.trim(),
-        type,
-        enabled,
-        priority: parseOptionalInt(priority),
-        base_url: baseUrl.trim() === "" ? null : baseUrl.trim(),
-        ...(key !== "" && key !== "***" ? { api_key: key } : {}),
-        categories: parsedCategories,
-        rate_limit: parseOptionalInt(rateLimit),
-        connection_settings: settings,
-        min_post_age_minutes: isNzbCapable ? parseOptionalInt(minPostAge) : null,
-        ...(isProwlarr ? { indexer_ids: selectedIndexerIds } : {}),
-      };
+      const body = buildBody();
       return existing ? updateIndexer(existing.id, body) : createIndexer(body);
     },
     onSuccess: onSaved,
     onError: (err) => setFailure(errorText(err, t("An error occurred"))),
+  });
+
+  const testConnection = useMutation({
+    mutationFn: () => testUnsavedIndexer(buildBody()),
+    onSuccess: (health) => {
+      if (health?.status === "healthy") {
+        const details = (health.details ?? {}) as Record<string, unknown>;
+        const version = typeof details.version === "string" ? details.version : "unknown";
+        setTestMessage({
+          ok: true,
+          text: t("Connection successful! Version: %{version}", { version }),
+        });
+      } else {
+        setTestMessage({
+          ok: false,
+          text: t("Connection failed: %{error}", {
+            error: health?.error || health?.status || t("Unknown error"),
+          }),
+        });
+      }
+    },
+    onError: (err) =>
+      setTestMessage({ ok: false, text: errorText(err, t("An error occurred")) }),
   });
 
   const submit = (event: FormEvent) => {
@@ -460,9 +489,26 @@ function IndexerForm({
         </>
       )}
 
+      {testMessage && (
+        <div
+          role="alert"
+          className={`alert ${testMessage.ok ? "alert-success" : "alert-error"}`}
+        >
+          <span>{testMessage.text}</span>
+        </div>
+      )}
+
       <div className="modal-action">
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
           {t("Cancel")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={testConnection.isPending}
+          onClick={() => testConnection.mutate()}
+        >
+          {t("Test Connection")}
         </button>
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
           <Icon name="check-circle" className="h-4 w-4" />

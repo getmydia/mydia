@@ -804,3 +804,41 @@ async fn service_search_all_reads_indexer_and_records_stats() {
         assert_eq!(response.indexers_searched, 0);
     }
 }
+
+#[tokio::test]
+async fn test_unsaved_indexer_probes_without_saving() {
+    let server = FakeServer::start(FakeServer::handler(|req| match req.path.as_str() {
+        "/api/v1/system/status" => {
+            FakeServer::json(200, &json!({"version": "1.2.3", "appName": "Prowlarr"}))
+        }
+        _ => FakeServer::text(404, "no"),
+    }))
+    .await;
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    let service = IndexersService::new(
+        env.db.db().clone(),
+        env.config.clone(),
+        env.clock.clone(),
+        EventBus::new(16),
+    );
+    let health = service
+        .test_unsaved_indexer(mydia_indexers::configs::IndexerConfigInput {
+            name: Some("Unsaved".to_owned()),
+            kind: Some("prowlarr".to_owned()),
+            base_url: Some(server.base.clone()),
+            api_key: Some("key".to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(health.status, "healthy", "{health:?}");
+    assert_eq!(health.details["version"], "1.2.3");
+    assert!(service.configs().list_indexers().await.unwrap().is_empty());
+
+    // An invalid config fails validation before any network probe.
+    let error = service
+        .test_unsaved_indexer(mydia_indexers::configs::IndexerConfigInput::default())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("name"), "{error}");
+}
