@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import { type User, meQuery } from "../../app/auth";
 import { useT } from "../../i18n";
+import { HeroIcon } from "./kit";
 import type { Flash } from "./ProfilePasskeys";
 
 class ApiFailure extends Error {
@@ -286,46 +287,41 @@ export function TwoFactorSection({
   };
 
   return (
-    <section id="two-factor-section" aria-labelledby="two-factor-title" className="mt-6 border-t border-base-300 pt-4">
-      <div className="flex items-center gap-2">
-        <h3 id="two-factor-title" className="font-medium">
-          {t("Two-factor authentication")}
-        </h3>
-        {user.has_totp && <span className="badge badge-primary badge-sm">{t("Enabled")}</span>}
-      </div>
+    <div id="two-factor-card" className="mt-6 border-t border-base-300 pt-6">
+      <h3 className="font-semibold flex items-center gap-2 mb-2">
+        <HeroIcon name="device-phone-mobile" className="w-5 h-5" /> {t("Two-factor authentication")}
+      </h3>
       {user.has_totp ? (
         <>
-          <p className="mb-3 mt-1 text-sm text-base-content/60">
-            {t("Use an authenticator app code or a recovery code when signing in.")}
-          </p>
+          <div id="totp-status" className="flex flex-wrap items-center gap-3 mb-4">
+            <span className="badge badge-success">{t("On")}</span>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              id="totp-regenerate-btn"
               className="btn btn-outline btn-sm"
               onClick={() => setRegenOpen(true)}
             >
-              {t("Regenerate recovery codes")}
+              <HeroIcon name="arrow-path" className="w-4 h-4" /> {t("New recovery codes")}
             </button>
             <button
               type="button"
-              className="btn btn-outline btn-sm text-error"
+              id="totp-disable-btn"
+              className="btn btn-ghost btn-sm text-error"
               onClick={() => setDisableOpen(true)}
             >
-              {t("Disable two-factor authentication")}
+              {t("Turn off")}
             </button>
           </div>
         </>
       ) : (
         <>
-          <p className="mb-3 mt-1 text-sm text-base-content/60">
-            {t("Require a code from an authenticator app in addition to your password.")}
+          <p className="text-base-content/70 mb-4">
+            {t("Ask for a code from an authenticator app each time you sign in with your password.")}
           </p>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => setSetupOpen(true)}
-          >
-            {t("Set up two-factor authentication")}
+          <button type="button" id="totp-enable-btn" className="btn btn-outline" onClick={() => setSetupOpen(true)}>
+            <HeroIcon name="shield-check" className="w-4 h-4" /> {t("Set up two-factor authentication")}
           </button>
         </>
       )}
@@ -344,9 +340,9 @@ export function TwoFactorSection({
       )}
       {regenOpen && (
         <PasswordActionModal
-          title={t("Regenerate recovery codes")}
+          title={t("New recovery codes")}
           id="recovery-regenerate-title"
-          submitLabel={t("Regenerate recovery codes")}
+          submitLabel={t("Generate")}
           path="/api/v1/accounts/me/recovery-codes"
           onClose={() => setRegenOpen(false)}
           onDone={(codes) => {
@@ -360,9 +356,9 @@ export function TwoFactorSection({
       )}
       {disableOpen && (
         <PasswordActionModal
-          title={t("Disable two-factor authentication")}
+          title={t("Turn off two-factor authentication")}
           id="totp-disable-title"
-          submitLabel={t("Disable two-factor authentication")}
+          submitLabel={t("Turn off")}
           path="/api/v1/accounts/me/2fa/disable"
           onClose={() => setDisableOpen(false)}
           onDone={() => {
@@ -382,6 +378,6 @@ export function TwoFactorSection({
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }
