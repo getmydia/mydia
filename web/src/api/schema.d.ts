@@ -5011,7 +5011,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approves a pending media request, optionally attaching or fulfilling a library item. */
+        /**
+         * Approves a media request, optionally attaching or fulfilling a library item.
+         *     Approving an already approved or previously rejected request re-links it.
+         */
         post: operations["requests_approve_request"];
         delete?: never;
         options?: never;
@@ -5028,7 +5031,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rejects a pending media request with a required rejection reason. */
+        /**
+         * Rejects a media request with a required rejection reason. Rejecting an
+         *     approved request revokes the approval.
+         */
         post: operations["requests_reject_request"];
         delete?: never;
         options?: never;
@@ -9801,8 +9807,22 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
-        /** @description Extra release metadata. */
+        /** @description Extra release metadata (`Mydia.Indexers.Structs.SearchResultMetadata`). */
         SearchResultMetadata: {
+            /**
+             * Format: int64
+             * @description Number of episodes the season pack targets.
+             */
+            episode_count?: number | null;
+            /** @description Episodes a season pack was grabbed for. */
+            episode_ids?: string[] | null;
+            /**
+             * Format: int32
+             * @description Season number for season packs.
+             */
+            season_number?: number | null;
+            /** @description Whether this result is a season pack (default false). */
+            season_pack?: boolean | null;
             source_download_url?: string | null;
         };
         /** @description One tracker's copy of a merged release (`SearchResult.Source`). */
@@ -23018,15 +23038,6 @@ export interface operations {
                     "application/json": components["schemas"]["RequestsErrorBody"];
                 };
             };
-            /** @description Request is no longer pending */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestsErrorBody"];
-                };
-            };
             /** @description Library fulfillment failed */
             503: {
                 headers: {
@@ -23079,15 +23090,6 @@ export interface operations {
             };
             /** @description Media request not found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestsErrorBody"];
-                };
-            };
-            /** @description Request is no longer pending */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -101,6 +101,10 @@ pub struct MediaFileInput {
     pub relative_path: Option<String>,
     pub size_bytes: Option<u64>,
     pub analyzed: bool,
+    /// Language tags ffprobe reported on the file's audio streams
+    /// (`metadata.streams` of `type: audio`), used by the upgrade
+    /// comparator's language verdict.
+    pub audio_languages: Vec<String>,
 }
 
 /// Canonical scoring attributes produced by [`from_media_file`] or [`from_quality`].

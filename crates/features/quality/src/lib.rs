@@ -6,6 +6,7 @@ pub mod comparator;
 pub mod custom_formats;
 pub mod entities;
 mod error;
+pub mod languages;
 pub mod parser;
 pub mod presets;
 pub mod profiles;
@@ -19,8 +20,8 @@ pub use attrs::{
     canonical_resolution, canonical_source, canonical_video_codec, from_media_file, from_quality,
 };
 pub use comparator::{
-    ComparatorProfile, UpgradeVerdict, check_upgrade, clears_margin, is_below_cutoff,
-    profile_limit_violation, score_file, score_file_with_breakdown,
+    ComparatorProfile, UpgradeOptions, UpgradeReason, UpgradeVerdict, check_upgrade, clears_margin,
+    is_below_cutoff, profile_limit_violation, score_file, score_file_with_breakdown,
 };
 pub use custom_formats::{
     BUILTIN_FORMATS, BuiltinFormat, CompiledFormat, CustomFormatScoreResult, MAX_PATTERN_LENGTH,
@@ -29,6 +30,11 @@ pub use custom_formats::{
     validate_patterns,
 };
 pub use error::QualityError;
+pub use languages::{
+    AudioLanguagePolicy, FileLanguages, LanguageComparison, LanguagePolicySource, ReleaseLanguages,
+    canonical, compare_languages, detect_file_languages, equivalents, equivalents_opt, gap, known,
+    matches, none_preferred,
+};
 pub use parser::{
     ASSUMED_RESOLUTION, ParsedQuality, effective_resolution, parse_release_quality, quality_score,
 };

@@ -21,9 +21,10 @@ evidence = [
     "mydia-requests::entities::entities_load_from_baseline",
     "mydia-requests::api::auth_and_csrf_enforced_on_requests_routes",
     "mydia-requests::api::requests_rest_lifecycle_and_filters_on_all_backends",
+    "mydia-requests::api::request_transitions_revoke_approval_and_relink_on_all_backends",
     "mydia-requests::api::fulfillment_hook_duplicate_media_and_restriction_masking_on_all_backends",
     "mydia-requests::api::openapi_document_exposes_unique_requests_operation_ids",
     "mydia-requests::api::auto_approve_matching_requests_links_pending_requests_on_all_backends",
     "mydia-requests::api::restricted_principal_request_checks_provider_metadata",
 ]
-notes = "SIMPLIFIED: `approve_request` relies on an optional `RequestFulfillmentHook` (not yet registered by `library`) rather than calling `Add.from_attrs` directly, and duplicate request detection checks both `pending` and `approved` requests (plus `imdb_id` fallback) rather than only `pending`. Otherwise the MediaRequests service (create, list, get, approve, reject, cancel, auto-approve, stats, activity events, restriction masking) and REST API under `/api/v1/requests` are verified on SQLite and Postgres; `create_request` resolves provider metadata via the library `MetadataLookup` hook and enforces `Media.writable?` for restricted principals (403 restricted)."
+notes = "SIMPLIFIED: `approve_request` relies on an optional `RequestFulfillmentHook` (not yet registered by `library`) rather than calling `Add.from_attrs` directly, and duplicate request detection checks both `pending` and `approved` requests (plus `imdb_id` fallback) rather than only `pending`. Otherwise the MediaRequests service (create, list, get, approve, reject, cancel, auto-approve, stats, activity events, restriction masking) and REST API under `/api/v1/requests` are verified on SQLite and Postgres; `create_request` resolves provider metadata via the library `MetadataLookup` hook and enforces `Media.writable?` for restricted principals (403 restricted). Approval and rejection follow Elixir's transition rules with no pending-status guard: an approved request can be rejected to revoke a mistaken approval, and a rejected or already approved request can be re-approved and linked/re-linked to its existing library item; cancellation remains pending-only."

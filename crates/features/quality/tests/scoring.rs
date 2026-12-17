@@ -12,14 +12,20 @@ use mydia_quality::attrs::{
     HdrBase, HdrInfo, MediaFileInput, MediaType, from_media_file, from_quality,
 };
 use mydia_quality::comparator::{
-    ComparatorProfile, UpgradeVerdict, check_upgrade, clears_margin, is_below_cutoff,
-    profile_limit_violation, score_file,
+    ComparatorProfile, UpgradeOptions, UpgradeReason, UpgradeVerdict, check_upgrade, clears_margin,
+    is_below_cutoff, profile_limit_violation, score_file,
 };
 use mydia_quality::custom_formats::{
     CompiledFormat, PatternMatchStatus, compile_pattern, compile_patterns, score_title, slugify,
     test_patterns, validate_patterns,
 };
-use mydia_quality::parser::{effective_resolution, parse_release_quality, quality_score};
+use mydia_quality::languages::{
+    AudioLanguagePolicy, FileLanguages, LanguageComparison, LanguagePolicySource, ReleaseLanguages,
+    compare_languages, detect_file_languages, gap, none_preferred,
+};
+use mydia_quality::parser::{
+    ParsedQuality, effective_resolution, parse_release_quality, quality_score,
+};
 use mydia_quality::sources;
 use mydia_quality::standards::{QualityStandards, score_media_file};
 
@@ -141,6 +147,7 @@ fn attrs_normalizes_media_files_and_releases_consistently() {
         relative_path: None,
         size_bytes: Some(10 * 1024 * 1024 * 1024),
         analyzed: true,
+        audio_languages: Vec::new(),
     };
 
     let attrs = from_media_file(&file, MediaType::Movie);
@@ -176,9 +183,9 @@ fn attrs_normalizes_media_files_and_releases_consistently() {
     assert_eq!(rel_attrs.audio_channels, None);
 
     // Pre-parsed Quality with "Atmos 5.1" drops codec but keeps channels.
-    let atmos_q = mydia_quality::ParsedQuality {
+    let atmos_q = ParsedQuality {
         audio: Some("Atmos 5.1".to_owned()),
-        ..mydia_quality::ParsedQuality::default()
+        ..ParsedQuality::default()
     };
     let atmos_attrs = from_quality(&atmos_q, None, MediaType::Movie);
     assert_eq!(atmos_attrs.audio_codec, None);
@@ -299,6 +306,7 @@ fn scoring_and_upgrade_comparator_behave_like_elixir() {
         Some(8 * 1024 * 1024 * 1024),
         &profile,
         MediaType::Movie,
+        &UpgradeOptions::default(),
     ) {
         UpgradeVerdict::Upgrade {
             current,
@@ -413,5 +421,509 @@ fn custom_formats_slugify_validate_and_score() {
     assert!(matches!(
         pat_res[2].result,
         PatternMatchStatus::Error { .. }
+    ));
+}
+
+fn detected(languages: &[&str], assumed: bool) -> ReleaseLanguages {
+    ReleaseLanguages {
+        languages: s(languages),
+        assumed,
+    }
+}
+
+fn show_policy(languages: &[&str]) -> AudioLanguagePolicy {
+    AudioLanguagePolicy::new(languages, LanguagePolicySource::Show, Some("ja"))
+}
+
+fn server_policy() -> AudioLanguagePolicy {
+    AudioLanguagePolicy::new(["original", "en"], LanguagePolicySource::Server, Some("ja"))
+}
+
+#[test]
+fn release_and_file_languages_match_elixir_vocabulary() {
+    let cases: &[(&str, Option<&str>, &[&str], bool)] = &[
+        (
+            "[BlackRabbit] Kaiju Garden (2021) - S02 [Bluray-1080p][Opus 2.0][Dual Audio][AV1]",
+            Some("ja"),
+            &["en", "ja"],
+            false,
+        ),
+        (
+            "Kaiju.Garden.S03E01.1080p.WEBRip.Dual.Audio.AV1-Breeze.mkv",
+            Some("ja"),
+            &["en", "ja"],
+            false,
+        ),
+        (
+            "Kaiju.Garden.S03E04.1080p.CR.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub.mkv",
+            Some("ja"),
+            &["ja"],
+            false,
+        ),
+        (
+            "[TRC] Kaiju Garden - S02 [English Dub] [CR WEB-RIP 1080p HEVC-10 AAC]",
+            Some("ja"),
+            &["en"],
+            false,
+        ),
+        (
+            "[NekoLATAM].Kaiju.Garden.S01E23.WEBDL-1080p.x264.AAC.2.0[ES+JA].[Spanish.Latino].mkv",
+            Some("ja"),
+            &["es", "ja"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.TRUEFRENCH.1080p.WEB.x264",
+            Some("en"),
+            &["fr"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.WEB.x264.Hindi.Dubbed",
+            Some("en"),
+            &["hi"],
+            false,
+        ),
+        (
+            "[Feibanyama] Kaiju Garden S02 [BILIBILI WebRip 2160p HEVC OPUS Multi-Subs]",
+            Some("ja"),
+            &["ja"],
+            true,
+        ),
+        (
+            "Kaiju Garden S03E06 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR).mkv",
+            Some("ja"),
+            &["ja"],
+            true,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.WEB.x264.ESub",
+            Some("en"),
+            &["en"],
+            true,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.BluRay.[DTS+AAC].x264",
+            Some("en"),
+            &["en"],
+            true,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.WEB.x264-DUALiTY",
+            Some("en"),
+            &["en"],
+            true,
+        ),
+        (
+            "Paper.Lantern.Club.2024.GER.DL.1080p.BluRay.x264",
+            Some("en"),
+            &["de"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.DEU.1080p.WEB.x264",
+            Some("en"),
+            &["de"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.PL.1080p.WEB-DL.x264.AC3-R22",
+            Some("en"),
+            &["pl"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.PLDUB.1080p.WEB.x264",
+            Some("en"),
+            &["pl"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.WEB.x264.Lektor.PL",
+            Some("en"),
+            &["pl"],
+            false,
+        ),
+        (
+            "Paper.Lantern.Club.2024.1080p.WEB.x264-PLAYWEB",
+            Some("en"),
+            &["en"],
+            true,
+        ),
+        (
+            "Kaiju.Garden.S02.1080p.CR.WEB-DL.AAC2.0.H.264-VARYG",
+            Some("ja"),
+            &["ja"],
+            true,
+        ),
+    ];
+
+    for (title, original, languages, assumed) in cases {
+        assert_eq!(
+            ReleaseLanguages::detect(Some(title), *original),
+            detected(languages, *assumed),
+            "{title}"
+        );
+    }
+
+    assert_eq!(
+        ReleaseLanguages::detect(Some("Kaiju.Garden.S01.Dual.Audio.1080p"), None),
+        detected(&["en"], false)
+    );
+    assert_eq!(
+        ReleaseLanguages::detect(Some("Kaiju.Garden.S01.1080p"), None),
+        ReleaseLanguages {
+            languages: Vec::new(),
+            assumed: true,
+        }
+    );
+    assert_eq!(
+        ReleaseLanguages::detect(None, Some("ja")),
+        detected(&["ja"], true)
+    );
+
+    // FileLanguages.detect reads canonical codes from audio stream tags,
+    // sorted and deduplicated, ignoring undetermined tags.
+    let file = MediaFileInput {
+        audio_languages: s(&["jpn", "eng", "ja"]),
+        ..MediaFileInput::default()
+    };
+    assert_eq!(
+        detect_file_languages(&file),
+        FileLanguages::Known(s(&["en", "ja"]))
+    );
+    let undetermined = MediaFileInput {
+        audio_languages: s(&["und", ""]),
+        ..MediaFileInput::default()
+    };
+    assert_eq!(detect_file_languages(&undetermined), FileLanguages::Unknown);
+    let untagged = MediaFileInput::default();
+    assert_eq!(detect_file_languages(&untagged), FileLanguages::Unknown);
+
+    // FileLanguages.gap?, none_preferred? and compare.
+    let server = server_policy();
+    let show = show_policy(&["en"]);
+    assert!(!gap(Some(&server), &FileLanguages::Known(s(&["ja"]))));
+    assert!(!gap(Some(&server), &FileLanguages::Known(s(&["en"]))));
+    assert!(gap(Some(&server), &FileLanguages::Known(s(&["it"]))));
+    assert!(gap(Some(&show), &FileLanguages::Known(s(&["ja"]))));
+    assert!(!gap(Some(&show), &FileLanguages::Known(s(&["en", "ja"]))));
+    assert!(!gap(Some(&show), &FileLanguages::Unknown));
+    assert!(!gap(None, &FileLanguages::Known(s(&["it"]))));
+
+    assert!(none_preferred(
+        Some(&server),
+        &FileLanguages::Known(s(&["ru"]))
+    ));
+    assert!(!none_preferred(
+        Some(&server),
+        &FileLanguages::Known(s(&["en"]))
+    ));
+    assert!(!none_preferred(Some(&server), &FileLanguages::Unknown));
+    assert!(!none_preferred(None, &FileLanguages::Known(s(&["ru"]))));
+
+    let show_en = show_policy(&["en"]);
+    assert_eq!(
+        compare_languages(
+            Some(&show_en),
+            &FileLanguages::Known(s(&["ja"])),
+            &FileLanguages::Known(s(&["en", "ja"])),
+        ),
+        LanguageComparison::Better
+    );
+    assert_eq!(
+        compare_languages(
+            Some(&show_en),
+            &FileLanguages::Known(s(&["en"])),
+            &FileLanguages::Known(s(&["ja"])),
+        ),
+        LanguageComparison::Worse
+    );
+    assert_eq!(
+        compare_languages(
+            Some(&show_en),
+            &FileLanguages::Known(s(&["en"])),
+            &FileLanguages::Known(s(&["en", "ja"])),
+        ),
+        LanguageComparison::Equal
+    );
+    assert_eq!(
+        compare_languages(
+            Some(&show_en),
+            &FileLanguages::Unknown,
+            &FileLanguages::Known(s(&["en"])),
+        ),
+        LanguageComparison::Equal
+    );
+    assert_eq!(
+        compare_languages(
+            None,
+            &FileLanguages::Known(s(&["ja"])),
+            &FileLanguages::Known(s(&["en"]))
+        ),
+        LanguageComparison::Equal
+    );
+    assert_eq!(
+        FileLanguages::Known(s(&["en", "ja"])).to_list(),
+        s(&["en", "ja"])
+    );
+    assert_eq!(FileLanguages::Unknown.to_list(), Vec::<String>::new());
+}
+
+#[test]
+fn comparator_language_verdicts_and_reasons() {
+    let standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        ..QualityStandards::default()
+    };
+    let profile = |margin: i32| ComparatorProfile {
+        upgrades_allowed: true,
+        upgrade_until_score: Some(85),
+        min_upgrade_margin: Some(margin),
+        quality_standards: Some(standards.clone()),
+    };
+    let file = |languages: &[&str], resolution: &str| MediaFileInput {
+        resolution: Some(resolution.to_owned()),
+        codec: Some("h264".to_owned()),
+        size_bytes: Some(2 * 1024 * 1024 * 1024),
+        analyzed: true,
+        audio_languages: s(languages),
+        ..MediaFileInput::default()
+    };
+    let quality = || ParsedQuality {
+        resolution: Some("1080p".to_owned()),
+        ..ParsedQuality::default()
+    };
+    let size = Some(2 * 1024 * 1024 * 1024);
+
+    let judge = |file: &MediaFileInput,
+                 candidate: &ParsedQuality,
+                 profile: &ComparatorProfile,
+                 policy: Option<&AudioLanguagePolicy>,
+                 languages: Option<ReleaseLanguages>,
+                 reasons: Vec<UpgradeReason>| {
+        check_upgrade(
+            file,
+            candidate,
+            size,
+            profile,
+            MediaType::Episode,
+            &UpgradeOptions {
+                audio_policy: policy.cloned(),
+                candidate_languages: languages,
+                reasons,
+            },
+        )
+    };
+
+    // An explicit match for the show's language wins without clearing the unreachable margin.
+    assert_eq!(
+        judge(
+            &file(&["jpn"], "1080p"),
+            &quality(),
+            &profile(100),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["en", "ja"], false)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::LanguageUpgrade
+    );
+
+    // An assumed detection wins only when the file carries no preferred language.
+    assert_eq!(
+        judge(
+            &file(&["rus"], "1080p"),
+            &quality(),
+            &profile(100),
+            Some(&server_policy()),
+            Some(detected(&["ja"], true)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::LanguageUpgrade
+    );
+    assert_eq!(
+        judge(
+            &file(&["eng"], "1080p"),
+            &quality(),
+            &profile(100),
+            Some(&show_policy(&["ja", "en"])),
+            Some(detected(&["ja"], true)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::SameLanguage
+    );
+
+    // A candidate that drops the file's language is refused, even for a quality search.
+    assert_eq!(
+        judge(
+            &file(&["eng"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["ja"], false)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::DropsLanguage
+    );
+
+    // A language win does not count on a quality-only search.
+    assert!(matches!(
+        judge(
+            &file(&["jpn"], "1080p"),
+            &quality(),
+            &profile(100),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["en"], false)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::BelowMargin { .. }
+    ));
+
+    // Equal rank is a quality question, asked only by a quality search.
+    assert_eq!(
+        judge(
+            &file(&["jpn"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&server_policy()),
+            Some(detected(&["ja"], false)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::SameLanguage
+    );
+    match judge(
+        &file(&["jpn"], "720p"),
+        &quality(),
+        &profile(0),
+        Some(&server_policy()),
+        Some(detected(&["ja"], false)),
+        vec![UpgradeReason::Quality],
+    ) {
+        UpgradeVerdict::Upgrade { delta, .. } => assert!(delta > 0.0),
+        other => panic!("expected Upgrade, got {other:?}"),
+    }
+    assert!(matches!(
+        judge(
+            &file(&["jpn"], "720p"),
+            &quality(),
+            &profile(100),
+            Some(&server_policy()),
+            Some(detected(&["ja"], false)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::BelowMargin { .. }
+    ));
+
+    // Language-only reasons without :quality: a better language wins, an equal
+    // rank is SameLanguage and never falls through to quality scoring.
+    assert_eq!(
+        judge(
+            &file(&["jpn"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["en"], false)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::LanguageUpgrade
+    );
+
+    // A file with untagged audio skips the language rules.
+    assert_eq!(
+        judge(
+            &file(&["und"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["en"], false)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::SameLanguage
+    );
+    assert!(matches!(
+        judge(
+            &file(&["und"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&show_policy(&["en"])),
+            Some(detected(&["en"], false)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+
+    // With no options it is the quality comparison it always was.
+    assert!(matches!(
+        check_upgrade(
+            &file(&["jpn"], "720p"),
+            &quality(),
+            size,
+            &profile(0),
+            MediaType::Movie,
+            &UpgradeOptions::default(),
+        ),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+
+    // A guess that names no language is ignored.
+    let language_less_policy = AudioLanguagePolicy::new(["en"], LanguagePolicySource::Show, None);
+    assert!(matches!(
+        judge(
+            &file(&["eng"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&language_less_policy),
+            Some(detected(&[], true)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+    assert_eq!(
+        judge(
+            &file(&["eng"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&language_less_policy),
+            Some(detected(&[], true)),
+            vec![UpgradeReason::Language],
+        ),
+        UpgradeVerdict::SameLanguage
+    );
+
+    // A guessed original language still cannot replace the show's chosen language.
+    assert_eq!(
+        judge(
+            &file(&["eng"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&show_policy(&["en", "ja"])),
+            Some(detected(&["ja"], true)),
+            vec![UpgradeReason::Quality],
+        ),
+        UpgradeVerdict::DropsLanguage
+    );
+
+    // Preferred language upgrades also work with both reasons present.
+    assert_eq!(
+        judge(
+            &file(&["ru"], "720p"),
+            &quality(),
+            &profile(100),
+            Some(&server_policy()),
+            Some(detected(&["en", "ja"], false)),
+            vec![UpgradeReason::Quality, UpgradeReason::Language],
+        ),
+        UpgradeVerdict::LanguageUpgrade
+    );
+    assert!(matches!(
+        judge(
+            &file(&["ja"], "720p"),
+            &quality(),
+            &profile(0),
+            Some(&server_policy()),
+            Some(detected(&["ja"], false)),
+            vec![UpgradeReason::Quality, UpgradeReason::Language],
+        ),
+        UpgradeVerdict::Upgrade { .. }
     ));
 }

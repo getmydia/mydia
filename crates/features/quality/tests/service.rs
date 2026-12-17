@@ -21,10 +21,11 @@ use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature as _, ProvideCtx};
 use mydia_quality::{
-    CustomFormatInput, CustomFormatPatch, CustomFormatsChanged, MediaFileInput, MediaType,
-    ProfileFormatScore, QualityDirectory, QualityError, QualityFeature, QualityProfileInput,
-    QualityProfilePatch, QualityProfileUsage, QualityProfilesChanged, QualityService,
-    QualityStandards, ScoreReleaseRequest, UpgradeVerdict,
+    AudioLanguagePolicy, CustomFormatInput, CustomFormatPatch, CustomFormatsChanged,
+    LanguagePolicySource, MediaFileInput, MediaType, ProfileFormatScore, QualityDirectory,
+    QualityError, QualityFeature, QualityProfileInput, QualityProfilePatch, QualityProfileUsage,
+    QualityProfilesChanged, QualityService, QualityStandards, ScoreReleaseRequest, UpgradeOptions,
+    UpgradeReason, UpgradeVerdict,
 };
 use uuid::Uuid;
 
@@ -471,9 +472,54 @@ async fn quality_directory_and_default_profile_from_config() {
                 "Movie.2026.1080p.BluRay.x265-GRP",
                 None,
                 MediaType::Movie,
+                &UpgradeOptions::default(),
             )
             .await
             .unwrap();
         assert!(matches!(verdict, UpgradeVerdict::Upgrade { .. }));
+
+        // Language-aware upgrade through the directory: the release's title
+        // is detected against the policy's original language.
+        let jpn_file = MediaFileInput {
+            resolution: Some("720p".to_owned()),
+            codec: Some("h264".to_owned()),
+            audio_languages: vec!["jpn".to_owned()],
+            analyzed: true,
+            ..MediaFileInput::default()
+        };
+        let policy = AudioLanguagePolicy::new(["en"], LanguagePolicySource::Show, Some("ja"));
+        let language_verdict = dir
+            .check_upgrade(
+                profile.id,
+                &jpn_file,
+                "Show.S01E01.1080p.WEB-DL.English.Dub-GRP",
+                None,
+                MediaType::Episode,
+                &UpgradeOptions {
+                    audio_policy: Some(policy.clone()),
+                    candidate_languages: None,
+                    reasons: vec![UpgradeReason::Language],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(language_verdict, UpgradeVerdict::LanguageUpgrade);
+
+        let raw_verdict = dir
+            .check_upgrade(
+                profile.id,
+                &jpn_file,
+                "Show.S01E01.1080p.WEB-DL.JPN-GRP",
+                None,
+                MediaType::Episode,
+                &UpgradeOptions {
+                    audio_policy: Some(policy),
+                    candidate_languages: None,
+                    reasons: vec![UpgradeReason::Language],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(raw_verdict, UpgradeVerdict::SameLanguage);
     }
 }

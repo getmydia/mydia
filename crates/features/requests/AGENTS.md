@@ -10,7 +10,7 @@ Feature slice `requests` (package `mydia-requests`), mounted at `/api/v1/request
 ## Public API
 
 - `RequestsFeature`: implements `mydia_http::Feature`, mounts REST routes at `/api/v1/requests`, exposes OpenAPI (`operation_id = "requests_*"`), and registers `Arc<RequestsService>` in `Services`.
-- `RequestsService`: request submission, deduplication, listing (admin and user-scoped with restriction masking), approval (via optional `RequestFulfillmentHook`), rejection, cancellation, auto-approval, per-user statistics, and `ActivityRecord` publishing.
+- `RequestsService`: request submission, deduplication, listing (admin and user-scoped with restriction masking), approval (via optional `RequestFulfillmentHook`, re-approval and re-linking of existing items without a pending-status guard), rejection (including rejecting an approved request to revoke the approval), cancellation (pending only), auto-approval, per-user statistics, and `ActivityRecord` publishing.
 - `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 ## Endpoints
@@ -21,8 +21,8 @@ Feature slice `requests` (package `mydia-requests`), mounted at `/api/v1/request
 - `GET /api/v1/requests/stats` (`requests_get_stats`, `AdminUser`): aggregate and per-user request statistics, optionally filtered by `user_id`.
 - `GET /api/v1/requests/{id}` (`requests_get_request`, `CurrentUser`): fetch a single request (owner or admin).
 - `DELETE /api/v1/requests/{id}` (`requests_cancel_request`, `CurrentUser`): cancel a pending request (owner or admin).
-- `POST /api/v1/requests/{id}/approve` (`requests_approve_request`, `AdminUser`): approve a pending request.
-- `POST /api/v1/requests/{id}/reject` (`requests_reject_request`, `AdminUser`): reject a pending request.
+- `POST /api/v1/requests/{id}/approve` (`requests_approve_request`, `AdminUser`): approve a request (pending, approved or rejected), resolving or linking its library item.
+- `POST /api/v1/requests/{id}/reject` (`requests_reject_request`, `AdminUser`): reject a request (pending or approved, revoking a mistaken approval).
 
 ## Entities
 
@@ -32,5 +32,5 @@ Feature slice `requests` (package `mydia-requests`), mounted at `/api/v1/request
 ## Tests and ledger
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-requests`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
-- `tests/api.rs`: REST endpoint, auth/CSRF, fulfillment hook, auto-approval, stats, and OpenAPI integration tests on SQLite and Postgres.
+- `tests/api.rs`: REST endpoint, auth/CSRF, fulfillment hook, auto-approval, approval/rejection/re-linking transitions, stats, and OpenAPI integration tests on SQLite and Postgres.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

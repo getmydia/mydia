@@ -11,9 +11,9 @@ Feature slice `quality` (package `mydia-quality`), mounted at `/api/v1/quality`.
 ## Public API
 
 - `QualityFeature`: implements `mydia_http::Feature`, mounts REST routes at `/api/v1/quality`, exposes OpenAPI (`operation_id = "quality_*"`), registers `settings()`, provides `Arc<QualityService>` and `Arc<dyn QualityDirectory>` in `Services`, and seeds the 8 default profiles idempotently in `after_start`.
-- `QualityService` (`src/service.rs`) and `QualityDirectory` (`Services` trait): CRUD for quality profiles, custom formats (merged with the 6 shipped built-ins in `src/custom_formats.rs`), per-profile score assignments, default profile resolution, file/release scoring, cutoff/margin upgrade checks, and `score_release`.
+- `QualityService` (`src/service.rs`) and `QualityDirectory` (`Services` trait): CRUD for quality profiles, custom formats (merged with the 6 shipped built-ins in `src/custom_formats.rs`), per-profile score assignments, default profile resolution, file/release scoring, cutoff/margin and language-aware upgrade checks (with optional release-language auto-detection), and `score_release`.
 - `QualityProfileUsage`: optional hook trait for `library` to report and clear `quality_profile_id` references when deleting a profile.
-- Domain modules: `attrs` (`Attrs::from_media_file`, `Attrs::from_quality`, `HdrInfo`), `parser` (`parse_release_quality`, `effective_resolution`, `quality_score`), `sources` (`CAM_TIER`, `ALL_SOURCES`, `detect`, `is_cam_tier`), `standards` (`QualityStandards`, `score_media_file`, legacy source folding), `comparator` (`score_file`, `is_below_cutoff`, `clears_margin`, `check_upgrade`, `profile_limit_violation`), `custom_formats`, `presets`, and `QualityError` (`mydia_core::error::Classify`).
+- Domain modules: `attrs` (`Attrs::from_media_file`, `Attrs::from_quality`, `HdrInfo`), `parser` (`parse_release_quality`, `effective_resolution`, `quality_score`), `sources` (`CAM_TIER`, `ALL_SOURCES`, `detect`, `is_cam_tier`), `standards` (`QualityStandards`, `score_media_file`, legacy source folding), `comparator` (`score_file`, `is_below_cutoff`, `clears_margin`, `check_upgrade` with `UpgradeOptions`/`UpgradeReason` and `UpgradeVerdict::{Upgrade, LanguageUpgrade, BelowMargin, Unscorable, DropsLanguage, SameLanguage}`, `profile_limit_violation`), `languages` (`LanguageCode` equivalents/canonical/known/matches, `AudioLanguagePolicy`, `ReleaseLanguages::detect`, `FileLanguages`/`detect_file_languages`/`compare_languages`/`none_preferred`/`gap`), `custom_formats`, `presets`, and `QualityError` (`mydia_core::error::Classify`).
 - `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 ## Entities
@@ -25,7 +25,7 @@ Feature slice `quality` (package `mydia-quality`), mounted at `/api/v1/quality`.
 ## Tests and ledger
 
 - `tests/entities.rs`: round-trips all 3 owned entities on SQLite and Postgres.
-- `tests/scoring.rs`: release quality parsing, cam-tier source precision, attrs normalization, standards validation, scoring, comparator, and custom format pattern matching.
+- `tests/scoring.rs`: release quality parsing, cam-tier source precision, attrs normalization, standards validation, scoring, comparator (including audio-language verdicts/reasons), release/file language detection, and custom format pattern matching.
 - `tests/service.rs`: `QualityService` and `QualityDirectory` integration tests on SQLite and Postgres.
 - `tests/api.rs`: `/api/v1/quality/*` REST endpoint auth, CSRF, CRUD, scores, and release scoring on SQLite and Postgres.
 - `web/e2e/quality.spec.ts`: Playwright e2e for `/admin/quality` (create/score/delete) and `/admin/custom-formats` (create, live pattern test, built-in name lock, delete).

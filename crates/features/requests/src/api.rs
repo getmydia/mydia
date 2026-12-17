@@ -282,7 +282,8 @@ pub(crate) async fn cancel_request(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Approves a pending media request, optionally attaching or fulfilling a library item.
+/// Approves a media request, optionally attaching or fulfilling a library item.
+/// Approving an already approved or previously rejected request re-links it.
 #[utoipa::path(
     post,
     path = "/{id}/approve",
@@ -295,7 +296,6 @@ pub(crate) async fn cancel_request(
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Media request not found", body = ErrorBody),
-        (status = 409, description = "Request is no longer pending", body = ErrorBody),
         (status = 503, description = "Library fulfillment failed", body = ErrorBody)
     )
 )]
@@ -312,7 +312,8 @@ pub(crate) async fn approve_request(
     Ok(Json(view))
 }
 
-/// Rejects a pending media request with a required rejection reason.
+/// Rejects a media request with a required rejection reason. Rejecting an
+/// approved request revokes the approval.
 #[utoipa::path(
     post,
     path = "/{id}/reject",
@@ -325,7 +326,6 @@ pub(crate) async fn approve_request(
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Media request not found", body = ErrorBody),
-        (status = 409, description = "Request is no longer pending", body = ErrorBody),
         (status = 422, description = "Validation error", body = ErrorBody)
     )
 )]

@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use crate::attrs::{CanonicalAttrs, MediaFileInput, MediaType, from_quality};
 use crate::comparator::{
-    ComparatorProfile, UpgradeVerdict, check_upgrade as eval_upgrade,
+    ComparatorProfile, UpgradeOptions, UpgradeVerdict, check_upgrade as eval_upgrade,
     is_below_cutoff as eval_below_cutoff, profile_limit_violation, score_file_with_breakdown,
 };
 use crate::custom_formats::{
@@ -34,6 +34,7 @@ use crate::custom_formats::{
 };
 use crate::entities::{custom_formats, quality_profile_custom_formats, quality_profiles};
 use crate::error::QualityError;
+use crate::languages::ReleaseLanguages;
 use crate::parser::{
     ASSUMED_RESOLUTION, ParsedQuality, effective_resolution, parse_release_quality, quality_score,
 };
@@ -263,6 +264,7 @@ pub trait QualityDirectory: Send + Sync {
         release_title: &str,
         size_bytes: Option<u64>,
         media_type: MediaType,
+        options: &UpgradeOptions,
     ) -> Result<UpgradeVerdict, QualityError>;
 }
 
@@ -1239,15 +1241,28 @@ impl QualityDirectory for QualityService {
         release_title: &str,
         size_bytes: Option<u64>,
         media_type: MediaType,
+        options: &UpgradeOptions,
     ) -> Result<UpgradeVerdict, QualityError> {
         let profile = Self::get_profile(self, profile_id).await?;
         let candidate = parse_release_quality(release_title);
+        let mut options = options.clone();
+        // `Upgrades.evaluate/5` detects each release's languages from its
+        // title against the policy's original language when a policy is set.
+        if options.candidate_languages.is_none()
+            && let Some(policy) = &options.audio_policy
+        {
+            options.candidate_languages = Some(ReleaseLanguages::detect(
+                Some(release_title),
+                policy.original_language.as_deref(),
+            ));
+        }
         Ok(eval_upgrade(
             file,
             &candidate,
             size_bytes,
             &profile.as_comparator(),
             media_type,
+            &options,
         ))
     }
 }

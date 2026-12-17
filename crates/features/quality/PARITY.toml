@@ -47,6 +47,8 @@ evidence = [
     "mydia-quality::entities::entities_load_from_baseline",
     "mydia-quality::service::quality_profiles_crud_validation_and_seeding_on_all_backends",
     "mydia-quality::service::quality_directory_and_default_profile_from_config",
+    "mydia-quality::scoring::comparator_language_verdicts_and_reasons",
+    "mydia-quality::scoring::release_and_file_languages_match_elixir_vocabulary",
     "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
 ]
-notes = "Full CRUD, legacy source folding, standards validation, default profile seeding, scoring, and upgrade cutoff/margin checks verified on SQLite and Postgres."
+notes = "Full CRUD, legacy source folding, standards validation, default profile seeding, scoring, and upgrade cutoff/margin checks verified on SQLite and Postgres. The comparator also evaluates the audio-language verdict first (AudioLanguagePolicy/ReleaseLanguages/FileLanguages): language wins return UpgradeVerdict::LanguageUpgrade, worse candidates DropsLanguage, equal ranks fall through to quality only when :quality is a reason and otherwise SameLanguage, with assumed detections discounted unless the file carries none of the preferred languages."

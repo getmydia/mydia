@@ -38,6 +38,7 @@ use mydia_quality::custom_formats::CompiledFormat;
 use mydia_quality::standards::QualityScoreResult;
 use mydia_quality::{
     MediaFileInput, MediaType, QualityDirectory, QualityError, QualityProfileView, QualityService,
+    UpgradeOptions,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -147,6 +148,7 @@ impl QualityDirectory for FakeQuality {
         _release_title: &str,
         _size_bytes: Option<u64>,
         _media_type: MediaType,
+        _options: &UpgradeOptions,
     ) -> Result<UpgradeVerdict, QualityError> {
         unreachable!()
     }

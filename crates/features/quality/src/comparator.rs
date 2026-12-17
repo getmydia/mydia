@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::attrs::{CanonicalAttrs, MediaFileInput, MediaType, from_media_file, from_quality};
+use crate::languages::{
+    AudioLanguagePolicy, FileLanguages, LanguageComparison, ReleaseLanguages, compare_languages,
+    detect_file_languages, none_preferred,
+};
 use crate::parser::{ParsedQuality, effective_resolution};
 use crate::standards::{QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, score_media_file};
 
@@ -19,22 +23,80 @@ pub struct ComparatorProfile {
     pub quality_standards: Option<QualityStandards>,
 }
 
+/// Why an upgrade search runs (`Comparator.upgrade?/6`'s `:reasons`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UpgradeReason {
+    Quality,
+    Language,
+}
+
+/// Extended comparator input: audio policy, the candidate's detected release
+/// languages, and the search `reasons` (`Comparator.upgrade?/6` options).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpgradeOptions {
+    /// The item's audio-language policy, or `None` to skip language ranking.
+    pub audio_policy: Option<AudioLanguagePolicy>,
+    /// `ReleaseLanguages.detect/2` of the candidate release title, or `None`
+    /// when the candidate carries no language evidence.
+    pub candidate_languages: Option<ReleaseLanguages>,
+    /// Why the search runs; Elixir defaults to `[:quality]`.
+    pub reasons: Vec<UpgradeReason>,
+}
+
+impl Default for UpgradeOptions {
+    fn default() -> Self {
+        Self {
+            audio_policy: None,
+            candidate_languages: None,
+            reasons: vec![UpgradeReason::Quality],
+        }
+    }
+}
+
+impl UpgradeOptions {
+    /// Options carrying an explicit reason list (default policy/languages).
+    pub fn with_reasons(reasons: Vec<UpgradeReason>) -> Self {
+        Self {
+            reasons,
+            ..Self::default()
+        }
+    }
+}
+
 /// Outcome of comparing a candidate release against an on-disk media file
 /// (`Comparator.upgrade?/6`).
+///
+/// Elixir's `{:ok, %{reason: :language}}` maps to [`Self::LanguageUpgrade`];
+/// its error atoms map to [`Self::DropsLanguage`], [`Self::SameLanguage`],
+/// [`Self::Unscorable`] and [`Self::BelowMargin`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum UpgradeVerdict {
+    /// `{:ok, %{reason: :quality, current:, candidate:, delta:}}`.
     Upgrade {
         current: f64,
         candidate: f64,
         delta: f64,
     },
+    /// `{:ok, %{reason: :language}}`: the candidate wins on audio language and
+    /// the quality margin does not apply.
+    LanguageUpgrade,
+    /// `{:error, :below_margin}`: the quality delta did not clear the margin.
     BelowMargin {
         current: f64,
         candidate: f64,
         delta: f64,
     },
+    /// `{:error, :unscorable}`: the file has not been analyzed or the profile
+    /// carries no quality standards.
     Unscorable,
+    /// `{:error, :drops_language}`: the candidate ranks worse on audio
+    /// language than the current file, whatever the reasons.
+    DropsLanguage,
+    /// `{:error, :same_language}`: the ranks tie (or cannot be compared) and
+    /// `:language` was the only reason for the search.
+    SameLanguage,
 }
 
 /// Scores an analyzed file against its profile, returning `None` (`:unscorable`)
@@ -90,15 +152,41 @@ pub fn clears_margin(delta: f64, profile: &ComparatorProfile) -> bool {
     }
 }
 
-/// Whether a candidate release should replace the file on disk based on quality
-/// score comparison (`Comparator.upgrade?/6`).
+/// Whether a candidate release should replace the file on disk
+/// (`Comparator.upgrade?/6`).
+///
+/// Audio language is judged first, when `options` carry a policy and the
+/// candidate's detected languages:
+///
+/// 1. A candidate ranking strictly better is a language upgrade, and the
+///    quality margin does not apply. It counts only when `:language` is among
+///    the reasons, and an assumed detection counts only when the file carries
+///    none of the preferred languages.
+/// 2. A candidate ranking worse is [`UpgradeVerdict::DropsLanguage`] whatever
+///    the reasons.
+/// 3. Otherwise the ranks tie, or cannot be compared, and the quality
+///    comparison decides, but only when `:quality` is among the reasons. A
+///    language-only search gets [`UpgradeVerdict::SameLanguage`].
+///
+/// An assumed detection naming no language at all is ignored outright.
 pub fn check_upgrade(
     file: &MediaFileInput,
     candidate: &ParsedQuality,
     size_bytes: Option<u64>,
     profile: &ComparatorProfile,
     media_type: MediaType,
+    options: &UpgradeOptions,
 ) -> UpgradeVerdict {
+    match language_verdict(file, options) {
+        LanguageComparison::Better => return UpgradeVerdict::LanguageUpgrade,
+        LanguageComparison::Worse => return UpgradeVerdict::DropsLanguage,
+        LanguageComparison::Equal => {}
+    }
+
+    if !options.reasons.contains(&UpgradeReason::Quality) {
+        return UpgradeVerdict::SameLanguage;
+    }
+
     let Some(current) = score_file(file, profile, media_type) else {
         return UpgradeVerdict::Unscorable;
     };
@@ -122,6 +210,50 @@ pub fn check_upgrade(
             delta,
         }
     }
+}
+
+fn language_verdict(file: &MediaFileInput, options: &UpgradeOptions) -> LanguageComparison {
+    let Some(candidate) = &options.candidate_languages else {
+        return LanguageComparison::Equal;
+    };
+    judge_language(file, candidate, options)
+}
+
+fn judge_language(
+    file: &MediaFileInput,
+    candidate: &ReleaseLanguages,
+    options: &UpgradeOptions,
+) -> LanguageComparison {
+    // An assumed detection naming no language at all is no evidence either way.
+    if candidate.assumed && candidate.languages.is_empty() {
+        return LanguageComparison::Equal;
+    }
+    let current = detect_file_languages(file);
+    let candidate_languages = FileLanguages::Known(candidate.languages.clone());
+
+    match compare_languages(
+        options.audio_policy.as_ref(),
+        &current,
+        &candidate_languages,
+    ) {
+        LanguageComparison::Better => {
+            if language_win(options, &current, candidate) {
+                LanguageComparison::Better
+            } else {
+                LanguageComparison::Equal
+            }
+        }
+        verdict => verdict,
+    }
+}
+
+fn language_win(
+    options: &UpgradeOptions,
+    current: &FileLanguages,
+    candidate: &ReleaseLanguages,
+) -> bool {
+    options.reasons.contains(&UpgradeReason::Language)
+        && (!candidate.assumed || none_preferred(options.audio_policy.as_ref(), current))
 }
 
 /// Symmetric neutralization (`Comparator.reconcile/2`):

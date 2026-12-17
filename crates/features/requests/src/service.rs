@@ -540,9 +540,14 @@ impl RequestsService {
         Ok(view)
     }
 
-    /// Approves a pending request, optionally calling [`RequestFulfillmentHook`]
-    /// to add the title to the library. If the hook fails, the request remains
-    /// `pending` so the admin can retry.
+    /// Approves a request, optionally calling [`RequestFulfillmentHook`] to add
+    /// the title to the library. If the hook fails, the request is left
+    /// unchanged so the admin can retry.
+    ///
+    /// As in Elixir's `MediaRequests.approve_request/4`, there is no
+    /// pending-status guard: re-approving an already approved or previously
+    /// rejected request sets the status back to `approved` and links it to the
+    /// resolved (or existing) media item again.
     pub async fn approve_request(
         &self,
         admin: &Principal,
@@ -557,10 +562,6 @@ impl RequestsService {
             .one(self.db.conn())
             .await?
             .ok_or(RequestsError::NotFound)?;
-
-        if row.status != RequestStatus::Pending.as_str() {
-            return Err(RequestsError::NotPending);
-        }
 
         let pre_view = self.enrich_one(row.clone()).await?;
         let media_type = pre_view.media_type;
@@ -593,13 +594,12 @@ impl RequestsService {
             )
             .col_expr(media_requests::Column::UpdatedAt, Expr::value(now))
             .filter(media_requests::Column::Id.eq(DbUuid(id)))
-            .filter(media_requests::Column::Status.eq(RequestStatus::Pending.as_str()))
             .exec(&txn)
             .await?;
 
         if update_res.rows_affected == 0 {
             txn.rollback().await?;
-            return Err(RequestsError::NotPending);
+            return Err(RequestsError::NotFound);
         }
 
         let updated = media_requests::Entity::find_by_id(DbUuid(id))
@@ -687,8 +687,13 @@ impl RequestsService {
         Ok((existing, false))
     }
 
-    /// Rejects a pending request with a required `rejection_reason` and optional
+    /// Rejects a request with a required `rejection_reason` and optional
     /// `admin_notes`.
+    ///
+    /// As in Elixir's `MediaRequests.reject_request/2`, there is no
+    /// pending-status guard: an approved request can be rejected to revoke a
+    /// mistaken approval. `approved_at`, `media_item_id` and any previous
+    /// `rejection_reason` are left untouched, matching the changeset.
     pub async fn reject_request(
         &self,
         admin: &Principal,
@@ -706,14 +711,10 @@ impl RequestsService {
             ));
         }
 
-        let existing = media_requests::Entity::find_by_id(DbUuid(id))
+        media_requests::Entity::find_by_id(DbUuid(id))
             .one(self.db.conn())
             .await?
             .ok_or(RequestsError::NotFound)?;
-
-        if existing.status != RequestStatus::Pending.as_str() {
-            return Err(RequestsError::NotPending);
-        }
 
         let now = UtcSeconds::new(self.clock.now());
         let admin_notes = clean_opt(input.admin_notes);
@@ -735,12 +736,11 @@ impl RequestsService {
             .col_expr(media_requests::Column::AdminNotes, Expr::value(admin_notes))
             .col_expr(media_requests::Column::UpdatedAt, Expr::value(now))
             .filter(media_requests::Column::Id.eq(DbUuid(id)))
-            .filter(media_requests::Column::Status.eq(RequestStatus::Pending.as_str()))
             .exec(self.db.conn())
             .await?;
 
         if update_res.rows_affected == 0 {
-            return Err(RequestsError::NotPending);
+            return Err(RequestsError::NotFound);
         }
 
         let updated = media_requests::Entity::find_by_id(DbUuid(id))

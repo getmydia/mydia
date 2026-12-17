@@ -642,8 +642,9 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
         assert_eq!(approved["approved_by_id"], ADMIN_ID.to_string());
         assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
 
-        // Approving again -> 409
-        let (status, _) = app
+        // Approving again is allowed (Elixir has no pending-status guard):
+        // it re-approves and keeps the request linked.
+        let (status, reapproved) = app
             .call(
                 "POST",
                 &format!("/api/v1/requests/{dune_id}/approve"),
@@ -651,7 +652,10 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
                 None,
             )
             .await;
-        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(status, StatusCode::OK, "{reapproved}");
+        assert_eq!(reapproved["status"], "approved");
+        assert_eq!(reapproved["approved_by_id"], ADMIN_ID.to_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
 
         // 9. Stats endpoint (aggregate and filtered by user_id)
         let (status, summary) = app
@@ -676,6 +680,125 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
         assert_eq!(alice_stats["approved"], 1);
         assert_eq!(alice_stats["total"], 1);
         assert_eq!(alice_stats["users"][0]["user"]["username"], "alice");
+    }
+}
+
+#[tokio::test]
+async fn request_transitions_revoke_approval_and_relink_on_all_backends() {
+    for backend in backends() {
+        let app = TestApp::new(backend, None).await;
+        let mut rx = app.events.subscribe::<ActivityRecord>();
+
+        // Alice submits a movie request.
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("alice-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "Transition Film",
+                    "tmdb_id": 555_777
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let req_id = created["id"].as_str().unwrap().to_owned();
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.created");
+
+        // Approve before the title is in the library: approved, with no link yet.
+        let (status, approved) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{approved}");
+        assert_eq!(approved["status"], "approved");
+        assert_eq!(approved["media_item_id"], Value::Null);
+        assert!(approved["approved_at"].is_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
+
+        // Once the item exists in the library, re-approving links it.
+        let item_id = Uuid::new_v4();
+        let item_sql = format!(
+            "INSERT INTO media_items (id, type, title, category, tmdb_id, inserted_at, updated_at) \
+             VALUES ('{item_id}', 'movie', 'Transition Film', 'movies', 555777, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+        );
+        execute_all(app.test_db.db(), &[item_sql.as_str()]).await;
+        let (status, relinked) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                Some(json!({ "admin_notes": "linked" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{relinked}");
+        assert_eq!(relinked["status"], "approved");
+        assert_eq!(relinked["media_item_id"], item_id.to_string());
+        assert_eq!(relinked["admin_notes"], "linked");
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
+
+        // Rejecting the approved request revokes the approval; the link and
+        // approval timestamp remain, as Elixir's reject changeset leaves them.
+        let (status, rejected) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/reject"),
+                Some("admin-token"),
+                Some(json!({
+                    "rejection_reason": "Approved by mistake",
+                    "admin_notes": "reverted"
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rejected}");
+        assert_eq!(rejected["status"], "rejected");
+        assert_eq!(rejected["rejection_reason"], "Approved by mistake");
+        assert_eq!(rejected["admin_notes"], "reverted");
+        assert_eq!(rejected["approved_by_id"], ADMIN_ID.to_string());
+        assert_eq!(rejected["media_item_id"], item_id.to_string());
+        assert!(rejected["approved_at"].is_string());
+        assert!(rejected["rejected_at"].is_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.rejected");
+
+        // Re-approving the rejected request links the existing item again.
+        let (status, reapproved) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                Some(json!({ "admin_notes": "second chance" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{reapproved}");
+        assert_eq!(reapproved["status"], "approved");
+        assert_eq!(reapproved["media_item_id"], item_id.to_string());
+        assert_eq!(reapproved["admin_notes"], "second chance");
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
+
+        // Re-approval with an explicit media item re-links the request.
+        let second_id = Uuid::new_v4();
+        let second_sql = format!(
+            "INSERT INTO media_items (id, type, title, category, tmdb_id, inserted_at, updated_at) \
+             VALUES ('{second_id}', 'movie', 'Transition Film Alt', 'movies', 555778, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+        );
+        execute_all(app.test_db.db(), &[second_sql.as_str()]).await;
+        let (status, relinked_again) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                Some(json!({ "media_item_id": second_id })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{relinked_again}");
+        assert_eq!(relinked_again["status"], "approved");
+        assert_eq!(relinked_again["media_item_id"], second_id.to_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
     }
 }
 
