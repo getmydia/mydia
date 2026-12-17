@@ -3244,6 +3244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Home Storage tile: bytes used by library type, and the capacity of
+         *     the volumes the local libraries sit on when it can be measured.
+         */
+        get: operations["library_get_storage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/storage-backends": {
         parameters: {
             query?: never;
@@ -8368,6 +8388,41 @@ export interface components {
          * @enum {string}
          */
         LibraryStatus: "missing" | "partial" | "downloaded" | "downloading" | "upcoming" | "tba";
+        /** @description The Storage tile's data. */
+        LibraryStorage: {
+            breakdown: components["schemas"]["LibraryStorageBreakdown"];
+            capacity?: null | components["schemas"]["LibraryStorageCapacity"];
+        };
+        /** @description Bytes used by non-trashed media files, by library type. */
+        LibraryStorageBreakdown: {
+            /**
+             * Format: int64
+             * @description `movies` libraries.
+             */
+            movies: number;
+            /**
+             * Format: int64
+             * @description `mixed` libraries.
+             */
+            other: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description `series` libraries.
+             */
+            tv: number;
+        };
+        /**
+         * @description Total and free bytes across the distinct volumes holding the local
+         *     library paths.
+         */
+        LibraryStorageCapacity: {
+            /** Format: int64 */
+            free: number;
+            /** Format: int64 */
+            total: number;
+        };
         /** @description How many rows an edit wrote. */
         LibraryUpdated: {
             /** Format: int64 */
@@ -18459,6 +18514,33 @@ export interface operations {
             };
             /** @description Invalid library_type */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_storage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Storage usage and capacity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStorage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -63,14 +63,15 @@ test("trash_restore_and_bulk_purge", async () => {
   );
   vi.spyOn(window, "confirm").mockReturnValue(true);
   renderApp("/admin/trash");
-  fireEvent.click(await screen.findByRole("button", { name: "Restore Film" }));
+  await screen.findByText("Film");
+  fireEvent.click(document.getElementById(`trash-restore-${A}`)!);
   expect(
     await screen.findByText(
       'Restored Film, but its library path was already occupied, so the trashed copy was kept. Run "Scan trash directory" to find and remove it.',
     ),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Film" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Show S01E02" }));
+  fireEvent.click(document.getElementById(`trash-select-${A}`)!);
+  fireEvent.click(document.getElementById(`trash-select-${B}`)!);
   const bar = document.getElementById("trash-bulk-bar")!;
   expect(within(bar).getByText("2 selected")).toBeInTheDocument();
   fireEvent.click(within(bar).getByRole("button", { name: "Delete permanently" }));

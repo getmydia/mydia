@@ -145,6 +145,19 @@ export function ImportPage() {
 
   const librariesQuery = useQuery({ queryKey: librariesKey, queryFn: fetchLibraries });
   const activeRunsQuery = useQuery({ queryKey: activeRunsKey, queryFn: fetchActiveRuns });
+  // Tab labels are the libraries' names (`LibraryPath.display_name/1`), not their path's last segment.
+  const optionsQuery = useQuery({
+    queryKey: ["library", "import", "library-options"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
+      if (error || !data) throw new Error("could not load libraries", { cause: error });
+      return data;
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const labelOf = (library: Parameters<typeof libraryLabel>[0]) =>
+    optionsQuery.data?.find((o) => o.id === library.library_path_id)?.label ?? libraryLabel(library);
 
   const libraries: LibraryCount[] = librariesQuery.data?.libraries ?? [];
   const resolvedId = resolveLibraryId(libraries, searchParams);
@@ -740,7 +753,7 @@ export function ImportPage() {
                   >
                     <Icon name={iconName} className="h-4 w-4 opacity-70" />
                     <span className="max-w-52 truncate" title={library.path}>
-                      {libraryLabel(library)}
+                      {labelOf(library)}
                     </span>
                     {activeRunsByLibrary.has(library.library_path_id) && (
                       <span
@@ -787,7 +800,7 @@ export function ImportPage() {
                     className="mt-1 truncate text-sm text-base-content/60"
                     title={selectedLibrary.path}
                   >
-                    {libraryLabel(selectedLibrary)}
+                    {labelOf(selectedLibrary)}
                   </p>
                 </div>
                 <div id="run-progress" className="flex flex-col gap-4">
@@ -872,7 +885,7 @@ export function ImportPage() {
                       className="mt-1 truncate text-xs text-base-content/60"
                       title={selectedLibrary.path}
                     >
-                      {libraryLabel(selectedLibrary)}
+                      {labelOf(selectedLibrary)}
                     </p>
                   </div>
                   <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-base-200 bg-base-200/40 px-3.5 py-2.5 transition-colors hover:bg-base-200">

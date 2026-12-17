@@ -5,6 +5,8 @@ import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { AdminList, AdminPage, AdminRow, RowAction, RowActions, SegmentedControl } from "./adminChrome";
+import { HeroIcon } from "./HeroIcon";
 import { formatFileSize } from "./PosterCard";
 
 type Translate = ReturnType<typeof useT>;
@@ -288,230 +290,226 @@ export function AdminTrashPage() {
   const auditTotal = audit ? audit.retained.length + audit.orphaned.length : 0;
   const auditBytes = audit ? [...audit.retained, ...audit.orphaned].reduce((a, e) => a + e.bytes, 0) : 0;
 
+  const headerActions = (
+    <div className="join">
+      <button
+        id="trash-scan"
+        type="button"
+        className="btn btn-sm btn-ghost join-item"
+        disabled={scan.isPending}
+        onClick={() => scan.mutate()}
+      >
+        <HeroIcon name="hero-magnifying-glass" className="h-4 w-4" /> {t("Scan directory")}
+      </button>
+      <button
+        id="trash-empty"
+        type="button"
+        className="btn btn-sm btn-error join-item"
+        disabled={!data || data.summary.count === 0}
+        onClick={() => setConfirmEmpty(true)}
+      >
+        <HeroIcon name="hero-trash" className="h-4 w-4" /> {t("Empty trash")}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Trash")}</h1>
-        <div className="join">
-          <button
-            id="trash-scan"
-            type="button"
-            className="btn btn-sm btn-ghost join-item"
-            disabled={scan.isPending}
-            onClick={() => scan.mutate()}
-          >
-            {t("Scan directory")}
-          </button>
-          <button
-            id="trash-empty"
-            type="button"
-            className="btn btn-sm btn-error join-item"
-            disabled={!data || data.summary.count === 0}
-            onClick={() => setConfirmEmpty(true)}
-          >
-            {t("Empty trash")}
-          </button>
-        </div>
-      </div>
-      <FlashBanner flash={flash} />
-      {trash.isError && (
-        <div role="alert" className="alert alert-error">
-          <span>{t("An error occurred")}</span>
-        </div>
-      )}
-      {data && (
-        <p id="trash-summary" className="text-sm text-base-content/60">
-          {t.nt("%{count} file tracked, using %{size}.", "%{count} files tracked, using %{size}.", data.summary.count, {
-            count: data.summary.count,
-            size: formatFileSize(data.summary.bytes),
-          })}{" "}
-          {t.nt(
-            "Files are permanently deleted after %{count} day.",
-            "Files are permanently deleted after %{count} days.",
-            retention,
-            { count: retention },
-          )}
-        </p>
-      )}
-      {scan.isPending && (
-        <div className="alert">
-          <span className="loading loading-spinner loading-sm" />
-          {t("Reading the trash directory...")}
-        </div>
-      )}
-      {sweep.isPending && (
-        <div className="alert">
-          <span className="loading loading-spinner loading-sm" />
-          {t("Sweeping the trash directory...")}
-        </div>
-      )}
-      {audit && auditTotal > 0 && (
-        <div id="trash-audit" className="alert alert-warning">
-          <div>
-            <div className="font-medium">
-              {t.nt(
-                "%{count} file in the trash directory that nothing will purge",
-                "%{count} files in the trash directory that nothing will purge",
-                auditTotal,
-                { count: auditTotal },
-              )}
-            </div>
-            <div className="text-sm opacity-80">
-              {t(
-                "%{retained} kept by a restore that found the library path occupied, %{orphaned} with no record behind them.",
-                { retained: audit.retained.length, orphaned: audit.orphaned.length },
-              )}{" "}
-              {t("Total %{size}.", { size: formatFileSize(auditBytes) })}
-            </div>
+    <AdminPage page="trash" count={data?.summary.count ?? null} actions={headerActions}>
+      <div id="trash-content" className="space-y-4">
+        <FlashBanner flash={flash} />
+        {trash.isError && (
+          <div role="alert" className="alert alert-error">
+            <span>{t("An error occurred")}</span>
           </div>
-          <button id="trash-sweep" type="button" className="btn btn-sm" disabled={sweep.isPending} onClick={() => sweep.mutate()}>
-            {t("Sweep them")}
-          </button>
-        </div>
-      )}
-
-      <div className="overflow-x-auto">
-        <div id="trash-reason-filter" role="group" aria-label={t("Filter by reason")} className="join">
-          <button
-            type="button"
-            id="trash-filter-all"
-            className={`btn btn-sm join-item ${filter === null ? "btn-active" : ""}`}
-            aria-pressed={filter === null}
-            onClick={() => changeFilter(null)}
-          >
-            {t.pt("selection", "All")}
-          </button>
-          {visibleReasons.map(([r, name, hint]) => (
-            <button
-              key={r}
-              type="button"
-              id={`trash-filter-${r}`}
-              title={hint}
-              className={`btn btn-sm join-item ${filter === r ? "btn-active" : ""}`}
-              aria-pressed={filter === r}
-              onClick={() => changeFilter(r)}
-            >
-              {t("%{label} (%{count})", { label: name, count: counts.get(r) ?? 0 })}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {selectedCount > 0 && (
-        <div id="trash-bulk-bar" className="flex flex-wrap items-center gap-3 rounded-lg bg-base-200 p-3">
-          <span className="font-medium">{t.nt("%{count} selected", "%{count} selected", selectedCount, { count: selectedCount })}</span>
-          <button id="trash-bulk-restore" type="button" className="btn btn-sm" onClick={() => bulk.mutate("restore")}>
-            {t("Restore")}
-          </button>
-          <button
-            id="trash-bulk-purge"
-            type="button"
-            className="btn btn-sm btn-error"
-            onClick={() => {
-              if (window.confirm(t("Permanently delete every selected file? This cannot be undone."))) bulk.mutate("purge");
-            }}
-          >
-            {t("Delete permanently")}
-          </button>
-          <button id="trash-clear-selection" type="button" className="btn btn-sm btn-ghost" onClick={clearSelection}>
-            {t.pt("selection", "Clear")}
-          </button>
-          {selection.kind === "ids" && total > pageSize && (
-            <button
-              id="trash-select-all-matching"
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => setSelection({ kind: "all", reason: filter })}
-            >
-              {t.nt("Select all %{count} matching", "Select all %{count} matching", total, { count: total })}
-            </button>
-          )}
-        </div>
-      )}
-
-      <ul id="trash-list" className="divide-y divide-base-300 rounded-box bg-base-200">
-        {data && data.files.length === 0 && <li className="p-4 text-base-content/70">{t("Nothing in the trash.")}</li>}
-        {data?.files.map((f) => (
-          <li key={f.id} id={`trash-row-${f.id}`} className="flex flex-wrap items-center justify-between gap-2 p-4">
-            <div className="min-w-0">
-              <label className="flex items-center gap-2 font-semibold">
-                <input
-                  id={`trash-select-${f.id}`}
-                  type="checkbox"
-                  className="checkbox checkbox-sm"
-                  checked={isSelected(f.id)}
-                  onChange={() => toggle(f.id)}
-                />
-                <span id={`trash-label-${f.id}`}>{f.label}</span>
-              </label>
-              <div className="text-sm text-base-content/70">
-                {t("%{size} · Trashed %{age} · Purges %{due}", {
-                  size: formatFileSize(f.size),
-                  age: relativeAge(t, f.trashed_at),
-                  due: purgeDue(t, f.trashed_at, retention),
-                })}
+        )}
+        {data && (
+          <p id="trash-summary" className="text-sm text-base-content/60">
+            {t.nt("%{count} file tracked, using %{size}.", "%{count} files tracked, using %{size}.", data.summary.count, {
+              count: data.summary.count,
+              size: formatFileSize(data.summary.bytes),
+            })}{" "}
+            {t.nt(
+              "Files are permanently deleted after %{count} day.",
+              "Files are permanently deleted after %{count} days.",
+              retention,
+              { count: retention },
+            )}
+          </p>
+        )}
+        {scan.isPending && (
+          <div className="alert">
+            <span className="loading loading-spinner loading-sm" />
+            {t("Reading the trash directory...")}
+          </div>
+        )}
+        {sweep.isPending && (
+          <div className="alert">
+            <span className="loading loading-spinner loading-sm" />
+            {t("Sweeping the trash directory...")}
+          </div>
+        )}
+        {audit && auditTotal > 0 && (
+          <div id="trash-audit" className="alert alert-warning">
+            <HeroIcon name="hero-exclamation-triangle" className="h-5 w-5" />
+            <div>
+              <div className="font-medium">
+                {t.nt(
+                  "%{count} file in the trash directory that nothing will purge",
+                  "%{count} files in the trash directory that nothing will purge",
+                  auditTotal,
+                  { count: auditTotal },
+                )}
+              </div>
+              <div className="text-sm opacity-80">
+                {t(
+                  "%{retained} kept by a restore that found the library path occupied, %{orphaned} with no record behind them.",
+                  { retained: audit.retained.length, orphaned: audit.orphaned.length },
+                )}{" "}
+                {t("Total %{size}.", { size: formatFileSize(auditBytes) })}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span id={`trash-reason-${f.id}`} className={`badge badge-sm ${BADGES[f.trashed_reason ?? ""] ?? "badge-ghost"}`}>
-                {reasonLabel(t, f.trashed_reason)}
-              </span>
-              <button
-                id={`trash-restore-${f.id}`}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                aria-labelledby={`trash-restore-${f.id} trash-label-${f.id}`}
-                onClick={() => restore.mutate(f)}
-              >
-                {t("Restore")}
-              </button>
-              <button
-                id={`trash-purge-${f.id}`}
-                type="button"
-                className="btn btn-ghost btn-sm text-error"
-                aria-labelledby={`trash-purge-${f.id} trash-label-${f.id}`}
-                onClick={() => {
-                  if (window.confirm(t("Permanently delete this file? This cannot be undone."))) purge.mutate(f);
-                }}
-              >
-                {t("Delete permanently")}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      {total > pageSize && (
-        <div id="trash-pagination" className="flex items-center justify-between gap-3">
-          <span className="text-sm text-base-content/60">
-            {t("Showing %{from}-%{to} of %{total}", {
-              from: shownPage * pageSize + 1,
-              to: Math.min((shownPage + 1) * pageSize, total),
-              total,
-            })}
-          </span>
-          <div className="join">
-            <button
-              id="trash-page-prev"
-              type="button"
-              className="btn btn-sm join-item"
-              disabled={shownPage === 0}
-              onClick={() => setPage(shownPage - 1)}
-            >
-              {t("Prev")}
-            </button>
-            <button
-              id="trash-page-next"
-              type="button"
-              className="btn btn-sm join-item"
-              disabled={shownPage >= lastPage}
-              onClick={() => setPage(shownPage + 1)}
-            >
-              {t("Next")}
+            <button id="trash-sweep" type="button" className="btn btn-sm" disabled={sweep.isPending} onClick={() => sweep.mutate()}>
+              {t("Sweep them")}
             </button>
           </div>
+        )}
+
+        <div className="overflow-x-auto">
+          <SegmentedControl
+            id="trash-reason-filter"
+            label={t("Filter by reason")}
+            value={filter ?? ""}
+            onChange={(v) => changeFilter(v === "" ? null : v)}
+            options={[
+              { value: "", label: t.pt("selection", "All"), id: "trash-filter-all" },
+              ...visibleReasons.map(([r, name]) => ({
+                value: r,
+                id: `trash-filter-${r}`,
+                label: t("%{label} (%{count})", { label: name, count: counts.get(r) ?? 0 }),
+              })),
+            ]}
+          />
         </div>
-      )}
+
+        {selectedCount > 0 && (
+          <div id="trash-bulk-bar" className="flex flex-wrap items-center gap-3 rounded-lg bg-base-200 p-3">
+            <span className="font-medium">
+              {t.nt("%{count} selected", "%{count} selected", selectedCount, { count: selectedCount })}
+            </span>
+            <button id="trash-bulk-restore" type="button" className="btn btn-sm" onClick={() => bulk.mutate("restore")}>
+              <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" /> {t("Restore")}
+            </button>
+            <button
+              id="trash-bulk-purge"
+              type="button"
+              className="btn btn-sm btn-error"
+              onClick={() => {
+                if (window.confirm(t("Permanently delete every selected file? This cannot be undone."))) bulk.mutate("purge");
+              }}
+            >
+              <HeroIcon name="hero-x-mark" className="h-4 w-4" /> {t("Delete permanently")}
+            </button>
+            <button id="trash-clear-selection" type="button" className="btn btn-sm btn-ghost" onClick={clearSelection}>
+              {t.pt("selection", "Clear")}
+            </button>
+            {selection.kind === "ids" && total > pageSize && (
+              <button
+                id="trash-select-all-matching"
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setSelection({ kind: "all", reason: filter })}
+              >
+                {t.nt("Select all %{count} matching", "Select all %{count} matching", total, { count: total })}
+              </button>
+            )}
+          </div>
+        )}
+
+        <AdminList
+          id="trash-list"
+          items={data?.files ?? []}
+          empty={t("Nothing in the trash.")}
+          row={(f) => (
+            <AdminRow
+              key={f.id}
+              id={`trash-row-${f.id}`}
+              title={
+                <>
+                  <input
+                    id={`trash-select-${f.id}`}
+                    type="checkbox"
+                    className="checkbox checkbox-sm"
+                    checked={isSelected(f.id)}
+                    onChange={() => toggle(f.id)}
+                  />
+                  {label(f)}
+                </>
+              }
+              descriptor={t("%{size} · Trashed %{age} · Purges %{due}", {
+                size: formatFileSize(f.size),
+                age: relativeAge(t, f.trashed_at),
+                due: purgeDue(t, f.trashed_at, retention),
+              })}
+              badges={
+                <span id={`trash-reason-${f.id}`} className={`badge badge-sm ${BADGES[f.trashed_reason ?? ""] ?? "badge-ghost"}`}>
+                  {reasonLabel(t, f.trashed_reason)}
+                </span>
+              }
+              actions={
+                <RowActions>
+                  <RowAction
+                    id={`trash-restore-${f.id}`}
+                    icon="hero-arrow-uturn-left"
+                    title={t("Restore")}
+                    onClick={() => restore.mutate(f)}
+                  />
+                  <RowAction
+                    id={`trash-purge-${f.id}`}
+                    icon="hero-x-mark"
+                    title={t("Delete permanently")}
+                    destructive
+                    onClick={() => {
+                      if (window.confirm(t("Permanently delete this file? This cannot be undone."))) purge.mutate(f);
+                    }}
+                  />
+                </RowActions>
+              }
+            />
+          )}
+        />
+
+        {total > pageSize && (
+          <div id="trash-pagination" className="flex items-center justify-between gap-3">
+            <span className="text-sm text-base-content/60">
+              {t("Showing %{from}-%{to} of %{total}", {
+                from: shownPage * pageSize + 1,
+                to: Math.min((shownPage + 1) * pageSize, total),
+                total,
+              })}
+            </span>
+            <div className="join">
+              <button
+                id="trash-page-prev"
+                type="button"
+                className="btn btn-sm join-item"
+                disabled={shownPage === 0}
+                onClick={() => setPage(shownPage - 1)}
+              >
+                <HeroIcon name="hero-chevron-left" className="h-4 w-4" /> {t("Prev")}
+              </button>
+              <button
+                id="trash-page-next"
+                type="button"
+                className="btn btn-sm join-item"
+                disabled={shownPage >= lastPage}
+                onClick={() => setPage(shownPage + 1)}
+              >
+                {t("Next")} <HeroIcon name="hero-chevron-right" className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {confirmEmpty && data && (
         <Modal
@@ -547,6 +545,6 @@ export function AdminTrashPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }

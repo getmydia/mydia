@@ -269,9 +269,14 @@ export function DetailLink({
   label,
   onActivate,
   children,
+  id,
+  current,
 }: {
   href: string;
   className?: string;
+  id?: string;
+  /** Marks the link as the current page (`aria-current="page"`). */
+  current?: boolean;
   label?: string;
   /** In selection mode a click selects instead of navigating. */
   onActivate?: () => void;
@@ -289,7 +294,14 @@ export function DetailLink({
     void router.navigate({ href });
   };
   return (
-    <a href={href} className={className} aria-label={label} onClick={onClick}>
+    <a
+      id={id}
+      href={href}
+      className={className}
+      aria-label={label}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+    >
       {children}
     </a>
   );

@@ -17,6 +17,7 @@ import { CopyStreamLink } from "../streaming/CopyStreamLink";
 import { nextUpQuery, progressQuery } from "../streaming/queries";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
+import { usePageTitle } from "./usePageTitle";
 import {
   CategoryBadge,
   ProgressBar,
@@ -350,6 +351,7 @@ function todayInZone(timeZone: unknown): string | undefined {
 
 function Detail({ item }: { item: Detail }) {
   const t = useT();
+  usePageTitle(item.title);
   const me = useMe().data;
   const today = todayInZone((me?.preferences as Record<string, unknown> | undefined)?.time_zone);
   const canEdit = canEditMedia(me?.role);

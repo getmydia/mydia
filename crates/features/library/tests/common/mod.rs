@@ -241,10 +241,15 @@ impl Fixture<'_> {
     }
 
     pub async fn insert_library_path(&self, path: &str) -> Uuid {
+        self.insert_library_path_of(path, "mixed").await
+    }
+
+    /// A library path row of the given type (`movies`, `series`, `mixed`).
+    pub async fn insert_library_path_of(&self, path: &str, kind: &str) -> Uuid {
         let id = Uuid::new_v4();
         self.exec(&format!(
             "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
-             VALUES ('{id}', '{path}', 'mixed', '{TS}', '{TS}')"
+             VALUES ('{id}', '{path}', '{kind}', '{TS}', '{TS}')"
         ))
         .await;
         id
