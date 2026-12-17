@@ -105,7 +105,7 @@ evidence = [
     "mydia-streaming::dashboard::dashboard_lists_live_session_and_queued_job",
     "mydia-streaming::dashboard::dashboard_lists_jobs_and_cancels_one",
 ]
-notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart with recent plays and a table view, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset)."
+notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
 
 [[entry]]
 id = "page:/admin/jobs"
@@ -113,9 +113,11 @@ status = "ported"
 evidence = [
     "mydia-system::jobs_admin::jobs_routes_require_admin_auth",
     "mydia-system::jobs_admin::jobs_list_filters_counts_and_actions_on_both_backends",
+    "mydia-system::jobs_admin::schedule_lists_the_crontab_with_latest_runs_and_stats",
+    "mydia-system::jobs_admin::trigger_enqueues_the_entry_with_its_args",
     "system.spec.ts::admin_jobs_page_lists_jobs",
 ]
-notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. A cross-slice manual trigger list of every feature's cron jobs is still missing (no cron listing/trigger API yet)."
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. The Scheduled Jobs table lists every feature's cron entries from the kernel `Crontab` service with next run, latest run and stats, and \"Trigger now\" enqueues an entry with its declared args (`GET /api/v1/system/jobs/schedule`, `POST /api/v1/system/jobs/trigger`); the page's chrome, tables and dialogs follow `JobsLive` (the queue-stats, worker, retry and discard widgets this port had before are gone, as Elixir has none). The \"failed\" history filter, which Elixir offers though no job has that state, lists nothing."
 
 [[entry]]
 id = "page:/admin/status"
@@ -124,7 +126,7 @@ evidence = [
     "system.spec.ts::status_page_shows_database",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "No Elixir version stat, and no admin hub tab strip (#admin-page-tabs / #admin-page-switcher) across the System hub pages. Download client and indexer counts show a dash until their slices exist; the stuck-upgrades alert, the update-available badge and the version link to /changelog arrive with their owners."
+notes = "The page follows `AdminSystemLive`: hub tabs, System, Database and Configuration sections, the version linking to /changelog with the update-available badge. Download client and indexer counts come from the downloads and indexers APIs. SIMPLIFIED: the runtime stat reads \"Rust\" with the compiler version where Elixir shows its Elixir version, and the stuck-upgrades alert is not ported."
 
 [[entry]]
 id = "page:/changelog"

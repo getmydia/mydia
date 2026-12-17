@@ -165,6 +165,15 @@ pub async fn run_with(
             feature: "jobs",
             message,
         })?;
+    // The admin jobs page lists these schedules and triggers them by hand.
+    services
+        .insert(Arc::new(mydia_jobs::Crontab::new(
+            features.iter().flat_map(|f| f.cron()),
+        )))
+        .map_err(|message| BootError::Feature {
+            feature: "jobs",
+            message,
+        })?;
     for feature in &features {
         feature
             .provide(&ctx, &mut services)

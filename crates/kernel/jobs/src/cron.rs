@@ -48,6 +48,29 @@ impl CronEntry {
     }
 }
 
+/// Every cron entry the features registered, kept in `Services` so the
+/// admin jobs page can list schedules (Elixir's `Oban.config().plugins`
+/// crontab, read by `Mydia.Jobs.list_cron_jobs/0`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Crontab(Vec<CronEntry>);
+
+impl Crontab {
+    pub fn new(entries: impl IntoIterator<Item = CronEntry>) -> Self {
+        Crontab(entries.into_iter().collect())
+    }
+
+    /// The entries, in registration order.
+    pub fn entries(&self) -> &[CronEntry] {
+        &self.0
+    }
+
+    /// The entry enqueuing `worker` (a worker name such as
+    /// `Mydia.Jobs.LibraryScanner`), for a manual trigger.
+    pub fn find(&self, worker: &str) -> Option<&CronEntry> {
+        self.0.iter().find(|entry| entry.worker.name == worker)
+    }
+}
+
 /// A parsed expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronExpr {
@@ -126,6 +149,36 @@ impl CronExpr {
             months,
             weekdays: parse_field(&translate(wd, &DOW), 0, 6).map_err(err)?,
         })
+    }
+
+    /// The first minute after `at` (UTC) the expression fires in, looking
+    /// at most five years ahead (`Crontab.Scheduler.get_next_run_date/2`).
+    pub fn next_after(&self, at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let start = at.with_second(0)?.with_nanosecond(0)? + chrono::Duration::minutes(1);
+        let mut candidate = start;
+        let limit = start + chrono::Duration::days(366 * 5);
+        while candidate < limit {
+            if !bit(self.months, candidate.month()) {
+                // Skip to the first minute of the next month.
+                let (year, month) = if candidate.month() == 12 {
+                    (candidate.year() + 1, 1)
+                } else {
+                    (candidate.year(), candidate.month() + 1)
+                };
+                candidate = candidate
+                    .with_day(1)?
+                    .with_month(month)?
+                    .with_year(year)?
+                    .with_hour(0)?
+                    .with_minute(0)?;
+                continue;
+            }
+            if self.matches(candidate) {
+                return Some(candidate);
+            }
+            candidate += chrono::Duration::minutes(1);
+        }
+        None
     }
 
     /// Whether the expression fires in the minute containing `at` (UTC).
@@ -279,6 +332,30 @@ mod tests {
         ] {
             assert!(CronExpr::parse(expr).is_ok(), "{expr}");
         }
+    }
+
+    #[test]
+    fn next_after_finds_the_following_minute() {
+        let every_six_hours = CronExpr::parse("0 */6 * * *").unwrap();
+        assert_eq!(
+            every_six_hours.next_after(at(2026, 12, 16, 7, 30)),
+            Some(at(2026, 12, 16, 12, 0))
+        );
+        // Strictly after: a matching minute is not its own next run.
+        assert_eq!(
+            every_six_hours.next_after(at(2026, 12, 16, 12, 0)),
+            Some(at(2026, 12, 16, 18, 0))
+        );
+        let sundays = CronExpr::parse("0 2 * * 0").unwrap();
+        assert_eq!(
+            sundays.next_after(at(2026, 12, 16, 0, 0)),
+            Some(at(2026, 12, 20, 2, 0))
+        );
+        let yearly = CronExpr::parse("0 0 1 1 *").unwrap();
+        assert_eq!(
+            yearly.next_after(at(2026, 12, 16, 0, 0)),
+            Some(at(2027, 1, 1, 0, 0))
+        );
     }
 
     #[test]

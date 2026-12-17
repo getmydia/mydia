@@ -30,7 +30,7 @@ mod unique;
 mod worker;
 
 pub use admin::{ExecutingJob, HistoryFilter, PENDING_STATES};
-pub use cron::{CronEntry, CronExpr};
+pub use cron::{CronEntry, CronExpr, Crontab};
 pub use engine::{
     CRON_GUARD, Engine, EngineBuilder, PRUNE_INTERVAL, PRUNE_LIMIT, STALE_EXECUTING_AFTER,
 };

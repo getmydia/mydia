@@ -23,7 +23,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, api_router};
-use mydia_jobs::{Jobs, WorkerDef};
+use mydia_jobs::{CronEntry, Crontab, Jobs, WorkerDef};
 use mydia_system::SystemFeature;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -87,6 +87,21 @@ async fn make_app(test_db: &TestDb) -> (Router, Arc<Jobs>) {
         .insert::<dyn Authenticator>(Arc::new(StubAuth))
         .unwrap();
     services.insert(jobs.clone()).unwrap();
+    services
+        .insert(Arc::new(Crontab::new([
+            CronEntry::new(
+                "0 */6 * * *",
+                WorkerDef::new("Mydia.Jobs.UpdateCheck")
+                    .queue("maintenance")
+                    .max_attempts(1),
+            )
+            .args(json!({"spread": true})),
+            CronEntry::new(
+                "*/5 * * * *",
+                WorkerDef::new("Mydia.Jobs.LibraryScanner").queue("media"),
+            ),
+        ])))
+        .unwrap();
     let state = AppState {
         db: test_db.db().clone(),
         events: EventBus::new(4),
@@ -316,5 +331,159 @@ async fn jobs_list_filters_counts_and_actions_on_both_backends() {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(retried_bumped["state"], "available");
         assert_eq!(retried_bumped["max_attempts"], 4);
+    }
+}
+
+async fn post_json(router: &Router, path: &str, token: &str, body: &Value) -> (StatusCode, Value) {
+    let res = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn schedule_lists_the_crontab_with_latest_runs_and_stats() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (router, jobs) = make_app(&test_db).await;
+
+        // Needs admin.
+        let (st, _) = call_json(&router, "GET", "/api/v1/system/jobs/schedule", None).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
+        let (st, _) = call_json(
+            &router,
+            "GET",
+            "/api/v1/system/jobs/schedule",
+            Some("user-token"),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
+
+        // Nothing has run: no latest job, zero figures, the next minute of the expression.
+        let (st, body) = call_json(
+            &router,
+            "GET",
+            "/api/v1/system/jobs/schedule",
+            Some("admin-token"),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{backend:?}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let update = &items[0];
+        assert_eq!(update["worker"], "Mydia.Jobs.UpdateCheck");
+        assert_eq!(update["worker_name"], "Update check");
+        assert_eq!(update["schedule"], "0 */6 * * *");
+        assert!(update["latest_job"].is_null());
+        assert_eq!(update["stats"]["total_executions"], 0);
+        assert_eq!(update["stats"]["success_rate"], 0.0);
+        assert!(update["view_path"].is_null());
+        // 1_800_000_000 is 2027-01-15 08:00:00 UTC: the next six-hour mark is 12:00.
+        assert_eq!(update["next_run"], "2027-01-15T12:00:00Z");
+        assert_eq!(items[1]["view_path"], "/media");
+        assert_eq!(items[1]["next_run"], "2027-01-15T08:05:00Z");
+
+        // A job of the worker shows as its latest run and in the figures.
+        let def = WorkerDef::new("Mydia.Jobs.UpdateCheck").queue("maintenance");
+        let job = jobs.insert(def.new_job(json!({}))).await.unwrap().job;
+        let (_, body) = call_json(
+            &router,
+            "GET",
+            "/api/v1/system/jobs/schedule",
+            Some("admin-token"),
+        )
+        .await;
+        let update = &body["items"][0];
+        assert_eq!(update["latest_job"]["id"], job.id);
+        assert_eq!(update["latest_job"]["state"], "available");
+        // The figures count attempted jobs only (`get_job_stats/1`).
+        assert_eq!(update["stats"]["total_executions"], 0);
+
+        // Once it completed after 2.5 s the figures show it.
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "UPDATE oban_jobs SET state = 'completed', attempt = 1, \
+                 attempted_at = '2027-01-15 07:00:00.000000', \
+                 completed_at = '2027-01-15 07:00:02.500000' WHERE id = {}",
+                job.id
+            )],
+        )
+        .await;
+        let (_, body) = call_json(
+            &router,
+            "GET",
+            "/api/v1/system/jobs/schedule",
+            Some("admin-token"),
+        )
+        .await;
+        let stats = &body["items"][0]["stats"];
+        assert_eq!(stats["total_executions"], 1, "{backend:?}");
+        assert_eq!(stats["completed_count"], 1);
+        assert_eq!(stats["success_rate"], 100.0);
+        assert_eq!(stats["avg_duration_ms"], 2500);
+    }
+}
+
+#[tokio::test]
+async fn trigger_enqueues_the_entry_with_its_args() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (router, jobs) = make_app(&test_db).await;
+
+        let (st, _) = post_json(
+            &router,
+            "/api/v1/system/jobs/trigger",
+            "user-token",
+            &json!({"worker": "Mydia.Jobs.UpdateCheck"}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
+
+        let (st, body) = post_json(
+            &router,
+            "/api/v1/system/jobs/trigger",
+            "admin-token",
+            &json!({"worker": "Mydia.Jobs.UpdateCheck"}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body["worker"], "Mydia.Jobs.UpdateCheck");
+        assert_eq!(body["queue"], "maintenance");
+        assert_eq!(body["args"], json!({"spread": true}));
+        assert_eq!(
+            jobs.latest_job("Mydia.Jobs.UpdateCheck")
+                .await
+                .unwrap()
+                .map(|j| j.id),
+            body["id"].as_i64()
+        );
+
+        // A worker outside the crontab is not found.
+        let (st, _) = post_json(
+            &router,
+            "/api/v1/system/jobs/trigger",
+            "admin-token",
+            &json!({"worker": "Mydia.Jobs.Unknown"}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
     }
 }

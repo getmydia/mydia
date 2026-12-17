@@ -12,6 +12,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::System;
+use crate::update_check::AvailableUpdate;
 
 /// Which database engine the server runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -45,7 +46,14 @@ pub struct DatabaseStatus {
 /// The running server process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SystemInfo {
+    /// `System.app_version/0`: `BUILD_VERSION` (`0.0.0-dev` when unset) plus
+    /// `*<commit>` when `BUILD_COMMIT` is set.
     pub app_version: String,
+    /// The compiler the binary was built with, `rustc 1.x.y` (Elixir's
+    /// status page shows its runtime version in this place).
+    pub runtime_version: String,
+    /// A newer release the update check found (`Mydia.UpdateCheck.available_update/0`).
+    pub available_update: Option<AvailableUpdate>,
     /// A debug build.
     pub dev_mode: bool,
     /// Resident memory, from `/proc/self/status` where available.
@@ -145,7 +153,9 @@ impl System {
         Status {
             database,
             system: SystemInfo {
-                app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                app_version: crate::compat::server_version(),
+                runtime_version: env!("MYDIA_RUSTC_VERSION").to_owned(),
+                available_update: None,
                 dev_mode: cfg!(debug_assertions),
                 memory_used_bytes: memory_used_bytes(),
                 uptime_seconds: uptime_seconds(),

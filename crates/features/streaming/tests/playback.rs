@@ -559,3 +559,65 @@ async fn rest_show_next_up_follows_progress() {
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 }
+
+/// `GET /api/v1/playback/episode/{id}/context`: the episode's show and its
+/// skip marks from the episode's metadata.
+#[tokio::test]
+async fn rest_episode_context_names_the_show_and_skip_marks() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let p = env.user(Restrictions::default()).await;
+        let (show, eps) = env.show("Show", "tv_show", &[(1, 1), (1, 2)]).await;
+        env.sql(&[format!(
+            "UPDATE episodes SET metadata = '{{\"intro_start\": 5, \"intro_end\": 65.5, \"credits_start\": 1300}}' \
+             WHERE id = '{}'",
+            eps[0]
+        )])
+        .await;
+        let uri = |id: &str| format!("/api/v1/playback/episode/{id}/context");
+
+        let (status, body) = env
+            .request(Method::GET, &uri(&eps[0].to_string()), Some(&p), None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({
+                "media_item_id": show.to_string(),
+                "intro_start": 5.0,
+                "intro_end": 65.5,
+                "credits_start": 1300.0,
+            })
+        );
+        // No marks: the fields are null.
+        let (status, body) = env
+            .request(Method::GET, &uri(&eps[1].to_string()), Some(&p), None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({"media_item_id": show.to_string(), "intro_start": null, "intro_end": null, "credits_start": null})
+        );
+
+        // Hidden, malformed and unknown ids are the same 404; anonymous is 401.
+        let restricted = env
+            .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+            .await;
+        for (who, id) in [
+            (&restricted, eps[0].to_string()),
+            (&p, "nope".to_owned()),
+            (&p, Uuid::new_v4().to_string()),
+        ] {
+            let res = env.request(Method::GET, &uri(&id), Some(who), None).await;
+            assert_eq!(
+                res,
+                (StatusCode::NOT_FOUND, json!({"error": "Episode not found"})),
+                "{id}"
+            );
+        }
+        let (status, _) = env
+            .request(Method::GET, &uri(&eps[0].to_string()), None, None)
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}

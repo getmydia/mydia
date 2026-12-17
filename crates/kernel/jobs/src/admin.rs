@@ -101,6 +101,32 @@ impl Jobs {
         Ok(sql::query_jobs(self.db().conn(), &q).await?.pop())
     }
 
+    /// The mean seconds a completed job of `worker` ran (the average in
+    /// `get_job_stats/1`); `None` when none completed.
+    pub async fn avg_completed_duration_secs(
+        &self,
+        worker: &str,
+    ) -> Result<Option<f64>, JobsError> {
+        let average = match sql::backend_of(self.db().conn()) {
+            mydia_db::Backend::Sqlite => {
+                "AVG((julianday(completed_at) - julianday(attempted_at)) * 86400.0)"
+            }
+            mydia_db::Backend::Postgres => {
+                "AVG(EXTRACT(EPOCH FROM (completed_at - attempted_at)))::float8"
+            }
+        };
+        let mut q = Query::select();
+        q.from(sql::TABLE)
+            .expr_as(Expr::cust(average), Alias::new("avg_secs"))
+            .and_where(Expr::col("worker").eq(worker))
+            .and_where(sql::state_col().eq(JobState::Completed.value()));
+        let row = self.db().conn().query_one(&q).await?;
+        Ok(row
+            .map(|r| r.try_get::<Option<f64>>("", "avg_secs"))
+            .transpose()?
+            .flatten())
+    }
+
     /// Attempted jobs of `worker` by state (the counts behind
     /// `get_job_stats/1`).
     pub async fn counts_by_state(

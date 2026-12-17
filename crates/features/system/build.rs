@@ -82,6 +82,24 @@ impl PartialOrd for SemVer {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let version = std::process::Command::new(rustc)
+        .arg("--version")
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map_or_else(
+            || "rustc unknown".to_owned(),
+            |text| {
+                let mut words = text.split_whitespace();
+                format!(
+                    "{} {}",
+                    words.next().unwrap_or("rustc"),
+                    words.next().unwrap_or("unknown")
+                )
+            },
+        );
+    println!("cargo:rustc-env=MYDIA_RUSTC_VERSION={version}");
     let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let changelog_dir = manifest_dir.join("priv").join("changelog");
     println!("cargo:rerun-if-changed={}", changelog_dir.display());

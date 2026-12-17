@@ -13,9 +13,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
 use mydia_http::{ApiError, AppState};
-use mydia_jobs::{JobState, Jobs};
+use mydia_jobs::{Crontab, JobState, Jobs};
 use serde::Deserialize;
-use utoipa::{IntoParams, OpenApi};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
 use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
@@ -25,10 +25,11 @@ use crate::errors::{
 use crate::hooks::ChangelogSeen;
 use crate::jobs_admin::{
     AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
-    WorkerCountsView,
+    ScheduleResponse, ScheduledJobStats, ScheduledJobView, WorkerCountsView,
 };
 use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
+use crate::update_check::{AvailableUpdate, UpdateCheckSlot};
 use crate::{System, SystemError};
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -43,6 +44,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/errors/{id}/mute", post(mute_error))
         .route("/errors/{id}/unmute", post(unmute_error))
         .route("/jobs", get(list_jobs))
+        .route("/jobs/schedule", get(scheduled_jobs))
+        .route("/jobs/trigger", post(trigger_job))
         .route("/jobs/{id}", get(get_job))
         .route("/jobs/{id}/retry", post(retry_job))
         .route("/jobs/{id}/cancel", post(cancel_job))
@@ -64,6 +67,8 @@ pub(crate) fn routes() -> Router<AppState> {
         unmute_error,
         delete_error,
         list_jobs,
+        scheduled_jobs,
+        trigger_job,
         get_job,
         retry_job,
         cancel_job,
@@ -79,6 +84,7 @@ pub(crate) fn routes() -> Router<AppState> {
         DatabaseStatus,
         Adapter,
         SystemInfo,
+        AvailableUpdate,
         Counts,
         PlaybackStats,
         DayPlays,
@@ -94,6 +100,10 @@ pub(crate) fn routes() -> Router<AppState> {
         ExecutingJobView,
         WorkerCountsView,
         JobListResponse,
+        ScheduleResponse,
+        ScheduledJobView,
+        ScheduledJobStats,
+        TriggerJobRequest,
         ChangelogEntry,
         ChangelogResponse
     )),
@@ -164,7 +174,12 @@ pub(crate) async fn activity(
     )
 )]
 pub(crate) async fn status(State(state): State<AppState>, AtLeast(_): AdminUser) -> Json<Status> {
-    Json(System::status(&state.db, &state.config).await)
+    let mut status = System::status(&state.db, &state.config).await;
+    status.system.available_update = state
+        .services
+        .get::<UpdateCheckSlot>()
+        .and_then(|slot| slot.get());
+    Json(status)
 }
 
 /// Query parameters of the playback stats.
@@ -519,6 +534,66 @@ pub(crate) async fn retry_job(
     let system = System::new(state.db.clone(), state.clock.clone());
     let jobs = state.services.get::<Jobs>();
     Ok(Json(system.retry_job(jobs.as_deref(), id).await?))
+}
+
+/// The scheduled (cron) jobs with their latest run, next run and figures.
+#[utoipa::path(
+    get,
+    path = "/jobs/schedule",
+    operation_id = "system_list_scheduled_jobs",
+    tag = "system",
+    responses(
+        (status = 200, description = "Scheduled jobs", body = ScheduleResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn scheduled_jobs(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<ScheduleResponse>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    let crontab = state.services.get::<Crontab>().unwrap_or_default();
+    Ok(Json(
+        system.scheduled_jobs(jobs.as_deref(), &crontab).await?,
+    ))
+}
+
+/// Body of `POST /jobs/trigger`.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct TriggerJobRequest {
+    /// The worker module of a scheduled job, e.g. `Mydia.Jobs.LibraryScanner`.
+    worker: String,
+}
+
+/// Enqueues a scheduled job now, outside its schedule.
+#[utoipa::path(
+    post,
+    path = "/jobs/trigger",
+    operation_id = "system_trigger_job",
+    tag = "system",
+    request_body = TriggerJobRequest,
+    responses(
+        (status = 200, description = "The queued job", body = AdminJobView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "No scheduled job runs that worker")
+    )
+)]
+pub(crate) async fn trigger_job(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Json(body): Json<TriggerJobRequest>,
+) -> Result<Json<AdminJobView>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    let crontab = state.services.get::<Crontab>().unwrap_or_default();
+    Ok(Json(
+        system
+            .trigger_job(jobs.as_deref(), &crontab, &body.worker)
+            .await?,
+    ))
 }
 
 /// Cancels a non-final job.

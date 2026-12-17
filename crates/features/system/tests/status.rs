@@ -67,7 +67,13 @@ async fn status_reports_backend() {
                 assert_eq!((db.path.as_ref(), db.exists), (None, None));
             }
         }
-        assert_eq!(status.system.app_version, env!("CARGO_PKG_VERSION"));
+        // The build's version, `0.0.0-dev` without `BUILD_VERSION` (as the Elixir app's).
+        assert_eq!(
+            status.system.app_version,
+            mydia_system::compat::server_version()
+        );
+        assert!(status.system.runtime_version.starts_with("rustc "));
+        assert!(status.system.available_update.is_none());
         assert_eq!(status.system.dev_mode, cfg!(debug_assertions));
         if cfg!(target_os = "linux") {
             assert!(status.system.memory_used_bytes.unwrap() > 0);
