@@ -25,9 +25,11 @@ function installLabel(t: ReturnType<typeof useT>, item: PluginStoreItem): string
 export function PluginStoreModal({
   onClose,
   onReview,
+  onSideload,
 }: {
   onClose: () => void;
   onReview: (item: PluginStoreItem) => void;
+  onSideload: () => void;
 }) {
   const t = useT();
   const browse = useQuery({ queryKey: pluginsKeys.store, queryFn: browseStore });
@@ -126,7 +128,11 @@ export function PluginStoreModal({
           )}
         </div>
       )}
-      <div className="mt-6 flex justify-end">
+      <div className="mt-6 flex justify-end gap-2">
+        {/* SIMPLIFIED(page:/admin/plugins): Elixir's admin UI has no sideload; the SPA keeps it reachable from the store, off the default page so the header matches. */}
+        <button id="sideload-plugin" type="button" className="btn btn-outline" onClick={onSideload}>
+          {t("Sideload plugin")}
+        </button>
         <button id="close-store" type="button" className="btn btn-ghost" onClick={onClose}>
           {t("Close")}
         </button>

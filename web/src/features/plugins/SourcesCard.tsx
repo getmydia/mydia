@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { AdminSection, AdminTable, RowAction } from "./AdminKit";
+import { HeroIcon } from "./HeroIcon";
 import {
   type PluginSource,
   addSource,
@@ -81,93 +82,71 @@ export function SourcesCard() {
   };
 
   const rows = sources.data ?? [];
+  const sourceRowId = (source: PluginSource) => (source.official ? "source-row-official" : `source-row-${source.id}`);
 
   return (
-    <section
-      id="plugin-sources"
-      aria-label={t("Plugin sources")}
-      className="space-y-3 rounded-lg border border-base-300 bg-base-200 p-4"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 font-semibold">
-          <Icon name="globe-alt" className="h-5 w-5 text-base-content/60" />
-          {t("Plugin sources")}
-        </h3>
-        <button id="add-source" type="button" className="btn btn-primary btn-sm" onClick={openAdd}>
-          <Icon name="plus-circle" className="h-4 w-4" />
-          {t("Add source")}
-        </button>
-      </div>
-
-      {sources.isError && (
-        <div role="alert" className="alert alert-error">
-          <span>{t("An error occurred")}</span>
+    <div id="plugin-sources">
+      <AdminSection title={t("Plugin sources")} icon="globe-alt">
+        <div className="flex justify-end">
+          <button id="add-source" type="button" className="btn btn-sm btn-primary" onClick={openAdd}>
+            <HeroIcon name="plus" className="w-4 h-4" /> {t("Add source")}
+          </button>
         </div>
-      )}
 
-      {sources.isSuccess && rows.length === 0 && (
-        <p className="text-sm text-base-content/60">{t("No plugin sources.")}</p>
-      )}
+        {sources.isError && (
+          <div role="alert" className="alert alert-error">
+            <span>{t("An error occurred")}</span>
+          </div>
+        )}
 
-      {rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <table id="plugin-sources-table" className="table table-sm">
-            <thead>
-              <tr>
-                <th>{t("Name")}</th>
-                <th>URL</th>
-                <th>{t("Key")}</th>
-                <th>{t("Plugins")}</th>
-                <th>{t("Status")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((source) => {
-                const rowId = source.official ? "source-row-official" : `source-row-${source.id}`;
-                return (
-                  <tr key={rowId} id={rowId}>
-                    <td className="break-words font-medium">
-                      {source.official ? t("Mydia plugin index") : source.name || source.url}
-                    </td>
-                    <td className="text-xs break-all">{source.url}</td>
-                    <td className="font-mono text-xs">{source.key_id ?? "—"}</td>
-                    <td>{source.plugin_count ?? "—"}</td>
-                    <td>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {source.official && <span className="badge badge-ghost badge-sm">{t("Official")}</span>}
-                        {source.declared && (
-                          <span className="badge badge-ghost badge-sm" title={t("Set in the environment or config file")}>
-                            {t("Declared")}
-                          </span>
-                        )}
-                        {!source.enabled && <span className="badge badge-ghost badge-sm">{t("Disabled")}</span>}
-                        {source.last_error && (
-                          <span className="text-xs break-words text-error">{source.last_error}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      {source.removable && (
-                        <button
-                          id={`remove-source-${source.id}`}
-                          type="button"
-                          className="btn btn-ghost btn-xs text-error"
-                          title={t("Remove")}
-                          aria-label={t("Remove")}
-                          onClick={() => setRemoveTarget(source)}
-                        >
-                          <Icon name="trash" className="h-4 w-4" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+        {sources.isSuccess && (
+          <AdminTable
+            id="plugin-sources-table"
+            rows={rows}
+            rowId={sourceRowId}
+            empty={t("No plugin sources.")}
+            columns={[
+              {
+                label: t("Name"),
+                cell: (source) => (
+                  <span className="font-medium break-words">
+                    {source.official ? t("Mydia plugin index") : source.name || source.url}
+                  </span>
+                ),
+              },
+              { label: "URL", cell: (source) => <span className="text-xs break-all">{source.url}</span> },
+              { label: t("Key"), cell: (source) => <span className="font-mono text-xs">{source.key_id}</span> },
+              { label: t("Plugins"), cell: (source) => source.plugin_count },
+              {
+                label: t("Status"),
+                cell: (source) => (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {source.official && <span className="badge badge-sm badge-ghost">{t("Official")}</span>}
+                    {source.declared && (
+                      <span className="badge badge-sm badge-ghost" title={t("Set in the environment or config file")}>
+                        {t("Declared")}
+                      </span>
+                    )}
+                    {!source.enabled && <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>}
+                    {source.last_error && <span className="text-error text-xs break-words">{source.last_error}</span>}
+                  </div>
+                ),
+              },
+            ]}
+            action={(source) =>
+              source.removable ? (
+                <RowAction
+                  id={`remove-source-${source.id}`}
+                  icon="trash"
+                  title={t("Remove")}
+                  destructive
+                  onClick={() => setRemoveTarget(source)}
+                />
+              ) : null
+            }
+          />
+        )}
+      </AdminSection>
 
       {adding && (
         <Modal id="add-source-modal" title={t("Add a plugin source")} onClose={closeAdd}>
@@ -273,6 +252,6 @@ export function SourcesCard() {
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

@@ -1743,3 +1743,49 @@ plugin_instances:
         assert_eq!(ids_before, ids_after);
     }
 }
+
+#[tokio::test]
+async fn embedded_bundled_plugins_seed_enabled_and_keep_admin_choices() {
+    // No `MYDIA_BUNDLED_PLUGINS_DIR` and no `priv/plugins` beside the crate:
+    // the manifests compiled into the binary are what seeds.
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        f.service.ensure_bundled().await.unwrap();
+
+        let mut slugs: Vec<String> = f
+            .service
+            .list_configs()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|c| c.slug)
+            .collect();
+        slugs.sort();
+        assert_eq!(slugs, ["plex", "simkl_sync", "webhook-notifier"]);
+
+        let simkl = f.service.fetch_config("simkl_sync").await.unwrap();
+        assert_eq!(simkl.source_url.as_deref(), Some("bundled"));
+        assert!(simkl.enabled);
+        assert_eq!(simkl.name, "Simkl Sync");
+        assert_eq!(simkl.version.as_deref(), Some("1.1.0"));
+        assert!(simkl.wasm_module.is_none());
+        assert_eq!(
+            simkl.granted_capabilities.get("net:http"),
+            Some(&json!(["api.simkl.com", "simkl.com"]))
+        );
+
+        // The Integrations page lists the device-flow plugin.
+        let connectable = mydia_plugins::connections::list_connectable(f.db_conn())
+            .await
+            .unwrap();
+        assert_eq!(connectable.len(), 1);
+        assert_eq!(connectable[0].slug, "simkl_sync");
+        assert_eq!(connectable[0].name, "Simkl Sync");
+
+        // A second pass is idempotent and never re-enables a disabled plugin.
+        f.service.set_enabled("simkl_sync", false).await.unwrap();
+        f.service.ensure_bundled().await.unwrap();
+        assert_eq!(f.service.list_configs().await.unwrap().len(), 3);
+        assert!(!f.service.fetch_config("simkl_sync").await.unwrap().enabled);
+    }
+}

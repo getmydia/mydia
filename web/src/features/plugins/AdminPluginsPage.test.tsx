@@ -96,6 +96,23 @@ function base(extra: Record<string, unknown> = {}) {
   } as Parameters<typeof stubApi>[0];
 }
 
+function queryRow(name: string): HTMLElement | null {
+  const title = Array.from(document.querySelectorAll('[id^="plugin-row-"] .truncate')).find(
+    (node) => node.textContent === name,
+  );
+  return (title?.closest('[id^="plugin-row-"]') as HTMLElement | null) ?? null;
+}
+
+function getRow(name: string): HTMLElement {
+  const row = queryRow(name);
+  if (!row) throw new Error(`no plugin row named ${name}`);
+  return row;
+}
+
+async function findRow(name: string): Promise<HTMLElement> {
+  return waitFor(() => getRow(name));
+}
+
 test("renders_installed_plugin_rows_badges_and_sources", async () => {
   const pending = installedPlugin({
     slug: "pending-plugin",
@@ -139,10 +156,10 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
   );
   renderApp("/admin/plugins");
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Plugins" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
   expect(screen.getByText("Each plugin runs with only the capabilities you approve.")).toBeInTheDocument();
 
-  const discord = await screen.findByRole("article", { name: "Discord" });
+  const discord = await findRow("Discord");
   expect(within(discord).getByText("v1.2.0")).toBeInTheDocument();
   expect(within(discord).getByText("Mydia store")).toHaveClass("badge-ghost");
   expect(within(discord).getByText("active")).toHaveClass("badge-success");
@@ -150,19 +167,19 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
   expect(within(discord).getByRole("button", { name: "Disable" })).toBeEnabled();
   expect(within(discord).getByRole("button", { name: "Settings" })).toBeEnabled();
 
-  const pendingRow = screen.getByRole("article", { name: "Pending Plugin" });
+  const pendingRow = getRow("Pending Plugin");
   expect(within(pendingRow).getByText("Third-party · Example plugins")).toHaveClass("badge-warning");
   expect(within(pendingRow).getByText("inactive")).toHaveClass("badge-ghost");
   expect(within(pendingRow).getByRole("button", { name: "Review & approve" })).toBeInTheDocument();
   expect(within(pendingRow).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
   expect(within(pendingRow).getByRole("button", { name: "Settings" })).toBeDisabled();
-  expect(within(pendingRow).getByRole("button", { name: "Settings" })).toHaveAttribute(
-    "title",
+  expect(within(pendingRow).getByRole("button", { name: "Settings" }).closest(".tooltip")).toHaveAttribute(
+    "data-tip",
     "Approve this plugin before editing its settings",
   );
   expect(within(pendingRow).getByRole("button", { name: "Remove" })).toBeInTheDocument();
 
-  const reapprovalRow = screen.getByRole("article", { name: "Reapproval" });
+  const reapprovalRow = getRow("Reapproval");
   expect(within(reapprovalRow).getByText("Sideloaded")).toBeInTheDocument();
   expect(within(reapprovalRow).getByText("needs re-approval")).toHaveClass("badge-warning");
   expect(within(reapprovalRow).getByText(/This version asks for more than you approved: new\.example/)).toBeInTheDocument();
@@ -170,11 +187,11 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
   expect(within(reapprovalRow).getByText("Living room")).toBeInTheDocument();
   expect(within(reapprovalRow).getByRole("button", { name: "Review & re-approve" })).toBeInTheDocument();
 
-  const bundledRow = screen.getByRole("article", { name: "Bundled Plugin" });
+  const bundledRow = getRow("Bundled Plugin");
   expect(within(bundledRow).getByText("Bundled")).toBeInTheDocument();
   expect(within(bundledRow).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
 
-  const sources = screen.getByRole("region", { name: "Plugin sources" });
+  const sources = document.getElementById("plugin-sources") as HTMLElement;
   expect(within(sources).getByText("Mydia plugin index")).toBeInTheDocument();
   expect(within(sources).getAllByText("ABC123FINGERPRINT").length).toBeGreaterThan(0);
   expect(within(sources).getByText("Example plugins")).toBeInTheDocument();
@@ -203,11 +220,11 @@ test("empty_state_and_settings_disabled_reason_for_configured_per_server", async
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Plex" });
+  const row = await findRow("Plex");
   expect(within(row).getByText("No instances configured yet.")).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: "Settings" })).toBeDisabled();
-  expect(within(row).getByRole("button", { name: "Settings" })).toHaveAttribute(
-    "title",
+  expect(within(row).getByRole("button", { name: "Settings" }).closest(".tooltip")).toHaveAttribute(
+    "data-tip",
     "Configured per server on Media servers",
   );
 });
@@ -234,13 +251,13 @@ test("toggles_enables_and_removes_a_plugin", async () => {
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Discord" });
+  const row = await findRow("Discord");
   fireEvent.click(within(row).getByRole("button", { name: "Disable" }));
   expect(await screen.findByText("Updated discord.")).toBeInTheDocument();
   const patch = calls.find((call) => call.method === "PATCH");
   expect(patch?.body).toEqual({ enabled: false });
 
-  fireEvent.click(within(await screen.findByRole("article", { name: "Discord" })).getByRole("button", { name: "Remove" }));
+  fireEvent.click(within(await findRow("Discord")).getByRole("button", { name: "Remove" }));
   const confirm = screen.getByRole("dialog", { name: "Remove plugin" });
   expect(
     within(confirm).getByText("Remove Discord? This also deletes its settings, approvals and suggestions."),
@@ -248,7 +265,7 @@ test("toggles_enables_and_removes_a_plugin", async () => {
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("Removed discord.")).toBeInTheDocument();
   expect(calls.some((call) => call.method === "DELETE")).toBe(true);
-  await waitFor(() => expect(screen.queryByRole("article", { name: "Discord" })).not.toBeInTheDocument());
+  await waitFor(() => expect(queryRow("Discord")).not.toBeInTheDocument());
 });
 
 test("detail_modal_shows_capabilities_revokes_and_opens_logs", async () => {
@@ -259,7 +276,7 @@ test("detail_modal_shows_capabilities_revokes_and_opens_logs", async () => {
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Discord" });
+  const row = await findRow("Discord");
   fireEvent.click(within(row).getByRole("button", { name: "Details" }));
 
   const dialog = screen.getByRole("dialog", { name: "Discord" });
@@ -274,7 +291,7 @@ test("detail_modal_shows_capabilities_revokes_and_opens_logs", async () => {
   expect(await screen.findByText("Revoked discord.")).toBeInTheDocument();
   expect(calls.some((call) => call.method === "POST" && call.path === "/api/v1/plugins/discord/revoke")).toBe(true);
 
-  const rowAgain = await screen.findByRole("article", { name: "Discord" });
+  const rowAgain = await findRow("Discord");
   fireEvent.click(within(rowAgain).getByRole("button", { name: "Logs" }));
   const logsDialog = screen.getByRole("dialog", { name: "Discord logs" });
   expect(within(logsDialog).getByText("Activity log")).toBeInTheDocument();
@@ -299,7 +316,7 @@ test("approves_an_installed_plugin_and_reapproves_new_capabilities", async () =>
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Pending Plugin" });
+  const row = await findRow("Pending Plugin");
   fireEvent.click(within(row).getByRole("button", { name: "Review & approve" }));
 
   const dialog = screen.getByRole("dialog", { name: "Approve Pending Plugin" });
@@ -330,7 +347,7 @@ test("reapproval_modal_marks_new_capabilities_and_flashes_reapproved", async () 
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Reapproval" });
+  const row = await findRow("Reapproval");
   fireEvent.click(within(row).getByRole("button", { name: "Review & re-approve" }));
 
   const dialog = screen.getByRole("dialog", { name: "Re-approve Reapproval" });
@@ -456,7 +473,7 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Discord" });
+  const row = await findRow("Discord");
   fireEvent.click(within(row).getByRole("button", { name: "Settings" }));
 
   const dialog = screen.getByRole("dialog", { name: "Discord settings" });
@@ -483,7 +500,7 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
     },
   });
 
-  const rowAgain = await screen.findByRole("article", { name: "Discord" });
+  const rowAgain = await findRow("Discord");
   fireEvent.click(within(rowAgain).getByRole("button", { name: "Settings" }));
   const dialogAgain = screen.getByRole("dialog", { name: "Discord settings" });
   fireEvent.change(within(dialogAgain).getByLabelText("Admin"), { target: { value: "once" } });
@@ -522,7 +539,7 @@ test("logs_modal_filters_activity_and_runs_test_event", async () => {
     }),
   );
   renderApp("/admin/plugins");
-  const row = await screen.findByRole("article", { name: "Discord" });
+  const row = await findRow("Discord");
   fireEvent.click(within(row).getByRole("button", { name: "Logs" }));
 
   const dialog = screen.getByRole("dialog", { name: "Discord logs" });
@@ -574,7 +591,7 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
   );
   renderApp("/admin/plugins");
 
-  const sourcesCard = await screen.findByRole("region", { name: "Plugin sources" });
+  const sourcesCard = (await waitFor(() => { const el = document.getElementById("plugin-sources"); if (!el) throw new Error("no sources"); return el; }));
   await within(sourcesCard).findByText("Mydia plugin index");
   fireEvent.click(within(sourcesCard).getByRole("button", { name: "Add source" }));
   const addDialog = screen.getByRole("dialog", { name: "Add a plugin source" });
@@ -601,7 +618,8 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
 
-  fireEvent.click(screen.getByRole("button", { name: "Sideload plugin" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse store" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sideload plugin" }));
   const sideload = screen.getByRole("dialog", { name: "Sideload plugin" });
   fireEvent.click(within(sideload).getByRole("button", { name: "Sideload" }));
   expect(await within(sideload).findByText("The manifest is not valid JSON")).toBeInTheDocument();
