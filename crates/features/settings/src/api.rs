@@ -207,7 +207,10 @@ fn display_category(key: &str) -> Option<&'static str> {
         "feedback" => "Feedback",
         "update_check" => "Updates",
         "library" => "Library",
-        "ui" => "Language",
+        "ui" | "metadata" => "Language",
+        "proxy" => "Proxy",
+        "vpn" => "VPN",
+        "smart_space" => "Smart Space",
         _ => return None,
     })
 }

@@ -301,6 +301,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists all custom themes ordered by label, then slug. */
+        get: operations["accounts_list_themes"];
+        put?: never;
+        /** Imports a daisyUI theme from its `@plugin` CSS block. */
+        post: operations["accounts_import_theme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/themes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a custom theme. */
+        delete: operations["accounts_delete_theme"];
+        options?: never;
+        head?: never;
+        /** Renames a custom theme, keeping its slug. */
+        patch: operations["accounts_rename_theme"];
+        trace?: never;
+    };
     "/api/v1/accounts/users": {
         parameters: {
             query?: never;
@@ -6095,6 +6131,22 @@ export interface components {
             patterns: string[];
             slug: string;
         };
+        /** @description A stored custom daisyUI theme. */
+        CustomThemeBody: {
+            base: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            label: string;
+            scheme: string;
+            slug: string;
+            /** Format: date-time */
+            updated_at: string;
+            variables: {
+                [key: string]: unknown;
+            };
+        };
         /** @description The dashboard's live state. */
         Dashboard: {
             /** @description Download jobs queued or transcoding. */
@@ -6709,6 +6761,10 @@ export interface components {
             type: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ImportThemeRequest: {
+            css: string;
+            replace?: boolean;
         };
         /** @description API view of a Cardigann definition. */
         IndexerCardigannDefinition: {
@@ -8924,6 +8980,9 @@ export interface components {
         RenamePasskeyRequest: {
             name: string;
         };
+        RenameThemeRequest: {
+            label: string;
+        };
         /**
          * @description Media types allowed on a media request (`MediaRequest.valid_media_types/0`).
          * @enum {string}
@@ -9285,6 +9344,8 @@ export interface components {
             /** @description Remote access is on and the p2p node is running. */
             enabled: boolean;
             endpoint_addr?: string | null;
+            /** @description The p2p node is connected to an iroh relay. */
+            relay_connected: boolean;
             /** @description Remote access is on (the switch), whether or not the node runs. */
             remote_access_enabled: boolean;
         };
@@ -10682,6 +10743,161 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    accounts_list_themes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom themes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomThemeBody"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_import_theme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Imported theme */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomThemeBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A theme with this name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid theme CSS */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_delete_theme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Theme id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Theme not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_rename_theme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Theme id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed theme */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomThemeBody"];
+                };
+            };
+            /** @description Theme not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid label */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

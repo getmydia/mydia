@@ -8,6 +8,7 @@ mod keys;
 mod me;
 mod passkeys;
 mod session;
+mod themes;
 
 use std::sync::Arc;
 
@@ -94,6 +95,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api-keys", get(keys::list).post(keys::create))
         .route("/api-keys/{id}/revoke", post(keys::revoke))
         .route("/api-keys/{id}", delete(keys::delete))
+        .route("/themes", get(themes::list).post(themes::import))
+        .route("/themes/{id}", patch(themes::rename).delete(themes::delete))
 }
 
 #[derive(OpenApi)]
@@ -128,6 +131,10 @@ pub(crate) fn routes() -> Router<AppState> {
         keys::create,
         keys::revoke,
         keys::delete,
+        themes::list,
+        themes::import,
+        themes::rename,
+        themes::delete,
     ),
     components(schemas(
         UserBody,
@@ -167,6 +174,9 @@ pub(crate) fn routes() -> Router<AppState> {
         keys::KeyList,
         keys::CreateKeyRequest,
         keys::CreatedKey,
+        themes::CustomThemeBody,
+        themes::ImportThemeRequest,
+        themes::RenameThemeRequest,
     )),
     tags((name = "accounts", description = "Sign-in, setup and the signed-in user"))
 )]
