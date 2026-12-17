@@ -95,6 +95,16 @@ async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
         assert!(profiles.iter().any(|p| p.name == "Any"));
         assert!(profiles.iter().any(|p| p.name == "4K/UHD"));
 
+        // With no stored setting the seeded "Any" profile is the default, as
+        // Elixir's first-boot seeding makes it; the stored-only read stays unset.
+        let any = profiles.iter().find(|p| p.name == "Any").unwrap();
+        assert!(any.is_default, "{backend:?}");
+        assert_eq!(fx.service.default_profile_id(), None);
+        assert_eq!(
+            fx.service.effective_default_profile_id().await.unwrap(),
+            Some(any.id)
+        );
+
         // Create profile
         let created = fx
             .service
