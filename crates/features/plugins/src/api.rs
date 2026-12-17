@@ -693,7 +693,7 @@ fn undo_error(error: UndoError) -> ApiError {
 
 #[utoipa::path(
     get,
-    path = "/",
+    path = "",
     operation_id = "plugins_list_installed",
     tag = "plugins",
     responses((status = 200, description = "Installed plugins", body = Vec<PluginConfigView>))

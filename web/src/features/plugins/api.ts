@@ -170,7 +170,7 @@ function parseActivation(body: unknown): Activation {
 }
 
 export function listInstalled() {
-  return unwrap(api.GET(`${BASE}/`));
+  return unwrap(api.GET(BASE));
 }
 
 export function getInstalled(slug: string) {

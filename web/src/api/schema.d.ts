@@ -3769,7 +3769,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/plugins/": {
+    "/api/v1/plugins": {
         parameters: {
             query?: never;
             header?: never;

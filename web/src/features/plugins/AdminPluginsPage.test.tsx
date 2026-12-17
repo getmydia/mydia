@@ -90,7 +90,7 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/plugins/pages": { body: [] },
-    "GET /api/v1/plugins/": { body: [installedPlugin()] },
+    "GET /api/v1/plugins": { body: [installedPlugin()] },
     "GET /api/v1/plugins/sources": { body: [officialSource] },
     ...extra,
   } as Parameters<typeof stubApi>[0];
@@ -133,7 +133,7 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
 
   stubApi(
     base({
-      "GET /api/v1/plugins/": { body: [installedPlugin(), pending, reapproval, bundled] },
+      "GET /api/v1/plugins": { body: [installedPlugin(), pending, reapproval, bundled] },
       "GET /api/v1/plugins/sources": { body: [officialSource, thirdPartySource, declaredSource] },
     }),
   );
@@ -189,7 +189,7 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
 test("empty_state_and_settings_disabled_reason_for_configured_per_server", async () => {
   stubApi(
     base({
-      "GET /api/v1/plugins/": {
+      "GET /api/v1/plugins": {
         body: [
           installedPlugin({
             slug: "plex",
@@ -213,7 +213,7 @@ test("empty_state_and_settings_disabled_reason_for_configured_per_server", async
 });
 
 test("empty_installed_list_shows_store_hint", async () => {
-  stubApi(base({ "GET /api/v1/plugins/": { body: [] } }));
+  stubApi(base({ "GET /api/v1/plugins": { body: [] } }));
   renderApp("/admin/plugins");
   expect(await screen.findByText("No plugins installed yet. Browse the store to add one.")).toBeInTheDocument();
 });
@@ -222,7 +222,7 @@ test("toggles_enables_and_removes_a_plugin", async () => {
   let list = [installedPlugin()];
   const calls = stubApi(
     base({
-      "GET /api/v1/plugins/": () => ({ body: list }),
+      "GET /api/v1/plugins": () => ({ body: list }),
       "PATCH /api/v1/plugins/discord/enabled": (call: { body: unknown }) => {
         list = [installedPlugin({ enabled: !(call.body as { enabled: boolean }).enabled })];
         return { body: list[0] };
@@ -283,7 +283,7 @@ test("detail_modal_shows_capabilities_revokes_and_opens_logs", async () => {
 test("approves_an_installed_plugin_and_reapproves_new_capabilities", async () => {
   const calls = stubApi(
     base({
-      "GET /api/v1/plugins/": {
+      "GET /api/v1/plugins": {
         body: [
           installedPlugin({
             slug: "pending-plugin",
@@ -314,7 +314,7 @@ test("approves_an_installed_plugin_and_reapproves_new_capabilities", async () =>
 test("reapproval_modal_marks_new_capabilities_and_flashes_reapproved", async () => {
   const calls = stubApi(
     base({
-      "GET /api/v1/plugins/": {
+      "GET /api/v1/plugins": {
         body: [
           installedPlugin({
             slug: "reapproval",
@@ -370,7 +370,7 @@ test("store_browses_installs_a_catalog_entry_with_approval", async () => {
   let installed = [installedPlugin()];
   const calls = stubApi(
     base({
-      "GET /api/v1/plugins/": () => ({ body: installed }),
+      "GET /api/v1/plugins": () => ({ body: installed }),
       "GET /api/v1/plugins/store": {
         body: { catalog: [item], status: "available", error: null, source_count: 1, failed_count: 0 },
       },
@@ -450,7 +450,7 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
   });
   const calls = stubApi(
     base({
-      "GET /api/v1/plugins/": { body: [plugin] },
+      "GET /api/v1/plugins": { body: [plugin] },
       "PATCH /api/v1/plugins/discord/settings": { body: plugin },
       "PUT /api/v1/plugins/discord/ceilings": { body: plugin },
     }),
