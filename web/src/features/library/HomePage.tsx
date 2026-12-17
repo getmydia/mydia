@@ -124,7 +124,8 @@ function useDownloadActivity(): Activity {
 }
 
 function isActive(d: components["schemas"]["DownloadView"]): boolean {
-  return !d.completed_at && !d.import_failed_at && !d.removal_requested_at && !d.error_message;
+  // The stored columns, not the live-enriched view of them (`completed_at` follows the client).
+  return !d.db_completed_at && !d.import_failed_at && !d.removal_requested_at && !d.error_message;
 }
 
 function downloadsCaption(t: T, a: Activity): string {
@@ -368,8 +369,11 @@ function SystemHealth({ compact }: { compact: boolean }) {
     retry: false,
   });
 
-  const clientsRollup = rollupOf((clients.data ?? []).map((c) => c.health.status));
-  const indexersRollup = rollupOf((indexers.data ?? []).map((i) => i.health.status));
+  const clientsRollup = rollupOf((clients.data ?? []).filter((c) => c.enabled).map((c) => c.health.status));
+  // While a list is loading (an indexer check can take a moment) its tile counts as checking.
+  const indexersRollup = indexers.isPending
+    ? rollupOf(["unknown"])
+    : rollupOf((indexers.data ?? []).filter((i) => i.enabled).map((i) => i.health.status));
   const serversRollup = rollupOf(Object.values(servers.data ?? {}).map((h) => h.status));
   const summary = trash.data ?? { count: 0, bytes: 0 };
 
@@ -976,7 +980,8 @@ export function HomePage() {
   const home = useQuery(homeQuery);
   const [editing, setEditing] = useState(false);
   const role = me.data?.role;
-  const stored = me.data?.preferences.home_widgets;
+  const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
+  const stored = prefs.home_widgets;
   const widgets = resolve(role, stored);
   const heroMovies = useHeroIds(widgets, "movie");
   const heroTv = useHeroIds(widgets, "tv_show");
@@ -992,6 +997,17 @@ export function HomePage() {
       queryClient.setQueryData(["me"], (u: components["schemas"]["User"] | null | undefined) =>
         u ? { ...u, preferences: { ...u.preferences, home_widgets: keys } } : u,
       );
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
+  });
+
+  // SIMPLIFIED(page:/): the banner follows the user's preferences only; Elixir also hides it when the
+  // server's ENABLE_PLAYER switch is off, which the SPA cannot read yet. The fatal health alerts card
+  // that sits above it is not ported.
+  const dismiss = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: { player_banner_dismissed: true } });
+      if (error) throw new Error("could not dismiss the banner", { cause: error });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
   });
@@ -1012,6 +1028,34 @@ export function HomePage() {
           <HeroIcon name="hero-adjustments-horizontal" className="h-4 w-4" /> {t("Edit Home")}
         </button>
       </div>
+
+      {!prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
+        <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
+          <div className="card-body flex-col gap-4 sm:flex-row sm:items-center">
+            <a href="/player" className="group flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                <HeroIcon name="hero-play-circle-solid" className="h-6 w-6 text-primary" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">{t("Open the Mydia Player")}</h3>
+                <p className="text-sm text-base-content/60">{t("Watch your library right here, no separate app needed.")}</p>
+              </div>
+              <span className="btn btn-primary btn-sm shrink-0 self-start transition-shadow group-hover:shadow-md sm:self-center">
+                {t("Launch Player")} <HeroIcon name="hero-arrow-right" className="h-4 w-4" />
+              </span>
+            </a>
+            <button
+              id="dismiss-player-banner"
+              type="button"
+              className="btn btn-ghost btn-sm btn-square shrink-0 self-start sm:self-center"
+              aria-label={t("Dismiss")}
+              onClick={() => dismiss.mutate()}
+            >
+              <HeroIcon name="hero-x-mark" className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {data && (
         <div id="home-widgets" className="grid grid-cols-1 xl:grid-cols-2 xl:gap-x-4">
