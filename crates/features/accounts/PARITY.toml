@@ -731,7 +731,7 @@ evidence = [
     "mydia-accounts::session::me_updates_profile_password_and_preferences",
     "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
 ]
-notes = "Keys without a Phase 1 reader (theme slots, Discover, home widgets, poster fields, add-defaults) are stored untouched and not yet validated."
+notes = "SIMPLIFIED: keys without a Phase 1 reader (theme slots, Discover, home widgets, poster fields, add-defaults) are stored untouched and not yet validated. A full port validates them like Elixir."
 
 [[entry]]
 id = "table:user_recovery_codes"
