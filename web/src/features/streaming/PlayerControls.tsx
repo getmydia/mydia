@@ -138,7 +138,6 @@ export function PlayerControls(props: ControlsProps) {
           step="0.1"
           value={percent}
           onChange={(e) => props.onSeekPercent(Number(e.target.value))}
-          aria-label={t("Seek")}
           className="progress-bar range range-xs range-primary w-full opacity-80 hover:opacity-100 transition-opacity"
         />
       </div>
@@ -181,14 +180,13 @@ export function PlayerControls(props: ControlsProps) {
             max="100"
             value={props.volume}
             onChange={(e) => props.onVolume(Number(e.target.value))}
-            aria-label={t("Volume")}
             className="volume-slider range range-xs range-primary w-20 opacity-70 hover:opacity-100 transition-opacity"
           />
         </div>
 
         <div className="text-white/80 text-sm font-medium ml-3 hidden sm:block tabular-nums">
-          <span>{formatTime(props.currentTime)}</span>
-          <span className="mx-1 text-white/50">/</span>
+          <span>{formatTime(props.currentTime)}</span>{" "}
+          <span className="mx-1 text-white/50">/</span>{" "}
           <span className="text-white/60">{formatTime(props.duration)}</span>
         </div>
 

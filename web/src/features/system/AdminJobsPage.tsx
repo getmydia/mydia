@@ -459,7 +459,7 @@ export function AdminJobsPage() {
               label: t("Stats"),
               render: (job) => (
                 <div className="text-sm">
-                  <div>{t("Success: %{rate}%", { rate: job.stats.success_rate })}</div>
+                  <div>{t("Success: %{rate}%", { rate: job.stats.success_rate.toFixed(1) })}</div>
                   <div className="text-xs text-base-content/60">
                     {t("%{completed} / %{total} runs", {
                       completed: job.stats.completed_count,

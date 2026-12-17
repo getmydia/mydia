@@ -183,6 +183,21 @@ fn render_inline(text: &str) -> String {
                 }
             }
         }
+        // GFM autolink: a bare URL at a word boundary links to itself, without
+        // the punctuation that closes the sentence around it.
+        if (text[i..].starts_with("https://") || text[i..].starts_with("http://"))
+            && text[..i]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric())
+        {
+            let rest = &text[i..];
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let url = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '\'']);
+            let _ = write!(out, "<a href=\"{0}\">{0}</a>", escape_html(url));
+            i += url.len();
+            continue;
+        }
         let ch = text[i..].chars().next().unwrap_or_default();
         match ch {
             '&' => out.push_str("&amp;"),
@@ -195,4 +210,21 @@ fn render_inline(text: &str) -> String {
         i += ch.len_utf8();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_markdown;
+
+    #[test]
+    fn bare_urls_become_links_without_trailing_punctuation() {
+        assert_eq!(
+            render_markdown("**Full Changelog**: https://github.com/a/b/compare/v1...v2"),
+            "<p><strong>Full Changelog</strong>: <a href=\"https://github.com/a/b/compare/v1...v2\">https://github.com/a/b/compare/v1...v2</a></p>\n"
+        );
+        assert_eq!(
+            render_markdown("See (https://example.com/x)."),
+            "<p>See (<a href=\"https://example.com/x\">https://example.com/x</a>).</p>\n"
+        );
+    }
 }

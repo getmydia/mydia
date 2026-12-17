@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
+import { clientsQuery } from "../downloads/api";
+import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "./admin/AdminPage";
 import { Hero, type HeroName } from "./admin/Hero";
@@ -75,22 +77,8 @@ export function StatusPage() {
     refetchInterval: REFRESH_MS,
   });
   const paths = useQuery(libraryPathsQuery);
-  const clients = useQuery({
-    queryKey: ["downloads", "clients"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/downloads/clients");
-      if (error || !data) throw new Error("could not load download clients", { cause: error });
-      return data;
-    },
-  });
-  const indexers = useQuery({
-    queryKey: ["indexers", "list"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/indexers/");
-      if (error || !data) throw new Error("could not load indexers", { cause: error });
-      return data;
-    },
-  });
+  const clients = useQuery(clientsQuery());
+  const indexers = useQuery(indexersQuery());
 
   useEffect(() => {
     document.title = `${t("Configuration - Status")} · Mydia`;
@@ -218,13 +206,13 @@ export function StatusPage() {
               <CountStat
                 icon="arrow-down-tray"
                 title={t("Download Clients")}
-                count={clients.data?.data.length}
+                count={clients.data?.length}
                 empty={t("No clients configured")}
               />
               <CountStat
                 icon="magnifying-glass"
                 title={t("Indexers")}
-                count={indexers.data?.data.length}
+                count={indexers.data?.length}
                 empty={t("No indexers configured")}
               />
             </div>

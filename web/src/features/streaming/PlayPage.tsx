@@ -731,7 +731,6 @@ export function PlayPage() {
 }
 
 function PlayScreen({ type, id }: { type: PlayType; id: string }) {
-  const t = useT();
   const lookup = usePlayInfo(type, id);
   const info = lookup.state === "ready" ? lookup.info : null;
   useEffect(() => {
@@ -743,7 +742,7 @@ function PlayScreen({ type, id }: { type: PlayType; id: string }) {
     <div className="fixed inset-0 bg-black flex flex-col">
       <div className="absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent p-4 flex items-center gap-4">
         {info ? (
-          <Link to="/media/$id" params={{ id: info.backId }} className="btn btn-ghost btn-circle text-white hover:bg-white/20" aria-label={t("Back")}>
+          <Link to="/media/$id" params={{ id: info.backId }} className="btn btn-ghost btn-circle text-white hover:bg-white/20">
             <Hero name="arrow-left" className="w-6 h-6" />
           </Link>
         ) : (
