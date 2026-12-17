@@ -3054,7 +3054,7 @@ evidence = [
     "mydia-library::detail::monitor_edit_publishes_activity_record_with_changes",
     "mydia-library::entities::entities_load_from_baseline",
 ]
-notes = "Read by listing/detail/calendar/home/import matching; written by edits and import promotion (provider metadata create/update/stamp-source, provider ids with free-id collision guard, metadata_source for shows, provider pin, monitored true on create, and CategoryClassifier category on create)."
+notes = "Read by listing/detail/calendar/home/import matching and the plugin data-list pages (`Library::list_items_page`/`list_library_items_page` keyset pages with restrictions and ownership); written by edits and import promotion (provider metadata create/update/stamp-source, provider ids with free-id collision guard, metadata_source for shows, provider pin, monitored true on create, and CategoryClassifier category on create)."
 [[entry]]
 id = "table:media_segments"
 status = "ported"

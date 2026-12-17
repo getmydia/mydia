@@ -21,19 +21,22 @@ use mydia_core::auth::{AuthMethod, Principal, Role};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_downloads::Downloads;
+use mydia_downloads::history::ListDownloads;
 use mydia_events::EventBus;
 use mydia_library::Library;
+use mydia_library::add::{AddMediaError, AddMediaInput, AddMediaOutcome};
 use mydia_library::api_items::ExternalId;
 use mydia_library::detail::MediaDetail;
 use mydia_library::hooks::ItemKey;
 use mydia_library::search::{SearchKind, SearchResult as LibraryHit};
-use mydia_metadata::{FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions};
+use mydia_metadata::{
+    FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions, default_append_to_response,
+};
 use mydia_requests::{
     CreateRequestInput, MediaRequestView, RequestMediaType, RequestStatus, RequestsService,
 };
 use mydia_streaming::playback::{Attr, Playback};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::{PluginError, PluginErrorType};
@@ -112,6 +115,26 @@ impl MediaItemProjection {
             poster_path: detail.poster_path.clone(),
             backdrop_path: detail.backdrop_path.clone(),
             rating: detail.vote_average,
+        }
+    }
+
+    pub fn from_page_row(row: mydia_library::MediaItemPageRow) -> Self {
+        Self {
+            id: row.id,
+            item_type: row.item_type,
+            title: row.title,
+            original_title: row.original_title,
+            year: row.year,
+            tmdb_id: row.tmdb_id,
+            tvdb_id: row.tvdb_id,
+            imdb_id: row.imdb_id,
+            overview: row.overview,
+            tagline: row.tagline,
+            runtime: row.runtime,
+            genres: row.genres,
+            poster_path: row.poster_path,
+            backdrop_path: row.backdrop_path,
+            rating: row.rating,
         }
     }
 }
@@ -213,6 +236,14 @@ pub struct ExternalIds {
     pub episode: Option<i32>,
 }
 
+/// A resolved episode's show title and coordinates, for confirmation text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodeLabel {
+    pub show_title: String,
+    pub season_number: i32,
+    pub episode_number: i32,
+}
+
 /// A resolved local content reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContentRef {
@@ -234,6 +265,11 @@ pub struct ProgressWrite {
     pub watched: bool,
     pub position_seconds: Option<i32>,
     pub duration_seconds: Option<i32>,
+    /// The remote's watch time (`watched-at`), when it sent one.
+    pub watched_at: Option<DateTime<Utc>>,
+    /// `save_progress`'s `authoritative_watched: true`: write the supplied
+    /// watched flag as given, without the 90% auto-mark overriding it.
+    pub authoritative_watched: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,10 +353,14 @@ pub enum RequestCreateResult {
 pub struct PreparedAdd {
     pub media_type: String,
     pub title: String,
+    pub original_title: Option<String>,
     pub year: Option<i32>,
     pub poster_path: Option<String>,
     pub tmdb_id: Option<i32>,
     pub tvdb_id: Option<i32>,
+    pub imdb_id: Option<String>,
+    pub metadata_json: Option<String>,
+    pub metadata_source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -330,12 +370,13 @@ pub struct MediaAddResult {
 }
 
 fn unsupported(what: &str) -> PluginError {
-    // SIMPLIFIED(plugins): trait-default hook seams that use this helper
-    // (data-list pagination for media_item/library_item/playback_progress,
-    // watch_history, media:add prepare/execute, and the write seams a test
-    // double does not override) return unsupported until the owning slice
-    // exposes a public service API; DefaultHooks implements the available
-    // public APIs directly.
+    // SIMPLIFIED(plugins): trait defaults keep this fail-closed answer so a
+    // test double or extension without real services fails loudly.
+    // DefaultHooks overrides the data-list pages available through the
+    // library service, the watch writes and media:add; `playback_progress`
+    // pagination and `watch_history` still need query methods on
+    // `mydia_streaming::playback` (the streaming slice exposes only per-key
+    // reads and writes today).
     PluginError::new(
         PluginErrorType::Unsupported,
         format!("{what} is not wired to a service API in this build"),
@@ -402,6 +443,16 @@ pub trait PlatformHooks: Send + Sync {
         _season: i32,
         _episode: i32,
     ) -> Result<Option<Uuid>, PluginError> {
+        Ok(None)
+    }
+
+    /// The show title, season and episode number of `episode_id`, when the
+    /// episode exists and `user` may see its show (`content_title/2`).
+    async fn episode_label(
+        &self,
+        _user: &Principal,
+        _episode_id: Uuid,
+    ) -> Result<Option<EpisodeLabel>, PluginError> {
         Ok(None)
     }
 
@@ -504,6 +555,7 @@ pub trait PlatformHooks: Send + Sync {
         &self,
         _user_id: Uuid,
         _content: ContentRef,
+        _watched_at: Option<DateTime<Utc>>,
         _origin: &str,
     ) -> Result<WatchWriteStatus, PluginError> {
         Err(unsupported("playback writes"))
@@ -803,6 +855,95 @@ impl PlatformHooks for DefaultHooks {
             .map(|e| e.id.0))
     }
 
+    async fn episode_label(
+        &self,
+        user: &Principal,
+        episode_id: Uuid,
+    ) -> Result<Option<EpisodeLabel>, PluginError> {
+        let episodes = self
+            .library()
+            .episodes_by_id(&[episode_id])
+            .await
+            .map_err(db_error)?;
+        let Some(episode) = episodes.into_iter().next().map(|(_, e)| e) else {
+            return Ok(None);
+        };
+        let Some(show) = self
+            .media_item_for(Some(user), episode.media_item_id.0)
+            .await?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(EpisodeLabel {
+            show_title: show.title,
+            season_number: episode.season_number,
+            episode_number: episode.episode_number,
+        }))
+    }
+
+    async fn list_media_items_page(
+        &self,
+        user: Option<&Principal>,
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(MediaItemProjection, PageCursor)>, PluginError> {
+        let after = after.map(|cursor| (cursor.updated_at, cursor.id));
+        let rows = self
+            .library()
+            .list_items_page(user, after, updated_since, limit)
+            .await
+            .map_err(db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let cursor = PageCursor {
+                    updated_at: row.updated_at,
+                    id: row.id,
+                };
+                (MediaItemProjection::from_page_row(row), cursor)
+            })
+            .collect())
+    }
+
+    async fn list_library_items_page(
+        &self,
+        user: Option<&Principal>,
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(LibraryItemProjection, PageCursor)>, PluginError> {
+        let after = after.map(|cursor| (cursor.updated_at, cursor.id));
+        let rows = self
+            .library()
+            .list_library_items_page(user, after, updated_since, limit)
+            .await
+            .map_err(db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let cursor = PageCursor {
+                    updated_at: row.updated_at,
+                    id: row.id,
+                };
+                (
+                    LibraryItemProjection {
+                        id: row.id,
+                        item_type: row.item_type,
+                        title: row.title,
+                        year: row.year,
+                        tmdb_id: row.tmdb_id,
+                        tvdb_id: row.tvdb_id,
+                        imdb_id: row.imdb_id,
+                        owned: row.owned,
+                        updated_at: row.updated_at,
+                    },
+                    cursor,
+                )
+            })
+            .collect())
+    }
+
     async fn search_library(
         &self,
         user: &Principal,
@@ -842,7 +983,7 @@ impl PlatformHooks for DefaultHooks {
 
     async fn search_catalog(
         &self,
-        _user: &Principal,
+        user: &Principal,
         query: &str,
         types: &[String],
         limit: usize,
@@ -856,47 +997,65 @@ impl PlatformHooks for DefaultHooks {
             types.iter().map(String::as_str).collect::<Vec<_>>()
         };
         let metadata = self.metadata();
+        let restricted = !user.restrictions.is_unrestricted();
         let mut hits = Vec::new();
         let mut any_ok = false;
+        // A restricted user's first page can be entirely hidden while later
+        // pages hold visible titles, so keep paging (up to three pages) until
+        // `limit` visible results are collected or a page comes back empty.
+        const MAX_PAGES: u32 = 3;
         for kind in &kinds {
             let media_type = match *kind {
                 "movie" => MediaKind::Movie,
                 "tv_show" => MediaKind::TvShow,
                 _ => continue,
             };
-            let opts = SearchOptions {
-                media_type: Some(media_type),
-                ..SearchOptions::default()
-            };
-            match metadata.search(query, &opts).await {
-                Ok(results) => {
+            let mut visible_count = 0usize;
+            let mut page = 1u32;
+            loop {
+                let opts = SearchOptions {
+                    media_type: Some(media_type),
+                    page: (page > 1).then_some(page),
+                    ..SearchOptions::default()
+                };
+                let results = match metadata.search(query, &opts).await {
+                    Ok(results) => results,
+                    Err(_) => break,
+                };
+                if page == 1 {
                     any_ok = true;
-                    for r in results {
-                        let id = r.provider_id.parse::<i32>().ok();
-                        let (tmdb, tvdb) = if r.provider == Provider::Tvdb {
-                            (None, id)
-                        } else {
-                            (id, None)
-                        };
-                        hits.push(SearchHit {
-                            kind: "catalog".to_owned(),
-                            item_type: media_type.as_str().to_owned(),
-                            title: r
-                                .title
-                                .clone()
-                                .or_else(|| r.name.clone())
-                                .unwrap_or_default(),
-                            year: r.year,
-                            media_item_id: None,
-                            tmdb_id: tmdb,
-                            tvdb_id: tvdb,
-                            poster_path: r.poster_path.clone(),
-                            overview: r.overview.clone(),
-                            vote_count: r.vote_count,
-                        });
-                    }
                 }
-                Err(_) => {}
+                let last_page_empty = results.is_empty();
+                let visible = metadata.filter_results(results, &user.restrictions).await;
+                for r in visible {
+                    visible_count += 1;
+                    let id = r.provider_id.parse::<i32>().ok();
+                    let (tmdb, tvdb) = if r.provider == Provider::Tvdb {
+                        (None, id)
+                    } else {
+                        (id, None)
+                    };
+                    hits.push(SearchHit {
+                        kind: "catalog".to_owned(),
+                        item_type: media_type.as_str().to_owned(),
+                        title: r
+                            .title
+                            .clone()
+                            .or_else(|| r.name.clone())
+                            .unwrap_or_default(),
+                        year: r.year,
+                        media_item_id: None,
+                        tmdb_id: tmdb,
+                        tvdb_id: tvdb,
+                        poster_path: r.poster_path.clone(),
+                        overview: r.overview.clone(),
+                        vote_count: r.vote_count,
+                    });
+                }
+                if !restricted || visible_count >= limit || last_page_empty || page >= MAX_PAGES {
+                    break;
+                }
+                page += 1;
             }
         }
         if !any_ok && !kinds.is_empty() {
@@ -919,9 +1078,12 @@ impl PlatformHooks for DefaultHooks {
     }
 
     async fn list_user_downloads(&self, user: &Principal) -> Result<Vec<DownloadRow>, PluginError> {
+        // `Downloads.list_active_downloads/0` (filter `active`) with live
+        // client status; the user's own requests scope the rows, whatever
+        // their status.
         let views = self
             .requests()
-            .list_for_user(user, None)
+            .list_all(None, Some(user.user_id))
             .await
             .map_err(requests_error)?;
         let requested: HashSet<Uuid> = views.iter().filter_map(|r| r.media_item_id).collect();
@@ -935,51 +1097,31 @@ impl PlatformHooks for DefaultHooks {
             self.events.clone(),
         );
         let rows = downloads
-            .list_downloads()
+            .list_downloads_with_status(&ListDownloads {
+                filter: Some("active".to_owned()),
+                ..ListDownloads::default()
+            })
             .await
             .map_err(|e| PluginError::internal(e.to_string()))?;
         let library = self.library();
         let mut out = Vec::new();
         for row in rows {
-            let mut matches = row
-                .media_item_id
-                .is_some_and(|id| requested.contains(&id.0));
+            let mut matches = row.media_item_id.is_some_and(|id| requested.contains(&id));
             if !matches
                 && let Some(episode_id) = row.episode_id
-                && let Ok(Some(show_id)) = library.episode_show(episode_id.0).await
+                && let Ok(Some(show_id)) = library.episode_show(episode_id).await
             {
                 matches = requested.contains(&show_id);
             }
             if !matches {
                 continue;
             }
-            let metadata = row
-                .metadata
-                .as_deref()
-                .and_then(|s| serde_json::from_str::<Value>(s).ok());
-            let progress = metadata
-                .as_ref()
-                .and_then(|m| m.get("progress"))
-                .and_then(Value::as_f64);
-            let eta = metadata
-                .as_ref()
-                .and_then(|m| m.get("eta"))
-                .and_then(Value::as_i64);
-            let status = if row.imported_at.is_some() {
-                "imported"
-            } else if row.completed_at.is_some() {
-                "completed"
-            } else if row.error_message.is_some() {
-                "failed"
-            } else {
-                "downloading"
-            };
             out.push(DownloadRow {
-                id: row.id.0,
+                id: row.id,
                 title: row.title,
-                status: status.to_owned(),
-                progress,
-                eta_seconds: eta,
+                status: row.status,
+                progress: Some(row.progress),
+                eta_seconds: row.eta,
             });
         }
         Ok(out)
@@ -989,23 +1131,22 @@ impl PlatformHooks for DefaultHooks {
         &self,
         user: &Principal,
     ) -> Result<Vec<CollectionRow>, PluginError> {
+        // `Collections.list_collections(user, include_shared: false)`: the
+        // user's own collections, system ones such as Favorites included.
         let views = self
             .collections()
-            .list(user)
+            .list_owned(user)
             .await
             .map_err(collections_error)?;
         Ok(views
             .into_iter()
-            .filter(|v| v.owner == user.user_id)
             .map(|v| CollectionRow {
                 id: v.id,
                 name: v.name,
                 kind: v.kind,
                 item_count: v.item_count,
                 is_system: v.is_system,
-                // SIMPLIFIED(plugins): CollectionView exposes no updated_at;
-                // the page row reports none rather than a fabricated time.
-                updated_at: None,
+                updated_at: Some(v.updated_at),
             })
             .collect())
     }
@@ -1038,27 +1179,47 @@ impl PlatformHooks for DefaultHooks {
         let key = item_key(content);
         if let Some(position) = write.position_seconds {
             let duration = write.duration_seconds.unwrap_or(1).max(1);
-            playback
-                .update(
-                    user_id,
-                    key,
-                    Attr::Int(i64::from(position)),
-                    Attr::Int(i64::from(duration)),
-                    origin,
-                )
-                .await
-                .map_err(|e| PluginError::invalid_request(e.to_string()))?;
-            if write.watched {
+            if write.authoritative_watched {
+                // `apply_watch_state/5` and `PageWrites.write_watch/4`: a
+                // present position is authoritative, so `watched: false`
+                // clears a watched row and `watched-at` stamps
+                // `last_watched_at`.
                 playback
-                    .mark_watched(user_id, key, origin)
+                    .save_authoritative(
+                        user_id,
+                        key,
+                        position,
+                        duration,
+                        write.watched,
+                        write.watched_at,
+                        origin,
+                    )
                     .await
-                    .map_err(|e| PluginError::internal(e.to_string()))?;
-            } else if let Ok(Some(_)) = playback.get(user_id, key).await {
-                // keep unwatched state; `update` never flips an unwatched row true.
+                    .map_err(|e| PluginError::invalid_request(e.to_string()))?;
+            } else {
+                playback
+                    .update(
+                        user_id,
+                        key,
+                        Attr::Int(i64::from(position)),
+                        Attr::Int(i64::from(duration)),
+                        origin,
+                    )
+                    .await
+                    .map_err(|e| PluginError::invalid_request(e.to_string()))?;
+                if write.watched {
+                    playback
+                        .mark_watched(user_id, key, origin)
+                        .await
+                        .map_err(|e| PluginError::internal(e.to_string()))?;
+                }
             }
             Ok(())
         } else if write.watched {
-            match self.ensure_watched(user_id, content, origin).await? {
+            match self
+                .ensure_watched(user_id, content, write.watched_at, origin)
+                .await?
+            {
                 WatchWriteStatus::NotFound => Err(PluginError::not_found("no progress row")),
                 _ => Ok(()),
             }
@@ -1077,6 +1238,7 @@ impl PlatformHooks for DefaultHooks {
         &self,
         user_id: Uuid,
         content: ContentRef,
+        watched_at: Option<DateTime<Utc>>,
         origin: &str,
     ) -> Result<WatchWriteStatus, PluginError> {
         let playback = self.playback();
@@ -1089,8 +1251,11 @@ impl PlatformHooks for DefaultHooks {
         {
             return Ok(WatchWriteStatus::AlreadyWatched);
         }
+        // `Playback.ensure_watched/3`: a new row is written watched with the
+        // supplied `watched-at` (else now); an existing unwatched row is
+        // marked watched the player way, stamping now.
         playback
-            .mark_watched(user_id, key, origin)
+            .ensure_watched_at(user_id, key, watched_at, origin)
             .await
             .map_err(|e| PluginError::internal(e.to_string()))?;
         Ok(WatchWriteStatus::Changed)
@@ -1337,6 +1502,182 @@ impl PlatformHooks for DefaultHooks {
             .map_err(requests_error)
     }
 
+    async fn prepare_media_add(
+        &self,
+        _user: &Principal,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+    ) -> Result<PreparedAdd, PluginError> {
+        // `PageWrites.prepare("media_add", ...)`: the relay lookup happens
+        // before the write transaction.
+        // SIMPLIFIED(plugins): `Media.AddDefaults.resolve` (user preferences,
+        // default library path/quality profile, franchise library,
+        // season_monitoring and search_on_add) is not ported; the item is
+        // added monitored with `monitor_new_seasons: "all"` and no
+        // library/quality defaults, and a TMDB-keyed show keeps TMDB metadata
+        // (TVDB cross-reference if supplied) rather than re-resolving TVDB's
+        // richer metadata first.
+        let kind = match media_type {
+            "movie" => MediaKind::Movie,
+            "tv_show" => MediaKind::TvShow,
+            other => {
+                return Err(PluginError::invalid_request(format!(
+                    "media-add: unknown media type {other}"
+                )));
+            }
+        };
+        let reference = match kind {
+            MediaKind::Movie => tmdb_id.map(|id| Ref::tmdb(i64::from(id))).ok_or_else(|| {
+                PluginError::invalid_request("media-add: tmdb-id required for a movie")
+            })?,
+            MediaKind::TvShow => match (tvdb_id, tmdb_id) {
+                (Some(id), _) => Ref::tvdb(i64::from(id)),
+                (_, Some(id)) => Ref::tmdb(i64::from(id)),
+                _ => {
+                    return Err(PluginError::invalid_request(
+                        "media-add: tvdb-id or tmdb-id required",
+                    ));
+                }
+            },
+        };
+        let meta = self
+            .metadata()
+            .fetch_by_ref(
+                reference,
+                &FetchOptions {
+                    media_type: Some(kind),
+                    append_to_response: Some(default_append_to_response(kind)),
+                    ..FetchOptions::default()
+                },
+            )
+            .await
+            .map_err(|e| PluginError::invalid_request(format!("media-add: {e}")))?;
+        let year = meta.year.or_else(|| {
+            [meta.release_date.as_deref(), meta.first_air_date.as_deref()]
+                .into_iter()
+                .flatten()
+                .find_map(|date| date.get(..4)?.parse::<i32>().ok())
+        });
+        let imdb_id = meta
+            .imdb_id
+            .clone()
+            .or_else(|| meta.external_ids.as_ref().and_then(|ids| ids.imdb.clone()))
+            .filter(|id| !id.is_empty());
+        let xref_tmdb = meta
+            .external_ids
+            .as_ref()
+            .and_then(|ids| ids.tmdb)
+            .and_then(|id| i32::try_from(id).ok())
+            .filter(|id| *id > 0);
+        let xref_tvdb = meta
+            .external_ids
+            .as_ref()
+            .and_then(|ids| ids.tvdb)
+            .and_then(|id| i32::try_from(id).ok())
+            .filter(|id| *id > 0);
+        let (tmdb_id, tvdb_id, metadata_source) = match kind {
+            MediaKind::Movie => (Some(reference.id as i32), None, None),
+            MediaKind::TvShow if reference.provider == Provider::Tvdb => (
+                xref_tmdb,
+                Some(reference.id as i32),
+                Some("tvdb".to_owned()),
+            ),
+            MediaKind::TvShow => (
+                Some(reference.id as i32),
+                tvdb_id.or(xref_tvdb),
+                Some("tmdb".to_owned()),
+            ),
+        };
+        Ok(PreparedAdd {
+            media_type: media_type.to_owned(),
+            title: meta
+                .title
+                .clone()
+                .or_else(|| meta.original_title.clone())
+                .unwrap_or_default(),
+            original_title: meta.original_title.clone(),
+            year,
+            poster_path: meta.poster_path.clone(),
+            tmdb_id,
+            tvdb_id,
+            imdb_id,
+            metadata_json: serde_json::to_string(&meta).ok(),
+            metadata_source,
+        })
+    }
+
+    async fn execute_media_add(
+        &self,
+        user: &Principal,
+        prepared: &PreparedAdd,
+    ) -> Result<MediaAddResult, PluginError> {
+        let input = AddMediaInput {
+            media_type: prepared.media_type.clone(),
+            title: prepared.title.clone(),
+            original_title: prepared.original_title.clone(),
+            year: prepared.year,
+            tmdb_id: prepared.tmdb_id,
+            tvdb_id: prepared.tvdb_id,
+            imdb_id: prepared.imdb_id.clone(),
+            metadata_json: prepared.metadata_json.clone(),
+            metadata_source: (prepared.media_type == "tv_show")
+                .then(|| prepared.metadata_source.clone())
+                .flatten(),
+            monitored: true,
+            quality_profile_id: None,
+            library_path_id: None,
+            monitor_new_seasons: (prepared.media_type == "tv_show").then(|| "all".to_owned()),
+            episodes: Vec::new(),
+            actor_type: "user".to_owned(),
+            actor_id: user.user_id.to_string(),
+        };
+        match self.library().add_media(input).await {
+            Ok(AddMediaOutcome::Created(media_item_id)) => Ok(MediaAddResult {
+                media_item_id,
+                already_in_library: false,
+            }),
+            Ok(AddMediaOutcome::AlreadyInLibrary(media_item_id)) => {
+                let media_type = match prepared.media_type.as_str() {
+                    "tv_show" => Some(RequestMediaType::TvShow),
+                    "movie" => Some(RequestMediaType::Movie),
+                    _ => None,
+                };
+                if let Some(media_type) = media_type {
+                    // `MediaRequests.auto_approve_matching_requests(item, [])`.
+                    self.requests()
+                        .auto_approve_matching_requests(
+                            media_type,
+                            prepared.tmdb_id,
+                            prepared.tvdb_id,
+                            media_item_id,
+                            Some(user.user_id),
+                            None,
+                            None,
+                        )
+                        .await
+                        .map_err(requests_error)?;
+                }
+                Ok(MediaAddResult {
+                    media_item_id,
+                    already_in_library: true,
+                })
+            }
+            Err(AddMediaError::Validation(errors)) => {
+                let detail = errors
+                    .iter()
+                    .map(|e| format!("{} {}", e.field, e.message))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Err(PluginError::invalid_request(format!("media-add: {detail}")))
+            }
+            Err(AddMediaError::Library(error)) => Err(match error {
+                mydia_library::LibraryError::NotFound => PluginError::not_found(error.to_string()),
+                other => PluginError::internal(other.to_string()),
+            }),
+        }
+    }
+
     async fn resolve_metadata(
         &self,
         target: &MediaRef,
@@ -1381,9 +1722,10 @@ impl PlatformHooks for DefaultHooks {
         user: &Principal,
         _summary: &MetadataSummary,
     ) -> Result<bool, PluginError> {
-        // SIMPLIFIED(plugins): category classification and content-rating age
-        // parsing for catalog results are not wired; a restricted user gets
-        // fail-closed filtering until the library's classifier is exposed.
+        // SIMPLIFIED(plugins): shelf verification gets only a title/year/
+        // content-rating summary, with no provider ref or genre signals for
+        // `Metadata::filter_results`, so a restricted user gets fail-closed
+        // filtering here (catalog search itself applies RemoteFilter).
         if user.is_admin() || user.restrictions.is_unrestricted() {
             return Ok(true);
         }

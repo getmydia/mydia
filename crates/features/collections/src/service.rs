@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use mydia_core::auth::Principal;
 use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
@@ -132,6 +133,7 @@ pub struct CollectionView {
     /// Raw poster paths of the first (up to four) visible items that have
     /// one; feed them to `mydia_library::poster_url`.
     pub poster_paths: Vec<String>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl CollectionView {
@@ -169,6 +171,25 @@ impl Collections {
     /// by `position`, then name.
     pub async fn list(&self, p: &Principal) -> Result<Vec<CollectionView>, CollectionsError> {
         self.list_first(p, usize::MAX).await
+    }
+
+    /// The viewer's own collections, system ones included
+    /// (`Collections.list_collections/2` with `include_shared: false`), by
+    /// `position` then name. The plugin `collection` data-list namespace uses
+    /// this list.
+    pub async fn list_owned(&self, p: &Principal) -> Result<Vec<CollectionView>, CollectionsError> {
+        let rows = collections::Entity::find()
+            .filter(collections::Column::UserId.eq(DbUuid(p.user_id)))
+            .order_by_asc(collections::Column::Position)
+            .order_by_asc(collections::Column::Name)
+            .order_by_asc(collections::Column::Id)
+            .all(self.db.conn())
+            .await?;
+        let mut views = Vec::with_capacity(rows.len());
+        for row in rows {
+            views.push(self.view(p, row).await?);
+        }
+        Ok(views)
     }
 
     /// The first `first` of [`Collections::list`].
@@ -284,6 +305,7 @@ impl Collections {
             exclusive: row.exclusive,
             item_count,
             poster_paths,
+            updated_at: row.updated_at.get(),
         })
     }
 

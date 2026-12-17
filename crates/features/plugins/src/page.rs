@@ -621,17 +621,39 @@ impl PluginsService {
                 let title = match args
                     .get("content")
                     .and_then(Value::as_object)
-                    .and_then(|c| c.get("media_item_id"))
-                    .and_then(parse_uuid)
-                {
-                    Some(id) => self
+                    .and_then(|c| {
+                        c.get("media_item_id")
+                            .and_then(parse_uuid)
+                            .map(|id| (None, Some(id)))
+                            .or_else(|| {
+                                c.get("episode_id")
+                                    .and_then(parse_uuid)
+                                    .map(|id| (Some(id), None))
+                            })
+                    }) {
+                    Some((None, Some(id))) => self
                         .hooks
                         .media_item_for(Some(user), id)
                         .await
                         .ok()
                         .flatten()
                         .map_or_else(|| "an item".to_owned(), |item| item.title),
-                    None => "an episode".to_owned(),
+                    Some((Some(id), None)) => self
+                        .hooks
+                        .episode_label(user, id)
+                        .await
+                        .ok()
+                        .flatten()
+                        .map_or_else(
+                            || "an episode".to_owned(),
+                            |label| {
+                                format!(
+                                    "{} S{:02}E{:02}",
+                                    label.show_title, label.season_number, label.episode_number
+                                )
+                            },
+                        ),
+                    _ => "an episode".to_owned(),
                 };
                 format!("{verb} {title}")
             }
@@ -713,6 +735,8 @@ impl PluginsService {
                                 watched,
                                 position_seconds: position,
                                 duration_seconds: duration,
+                                watched_at: None,
+                                authoritative_watched: true,
                             },
                             origin,
                         )
@@ -721,7 +745,7 @@ impl PluginsService {
                 } else if watched {
                     let status = self
                         .hooks
-                        .ensure_watched(user.user_id, content, origin)
+                        .ensure_watched(user.user_id, content, None, origin)
                         .await?;
                     if status == WatchWriteStatus::NotFound {
                         return Err(PluginError::new(
@@ -1443,6 +1467,8 @@ impl PluginsService {
                                 watched: prior.watched,
                                 position_seconds: prior.position_seconds,
                                 duration_seconds: prior.duration_seconds,
+                                watched_at: None,
+                                authoritative_watched: true,
                             },
                             origin,
                         )

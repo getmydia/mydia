@@ -15,6 +15,7 @@ pub mod matcher;
 mod options;
 pub mod regional_sources;
 mod relay;
+pub mod remote_filter;
 mod service;
 pub mod settings;
 mod tvdb;
@@ -42,6 +43,7 @@ pub use matcher::{
 pub use options::{
     DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
 };
+pub use remote_filter::{RemoteSignals, classify as classify_category};
 pub use service::{Metadata, OrderingEpisode, default_append_to_response};
 pub use types::{
     CastMember, Collection, CollectionPart, CrewMember, CuratedList, EpisodeData, ExternalIds,

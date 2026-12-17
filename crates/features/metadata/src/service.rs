@@ -66,7 +66,7 @@ pub struct Metadata {
     clock: Arc<dyn Clock>,
     config: ConfigHandle,
     net: Client,
-    cache: Cache,
+    pub(crate) cache: Cache,
     registry: IdRegistry,
 }
 

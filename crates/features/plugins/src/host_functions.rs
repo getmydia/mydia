@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SubsecRound as _, Utc};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -881,11 +881,15 @@ impl PluginsService {
                 plugin.slug
             )));
         }
+        let watched_at = parse_watched_at(map.get("watched-at"))?;
         let Some(content) = self.match_content(map).await? else {
             return Ok(json!({"status": "not-found"}));
         };
         let origin = origin_tag(&plugin, ctx.instance_id);
-        let status = self.hooks.ensure_watched(user_id, content, &origin).await?;
+        let status = self
+            .hooks
+            .ensure_watched(user_id, content, watched_at, &origin)
+            .await?;
         Ok(json!({
             "status": match status {
                 crate::hooks::WatchWriteStatus::Changed => "changed",
@@ -913,8 +917,7 @@ impl PluginsService {
                 plugin.slug
             )));
         }
-        let watched_at = parse_rfc3339_opt(map.get("watched-at"), "watched-at")?;
-        let _ = watched_at;
+        let watched_at = parse_watched_at(map.get("watched-at"))?;
         let Some(content) = self.match_content(map).await? else {
             return Ok(json!({"status": "not-found"}));
         };
@@ -937,6 +940,8 @@ impl PluginsService {
                         watched,
                         position_seconds: position,
                         duration_seconds: duration,
+                        watched_at,
+                        authoritative_watched: true,
                     },
                     &origin,
                 )
@@ -944,7 +949,10 @@ impl PluginsService {
             return Ok(json!({"status": "changed"}));
         }
         if watched {
-            let status = self.hooks.ensure_watched(user_id, content, &origin).await?;
+            let status = self
+                .hooks
+                .ensure_watched(user_id, content, watched_at, &origin)
+                .await?;
             return Ok(json!({
                 "status": match status {
                     crate::hooks::WatchWriteStatus::Changed => "changed",
@@ -1312,17 +1320,18 @@ fn decode_list_cursor(
     Ok(Some(crate::hooks::PageCursor { updated_at, id }))
 }
 
-fn parse_rfc3339_opt(
-    value: Option<&Value>,
-    field: &str,
-) -> Result<Option<DateTime<Utc>>, PluginError> {
-    match value.and_then(Value::as_str).filter(|s| !s.is_empty()) {
-        None => Ok(None),
-        Some(iso) => DateTime::parse_from_rfc3339(iso)
-            .map(|t| Some(t.with_timezone(&Utc)))
-            .map_err(|_| {
-                PluginError::invalid_request(format!("{field} must be an RFC3339 timestamp"))
-            }),
+/// `parse_watched_at/1`: absent or null is `None`; anything else must be an
+/// RFC3339 timestamp, truncated to whole seconds as Elixir's
+/// `DateTime.truncate(ts, :second)`.
+fn parse_watched_at(value: Option<&Value>) -> Result<Option<DateTime<Utc>>, PluginError> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(iso)) => DateTime::parse_from_rfc3339(iso)
+            .map(|t| Some(t.with_timezone(&Utc).trunc_subsecs(0)))
+            .map_err(|_| PluginError::invalid_request("watched-at must be an RFC3339 timestamp")),
+        Some(_) => Err(PluginError::invalid_request(
+            "watched-at must be an RFC3339 timestamp",
+        )),
     }
 }
 
@@ -1334,5 +1343,36 @@ fn parse_rfc3339(value: Option<&str>, field: &str) -> Result<Option<DateTime<Utc
             .map_err(|_| {
                 PluginError::invalid_request(format!("{field} must be an RFC3339 timestamp"))
             }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parse_watched_at_accepts_rfc3339_and_rejects_malformed_values() {
+        assert_eq!(parse_watched_at(None).unwrap(), None);
+        assert_eq!(parse_watched_at(Some(&Value::Null)).unwrap(), None);
+        let parsed = parse_watched_at(Some(&json!("2024-01-02T03:04:05.987Z")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            parsed,
+            DateTime::<Utc>::from_timestamp(1_704_164_645, 0).unwrap(),
+            "truncated to whole seconds"
+        );
+        for bad in [
+            json!("not a date"),
+            json!(""),
+            json!(123),
+            json!(true),
+            json!("2024-13-40T00:00:00Z"),
+        ] {
+            let err = parse_watched_at(Some(&bad)).unwrap_err();
+            assert_eq!(err.kind, PluginErrorType::InvalidRequest, "{bad}");
+            assert_eq!(err.message, "watched-at must be an RFC3339 timestamp");
+        }
     }
 }

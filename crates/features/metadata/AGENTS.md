@@ -23,6 +23,7 @@ Feature slice `metadata` (package `mydia-metadata`), mounted at `/api/v1/metadat
 - `test_connection()`, `language()`, `relay_url()`, `clear_cache()`.
 - Ignore list (`src/ignores.rs`): `ignore(user, IgnoreKey)`, `unignore`, `ignored(user) -> HashSet<IgnoreKey>`; keys are `(media_type, Ref)` because TMDB numbers movies and shows separately.
 - `image_url::{image_url, poster, backdrop, profile, still}`: TMDB image URLs.
+- `remote_filter` (`Mydia.Media.RemoteFilter`/`RemoteSignals`, used by the plugin catalog search): `Metadata::filter_results(Vec<SearchResult>, &Restrictions) -> Vec<SearchResult>` keeps titles a restricted scope may see, classifying category from each hit's genres/origin/language and fetching certifications with only the rating resource appended (cached a day; failures a minute, fail closed under an age limit; `content_rating` set on kept hits). The discover REST routes still answer empty/404 for restricted principals and carry the existing `SIMPLIFIED(page:/discover)` markers.
 
 Hooks it implements: `mydia_library::hooks::CuratedLists` on `Metadata` (TMDB trending and popular pages for the player GraphQL `trendingInLibrary`), and `mydia_library::scan::CandidateMatcher` (`MetadataCandidateMatcher` in `src/matcher/`, wrapping `BatchMatcher`, `MetadataMatcher`, and `FileIngest` decision rules), both registered in `provide` next to `Arc<Metadata>`. It depends on `library` only through `Library`'s public API and those hook traits; `library` never depends on it.
 
@@ -34,7 +35,7 @@ Hooks it implements: `mydia_library::hooks::CuratedLists` on `Metadata` (TMDB tr
 
 ## REST (`src/api.rs`)
 
-All routes take `CurrentUser`. `GET /discover` (`type`, `category`, `q`, `page`, `genre`, `language`, `year_from`, `year_to`, `rating`, `sort`, parsed leniently like `DiscoverLive.UrlParams`; any filter makes it TMDB discover, `q` makes it a search) returns `DiscoverPage` with each title's `library_item_id` and `ignored`. `GET /genres`, `GET /details/{ref}`, `GET`/`POST /ignores`, `DELETE /ignores/{media_type}/{ref}`. A principal with content restrictions gets empty results (and 404 on details): Elixir's `RemoteFilter` is not ported, so the port fails closed.
+All routes take `CurrentUser`. `GET /discover` (`type`, `category`, `q`, `page`, `genre`, `language`, `year_from`, `year_to`, `rating`, `sort`, parsed leniently like `DiscoverLive.UrlParams`; any filter makes it TMDB discover, `q` makes it a search) returns `DiscoverPage` with each title's `library_item_id` and `ignored`. `GET /genres`, `GET /details/{ref}`, `GET`/`POST /ignores`, `DELETE /ignores/{media_type}/{ref}`. A principal with content restrictions gets empty results (and 404 on details): the discover REST port fails closed (the `RemoteFilter` semantics live in `Metadata::filter_results` for plugin catalog search, not wired into discover yet).
 
 ## SPA
 
@@ -48,5 +49,5 @@ All routes take `CurrentUser`. `GET /discover` (`type`, `category`, `q`, `page`,
 ## Tests and ledger
 
 - No test reaches the network. `tests/common/mod.rs` runs `FakeRelay` on loopback, serving the recorded TMDB/TVDB answers in `tests/fixtures/relay/<path>.json` (`<path>@page<N>.json` for page N > 1, 404 otherwise), recording each request and able to fail a path. The e2e suite runs the same fixtures through `web/e2e/fake-relay.mjs` and points `METADATA_RELAY_URL` at it.
-- `tests/relay.rs` (the client: requests, parsing, caching, TVDB transform, the `CuratedLists` hook), `tests/api.rs` (REST, on every backend for the main case), `tests/ignores.rs`, `tests/entities.rs`, `tests/jobs.rs` (all 6 workers, 4 crons, boot enqueues), `tests/matcher.rs` (`BatchMatcher`, `MetadataMatcher`, `FileIngest` decisions, `CandidateMatcher` seam); `cargo nextest run -p mydia-metadata` (Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `web/src/features/metadata/DiscoverPage.test.tsx` and `web/e2e/discover.spec.ts` cover the page.
+- `tests/relay.rs` (the client: requests, parsing, caching, TVDB transform, the `CuratedLists` hook), `tests/api.rs` (REST, on every backend for the main case), `tests/ignores.rs`, `tests/entities.rs`, `tests/jobs.rs` (all 6 workers, 4 crons, boot enqueues), `tests/matcher.rs` (`BatchMatcher`, `MetadataMatcher`, `FileIngest` decisions, `CandidateMatcher` seam), `tests/remote_filter.rs` (`RemoteFilter`/`RemoteSignals` category/age filtering, signal lookups, caching and fail-closed behavior over the fake relay); `cargo nextest run -p mydia-metadata` (Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `web/src/features/metadata/DiscoverPage.test.tsx` and `web/e2e/discover.spec.ts` cover the page.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

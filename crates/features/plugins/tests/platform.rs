@@ -10,6 +10,9 @@
     clippy::significant_drop_tightening,
     clippy::assigning_clones,
     clippy::needless_pass_by_value,
+    clippy::similar_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
     unused_qualifications,
     reason = "test: a setup failure or unexpected result must fail the test"
 )]
@@ -35,8 +38,9 @@ use mydia_plugins::error::{PluginError, PluginErrorType};
 use mydia_plugins::grants;
 use mydia_plugins::hooks::{
     CollectionInput, CollectionRow, CollectionSnapshot, ContentRef, ExternalIds, FavoriteResult,
-    MediaItemProjection, MetadataSummary, PlatformHooks, ProgressSnapshot, ProgressWrite,
-    RequestInput, RequestRow, SearchHit, WatchWriteStatus,
+    LibraryItemProjection, MediaAddResult, MediaItemProjection, MetadataSummary, PageCursor,
+    PlatformHooks, PlaybackProgressRow, PreparedAdd, ProgressSnapshot, ProgressWrite, RequestInput,
+    RequestRow, SearchHit, WatchWriteStatus,
 };
 use mydia_plugins::instances;
 use mydia_plugins::kv;
@@ -126,6 +130,15 @@ struct HookState {
     requests: HashMap<Uuid, RequestRow>,
     metadata: HashMap<String, MetadataSummary>,
     metadata_offline: bool,
+    media_page: Vec<(MediaItemProjection, PageCursor)>,
+    library_page: Vec<(LibraryItemProjection, PageCursor)>,
+    progress_page: Vec<(PlaybackProgressRow, PageCursor)>,
+    watch_rows: Vec<PlaybackProgressRow>,
+    media_add_calls: Vec<(Uuid, PreparedAdd)>,
+    next_added_id: Option<Uuid>,
+    already_in_library: bool,
+    ensure_watched_calls: Vec<(Uuid, Option<DateTime<Utc>>)>,
+    progress_writes: Vec<ProgressWrite>,
 }
 
 #[derive(Default)]
@@ -138,6 +151,24 @@ fn progress_key(user_id: Uuid, content: ContentRef) -> (Uuid, bool, Uuid) {
         ContentRef::Movie(id) => (user_id, false, id),
         ContentRef::Episode(id) => (user_id, true, id),
     }
+}
+
+fn paginate_test_rows<T: Clone>(
+    rows: &[(T, PageCursor)],
+    after: Option<PageCursor>,
+    updated_since: Option<DateTime<Utc>>,
+    limit: usize,
+) -> Vec<(T, PageCursor)> {
+    rows.iter()
+        .filter(|(_, cursor)| {
+            updated_since.is_none_or(|since| cursor.updated_at >= since)
+                && after.is_none_or(|after| {
+                    (cursor.updated_at, cursor.id) > (after.updated_at, after.id)
+                })
+        })
+        .take(limit)
+        .cloned()
+        .collect()
 }
 
 #[async_trait]
@@ -201,6 +232,74 @@ impl PlatformHooks for TestHooks {
             .collect())
     }
 
+    async fn list_media_items_page(
+        &self,
+        _user: Option<&Principal>,
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(MediaItemProjection, PageCursor)>, PluginError> {
+        let state = self.state.lock().unwrap();
+        Ok(paginate_test_rows(
+            &state.media_page,
+            after,
+            updated_since,
+            limit,
+        ))
+    }
+
+    async fn list_library_items_page(
+        &self,
+        _user: Option<&Principal>,
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(LibraryItemProjection, PageCursor)>, PluginError> {
+        let state = self.state.lock().unwrap();
+        Ok(paginate_test_rows(
+            &state.library_page,
+            after,
+            updated_since,
+            limit,
+        ))
+    }
+
+    async fn list_progress_page(
+        &self,
+        user_ids: &[Uuid],
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(PlaybackProgressRow, PageCursor)>, PluginError> {
+        let state = self.state.lock().unwrap();
+        let rows: Vec<_> = state
+            .progress_page
+            .iter()
+            .filter(|(row, _)| user_ids.contains(&row.user_id))
+            .cloned()
+            .collect();
+        Ok(paginate_test_rows(&rows, after, updated_since, limit))
+    }
+
+    async fn watch_history(
+        &self,
+        user_id: Uuid,
+        since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<PlaybackProgressRow>, PluginError> {
+        let state = self.state.lock().unwrap();
+        Ok(state
+            .watch_rows
+            .iter()
+            .filter(|row| row.user_id == user_id)
+            .filter(|row| {
+                since.is_none_or(|since| row.last_watched_at.is_some_and(|at| at >= since))
+            })
+            .take(limit)
+            .cloned()
+            .collect())
+    }
+
     async fn get_progress(
         &self,
         user_id: Uuid,
@@ -222,6 +321,11 @@ impl PlatformHooks for TestHooks {
         write: &ProgressWrite,
         _origin: &str,
     ) -> Result<(), PluginError> {
+        self.state
+            .lock()
+            .unwrap()
+            .progress_writes
+            .push(write.clone());
         self.state.lock().unwrap().progress.insert(
             progress_key(user_id, content),
             ProgressSnapshot {
@@ -237,9 +341,11 @@ impl PlatformHooks for TestHooks {
         &self,
         user_id: Uuid,
         content: ContentRef,
+        watched_at: Option<DateTime<Utc>>,
         _origin: &str,
     ) -> Result<WatchWriteStatus, PluginError> {
         let mut state = self.state.lock().unwrap();
+        state.ensure_watched_calls.push((user_id, watched_at));
         let key = progress_key(user_id, content);
         if state.progress.get(&key).is_some_and(|p| p.watched) {
             return Ok(WatchWriteStatus::AlreadyWatched);
@@ -575,6 +681,53 @@ impl PlatformHooks for TestHooks {
         _summary: &MetadataSummary,
     ) -> Result<bool, PluginError> {
         Ok(true)
+    }
+
+    async fn prepare_media_add(
+        &self,
+        _user: &Principal,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+    ) -> Result<PreparedAdd, PluginError> {
+        let state = self.state.lock().unwrap();
+        let key = tmdb_id
+            .map(|id| format!("tmdb:{id}"))
+            .or_else(|| tvdb_id.map(|id| format!("tvdb:{id}")));
+        let summary = key
+            .as_deref()
+            .and_then(|key| state.metadata.get(key))
+            .cloned();
+        Ok(PreparedAdd {
+            media_type: media_type.to_owned(),
+            title: summary
+                .as_ref()
+                .map_or_else(|| "Unknown".to_owned(), |m| m.title.clone()),
+            original_title: None,
+            year: summary.as_ref().and_then(|m| m.year),
+            poster_path: summary.as_ref().and_then(|m| m.poster_path.clone()),
+            tmdb_id,
+            tvdb_id,
+            imdb_id: None,
+            metadata_json: None,
+            metadata_source: None,
+        })
+    }
+
+    async fn execute_media_add(
+        &self,
+        user: &Principal,
+        prepared: &PreparedAdd,
+    ) -> Result<MediaAddResult, PluginError> {
+        let mut state = self.state.lock().unwrap();
+        state.media_add_calls.push((user.user_id, prepared.clone()));
+        let media_item_id = state
+            .next_added_id
+            .unwrap_or_else(|| Uuid::parse_str("11111111-1111-1111-1111-111111111111").unwrap());
+        Ok(MediaAddResult {
+            media_item_id,
+            already_in_library: state.already_in_library,
+        })
     }
 }
 
@@ -1787,5 +1940,481 @@ async fn embedded_bundled_plugins_seed_enabled_and_keep_admin_choices() {
         f.service.ensure_bundled().await.unwrap();
         assert_eq!(f.service.list_configs().await.unwrap().len(), 3);
         assert!(!f.service.fetch_config("simkl_sync").await.unwrap().enabled);
+    }
+}
+
+#[tokio::test]
+async fn data_list_namespaces_paginate_serialize_and_watch_history() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "data-list-plugin";
+        let manifest = basic_manifest(
+            slug,
+            json!({
+                "capabilities": {
+                    "events:subscribe": ["media_item.added"],
+                    "surfaces:page": true,
+                    "data:read": [
+                        "media_item",
+                        "library_item",
+                        "playback_progress",
+                        "watch_history"
+                    ]
+                },
+                "page": {"title": "Data List", "icon": "hero-film"}
+            }),
+        );
+        f.service
+            .install_sideload(manifest, b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, _principal) = f.user(Role::User).await;
+        let at = |offset: i64| DateTime::<Utc>::from_timestamp(1_800_000_000 + offset, 0).unwrap();
+        let ids: Vec<Uuid> = (1..=3).map(|_| Uuid::new_v4()).collect();
+        {
+            let mut state = f.hooks.state.lock().unwrap();
+            for (index, id) in ids.iter().enumerate() {
+                let updated_at = at(index as i64 + 1);
+                let title = ["First", "Second", "Third"][index];
+                state.media_page.push((
+                    MediaItemProjection {
+                        id: *id,
+                        item_type: "movie".to_owned(),
+                        title: title.to_owned(),
+                        year: Some(2026),
+                        tmdb_id: Some(index as i32 + 1),
+                        genres: vec!["Action".to_owned()],
+                        ..MediaItemProjection::default()
+                    },
+                    PageCursor {
+                        updated_at,
+                        id: *id,
+                    },
+                ));
+                state.library_page.push((
+                    LibraryItemProjection {
+                        id: *id,
+                        item_type: "movie".to_owned(),
+                        title: title.to_owned(),
+                        year: Some(2026),
+                        tmdb_id: Some(index as i32 + 1),
+                        tvdb_id: None,
+                        imdb_id: None,
+                        owned: index == 0,
+                        updated_at,
+                    },
+                    PageCursor {
+                        updated_at,
+                        id: *id,
+                    },
+                ));
+                state.progress_page.push((
+                    PlaybackProgressRow {
+                        user_id,
+                        item_type: "movie".to_owned(),
+                        media_item_id: Some(*id),
+                        episode_id: None,
+                        tmdb_id: Some(index as i32 + 1),
+                        tvdb_id: None,
+                        imdb_id: None,
+                        season_number: None,
+                        episode_number: None,
+                        watched: index == 0,
+                        position_seconds: Some(10 * (index as i32 + 1)),
+                        duration_seconds: Some(100),
+                        last_watched_at: Some(updated_at),
+                        updated_at,
+                        origin: Some("plex".to_owned()),
+                    },
+                    PageCursor {
+                        updated_at,
+                        id: *id,
+                    },
+                ));
+            }
+            state.watch_rows = vec![
+                PlaybackProgressRow {
+                    user_id,
+                    item_type: "movie".to_owned(),
+                    media_item_id: Some(ids[1]),
+                    episode_id: None,
+                    tmdb_id: Some(2),
+                    tvdb_id: None,
+                    imdb_id: None,
+                    season_number: None,
+                    episode_number: None,
+                    watched: false,
+                    position_seconds: Some(30),
+                    duration_seconds: Some(100),
+                    last_watched_at: Some(at(20)),
+                    updated_at: at(20),
+                    origin: Some("plex".to_owned()),
+                },
+                PlaybackProgressRow {
+                    user_id,
+                    item_type: "movie".to_owned(),
+                    media_item_id: Some(ids[0]),
+                    episode_id: None,
+                    tmdb_id: Some(1),
+                    tvdb_id: None,
+                    imdb_id: None,
+                    season_number: None,
+                    episode_number: None,
+                    watched: true,
+                    position_seconds: Some(10),
+                    duration_seconds: Some(100),
+                    last_watched_at: Some(at(10)),
+                    updated_at: at(10),
+                    origin: Some("plex".to_owned()),
+                },
+            ];
+        }
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-list").with_user(
+            user_id,
+            "user",
+            "sess-list",
+        );
+
+        // media_item: two rows and a cursor, then the rest.
+        let page = f
+            .service
+            .host_data_list(&ctx, json!({"namespace": "media_item", "limit": 2}), false)
+            .await
+            .unwrap();
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["media-item"]["title"], json!("First"));
+        assert_eq!(items[1]["media-item"]["tmdb-id"], json!(2));
+        let cursor = page["next-cursor"].as_str().unwrap().to_owned();
+        let rest = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "media_item", "limit": 2, "cursor": cursor}),
+                false,
+            )
+            .await
+            .unwrap();
+        let rest_items = rest["items"].as_array().unwrap();
+        assert_eq!(rest_items.len(), 1);
+        assert_eq!(rest_items[0]["media-item"]["title"], json!("Third"));
+        assert!(rest["next-cursor"].is_null());
+        // updated-since keeps rows at or after it.
+        let since = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "media_item", "updated-since": at(2).to_rfc3339()}),
+                false,
+            )
+            .await
+            .unwrap();
+        let since_items = since["items"].as_array().unwrap();
+        assert_eq!(since_items.len(), 2);
+        assert_eq!(since_items[0]["media-item"]["title"], json!("Second"));
+
+        // library_item: ownership flag and its own cursor.
+        let library = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "library_item", "limit": 1}),
+                false,
+            )
+            .await
+            .unwrap();
+        let library_items = library["items"].as_array().unwrap();
+        assert_eq!(library_items.len(), 1);
+        assert_eq!(library_items[0]["library-item"]["owned"], json!(true));
+        let cursor = library["next-cursor"].as_str().unwrap().to_owned();
+        let library_rest = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "library_item", "limit": 5, "cursor": cursor}),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(library_rest["items"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            library_rest["items"][0]["library-item"]["owned"],
+            json!(false)
+        );
+
+        // playback_progress: keyset page, origin included when asked.
+        let progress = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "playback_progress", "limit": 2}),
+                true,
+            )
+            .await
+            .unwrap();
+        let progress_items = progress["items"].as_array().unwrap();
+        assert_eq!(progress_items.len(), 2);
+        assert_eq!(
+            progress_items[0]["playback-progress"]["position-seconds"],
+            json!(10)
+        );
+        assert_eq!(
+            progress_items[0]["playback-progress"]["watched"],
+            json!(true)
+        );
+        assert_eq!(
+            progress_items[0]["playback-progress"]["origin"],
+            json!("plex")
+        );
+        let cursor = progress["next-cursor"].as_str().unwrap().to_owned();
+        let progress_rest = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "playback_progress", "limit": 2, "cursor": cursor}),
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(progress_rest["items"].as_array().unwrap().len(), 1);
+        assert!(progress_rest["next-cursor"].is_null());
+
+        // watch_history: newest first, bounded by last-watched-at, no cursor.
+        let history = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "watch_history", "limit": 1}),
+                false,
+            )
+            .await
+            .unwrap();
+        let history_items = history["items"].as_array().unwrap();
+        assert_eq!(history_items.len(), 1);
+        assert_eq!(
+            history_items[0]["playback-progress"]["last-watched-at"],
+            json!(at(20).to_rfc3339())
+        );
+        assert!(history["next-cursor"].is_null());
+        let since_history = f
+            .service
+            .host_data_list(
+                &ctx,
+                json!({
+                    "namespace": "watch_history",
+                    "updated-since": at(15).to_rfc3339()
+                }),
+                false,
+            )
+            .await
+            .unwrap();
+        let since_items = since_history["items"].as_array().unwrap();
+        assert_eq!(since_items.len(), 1);
+        assert_eq!(
+            since_items[0]["playback-progress"]["last-watched-at"],
+            json!(at(20).to_rfc3339())
+        );
+    }
+}
+
+#[tokio::test]
+async fn page_media_add_prepares_and_executes_through_hooks() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "media-add-plugin";
+        let manifest = basic_manifest(
+            slug,
+            json!({
+                "capabilities": {
+                    "events:subscribe": ["media_item.added"],
+                    "surfaces:page": true,
+                    "surfaces:write": ["media:add"]
+                },
+                "page": {"title": "Add", "icon": "hero-film"}
+            }),
+        );
+        f.service
+            .install_sideload(manifest, b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, principal) = f.user(Role::User).await;
+        f.hooks.state.lock().unwrap().metadata.insert(
+            "tmdb:55".to_owned(),
+            MetadataSummary {
+                title: "Movie 55".to_owned(),
+                year: Some(2025),
+                poster_path: Some("/p55.jpg".to_owned()),
+                media_type: "movie".to_owned(),
+                content_rating: Some("PG".to_owned()),
+            },
+        );
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-add")
+            .with_user(user_id, "user", "sess-add");
+        let outcome = f
+            .service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap();
+        let WriteOutcome::NeedsConfirmation(pending_id) = outcome else {
+            panic!("expected pending media-add confirmation");
+        };
+        let pending = f
+            .service
+            .pending(slug, user_id, "sess-add", &[])
+            .await
+            .unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].description, "Add Movie 55 (2025) to the library");
+        let results = f
+            .service
+            .confirm_pending(slug, &principal, "sess-add", &[pending_id], "always")
+            .await
+            .unwrap();
+        assert_eq!(results[0]["ok"], json!(true));
+        assert_eq!(
+            results[0]["result"]["media_item_id"],
+            json!("11111111-1111-1111-1111-111111111111")
+        );
+        let calls = f.hooks.state.lock().unwrap().media_add_calls.clone();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, user_id);
+        assert_eq!(calls[0].1.media_type, "movie");
+        assert_eq!(calls[0].1.title, "Movie 55");
+        assert_eq!(calls[0].1.year, Some(2025));
+        assert_eq!(calls[0].1.tmdb_id, Some(55));
+
+        // A second add recognizes the existing item as already in the library.
+        f.hooks.state.lock().unwrap().already_in_library = true;
+        let outcome = f
+            .service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap();
+        let WriteOutcome::Done(result) = outcome else {
+            panic!("expected an immediate write under the standing grant");
+        };
+        assert_eq!(result["status"], json!("already-in-library"));
+    }
+}
+
+#[tokio::test]
+async fn host_watch_functions_forward_watched_at_and_reject_malformed() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "watch-host-plugin";
+        let manifest = basic_manifest(
+            slug,
+            json!({"capabilities": {
+                "events:subscribe": ["media_item.added"],
+                "surfaces:write": ["playback:watched"]
+            }}),
+        );
+        f.service
+            .install_sideload(manifest, b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, _principal) = f.user(Role::User).await;
+        let instance = instances::default_instance(f.db_conn(), slug)
+            .await
+            .unwrap()
+            .unwrap();
+        mydia_plugins::account_links::upsert_user_flow_link(
+            f.db_conn(),
+            f.clock.as_ref(),
+            instance.id,
+            user_id,
+            mydia_plugins::account_links::UserLinkAttrs {
+                access_token: Some("token".to_owned()),
+                external_user_id: Some("remote".to_owned()),
+                external_username: Some("alice".to_owned()),
+                meta: Some(json!({})),
+                status: Some("active".to_owned()),
+                source: Some("device_flow".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+        let movie_id = Uuid::new_v4();
+        {
+            let mut state = f.hooks.state.lock().unwrap();
+            state.media.insert(
+                movie_id,
+                MediaItemProjection {
+                    id: movie_id,
+                    item_type: "movie".to_owned(),
+                    title: "Remote Movie".to_owned(),
+                    tmdb_id: Some(77),
+                    ..MediaItemProjection::default()
+                },
+            );
+            state.external.insert(("tmdb".to_owned(), 77), movie_id);
+        }
+        let ctx = HostContext::new(slug, Some(instance.id), Handler::OnEvent, "inv-watch");
+        let at = "2024-01-02T03:04:05Z";
+        let parsed = DateTime::<Utc>::from_timestamp(1_704_164_645, 0).unwrap();
+
+        let result = f
+            .service
+            .host_ensure_watched(
+                &ctx,
+                json!({"user-id": user_id, "tmdb-id": 77, "watched-at": at}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result["status"], json!("changed"));
+        {
+            let state = f.hooks.state.lock().unwrap();
+            assert_eq!(state.ensure_watched_calls.len(), 1);
+            assert_eq!(state.ensure_watched_calls[0], (user_id, Some(parsed)));
+        }
+        let bad = f
+            .service
+            .host_ensure_watched(
+                &ctx,
+                json!({"user-id": user_id, "tmdb-id": 77, "watched-at": "next tuesday"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(bad.kind, PluginErrorType::InvalidRequest);
+
+        let result = f
+            .service
+            .host_set_watch_state(
+                &ctx,
+                json!({
+                    "user-id": user_id,
+                    "tmdb-id": 77,
+                    "position-seconds": 50,
+                    "duration-seconds": 100,
+                    "watched": false,
+                    "watched-at": at
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result["status"], json!("changed"));
+        let writes = f.hooks.state.lock().unwrap().progress_writes.clone();
+        assert_eq!(writes.len(), 1);
+        assert!(!writes[0].watched);
+        assert_eq!(writes[0].position_seconds, Some(50));
+        assert_eq!(writes[0].duration_seconds, Some(100));
+        assert_eq!(writes[0].watched_at, Some(parsed));
+        assert!(writes[0].authoritative_watched);
+
+        let bad = f
+            .service
+            .host_set_watch_state(
+                &ctx,
+                json!({
+                    "user-id": user_id,
+                    "tmdb-id": 77,
+                    "position-seconds": 50,
+                    "watched": false,
+                    "watched-at": 12345
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(bad.kind, PluginErrorType::InvalidRequest);
     }
 }

@@ -593,6 +593,7 @@ fn view(kind: &str, rules: Option<&str>) -> CollectionView {
         exclusive: false,
         item_count: 0,
         poster_paths: Vec::new(),
+        updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
     }
 }
 

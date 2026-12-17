@@ -179,7 +179,7 @@ impl From<media_files::Model> for MediaFileView {
 
 /// A stored metadata JSON object, read leniently: unparseable text is no
 /// metadata, like a field of the wrong type is no value.
-pub(crate) struct Meta(Map<String, Value>);
+pub(crate) struct Meta(pub(crate) Map<String, Value>);
 
 impl Meta {
     pub(crate) fn parse(text: Option<&str>) -> Meta {
@@ -230,7 +230,7 @@ pub(crate) fn effective_poster(item: &media_items::Model, meta: &Meta) -> Option
         .or_else(|| meta.present("poster_path"))
 }
 
-fn genres(meta: &Meta) -> Vec<String> {
+pub(crate) fn genres(meta: &Meta) -> Vec<String> {
     meta.list("genres")
         .iter()
         .filter_map(|g| match g {
