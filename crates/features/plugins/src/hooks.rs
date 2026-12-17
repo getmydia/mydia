@@ -35,7 +35,7 @@ use mydia_metadata::{
 use mydia_requests::{
     CreateRequestInput, MediaRequestView, RequestMediaType, RequestStatus, RequestsService,
 };
-use mydia_streaming::playback::{Attr, Playback};
+use mydia_streaming::playback::{Attr, Playback, PlaybackPageRow};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -171,6 +171,28 @@ pub struct PlaybackProgressRow {
     pub last_watched_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
     pub origin: Option<String>,
+}
+
+impl PlaybackProgressRow {
+    fn from_page_row(row: PlaybackPageRow) -> Self {
+        Self {
+            user_id: row.user_id,
+            item_type: row.item_type,
+            media_item_id: row.media_item_id,
+            episode_id: row.episode_id,
+            tmdb_id: row.tmdb_id,
+            tvdb_id: row.tvdb_id,
+            imdb_id: row.imdb_id,
+            season_number: row.season_number,
+            episode_number: row.episode_number,
+            watched: row.watched,
+            position_seconds: row.position_seconds,
+            duration_seconds: row.duration_seconds,
+            last_watched_at: row.last_watched_at,
+            updated_at: row.updated_at,
+            origin: row.last_write_origin,
+        }
+    }
 }
 
 /// A cursor for keyset pagination (`(updated_at, id)`).
@@ -372,11 +394,8 @@ pub struct MediaAddResult {
 fn unsupported(what: &str) -> PluginError {
     // SIMPLIFIED(plugins): trait defaults keep this fail-closed answer so a
     // test double or extension without real services fails loudly.
-    // DefaultHooks overrides the data-list pages available through the
-    // library service, the watch writes and media:add; `playback_progress`
-    // pagination and `watch_history` still need query methods on
-    // `mydia_streaming::playback` (the streaming slice exposes only per-key
-    // reads and writes today).
+    // `DefaultHooks` overrides every production hook through the public slice
+    // APIs (data-list pages, watch_history, watch writes, media:add, ...).
     PluginError::new(
         PluginErrorType::Unsupported,
         format!("{what} is not wired to a service API in this build"),
@@ -941,6 +960,53 @@ impl PlatformHooks for DefaultHooks {
                     cursor,
                 )
             })
+            .collect())
+    }
+
+    async fn list_progress_page(
+        &self,
+        user_ids: &[Uuid],
+        after: Option<PageCursor>,
+        updated_since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<(PlaybackProgressRow, PageCursor)>, PluginError> {
+        // `HostFunctions.data_list` `playback_progress`: consent-scoped user
+        // ids (connected users outside a page, the acting user inside one)
+        // and a `(updated_at, id)` keyset page.
+        let after = after.map(|cursor| (cursor.updated_at, cursor.id));
+        let rows = self
+            .playback()
+            .list_user_progress_page(user_ids, after, updated_since, limit)
+            .await
+            .map_err(|e| PluginError::internal(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let cursor = PageCursor {
+                    updated_at: row.updated_at,
+                    id: row.id,
+                };
+                (PlaybackProgressRow::from_page_row(row), cursor)
+            })
+            .collect())
+    }
+
+    async fn watch_history(
+        &self,
+        user_id: Uuid,
+        since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<PlaybackProgressRow>, PluginError> {
+        // `PageReads.watch_history/4`: the acting user's watches newest
+        // first; an episode row's media-item-id is its show's id.
+        let rows = self
+            .playback()
+            .list_user_history(user_id, since, limit)
+            .await
+            .map_err(|e| PluginError::internal(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .map(PlaybackProgressRow::from_page_row)
             .collect())
     }
 

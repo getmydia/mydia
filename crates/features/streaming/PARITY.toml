@@ -1484,8 +1484,10 @@ evidence = [
     "mydia-streaming::entities::entities_load_from_baseline",
     "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
     "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progress_page_orders_filters_and_paginates_with_enriched_rows",
+    "mydia-streaming::playback::watch_history_newest_by_last_watched_at_carries_show_id",
 ]
-notes = "`watched` and `last_watched_at` are NOT NULL on Postgres but nullable on SQLite; a SQLite row Elixir wrote with a NULL `watched` reads as unwatched."
+notes = "`watched` and `last_watched_at` are NOT NULL on Postgres but nullable on SQLite; a SQLite row Elixir wrote with a NULL `watched` reads as unwatched. `Playback::list_user_progress_page` (ascending `(updated_at, id)` keyset pages over the given users, enriched with the movie's or the episode's show's external ids and the episode's coordinates) and `Playback::list_user_history` (newest first by `(last_watched_at, id)`, never-watched rows excluded, `since` on `last_watched_at`, an episode row naming its show) back the plugin host's `playback_progress`/`watch_history` reads."
 
 [[entry]]
 id = "table:subtitle_language_preferences"

@@ -43,7 +43,7 @@ use mydia_plugins::host_functions::HostContext;
 use mydia_plugins::page::WriteOutcome;
 use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler};
 use mydia_plugins::service::PluginsService;
-use mydia_streaming::playback::Playback;
+use mydia_streaming::playback::{Attr, Playback};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -362,6 +362,54 @@ fn page_manifest(slug: &str, surfaces: &[&str]) -> Value {
     })
 }
 
+fn data_read_manifest(slug: &str, namespaces: &[&str]) -> Value {
+    json!({
+        "slug": slug,
+        "name": "Data List Plugin",
+        "version": "1.0.0",
+        "description": "Data-list test plugin",
+        "author": "Mydia",
+        "capabilities": {
+            "events:subscribe": ["media_item.added"],
+            "surfaces:page": true,
+            "data:read": namespaces
+        },
+        "page": {"title": "Data", "icon": "hero-film"}
+    })
+}
+
+/// A show and one episode with the given external ids, for rows that only
+/// need library rows to exist.
+async fn seed_show(
+    db: &Db,
+    show_id: Uuid,
+    episode_id: Uuid,
+    coordinates: (i32, i32),
+    external: (i32, i32),
+    imdb_id: &str,
+) {
+    let (season, episode) = coordinates;
+    let (tmdb_id, tvdb_id) = external;
+    sql(
+        db,
+        &format!(
+            "INSERT INTO media_items (id, type, title, category, tmdb_id, tvdb_id, imdb_id, \
+             inserted_at, updated_at) VALUES ('{show_id}', 'tv_show', 'Show', 'tv_show', \
+             {tmdb_id}, {tvdb_id}, '{imdb_id}', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')"
+        ),
+    )
+    .await;
+    sql(
+        db,
+        &format!(
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, \
+             inserted_at, updated_at) VALUES ('{episode_id}', '{show_id}', {season}, {episode}, \
+             '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')"
+        ),
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn default_hooks_data_list_pages_paginate_and_filter() {
     for backend in backends() {
@@ -484,6 +532,417 @@ async fn default_hooks_data_list_pages_paginate_and_filter() {
         assert!(!library[1].0.owned);
         assert!(!library[2].0.owned);
         assert_eq!(library[0].0.updated_at, library[0].1.updated_at);
+    }
+}
+
+#[tokio::test]
+async fn default_hooks_progress_page_paginates_and_serializes() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let user_id = f.user(Role::User).await;
+        let other_id = f.user(Role::User).await;
+        let movie_id = f
+            .add_movie("Progress Movie", 351, json!({"genres": ["Action"]}))
+            .await;
+        sql(
+            f.db_conn(),
+            &format!(
+                "UPDATE media_items SET tvdb_id = 354, imdb_id = 'tt351' WHERE id = '{movie_id}'"
+            ),
+        )
+        .await;
+        let (show_id, episode_id) = (Uuid::new_v4(), Uuid::new_v4());
+        seed_show(
+            f.db_conn(),
+            show_id,
+            episode_id,
+            (1, 2),
+            (352, 353),
+            "tt352",
+        )
+        .await;
+
+        let pb = f.playback();
+        let t0 = f.clock.now();
+        let movie_row = pb
+            .update(
+                user_id,
+                ItemKey::Movie(movie_id),
+                Attr::Int(60),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        f.clock.advance(TimeDelta::seconds(10));
+        let ep_row = pb
+            .update(
+                user_id,
+                ItemKey::Episode(episode_id),
+                Attr::Int(120),
+                Attr::Int(600),
+                "plugin:sync",
+            )
+            .await
+            .unwrap();
+        f.clock.advance(TimeDelta::seconds(10));
+        let other_row = pb
+            .update(
+                other_id,
+                ItemKey::Movie(movie_id),
+                Attr::Int(10),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+
+        // The hook reads the streaming page query: user scoping, ordering
+        // and enriched fields.
+        let rows = f
+            .hooks
+            .list_progress_page(&[user_id], None, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        let (movie, cursor) = &rows[0];
+        assert_eq!(movie.user_id, user_id);
+        assert_eq!(movie.item_type, "movie");
+        assert_eq!(movie.media_item_id, Some(movie_id));
+        assert_eq!(movie.episode_id, None);
+        assert_eq!(movie.tmdb_id, Some(351));
+        assert_eq!(movie.tvdb_id, Some(354));
+        assert_eq!(movie.imdb_id.as_deref(), Some("tt351"));
+        assert_eq!(movie.season_number, None);
+        assert_eq!(movie.episode_number, None);
+        assert!(!movie.watched);
+        assert_eq!(movie.position_seconds, Some(60));
+        assert_eq!(movie.duration_seconds, Some(600));
+        assert_eq!(movie.last_watched_at, Some(t0));
+        assert_eq!(movie.updated_at, t0);
+        assert_eq!(movie.origin.as_deref(), Some("player"));
+        assert_eq!(cursor.id, movie_row.id.0);
+        assert_eq!(cursor.updated_at, t0);
+
+        let (episode, ep_cursor) = &rows[1];
+        assert_eq!(ep_cursor.id, ep_row.id.0);
+        assert_eq!(episode.item_type, "episode");
+        assert_eq!(episode.media_item_id, None);
+        assert_eq!(episode.episode_id, Some(episode_id));
+        assert_eq!(episode.tmdb_id, Some(352));
+        assert_eq!(episode.tvdb_id, Some(353));
+        assert_eq!(episode.imdb_id.as_deref(), Some("tt352"));
+        assert_eq!(episode.season_number, Some(1));
+        assert_eq!(episode.episode_number, Some(2));
+        assert_eq!(episode.position_seconds, Some(120));
+        assert_eq!(episode.last_watched_at, Some(t0 + TimeDelta::seconds(10)));
+        assert_eq!(episode.updated_at, t0 + TimeDelta::seconds(10));
+        assert_eq!(episode.origin.as_deref(), Some("plugin:sync"));
+
+        // Keyset pagination and updated-since.
+        let page = f
+            .hooks
+            .list_progress_page(&[user_id], None, None, 1)
+            .await
+            .unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].1.id, movie_row.id.0);
+        let rest = f
+            .hooks
+            .list_progress_page(&[user_id], Some(page[0].1), None, 2)
+            .await
+            .unwrap();
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].1.id, ep_row.id.0);
+        let since = f
+            .hooks
+            .list_progress_page(&[user_id], None, Some(t0 + TimeDelta::seconds(10)), 10)
+            .await
+            .unwrap();
+        assert_eq!(since.len(), 1);
+        assert_eq!(since[0].1.id, ep_row.id.0);
+        assert!(
+            f.hooks
+                .list_progress_page(&[], None, None, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let both = f
+            .hooks
+            .list_progress_page(&[user_id, other_id], None, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(both.len(), 3);
+        assert_eq!(both[2].1.id, other_row.id.0);
+
+        // The `data-list` `playback_progress` serialization through the real
+        // DefaultHooks, with cursor pagination and the 1.5 origin field.
+        let slug = "progress-page";
+        let service = f.service();
+        service
+            .install_sideload(
+                data_read_manifest(slug, &["playback_progress"]),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-progress").with_user(
+            user_id,
+            "user",
+            "sess-progress",
+        );
+        let page = service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "playback_progress", "limit": 1}),
+                true,
+            )
+            .await
+            .unwrap();
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        let record = &items[0]["playback-progress"];
+        assert_eq!(record["item-type"], json!("movie"));
+        assert_eq!(record["media-item-id"], json!(movie_id.to_string()));
+        assert_eq!(record["tmdb-id"], json!(351));
+        assert_eq!(record["imdb-id"], json!("tt351"));
+        assert_eq!(record["position-seconds"], json!(60));
+        assert_eq!(record["origin"], json!("player"));
+        assert_eq!(
+            record["updated-at"],
+            json!(t0.to_rfc3339()),
+            "updated-at is serialized"
+        );
+        let cursor = page["next-cursor"].as_str().unwrap().to_owned();
+        let rest = service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "playback_progress", "limit": 1, "cursor": cursor}),
+                true,
+            )
+            .await
+            .unwrap();
+        let rest_items = rest["items"].as_array().unwrap();
+        assert_eq!(rest_items.len(), 1);
+        let record = &rest_items[0]["playback-progress"];
+        assert_eq!(record["item-type"], json!("episode"));
+        assert_eq!(record["media-item-id"], Value::Null);
+        assert_eq!(record["episode-id"], json!(episode_id.to_string()));
+        assert_eq!(record["tmdb-id"], json!(352));
+        assert_eq!(record["tvdb-id"], json!(353));
+        assert_eq!(record["season-number"], json!(1));
+        assert_eq!(record["episode-number"], json!(2));
+        assert_eq!(record["origin"], json!("plugin:sync"));
+        assert!(rest["next-cursor"].is_null());
+
+        // `updated-since` filters rows and a pre-1.5 request omits `origin`.
+        let since_at = t0 + TimeDelta::seconds(10);
+        let since = service
+            .host_data_list(
+                &ctx,
+                json!({
+                    "namespace": "playback_progress",
+                    "updated-since": since_at.to_rfc3339()
+                }),
+                false,
+            )
+            .await
+            .unwrap();
+        let since_items = since["items"].as_array().unwrap();
+        assert_eq!(since_items.len(), 1);
+        assert_eq!(
+            since_items[0]["playback-progress"]["episode-id"],
+            json!(episode_id.to_string())
+        );
+        assert!(
+            since_items[0]["playback-progress"].get("origin").is_none(),
+            "origin is only serialized for a 1.5 guest"
+        );
+    }
+}
+
+#[tokio::test]
+async fn default_hooks_watch_history_lists_newest_with_show_id() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let user_id = f.user(Role::User).await;
+        let other_id = f.user(Role::User).await;
+        let movie_id = f
+            .add_movie("History Movie", 351, json!({"genres": ["Action"]}))
+            .await;
+        sql(
+            f.db_conn(),
+            &format!(
+                "UPDATE media_items SET tvdb_id = 354, imdb_id = 'tt351' WHERE id = '{movie_id}'"
+            ),
+        )
+        .await;
+        let (show_id, episode_id) = (Uuid::new_v4(), Uuid::new_v4());
+        seed_show(
+            f.db_conn(),
+            show_id,
+            episode_id,
+            (1, 2),
+            (352, 353),
+            "tt352",
+        )
+        .await;
+
+        let pb = f.playback();
+        let t0 = f.clock.now();
+        pb.update(
+            user_id,
+            ItemKey::Movie(movie_id),
+            Attr::Int(60),
+            Attr::Int(600),
+            "player",
+        )
+        .await
+        .unwrap();
+        f.clock.advance(TimeDelta::seconds(10));
+        pb.update(
+            user_id,
+            ItemKey::Episode(episode_id),
+            Attr::Int(120),
+            Attr::Int(600),
+            "plugin:plex",
+        )
+        .await
+        .unwrap();
+        f.clock.advance(TimeDelta::seconds(10));
+        pb.update(
+            other_id,
+            ItemKey::Movie(movie_id),
+            Attr::Int(30),
+            Attr::Int(600),
+            "player",
+        )
+        .await
+        .unwrap();
+
+        // Newest first, only this user's rows, an episode row naming its
+        // show as media-item-id, and since/limit.
+        let rows = f.hooks.watch_history(user_id, None, 20).await.unwrap();
+        assert_eq!(rows.len(), 2);
+        let episode = &rows[0];
+        assert_eq!(episode.user_id, user_id);
+        assert_eq!(episode.item_type, "episode");
+        assert_eq!(episode.media_item_id, Some(show_id));
+        assert_eq!(episode.episode_id, Some(episode_id));
+        assert_eq!(episode.tmdb_id, Some(352));
+        assert_eq!(episode.tvdb_id, Some(353));
+        assert_eq!(episode.imdb_id.as_deref(), Some("tt352"));
+        assert_eq!(episode.season_number, Some(1));
+        assert_eq!(episode.episode_number, Some(2));
+        assert_eq!(episode.position_seconds, Some(120));
+        assert_eq!(episode.last_watched_at, Some(t0 + TimeDelta::seconds(10)));
+        assert_eq!(episode.updated_at, t0 + TimeDelta::seconds(10));
+        assert_eq!(episode.origin.as_deref(), Some("plugin:plex"));
+        let movie = &rows[1];
+        assert_eq!(movie.item_type, "movie");
+        assert_eq!(movie.media_item_id, Some(movie_id));
+        assert_eq!(movie.episode_id, None);
+        assert_eq!(movie.tmdb_id, Some(351));
+        assert_eq!(movie.tvdb_id, Some(354));
+        assert_eq!(movie.imdb_id.as_deref(), Some("tt351"));
+        assert_eq!(movie.origin.as_deref(), Some("player"));
+
+        let since_at = t0 + TimeDelta::seconds(10);
+        let since = f
+            .hooks
+            .watch_history(user_id, Some(since_at), 20)
+            .await
+            .unwrap();
+        assert_eq!(since.len(), 1);
+        assert_eq!(since[0].episode_id, Some(episode_id));
+        let limited = f.hooks.watch_history(user_id, None, 1).await.unwrap();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].episode_id, Some(episode_id));
+        let other = f.hooks.watch_history(other_id, None, 20).await.unwrap();
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].user_id, other_id);
+        assert_eq!(other[0].media_item_id, Some(movie_id));
+        assert_eq!(other[0].last_watched_at, Some(t0 + TimeDelta::seconds(20)));
+
+        // The `data-list` `watch_history` serialization through the real
+        // DefaultHooks.
+        let slug = "watch-history";
+        let service = f.service();
+        service
+            .install_sideload(
+                data_read_manifest(slug, &["watch_history"]),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-history").with_user(
+            user_id,
+            "user",
+            "sess-history",
+        );
+        let history = service
+            .host_data_list(&ctx, json!({"namespace": "watch_history"}), true)
+            .await
+            .unwrap();
+        assert!(history["next-cursor"].is_null());
+        let items = history["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let record = &items[0]["playback-progress"];
+        assert_eq!(record["item-type"], json!("episode"));
+        assert_eq!(record["media-item-id"], json!(show_id.to_string()));
+        assert_eq!(record["episode-id"], json!(episode_id.to_string()));
+        assert_eq!(record["tmdb-id"], json!(352));
+        assert_eq!(record["tvdb-id"], json!(353));
+        assert_eq!(record["season-number"], json!(1));
+        assert_eq!(record["episode-number"], json!(2));
+        assert_eq!(record["origin"], json!("plugin:plex"));
+        assert_eq!(record["last-watched-at"], json!(since_at.to_rfc3339()));
+        assert_eq!(record["updated-at"], json!(since_at.to_rfc3339()));
+        assert_eq!(
+            items[1]["playback-progress"]["media-item-id"],
+            json!(movie_id.to_string())
+        );
+
+        let no_origin = service
+            .host_data_list(&ctx, json!({"namespace": "watch_history"}), false)
+            .await
+            .unwrap();
+        assert!(
+            no_origin["items"][0]["playback-progress"]
+                .get("origin")
+                .is_none()
+        );
+        let since = service
+            .host_data_list(
+                &ctx,
+                json!({
+                    "namespace": "watch_history",
+                    "updated-since": since_at.to_rfc3339()
+                }),
+                true,
+            )
+            .await
+            .unwrap();
+        let since_items = since["items"].as_array().unwrap();
+        assert_eq!(since_items.len(), 1);
+        assert_eq!(
+            since_items[0]["playback-progress"]["episode-id"],
+            json!(episode_id.to_string())
+        );
+        let limited = service
+            .host_data_list(
+                &ctx,
+                json!({"namespace": "watch_history", "limit": 1}),
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(limited["items"].as_array().unwrap().len(), 1);
     }
 }
 

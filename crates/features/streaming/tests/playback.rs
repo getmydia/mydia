@@ -11,7 +11,7 @@
 mod support;
 
 use axum::http::{Method, StatusCode};
-use chrono::TimeDelta;
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use mydia_core::auth::{Principal, Restrictions};
 use mydia_db::Backend;
 use mydia_db::harness::backends;
@@ -37,6 +37,14 @@ async fn rail(env: &Env, p: &Principal) -> Vec<(Uuid, OnDeckState)> {
         .iter()
         .map(|e| (e.id(), e.state))
         .collect()
+}
+
+fn ts() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(TS).unwrap().to_utc()
+}
+
+fn iso(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 #[tokio::test]
@@ -148,7 +156,7 @@ async fn continue_watching_one_card_per_show_next_episode() {
         assert!(cards[1].progress.is_none());
         assert_eq!(
             cards[1].sort_at,
-            chrono::DateTime::parse_from_rfc3339(TS).unwrap().to_utc() + TimeDelta::minutes(2)
+            DateTime::parse_from_rfc3339(TS).unwrap().to_utc() + TimeDelta::minutes(2)
         );
         assert_ne!(show_b, show_c);
 
@@ -619,5 +627,374 @@ async fn rest_episode_context_names_the_show_and_skip_marks() {
             .request(Method::GET, &uri(&eps[0].to_string()), None, None)
             .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+/// `Playback.list_user_progress_page/2`: `(updated_at, id)` keyset pages
+/// over the given users' rows, with the movie's or the episode's show's
+/// external ids and the episode's coordinates.
+#[tokio::test]
+async fn progress_page_orders_filters_and_paginates_with_enriched_rows() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let p = env.user(Restrictions::default()).await;
+        let q = env.user(Restrictions::default()).await;
+        let (movie_a, _) = env.movie("A", "movie").await;
+        let (movie_b, _) = env.movie("B", "movie").await;
+        let (movie_c, _) = env.movie("C", "movie").await;
+        let (show, eps) = env.show("Show", "tv_show", &[(2, 4)]).await;
+        env.sql(&[
+            format!(
+                "UPDATE media_items SET tmdb_id = 10, tvdb_id = 20, imdb_id = 'tt10' \
+                 WHERE id = '{movie_a}'"
+            ),
+            format!(
+                "UPDATE media_items SET tmdb_id = 30, tvdb_id = 40, imdb_id = 'tt30' \
+                 WHERE id = '{show}'"
+            ),
+        ])
+        .await;
+
+        let pb = env.playback();
+        let t0 = ts();
+        let row_a = pb
+            .update(
+                p.user_id,
+                ItemKey::Movie(movie_a),
+                Attr::Int(60),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        env.clock.advance(TimeDelta::seconds(1));
+        let row_e = pb
+            .update(
+                p.user_id,
+                ItemKey::Episode(eps[0]),
+                Attr::Int(120),
+                Attr::Int(600),
+                "plugin:sync",
+            )
+            .await
+            .unwrap();
+        env.clock.advance(TimeDelta::seconds(1));
+        let row_b = pb
+            .update(
+                p.user_id,
+                ItemKey::Movie(movie_b),
+                Attr::Int(180),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        // Same second as B: the row id breaks the tie.
+        let row_c = pb
+            .update(
+                p.user_id,
+                ItemKey::Movie(movie_c),
+                Attr::Int(240),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        env.clock.advance(TimeDelta::seconds(1));
+        let q_row = pb
+            .update(
+                q.user_id,
+                ItemKey::Movie(movie_a),
+                Attr::Int(30),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+
+        let rows = pb
+            .list_user_progress_page(&[p.user_id], None, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 4);
+        let a = &rows[0];
+        assert_eq!(a.id, row_a.id.0);
+        assert_eq!(a.user_id, p.user_id);
+        assert_eq!(a.item_type, "movie");
+        assert_eq!(a.media_item_id, Some(movie_a));
+        assert_eq!(a.episode_id, None);
+        assert_eq!(a.tmdb_id, Some(10));
+        assert_eq!(a.tvdb_id, Some(20));
+        assert_eq!(a.imdb_id.as_deref(), Some("tt10"));
+        assert_eq!(a.season_number, None);
+        assert_eq!(a.episode_number, None);
+        assert!(!a.watched);
+        assert_eq!(a.position_seconds, Some(60));
+        assert_eq!(a.duration_seconds, Some(600));
+        assert_eq!(a.last_watched_at, Some(t0));
+        assert_eq!(a.updated_at, t0);
+        assert_eq!(a.last_write_origin.as_deref(), Some("player"));
+
+        let e = &rows[1];
+        assert_eq!(e.id, row_e.id.0);
+        assert_eq!(e.item_type, "episode");
+        assert_eq!(e.media_item_id, None);
+        assert_eq!(e.episode_id, Some(eps[0]));
+        assert_eq!(e.tmdb_id, Some(30));
+        assert_eq!(e.tvdb_id, Some(40));
+        assert_eq!(e.imdb_id.as_deref(), Some("tt30"));
+        assert_eq!(e.season_number, Some(2));
+        assert_eq!(e.episode_number, Some(4));
+        assert_eq!(e.position_seconds, Some(120));
+        assert_eq!(e.duration_seconds, Some(600));
+        assert_eq!(e.last_watched_at, Some(t0 + TimeDelta::seconds(1)));
+        assert_eq!(e.updated_at, t0 + TimeDelta::seconds(1));
+        assert_eq!(e.last_write_origin.as_deref(), Some("plugin:sync"));
+
+        assert_eq!(rows[2].updated_at, t0 + TimeDelta::seconds(2));
+        assert_eq!(rows[3].updated_at, t0 + TimeDelta::seconds(2));
+        assert!(rows[2].id < rows[3].id, "tie breaks on ascending id");
+        let tail: Vec<Uuid> = rows[2..].iter().map(|row| row.id).collect();
+        assert!(tail.contains(&row_b.id.0));
+        assert!(tail.contains(&row_c.id.0));
+
+        // Limit and updated-since (inclusive).
+        let limited = pb
+            .list_user_progress_page(&[p.user_id], None, None, 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            limited.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [row_a.id.0, row_e.id.0]
+        );
+        let since = pb
+            .list_user_progress_page(&[p.user_id], None, Some(t0 + TimeDelta::seconds(1)), 10)
+            .await
+            .unwrap();
+        assert_eq!(since.len(), 3);
+        assert_eq!(since[0].id, row_e.id.0);
+        assert!(
+            pb.list_user_progress_page(&[p.user_id], None, Some(t0 + TimeDelta::seconds(3)), 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        // Cursor pagination, including across the same-timestamp pair.
+        let expected: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let first_page = pb
+            .list_user_progress_page(&[p.user_id], None, None, 2)
+            .await
+            .unwrap();
+        let after = first_page[1].id;
+        let rest = pb
+            .list_user_progress_page(
+                &[p.user_id],
+                Some((first_page[1].updated_at, after)),
+                None,
+                2,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            rest.iter().map(|row| row.id).collect::<Vec<_>>(),
+            expected[2..]
+        );
+        let mut seen = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = pb
+                .list_user_progress_page(&[p.user_id], cursor, None, 1)
+                .await
+                .unwrap();
+            let Some(row) = page.into_iter().next() else {
+                break;
+            };
+            seen.push(row.id);
+            cursor = Some((row.updated_at, row.id));
+        }
+        assert_eq!(seen, expected);
+
+        // Only the requested users' rows; an empty user list is empty.
+        let q_rows = pb
+            .list_user_progress_page(&[q.user_id], None, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(q_rows.len(), 1);
+        assert_eq!(q_rows[0].id, q_row.id.0);
+        assert_eq!(q_rows[0].user_id, q.user_id);
+        let both = pb
+            .list_user_progress_page(&[p.user_id, q.user_id], None, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(both.len(), 5);
+        assert_eq!(both.last().unwrap().id, q_row.id.0);
+        assert!(
+            pb.list_user_progress_page(&[], None, None, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+/// `Playback.list_user_history/2`: newest first by `last_watched_at`
+/// (never-watched rows excluded), bounded by `last_watched_at >= since`, and
+/// an episode row's `media_item_id` is its show's id.
+#[tokio::test]
+async fn watch_history_newest_by_last_watched_at_carries_show_id() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let p = env.user(Restrictions::default()).await;
+        let q = env.user(Restrictions::default()).await;
+        let (movie_a, _) = env.movie("A", "movie").await;
+        let (movie_b, _) = env.movie("B", "movie").await;
+        let (show, eps) = env.show("Show", "tv_show", &[(2, 4)]).await;
+        env.sql(&[
+            format!(
+                "UPDATE media_items SET tmdb_id = 10, tvdb_id = 20, imdb_id = 'tt10' \
+                 WHERE id = '{movie_a}'"
+            ),
+            format!(
+                "UPDATE media_items SET tmdb_id = 11, tvdb_id = 21, imdb_id = 'tt11' \
+                 WHERE id = '{movie_b}'"
+            ),
+            format!(
+                "UPDATE media_items SET tmdb_id = 30, tvdb_id = 40, imdb_id = 'tt30' \
+                 WHERE id = '{show}'"
+            ),
+        ])
+        .await;
+
+        let pb = env.playback();
+        let t0 = ts();
+        let row_a = pb
+            .update(
+                p.user_id,
+                ItemKey::Movie(movie_a),
+                Attr::Int(60),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        env.clock.advance(TimeDelta::seconds(1));
+        let row_e = pb
+            .update(
+                p.user_id,
+                ItemKey::Episode(eps[0]),
+                Attr::Int(120),
+                Attr::Int(600),
+                "plugin:plex",
+            )
+            .await
+            .unwrap();
+        env.clock.advance(TimeDelta::seconds(1));
+        let row_b = pb
+            .update(
+                p.user_id,
+                ItemKey::Movie(movie_b),
+                Attr::Int(180),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+        let q_row = pb
+            .update(
+                q.user_id,
+                ItemKey::Movie(movie_a),
+                Attr::Int(30),
+                Attr::Int(600),
+                "player",
+            )
+            .await
+            .unwrap();
+
+        // Separate last_watched_at from updated_at: history orders and
+        // filters on the watch time, not the write time.
+        env.sql(&[
+            format!(
+                "UPDATE playback_progress SET last_watched_at = '{}' WHERE id = '{}'",
+                iso(t0 + TimeDelta::seconds(1)),
+                row_a.id.0
+            ),
+            format!(
+                "UPDATE playback_progress SET last_watched_at = '{}' WHERE id = '{}'",
+                iso(t0 + TimeDelta::seconds(3)),
+                row_e.id.0
+            ),
+            format!(
+                "UPDATE playback_progress SET last_watched_at = '{}' WHERE id = '{}'",
+                iso(t0 + TimeDelta::seconds(2)),
+                row_b.id.0
+            ),
+        ])
+        .await;
+
+        let rows = pb.list_user_history(p.user_id, None, 10).await.unwrap();
+        assert_eq!(rows.len(), 3);
+        let e = &rows[0];
+        assert_eq!(e.id, row_e.id.0);
+        assert_eq!(e.user_id, p.user_id);
+        assert_eq!(e.item_type, "episode");
+        assert_eq!(e.media_item_id, Some(show), "episode row names its show");
+        assert_eq!(e.episode_id, Some(eps[0]));
+        assert_eq!(e.tmdb_id, Some(30));
+        assert_eq!(e.tvdb_id, Some(40));
+        assert_eq!(e.imdb_id.as_deref(), Some("tt30"));
+        assert_eq!(e.season_number, Some(2));
+        assert_eq!(e.episode_number, Some(4));
+        assert!(!e.watched);
+        assert_eq!(e.position_seconds, Some(120));
+        assert_eq!(e.duration_seconds, Some(600));
+        assert_eq!(e.last_watched_at, Some(t0 + TimeDelta::seconds(3)));
+        assert_eq!(e.updated_at, t0 + TimeDelta::seconds(1));
+        assert_eq!(e.last_write_origin.as_deref(), Some("plugin:plex"));
+
+        assert_eq!(rows[1].id, row_b.id.0);
+        assert_eq!(rows[1].media_item_id, Some(movie_b));
+        assert_eq!(rows[1].episode_id, None);
+        assert_eq!(rows[1].item_type, "movie");
+        assert_eq!(rows[1].tmdb_id, Some(11));
+        assert_eq!(rows[1].tvdb_id, Some(21));
+        assert_eq!(rows[1].imdb_id.as_deref(), Some("tt11"));
+        assert_eq!(rows[1].last_watched_at, Some(t0 + TimeDelta::seconds(2)));
+        assert_eq!(rows[2].id, row_a.id.0);
+        assert_eq!(rows[2].media_item_id, Some(movie_a));
+        assert_eq!(rows[2].last_watched_at, Some(t0 + TimeDelta::seconds(1)));
+
+        // `since` bounds `last_watched_at`, inclusive.
+        let since = pb
+            .list_user_history(p.user_id, Some(t0 + TimeDelta::seconds(2)), 10)
+            .await
+            .unwrap();
+        assert_eq!(
+            since.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [row_e.id.0, row_b.id.0]
+        );
+        let recent = pb
+            .list_user_history(p.user_id, Some(t0 + TimeDelta::seconds(3)), 10)
+            .await
+            .unwrap();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].id, row_e.id.0);
+
+        // Limit applies after ordering; only the given user's rows.
+        let limited = pb.list_user_history(p.user_id, None, 2).await.unwrap();
+        assert_eq!(
+            limited.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [row_e.id.0, row_b.id.0]
+        );
+        let q_rows = pb.list_user_history(q.user_id, None, 10).await.unwrap();
+        assert_eq!(q_rows.len(), 1);
+        assert_eq!(q_rows[0].id, q_row.id.0);
+        assert_eq!(q_rows[0].user_id, q.user_id);
+        assert!(
+            pb.list_user_history(p.user_id, None, 0)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }

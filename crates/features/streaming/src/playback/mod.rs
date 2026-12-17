@@ -7,6 +7,7 @@
 //!   activity they publish.
 //! - `marks`: whole seasons and "up to here".
 //! - `on_deck`: Continue Watching, dismissals, watched items.
+//! - `pages`: keyset pages of progress rows and watch history for plugins.
 //! - `api`: the legacy REST `/api/v1/playback/{movie,episode}/{id}`.
 //!
 //! The service reads only this slice's tables; episodes, shows and files
@@ -15,6 +16,7 @@
 pub(crate) mod api;
 pub mod marks;
 pub mod on_deck;
+pub mod pages;
 pub mod progress;
 
 use std::collections::BTreeMap;
@@ -28,6 +30,7 @@ use mydia_http::AppState;
 use mydia_library::{Library, LibraryError};
 
 pub use on_deck::{OnDeckEntry, OnDeckItem, OnDeckState};
+pub use pages::PlaybackPageRow;
 pub use progress::{Attr, publish_started, to_data};
 
 /// Errors from the [`Playback`] service.

@@ -44,6 +44,10 @@ Filters:
  ... tonemap_vaapi     V->V       VAAPI VPP for tone-mapping
 ";
 
+/// Probing writes the process-wide [`Tonemap`], so tests that probe (or read
+/// it after probing) run one at a time.
+static PROBE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Default)]
 struct Fake {
     nodes: Vec<String>,
@@ -120,6 +124,7 @@ async fn probed(fake: &Fake, mode: Mode) -> HwAccel {
 
 #[tokio::test]
 async fn hwaccel_off_never_probes() {
+    let _guard = PROBE_LOCK.lock().await;
     let fake = Fake::with_device();
     let hw = probed(&fake, Mode::Off).await;
     let caps = hw.capabilities().await;
@@ -143,6 +148,7 @@ async fn hwaccel_off_never_probes() {
 
 #[tokio::test]
 async fn leases_cap_background_to_two() {
+    let _guard = PROBE_LOCK.lock().await;
     let fake = Fake::with_device();
     let hw = probed(&fake, Mode::Auto).await;
     assert!(hw.capabilities().await.accelerated());
@@ -175,6 +181,7 @@ async fn leases_cap_background_to_two() {
 
 #[tokio::test]
 async fn probe_reads_the_vainfo_matrix_and_tonemap() {
+    let _guard = PROBE_LOCK.lock().await;
     let fake = Fake::with_device();
     let hw = probed(&fake, Mode::Vaapi).await;
     let caps = hw.capabilities().await;
@@ -204,6 +211,7 @@ async fn probe_reads_the_vainfo_matrix_and_tonemap() {
 
 #[tokio::test]
 async fn probe_failures_fall_back_to_software_with_reasons() {
+    let _guard = PROBE_LOCK.lock().await;
     let fake = Fake::default();
     let caps = probed(&fake, Mode::Auto).await.capabilities().await;
     assert_eq!(
@@ -258,6 +266,7 @@ async fn no_probe_means_software_and_no_lease() {
 
 #[tokio::test]
 async fn repeated_failures_demote_one_codec() {
+    let _guard = PROBE_LOCK.lock().await;
     let fake = Fake::with_device();
     let hw = probed(&fake, Mode::Auto).await;
     hw.report_failure(Some("HEVC"));
