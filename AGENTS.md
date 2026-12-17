@@ -77,6 +77,10 @@ The player schema is one async-graphql schema. Each slice that owns player field
 - p2p: `GraphqlHandle` (registered in `Services` before any `provide`, filled when the router is built) gives the `GraphqlExecutor`.
 - Resolvers must be `async` (async-graphql); test files allow `clippy::unused_async`.
 
+## UI parity against Elixir
+
+`scripts/ui-parity.sh` compares the SPA against the Elixir LiveView UI at the commit in `crates/kernel/db/baseline/BASELINE.toml` (screen-by-screen screenshots, text/controls model, interactive states). It seeds through `scripts/ui-seed.exs`, caches Elixir baselines under `~/.cache/mydia-rs-ui`, and writes per-run artifacts under `web/visual/out/`. `--live` compares both apps directly and refreshes baselines; without it the cached Elixir baselines are used. The screen catalog and its coverage guard live in `web/visual/` (see `web/visual/README.md`); the curated gap register is `docs/plan/ui-parity-gaps.md`. The differential run needs the Elixir checkout and is local/manual like `scripts/relay-replay.sh`; the catalog coverage test runs in `pnpm -C web test`.
+
 ## Tests
 
 ```

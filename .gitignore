@@ -5,6 +5,7 @@ junit.xml
 /web/openapi.json
 /web/test-results
 /web/playwright-report
+/web/visual/out
 /.dev
 /.direnv
 
