@@ -1,21 +1,27 @@
-name: Nix dev shell
+name: devenv shell
 description: >-
-  Installs Nix, restores the Nix store and cargo caches, and exposes the dev
-  shell's toolchain to later `uses:` steps. Jobs run their commands in the
-  shell through `defaults.run.shell: nix develop -c bash -eo pipefail {0}`.
+  Installs Nix and devenv, restores the Nix store and cargo caches, and exposes
+  the devenv shell's toolchain to later `uses:` steps. Jobs run their commands
+  in the shell through `defaults.run.shell: devenv shell -- bash -eo pipefail {0}`.
 runs:
   using: composite
   steps:
     - uses: DeterminateSystems/nix-installer-action@v23
     - uses: nix-community/cache-nix-action@v7
       with:
-        primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'nix/**', 'rust-toolchain.toml') }}
+        primary-key: nix-${{ runner.os }}-${{ hashFiles('devenv.lock', 'devenv.yaml', 'devenv.nix', 'rust-toolchain.toml') }}
         restore-prefixes-first-match: nix-${{ runner.os }}-
         gc-max-store-size-linux: 6G
-    # rust-cache runs outside the dev shell and keys on `rustc -vV`.
+    # devenv from the nixpkgs revision devenv.lock pins, so CI's devenv moves
+    # only with the lock.
+    - name: Install devenv
+      shell: bash
+      run: nix profile install "github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev devenv.lock)#devenv"
+    # rust-cache runs outside the dev shell and keys on `rustc -vV`. devenv
+    # prints its own progress on stdout, so the path goes through a file.
     - name: Expose the dev shell's toolchain to actions
       shell: bash
-      run: nix develop -c bash -c 'dirname "$(command -v rustc)"' >> "$GITHUB_PATH"
-      env:
-        MYDIA_DEV_NO_PG: "1"
+      run: |
+        devenv shell -- bash -c 'dirname "$(command -v rustc)" >"$RUNNER_TEMP/rust-bin"'
+        cat "$RUNNER_TEMP/rust-bin" >>"$GITHUB_PATH"
     - uses: Swatinem/rust-cache@v2

@@ -1,19 +1,25 @@
 //! Test harness: throwaway databases on every configured backend.
 //!
 //! SQLite always runs. Postgres runs when `MYDIA_TEST_POSTGRES_URL` holds an
-//! admin URL (a role allowed to `CREATE DATABASE`); each [`TestDb`] gets its
-//! own `mydia_test_<uuid>` database, dropped when the `TestDb` is dropped.
-//! With `MYDIA_REQUIRE_POSTGRES=1` (set in CI) a missing URL is a failure.
+//! admin URL (a role allowed to `CREATE DATABASE`) and a server answers there;
+//! each [`TestDb`] gets its own `mydia_test_<uuid>` database, dropped when the
+//! `TestDb` is dropped. The dev shell always sets the URL, but its Postgres runs
+//! only under `devenv up`, so a URL nothing answers at skips Postgres. With
+//! `MYDIA_REQUIRE_POSTGRES=1` (set in CI) a missing URL or server is a failure.
 //!
 //! Harness functions panic on setup failure: they only run inside tests.
 #![allow(
     clippy::panic,
     clippy::expect_used,
-    reason = "test-only code: setup failure or a misconfigured CI run must fail the test"
+    clippy::print_stderr,
+    reason = "test-only code: setup failure or a misconfigured CI run must fail the test, and a skipped backend is reported on stderr"
 )]
 
 use std::collections::BTreeSet;
+use std::net::{TcpStream, ToSocketAddrs as _};
+use std::sync::OnceLock;
 use std::thread;
+use std::time::Duration;
 
 use sea_orm::sqlx::postgres::PgConnection;
 use sea_orm::sqlx::{AssertSqlSafe, Connection as _};
@@ -26,7 +32,8 @@ use crate::{Backend, Db, DbConfig, connect, migrate};
 
 /// Admin URL for the Postgres server tests create databases on.
 pub const POSTGRES_URL_ENV: &str = "MYDIA_TEST_POSTGRES_URL";
-/// When `1`, [`backends`] panics if [`POSTGRES_URL_ENV`] is unset.
+/// When `1`, [`backends`] panics if [`POSTGRES_URL_ENV`] is unset or nothing
+/// answers there.
 pub const REQUIRE_POSTGRES_ENV: &str = "MYDIA_REQUIRE_POSTGRES";
 
 /// Pool size for SQLite test databases: enough for the concurrency tests.
@@ -39,13 +46,58 @@ const POSTGRES_TEST_POOL_SIZE: u32 = 2;
 
 /// The backends a database test must run on.
 pub fn backends() -> Vec<Backend> {
+    static WARNED: OnceLock<()> = OnceLock::new();
     let mut out = vec![Backend::Sqlite];
-    if postgres_admin_url().is_some() {
-        out.push(Backend::Postgres);
-    } else if std::env::var(REQUIRE_POSTGRES_ENV).is_ok_and(|v| v == "1") {
-        panic!("{REQUIRE_POSTGRES_ENV}=1 but {POSTGRES_URL_ENV} is not set");
+    let required = std::env::var(REQUIRE_POSTGRES_ENV).is_ok_and(|v| v == "1");
+    match postgres_admin_url() {
+        Some(url) => match postgres_unreachable(&url) {
+            None => out.push(Backend::Postgres),
+            Some(why) => {
+                assert!(
+                    !required,
+                    "{REQUIRE_POSTGRES_ENV}=1 but the Postgres of {POSTGRES_URL_ENV} {why}"
+                );
+                WARNED.get_or_init(|| {
+                    eprintln!(
+                        "mydia-db: skipping Postgres: the server of {POSTGRES_URL_ENV} {why} \
+                         (start it with `devenv up`)"
+                    );
+                });
+            }
+        },
+        None => assert!(
+            !required,
+            "{REQUIRE_POSTGRES_ENV}=1 but {POSTGRES_URL_ENV} is not set"
+        ),
     }
     out
+}
+
+/// Why nothing serves `url`, or `None` when a TCP connection to its host and
+/// port succeeds. Checked once per process. A URL without a TCP host (a Unix
+/// socket) is taken as reachable.
+fn postgres_unreachable(url: &str) -> Option<String> {
+    static ANSWER: OnceLock<Option<String>> = OnceLock::new();
+    ANSWER
+        .get_or_init(|| {
+            let parsed = url::Url::parse(url).ok()?;
+            let host = parsed.host_str().filter(|h| !h.is_empty())?;
+            let port = parsed.port().unwrap_or(5432);
+            let target = format!("{host}:{port}");
+            let addrs = match (host.trim_start_matches('[').trim_end_matches(']'), port)
+                .to_socket_addrs()
+            {
+                Ok(addrs) => addrs,
+                Err(e) => return Some(format!("({target}) does not resolve: {e}")),
+            };
+            for addr in addrs {
+                if TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_ok() {
+                    return None;
+                }
+            }
+            Some(format!("({target}) is not answering"))
+        })
+        .clone()
 }
 
 fn postgres_admin_url() -> Option<String> {

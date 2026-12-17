@@ -17,7 +17,7 @@ cargo nextest run -p mydia-relay            # in the dev shell
 MYDIA_REQUIRE_REDIS=1 cargo nextest run -p mydia-relay --profile ci
 ```
 
-The dev shell starts a per-worktree Redis and sets `MYDIA_TEST_REDIS_URL`; Redis tests skip when it is unset, and `MYDIA_REQUIRE_REDIS=1` (CI) makes that a failure. Upstreams are stubbed in-process (`tests/support`).
+Each Redis test starts its own `redis-server` on a free port (`tests/support/own_redis.rs`; the dev shell has it on `PATH`, no service needed). Without one the test is skipped, and `MYDIA_REQUIRE_REDIS=1` (CI) makes that a failure. Upstreams are stubbed in-process (`tests/support`).
 
 ## Fixtures
 
@@ -25,7 +25,7 @@ The dev shell starts a per-worktree Redis and sets `MYDIA_TEST_REDIS_URL`; Redis
 
 ## Replay
 
-`nix develop -c scripts/relay-replay.sh <mydia-repo>` runs the Elixir relay (a throwaway worktree at the pin plus `parity/relay/replay.patch`) and `mydia-relay` against one fake upstream, replays `parity/replay/relay.toml` and compares responses, data directories and upstream counts (`parity/relay/state.toml`). Manual; needs Elixir. See root `AGENTS.md`, "Differential replay".
+`devenv shell -- scripts/relay-replay.sh <mydia-repo>` runs the Elixir relay (a throwaway worktree at the pin plus `parity/relay/replay.patch`) and `mydia-relay` against one fake upstream, replays `parity/replay/relay.toml` and compares responses, data directories and upstream counts (`parity/relay/state.toml`). Manual; needs Elixir. See root `AGENTS.md`, "Differential replay".
 
 ## Parity
 

@@ -1,6 +1,6 @@
-//! A private `redis-server` a test can kill, restart and pause, for the
-//! "Redis lost mid-run" cases. The dev shell has `redis-server` on `PATH`;
-//! without it the test is skipped, unless `MYDIA_REQUIRE_REDIS=1`.
+//! A private `redis-server` on a free port, one per test. The "Redis lost
+//! mid-run" cases kill, restart and pause it. The dev shell has `redis-server`
+//! on `PATH`; without it the test is skipped, unless `MYDIA_REQUIRE_REDIS=1`.
 
 #![allow(
     dead_code,
