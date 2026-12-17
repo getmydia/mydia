@@ -10,8 +10,9 @@ use mydia_http::AppState;
 use mydia_indexers::jobs::{MOVIE_SEARCH, TV_SHOW_SEARCH};
 use mydia_jobs::{Inserted, Jobs, JobsError};
 use mydia_library::LibraryError;
-use mydia_library::add::{AddFieldError, AddMediaError, AddMediaOutcome};
+use mydia_library::add::{AddFieldError, AddMediaError, AddMediaInput, AddMediaOutcome};
 use mydia_library::edits::MonitoringPreset;
+use mydia_metadata::content_rating::min_age;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -446,8 +447,21 @@ impl Mutation {
             let Ok(resolved) = writes::resolve_movie(&lib.state, input.tmdb_id, &base).await else {
                 return Ok(add_failure(vec![metadata_unavailable()]));
             };
+            let rating = content_rating_for(&resolved);
             match lib.library().add_media(resolved).await {
                 Ok(AddMediaOutcome::Created(id)) => {
+                    if let Some(rating) = rating.as_deref()
+                        && let Err(error) = lib
+                            .library()
+                            .set_content_rating(id, rating, min_age(Some(rating)))
+                            .await
+                    {
+                        tracing::warn!(
+                            media_item_id = %id,
+                            %error,
+                            "addMovie could not store the content rating"
+                        );
+                    }
                     if search_now
                         && let Err(error) = queue_media_search(&lib.state, id, false, false).await
                     {
@@ -500,8 +514,21 @@ impl Mutation {
             else {
                 return Ok(add_failure(vec![metadata_unavailable()]));
             };
+            let rating = content_rating_for(&resolved);
             match lib.library().add_media(resolved).await {
                 Ok(AddMediaOutcome::Created(id)) => {
+                    if let Some(rating) = rating.as_deref()
+                        && let Err(error) = lib
+                            .library()
+                            .set_content_rating(id, rating, min_age(Some(rating)))
+                            .await
+                    {
+                        tracing::warn!(
+                            media_item_id = %id,
+                            %error,
+                            "addTvShow could not store the content rating"
+                        );
+                    }
                     let jobs = jobs(&lib.state);
                     if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
                         &jobs,
@@ -756,6 +783,16 @@ impl Mutation {
         };
         run.await.map_err(non_null)
     }
+}
+
+fn content_rating_for(input: &AddMediaInput) -> Option<String> {
+    let raw = input.metadata_json.as_deref()?;
+    let value: Value = serde_json::from_str(raw).ok()?;
+    value
+        .get("content_rating")
+        .and_then(Value::as_str)
+        .filter(|rating| !rating.trim().is_empty())
+        .map(str::to_owned)
 }
 
 fn not_a_show(field: &[&str]) -> UserError {

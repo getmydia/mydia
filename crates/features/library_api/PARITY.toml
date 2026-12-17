@@ -35,7 +35,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMediaPayload.userErrors"
@@ -50,7 +50,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMovieInput.libraryPathId"
@@ -65,7 +65,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMovieInput.monitored"
@@ -80,7 +80,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMovieInput.qualityProfileId"
@@ -95,7 +95,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMovieInput.searchNow"
@@ -110,7 +110,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddMovieInput.tmdbId"
@@ -125,7 +125,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.libraryPathId"
@@ -140,7 +140,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.monitored"
@@ -155,7 +155,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.qualityProfileId"
@@ -170,7 +170,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.searchNow"
@@ -185,7 +185,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.seasonMonitoring"
@@ -200,7 +200,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.tmdbId"
@@ -215,7 +215,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AddTvShowInput.tvdbId"
@@ -230,7 +230,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:AvailabilityStatus.downloaded"
@@ -1080,7 +1080,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:Mutation.addTvShow"
@@ -1095,7 +1095,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
+notes = "addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
 [[entry]]
 id = "libgql:Mutation.applyEpisodeMonitoring"
@@ -1149,7 +1149,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:Mutation.searchEpisode"
@@ -1379,7 +1379,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:RemoveMediaItemInput.id"
@@ -1394,7 +1394,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.filesNotDeleted"
@@ -1409,7 +1409,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.removedId"
@@ -1424,7 +1424,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.userErrors"
@@ -1439,7 +1439,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. SIMPLIFIED: client-torrent cleanup and external subtitle sidecar deletion are exposed as the `TorrentRemoval` and `SubtitleRemoval` hooks on the library service; the `downloads` and `subtitles` slices must implement them, so those cleanups remain pending in those slices."
 
 [[entry]]
 id = "libgql:SearchPayload.queued"
