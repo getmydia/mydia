@@ -410,7 +410,12 @@ async fn metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_fa
         assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
         assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
 
-        let evt = rx.try_recv().expect("expected job.failed ActivityRecord");
+        let evt = loop {
+            let evt = rx.try_recv().expect("expected an activity event");
+            if evt.topic == "activity.record" && evt.payload["kind"] == "job.failed" {
+                break evt;
+            }
+        };
         assert_eq!(evt.topic, "activity.record");
         assert_eq!(evt.payload["kind"], "job.failed");
         assert_eq!(evt.payload["actor_id"], "metadata_refresh");

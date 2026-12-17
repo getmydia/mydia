@@ -115,6 +115,15 @@ impl Metadata {
         self.clock.now()
     }
 
+    /// An integer setting owned elsewhere (the library refresh thresholds),
+    /// read through the shared config handle with its declared default.
+    pub(crate) fn setting_i64(&self, def: &mydia_config::SettingDef) -> Option<i64> {
+        let value = self.config.current().typed(def)?;
+        value
+            .as_i64()
+            .or_else(|| value.as_str().and_then(|s| s.parse::<i64>().ok()))
+    }
+
     /// `metadata_language/0`.
     pub fn language(&self) -> String {
         settings::language(&self.config.current())

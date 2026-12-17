@@ -20,6 +20,7 @@ use mydia_jobs::{
     Unique, UniqueField, UniqueStates, Worker, WorkerDef,
 };
 use mydia_library::Library;
+use mydia_library::add::RefreshedMetadata;
 use mydia_library::entities::{episodes, media_items};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery, ItemSort};
 use mydia_library::hooks::ProviderEpisode;
@@ -198,6 +199,50 @@ pub fn report_pass_failures(
             "sample_failures": samples,
         }),
     });
+}
+
+fn show_status_completed(metadata_json: Option<&str>) -> bool {
+    let Some(raw) = metadata_json else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    value
+        .get("status")
+        .and_then(Value::as_str)
+        .is_some_and(|s| {
+            matches!(
+                s.to_ascii_lowercase().as_str(),
+                "ended" | "canceled" | "cancelled"
+            )
+        })
+}
+
+/// `EpisodeSync.should_skip_season_refresh?/1`: a show refreshed inside its
+/// threshold window (24 h while airing, 168 h once ended) skips the episode
+/// re-read. The thresholds are the library slice's `media.*` settings, read
+/// through the shared config handle.
+fn should_skip_season_refresh(
+    metadata: &Metadata,
+    item: &media_items::Model,
+    now: chrono::DateTime<chrono::Utc>,
+) -> bool {
+    let Some(stamped) = item.seasons_refreshed_at else {
+        return false;
+    };
+    let completed = show_status_completed(item.metadata.as_deref());
+    let hours = if completed {
+        metadata
+            .setting_i64(&mydia_library::settings::COMPLETED_SHOW_REFRESH_THRESHOLD_HOURS)
+            .unwrap_or(168)
+    } else {
+        metadata
+            .setting_i64(&mydia_library::settings::SEASON_REFRESH_THRESHOLD_HOURS)
+            .unwrap_or(24)
+    };
+    let diff = (now.timestamp() - stamped.get().timestamp()).max(0);
+    diff < hours * 3600
 }
 
 /// `Mydia.Media.Refresh.resolve_provider/1`: resolves `(id, provider)` for a library item.
@@ -532,6 +577,11 @@ impl MetadataRefreshWorker {
         }
     }
 
+    #[allow(
+        clippy::similar_names,
+        clippy::too_many_lines,
+        reason = "refresh resolution, persistence and episode pass port of Refresh.run/2"
+    )]
     async fn refresh_one(
         &self,
         item: &media_items::Model,
@@ -587,18 +637,68 @@ impl MetadataRefreshWorker {
             .await
             .map_err(|e| e.to_string())?;
 
+        let content_rating_age = content_rating::min_age(fetched.content_rating.as_deref());
+        let year = fetched.year.or_else(|| {
+            [
+                fetched.release_date.as_deref(),
+                fetched.first_air_date.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .find_map(|date| date.get(..4)?.parse::<i32>().ok())
+        });
+        let imdb_id = fetched
+            .imdb_id
+            .clone()
+            .or_else(|| {
+                fetched
+                    .external_ids
+                    .as_ref()
+                    .and_then(|ids| ids.imdb.clone())
+            })
+            .filter(|s| !s.is_empty());
+        let metadata_json = serde_json::to_string(&fetched).ok();
+        let (tmdb_id, tvdb_id) = if let Ok(id) = i32::try_from(provider_id) {
+            match provider {
+                Provider::Tmdb => (Some(id), None),
+                Provider::Tvdb => (None, Some(id)),
+            }
+        } else {
+            (None, None)
+        };
+        self.library
+            .apply_refreshed_metadata(
+                item.id.0,
+                RefreshedMetadata {
+                    title: fetched.title.clone().unwrap_or_default(),
+                    original_title: fetched.original_title.clone(),
+                    year,
+                    imdb_id,
+                    metadata_json,
+                    tmdb_id,
+                    tvdb_id,
+                    metadata_source: None,
+                    content_rating_age,
+                    reason: "Metadata refreshed".to_owned(),
+                    actor_type: "system".to_owned(),
+                    actor_id: "media_context".to_owned(),
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+
         let mut episode_count = 0usize;
-        if fetch_episodes && kind == MediaKind::TvShow {
+        let skip_episodes = should_skip_season_refresh(&self.metadata, item, self.metadata.now());
+        if fetch_episodes && kind == MediaKind::TvShow && !skip_episodes {
             let season_nums: Vec<i32> = fetched
                 .seasons
                 .as_deref()
                 .unwrap_or(&[])
                 .iter()
                 .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
-                .filter(|n| *n > 0)
                 .collect();
             if !season_nums.is_empty() {
-                episode_count = fetch_show_episodes(
+                match fetch_show_episodes(
                     &self.metadata,
                     provider,
                     provider_id,
@@ -607,18 +707,37 @@ impl MetadataRefreshWorker {
                     fetched.seasons.as_deref(),
                     fetched.original_language.as_deref(),
                 )
-                .await?
-                .len();
+                .await
+                {
+                    Ok(episodes) => {
+                        episode_count = episodes.len();
+                        match self.library.upsert_episodes(item.id.0, &episodes).await {
+                            Ok(_) => {
+                                if let Err(error) =
+                                    self.library.mark_seasons_refreshed(item.id.0).await
+                                {
+                                    tracing::warn!(
+                                        media_item_id = %item.id.0,
+                                        %error,
+                                        "MetadataRefresh could not stamp seasons_refreshed_at"
+                                    );
+                                }
+                            }
+                            Err(error) => tracing::warn!(
+                                media_item_id = %item.id.0,
+                                %error,
+                                "MetadataRefresh could not persist refreshed episodes"
+                            ),
+                        }
+                    }
+                    Err(error) => tracing::warn!(
+                        media_item_id = %item.id.0,
+                        %error,
+                        "MetadataRefresh episode refresh failed"
+                    ),
+                }
             }
         }
-
-        // SIMPLIFIED(job:Mydia.Jobs.MetadataRefresh): `mydia-library` does not yet
-        // expose public methods on `Library` to persist refreshed `media_items`
-        // metadata/provider IDs/content_rating_age, reclassify the item, upsert
-        // `episodes`, stamp `seasons_refreshed_at`, or write NFO sidecars
-        // (`NfoWriter`). This worker performs provider resolution, title-search
-        // recovery, relay fetches, and `PassFailures` reporting without mutating
-        // `media_items` or `episodes`.
         Ok(episode_count)
     }
 
@@ -868,7 +987,7 @@ impl AiringEpisodeRefreshWorker {
                 .as_deref()
                 .and_then(|s| serde_json::from_str::<crate::types::MediaMetadata>(s).ok());
             let season_order = show.season_order.as_deref().and_then(SeasonOrder::parse);
-            let res = fetch_show_episodes(
+            match fetch_show_episodes(
                 &self.metadata,
                 provider,
                 provider_id,
@@ -879,17 +998,22 @@ impl AiringEpisodeRefreshWorker {
                     .as_ref()
                     .and_then(|m| m.original_language.as_deref()),
             )
-            .await;
-            if let Err(reason) = res {
-                failures.push((show.id.0, show.title, reason));
+            .await
+            {
+                Ok(episodes) => {
+                    if let Err(error) = self.library.upsert_episodes(show.id.0, &episodes).await {
+                        failures.push((show.id.0, show.title, error.to_string()));
+                    }
+                }
+                Err(reason) => failures.push((show.id.0, show.title, reason)),
             }
         }
 
-        // SIMPLIFIED(job:Mydia.Jobs.AiringEpisodeRefresh): `mydia-library` does not yet
-        // expose `refresh_seasons` / episode upsert helpers on `Library`, so fetched
-        // airing season payloads are not persisted back to `episodes` yet. Selection
-        // (`due_airing_seasons`), startup jitter, relay fetches, and `PassFailures`
-        // reporting all run as in Elixir.
+        // SIMPLIFIED(job:Mydia.Jobs.AiringEpisodeRefresh): title-change
+        // `media_item.episode_titles_updated` activity records and NFO rewrites
+        // are not emitted; season episodes are persisted through
+        // `Library::upsert_episodes`. Selection, startup jitter, relay fetches
+        // and `PassFailures` reporting run as in Elixir.
         report_pass_failures(
             &self.events,
             "airing_episode_refresh",
@@ -949,6 +1073,10 @@ impl Worker for ContentRatingFetchWorker {
         300 * u64::try_from(job.attempt.max(1)).unwrap_or(1)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one batch pass port of ContentRatingFetch.walk/3"
+    )]
     async fn perform(&self, job: &Job) -> Outcome {
         let delay_ms = job
             .args
@@ -1029,13 +1157,22 @@ impl Worker for ContentRatingFetchWorker {
                 {
                     Ok(meta) => {
                         if let Some(rating) = meta.content_rating.filter(|r| !r.trim().is_empty()) {
-                            // SIMPLIFIED(job:Mydia.Jobs.ContentRatingFetch): `mydia-library`
-                            // does not yet expose a write helper on `Library` to store
-                            // `metadata.content_rating` and `content_rating_age` on
-                            // `media_items`, so lookups and retry error handling run as in
-                            // Elixir while the rating update awaits a `Library` API.
-                            let _ = rating;
-                            filled += 1;
+                            let age = content_rating::min_age(Some(&rating));
+                            match self
+                                .library
+                                .set_content_rating(item.id.0, &rating, age)
+                                .await
+                            {
+                                Ok(()) => filled += 1,
+                                Err(error) => {
+                                    tracing::warn!(
+                                        media_item_id = %item.id.0,
+                                        %error,
+                                        "ContentRatingFetch: could not store rating"
+                                    );
+                                    errors += 1;
+                                }
+                            }
                         }
                     }
                     Err(reason) => {
@@ -1124,13 +1261,20 @@ impl Worker for ContentRatingAgeBackfillWorker {
         {
             for item in chunk {
                 if let Some(age) = derive_content_rating_age(item.metadata.as_deref()) {
-                    // SIMPLIFIED(job:Mydia.Jobs.ContentRatingAgeBackfill): `mydia-library`
-                    // does not yet expose an optimistic `set_content_rating_age` helper on
-                    // `Library` (guarded on `updated_at` and `content_rating_age IS NULL`),
-                    // so derived ages are computed via `content_rating::min_age` but not
-                    // persisted to `media_items` yet.
-                    let _ = age;
-                    derived_count += 1;
+                    match self
+                        .library
+                        .set_content_rating_age_guarded(item.id.0, item.updated_at.get(), age)
+                        .await
+                    {
+                        Ok(written) => {
+                            derived_count += usize::try_from(written).unwrap_or(0);
+                        }
+                        Err(error) => tracing::warn!(
+                            media_item_id = %item.id.0,
+                            %error,
+                            "ContentRatingAgeBackfill: could not store age"
+                        ),
+                    }
                 }
             }
         }
@@ -1236,7 +1380,6 @@ impl Worker for EpisodeFetchWorker {
             .unwrap_or(&[])
             .iter()
             .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
-            .filter(|n| *n > 0)
             .collect();
 
         let episodes = if season_nums.is_empty() {
@@ -1442,4 +1585,78 @@ pub fn cron() -> Vec<CronEntry> {
         CronEntry::new("30 0 * * *", AIRING_EPISODE_REFRESH).args(json!({"scope": "all"})),
         CronEntry::new("30 6,12,18 * * *", AIRING_EPISODE_REFRESH).args(json!({"scope": "hot"})),
     ]
+}
+
+/// `Media.fetch_episodes_for_new_show/2`: the inline episode fetch `library_api`
+/// runs when enqueueing `EpisodeFetch` fails. Fetches the show's seasons,
+/// persists them, applies the initial season monitoring, stamps
+/// `seasons_refreshed_at` and publishes no activity record, as Elixir's
+/// inline path emits none.
+pub async fn fetch_episodes_inline(
+    metadata: &Metadata,
+    library: &Library,
+    item_id: Uuid,
+    season_monitoring: &str,
+) -> Result<usize, String> {
+    let item = library
+        .item_for(&system_admin(), item_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    if item.r#type != "tv_show" {
+        return Err("not_found".to_owned());
+    }
+    let Some((provider_id, provider)) = resolve_provider(&item) else {
+        return Err("missing_provider_id".to_owned());
+    };
+    let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+    let fetched = metadata
+        .fetch(
+            Ref {
+                provider,
+                id: provider_id,
+            },
+            &FetchOptions {
+                media_type: Some(MediaKind::TvShow),
+                append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
+                season_order,
+                ..FetchOptions::default()
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let season_nums: Vec<i32> = fetched
+        .seasons
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
+        .collect();
+    let episodes = if season_nums.is_empty() {
+        Vec::new()
+    } else {
+        fetch_show_episodes(
+            metadata,
+            provider,
+            provider_id,
+            &season_nums,
+            season_order,
+            fetched.seasons.as_deref(),
+            fetched.original_language.as_deref(),
+        )
+        .await?
+    };
+    let count = episodes.len();
+    library
+        .upsert_episodes(item.id.0, &episodes)
+        .await
+        .map_err(|e| e.to_string())?;
+    library
+        .apply_initial_season_monitoring(item.id.0, season_monitoring)
+        .await
+        .map_err(|e| e.to_string())?;
+    library
+        .mark_seasons_refreshed(item.id.0)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(count)
 }

@@ -455,12 +455,14 @@ async fn metadata_lookup_fetches_provider_metadata_and_matches_candidates() {
         assert_eq!(show.tvdb_id, Some(81189));
         assert_eq!(show.year, Some(2008));
         assert!(show.episodes.len() >= 2, "{:?}", show.episodes);
-        assert_eq!(show.episodes[0].season_number, 1);
-        assert_eq!(show.episodes[0].episode_number, 1);
-        assert_eq!(
-            show.episodes[0].provider_episode_id.as_deref(),
-            Some("349232")
-        );
+        let s1e1 = show
+            .episodes
+            .iter()
+            .find(|ep| ep.season_number == 1 && ep.episode_number == 1)
+            .expect("season 1 episode");
+        assert_eq!(s1e1.season_number, 1);
+        assert_eq!(s1e1.episode_number, 1);
+        assert_eq!(s1e1.provider_episode_id.as_deref(), Some("349232"));
 
         let unknown = lookup
             .fetch_by_ref("tmdb", 999_999, "movie", false, None)
