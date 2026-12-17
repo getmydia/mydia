@@ -80,3 +80,21 @@ export function formatDate(iso: string | null | undefined): string | null {
     return date.toLocaleDateString();
   }
 }
+
+/** `format(value, :datetime, display)`: a date and time in the user's zone and clock preference. */
+export function formatDateTime(iso: string | null | undefined, prefs: Record<string, unknown>): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  const clock = typeof prefs.clock_format === "string" ? prefs.clock_format : "auto";
+  const zone = typeof prefs.time_zone === "string" ? prefs.time_zone : "";
+  try {
+    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(clock === "12" || clock === "24" ? { hour12: clock === "12" } : {}),
+      ...(zone ? { timeZone: zone } : {}),
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}
