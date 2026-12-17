@@ -2,18 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
+import { HeroIcon } from "../indexers/heroicon";
 import {
   type CustomFormat,
   type ProfileFormatScore,
   type QualityProfile,
   type QualityStandards,
-  type ScoreReleaseResponse,
   createQualityProfile,
   customFormatsQuery,
   deleteQualityProfile,
   qualityProfilesKey,
   qualityProfilesQuery,
-  scoreRelease,
   setDefaultQualityProfile,
   setProfileScores,
   updateQualityProfile,
@@ -31,10 +31,74 @@ function toggleValue(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-// SIMPLIFIED(page:/admin/quality): the quality profile import-by-URL modal,
-// per-profile JSON export menu and community preset browser from
-// AdminQualityProfilesLive are deferred; the list, create/edit/duplicate/delete,
-// default profile select, scoring and custom format score assignment are ported.
+// SIMPLIFIED(indexers-quality): the quality profile import-by-URL modal and
+// the community preset browser from AdminQualityProfilesLive are deferred (the
+// server has no preset library or import endpoint yet), so both buttons are
+// disabled. Per-profile JSON/YAML export is built in the browser from the
+// profile view with Elixir's `schema_version` 1 shape; the list,
+// create/edit/duplicate/delete, default profile select and custom format score
+// assignment are ported.
+function yamlScalar(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  const text = String(value);
+  return /^[A-Za-z0-9_][A-Za-z0-9_.\/+-]*$/.test(text) && !/^(true|false|null|yes|no|~)$/i.test(text) && !/^[-+]?[0-9.]+$/.test(text)
+    ? text
+    : JSON.stringify(text);
+}
+
+function toYaml(value: unknown, indent = 0): string {
+  const pad = "  ".repeat(indent);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return `${pad}[]\n`;
+    return value
+      .map((item) =>
+        item !== null && typeof item === "object"
+          ? `${pad}-\n${toYaml(item, indent + 1)}`
+          : `${pad}- ${yamlScalar(item)}\n`,
+      )
+      .join("");
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return `${pad}{}\n`;
+    return entries
+      .map(([key, item]) =>
+        item !== null && typeof item === "object" && (Array.isArray(item) ? item.length > 0 : Object.keys(item).length > 0)
+          ? `${pad}${key}:\n${toYaml(item, indent + 1)}`
+          : `${pad}${key}: ${item !== null && typeof item === "object" ? (Array.isArray(item) ? "[]" : "{}") : yamlScalar(item)}\n`,
+      )
+      .join("");
+  }
+  return `${pad}${yamlScalar(value)}\n`;
+}
+
+function exportProfile(profile: QualityProfile, format: "json" | "yaml") {
+  const data = {
+    schema_version: 1,
+    name: profile.name,
+    description: profile.description,
+    upgrades_allowed: profile.upgrades_allowed,
+    upgrade_until_score: profile.upgrade_until_score,
+    min_upgrade_margin: profile.min_upgrade_margin,
+    grab_delay_hours: profile.grab_delay_hours,
+    quality_standards: profile.quality_standards,
+    version: profile.version,
+    exported_at: new Date().toISOString(),
+  };
+  const body = format === "json" ? `${JSON.stringify(data, null, 2)}\n` : toYaml(data);
+  const mime = format === "json" ? "application/json" : "application/x-yaml";
+  const filename = `${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "profile"}.${format}`;
+  const url = URL.createObjectURL(new Blob([body], { type: mime }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function QualityProfilesPage() {
   const t = useT();
   const queryClient = useQueryClient();
@@ -44,11 +108,6 @@ export function QualityProfilesPage() {
   const [editing, setEditing] = useState<QualityProfile | "new" | null>(null);
   const [deleting, setDeleting] = useState<QualityProfile | null>(null);
   const [forceDelete, setForceDelete] = useState(false);
-
-  // Release scorer state
-  const [testRelease, setTestRelease] = useState("");
-  const [testProfileId, setTestProfileId] = useState("");
-  const [scoreResult, setScoreResult] = useState<ScoreReleaseResponse | null>(null);
 
   useEffect(() => {
     document.title = `${t("Configuration - Quality Profiles")} · Mydia`;
@@ -116,224 +175,178 @@ export function QualityProfilesPage() {
     },
   });
 
-  const scoreMutation = useMutation({
-    mutationFn: () =>
-      scoreRelease({
-        release_name: testRelease,
-        profile_id: testProfileId || null,
-      }),
-    onSuccess: (res) => setScoreResult(res),
-    onError: (e) => {
-      const msg = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
-      setFlash({ kind: "error", text: msg });
-    },
-  });
-
   const defaultProfile = profiles.data?.find((p) => p.is_default);
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Quality Profiles")}</h1>
-        <div className="flex flex-wrap gap-2">
-          <a href="/admin/custom-formats" className="btn btn-sm btn-ghost">
-            {t("Custom Formats")}
-          </a>
+    <AdminPage
+      page="quality"
+      count={profiles.data?.length ?? 0}
+      actions={
+        <>
+          <button type="button" className="btn btn-sm btn-ghost" disabled title={t("Not available yet")}>
+            <HeroIcon name="hero-sparkles" className="w-4 h-4" />
+            <span className="hidden sm:inline">{t("Browse Presets")}</span>
+            <span className="sm:hidden">{t("Presets")}</span>
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" disabled title={t("Not available yet")}>
+            <HeroIcon name="hero-arrow-up-tray" className="w-4 h-4" /> {t.pt("import", "Import")}
+          </button>
           <button
             id="quality-profile-new"
             type="button"
             className="btn btn-sm btn-primary"
             onClick={() => setEditing("new")}
           >
-            {t("New")}
+            <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("New")}
           </button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <FlashBanner flash={flash} />
 
-      <div className="rounded-box bg-base-200 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <label htmlFor="default-quality-profile-select" className="font-medium">
-              {t("Default Quality Profile")}
-            </label>
-            <div className="text-xs opacity-60">
-              {t("Used when adding new media items to your library")}
+      <div className="space-y-4" id="quality-profiles-section">
+        <div className="bg-base-200 rounded-box p-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex-1">
+              <div className="font-medium">{t("Default Quality Profile")}</div>
+              <div className="text-xs opacity-60">
+                {t("Used when adding new media items to your library")}
+              </div>
             </div>
+            <form id="default-quality-profile-form" onSubmit={(e) => e.preventDefault()}>
+              <select
+                id="default-quality-profile-select"
+                name="profile_id"
+                className="select select-sm select-bordered w-full sm:w-64"
+                value={defaultProfile?.id ?? ""}
+                disabled={defaultMutation.isPending}
+                onChange={(e) => defaultMutation.mutate(e.target.value || null)}
+              >
+                <option value="">{t("None (no default)")}</option>
+                {profiles.data?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </form>
           </div>
-          <select
-            id="default-quality-profile-select"
-            className="select select-bordered select-sm w-full sm:w-64"
-            value={defaultProfile?.id ?? ""}
-            disabled={defaultMutation.isPending}
-            onChange={(e) => defaultMutation.mutate(e.target.value || null)}
-          >
-            <option value="">{t("None (no default)")}</option>
-            {profiles.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
         </div>
-      </div>
 
-      {profiles.isError && (
-        <div role="alert" className="alert alert-error">
-          <span>{t("An error occurred")}</span>
-        </div>
-      )}
+        {profiles.isError && (
+          <div role="alert" className="alert alert-error">
+            <span>{t("An error occurred")}</span>
+          </div>
+        )}
 
-      {profiles.data && profiles.data.length === 0 && (
-        <p className="text-base-content/70">
-          {t("No quality profiles configured yet. Create one to get started.")}
-        </p>
-      )}
-
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200" id="quality-profiles">
-        {profiles.data?.map((profile) => {
-          const standards = profile.quality_standards ?? {};
-          const codecs = standards.preferred_video_codecs ?? [];
-          const resolutions = standards.preferred_resolutions ?? [];
-          return (
-            <li
-              key={profile.id}
-              id={`quality-profile-${profile.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 p-4"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 font-semibold">
-                  <span>{profile.name}</span>
-                  {profile.is_default && (
-                    <span className="badge badge-primary badge-sm">{t("Default")}</span>
-                  )}
-                  {profile.is_system && (
-                    <span className="badge badge-outline badge-sm">{t("System")}</span>
-                  )}
-                </div>
-                <div className="text-xs text-base-content/70">
-                  {codecs.length > 0 && (
-                    <span className="mr-3">
-                      <span className="font-medium">{t("Codecs:")}</span> {codecs.slice(0, 3).join(", ")}
-                    </span>
-                  )}
-                  {resolutions.length > 0 && (
-                    <span className="mr-3">
-                      <span className="font-medium">{t("Res:")}</span> {resolutions.slice(0, 2).join(", ")}
-                    </span>
-                  )}
-                  {(standards.movie_min_size_mb != null || standards.movie_max_size_mb != null) && (
-                    <span className="mr-3">
-                      <span className="font-medium">{t("Movies:")}</span>{" "}
-                      {standards.movie_min_size_mb ?? 0}-{standards.movie_max_size_mb ?? "∞"}MB
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  id={`edit-quality-profile-${profile.id}`}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setEditing(profile)}
-                >
-                  {t("Edit")}
-                </button>
-                <button
-                  id={`duplicate-quality-profile-${profile.id}`}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={duplicateMutation.isPending}
-                  onClick={() => duplicateMutation.mutate(profile)}
-                >
-                  {t("Duplicate")}
-                </button>
-                <button
-                  id={`delete-quality-profile-${profile.id}`}
-                  type="button"
-                  className="btn btn-ghost btn-sm text-error"
-                  onClick={() => {
-                    setForceDelete(false);
-                    setDeleting(profile);
-                  }}
-                >
-                  {t("Delete")}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="rounded-box bg-base-200 p-4 space-y-3" id="release-scorer">
-        <div className="font-semibold">{t("Test Release Scoring")}</div>
-        <form
-          className="flex flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (testRelease.trim()) scoreMutation.mutate();
-          }}
-        >
-          <input
-            id="score-release-input"
-            type="text"
-            className="input input-bordered input-sm flex-1"
-            placeholder="Movie.2026.1080p.BluRay.x265-GRP"
-            value={testRelease}
-            onChange={(e) => setTestRelease(e.target.value)}
+        {profiles.data && (
+          <AdminList
+            id="quality-profiles"
+            items={profiles.data}
+            empty={t("No quality profiles configured yet. Create one to get started.")}
+            row={(profile) => {
+              const standards = profile.quality_standards ?? {};
+              const codecs = standards.preferred_video_codecs ?? [];
+              const resolutions = standards.preferred_resolutions ?? [];
+              const movieMin = standards.movie_min_size_mb;
+              const movieMax = standards.movie_max_size_mb;
+              const episodeMin = standards.episode_min_size_mb;
+              const episodeMax = standards.episode_max_size_mb;
+              return (
+                <AdminRow
+                  key={profile.id}
+                  id={`quality-profile-${profile.id}`}
+                  title={
+                    <>
+                      {profile.name}
+                      {profile.is_system && (
+                        <span className="badge badge-sm badge-outline">{t("System")}</span>
+                      )}
+                    </>
+                  }
+                  descriptor={
+                    <>
+                      {codecs.length > 0 && (
+                        <span className="mr-3">
+                          <span className="font-medium">{t("Codecs:")}</span> {codecs.slice(0, 3).join(", ")}
+                          {codecs.length > 3 && <span className="opacity-50"> +{codecs.length - 3}</span>}
+                        </span>
+                      )}{" "}
+                      {resolutions.length > 0 && (
+                        <span className="mr-3">
+                          <span className="font-medium">{t("Res:")}</span> {resolutions.slice(0, 2).join(", ")}
+                          {resolutions.length > 2 && <span className="opacity-50"> +{resolutions.length - 2}</span>}
+                        </span>
+                      )}{" "}
+                      {(movieMin || movieMax) && (
+                        <span className="hidden sm:inline mr-3">
+                          <span className="font-medium">{t("Movies:")}</span> {movieMin || "0"}-{movieMax || "∞"}MB
+                        </span>
+                      )}{" "}
+                      {(episodeMin || episodeMax) && (
+                        <span className="hidden sm:inline">
+                          <span className="font-medium">{t("Episodes:")}</span> {episodeMin || "0"}-{episodeMax || "∞"}MB
+                        </span>
+                      )}
+                    </>
+                  }
+                  actions={
+                    <div className="flex items-center gap-2 ml-auto sm:ml-2">
+                      <RowActions>
+                        <RowAction
+                          id={`edit-quality-profile-${profile.id}`}
+                          icon="hero-pencil"
+                          title={t("Edit")}
+                          onClick={() => setEditing(profile)}
+                        />
+                        <RowAction
+                          id={`duplicate-quality-profile-${profile.id}`}
+                          icon="hero-document-duplicate"
+                          title={t("Duplicate")}
+                          loading={duplicateMutation.isPending && duplicateMutation.variables?.id === profile.id}
+                          onClick={() => duplicateMutation.mutate(profile)}
+                        />
+                        <RowAction
+                          id={`delete-quality-profile-${profile.id}`}
+                          icon="hero-trash"
+                          title={t("Delete")}
+                          destructive
+                          onClick={() => {
+                            setForceDelete(false);
+                            setDeleting(profile);
+                          }}
+                        />
+                      </RowActions>
+                      <div className="dropdown dropdown-end">
+                        <div
+                          tabIndex={0}
+                          role="button"
+                          id={`export-quality-profile-${profile.id}`}
+                          className="btn btn-sm btn-ghost"
+                          title={t("Export")}
+                          aria-label={t("Export")}
+                        >
+                          <HeroIcon name="hero-arrow-down-tray" className="w-4 h-4" />
+                        </div>
+                        <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-32">
+                          <li>
+                            <button type="button" onClick={() => exportProfile(profile, "json")}>
+                              JSON
+                            </button>
+                          </li>
+                          <li>
+                            <button type="button" onClick={() => exportProfile(profile, "yaml")}>
+                              YAML
+                            </button>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  }
+                />
+              );
+            }}
           />
-          <select
-            id="score-profile-select"
-            className="select select-bordered select-sm sm:w-52"
-            value={testProfileId}
-            onChange={(e) => setTestProfileId(e.target.value)}
-          >
-            <option value="">{t("Quality Profile (Optional)")}</option>
-            {profiles.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            id="score-release-submit"
-            type="submit"
-            className="btn btn-sm btn-secondary"
-            disabled={scoreMutation.isPending || !testRelease.trim()}
-          >
-            {t("Score")}
-          </button>
-        </form>
-        {scoreResult && (
-          <div className="rounded-box bg-base-100 p-3 text-sm space-y-1">
-            <div className="flex flex-wrap gap-2">
-              <span className="badge badge-outline">
-                {scoreResult.parsed.resolution ?? scoreResult.parsed.effective_resolution}
-              </span>
-              {scoreResult.parsed.source && (
-                <span className="badge badge-outline">{scoreResult.parsed.source}</span>
-              )}
-              {scoreResult.parsed.codec && (
-                <span className="badge badge-outline">{scoreResult.parsed.codec}</span>
-              )}
-              {scoreResult.quality_score && (
-                <span className="badge badge-primary">
-                  {t("Score")}: {scoreResult.quality_score.score}
-                </span>
-              )}
-              <span className="badge badge-ghost">
-                {t("Custom Formats")}: {scoreResult.custom_formats.score}
-              </span>
-              {scoreResult.rejected && (
-                <span className="badge badge-error">{t("Rejected")}</span>
-              )}
-            </div>
-            {scoreResult.limit_violation && (
-              <p className="text-xs text-error">{scoreResult.limit_violation}</p>
-            )}
-          </div>
         )}
       </div>
 
@@ -393,7 +406,7 @@ export function QualityProfilesPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

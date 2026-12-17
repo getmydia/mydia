@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
+import { HeroIcon } from "../indexers/heroicon";
 import {
   type CustomFormat,
   type PatternTestResult,
@@ -66,19 +68,15 @@ export function CustomFormatsPage() {
   });
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Custom Formats")}</h1>
-        <button
-          id="custom-format-new"
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => setEditing("new")}
-        >
-          {t("New")}
+    <AdminPage
+      page="custom_formats"
+      count={formats.data?.length ?? 0}
+      actions={
+        <button id="custom-format-new" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+          <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("New")}
         </button>
-      </div>
-
+      }
+    >
       <FlashBanner flash={flash} />
 
       {formats.isError && (
@@ -87,64 +85,58 @@ export function CustomFormatsPage() {
         </div>
       )}
 
-      {formats.data && formats.data.length === 0 && (
-        <p className="text-base-content/70">{t("No custom formats yet.")}</p>
+      {formats.data && (
+        <AdminList
+          id="custom-formats"
+          items={formats.data}
+          empty={t("No custom formats yet.")}
+          row={(format) => (
+            <AdminRow
+              key={format.slug}
+              id={`custom-format-row-${format.slug}`}
+              title={format.name}
+              descriptor={<span className="font-mono">{rowDescriptor(t, format)}</span>}
+              badges={
+                <>
+                  {format.builtin && <span className="badge badge-sm badge-outline">{t("Built-in")}</span>}
+                  {format.overridden && (
+                    <span className="badge badge-sm badge-outline badge-warning">{t("Edited")}</span>
+                  )}
+                </>
+              }
+              actions={
+                <RowActions>
+                  <RowAction
+                    id={`custom-format-edit-${format.slug}`}
+                    icon="hero-pencil"
+                    title={t("Edit")}
+                    onClick={() => setEditing(format)}
+                  />
+                  {format.builtin && (
+                    <RowAction
+                      id={`custom-format-reset-${format.slug}`}
+                      icon="hero-arrow-uturn-left"
+                      title={t("Reset to the shipped definition")}
+                      disabled={!format.overridden || resetMutation.isPending}
+                      disabledReason={!format.overridden ? t("Not modified") : null}
+                      onClick={() => resetMutation.mutate(format.slug)}
+                    />
+                  )}
+                  {!format.builtin && (
+                    <RowAction
+                      id={`custom-format-delete-${format.slug}`}
+                      icon="hero-trash"
+                      title={t("Delete")}
+                      destructive
+                      onClick={() => setDeleting(format)}
+                    />
+                  )}
+                </RowActions>
+              }
+            />
+          )}
+        />
       )}
-
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200" id="custom-formats">
-        {formats.data?.map((format) => (
-          <li
-            key={format.slug}
-            id={`custom-format-row-${format.slug}`}
-            className="flex flex-wrap items-center justify-between gap-2 p-4"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 font-semibold">
-                <span>{format.name}</span>
-                {format.builtin && <span className="badge badge-sm badge-outline">{t("Built-in")}</span>}
-                {format.overridden && (
-                  <span className="badge badge-sm badge-outline badge-warning">{t("Edited")}</span>
-                )}
-              </div>
-              <div className="truncate font-mono text-sm text-base-content/70">
-                {rowDescriptor(t, format)}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                id={`custom-format-edit-${format.slug}`}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setEditing(format)}
-              >
-                {t("Edit")}
-              </button>
-              {format.builtin ? (
-                <button
-                  id={`custom-format-reset-${format.slug}`}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={!format.overridden || resetMutation.isPending}
-                  title={format.overridden ? t("Reset to the shipped definition") : t("Not modified")}
-                  onClick={() => resetMutation.mutate(format.slug)}
-                >
-                  {t("Reset")}
-                </button>
-              ) : (
-                <button
-                  id={`custom-format-delete-${format.slug}`}
-                  type="button"
-                  className="btn btn-ghost btn-sm text-error"
-                  onClick={() => setDeleting(format)}
-                >
-                  {t("Delete")}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
 
       {editing && (
         <CustomFormatModal
@@ -179,7 +171,7 @@ export function CustomFormatsPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }
 
@@ -330,13 +322,19 @@ function CustomFormatModal({
             {testResults.map((r, idx) => (
               <li key={`${r.pattern}-${idx}`} className="flex items-center gap-2 font-mono">
                 {r.status === "match" && (
-                  <span className="custom-format-test-match badge badge-success badge-sm">{t("Match")}</span>
+                  <span className="custom-format-test-match text-success">
+                    <HeroIcon name="hero-check-circle" className="w-4 h-4" />
+                  </span>
                 )}
                 {r.status === "miss" && (
-                  <span className="badge badge-ghost badge-sm">{t("Miss")}</span>
+                  <span className="opacity-40">
+                    <HeroIcon name="hero-x-circle" className="w-4 h-4" />
+                  </span>
                 )}
                 {r.status === "error" && (
-                  <span className="badge badge-error badge-sm">{r.message}</span>
+                  <span className="text-error" title={r.message ?? undefined}>
+                    <HeroIcon name="hero-exclamation-triangle" className="w-4 h-4" />
+                  </span>
                 )}
                 <span>{r.pattern}</span>
               </li>
@@ -348,7 +346,8 @@ function CustomFormatModal({
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
+          <button type="submit" className="btn btn-primary gap-2" disabled={saveMutation.isPending}>
+            <HeroIcon name="hero-check" className="w-4 h-4" />
             {existing ? t("Save Changes") : t("Add Format")}
           </button>
         </div>

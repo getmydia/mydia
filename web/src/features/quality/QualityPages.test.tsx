@@ -92,38 +92,16 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
         body: { key: "media.default_quality_profile_id", value: p1.id },
       },
       "POST /api/v1/quality/profiles": { status: 201, body: sampleProfile({ id: "00000000-0000-4000-8000-0000000000q2", name: "4K" }) },
-      "POST /api/v1/quality/score": {
-        body: {
-          release_name: "Movie.2026.1080p.BluRay.x265-GRP",
-          parsed: {
-            resolution: "1080p",
-            source: "BluRay",
-            codec: "x265",
-            audio: null,
-            hdr_format: null,
-            dolby_vision: false,
-            proper: false,
-            repack: false,
-            effective_resolution: "1080p",
-            trash_score: 1400,
-            is_cam_tier: false,
-          },
-          quality_score: { score: 88.5, breakdown: {}, violations: [] },
-          custom_formats: { score: 0, reject: false, matched: [], matched_details: [] },
-          limit_violation: null,
-          rejected: false,
-        },
-      },
     }),
   );
 
   renderQualityApp("/admin/quality");
 
-  expect(await screen.findByRole("heading", { name: "Quality Profiles" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
   await waitFor(() => expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"));
 
   // Change default profile
-  fireEvent.change(screen.getByLabelText("Default Quality Profile"), { target: { value: p1.id } });
+  fireEvent.change(document.getElementById("default-quality-profile-select")!, { target: { value: p1.id } });
   expect(await screen.findByText("Default quality profile updated")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "PUT" && c.path.includes("default_quality_profile_id"))?.body).toEqual({
     value: p1.id,
@@ -135,13 +113,6 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "4K" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Profile" }));
   expect(await screen.findByText("Quality profile saved successfully")).toBeInTheDocument();
-
-  // Score release
-  fireEvent.change(screen.getByPlaceholderText("Movie.2026.1080p.BluRay.x265-GRP"), {
-    target: { value: "Movie.2026.1080p.BluRay.x265-GRP" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Score" }));
-  expect(await screen.findByText("Score: 88.5")).toBeInTheDocument();
 });
 
 test("quality_profile_delete_handles_in_use_confirmation", async () => {
@@ -170,7 +141,7 @@ test("quality_profile_delete_handles_in_use_confirmation", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete Anyway" }));
 
   expect(await screen.findByText("Quality profile deleted and unassigned from media items")).toBeInTheDocument();
-  await waitFor(() => expect(document.getElementById("quality-profiles")?.textContent).not.toContain("HD-1080p"));
+  await waitFor(() => expect(document.getElementById("quality-profiles")).toBeNull());
 });
 
 test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async () => {
@@ -228,7 +199,7 @@ test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async (
   fireEvent.change(within(dialog).getByLabelText("Paste a release title"), {
     target: { value: "Film.2026.DUAL.1080p" },
   });
-  expect(await within(dialog).findByText("Match")).toBeInTheDocument();
+  await waitFor(() => expect(dialog.querySelector(".custom-format-test-match")).not.toBeNull());
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Format" }));
   expect(await screen.findByText("Format saved")).toBeInTheDocument();
