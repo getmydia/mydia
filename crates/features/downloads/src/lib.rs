@@ -28,6 +28,7 @@ pub mod model;
 pub mod path_mapping;
 pub mod queue;
 pub mod removal;
+pub mod search_hooks;
 mod service;
 pub mod settings;
 mod titles;
@@ -100,6 +101,10 @@ impl Feature for DownloadsFeature {
         let grab: Arc<dyn mydia_indexers::hooks::DownloadGrab> =
             Arc::new(DownloadsGrab::new((*downloads).clone()));
         services.insert(grab)?;
+        let blacklist: Arc<dyn mydia_indexers::hooks::ReleaseBlacklist> = Arc::new(
+            search_hooks::DownloadsReleaseBlacklist::new((*downloads).clone()),
+        );
+        services.insert(blacklist)?;
         services.insert(downloads)
     }
 

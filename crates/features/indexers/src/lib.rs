@@ -38,18 +38,24 @@ pub mod configs;
 pub mod definitions;
 pub mod entities;
 pub mod error;
+pub mod grab_delay;
 pub mod health;
 pub mod hooks;
 pub mod jobs;
 pub mod model;
+pub mod profile_limits;
 pub mod ranking;
+pub mod release_identity;
+pub mod release_validator;
+pub mod search_events;
+pub mod selection;
 pub mod service;
 pub mod settings;
 pub mod sightings;
 pub mod stats;
 
 pub use error::IndexerError;
-pub use hooks::{DownloadGrab, GrabTarget, UpgradeFinalize};
+pub use hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize};
 pub use model::{SearchResult, TrackerTerms};
 pub use service::{
     IndexerConfigInput, IndexerConfigView, IndexersService, SearchAllOptions, SearchAllResult,

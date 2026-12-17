@@ -4,9 +4,11 @@
 //! so it defines the traits it needs and looks them up in `Services`; the
 //! owning slice implements them. `downloads` implements [`DownloadGrab`] in
 //! `DownloadsFeature::provide` backed by
-//! `Mydia.Downloads.Queue.initiate_download/2`; `UpgradeFinalize` has no
-//! owner yet (`Mydia.Upgrades` is not ported). Search workers resolve the
-//! grab hook from `Services`; a missing hook is a wiring error.
+//! `Mydia.Downloads.Queue.initiate_download/2`, and [`ReleaseBlacklist`]
+//! backed by `Mydia.Downloads.Blacklists.reject_blacklisted/2`.
+//! `UpgradeFinalize` has no owner yet (`Mydia.Upgrades` is not ported).
+//! Search workers resolve the hooks from `Services`; a missing grab hook is a
+//! wiring error.
 
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -19,6 +21,13 @@ pub struct GrabTarget {
     pub media_item_id: Option<Uuid>,
     pub episode_id: Option<Uuid>,
     pub season_number: Option<i32>,
+}
+
+/// Drop results banned in the release blacklist
+/// (`Mydia.Downloads.Blacklists.reject_blacklisted/2`).
+#[async_trait]
+pub trait ReleaseBlacklist: Send + Sync {
+    async fn reject(&self, results: Vec<SearchResult>) -> Result<Vec<SearchResult>, String>;
 }
 
 /// Initiate a download for the best ranked result
