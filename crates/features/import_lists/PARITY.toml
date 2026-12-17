@@ -62,7 +62,7 @@ evidence = [
     "mydia-server::import_lists_api::import_lists_api_items_filters_actions_and_add",
     "mydia-server::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
 ]
-notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds items and adds all pending; jobs write and link items; the TMDB add hook marks added/failed. The SPA page is ported."
+notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds items and adds all pending; jobs write and link items; the TMDB add hook marks added/failed. The SPA page is ported. A service built without the add hook links only existing rows."
 
 [[entry]]
 id = "table:import_lists"

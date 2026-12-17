@@ -1405,7 +1405,7 @@ impl ImportListsService {
             }
         }
 
-        // SIMPLIFIED(table:import_lists): Library Add.from_provider is not yet ported in mydia-library (Wave 3/4); when no ImportListAddHook is registered in Services (a test service built without the feature), add_item_to_library links duplicates already in media_items and marks non-duplicate items as failed instead of fetching TMDB metadata.
+        // SIMPLIFIED(table:import_lists): when no ImportListAddHook is registered in Services (a test service built without the feature), add_item_to_library links duplicates already in media_items and marks non-duplicate items as failed instead of fetching TMDB metadata.
         let reason = "Library item creation not yet implemented";
         let _ = self.mark_item_failed(item.id, reason).await;
         Err(ImportListsError::AddItem(reason.to_owned()))
