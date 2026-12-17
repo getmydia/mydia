@@ -514,12 +514,23 @@ impl Mutation {
                         tracing::warn!(
                             media_item_id = %id,
                             %error,
-                            "addTvShow failed to enqueue EpisodeFetch; searching directly"
+                            "addTvShow failed to enqueue EpisodeFetch; fetching episodes inline"
                         );
-                        // SIMPLIFIED(library_api): Elixir falls back to an
-                        // inline episode fetch, then queues the search. The
-                        // inline fetch is not exposed here; when searchNow was
-                        // requested the show search is queued directly.
+                        let metadata = mydia_metadata::Metadata::from_state(&lib.state);
+                        if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
+                            &metadata,
+                            &lib.library(),
+                            id,
+                            season_monitoring.as_str(),
+                        )
+                        .await
+                        {
+                            tracing::warn!(
+                                media_item_id = %id,
+                                error = %fetch_error,
+                                "addTvShow inline episode fetch failed"
+                            );
+                        }
                         if search_now
                             && let Err(error) =
                                 queue_media_search(&lib.state, id, true, false).await

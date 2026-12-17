@@ -166,10 +166,52 @@ pub(crate) async fn resolve_movie(
         )
         .await
         .map_err(|_| ())?;
-    // SIMPLIFIED(library_api): `Add.put_franchise_library/4` (placing a
-    // movie with no library beside its TMDB collection) needs
-    // `FranchiseLibrary`, which this port does not have yet.
-    Ok(attrs_from(&meta, "movie", Some(tmdb_id), None, None, base))
+    let library = mydia_library::Library::from_state(state);
+    let mut out = attrs_from(&meta, "movie", Some(tmdb_id), None, None, base);
+    if base.library_path_id.is_none()
+        && let Some(collection_id) = meta.collection_id
+    {
+        let lookup = async {
+            let (part_ids, name) = match metadata.fetch_collection(collection_id, None).await {
+                Ok(collection) => {
+                    let ids = collection
+                        .parts
+                        .iter()
+                        .filter_map(|part| part.provider_id.parse::<i32>().ok())
+                        .filter(|id| *id != tmdb_id)
+                        .collect();
+                    (ids, collection.name)
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        collection_id = collection_id,
+                        %error,
+                        "Franchise library lookup failed for collection"
+                    );
+                    (Vec::new(), meta.collection_name.clone())
+                }
+            };
+            match library
+                .franchise_library(tmdb_id, collection_id, name.as_deref(), &part_ids)
+                .await
+            {
+                Ok(id) => id,
+                Err(error) => {
+                    tracing::warn!(
+                        collection_id = collection_id,
+                        %error,
+                        "Franchise library vote failed"
+                    );
+                    None
+                }
+            }
+        };
+        if let Ok(Some(id)) = tokio::time::timeout(std::time::Duration::from_secs(3), lookup).await
+        {
+            out.library_path_id = Some(id);
+        }
+    }
+    Ok(out)
 }
 
 /// `Add.from_provider/5` for a TV show, by TVDB id or TMDB id (TVDB wins).
