@@ -358,14 +358,9 @@ test("add_defaults_saves_preferences", async () => {
   );
   renderApp("/profile");
   expect(await screen.findByRole("heading", { name: "Add Defaults" })).toBeInTheDocument();
-<<<<<<< HEAD
   const main = await screen.findByRole("main");
   await within(main).findByText("Movies");
-  fireEvent.click(screen.getByLabelText("Monitor newly added items"));
-=======
-  await screen.findByText("Movies");
   fireEvent.change(screen.getByLabelText("Monitored on add"), { target: { value: "false" } });
->>>>>>> t3/accounts-settings-ui-parity
   await waitFor(() =>
     expect(calls.some((c) => c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false)).toBe(true),
   );
