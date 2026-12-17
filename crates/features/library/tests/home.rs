@@ -326,14 +326,21 @@ async fn storage_breakdown_sums_files_by_library_type() {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db();
         let fx = Fixture::new(db);
-        let (movies_lp, series_lp, mixed_lp, disabled_lp) =
-            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let movies_lp = fx.insert_library_path_of("/m", "movies").await;
+        let series_lp = fx.insert_library_path_of("/s", "series").await;
+        let mixed_lp = fx.insert_library_path_of("/x", "mixed").await;
+        let disabled_lp = fx.insert_library_path_of("/d", "movies").await;
         let movie = fx.insert_movie(Item::new("Movie")).await;
-        fx.insert_movie_file(movie, File::new().library(movies_lp).size(100)).await;
-        fx.insert_movie_file(movie, File::new().library(movies_lp).size(50).trashed()).await;
-        fx.insert_movie_file(movie, File::new().library(series_lp).size(30)).await;
-        fx.insert_movie_file(movie, File::new().library(mixed_lp).size(7)).await;
-        fx.insert_movie_file(movie, File::new().library(disabled_lp).size(1000)).await;
+        fx.insert_movie_file(movie, File::new().library(movies_lp).size(100))
+            .await;
+        fx.insert_movie_file(movie, File::new().library(movies_lp).size(50).trashed())
+            .await;
+        fx.insert_movie_file(movie, File::new().library(series_lp).size(30))
+            .await;
+        fx.insert_movie_file(movie, File::new().library(mixed_lp).size(7))
+            .await;
+        fx.insert_movie_file(movie, File::new().library(disabled_lp).size(1000))
+            .await;
         fx.insert_movie_file(movie, File::new().size(2000)).await;
         let mut paths = TestPaths::new(vec![
             TestPaths::lp(movies_lp, "/m", "movies"),
@@ -349,7 +356,12 @@ async fn storage_breakdown_sums_files_by_library_type() {
             .await
             .unwrap();
         assert_eq!(
-            (breakdown.movies, breakdown.tv, breakdown.other, breakdown.total),
+            (
+                breakdown.movies,
+                breakdown.tv,
+                breakdown.other,
+                breakdown.total
+            ),
             (100, 30, 7, 137),
             "{backend:?}"
         );

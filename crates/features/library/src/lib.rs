@@ -17,7 +17,6 @@ pub mod filter;
 pub mod franchise;
 pub mod graphql;
 pub mod home;
-pub mod storage_summary;
 pub mod hooks;
 pub mod ics;
 pub mod imports;
@@ -38,6 +37,7 @@ mod service;
 pub mod settings;
 pub mod show_files;
 pub mod storage;
+pub mod storage_summary;
 pub mod subtitle_subject;
 #[cfg(feature = "test-support")]
 pub mod test_support;
