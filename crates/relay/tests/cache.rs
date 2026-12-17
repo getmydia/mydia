@@ -1,8 +1,8 @@
 //! Ports of `cache_test.exs`, `cache/in_memory_test.exs`, `cache/redis_test.exs`
 //! and `cache/settling_test.exs`, plus the Redis compatibility tests.
 //!
-//! Redis tests run when `MYDIA_TEST_REDIS_URL` is set (the dev shell sets it);
-//! `MYDIA_REQUIRE_REDIS=1` makes its absence a failure.
+//! Each Redis test starts its own `redis-server` (`support/own_redis.rs`) and
+//! is skipped when none is on `PATH`, unless `MYDIA_REQUIRE_REDIS=1`.
 
 #![allow(
     non_snake_case,
@@ -48,19 +48,6 @@ fn is_float(v: &serde_json::Value) -> bool {
 }
 
 // ── Redis test support ───────────────────────────────────────────────────────
-
-fn redis_url() -> Option<String> {
-    match std::env::var("MYDIA_TEST_REDIS_URL") {
-        Ok(u) if !u.is_empty() => Some(u),
-        _ => {
-            assert!(
-                std::env::var("MYDIA_REQUIRE_REDIS").as_deref() != Ok("1"),
-                "MYDIA_REQUIRE_REDIS=1 but MYDIA_TEST_REDIS_URL is not set"
-            );
-            None
-        }
-    }
-}
 
 fn unique(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -814,7 +801,10 @@ async fn redis_test__graceful_failure_behavior_stats_returns_valid_structure_eve
 #[tokio::test]
 async fn redis_test__redis_integration_stores_and_retrieves_values_with_erlang_term_serialization()
 {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, _) = redis_cache(&url);
     let key = unique("test_key");
     let _c = Cleanup(url.clone(), vec![key.clone()]);
@@ -825,7 +815,10 @@ async fn redis_test__redis_integration_stores_and_retrieves_values_with_erlang_t
 
 #[tokio::test]
 async fn redis_test__redis_integration_handles_complex_data_structures_with_tuples() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, _) = redis_cache(&url);
     let key = unique("complex_key");
     let _c = Cleanup(url.clone(), vec![key.clone()]);
@@ -845,7 +838,10 @@ async fn redis_test__redis_integration_handles_complex_data_structures_with_tupl
 
 #[tokio::test]
 async fn redis_test__redis_integration_respects_ttl_expiration() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, _) = redis_cache(&url);
     let key = unique("short_ttl");
     let _c = Cleanup(url.clone(), vec![key.clone()]);
@@ -859,7 +855,10 @@ async fn redis_test__redis_integration_respects_ttl_expiration() {
 
 #[tokio::test]
 async fn redis_test__redis_integration_uses_proper_key_prefixing() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, handle) = redis_cache(&url);
     let key = unique("prefixed_key");
     let _c = Cleanup(url.clone(), vec![key.clone()]);
@@ -875,7 +874,10 @@ async fn redis_test__redis_integration_uses_proper_key_prefixing() {
 
 #[tokio::test]
 async fn redis_test__redis_integration_tracks_hits_and_misses_correctly() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, _) = redis_cache(&url);
     let hit_key = unique("hit_key");
     let _c = Cleanup(url.clone(), vec![hit_key.clone()]);
@@ -893,7 +895,10 @@ async fn redis_test__redis_integration_tracks_hits_and_misses_correctly() {
 
 #[tokio::test]
 async fn redis_test__redis_integration_clear_removes_all_metadata_relay_entries() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, handle) = redis_cache(&url);
     let keys: Vec<String> = (1..=3)
         .map(|i| unique(&format!("clear_test_key{i}")))
@@ -916,7 +921,10 @@ async fn redis_test__redis_integration_clear_removes_all_metadata_relay_entries(
 
 #[tokio::test]
 async fn redis_test__redis_integration_reports_redis_memory_stats_when_connected() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, _) = redis_cache(&url);
     let stats = cache.stats().await;
     assert_eq!(stats["adapter"], "redis");
@@ -928,7 +936,10 @@ async fn redis_test__redis_integration_reports_redis_memory_stats_when_connected
 
 #[tokio::test]
 async fn redis_value_is_elixir_etf() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let handle = RedisHandle::from_url(&url).unwrap();
     let cache = Cache::new(Some(handle.clone()));
     let key = unique("GET:/tmdb/movies/603:");
@@ -957,7 +968,10 @@ async fn redis_value_is_elixir_etf() {
 
 #[tokio::test]
 async fn redis_foreign_values_are_misses() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let (cache, handle) = redis_cache(&url);
     let key = unique("garbage");
     let _c = Cleanup(url.clone(), vec![key.clone()]);

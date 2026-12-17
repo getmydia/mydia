@@ -8,27 +8,37 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
-# Every job runs its commands in the Nix dev shell (flake.nix), the same one
-# developers and agents use: toolchain from rust-toolchain.toml, Postgres from
-# scripts/dev-pg (started by the shellHook), Chromium from nixpkgs.
+# Every job runs its commands in the devenv shell (devenv.nix), the same one
+# developers and agents use: toolchain from rust-toolchain.toml, Chromium from
+# nixpkgs, Postgres from `devenv up`.
 defaults:
   run:
-    shell: nix develop -c bash -eo pipefail {0}
+    shell: devenv shell -- bash -eo pipefail {0}
 
 jobs:
   rust:
     runs-on: ubuntu-latest
     env:
-      # The shellHook starts this checkout's Postgres and sets
-      # MYDIA_TEST_POSTGRES_URL; a missing server is a failure.
+      # Database tests run on the Postgres `devenv up` starts below
+      # (MYDIA_TEST_POSTGRES_URL); one that cannot reach it fails.
       MYDIA_REQUIRE_POSTGRES: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
-      # The shellHook also starts this checkout's Redis (scripts/dev-redis) and
-      # sets MYDIA_TEST_REDIS_URL for the relay's tests; a missing one fails.
+      # The relay's Redis tests start their own redis-server; without one on
+      # PATH they fail.
       MYDIA_REQUIRE_REDIS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      - name: Start Postgres
+        run: |
+          devenv up -d postgres
+          for _ in $(seq 120); do
+            pg_isready -q -h 127.0.0.1 -p "$MYDIA_PG_PORT" && exit 0
+            sleep 1
+          done
+          echo "Postgres did not start on port $MYDIA_PG_PORT" >&2
+          devenv processes logs postgres || true
+          exit 1
       - name: Format
         run: cargo fmt --check
       - name: Clippy
@@ -52,7 +62,6 @@ jobs:
     needs: rust
     runs-on: ubuntu-latest
     env:
-      MYDIA_DEV_NO_PG: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +98,6 @@ jobs:
     needs: web
     runs-on: ubuntu-latest
     env:
-      MYDIA_DEV_NO_PG: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +114,6 @@ jobs:
     needs: [rust, web]
     runs-on: ubuntu-latest
     env:
-      MYDIA_DEV_NO_PG: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +136,6 @@ jobs:
   parity-inventory:
     runs-on: ubuntu-latest
     env:
-      MYDIA_DEV_NO_PG: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
@@ -145,8 +151,8 @@ jobs:
       - name: Inventory is current
         run: git diff --exit-code parity/inventory.json
 
-  # The dev environment itself: the flake evaluates and builds, and the
-  # per-worktree scripts (ports, Postgres, seeding, agent hook) behave.
+  # The dev environment itself: devenv.nix builds, and its per-worktree ports,
+  # Postgres and the agent hook's exports behave.
   dev-env:
     runs-on: ubuntu-latest
     env:
@@ -154,5 +160,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      - run: nix flake check
       - run: scripts/test-dev-env.sh

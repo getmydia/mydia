@@ -6,12 +6,20 @@ junit.xml
 /web/test-results
 /web/playwright-report
 /web/visual/out
-/.dev
+# devenv state (Postgres data, process logs) and local overrides
+/.devenv/
+/.devenv.flake.nix
+/devenv.local.nix
+/devenv.local.yaml
 /.direnv
+# The per-worktree state of the old scripts/dev-env shell
+/.dev
 
 # Local agent worktrees and plan-execution scratch
 .claude/worktrees/
 .superpowers/
 
-# Server state written by `mydia serve` run from the repo root (p2p keypair)
+# Server state written by `mydia serve` run from the repo root (p2p keypair,
+# the default SQLite database)
 /priv/
+/mydia_dev.db*

@@ -1,0 +1,17 @@
+# devenv inputs (https://devenv.sh/reference/yaml-options/). The environment
+# itself is devenv.nix; see AGENTS.md "Dev environment".
+inputs:
+  nixpkgs:
+    url: github:NixOS/nixpkgs/nixos-unstable
+  # The Rust toolchain named in rust-toolchain.toml (pkgs.rust-bin).
+  rust-overlay:
+    url: github:oxalica/rust-overlay
+    overlays:
+      - default
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+
+# A port another program holds is an error, never a silently different port:
+# the environment's URLs (MYDIA_TEST_POSTGRES_URL, ...) name the fixed ones.
+strict_ports: true

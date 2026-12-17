@@ -1,0 +1,180 @@
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
+
+# The mydia-rs developer environment (devenv.sh). See AGENTS.md "Dev environment".
+#
+# `devenv shell` (or direnv, .envrc) gives the toolchain and this worktree's
+# environment, and starts no server; `devenv up` starts them all: Postgres,
+# `mydia serve` and Vite. CI runs every job in this same shell.
+#
+# Every git worktree is its own devenv project: its state (Postgres data)
+# lives in its .devenv/, its ports come from its path, and it builds into its
+# own target/, so no build waits for another worktree's cargo lock and
+# deleting a worktree frees its build. A new worktree's target/ starts as a
+# copy-on-write copy of the main checkout's (scripts/seed-target).
+#
+# No Rust version is written here: the toolchain is rust-toolchain.toml.
+
+let
+  root = config.devenv.root;
+
+  # 400 slots of 10 ports from 20000, chosen by the worktree path: the first 8
+  # hex digits of sha256(path), mod 400. devenv.local.nix may pin any of them.
+  hexDigit = c: lib.lists.findFirstIndex (d: d == c) null (lib.stringToCharacters "0123456789abcdef");
+  hexToInt = s: lib.foldl' (acc: c: acc * 16 + hexDigit c) 0 (lib.stringToCharacters s);
+  worktreeId = builtins.substring 0 8 (builtins.hashString "sha256" root);
+  basePort = 20000 + (lib.mod (hexToInt worktreeId) 400) * 10;
+
+  port = lib.toInt config.env.PORT;
+  pgPort = lib.toInt config.env.MYDIA_PG_PORT;
+
+  # GitHub Actions sets CI. There target/ is restored by rust-cache, and there
+  # is no main checkout to seed it from.
+  isCI = builtins.getEnv "CI" != "";
+
+  rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+  rustTarget = pkgs.stdenv.hostPlatform.rust.rustcTarget;
+  targetEnv = lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] rustTarget);
+in
+{
+  packages = [
+    rustToolchain
+    pkgs.cargo-nextest
+    pkgs.pkg-config
+    pkgs.mold
+
+    pkgs.nodejs_24
+    pkgs.pnpm
+
+    # psql and friends for the dev database, and the redis-server each relay
+    # Redis test starts for itself (crates/relay/tests/support/own_redis.rs).
+    pkgs.postgresql_17
+    pkgs.redis
+
+    # ffmpeg and ffprobe on PATH, as Elixir's transcoder expects.
+    pkgs.ffmpeg-headless
+
+    pkgs.iproute2
+    pkgs.util-linux
+    pkgs.jq
+  ];
+
+  env = {
+    PORT = lib.mkDefault (toString basePort); # mydia serve
+    VITE_PORT = lib.mkDefault (toString (port + 1)); # pnpm -C web dev, proxies /api to PORT
+    MYDIA_PG_PORT = lib.mkDefault (toString (port + 2));
+
+    # The admin URL database tests use. When nothing answers there (no
+    # `devenv up`) they run on SQLite only, unless MYDIA_REQUIRE_POSTGRES=1.
+    MYDIA_TEST_POSTGRES_URL = "postgres://postgres@127.0.0.1:${toString pgPort}/postgres";
+    # Bare `psql` opens the dev database (devenv sets PGHOST and PGPORT).
+    PGUSER = "postgres";
+    PGDATABASE = "mydia_dev";
+
+    # Playwright uses nixpkgs' browsers; @playwright/test in web/package.json
+    # is pinned to this exact version (checked on shell entry).
+    PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+    PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
+    MYDIA_NIX_PLAYWRIGHT_VERSION = pkgs.playwright-driver.version;
+
+    "CARGO_TARGET_${targetEnv}_RUSTFLAGS" = "-C link-arg=-fuse-ld=mold";
+  };
+
+  # Disposable test and dev data: no fsync, which costs seconds per initdb and
+  # per test database on btrfs. Tests connect as `postgres` over TCP (trust,
+  # loopback only) and create their own databases.
+  services.postgres = {
+    enable = true;
+    package = pkgs.postgresql_17;
+    listen_addresses = "127.0.0.1";
+    port = pgPort;
+    # The superuser is `postgres`, as tests and PGUSER expect: devenv's first
+    # start already connects as PGUSER, so the role must exist from initdb on.
+    initdbArgs = [
+      "--locale=C"
+      "--encoding=UTF8"
+      "--username=postgres"
+    ];
+    initialDatabases = [ { name = "mydia_dev"; } ];
+    settings = {
+      fsync = "off";
+      synchronous_commit = "off";
+      full_page_writes = "off";
+    };
+  };
+
+  # `mydia serve` on this worktree's PORT. SQLite by default, in
+  # .devenv/state/mydia_dev.db; with
+  # DATABASE_TYPE=postgres (export it, or set it in devenv.local.nix) it uses
+  # the mydia_dev database of this worktree's Postgres. Its secrets, unless
+  # the environment sets them, are generated once per worktree and kept in
+  # .devenv/state, so sign-ins survive a restart.
+  processes.mydia = {
+    exec = ''
+      secrets="$DEVENV_STATE/mydia-secrets"
+      if [ ! -s "$secrets" ]; then
+        rand() { head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64; }
+        (umask 077 && printf 'SECRET_KEY_BASE=%s\nGUARDIAN_SECRET_KEY=%s\n' "$(rand)" "$(rand)" >"$secrets")
+      fi
+      while IFS='=' read -r k v; do
+        [ -n "''${!k-}" ] || export "$k=$v"
+      done <"$secrets"
+      if [ "''${DATABASE_TYPE-}" = postgres ] || [ "''${DATABASE_TYPE-}" = postgresql ]; then
+        export DATABASE_HOST=127.0.0.1 DATABASE_PORT="$MYDIA_PG_PORT" DATABASE_NAME=mydia_dev DATABASE_USER=postgres
+      else
+        export DATABASE_PATH="''${DATABASE_PATH:-$DEVENV_STATE/mydia_dev.db}"
+      fi
+      exec cargo run --bin mydia -- serve
+    '';
+    after = [ "devenv:processes:postgres" ];
+  };
+
+  processes.vite = {
+    exec = "exec pnpm -C web dev";
+    after = [ "mydia:web-install@succeeded" ];
+  };
+
+  # Before devenv, scripts/dev-pg ran this worktree's Postgres from .dev/pg on
+  # the same port, and an old shell may have left it running. Stop it on shell
+  # entry so `devenv up` can bind (which checks its ports while evaluating,
+  # before any task of its own runs); .dev/ can then be deleted.
+  tasks."mydia:stop-legacy-postgres" = {
+    exec = ''
+      if [ -f "$DEVENV_ROOT/.dev/pg/data/postmaster.pid" ]; then
+        echo "Stopping this worktree's old scripts/dev-pg server (.dev/pg); delete .dev/ when done with it"
+        pg_ctl -D "$DEVENV_ROOT/.dev/pg/data" -m fast -w stop >/dev/null 2>&1 || true
+      fi
+    '';
+    before = [ "devenv:enterShell" ];
+  };
+
+  # A new linked worktree's target/ starts from the main checkout's, so its
+  # first build compiles only what differs between the two.
+  tasks."mydia:seed-target" = lib.mkIf (!isCI) {
+    exec = ''"$DEVENV_ROOT/scripts/seed-target"'';
+    cwd = root;
+    before = [ "devenv:enterShell" ];
+  };
+
+  tasks."mydia:web-install" = {
+    exec = "pnpm -C web install --frozen-lockfile";
+    cwd = root;
+    execIfModified = [
+      "web/package.json"
+      "web/pnpm-lock.yaml"
+    ];
+  };
+
+  enterShell = ''
+    # @playwright/test must match nixpkgs' browsers exactly.
+    __locked="$(grep -oE "'@playwright/test@[^']+'" "$DEVENV_ROOT/web/pnpm-lock.yaml" 2>/dev/null | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
+    if [ -n "$__locked" ] && [ "$__locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then
+      echo "mydia: web/pnpm-lock.yaml has @playwright/test $__locked but the shell's browsers are for $MYDIA_NIX_PLAYWRIGHT_VERSION; pin @playwright/test to $MYDIA_NIX_PLAYWRIGHT_VERSION" >&2
+    fi
+    unset __locked
+  '';
+}

@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // The Nix dev shell sets VITE_PORT and PORT per worktree (scripts/dev-env).
+  // The devenv shell sets VITE_PORT and PORT per worktree (devenv.nix).
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
     // The API plus the server's browser routes (sign-out, form login,

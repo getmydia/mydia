@@ -8,7 +8,7 @@ Runbook for spec section 9.2 (`docs/superpowers/specs/2026-12-16-metadata-relay-
   `git -C <mydia-repo> diff $(cat parity/relay/COMMIT)..<new-commit> -- metadata-relay`
   Update `parity/relay/COMMIT`, regenerate fixtures (`scripts/relay-fixtures.sh <mydia-repo>`), and refresh `replay.patch` if it no longer applies.
 - [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` until cutover is done.
-- [ ] **Replay is clean.** `nix develop -c scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
+- [ ] **Replay is clean.** `devenv shell -- scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
 - [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
 - [ ] **Snapshot the PVC**: the SQLite file with its `-wal` and `-shm`, `player_logs/` and `backup/`. Confirm the snapshot restores.
 - [ ] **GHCR permissions.** The package `ghcr.io/getmydia/mydia/metadata-relay` was created by the mydia repo. In the package settings, grant the mydia-rs repository write access (Actions access), or the first push fails.

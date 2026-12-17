@@ -4,7 +4,7 @@
 #
 #   scripts/relay-replay.sh <mydia-repo>
 #
-# Run it in the dev shell (`nix develop -c scripts/relay-replay.sh ...`): it
+# Run it in the dev shell (`devenv shell -- scripts/relay-replay.sh ...`): it
 # needs mix and redis-server. The run:
 #
 #   1. builds mydia-relay and parity;

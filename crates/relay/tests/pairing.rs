@@ -2,8 +2,8 @@
 //! `pairing_cors_test.exs`, plus the Redis compatibility, outage and rate
 //! limit tests.
 //!
-//! Redis tests run when `MYDIA_TEST_REDIS_URL` is set (the dev shell sets it);
-//! `MYDIA_REQUIRE_REDIS=1` makes its absence a failure.
+//! Each Redis test starts its own `redis-server` (`support/own_redis.rs`) and
+//! is skipped when none is on `PATH`, unless `MYDIA_REQUIRE_REDIS=1`.
 
 #![allow(
     non_snake_case,
@@ -773,19 +773,6 @@ async fn get_claim_rate_limit_is_30_a_minute_and_the_429_is_readable_by_browsers
 
 // ── Redis ────────────────────────────────────────────────────────────────────
 
-fn redis_url() -> Option<String> {
-    match std::env::var("MYDIA_TEST_REDIS_URL") {
-        Ok(u) if !u.is_empty() => Some(u),
-        _ => {
-            assert!(
-                std::env::var("MYDIA_REQUIRE_REDIS").as_deref() != Ok("1"),
-                "MYDIA_REQUIRE_REDIS=1 but MYDIA_TEST_REDIS_URL is not set"
-            );
-            None
-        }
-    }
-}
-
 fn unique(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
@@ -808,7 +795,10 @@ async fn ttl(url: &str, key: &str) -> i64 {
 
 #[tokio::test]
 async fn redis_value_is_raw_node_addr() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let relay = TestRelay::new().await;
     let handle = RedisHandle::from_url(&url).unwrap();
     let app = app_with(
@@ -855,7 +845,10 @@ async fn redis_value_is_raw_node_addr() {
 
 #[tokio::test]
 async fn redis_sealed_value_is_raw_under_the_v2_key() {
-    let Some(url) = redis_url() else { return };
+    let Some(redis) = OwnRedis::start().await else {
+        return;
+    };
+    let url = redis.url();
     let relay = TestRelay::new().await;
     let handle = RedisHandle::from_url(&url).unwrap();
     let app = app_with(
