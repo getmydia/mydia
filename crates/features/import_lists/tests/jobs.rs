@@ -489,3 +489,25 @@ async fn enqueue_helpers_apply_unique_and_scheduling_options() {
     assert_eq!(scheduler.job.queue, "maintenance");
     assert_eq!(scheduler.job.max_attempts, 1);
 }
+
+#[tokio::test]
+async fn tmdb_provider_retries_transient_errors() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        env.relay.stub("/tmdb/movies/popular", trending_movies());
+        env.relay.fail_times("/tmdb/movies/popular", 503, 2);
+        let config = env.state.config.current();
+        let net = mydia_net::Client::new(&config);
+        let items = mydia_import_lists::provider::tmdb::fetch_items(
+            &net,
+            &config,
+            "tmdb_popular",
+            "movie",
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!items.is_empty());
+        assert_eq!(env.relay.hits("/tmdb/movies/popular"), 3);
+    }
+}

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mydia_config::Config;
-use mydia_net::{Client, RawRequest};
+use mydia_net::{Client, NetError, RawReply, RawRequest};
 use serde_json::Value;
 
 use crate::domain::{config_list_url, extract_tmdb_list_id};
@@ -23,6 +23,31 @@ const SUPPORTED_TYPES: &[&str] = &[
 
 const MAX_PAGES: u32 = 5;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+const MAX_TRANSIENT_RETRIES: u32 = 3;
+
+fn transient_status(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504)
+}
+
+/// Elixir's `Req` client (`retry: :transient, max_retries: 3`): retries
+/// transient 5xx/408/429 answers and network failures with exponential backoff.
+async fn raw_with_retry(net: &Client, req: &RawRequest) -> Result<RawReply, NetError> {
+    let mut attempt: u32 = 0;
+    loop {
+        let result = net.raw(req.clone()).await;
+        let retry = match &result {
+            Ok(reply) => transient_status(reply.status),
+            Err(NetError::Request(_)) => true,
+            Err(_) => false,
+        };
+        if !retry || attempt >= MAX_TRANSIENT_RETRIES {
+            return result;
+        }
+        tokio::time::sleep(Duration::from_millis(100 * (1u64 << attempt))).await;
+        attempt += 1;
+    }
+}
 
 /// Returns true if the TMDB provider handles `list_type`.
 pub fn supports(list_type: &str) -> bool {
@@ -112,13 +137,12 @@ async fn fetch_paginated(
 
     for page in 1..=MAX_PAGES {
         let url = format!("{base}{endpoint}");
-        // SIMPLIFIED(table:import_lists): TMDB provider does not retry transient 5xx/network errors on page 1; Elixir's Req client retries transient failures. Add a transient retry wrapper around mydia-net if needed.
         let req = RawRequest::get(url, REQUEST_TIMEOUT)
             .header("accept", "application/json")
             .query("language", "en-US")
             .query("page", page.to_string());
 
-        let reply = match net.raw(req).await {
+        let reply = match raw_with_retry(net, &req).await {
             Ok(reply) => reply,
             Err(err) => {
                 if page == 1 {

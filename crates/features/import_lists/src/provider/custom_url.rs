@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use mydia_config::Config;
-use mydia_net::{Client, RawRequest};
+use mydia_net::{Client, RawReply, RawRequest};
 use serde_json::Value;
 use url::Url;
 
@@ -14,6 +14,7 @@ use crate::provider::ProviderItem;
 use crate::settings::allow_private_destinations;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_REDIRECTS: usize = 5;
 const MAX_RESPONSE_BYTES: usize = 20 * 1024 * 1024;
 
 /// Returns `true` if the `CustomURL` provider handles `list_type`.
@@ -33,6 +34,48 @@ pub async fn fetch_items(
     };
     let allow_private = allow_private_destinations(config);
     fetch_from_url(net, &url, media_type, allow_private).await
+}
+
+/// Fetches `url`, following redirects itself so every hop is revalidated by
+/// the SSRF guard (`CustomURL.fetch_with_redirects/2`).
+async fn fetch_with_redirects(
+    net: &Client,
+    url: &str,
+    allow_private: bool,
+) -> Result<RawReply, String> {
+    let mut current = url.to_owned();
+    let mut remaining = MAX_REDIRECTS;
+    loop {
+        validate_url(&current, allow_private).await?;
+        let req = RawRequest::get(&current, REQUEST_TIMEOUT)
+            .header("accept", "application/json")
+            .no_redirects();
+        let reply = net
+            .raw(req)
+            .await
+            .map_err(|e| format!("Request failed: {e}"))?;
+        if !matches!(reply.status, 301 | 302 | 303 | 307 | 308) {
+            return Ok(reply);
+        }
+        if remaining == 0 {
+            return Err(format!(
+                "Too many redirects (max {MAX_REDIRECTS}) while fetching import list URL"
+            ));
+        }
+        let location = reply
+            .header("location")
+            .ok_or_else(|| "Redirect response is missing a Location header".to_owned())?;
+        let target = Url::parse(&current)
+            .and_then(|base| base.join(location))
+            .map_err(|e| format!("Invalid redirect URL: {e}"))?;
+        tracing::debug!(
+            from = %redact_url(&current),
+            to = %redact_url(target.as_str()),
+            "[CustomURL] Following redirect"
+        );
+        current = target.to_string();
+        remaining -= 1;
+    }
 }
 
 /// Validates a custom list URL for scheme and resolved IP SSRF rules.
@@ -140,14 +183,7 @@ async fn fetch_from_url(
     allow_private: bool,
 ) -> Result<Vec<ProviderItem>, String> {
     tracing::info!(url = %redact_url(url), "[CustomURL] Fetching from URL");
-    validate_url(url, allow_private).await?;
-
-    // SIMPLIFIED(table:import_lists): mydia-net follows HTTP redirects automatically without re-validating redirect targets against the SSRF guard; extend mydia-net with no-redirect or redirect-hook support to match Elixir's per-hop SSRF revalidation.
-    let req = RawRequest::get(url, REQUEST_TIMEOUT).header("accept", "application/json");
-    let reply = net
-        .raw(req)
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
+    let reply = fetch_with_redirects(net, url, allow_private).await?;
 
     if let Some(len) = reply
         .header("content-length")
