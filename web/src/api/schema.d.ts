@@ -5041,6 +5041,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shell/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feature switches for the signed-in user's shell. */
+        get: operations["shell_get_flags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream/episode/{id}": {
         parameters: {
             query?: never;
@@ -9545,6 +9562,13 @@ export interface components {
             /** @description Only in `random` mode: shown once. */
             generated_password?: string | null;
             user: components["schemas"]["User"];
+        };
+        /** @description The process-wide switches the sidebar and account menu depend on. */
+        ShellFlags: {
+            /** @description `ENABLE_IMPORT_LISTS` (`Mydia.ImportLists.FeatureFlags.enabled?/0`). */
+            import_lists_enabled: boolean;
+            /** @description `ENABLE_PLAYER` (`Mydia.Player.enabled?/0`). */
+            player_enabled: boolean;
         };
         /** @description `next_up` is null when no episode has a file or every one is watched. */
         ShowNextBody: {
@@ -22782,6 +22806,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SettingsErrorBody"];
                 };
+            };
+        };
+    };
+    shell_get_flags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feature switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShellFlags"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

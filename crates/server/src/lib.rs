@@ -3,6 +3,7 @@
 mod features;
 pub mod graphql;
 pub mod logging;
+pub mod shell;
 pub mod spa;
 
 use std::future::Future;

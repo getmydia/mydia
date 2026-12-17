@@ -16,44 +16,81 @@ test("sidebar_hides_admin_for_user_role", async () => {
   });
   renderApp("/");
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  for (const label of ["Home", "Movies", "TV Shows", "Calendar", "Activity"]) {
+  for (const label of [/^Home$/, /^Movies \d+$/, /^TV Shows \d+$/, /^Calendar$/, /^Activity$/]) {
     expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
   }
   expect(within(nav).queryByText("Admin")).not.toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
 });
 
-test("sidebar_shows_admin_group_for_admin", async () => {
+test("sidebar_shows_admin_hubs_for_admin", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
+    "GET /api/v1/requests/stats": { body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] } },
+    "GET /api/v1/library/import/pending": { body: { pending: 1 } },
+    "GET /api/v1/downloads/": { body: { data: [] } },
+  });
+  renderApp("/admin/trash");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByText("Admin")).toBeInTheDocument();
+  expect(within(nav).getByRole("link", { name: "Configuration" })).toHaveAttribute("href", "/admin/quality");
+  expect(within(nav).getByRole("link", { name: "System" })).toHaveAttribute("href", "/admin/status");
+  const administration = await within(nav).findByRole("link", { name: "Administration 2" });
+  expect(administration).toHaveAttribute("href", "/admin/requests");
+  // The hub holding the current page is active.
+  expect(administration).toHaveClass("menu-active");
+  expect(await within(nav).findByRole("link", { name: "Import 1" })).toHaveAttribute("href", "/import");
+  expect(within(nav).getByRole("link", { name: "Import Lists" })).toHaveAttribute("href", "/admin/import-lists");
+  // Hub pages are tabs on the page, not sidebar links.
+  expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Player" })).toHaveAttribute("href", "/player");
+  expect(screen.getByRole("link", { name: "Log out" })).toHaveAttribute("href", "/auth/logout");
+  expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+  expect(screen.getByRole("link", { name: "Devices" })).toHaveAttribute("href", "/devices");
+});
+
+test("player_off_hides_player_entry_points", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: false } },
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument());
+  expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
+});
+
+test("guest_sees_my_requests_and_request_dock", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("guest") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByRole("link", { name: "My Requests" })).toHaveAttribute("href", "/requests");
+  const dock = document.getElementById("mobile-dock")!;
+  expect(within(dock).getByRole("link", { name: "Requests" })).toHaveAttribute("href", "/requests");
+  expect(within(dock).queryByRole("link", { name: "Movies" })).not.toBeInTheDocument();
+});
+
+test("sets_the_route_title_as_elixir", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/health": HEALTH,
   });
-  renderApp("/");
-  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  expect(within(nav).getByText("Admin")).toBeInTheDocument();
-  const links = {
-    Dashboard: "/admin/dashboard",
-    Users: "/admin/users",
-    "API Keys": "/admin/api-keys",
-    Settings: "/admin/settings",
-    "Library Paths": "/admin/library-paths",
-    "Subtitle Providers": "/admin/subtitle-providers",
-    Storage: "/admin/storage-backends",
-    Clients: "/admin/clients",
-    Indexers: "/admin/indexers",
-    "Path Mappings": "/admin/path-mappings",
-    "Media Servers": "/admin/media-servers",
-    "Release Blacklist": "/admin/release-blacklist",
-    "Import Lists": "/admin/import-lists",
-    Trash: "/admin/trash",
-    Status: "/admin/status",
-  };
-  for (const [label, href] of Object.entries(links)) {
-    expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", href);
-  }
-  expect(screen.getByRole("link", { name: "Log out" })).toHaveAttribute("href", "/auth/logout");
-  expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+  const { router } = renderApp("/calendar");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(document.title).toBe("Calendar · Mydia"));
+  await router.navigate({ to: "/" });
+  await waitFor(() => expect(document.title).toBe("Home · Mydia"));
 });
 
 test("readonly_user_has_no_activity_link", async () => {
@@ -64,7 +101,7 @@ test("readonly_user_has_no_activity_link", async () => {
   });
   renderApp("/");
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  expect(within(nav).getByRole("link", { name: "Movies" })).toBeInTheDocument();
+  expect(within(nav).getByRole("link", { name: /^Movies/ })).toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Activity" })).not.toBeInTheDocument();
 });
 
@@ -177,4 +214,16 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   es.emit("settings.library_paths_changed");
   expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
   stop();
+});
+
+test("running_jobs_follow_the_status_tracker_rules", async () => {
+  const { visibleJobs, workerName } = await import("./navData");
+  expect(workerName("Mydia.Jobs.LibraryScanner")).toBe("Library scanner");
+  expect(workerName("Mydia.Jobs.HTTPHealthCheck")).toBe("Http health check");
+  const now = Date.parse("2026-12-16T12:00:10Z");
+  const jobs = [
+    { id: 1, worker: "A", attempted_at: "2026-12-16T12:00:09Z" },
+    { id: 2, worker: "B", attempted_at: "2026-12-16T12:00:05Z" },
+  ];
+  expect(visibleJobs(jobs, now).map((j) => j.id)).toEqual([2]);
 });
