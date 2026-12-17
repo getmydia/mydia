@@ -14,6 +14,7 @@ use std::sync::Arc;
 use chrono::{Duration, NaiveDate, Utc};
 use common::{FakeRelay, config, now};
 use mydia_config::SettingsRegistry;
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::{Clock, FixedClock};
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
@@ -119,6 +120,16 @@ fn dummy_job(worker: &str, args: serde_json::Value, meta: serde_json::Value) -> 
         cancelled_at: None,
         discarded_at: None,
     }
+}
+
+fn system_principal() -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::LibraryEnvKey,
+    )
 }
 
 #[tokio::test]
@@ -456,6 +467,205 @@ async fn metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_fa
         assert_eq!(
             evt.payload["metadata"]["sample_failures"][0]["media_item_id"],
             broken_id.to_string()
+        );
+    }
+}
+
+#[tokio::test]
+async fn tvdb_id_discovery_switches_a_tmdb_only_show_to_tvdb_on_refresh() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 2008, 1396, TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+
+        let worker =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"media_item_id": show_id.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let row = env
+            .library()
+            .item_for(&system_principal(), show_id)
+            .await
+            .unwrap();
+        assert_eq!(row.tvdb_id, Some(81189), "{backend:?}");
+        assert_eq!(row.metadata_source.as_deref(), Some("tvdb"), "{backend:?}");
+        assert_eq!(row.tmdb_id, Some(1396), "{backend:?}");
+
+        assert_eq!(env.relay.hits("/tvdb/search").len(), 1, "{backend:?}");
+        assert_eq!(
+            env.relay.hits("/tvdb/series/81189/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        assert!(
+            !env.relay.hits("/tvdb/seasons/30272/extended").is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn episode_fetch_discovers_the_tvdb_id_for_a_tmdb_only_show() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 2008, 1396, TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+
+        let worker =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                EPISODE_FETCH.name,
+                json!({"media_item_id": show_id.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let row = env
+            .library()
+            .item_for(&system_principal(), show_id)
+            .await
+            .unwrap();
+        assert_eq!(row.tvdb_id, Some(81189), "{backend:?}");
+        assert_eq!(row.metadata_source.as_deref(), Some("tvdb"), "{backend:?}");
+
+        assert_eq!(env.relay.hits("/tvdb/search").len(), 1, "{backend:?}");
+        assert_eq!(
+            env.relay.hits("/tvdb/series/81189/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        assert!(
+            !env.relay.hits("/tvdb/seasons/30272/extended").is_empty(),
+            "{backend:?}"
+        );
+        // Seasons and episodes came from TVDB, not the TMDB id's seasons.
+        assert!(
+            env.relay.hits("/tmdb/tv/shows/1396/1").is_empty(),
+            "{backend:?}"
+        );
+        assert!(
+            env.relay.hits("/tmdb/tv/shows/1396/0").is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn tvdb_id_discovery_leaves_sourced_shows_and_unmatched_searches_alone() {
+    for backend in backends() {
+        // A show with an explicit metadata_source is left on TMDB even though
+        // it has no tvdb_id: no TVDB search is made.
+        let env = Env::new(backend).await;
+        let sourced = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata_source, monitored, inserted_at, updated_at) \
+             VALUES ('{sourced}', 'tv_show', 'Breaking Bad', 2008, 1396, 'tmdb', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        let worker =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"media_item_id": sourced.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let row = env
+            .library()
+            .item_for(&system_principal(), sourced)
+            .await
+            .unwrap();
+        assert_eq!(row.tvdb_id, None, "{backend:?}");
+        assert_eq!(row.metadata_source.as_deref(), Some("tmdb"), "{backend:?}");
+        assert!(env.relay.hits("/tvdb/search").is_empty(), "{backend:?}");
+        assert!(env.relay.hits("/tvdb/series/81189/extended").is_empty());
+
+        // A show that already has a tvdb_id keeps it and refreshes from TVDB
+        // without running discovery.
+        let env = Env::new(backend).await;
+        let known_tvdb = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, tvdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{known_tvdb}', 'tv_show', 'Breaking Bad', 2008, 1396, 81189, TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        let worker =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"media_item_id": known_tvdb.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let row = env
+            .library()
+            .item_for(&system_principal(), known_tvdb)
+            .await
+            .unwrap();
+        assert_eq!(row.tvdb_id, Some(81189), "{backend:?}");
+        assert_eq!(row.metadata_source, None, "{backend:?}");
+        assert!(env.relay.hits("/tvdb/search").is_empty(), "{backend:?}");
+        assert_eq!(
+            env.relay.hits("/tvdb/series/81189/extended").len(),
+            1,
+            "{backend:?}"
+        );
+
+        // An empty TVDB title search (retried without a year) leaves the show
+        // unchanged on TMDB.
+        let env = Env::new(backend).await;
+        let unmatched = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tmdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{unmatched}', 'tv_show', 'Breaking Bad', 1396, TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        env.relay
+            .answer("/tvdb/search", json!({"status": "success", "data": []}));
+        let worker =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"media_item_id": unmatched.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let row = env
+            .library()
+            .item_for(&system_principal(), unmatched)
+            .await
+            .unwrap();
+        assert_eq!(row.tvdb_id, None, "{backend:?}");
+        assert_eq!(row.metadata_source, None, "{backend:?}");
+        // The refresh first writes the TMDB year (2008), so discovery searches
+        // with it and retries without the year when that finds nothing.
+        assert_eq!(env.relay.hits("/tvdb/search").len(), 2, "{backend:?}");
+        assert!(
+            env.relay.hits("/tvdb/series/81189/extended").is_empty(),
+            "{backend:?}"
         );
     }
 }

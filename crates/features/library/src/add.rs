@@ -789,6 +789,86 @@ impl Library {
         Ok(())
     }
 
+    /// `TitleMatch.select_and_update_provider_id/3` + `Items.update_media_item/4`:
+    /// persists a provider id recovered by a title search. A TV show that
+    /// adopts a TVDB id is switched to TVDB, recording `metadata_source =
+    /// "tvdb"` so later refreshes resolve the switched provider, and the
+    /// update records Elixir's `media_item.updated` audit entry with the
+    /// given reason (normally "Provider ID recovered").
+    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    pub async fn apply_recovered_provider_id(
+        &self,
+        item_id: Uuid,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        reason: &str,
+    ) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let reason = reason.to_owned();
+        let outcome = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(row) = media_items::Entity::find_by_id(DbUuid(item_id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let old = row.clone();
+                    let mut am = row.into_active_model();
+                    if let Some(id) = tmdb_id {
+                        am.tmdb_id = Set(Some(id));
+                    }
+                    if let Some(id) = tvdb_id {
+                        am.tvdb_id = Set(Some(id));
+                    }
+                    if old.r#type == "tv_show" && tvdb_id.is_some() {
+                        am.metadata_source = Set(Some("tvdb".to_owned()));
+                    }
+                    am.updated_at = Set(now);
+                    let saved = am.update(txn).await?;
+                    Ok(Some((old, saved)))
+                })
+            })
+            .await?;
+        let Some((old, saved)) = outcome else {
+            return Err(LibraryError::NotFound);
+        };
+        let mut changes = Map::new();
+        if old.tmdb_id != saved.tmdb_id {
+            changes.insert(
+                "tmdb_id".to_owned(),
+                json!({"old": old.tmdb_id, "new": saved.tmdb_id}),
+            );
+        }
+        if old.tvdb_id != saved.tvdb_id {
+            changes.insert(
+                "tvdb_id".to_owned(),
+                json!({"old": old.tvdb_id, "new": saved.tvdb_id}),
+            );
+        }
+        let mut metadata = Map::new();
+        metadata.insert("title".into(), json!(saved.title));
+        metadata.insert("media_type".into(), json!(saved.r#type));
+        metadata.insert("reason".into(), json!(reason));
+        if !changes.is_empty() {
+            metadata.insert("changes".into(), Value::Object(changes));
+        }
+        self.events.publish(ActivityRecord {
+            category: "media".into(),
+            kind: "media_item.updated".into(),
+            actor_type: Some("system".into()),
+            actor_id: Some("media_context".into()),
+            resource_type: Some("media_item".into()),
+            resource_id: Some(saved.id.0),
+            severity: Severity::Info,
+            metadata: Value::Object(metadata),
+        });
+        self.events.publish(ItemUpdated { id: saved.id.0 });
+        Ok(())
+    }
+
     /// `ContentRatingFetch.store_rating/2`: stores the fetched certification
     /// in `metadata.content_rating` and its derived age in
     /// `content_rating_age`. A bare update: no activity record, as Elixir.

@@ -33,6 +33,7 @@ use uuid::Uuid;
 use crate::content_rating;
 use crate::options::{FetchOptions, SearchOptions, SeasonOptions, SeasonOrder};
 use crate::service::{Metadata, default_append_to_response};
+use crate::title_match;
 use crate::types::{MediaKind, Provider, Ref};
 
 /// `use Oban.Worker, queue: :media, max_attempts: 3`.
@@ -284,6 +285,81 @@ fn parse_json_int_id(val: Option<&Value>) -> Option<i64> {
         Value::Number(n) => n.as_i64(),
         Value::String(s) => s.parse::<i64>().ok(),
         _ => None,
+    }
+}
+
+/// `EpisodeSync.maybe_discover_tvdb_id/3`: a TV show that resolves to TMDB,
+/// has no `tvdb_id` and no explicit `metadata_source` title-searches TVDB and,
+/// on a confident match, persists the TVDB id, switches the show's metadata
+/// source to TVDB and returns `(tvdb_id, Provider::Tvdb)` for this refresh.
+///
+/// A failed search, no match, or a persistence failure leaves the show on
+/// TMDB and returns `None`.
+async fn maybe_discover_tvdb_id(
+    metadata: &Metadata,
+    library: &Library,
+    item: &media_items::Model,
+) -> Option<(i64, Provider)> {
+    if item.r#type != "tv_show" || item.tvdb_id.is_some() || item.metadata_source.is_some() {
+        return None;
+    }
+    if !matches!(resolve_provider(item), Some((_, Provider::Tmdb))) {
+        return None;
+    }
+    let matched = match title_match::recover_provider_id_by_title(
+        metadata,
+        &item.title,
+        item.year,
+        MediaKind::TvShow,
+    )
+    .await
+    {
+        Ok(Some((id, Provider::Tvdb))) => id,
+        Ok(_) => return None,
+        Err(error) => {
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                %error,
+                "TVDB discovery title search failed"
+            );
+            return None;
+        }
+    };
+    let Ok(tvdb_id) = i32::try_from(matched) else {
+        tracing::warn!(
+            media_item_id = %item.id.0,
+            title = %item.title,
+            provider_id = matched,
+            "TVDB discovery found an id that does not fit the column"
+        );
+        return None;
+    };
+    match library
+        .apply_recovered_provider_id(item.id.0, None, Some(tvdb_id), "Provider ID recovered")
+        .await
+    {
+        Ok(()) => {
+            tracing::info!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                tvdb_id = %tvdb_id,
+                "Discovered TVDB ID for TV show"
+            );
+            Some((matched, Provider::Tvdb))
+        }
+        Err(error) => {
+            // Elixir checks the returned item's `tvdb_id`: a failed update
+            // leaves it nil, so the show stays on TMDB for this refresh.
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                tvdb_id = %tvdb_id,
+                %error,
+                "TVDB discovery could not persist the TVDB ID"
+            );
+            None
+        }
     }
 }
 
@@ -703,53 +779,97 @@ impl MetadataRefreshWorker {
             .map_err(|e| e.to_string())?;
 
         let mut episode_count = 0usize;
-        let skip_episodes = should_skip_season_refresh(&self.metadata, item, self.metadata.now());
-        if fetch_episodes && kind == MediaKind::TvShow && !skip_episodes {
-            let season_nums: Vec<i32> = fetched
-                .seasons
-                .as_deref()
-                .unwrap_or(&[])
-                .iter()
-                .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
-                .collect();
-            if !season_nums.is_empty() {
-                match fetch_show_episodes(
-                    &self.metadata,
-                    provider,
-                    provider_id,
-                    &season_nums,
-                    season_order,
-                    fetched.seasons.as_deref(),
-                    fetched.original_language.as_deref(),
-                )
+        if fetch_episodes && kind == MediaKind::TvShow {
+            // Elixir runs `EpisodeSync` on the item `Refresh.apply_metadata/3`
+            // just updated, so the discovery search sees the refreshed title
+            // and year.
+            let refreshed_item = self
+                .library
+                .item_for(&system_admin(), item.id.0)
                 .await
-                {
-                    Ok(episodes) => {
-                        episode_count = episodes.len();
-                        match self.library.upsert_episodes(item.id.0, &episodes).await {
-                            Ok(_) => {
-                                if let Err(error) =
-                                    self.library.mark_seasons_refreshed(item.id.0).await
-                                {
-                                    tracing::warn!(
-                                        media_item_id = %item.id.0,
-                                        %error,
-                                        "MetadataRefresh could not stamp seasons_refreshed_at"
-                                    );
-                                }
-                            }
-                            Err(error) => tracing::warn!(
+                .unwrap_or_else(|_| item.clone());
+            // `EpisodeSync.refresh_episodes_for_tv_show/2` runs TVDB discovery
+            // before its season-refresh throttle check.
+            let discovery =
+                maybe_discover_tvdb_id(&self.metadata, &self.library, &refreshed_item).await;
+            let switched = discovery.is_some();
+            let tvdb_show = match discovery {
+                Some((tvdb_id, Provider::Tvdb)) => {
+                    let opts = FetchOptions {
+                        media_type: Some(MediaKind::TvShow),
+                        append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
+                        season_order,
+                        ..FetchOptions::default()
+                    };
+                    match self.metadata.fetch_by_ref(Ref::tvdb(tvdb_id), &opts).await {
+                        Ok(metadata) => Some((tvdb_id, metadata)),
+                        Err(error) => {
+                            // EpisodeSync's refresh fails when the switched
+                            // provider's show cannot be fetched.
+                            tracing::warn!(
                                 media_item_id = %item.id.0,
                                 %error,
-                                "MetadataRefresh could not persist refreshed episodes"
-                            ),
+                                "MetadataRefresh could not fetch the discovered TVDB show"
+                            );
+                            None
                         }
                     }
-                    Err(error) => tracing::warn!(
-                        media_item_id = %item.id.0,
-                        %error,
-                        "MetadataRefresh episode refresh failed"
-                    ),
+                }
+                _ => None,
+            };
+            let skip_episodes =
+                should_skip_season_refresh(&self.metadata, &refreshed_item, self.metadata.now());
+            if !(skip_episodes || (switched && tvdb_show.is_none())) {
+                let (episode_provider, episode_provider_id, episode_metadata) = match &tvdb_show {
+                    Some((tvdb_id, metadata)) => (Provider::Tvdb, *tvdb_id, metadata),
+                    None => (provider, provider_id, &fetched),
+                };
+                let season_nums: Vec<i32> = episode_metadata
+                    .seasons
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
+                    .collect();
+                if !season_nums.is_empty() {
+                    match fetch_show_episodes(
+                        &self.metadata,
+                        episode_provider,
+                        episode_provider_id,
+                        &season_nums,
+                        season_order,
+                        episode_metadata.seasons.as_deref(),
+                        episode_metadata.original_language.as_deref(),
+                    )
+                    .await
+                    {
+                        Ok(episodes) => {
+                            episode_count = episodes.len();
+                            match self.library.upsert_episodes(item.id.0, &episodes).await {
+                                Ok(_) => {
+                                    if let Err(error) =
+                                        self.library.mark_seasons_refreshed(item.id.0).await
+                                    {
+                                        tracing::warn!(
+                                            media_item_id = %item.id.0,
+                                            %error,
+                                            "MetadataRefresh could not stamp seasons_refreshed_at"
+                                        );
+                                    }
+                                }
+                                Err(error) => tracing::warn!(
+                                    media_item_id = %item.id.0,
+                                    %error,
+                                    "MetadataRefresh could not persist refreshed episodes"
+                                ),
+                            }
+                        }
+                        Err(error) => tracing::warn!(
+                            media_item_id = %item.id.0,
+                            %error,
+                            "MetadataRefresh episode refresh failed"
+                        ),
+                    }
                 }
             }
         }
@@ -1363,9 +1483,17 @@ impl Worker for EpisodeFetchWorker {
             return Outcome::Discard("not_found".to_owned());
         }
 
-        let Some((provider_id, provider)) = resolve_provider(&item) else {
+        let Some((mut provider_id, mut provider)) = resolve_provider(&item) else {
             return Outcome::Error("missing_provider_id".to_owned());
         };
+        // `EpisodeSync.refresh_episodes_for_tv_show/2` discovers a TVDB id for
+        // a TMDB-only show before fetching its show metadata and seasons.
+        if let Some((tvdb_id, Provider::Tvdb)) =
+            maybe_discover_tvdb_id(&self.metadata, &self.library, &item).await
+        {
+            provider_id = tvdb_id;
+            provider = Provider::Tvdb;
+        }
 
         let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
         // `EpisodeSync` fetches the show through uncached `Metadata.fetch_by_ref/3`.

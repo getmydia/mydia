@@ -293,6 +293,65 @@ async fn discover_lists_curated_titles_with_library_and_ignore_status() {
 }
 
 #[tokio::test]
+async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // `category=home` is `:home`, not an unknown category falling back to the
+    // curated trending list. Without a source it still runs TMDB discover
+    // (the home tab's `build_discover_opts/1` base is empty without a source).
+    let page = env
+        .get("/api/v1/metadata/discover?category=home", &who)
+        .await;
+    assert_eq!(page["category"], "home");
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    assert!(
+        !seen
+            .query
+            .iter()
+            .any(|(k, _)| k.starts_with("primary_release_date"))
+    );
+
+    // Filters stay on the home tab instead of switching the response to Custom.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&genre=28&year_from=2020&year_to=2020&rating=7",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["with_genres"], "28");
+    assert_eq!(q["primary_release_date.gte"], "2020-01-01");
+    assert_eq!(q["primary_release_date.lte"], "2020-12-31");
+    assert_eq!(q["vote_average.gte"], "7");
+
+    // A source only applies on the home tab; another category ignores it.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=popular&source=in_cinemas&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "popular");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/popular"
+    );
+
+    // The home tab works for TV as well.
+    let page = env
+        .get("/api/v1/metadata/discover?type=tv_show&category=home", &who)
+        .await;
+    assert_eq!(page["category"], "home");
+    assert_eq!(page["media_type"], "tv_show");
+    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/tv/discover");
+}
+
+#[tokio::test]
 async fn discover_filters_go_to_tmdb_discover() {
     let env = Env::new(TestDb::migrated(backends()[0]).await).await;
     let who = env.user(Restrictions::default()).await;
@@ -669,4 +728,55 @@ async fn discover_country_sources_query_tmdb_with_the_source_and_filters() {
         .await;
     assert_eq!(page["restricted"], true);
     assert_eq!(env.relay.seen().len(), before);
+}
+
+#[tokio::test]
+async fn discover_regional_year_filter_intersects_the_source_window() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let release_dates = |seen: &common::Seen| {
+        (
+            seen.param("release_date.gte").map(str::to_owned),
+            seen.param("release_date.lte").map(str::to_owned),
+        )
+    };
+
+    // `coming_soon` is 2026-12-17..2027-03-16 at the frozen test clock
+    // (2026-12-16). The user's 2027 narrows gte to 2027-01-01 while the
+    // source's lte still caps the range at 2027-03-16.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&year_from=2027&year_to=2027",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2027-01-01".to_owned()), Some("2027-03-16".to_owned()))
+    );
+
+    // A wider user range never widens the source window.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&year_from=2020&year_to=2030",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2026-12-17".to_owned()), Some("2027-03-16".to_owned()))
+    );
+
+    // `in_cinemas` is 2026-11-04..2026-12-16. A 2010..2025 range leaves the
+    // source's gte alone and tightens lte to 2025-12-31.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA&year_from=2010&year_to=2025",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2026-11-04".to_owned()), Some("2025-12-31".to_owned()))
+    );
 }

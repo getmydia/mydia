@@ -37,6 +37,7 @@ impl Seen {
 struct Shared {
     seen: Arc<Mutex<Vec<Seen>>>,
     status: Arc<Mutex<HashMap<String, u16>>>,
+    bodies: Arc<Mutex<HashMap<String, Value>>>,
 }
 
 /// The fake relay. A request for `/a/b?page=N` answers
@@ -73,6 +74,9 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
     });
     if let Some(status) = shared.status.lock().unwrap().get(&path) {
         return StatusCode::from_u16(*status).unwrap().into_response();
+    }
+    if let Some(body) = shared.bodies.lock().unwrap().get(&path) {
+        return axum::Json(body.clone()).into_response();
     }
     let name = if page > 1 {
         format!("{}@page{page}.json", path.trim_start_matches('/'))
@@ -127,6 +131,20 @@ impl FakeRelay {
     /// Serves `path` from its fixture again.
     pub fn heal(&self, path: &str) {
         self.shared.status.lock().unwrap().remove(path);
+    }
+
+    /// Answers `path` with `body` instead of its fixture.
+    pub fn answer(&self, path: &str, body: Value) {
+        self.shared
+            .bodies
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), body);
+    }
+
+    /// Drops a [`FakeRelay::answer`] override.
+    pub fn clear_answer(&self, path: &str) {
+        self.shared.bodies.lock().unwrap().remove(path);
     }
 }
 

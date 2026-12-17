@@ -116,6 +116,7 @@ impl DiscoverCategory {
     fn parse(s: Option<&str>, kind: MediaKind) -> Self {
         match (s, kind) {
             (Some("discover"), _) => Self::Discover,
+            (Some("home"), _) => Self::Home,
             (Some("popular"), _) => Self::Popular,
             (Some("upcoming"), MediaKind::Movie) => Self::Upcoming,
             (Some("now_playing"), MediaKind::Movie) => Self::NowPlaying,
@@ -352,9 +353,11 @@ pub(crate) async fn discover(
     let query = nonblank(params.q.as_ref());
     let opts = discover_options(&params, kind, page);
     let mut category = DiscoverCategory::parse(params.category.as_deref(), kind);
+    // `handle_params` keeps `:home` ahead of the filters-active rewrite: the
+    // country tab's filters stay on the home tab rather than becoming Custom.
     if query.is_some() {
         category = DiscoverCategory::Search;
-    } else if filtered(&opts) {
+    } else if category != DiscoverCategory::Home && filtered(&opts) {
         category = DiscoverCategory::Discover;
     }
     // SIMPLIFIED(page:/discover): restricted users get no remote titles; Elixir narrows them with `RemoteFilter` (allowed categories and ratings). Port RemoteFilter.
@@ -370,6 +373,7 @@ pub(crate) async fn discover(
     }
     let metadata = Metadata::from_state(&state);
     if query.is_none()
+        && category == DiscoverCategory::Home
         && let Some((source, country)) = regional_param(&params)
     {
         // A cinema source has nothing for TV.

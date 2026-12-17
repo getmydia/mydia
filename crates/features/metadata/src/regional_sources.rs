@@ -164,6 +164,23 @@ impl RegionalSource {
     }
 }
 
+/// Narrow two lower bounds (`release_date_gte`): the later date wins. Dates
+/// are ISO `YYYY-MM-DD`, so string order is date order.
+fn narrower_gte(base: Option<String>, extra: Option<String>) -> Option<String> {
+    match (base, extra) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (base, extra) => extra.or(base),
+    }
+}
+
+/// Narrow two upper bounds (`release_date_lte`): the earlier date wins.
+fn narrower_lte(base: Option<String>, extra: Option<String>) -> Option<String> {
+    match (base, extra) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (base, extra) => extra.or(base),
+    }
+}
+
 fn merge_options(mut base: DiscoverOptions, extra: Option<&DiscoverOptions>) -> DiscoverOptions {
     let Some(extra) = extra else {
         return base;
@@ -183,8 +200,10 @@ fn merge_options(mut base: DiscoverOptions, extra: Option<&DiscoverOptions>) -> 
     base.certification_lte = extra.certification_lte.clone().or(base.certification_lte);
     base.region = extra.region.clone().or(base.region);
     base.with_release_type = extra.with_release_type.clone().or(base.with_release_type);
-    base.release_date_gte = extra.release_date_gte.clone().or(base.release_date_gte);
-    base.release_date_lte = extra.release_date_lte.clone().or(base.release_date_lte);
+    // `build_discover_opts/1`: a user year range narrows a regional source's
+    // release window, never widens it (`max` for gte, `min` for lte).
+    base.release_date_gte = narrower_gte(base.release_date_gte, extra.release_date_gte.clone());
+    base.release_date_lte = narrower_lte(base.release_date_lte, extra.release_date_lte.clone());
     base.watch_region = extra.watch_region.clone().or(base.watch_region);
     base.with_watch_providers = extra
         .with_watch_providers
@@ -289,4 +308,59 @@ pub async fn available_services(
         .collect();
     providers.sort_by_key(|provider| provider.display_priority);
     Ok(providers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dates(gte: Option<&str>, lte: Option<&str>) -> DiscoverOptions {
+        DiscoverOptions {
+            release_date_gte: gte.map(str::to_owned),
+            release_date_lte: lte.map(str::to_owned),
+            ..DiscoverOptions::default()
+        }
+    }
+
+    #[test]
+    fn user_year_range_intersects_the_source_release_window() {
+        // Source: 42-day in-cinemas window; user: a tighter year on both ends.
+        let source = dates(Some("2026-11-04"), Some("2026-12-16"));
+        let user = dates(Some("2026-11-20"), Some("2026-12-01"));
+        let merged = merge_options(source.clone(), Some(&user));
+        assert_eq!(merged.release_date_gte.as_deref(), Some("2026-11-20"));
+        assert_eq!(merged.release_date_lte.as_deref(), Some("2026-12-01"));
+
+        // A user range wider than the source keeps the source's window on
+        // both sides: a year filter must never widen it.
+        let wide = dates(Some("2010-01-01"), Some("2029-12-31"));
+        let merged = merge_options(source, Some(&wide));
+        assert_eq!(merged.release_date_gte.as_deref(), Some("2026-11-04"));
+        assert_eq!(merged.release_date_lte.as_deref(), Some("2026-12-16"));
+    }
+
+    #[test]
+    fn only_one_bound_present_takes_whichever_side_has_it() {
+        let source = dates(Some("2026-11-04"), None);
+        let user = dates(None, Some("2026-12-01"));
+        let merged = merge_options(source, Some(&user));
+        assert_eq!(merged.release_date_gte.as_deref(), Some("2026-11-04"));
+        assert_eq!(merged.release_date_lte.as_deref(), Some("2026-12-01"));
+
+        // Only the user supplied a bound.
+        let merged = merge_options(
+            dates(None, None),
+            Some(&dates(Some("2020-01-01"), Some("2020-12-31"))),
+        );
+        assert_eq!(merged.release_date_gte.as_deref(), Some("2020-01-01"));
+        assert_eq!(merged.release_date_lte.as_deref(), Some("2020-12-31"));
+
+        // Only the source supplied bounds.
+        let merged = merge_options(
+            dates(Some("2026-11-04"), Some("2026-12-16")),
+            Some(&dates(None, None)),
+        );
+        assert_eq!(merged.release_date_gte.as_deref(), Some("2026-11-04"));
+        assert_eq!(merged.release_date_lte.as_deref(), Some("2026-12-16"));
+    }
 }

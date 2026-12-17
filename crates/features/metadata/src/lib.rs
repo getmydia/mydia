@@ -18,6 +18,7 @@ mod relay;
 pub mod remote_filter;
 mod service;
 pub mod settings;
+mod title_match;
 mod tvdb;
 mod types;
 

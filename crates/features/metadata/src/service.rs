@@ -182,6 +182,16 @@ impl Metadata {
             .await
     }
 
+    /// `Metadata.search/3` (not cached): `TitleMatch` title recovery and TVDB
+    /// id discovery search the relay directly rather than `search_cached/3`.
+    pub(crate) async fn search_uncached(
+        &self,
+        query: &str,
+        opts: &SearchOptions,
+    ) -> Result<Vec<SearchResult>, MetadataError> {
+        self.relay().search(query, opts).await
+    }
+
     /// `fetch_by_ref_cached/3` (one hour): full metadata of a movie or show.
     /// Refreshes, episode fetches and `Media.Add` use [`Metadata::fetch_by_ref`]
     /// (uncached), as Elixir does.
