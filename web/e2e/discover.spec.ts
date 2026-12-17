@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 // The Matrix, from e2e/fixtures/library.sql (loaded by the `seed` project).
 const MATRIX = "00000000-0000-4000-8000-00000000e101";
@@ -17,13 +17,15 @@ test.beforeAll(() => {
   }
 });
 
+const discoverCard = (page: Page, title: string) =>
+  page.locator("#discover-grid > div").filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) });
+
 test("discover_lists_trending_and_marks_owned_titles", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Discover", exact: true }).click();
   await expect(page).toHaveURL(/\/discover$/);
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
-  const grid = page.getByRole("list", { name: "Discover" });
-  const matrix = grid.getByRole("listitem", { name: "The Matrix" });
+  const matrix = discoverCard(page, "The Matrix");
   await expect(matrix).toBeVisible();
   await matrix.getByRole("link", { name: "Go to Movie" }).click();
   await expect(page).toHaveURL(new RegExp(`/movies/${MATRIX}$`));
@@ -31,8 +33,7 @@ test("discover_lists_trending_and_marks_owned_titles", async ({ page }) => {
 
 test("discover_ignores_a_title_and_brings_it_back", async ({ page }) => {
   await page.goto("/discover");
-  const grid = page.getByRole("list", { name: "Discover" });
-  const inception = grid.getByRole("listitem", { name: "Inception" });
+  const inception = discoverCard(page, "Inception");
   await inception.getByRole("button", { name: "Ignore", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Ignored Inception");
   await expect(inception).toHaveCount(0);
@@ -43,14 +44,14 @@ test("discover_ignores_a_title_and_brings_it_back", async ({ page }) => {
 test("discover_filters_and_searches", async ({ page }) => {
   await page.goto("/discover");
   await page.getByRole("tab", { name: "Custom" }).click();
-  await page.getByRole("combobox", { name: "All Genres" }).selectOption({ label: "Action" });
+  await page.locator("#discover-filter-form select[name=genre]").selectOption({ label: "Action" });
   await expect(page).toHaveURL(/category=discover/);
   await expect(page).toHaveURL(/genre=28/);
-  await expect(page.getByRole("list", { name: "Discover" }).getByRole("listitem").first()).toBeVisible();
+  await expect(page.locator("#discover-grid > div").first()).toBeVisible();
 
   await page.getByRole("button", { name: "TV Shows" }).click();
   await page.getByRole("textbox", { name: "Search for a show to add" }).fill("breaking bad");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByText('Results for "breaking bad"')).toBeVisible();
-  await expect(page.getByRole("list", { name: "Discover" }).getByRole("listitem", { name: "Breaking Bad" })).toBeVisible();
+  await expect(discoverCard(page, "Breaking Bad")).toBeVisible();
 });

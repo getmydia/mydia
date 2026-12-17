@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { getLocale, useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { formatFileSize } from "../system/StatusPage";
+import { AdministrationPage } from "./AdminHubChrome";
 import { checkStatus, collectionsKey } from "./api";
 import { HeroIcon } from "./heroIcons";
 
@@ -92,9 +93,7 @@ export function SmartSpacePage() {
         : t("Whole show");
 
   return (
-    <div className="space-y-4 p-4">
-      <h1 className="text-3xl font-bold">{t("Administration")}</h1>
-      <h2 className="text-xl font-semibold">{t("Smart Space")}</h2>
+    <AdministrationPage page="smart_space" description={t("Watched shows that will move to the trash, and the ones you keep")}>
       <FlashBanner flash={flash} />
 
       <div id="smart-space-summary" className="stats stats-vertical mb-6 bg-base-200 sm:stats-horizontal">
@@ -233,6 +232,6 @@ export function SmartSpacePage() {
           )}
         </div>
       )}
-    </div>
+    </AdministrationPage>
   );
 }

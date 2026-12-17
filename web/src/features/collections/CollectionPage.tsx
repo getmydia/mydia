@@ -5,7 +5,8 @@ import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { FlashBanner } from "../accounts/adminUi";
-import { type Collection, type ItemCard, StatusFailure, checkStatus, collectionQuery, collectionsKey, refreshAll } from "./api";
+import { type Collection, type ItemCard, StatusFailure, checkStatus, collectionQuery, collectionsKey, playAllUrl, refreshAll } from "./api";
+import { PosterFigure } from "./PosterFigure";
 import { CollectionDialog, Dialog } from "./CollectionDialog";
 import { TypeBadge } from "./CollectionsPage";
 import { flashNext, useFlash } from "./flash";
@@ -20,8 +21,6 @@ function itemHref(item: { id: string; type: string }) {
 }
 
 /** `/collections/:id` (Elixir `CollectionLive.Show`). */
-// SIMPLIFIED(page:/collections/:id): no Play All button; Elixir starts the
-// collection in the queue player. A full port needs the player queue URL.
 export function CollectionPage() {
   const t = useT();
   const { id } = useParams({ strict: false }) as { id: string };
@@ -89,9 +88,6 @@ export function CollectionPage() {
   const refresh = () => refreshAll(queryClient);
   const editable = !!collection && collection.type === "manual" && owned;
   const canPin = !!collection && collection.type === "smart" && !collection.is_system && owned;
-  // Reordering rewrites every position, so it waits for the whole list.
-  const canReorder = editable && !items.hasNextPage && rows.length > 1;
-
   const removeItem = useMutation({
     mutationFn: async (itemId: string) => {
       const { error, response } = await api.DELETE("/api/v1/collections/{id}/items/{media_item_id}", {
@@ -114,28 +110,6 @@ export function CollectionPage() {
               : t("Item not found in collection"),
       }),
   });
-
-  const reorder = useMutation({
-    mutationFn: async (ids: string[]) => {
-      const { error, response } = await api.PUT("/api/v1/collections/{id}/items/order", {
-        params: { path: { id } },
-        body: { media_item_ids: ids },
-      });
-      checkStatus(response, error);
-    },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...collectionsKey, "items", id] }),
-    onError: () => setFlash({ kind: "error", text: t("Failed to update collection") }),
-  });
-  const move = (index: number, by: -1 | 1) => {
-    const ids = rows.map((r) => r.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(index + by, 0, moved!);
-    // Show the new order at once; the server's order replaces it after.
-    queryClient.setQueryData([...collectionsKey, "items", id], (old: typeof items.data) =>
-      old ? { ...old, pages: [{ ...old.pages[0]!, items: ids.map((i) => rows.find((r) => r.id === i)!) }] } : old,
-    );
-    reorder.mutate(ids);
-  };
 
   const pin = useMutation({
     mutationFn: async (pinned: boolean) => {
@@ -196,11 +170,20 @@ export function CollectionPage() {
   }
 
   const smart = collection.type === "smart";
+  const playAll = async () => {
+    try {
+      const url = await playAllUrl(id);
+      if (url) window.location.assign(url);
+      else setFlash({ kind: "error", text: t("No playable items in this collection") });
+    } catch {
+      setFlash({ kind: "error", text: t("No playable items in this collection") });
+    }
+  };
   return (
-    <div className="container mx-auto">
+    <div className="container mx-auto px-4 py-6">
       <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="flex items-center gap-4">
-          <Link to="/collections" className="btn btn-ghost btn-sm btn-circle shrink-0" aria-label={t("Collections")}>
+          <Link to="/collections" className="btn btn-ghost btn-sm btn-circle shrink-0">
             <HeroIcon name="arrow-left" className="h-5 w-5" />
           </Link>
           <div className="min-w-0">
@@ -220,6 +203,11 @@ export function CollectionPage() {
           <span id="collection-item-count" className="text-base-content/60">
             {t.nt("%{count} item", "%{count} items", total)}
           </span>
+          {total > 0 && (
+            <button type="button" className="btn btn-secondary btn-sm gap-1" onClick={() => void playAll()}>
+              <HeroIcon name="play" className="h-4 w-4" /> {t("Play All")}
+            </button>
+          )}
           {editable && (
             <button type="button" className="btn btn-primary btn-sm gap-1" onClick={() => setAdding(true)}>
               <HeroIcon name="plus" className="h-4 w-4" /> {t("Add Items")}
@@ -248,7 +236,7 @@ export function CollectionPage() {
             ))}
           {!collection.is_system && owned && (
             <div id="collection-actions-dropdown" className="dropdown dropdown-end z-20 ml-auto shrink-0">
-              <div id="collection-actions-trigger" tabIndex={0} role="button" className="btn btn-ghost btn-sm gap-1" aria-label={t("Actions")}>
+              <div id="collection-actions-trigger" tabIndex={0} role="button" className="btn btn-ghost btn-sm gap-1">
                 <HeroIcon name="ellipsis-vertical" className="h-5 w-5" />
               </div>
               <ul tabIndex={0} className="dropdown-content menu w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
@@ -274,55 +262,33 @@ export function CollectionPage() {
         </div>
       )}
 
-      {rows.length > 0 && (
-        <ul
-          id="collection-items"
-          aria-label={t("Media items")}
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6"
-        >
-          {rows.map((item, index) => (
-            <li key={item.id} className="group relative h-full">
-              {editable && (
-                <button
-                  type="button"
-                  className="btn btn-circle btn-error btn-xs absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                  title={t("Remove from collection")}
-                  aria-label={t("Remove from collection")}
-                  onClick={() => removeItem.mutate(item.id)}
-                >
-                  <HeroIcon name="x-mark" className="h-3 w-3" />
-                </button>
-              )}
-              {canReorder && (
-                <div className="absolute top-2 left-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  <button
-                    type="button"
-                    className="btn btn-circle btn-xs"
-                    aria-label={t("Move up")}
-                    disabled={index === 0 || reorder.isPending}
-                    onClick={() => move(index, -1)}
-                  >
-                    <HeroIcon name="chevron-left" className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-circle btn-xs"
-                    aria-label={t("Move down")}
-                    disabled={index === rows.length - 1 || reorder.isPending}
-                    onClick={() => move(index, 1)}
-                  >
-                    <HeroIcon name="chevron-right" className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
-              <ItemCardLink item={item} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <div
+        id="collection-items"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6"
+      >
+        {rows.map((item) => (
+          <div key={item.id} className="group relative h-full">
+            {editable && (
+              <button
+                type="button"
+                className="btn btn-circle btn-error btn-xs absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                title={t("Remove from collection")}
+                onClick={() => removeItem.mutate(item.id)}
+              >
+                <HeroIcon name="x-mark" className="h-3 w-3" />
+              </button>
+            )}
+            <ItemCardLink item={item} />
+          </div>
+        ))}
+      </div>
 
-      <div ref={bottomRef} className="flex justify-center py-8">
-        {items.hasNextPage && <span className="loading loading-spinner loading-md text-primary" />}
+      <div ref={bottomRef}>
+        {items.hasNextPage && total > 0 && (
+          <div className="flex justify-center py-8">
+            <span className="loading loading-spinner loading-md text-primary" />
+          </div>
+        )}
       </div>
 
       {items.isSuccess && total === 0 && rows.length === 0 && (
@@ -360,7 +326,7 @@ export function CollectionPage() {
         <Dialog
           id="delete-collection-modal"
           onClose={() => setDeleting(false)}
-          title={<h3 className="text-lg font-bold">{t("Delete Collection?")}</h3>}
+          title={t("Delete Collection?")}
           actions={
             <>
               <button type="button" className="btn btn-ghost" onClick={() => setDeleting(false)}>
@@ -386,14 +352,16 @@ export function CollectionPage() {
 
 function ItemCardLink({ item }: { item: ItemCard }) {
   return (
-    <Link to={itemHref(item)} className="block h-full" aria-label={item.title}>
+    <Link to={itemHref(item)} className="block h-full">
       <div className="card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
-        <figure className="aspect-[2/3] overflow-hidden rounded-t-box bg-base-300">
-          <img src={posterUrl(item.poster_path, "w342")} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
-        </figure>
-        <div className="card-body gap-1 p-3">
-          <h3 className="line-clamp-2 text-sm font-semibold">{item.title}</h3>
-          <span className="text-xs text-base-content/70">{item.year}</span>
+        <PosterFigure src={item.poster_path ? posterUrl(item.poster_path, "w342") : null} alt={item.title} className="rounded-t-box" />
+        <div className="card-body p-3">
+          <h3 className="line-clamp-2 min-h-[2lh] text-sm font-semibold" title={item.title}>
+            {item.title}
+          </h3>
+          <div className="mt-auto flex flex-col gap-2">
+            <span className="text-xs text-base-content/70">{item.year}</span>
+          </div>
         </div>
       </div>
     </Link>
@@ -501,7 +469,7 @@ function AddItemsDialog({
     <Dialog
       id="add-items-modal"
       onClose={onClose}
-      title={<h3 className="text-lg font-bold">{t("Add Items to Collection")}</h3>}
+      title={t("Add Items to Collection")}
       actions={
         <button type="button" className="btn" onClick={onClose}>
           {t("Done")}

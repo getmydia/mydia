@@ -29,16 +29,19 @@ use uuid::Uuid;
 
 use crate::ignores::IgnoreKey;
 use crate::options::{DiscoverOptions, FetchOptions, SearchOptions};
+use crate::regional_sources::{self, RegionalSource};
 use crate::service::{Metadata, default_append_to_response};
 use crate::types::{
-    CastMember, CrewMember, CuratedList, ExternalIds, Genre, MediaKind, MediaMetadata, Provider,
-    Ref, SearchResult, SeasonInfo, Video,
+    CastMember, CrewMember, CuratedList, ExternalIds, Genre, MediaKind, MediaMetadata, PersonPage,
+    PersonSearchResult, Provider, Ref, SearchResult, SeasonInfo, Video, WatchProvider,
 };
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/discover", get(discover))
         .route("/genres", get(genres))
+        .route("/people", get(people))
+        .route("/regional/services", get(regional_services))
         .route("/details/{ref}", get(details))
         .route("/ignores", get(list_ignores).post(add_ignore))
         .route("/ignores/{media_type}/{ref}", delete(remove_ignore))
@@ -46,7 +49,16 @@ pub(crate) fn routes() -> Router<AppState> {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(discover, genres, details, list_ignores, add_ignore, remove_ignore),
+    paths(
+        discover,
+        genres,
+        people,
+        regional_services,
+        details,
+        list_ignores,
+        add_ignore,
+        remove_ignore
+    ),
     components(schemas(
         DiscoverPage,
         DiscoverItem,
@@ -61,7 +73,10 @@ pub(crate) fn routes() -> Router<AppState> {
         ExternalIds,
         SeasonInfo,
         Video,
-        IgnoredTitle
+        IgnoredTitle,
+        PersonPage,
+        PersonSearchResult,
+        WatchProvider
     )),
     tags((name = "metadata", description = "Discover: TMDB and TVDB catalogues through the metadata relay"))
 )]
@@ -79,6 +94,8 @@ pub enum DiscoverCategory {
     OnTheAir,
     AiringToday,
     Discover,
+    /// A country source: a Discover row of the home country tab.
+    Home,
     Search,
 }
 
@@ -91,7 +108,7 @@ impl DiscoverCategory {
             Self::NowPlaying => CuratedList::NowPlaying,
             Self::OnTheAir => CuratedList::OnTheAir,
             Self::AiringToday => CuratedList::AiringToday,
-            Self::Discover | Self::Search => return None,
+            Self::Discover | Self::Home | Self::Search => return None,
         })
     }
 
@@ -164,6 +181,20 @@ pub(crate) struct DiscoverParams {
     /// `popularity.desc` (default), `vote_average.desc`, or the type's date
     /// field (`primary_release_date` or `first_air_date`) `.desc`/`.asc`.
     sort: Option<String>,
+    /// Home country (ISO 3166-1 alpha-2) for a regional `source`.
+    country: Option<String>,
+    /// A country source (`in_cinemas`, `coming_soon`, `service-<id>`): the
+    /// titles in `country` with the other filters applied. Movies only for
+    /// the cinema sources.
+    source: Option<String>,
+}
+
+/// `source` with a valid `country`; either alone is ignored.
+fn regional_param(params: &DiscoverParams) -> Option<(RegionalSource, String)> {
+    let source = RegionalSource::from_param(nonblank(params.source.as_ref())?)?;
+    let country = nonblank(params.country.as_ref())?.to_ascii_uppercase();
+    (country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase()))
+        .then_some((source, country))
 }
 
 fn kind_param(s: Option<&str>) -> MediaKind {
@@ -338,6 +369,39 @@ pub(crate) async fn discover(
         }));
     }
     let metadata = Metadata::from_state(&state);
+    if query.is_none()
+        && let Some((source, country)) = regional_param(&params)
+    {
+        // A cinema source has nothing for TV.
+        if source.movies_only() && kind == MediaKind::TvShow {
+            return Ok(Json(DiscoverPage {
+                category: DiscoverCategory::Home,
+                media_type: kind,
+                results: Vec::new(),
+                page,
+                total_pages: page,
+                restricted: false,
+            }));
+        }
+        // The source's own sort stands unless the user picked one.
+        let mut extra = opts.clone();
+        if nonblank(params.sort.as_ref()).is_none() {
+            extra.sort_by = None;
+        }
+        let today = state.clock.now().date_naive();
+        let fetched =
+            regional_sources::fetch_page(&metadata, &source, kind, &country, Some(&extra), today)
+                .await?;
+        let results = enrich(&state, &metadata, &p, kind, fetched.results).await?;
+        return Ok(Json(DiscoverPage {
+            category: DiscoverCategory::Home,
+            media_type: kind,
+            results,
+            page: fetched.page,
+            total_pages: fetched.total_pages,
+            restricted: false,
+        }));
+    }
     let (results, page, total_pages) = if let Some(q) = query {
         let opts = SearchOptions {
             media_type: Some(kind),
@@ -393,6 +457,87 @@ pub(crate) async fn genres(
 ) -> Result<Json<Vec<Genre>>, ApiError> {
     let kind = kind_param(params.media_type.as_deref());
     Ok(Json(Metadata::from_state(&state).genres(kind).await?))
+}
+
+/// People query parameters.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct PeopleParams {
+    /// A name to search; without one, TMDB's popular people.
+    q: Option<String>,
+    /// Page (default 1).
+    page: Option<String>,
+}
+
+/// One page of TMDB people: popular ones, or those matching `q`. Callers
+/// with content restrictions get no known-for titles.
+#[utoipa::path(
+    get,
+    path = "/people",
+    operation_id = "metadata_list_people",
+    tag = "metadata",
+    params(PeopleParams),
+    responses(
+        (status = 200, description = "People page", body = PersonPage),
+        (status = 401, description = "Not signed in"),
+        (status = 503, description = "The metadata relay failed")
+    )
+)]
+pub(crate) async fn people(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Query(params): Query<PeopleParams>,
+) -> Result<Json<PersonPage>, ApiError> {
+    let page = page_param(params.page.as_ref());
+    let metadata = Metadata::from_state(&state);
+    let mut result = match nonblank(params.q.as_ref()) {
+        Some(q) => metadata.search_people(q, None, page).await?,
+        None => metadata.popular_people(None, page).await?,
+    };
+    if !p.restrictions.is_unrestricted() {
+        for person in &mut result.results {
+            person.known_for.clear();
+        }
+    }
+    Ok(Json(result))
+}
+
+/// Country query parameter.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct CountryParams {
+    /// ISO 3166-1 alpha-2 country code.
+    country: Option<String>,
+}
+
+/// The streaming services TMDB lists for a country, movie and TV merged and
+/// in display order, for the country settings.
+#[utoipa::path(
+    get,
+    path = "/regional/services",
+    operation_id = "metadata_list_regional_services",
+    tag = "metadata",
+    params(CountryParams),
+    responses(
+        (status = 200, description = "Services", body = Vec<WatchProvider>),
+        (status = 400, description = "No valid country"),
+        (status = 401, description = "Not signed in"),
+        (status = 503, description = "The metadata relay failed")
+    )
+)]
+pub(crate) async fn regional_services(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(params): Query<CountryParams>,
+) -> Result<Json<Vec<WatchProvider>>, ApiError> {
+    let country = nonblank(params.country.as_ref())
+        .map(str::to_ascii_uppercase)
+        .filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()))
+        .ok_or_else(|| invalid("`country` must be an ISO 3166-1 alpha-2 code".to_owned()))?;
+    let metadata = Metadata::from_state(&state);
+    Ok(Json(
+        regional_sources::available_services(&metadata, &country).await?,
+    ))
 }
 
 fn invalid(message: String) -> ApiError {

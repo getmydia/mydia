@@ -9,36 +9,58 @@ import { HeroIcon } from "./heroIcons";
 import { invalidRulesMessage, serverMessage, typeLabel } from "./labels";
 import { DEFAULT_RULES, type Rules, RulesEditor, rulesFromStored, toForm } from "./RulesEditor";
 
-/** A daisyUI modal wide enough for the rules editor. */
+/**
+ * Elixir's `<.modal>` (`CoreComponents.modal/1`): a `<dialog open>` with the
+ * title in an `h3`, a scrolling body, an actions row and a close button.
+ */
 export function Dialog({
   id,
   title,
   onClose,
   actions,
+  boxClass,
   children,
 }: {
   id: string;
-  title: ReactNode;
+  title?: ReactNode;
   onClose: () => void;
-  actions: ReactNode;
+  actions?: ReactNode;
+  boxClass?: string;
   children: ReactNode;
 }) {
+  const t = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div id={id} className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
-      <div className="modal-box flex max-h-[calc(100dvh-3rem)] w-full max-w-3xl flex-col">
-        <div id={`${id}-title`} className="mb-4 shrink-0">
-          {title}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1">{children}</div>
-        <div className="modal-action shrink-0">{actions}</div>
+    <dialog
+      id={id}
+      open
+      aria-labelledby={title ? `${id}-title` : undefined}
+      className="modal px-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-4"
+    >
+      <div
+        className={`modal-box relative flex max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden p-4 sm:max-h-[calc(100dvh-3rem)] sm:p-6 ${boxClass ?? ""}`}
+      >
+        {title && (
+          <h3 id={`${id}-title`} className="mb-3 shrink-0 pr-10 text-lg font-bold">
+            {title}
+          </h3>
+        )}
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-2">{children}</div>
+        {actions && <div className="modal-action mt-4 shrink-0 border-t border-base-300 pt-3">{actions}</div>}
+        <button type="button" className="btn btn-circle btn-ghost btn-sm absolute top-2 right-2" onClick={onClose}>
+          <HeroIcon name="x-mark" className="h-5 w-5" />
+        </button>
       </div>
-      <div className="modal-backdrop bg-black/50" onClick={onClose} />
-    </div>
+      <div className="modal-backdrop">
+        <button type="button" onClick={onClose}>
+          {t("close")}
+        </button>
+      </div>
+    </dialog>
   );
 }
 
@@ -49,7 +71,7 @@ function DialogTitle({ icon, title, subtitle, smart }: { icon: string; title: st
         <HeroIcon name={icon} className={`h-5 w-5 ${smart ? "text-secondary" : "text-primary"}`} />
       </div>
       <div>
-        <h3 className="text-lg font-bold">{title}</h3>
+        <div className="text-lg font-bold">{title}</div>
         <div className="flex items-center gap-1 text-xs font-normal text-base-content/60">{subtitle}</div>
       </div>
     </div>
@@ -187,55 +209,64 @@ export function CollectionDialog({
         </>
       }
     >
-      <form id={formId} onSubmit={submit} className="space-y-3">
-        {!collection && <TypeSelector value={draft.type} onChange={(type) => set({ type })} />}
-        <div className={`grid gap-3 ${admin ? "sm:grid-cols-2" : ""}`}>
-          <label className="form-control">
-            <span className="label py-1 text-sm font-medium">{t("Name")}</span>
+      <form id={formId} onSubmit={submit}>
+        <div className="space-y-3">
+          {!collection && <TypeSelector value={draft.type} onChange={(type) => set({ type })} />}
+          <div className={`grid gap-3 ${admin ? "sm:grid-cols-2" : ""}`}>
+            <div className="form-control">
+              <label className="label py-1">
+                <span className="label-text text-sm font-medium">{t("Name")}</span>
+              </label>
+              <input
+                type="text"
+                name="collection[name]"
+                required
+                className="input input-sm input-bordered w-full"
+                placeholder={collection ? undefined : t("My Collection")}
+                value={draft.name}
+                onChange={(e) => set({ name: e.target.value })}
+              />
+            </div>
+            {admin && (
+              <div className="form-control">
+                <label className="label py-1">
+                  <span className="label-text text-sm font-medium">{t("Visibility")}</span>
+                </label>
+                <select
+                  name="collection[visibility]"
+                  className="select select-sm select-bordered w-full"
+                  value={draft.visibility}
+                  onChange={(e) => set({ visibility: e.target.value })}
+                >
+                  <option value="private">{t("Private")}</option>
+                  <option value="shared">{t("Shared")}</option>
+                </select>
+              </div>
+            )}
+          </div>
+          <div className="form-control">
+            <label className="label py-1">
+              <span className="label-text text-sm font-medium">{t("Description")}</span>
+              <span className="label-text-alt text-xs">{t("Optional")}</span>
+            </label>
             <input
               type="text"
-              required
+              name="collection[description]"
               className="input input-sm input-bordered w-full"
-              placeholder={collection ? undefined : t("My Collection")}
-              value={draft.name}
-              onChange={(e) => set({ name: e.target.value })}
+              placeholder={t("What's this collection about?")}
+              value={draft.description}
+              onChange={(e) => set({ description: e.target.value })}
             />
-          </label>
-          {admin && (
-            <label className="form-control">
-              <span className="label py-1 text-sm font-medium">{t("Visibility")}</span>
-              <select
-                className="select select-sm select-bordered w-full"
-                value={draft.visibility}
-                onChange={(e) => set({ visibility: e.target.value })}
-              >
-                <option value="private">{t("Private")}</option>
-                <option value="shared">{t("Shared")}</option>
-              </select>
-            </label>
+          </div>
+          {smart && (
+            <>
+              <div className="divider my-2 text-xs text-base-content/50">
+                <HeroIcon name="sparkles" className="h-4 w-4" /> {t("Smart Rules")}
+              </div>
+              <RulesEditor rules={draft.rules} onChange={(rules) => set({ rules })} />
+            </>
           )}
         </div>
-        <label className="form-control">
-          <span className="label py-1">
-            <span className="text-sm font-medium">{t("Description")}</span>
-            <span className="text-xs">{t("Optional")}</span>
-          </span>
-          <input
-            type="text"
-            className="input input-sm input-bordered w-full"
-            placeholder={t("What's this collection about?")}
-            value={draft.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
-        </label>
-        {smart && (
-          <>
-            <div className="divider my-2 text-xs text-base-content/50">
-              <HeroIcon name="sparkles" className="h-4 w-4" /> {t("Smart Rules")}
-            </div>
-            <RulesEditor rules={draft.rules} onChange={(rules) => set({ rules })} />
-          </>
-        )}
       </form>
     </Dialog>
   );
@@ -264,7 +295,7 @@ function TypeSelector({ value, onChange }: { value: string; onChange: (type: str
       <label className={`flex flex-1 cursor-pointer items-center gap-3 rounded-lg border-2 p-3 transition-all sm:p-4 ${tone}`}>
         <input
           type="radio"
-          name="collection-type"
+          name="collection[type]"
           value={type}
           className={`radio ${manual ? "radio-primary" : "radio-secondary"}`}
           checked={on}
@@ -280,12 +311,14 @@ function TypeSelector({ value, onChange }: { value: string; onChange: (type: str
     );
   };
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="label mb-2 font-medium">{t("Collection Type")}</legend>
+    <div className="flex flex-col gap-2">
+      <label className="label">
+        <span className="label-text font-medium">{t("Collection Type")}</span>
+      </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         {option("manual", "folder", t("Manual"), t("Curate items by hand, drag to reorder"))}
         {option("smart", "sparkles", t("Smart"), t("Auto-populate based on filter rules"))}
       </div>
-    </fieldset>
+    </div>
   );
 }

@@ -24,32 +24,37 @@ test("shows_items_and_removes_one", async () => {
   renderApp(`/collections/${MANUAL}`);
   expect(await screen.findByRole("heading", { name: "Weekend" })).toBeInTheDocument();
   expect(screen.getByText("Friday picks")).toBeInTheDocument();
-  const grid = await screen.findByRole("list", { name: "Media items" });
-  const cards = within(grid).getAllByRole("listitem");
+  const grid = await waitFor(() => document.getElementById("collection-items")!);
+  const cards = Array.from(grid.children) as HTMLElement[];
   expect(cards).toHaveLength(2);
-  expect(within(cards[0]!).getByRole("link", { name: "The Matrix" })).toHaveAttribute("href", `/movies/${MATRIX}`);
+  expect(within(cards[0]!).getByRole("heading", { level: 3, name: "The Matrix" })).toBeInTheDocument();
+  expect(cards[0]!.querySelector("a")).toHaveAttribute("href", `/movies/${MATRIX}`);
   expect(screen.getByText("2 items")).toBeInTheDocument();
 
   fireEvent.click(within(cards[0]!).getByRole("button", { name: "Remove from collection" }));
   expect(await screen.findByText("Item removed from collection")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith(`/items/${MATRIX}`))).toBe(true);
-  await waitFor(() => expect(within(screen.getByRole("list", { name: "Media items" })).getAllByRole("listitem")).toHaveLength(1));
+  await waitFor(() => expect(document.getElementById("collection-items")!.children).toHaveLength(1));
 });
 
-test("reorders_manual_collection_items", async () => {
+test("play_all_queues_the_collections_playable_files", async () => {
   const calls = stubApi(
     base("user", {
       [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
       [`GET /api/v1/collections/${MANUAL}/items`]: { body: ITEMS },
-      [`PUT /api/v1/collections/${MANUAL}/items/order`]: { status: 204 },
+      [`GET /api/v1/collections/${MANUAL}/playable`]: {
+        body: { items: [{ type: "movie", id: MATRIX, file_id: AKIRA, title: "The Matrix" }] },
+      },
     }),
   );
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign, set href(v: string) { assign(v); } });
   renderApp(`/collections/${MANUAL}`);
-  const grid = await screen.findByRole("list", { name: "Media items" });
-  const first = within(grid).getAllByRole("listitem")[0]!;
-  fireEvent.click(within(first).getByRole("button", { name: "Move down" }));
-  await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-  expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ media_item_ids: [AKIRA, MATRIX] });
+  await waitFor(() => expect(document.getElementById("collection-items")).not.toBeNull());
+  // Elixir has no reorder controls on a collection page.
+  expect(screen.queryByRole("button", { name: "Move down" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Play All" }));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/playable"))).toBe(true));
 });
 
 test("someone_elses_collection_is_read_only", async () => {
@@ -60,7 +65,7 @@ test("someone_elses_collection_is_read_only", async () => {
     }),
   );
   renderApp(`/collections/${MANUAL}`);
-  await screen.findByRole("list", { name: "Media items" });
+  await waitFor(() => expect(document.getElementById("collection-items")).not.toBeNull());
   expect(screen.queryByRole("button", { name: "Add Items" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Remove from collection" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument();
@@ -108,7 +113,8 @@ test("edit_dialog_validates_rules_before_saving", async () => {
   renderApp(`/collections/${SMART}?edit=true`);
   const dialog = await screen.findByRole("dialog");
   // The stored rules fill the editor: a between range reads as "min, max".
-  const row = within(dialog).getByRole("listitem", { name: "1" });
+  await waitFor(() => expect(dialog.querySelector(".space-y-2 > div")).not.toBeNull());
+  const row = dialog.querySelector<HTMLElement>(".space-y-2 > div")!;
   await waitFor(() => expect(within(row).getByRole("textbox")).toHaveValue("1980, 1989"));
   fireEvent.change(within(dialog).getByDisplayValue("Eighties"), { target: { value: "1980s" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }));

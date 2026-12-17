@@ -5,7 +5,8 @@ import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
-import { type Collection, type PresetCard, StatusFailure, checkStatus, collectionsKey, collectionsQuery, refreshAll } from "./api";
+import { type Collection, type PresetCard, StatusFailure, checkStatus, collectionsKey, collectionsQuery, playAllUrl, refreshAll } from "./api";
+import { SegmentedControl } from "./SegmentedControl";
 import { CollectionDialog, Dialog } from "./CollectionDialog";
 import { flashNext, useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
@@ -13,10 +14,11 @@ import { presetDescription, presetGroupLabel, presetName, serverMessage, typeLab
 
 const TYPE_BADGE: Record<string, string> = { smart: "badge-secondary", manual: "badge-primary" };
 
-export function TypeBadge({ type, size = "badge-sm" }: { type: string; size?: string }) {
+/** `type_badge_class/1`, `type_icon/1`, `type_label/1`. */
+export function TypeBadge({ type, className = "badge-sm" }: { type: string; className?: string }) {
   const t = useT();
   return (
-    <span className={`badge ${size} gap-1 ${TYPE_BADGE[type] ?? "badge-ghost"}`}>
+    <span className={`badge ${className} gap-1 ${TYPE_BADGE[type] ?? "badge-ghost"}`}>
       <HeroIcon name={type === "smart" ? "sparkles" : "folder"} className="h-3 w-3" />
       {typeLabel(t, type)}
     </span>
@@ -48,15 +50,38 @@ export function CollectionsPage() {
   const collections = list.data ?? [];
   const empty = list.isSuccess && collections.length === 0;
 
+  // `play_collection`: the queue player, or Elixir's flash when nothing plays.
+  const play = async (id: string) => {
+    try {
+      const url = await playAllUrl(id);
+      if (url) window.location.assign(url);
+      else setFlash({ kind: "error", text: t("No playable items in this collection") });
+    } catch (e) {
+      setFlash({
+        kind: "error",
+        text: e instanceof StatusFailure && e.status === 404 ? t("Collection not found") : t("No playable items in this collection"),
+      });
+    }
+  };
+
   return (
-    <div className="container mx-auto">
+    <div className="container mx-auto px-4 py-6">
       <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
           <h1 className="text-2xl font-bold">{t("Collections")}</h1>
           <p className="text-base-content/60">{t("Organize your media into custom groups")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ViewToggle view={view} onChange={setView} />
+          <SegmentedControl
+            value={view}
+            onChange={setView}
+            label={t("View mode")}
+            iconOnly
+            segments={[
+              { value: "grid", label: t("Grid"), icon: "squares-2x2" },
+              { value: "list", label: t("List"), icon: "list-bullet" },
+            ]}
+          />
           <button id="browse-presets-button" type="button" className="btn btn-outline gap-2" onClick={() => setGallery(true)}>
             <HeroIcon name="squares-2x2" className="h-4 w-4" /> {t("Browse presets")}
           </button>
@@ -74,29 +99,26 @@ export function CollectionsPage() {
 
       <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:gap-4">
         <div className="flex-1">
-          <input
-            type="text"
-            className="input input-bordered w-full"
-            placeholder={t("Search collections...")}
-            aria-label={t("Search collections...")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <form id="collection-search-form" className="w-full" onSubmit={(e) => e.preventDefault()}>
+            <input
+              type="text"
+              name="search"
+              className="input input-bordered w-full"
+              placeholder={t("Search collections...")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </form>
         </div>
-        <div className="join">
-          <select
-            className="select select-bordered join-item"
-            aria-label={t("All Types")}
-            value={type ?? ""}
-            onChange={(e) => setType(e.target.value || null)}
-          >
+        <form id="collection-filter-form" className="join" onSubmit={(e) => e.preventDefault()}>
+          <select name="type" className="select select-bordered join-item" value={type ?? ""} onChange={(e) => setType(e.target.value || null)}>
             <option value="">{t("All Types")}</option>
             <option value="manual">{t("Manual")}</option>
             <option value="smart">{t("Smart")}</option>
           </select>
           <select
+            name="visibility"
             className="select select-bordered join-item"
-            aria-label={t("All Visibility")}
             value={visibility ?? ""}
             onChange={(e) => setVisibility(e.target.value || null)}
           >
@@ -104,34 +126,38 @@ export function CollectionsPage() {
             <option value="private">{t("Private")}</option>
             <option value="shared">{t("Shared")}</option>
           </select>
-        </div>
+        </form>
       </div>
 
-      {!empty && view === "grid" && (
-        <ul
+      {view === "grid" ? (
+        <div
           id="collections-grid"
-          aria-label={t("Collections")}
           className="grid grid-cols-2 gap-3 pb-6 sm:grid-cols-3 md:grid-cols-4 md:gap-4 md:pb-8 lg:grid-cols-5 xl:grid-cols-6"
         >
           {collections.map((c) => (
-            <CollectionCard key={c.id} collection={c} />
+            <div key={c.id} className="h-full">
+              <CollectionCard collection={c} onPlay={() => void play(c.id)} />
+            </div>
           ))}
-        </ul>
+        </div>
+      ) : (
+        <CollectionList collections={collections} onPlay={(id) => void play(id)} />
       )}
-      {!empty && view === "list" && <CollectionList collections={collections} />}
 
       {empty && (
-        <div id="empty-state" className="flex flex-col items-center justify-center py-16 text-center">
-          <HeroIcon name="folder" className="mb-4 h-16 w-16 text-base-content/30" />
-          <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No collections found")}</h3>
-          <p className="max-w-md text-base-content/50">{t("Create a collection to organize your media into custom groups.")}</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button type="button" className="btn btn-primary gap-2" onClick={() => setCreating(true)}>
-              <HeroIcon name="plus" className="h-5 w-5" /> {t("Create your first collection")}
-            </button>
-            <button id="browse-presets-button-empty" type="button" className="btn btn-outline gap-2" onClick={() => setGallery(true)}>
-              <HeroIcon name="squares-2x2" className="h-4 w-4" /> {t("Browse presets")}
-            </button>
+        <div id="empty-state" className="py-12 text-center">
+          <div className="flex flex-col items-center justify-center py-16">
+            <HeroIcon name="folder" className="mb-4 h-16 w-16 text-base-content/30" />
+            <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No collections found")}</h3>
+            <p className="max-w-md text-center text-base-content/50">{t("Create a collection to organize your media into custom groups.")}</p>
+            <div className="mt-4">
+              <button type="button" className="btn btn-primary gap-2" onClick={() => setCreating(true)}>
+                <HeroIcon name="plus" className="h-5 w-5" /> {t("Create your first collection")}
+              </button>
+              <button id="browse-presets-button-empty" type="button" className="btn btn-outline gap-2" onClick={() => setGallery(true)}>
+                <HeroIcon name="squares-2x2" className="h-4 w-4" /> {t("Browse presets")}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -151,50 +177,58 @@ export function CollectionsPage() {
   );
 }
 
-function ViewToggle({ view, onChange }: { view: "grid" | "list"; onChange: (v: "grid" | "list") => void }) {
+/** `poster_collage/1`. */
+function PosterCollage({ paths, type }: { paths: string[]; type: string }) {
   const t = useT();
-  const option = (value: "grid" | "list", label: string, icon: string) => (
-    <label className={`btn btn-sm join-item ${view === value ? "btn-active" : "btn-ghost"}`} title={label}>
-      <input
-        type="radio"
-        name="collections-view-mode"
-        className="sr-only"
-        aria-label={label}
-        checked={view === value}
-        onChange={() => onChange(value)}
-      />
-      <HeroIcon name={icon} className="h-4 w-4" />
-    </label>
-  );
+  if (paths.length === 0) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-base-200 to-base-300">
+        <HeroIcon name={type === "smart" ? "sparkles" : "folder"} className="h-16 w-16 text-base-content/20" />
+      </div>
+    );
+  }
   return (
-    <div role="radiogroup" aria-label={t("View mode")} className="join">
-      {option("grid", t("Grid"), "squares-2x2")}
-      {option("list", t("List"), "list-bullet")}
+    <div className="hover-gallery h-full w-full">
+      {paths.map((p, i) => (
+        <img key={p} src={posterUrl(p, "w342")} alt={i === 0 ? t("Collection poster") : ""} loading="lazy" />
+      ))}
+    </div>
+  );
+}
+
+/** `row_poster_collage/1`. */
+function RowCollage({ paths, type }: { paths: string[]; type: string }) {
+  if (paths.length === 0) {
+    return (
+      <div className="flex h-14 w-10 items-center justify-center rounded bg-base-300 shadow-sm">
+        <HeroIcon name={type === "smart" ? "sparkles" : "folder"} className="h-5 w-5 text-base-content/30" />
+      </div>
+    );
+  }
+  if (paths.length === 1) {
+    return <img src={posterUrl(paths[0], "w342")} alt="" loading="lazy" className="h-14 w-10 rounded bg-base-300 object-cover shadow-sm" />;
+  }
+  return (
+    <div className="grid h-14 w-10 grid-cols-2 grid-rows-2 overflow-hidden rounded bg-base-300 shadow-sm">
+      {paths.slice(0, 4).map((p) => (
+        <img key={p} src={posterUrl(p, "w342")} alt="" loading="lazy" className="h-full w-full object-cover" />
+      ))}
     </div>
   );
 }
 
 /** `collection_card/1`. */
-function CollectionCard({ collection: c }: { collection: Collection }) {
+function CollectionCard({ collection: c, onPlay }: { collection: Collection; onPlay: () => void }) {
   const t = useT();
   return (
-    <li className="group relative h-full">
+    <div className="group relative h-full">
       <div className="card h-full overflow-hidden bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
-        <Link to="/collections/$id" params={{ id: c.id }} aria-label={c.name}>
+        <Link to="/collections/$id" params={{ id: c.id }}>
           <figure className="relative aspect-[2/3] overflow-hidden bg-base-300">
-            {c.poster_paths.length === 0 ? (
-              <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-base-200 to-base-300">
-                <HeroIcon name={c.type === "smart" ? "sparkles" : "folder"} className="h-16 w-16 text-base-content/20" />
-              </div>
-            ) : (
-              <div className="hover-gallery h-full w-full">
-                {c.poster_paths.map((p, i) => (
-                  <img key={p} src={posterUrl(p, "w342")} alt={i === 0 ? t("Collection poster") : ""} loading="lazy" />
-                ))}
-              </div>
-            )}
-            <div className="absolute top-2 right-2 z-10 shadow-md">
-              <TypeBadge type={c.type} />
+            <PosterCollage paths={c.poster_paths} type={c.type} />
+            <div className={`badge badge-sm absolute top-2 right-2 z-10 gap-1 shadow-md ${TYPE_BADGE[c.type] ?? "badge-ghost"}`}>
+              <HeroIcon name={c.type === "smart" ? "sparkles" : "folder"} className="h-3 w-3" />
+              {typeLabel(t, c.type)}
             </div>
             {c.is_system && (
               <div className="badge badge-ghost badge-sm absolute top-2 left-2 z-10 gap-1 shadow-md">
@@ -203,67 +237,68 @@ function CollectionCard({ collection: c }: { collection: Collection }) {
             )}
           </figure>
         </Link>
-        {c.owned && !c.is_system && (
-          <div className="absolute right-2 bottom-14 z-20 flex flex-col gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+        <div className="absolute right-2 bottom-14 z-20 flex flex-col gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          {c.item_count > 0 && (
+            <button type="button" className="btn btn-circle btn-primary btn-sm shadow-lg" title={t("Play All")} onClick={onPlay}>
+              <HeroIcon name="play-solid" className="h-4 w-4" />
+            </button>
+          )}
+          {c.owned && !c.is_system && (
             <Link
               to="/collections/$id"
               params={{ id: c.id }}
               search={{ edit: true }}
               className="btn btn-circle btn-ghost btn-sm bg-base-100/90 shadow-lg"
               title={t("Edit Collection")}
-              aria-label={t("Edit Collection")}
             >
               <HeroIcon name="pencil" className="h-4 w-4" />
             </Link>
-          </div>
-        )}
-        <div className="card-body gap-1 p-3">
-          <h3 className="line-clamp-2 text-sm font-semibold">{c.name}</h3>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-base-content/70">{t.nt("%{count} item", "%{count} items", c.item_count)}</span>
-            {c.visibility === "shared" && (
-              <span className="badge badge-xs badge-outline gap-1">
-                <HeroIcon name="globe-alt" className="h-3 w-3" /> {t("Shared")}
-              </span>
-            )}
+          )}
+        </div>
+        <div className="card-body p-3">
+          <h3 className="line-clamp-2 min-h-[2lh] text-sm font-semibold" title={c.name}>
+            {c.name}
+          </h3>
+          <div className="mt-auto flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-base-content/70">{t.nt("%{count} item", "%{count} items", c.item_count)}</span>
+              {c.visibility === "shared" && (
+                <span className="badge badge-xs badge-outline gap-1">
+                  <HeroIcon name="globe-alt" className="h-3 w-3" /> {t("Shared")}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </li>
+    </div>
   );
 }
 
 /** `collection_list/1` and `collection_row/1`. */
-function CollectionList({ collections }: { collections: Collection[] }) {
+function CollectionList({ collections, onPlay }: { collections: Collection[]; onPlay: (id: string) => void }) {
   const t = useT();
   return (
-    <div id="collections-list" className="card overflow-hidden bg-base-100 shadow-lg">
-      <table className="table">
-        <thead>
-          <tr className="bg-base-200">
-            <th className="w-14" />
-            <th>{t("Name")}</th>
-            <th className="hidden text-center md:table-cell">{t.pt("collection", "Type")}</th>
-            <th className="hidden text-center lg:table-cell">{t("Items")}</th>
-            <th className="hidden text-center lg:table-cell">{t("Visibility")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {collections.map((c) => (
-            <tr key={c.id} className="hover:bg-base-200/50">
-              <td>
-                {c.poster_paths[0] ? (
-                  <img src={posterUrl(c.poster_paths[0], "w342")} alt="" loading="lazy" className="h-14 w-10 rounded bg-base-300 object-cover shadow-sm" />
-                ) : (
-                  <div className="flex h-14 w-10 items-center justify-center rounded bg-base-300 shadow-sm">
-                    <HeroIcon name={c.type === "smart" ? "sparkles" : "folder"} className="h-5 w-5 text-base-content/30" />
-                  </div>
-                )}
-              </td>
-              <td>
+    <div className="card overflow-hidden bg-base-100 shadow-lg">
+      <div className="flex items-center border-b border-base-300 bg-base-200 px-4 py-3 text-sm font-semibold">
+        <div className="w-14 flex-shrink-0" />
+        <div className="min-w-0 flex-1">{t("Name")}</div>
+        <div className="hidden w-24 flex-shrink-0 text-center md:block">{t.pt("collection", "Type")}</div>
+        <div className="hidden w-24 flex-shrink-0 text-center lg:block">{t("Items")}</div>
+        <div className="hidden w-24 flex-shrink-0 text-center lg:block">{t("Visibility")}</div>
+      </div>
+      <div id="collections-list">
+        {collections.map((c) => (
+          <div key={c.id} className="contents">
+            <div className="flex items-center border-b border-base-200 px-4 py-3 transition-colors odd:bg-base-100 even:bg-base-200/30 hover:bg-base-200/50 last:border-b-0">
+              <div className="w-14 flex-shrink-0">
+                <Link to="/collections/$id" params={{ id: c.id }} className="block w-10">
+                  <RowCollage paths={c.poster_paths} type={c.type} />
+                </Link>
+              </div>
+              <div className="min-w-0 flex-1 pr-4">
                 <div className="flex items-center gap-2">
-                  <Link to="/collections/$id" params={{ id: c.id }} className="line-clamp-1 font-medium hover:text-primary">
+                  <Link to="/collections/$id" params={{ id: c.id }} className="line-clamp-1 font-medium transition-colors hover:text-primary">
                     {c.name}
                   </Link>
                   {c.is_system && (
@@ -273,12 +308,12 @@ function CollectionList({ collections }: { collections: Collection[] }) {
                   )}
                 </div>
                 {c.description && <div className="line-clamp-1 text-sm text-base-content/60">{c.description}</div>}
-              </td>
-              <td className="hidden text-center md:table-cell">
+              </div>
+              <div className="hidden w-24 flex-shrink-0 justify-center md:flex">
                 <TypeBadge type={c.type} />
-              </td>
-              <td className="hidden text-center text-base-content/70 lg:table-cell">{c.item_count}</td>
-              <td className="hidden text-center lg:table-cell">
+              </div>
+              <div className="hidden w-24 flex-shrink-0 text-center text-base-content/70 lg:block">{c.item_count}</div>
+              <div className="hidden w-24 flex-shrink-0 justify-center lg:flex">
                 {c.visibility === "shared" ? (
                   <span className="badge badge-sm badge-outline gap-1">
                     <HeroIcon name="globe-alt" className="h-3 w-3" /> {t("Shared")}
@@ -288,8 +323,13 @@ function CollectionList({ collections }: { collections: Collection[] }) {
                     <HeroIcon name="lock-closed" className="h-3 w-3" /> {t("Private")}
                   </span>
                 )}
-              </td>
-              <td className="text-right">
+              </div>
+              <div className="flex w-20 flex-shrink-0 justify-end gap-1">
+                {c.item_count > 0 && (
+                  <button type="button" className="btn btn-circle btn-ghost btn-sm" title={t("Play All")} onClick={() => onPlay(c.id)}>
+                    <HeroIcon name="play-solid" className="h-4 w-4" />
+                  </button>
+                )}
                 {c.owned && !c.is_system && (
                   <Link
                     to="/collections/$id"
@@ -297,16 +337,15 @@ function CollectionList({ collections }: { collections: Collection[] }) {
                     search={{ edit: true }}
                     className="btn btn-circle btn-ghost btn-sm"
                     title={t("Edit Collection")}
-                    aria-label={t("Edit Collection")}
                   >
                     <HeroIcon name="pencil" className="h-4 w-4" />
                   </Link>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -358,7 +397,7 @@ function PresetGallery({ onClose, onFlash }: { onClose: () => void; onFlash: (f:
             <HeroIcon name="squares-2x2" className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h3 className="text-lg font-bold">{t("Browse presets")}</h3>
+            <div className="text-lg font-bold">{t("Browse presets")}</div>
             <div className="text-xs font-normal text-base-content/60">{t("Common collections, ready to add")}</div>
           </div>
         </div>
@@ -369,20 +408,19 @@ function PresetGallery({ onClose, onFlash }: { onClose: () => void; onFlash: (f:
         </button>
       }
     >
-      {catalog.isPending && <span className="loading loading-spinner loading-md" />}
       <div className="space-y-6">
         {(catalog.data?.groups ?? []).map((group) => {
           const inGroup = presets.filter((p) => p.group === group);
           if (inGroup.length === 0) return null;
           return (
-            <section key={group} aria-label={presetGroupLabel(t, group)}>
+            <div key={group}>
               <h3 className="mb-3 text-sm font-semibold text-base-content/70">{presetGroupLabel(t, group)}</h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {inGroup.map((p) => (
                   <PresetCardView key={p.key} preset={p} added={added.has(p.key)} onAdd={() => add.mutate(p.key)} busy={add.isPending} />
                 ))}
               </div>
-            </section>
+            </div>
           );
         })}
       </div>

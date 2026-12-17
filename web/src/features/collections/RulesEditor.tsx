@@ -1,11 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { api } from "../../api/client";
-import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
-import { type Preview, type RuleFields, type RulesForm, ruleFieldsQuery } from "./api";
+import { type RuleFields, type RulesForm, ruleFieldsQuery } from "./api";
 import { HeroIcon } from "./heroIcons";
-import { fieldGroups, operatorLabel, validationError, valueOptionLabel, valuePlaceholder } from "./labels";
+import { fieldGroups, operatorLabel, valueOptionLabel, valuePlaceholder } from "./labels";
 
 /** One editor row: `value` is always text, lists joined with ", " (Elixir's `value_string/1`). */
 export type Condition = { field: string; operator: string; value: string };
@@ -91,8 +88,7 @@ function operatorsFor(fields: RuleFields | undefined, field: string): string[] {
 
 /**
  * The smart rules editor (`smart_rules_editor/1`): match type, condition rows
- * (field, operator, value), sort and limit, plus a live preview of what the
- * rules match.
+ * (field, operator, value), sort and limit,.
  */
 export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next: Rules) => void }) {
   const t = useT();
@@ -128,7 +124,7 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
               <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary/20 sm:flex">
                 <HeroIcon name="funnel" className="h-4 w-4 text-secondary" />
               </div>
-              <label className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <span className="shrink-0 text-sm font-medium">{t("Match")}</span>
                 <select
                   className="select select-sm select-bordered min-w-0 bg-base-100"
@@ -138,7 +134,7 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                   <option value="all">{t("all conditions")}</option>
                   <option value="any">{t("any condition")}</option>
                 </select>
-              </label>
+              </div>
             </div>
             <button
               type="button"
@@ -149,16 +145,14 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
             </button>
           </div>
 
-          <ol className="space-y-2">
+          <div className="space-y-2">
             {rules.conditions.map((c, index) => (
-              <li
+              <div
                 key={index}
-                aria-label={`${index + 1}`}
                 className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-3 shadow-sm sm:flex"
               >
                 <div className="badge badge-sm badge-ghost h-6 w-6 shrink-0 font-mono">{index + 1}</div>
                 <select
-                  aria-label={t("Select field...")}
                   className="select select-sm select-bordered w-full min-w-0 bg-base-100 sm:flex-1"
                   value={c.field}
                   onChange={(e) => changeField(index, e.target.value)}
@@ -188,17 +182,18 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                 <ValueInput fields={fields.data} condition={c} onChange={(value) => setCondition(index, { ...c, value })} />
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:bg-error/10 hover:text-error max-sm:col-start-3 max-sm:row-start-1"
+                  className={`btn btn-ghost btn-sm btn-square text-base-content/50 hover:bg-error/10 hover:text-error max-sm:col-start-3 max-sm:row-start-1 ${
+                    rules.conditions.length <= 1 ? "btn-disabled opacity-30" : ""
+                  }`}
                   title={t("Remove condition")}
-                  aria-label={t("Remove condition")}
                   disabled={rules.conditions.length <= 1}
                   onClick={() => remove(index)}
                 >
                   <HeroIcon name="trash" className="h-4 w-4" />
                 </button>
-              </li>
+              </div>
             ))}
-          </ol>
+          </div>
         </div>
       </div>
 
@@ -212,8 +207,10 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
             <span className="text-xs text-base-content/50">{t("(Optional)")}</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="form-control">
-              <span className="label py-1 text-xs">{t("Sort by")}</span>
+            <div className="form-control">
+              <label className="label py-1">
+                <span className="label-text text-xs">{t("Sort by")}</span>
+              </label>
               <select
                 className="select select-sm select-bordered w-full bg-base-100"
                 value={rules.sort_field}
@@ -225,9 +222,11 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                 <option value="rating">{t("Rating")}</option>
                 <option value="added_date">{t("Date Added")}</option>
               </select>
-            </label>
-            <label className="form-control">
-              <span className="label py-1 text-xs">{t("Direction")}</span>
+            </div>
+            <div className="form-control">
+              <label className="label py-1">
+                <span className="label-text text-xs">{t("Direction")}</span>
+              </label>
               <select
                 className="select select-sm select-bordered w-full bg-base-100"
                 value={rules.sort_direction}
@@ -236,9 +235,11 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                 <option value="asc">{t("Ascending")}</option>
                 <option value="desc">{t("Descending")}</option>
               </select>
-            </label>
-            <label className="form-control">
-              <span className="label py-1 text-xs">{t("Max items")}</span>
+            </div>
+            <div className="form-control">
+              <label className="label py-1">
+                <span className="label-text text-xs">{t("Max items")}</span>
+              </label>
               <input
                 type="number"
                 min={0}
@@ -248,12 +249,11 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                 value={rules.limit}
                 onChange={(e) => set({ limit: e.target.value })}
               />
-            </label>
+            </div>
           </div>
         </div>
       </div>
 
-      <RulesPreview rules={rules} />
     </div>
   );
 }
@@ -271,7 +271,6 @@ function ValueInput({
 }) {
   const t = useT();
   const def = fields?.fields.find((f) => f.name === c.field);
-  const label = t("Value...");
   const options = (fields?.values[c.field] ?? []).map((o) => ({
     value: o.value,
     label: valueOptionLabel(t, c.field, o.value, o.label),
@@ -287,7 +286,6 @@ function ValueInput({
       <select
         multiple
         size={4}
-        aria-label={label}
         className={`select select-sm select-bordered ${inputClass}`}
         value={selected}
         onChange={(e) => onChange([...e.target.selectedOptions].map((o) => o.value).join(", "))}
@@ -300,7 +298,6 @@ function ValueInput({
       </select>
     ) : (
       <select
-        aria-label={label}
         className={`select select-sm select-bordered ${inputClass}`}
         value={selected[0] ?? ""}
         onChange={(e) => onChange(e.target.value)}
@@ -317,7 +314,6 @@ function ValueInput({
   if (def?.type === "boolean") {
     return (
       <select
-        aria-label={label}
         className={`select select-sm select-bordered ${inputClass}`}
         value={c.value}
         onChange={(e) => onChange(e.target.value)}
@@ -335,7 +331,6 @@ function ValueInput({
     return (
       <input
         type="text"
-        aria-label={label}
         className={`input input-sm input-bordered ${inputClass}`}
         placeholder={def.input_opts?.step ? t("e.g. 7.0, 9.0") : t("e.g. 2000, 2024")}
         value={c.value}
@@ -347,7 +342,6 @@ function ValueInput({
     return (
       <input
         type="number"
-        aria-label={label}
         className={`input input-sm input-bordered ${inputClass}`}
         min={def.input_opts?.min ?? 1900}
         max={def.input_opts?.max ?? 2100}
@@ -361,7 +355,6 @@ function ValueInput({
     return (
       <input
         type="date"
-        aria-label={label}
         className={`input input-sm input-bordered ${inputClass}`}
         value={/^\d{4}-\d{2}-\d{2}/.test(c.value) ? c.value.slice(0, 10) : c.value}
         onChange={(e) => onChange(e.target.value)}
@@ -371,62 +364,10 @@ function ValueInput({
   return (
     <input
       type="text"
-      aria-label={label}
       className={`input input-sm input-bordered ${inputClass}`}
       placeholder={valuePlaceholder(t, c.operator)}
       value={c.value}
       onChange={(e) => onChange(e.target.value)}
     />
-  );
-}
-
-/** What the rules match right now (`POST /rules/preview`), debounced. */
-function RulesPreview({ rules }: { rules: Rules }) {
-  const t = useT();
-  const [debounced, setDebounced] = useState(rules);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(rules), 300);
-    return () => clearTimeout(timer);
-  }, [rules]);
-  const preview = useQuery({
-    queryKey: ["collections", "preview", debounced],
-    queryFn: async (): Promise<Preview> => {
-      const { data, error } = await api.POST("/api/v1/collections/rules/preview", { body: toForm(debounced) });
-      if (error || !data) throw new Error("could not preview", { cause: error });
-      return data;
-    },
-    placeholderData: (previous) => previous,
-  });
-  const data = preview.data;
-  return (
-    <section aria-label={t("Preview Results")} className="card border border-base-300 bg-base-200/50">
-      <div className="card-body gap-2 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">{t("Preview Results")}</span>
-          {data && data.errors.length === 0 && (
-            <span id="rules-preview-count" className="badge badge-ghost badge-sm">
-              {t.nt("%{count} item", "%{count} items", data.count)}
-            </span>
-          )}
-          {preview.isFetching && <span className="loading loading-spinner loading-xs" />}
-        </div>
-        {data && data.errors.length > 0 && (
-          <ul className="text-xs text-error">
-            {data.errors.map((e) => (
-              <li key={e}>{validationError(t, e)}</li>
-            ))}
-          </ul>
-        )}
-        {data && data.errors.length === 0 && data.items.length > 0 && (
-          <ul aria-label={t("Preview Results")} className="flex gap-2 overflow-x-auto pb-1">
-            {data.items.map((item) => (
-              <li key={item.id} className="w-14 shrink-0" title={item.title}>
-                <img src={posterUrl(item.poster_path, "w185")} alt={item.title} loading="lazy" className="aspect-[2/3] w-full rounded object-cover" />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
   );
 }

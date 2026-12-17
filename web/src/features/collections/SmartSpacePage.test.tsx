@@ -53,7 +53,13 @@ test("smart_space_lists_upcoming_and_keeps_a_season", async () => {
     }),
   );
   renderApp("/admin/smart-space");
-  expect(await screen.findByRole("heading", { name: "Smart Space" })).toBeInTheDocument();
+  // The admin hub chrome (`admin_page`): the Administration heading, the tab nav and the description.
+  expect(await screen.findByRole("heading", { level: 1, name: "Administration" })).toBeInTheDocument();
+  expect(screen.getByText("Watched shows that will move to the trash, and the ones you keep")).toBeInTheDocument();
+  expect(within(document.getElementById("admin-page-tabs")!).getByRole("link", { name: /Smart Space/ })).toHaveAttribute(
+    "href",
+    "/admin/smart-space",
+  );
   const rows = within(await screen.findByRole("table")).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent("Season 1");

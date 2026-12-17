@@ -506,3 +506,167 @@ async fn ignore_list_round_trips_over_rest() {
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn people_lists_popular_and_matching_people() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let page = env.get("/api/v1/metadata/people", &who).await;
+    assert_eq!(page["page"], 1);
+    assert_eq!(page["total_pages"], 2);
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(
+        page["results"][0]["known_for"],
+        json!(["The Matrix", "Breaking Bad"])
+    );
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/person/popular"
+    );
+
+    let page = env
+        .get("/api/v1/metadata/people?q=Keanu&page=2", &who)
+        .await;
+    assert_eq!(page["page"], 2);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/person/search");
+    assert_eq!(seen.param("query"), Some("Keanu"));
+    assert_eq!(seen.param("page"), Some("2"));
+
+    // A blank query is the popular list (page 1 is cached from above).
+    let searches = env.relay.hits("/tmdb/person/search").len();
+    let page = env.get("/api/v1/metadata/people?q=%20%20", &who).await;
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(env.relay.hits("/tmdb/person/search").len(), searches);
+
+    // Restricted callers keep the people but lose what they are known for.
+    let kid = env
+        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+        .await;
+    let page = env.get("/api/v1/metadata/people", &kid).await;
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(page["results"][0]["known_for"], json!([]));
+
+    let (status, _) = env
+        .call(Method::GET, "/api/v1/metadata/people", None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn regional_services_merge_movie_and_tv_lists() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let services = env
+        .get("/api/v1/metadata/regional/services?country=ca", &who)
+        .await;
+    let names: Vec<&str> = services
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["Netflix", "Disney Plus", "Prime"]);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.param("watch_region"), Some("CA"));
+
+    for uri in [
+        "/api/v1/metadata/regional/services",
+        "/api/v1/metadata/regional/services?country=CAN",
+        "/api/v1/metadata/regional/services?country=1a",
+    ] {
+        let (status, _) = env.call(Method::GET, uri, Some(&who), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn discover_country_sources_query_tmdb_with_the_source_and_filters() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // The cinema row: the source's own dates and sort, the user's filters on top.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=ca&genre=28",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    assert_eq!(seen.param("region"), Some("CA"));
+    assert_eq!(seen.param("with_release_type"), Some("2|3"));
+    // A region switches TMDB to the regional release dates.
+    assert_eq!(seen.param("release_date.gte"), Some("2026-11-04"));
+    assert_eq!(seen.param("release_date.lte"), Some("2026-12-16"));
+    assert_eq!(seen.param("with_genres"), Some("28"));
+    assert_eq!(seen.param("sort_by"), Some("popularity.desc"));
+
+    // A picked sort overrides the source's, and the page is passed on.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&sort=popularity.desc&page=2",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    assert_eq!(seen.param("sort_by"), Some("popularity.desc"));
+    assert_eq!(seen.param("page"), Some("2"));
+    assert_eq!(seen.param("release_date.gte"), Some("2026-12-17"));
+
+    // A service has TV rows too, keyed on the watch region and provider.
+    env.get(
+        "/api/v1/metadata/discover?type=tv_show&category=home&source=service-8&country=CA",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/tv/discover");
+    assert_eq!(seen.param("watch_region"), Some("CA"));
+    assert_eq!(seen.param("with_watch_providers"), Some("8"));
+
+    // The default TV service sort is the newest first-air date.
+    assert_eq!(seen.param("sort_by"), Some("first_air_date.desc"));
+
+    // Cinemas have no TV: no request is made.
+    let before = env.relay.seen().len();
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=home&source=coming_soon&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["results"], json!([]));
+    assert_eq!(env.relay.seen().len(), before);
+
+    // A source without a country (or an unknown source) is plain discover.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=popular&source=in_cinemas",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "popular");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/popular"
+    );
+
+    // Restricted callers get nothing remote, sources included.
+    let kid = env
+        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+        .await;
+    let before = env.relay.seen().len();
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA",
+            &kid,
+        )
+        .await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(env.relay.seen().len(), before);
+}

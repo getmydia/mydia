@@ -21,18 +21,20 @@ test("lists_collections_and_filters_by_type", async () => {
   );
   renderApp("/collections");
   expect(await screen.findByRole("heading", { name: "Collections", level: 1 })).toBeInTheDocument();
-  const grid = await screen.findByRole("list", { name: "Collections" });
-  await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(2));
-  expect(within(grid).getByRole("link", { name: "Weekend" })).toHaveAttribute("href", `/collections/${MANUAL}`);
+  const grid = await waitFor(() => document.getElementById("collections-grid")!);
+  await waitFor(() => expect(grid.children).toHaveLength(2));
+  expect(within(grid).getByRole("heading", { level: 3, name: "Weekend" })).toBeInTheDocument();
+  expect(grid.querySelector(`a[href="/collections/${MANUAL}"]`)).not.toBeNull();
   expect(within(grid).getByText("2 items")).toBeInTheDocument();
   expect(within(grid).getByText("Shared")).toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "All Types" }), { target: { value: "smart" } });
+  fireEvent.change(document.querySelector("#collection-filter-form select")!, { target: { value: "smart" } });
   await waitFor(() => expect(listCalls(calls).some((c) => c.path.includes("type=smart"))).toBe(true));
 
   // The list view shows the same collections as table rows.
-  fireEvent.click(screen.getByRole("radio", { name: "List" }));
-  expect(await screen.findByRole("table")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "List" }));
+  await waitFor(() => expect(document.getElementById("collections-list")).not.toBeNull());
+  expect(document.getElementById("collections-list")!.children).toHaveLength(2);
 });
 
 test("empty_state_offers_create_and_presets", async () => {
@@ -66,13 +68,10 @@ test("creates_manual_collection_and_opens_it", async () => {
   expect(await screen.findByText("No items yet")).toBeInTheDocument();
 });
 
-test("creates_smart_collection_with_rules_and_preview", async () => {
+test("creates_smart_collection_with_rules", async () => {
   const calls = stubApi(
     base("admin", {
       "GET /api/v1/collections": { body: [] },
-      "POST /api/v1/collections/rules/preview": {
-        body: { count: 2, errors: [], items: [{ id: "x", title: "Breaking Bad", type: "tv_show", year: 2008 }], rules: {} },
-      },
       "POST /api/v1/collections": { status: 422, body: { error: { code: "invalid", message: "has already been taken" } } },
     }),
   );
@@ -81,22 +80,16 @@ test("creates_smart_collection_with_rules_and_preview", async () => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("radio", { name: /Smart/ }));
   fireEvent.change(within(dialog).getByPlaceholderText("My Collection"), { target: { value: "Recent" } });
-  const row = await within(dialog).findByRole("listitem", { name: "1" });
-  fireEvent.change(within(row).getByRole("combobox", { name: "Select field..." }), { target: { value: "year" } });
+  await waitFor(() => expect(dialog.querySelector(".space-y-2 > div")).not.toBeNull());
+  const row = dialog.querySelector<HTMLElement>(".space-y-2 > div")!;
+  fireEvent.change(within(row).getAllByRole("combobox")[0]!, { target: { value: "year" } });
   const operator = within(row).getAllByRole("combobox")[1] as HTMLSelectElement;
   await waitFor(() => expect(operator.value).toBe("eq"));
   fireEvent.change(operator, { target: { value: "gt" } });
   fireEvent.change(within(row).getByRole("spinbutton"), { target: { value: "2000" } });
 
-  // The live preview counts the matches.
-  expect(await within(dialog).findByText("2 items")).toBeInTheDocument();
-  await waitFor(() =>
-    expect(
-      calls.some(
-        (c) => c.path === "/api/v1/collections/rules/preview" && JSON.stringify(c.body).includes('"value":"2000"'),
-      ),
-    ).toBe(true),
-  );
+  // Elixir has no live preview: nothing is requested while the rules change.
+  expect(calls.some((c) => c.path === "/api/v1/collections/rules/preview")).toBe(false);
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Create Collection" }));
   // A changeset error is flashed as Elixir's translated message.
@@ -128,7 +121,7 @@ test("preset_gallery_adds_a_preset", async () => {
   renderApp("/collections");
   fireEvent.click(await screen.findByRole("button", { name: /Browse presets/ }));
   const dialog = await screen.findByRole("dialog");
-  const decades = await within(dialog).findByRole("region", { name: "Decades" });
+  const decades = (await within(dialog).findByRole("heading", { name: "Decades" })).parentElement!;
   expect(within(decades).getByText("Everything released between 1980 and 1989.")).toBeInTheDocument();
   expect(within(decades).getByText("1 item")).toBeInTheDocument();
   // A preset whose name the user already has carries the soft hint.

@@ -900,6 +900,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{id}/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The playable files of the collection's first 100 items for Play All
+         *     (`Collections.get_playable_items/3`): a movie with its best version file,
+         *     a show's episodes with one by season and episode. Empty when nothing has
+         *     a file.
+         */
+        get: operations["collections_list_playable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -3791,6 +3813,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of TMDB people: popular ones, or those matching `q`. Callers
+         *     with content restrictions get no known-for titles.
+         */
+        get: operations["metadata_list_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/regional/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The streaming services TMDB lists for a country, movie and TV merged and
+         *     in display order, for the country settings.
+         */
+        get: operations["metadata_list_regional_services"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -6418,7 +6480,7 @@ export interface components {
          *     set), or a search.
          * @enum {string}
          */
-        DiscoverCategory: "trending" | "popular" | "upcoming" | "now_playing" | "on_the_air" | "airing_today" | "discover" | "search";
+        DiscoverCategory: "trending" | "popular" | "upcoming" | "now_playing" | "on_the_air" | "airing_today" | "discover" | "home" | "search";
         /** @description One title, with what the caller's library and ignore list say about it. */
         DiscoverItem: components["schemas"]["SearchResult"] & {
             /** @description On the caller's ignore list. */
@@ -8578,6 +8640,23 @@ export interface components {
         PatternTestResult: components["schemas"]["PatternMatchStatus"] & {
             pattern: string;
         };
+        /** @description One page of TMDB people (`PersonPage`). */
+        PersonPage: {
+            /** Format: int32 */
+            page: number;
+            results: components["schemas"]["PersonSearchResult"][];
+            /** Format: int32 */
+            total_pages: number;
+        };
+        /** @description One hit from TMDB's person search (`PersonSearchResult`). */
+        PersonSearchResult: {
+            known_for: string[];
+            known_for_department?: string | null;
+            name: string;
+            profile_path?: string | null;
+            /** Format: int64 */
+            tmdb_id: number;
+        };
         /** @description Pin options. */
         PinBody: {
             /** @description Claim its items away from `/movies` and `/tv` (only if eligible). */
@@ -8612,6 +8691,26 @@ export interface components {
             /** @description `zscale`, `libplacebo` or `vaapi`. */
             tonemap?: string | null;
             video_codec?: string | null;
+        };
+        /** @description One entry of a Play All queue. */
+        PlayableItem: {
+            /**
+             * Format: uuid
+             * @description The best version file's id.
+             */
+            file_id: string;
+            /**
+             * Format: uuid
+             * @description The movie's or episode's id.
+             */
+            id: string;
+            title: string;
+            /** @description `movie` or `episode`. */
+            type: string;
+        };
+        /** @description What Play All queues. */
+        PlayableQueue: {
+            items: components["schemas"]["PlayableItem"][];
         };
         /**
          * @description Progress as the Elixir controller serializes it. Without a row:
@@ -10147,6 +10246,15 @@ export interface components {
             tunnel_status: string;
             /** @description Normalized VPN protocol (`"openvpn"` or `"wireguard"`), if configured. */
             vpn_type?: string | null;
+        };
+        /** @description A streaming service TMDB lists for a region (`WatchProvider`). */
+        WatchProvider: {
+            /** Format: int64 */
+            display_priority: number;
+            /** Format: int64 */
+            id: number;
+            logo_path?: string | null;
+            name: string;
         };
         /** @description Watched-sync status for one server. */
         WatchSyncStatusView: {
@@ -12456,6 +12564,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_list_playable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayableQueue"];
+                };
             };
             /** @description Not found */
             404: {
@@ -19616,6 +19752,14 @@ export interface operations {
                  *     field (`primary_release_date` or `first_air_date`) `.desc`/`.asc`.
                  */
                 sort?: string;
+                /** @description Home country (ISO 3166-1 alpha-2) for a regional `source`. */
+                country?: string;
+                /**
+                 * @description A country source (`in_cinemas`, `coming_soon`, `service-<id>`): the
+                 *     titles in `country` with the other filters applied. Movies only for
+                 *     the cinema sources.
+                 */
+                source?: string;
             };
             header?: never;
             path?: never;
@@ -19778,6 +19922,89 @@ export interface operations {
             };
             /** @description Bad media type or ref */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_people: {
+        parameters: {
+            query?: {
+                /** @description A name to search; without one, TMDB's popular people. */
+                q?: string;
+                /** @description Page (default 1). */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_regional_services: {
+        parameters: {
+            query?: {
+                /** @description ISO 3166-1 alpha-2 country code. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Services */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchProvider"][];
+                };
+            };
+            /** @description No valid country */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
