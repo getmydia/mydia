@@ -347,7 +347,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "SIMPLIFIED: credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.all_debrid"
@@ -355,7 +355,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.premiumize"
@@ -363,7 +363,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.real_debrid"
@@ -371,7 +371,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.tor_box"
@@ -379,7 +379,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:nzbget"
@@ -440,14 +440,15 @@ evidence = [
     "mydia-downloads::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
     "mydia-downloads::monitor::download_monitor_removes_imported_download_when_remove_completed",
 ]
-notes = "Core poll implemented and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection/client-removal follow-up/fast-followup enqueue. Not ported: pre-completion content check and auto-reject cap, rqbit early import, untracked/client adoption scan, built-in seeding/disk-space/VPN policies, and some metadata healing."
+notes = "SIMPLIFIED(download_monitor): the pre-completion content check, auto-reject cap, rqbit early import, untracked-torrent matching, external-torrent adoption scan, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Core poll implemented and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection/client-removal follow-up/fast-followup enqueue."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::service::path_mapping_suggestions_and_backfill_job",
 ]
+notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/mounts` entries (or MYDIA_PATH_MAPPING_ROOTS), not intersected with configured library paths owned by the settings slice; a full port intersects with the configured library top-level directories."
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveClientTorrent"
@@ -521,13 +522,13 @@ evidence = [
 
 [[entry]]
 id = "table:downloads"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
     "mydia-downloads::service::retry_import_enqueues_media_import_and_clears_failure_fields",
     "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
 ]
-notes = "Writes now covered by the monitor, queue retry/import and async removal; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor."
+notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import and async removal, but queue reject_release infers the replacement search worker (movie vs tv_show) from episode id/season metadata instead of the library item type, and deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor."
 
 [[entry]]
 id = "table:path_mapping_configs"

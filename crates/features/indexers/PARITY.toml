@@ -6,39 +6,39 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:cardigann.engine"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin. SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prowlarr is stored but searches always run the built-in engine."
+notes = "SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prowlarr is stored but searches always run the built-in engine. Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin."
 
 [[entry]]
 id = "config:flaresolverr.enabled"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with FLARESOLVERR_ENABLED and default false. SIMPLIFIED: Cardigann search does not yet consult FlareSolverr for clearance (see integration:indexer:cardigann)."
+notes = "SIMPLIFIED: Cardigann search does not yet consult FlareSolverr for clearance (see integration:indexer:cardigann). Registered with FLARESOLVERR_ENABLED and default false."
 
 [[entry]]
 id = "config:flaresolverr.max_concurrent_requests"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1; not yet enforced by a request semaphore."
+notes = "SIMPLIFIED: not yet enforced by a request semaphore. Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
 
 [[entry]]
 id = "config:flaresolverr.max_timeout"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000; not yet consumed by Cardigann search."
+notes = "SIMPLIFIED: not yet consumed by Cardigann search. Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
 
 [[entry]]
 id = "config:flaresolverr.timeout"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with FLARESOLVERR_TIMEOUT and default 60000; not yet consumed by Cardigann search."
+notes = "SIMPLIFIED: not yet consumed by Cardigann search. Registered with FLARESOLVERR_TIMEOUT and default 60000."
 
 [[entry]]
 id = "config:flaresolverr.url"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with FLARESOLVERR_URL; URL required when enabled is not enforced by SettingDef validation yet."
+notes = "SIMPLIFIED: URL required when enabled is not enforced by SettingDef validation yet. Registered with FLARESOLVERR_URL."
 
 [[entry]]
 id = "config:indexers.api_key"
@@ -229,7 +229,7 @@ evidence = [
     "mydia-indexers::adapters::cardigann_xml_rows_and_fields",
     "mydia-indexers::adapters::cardigann_template_and_filters",
 ]
-notes = "Built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). SIMPLIFIED remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; POST search bodies are unsupported by net RawRequest and send rendered inputs as query parameters; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
+notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; POST search bodies are unsupported by net RawRequest and send rendered inputs as query parameters; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
 
 [[entry]]
 id = "integration:indexer:jackett"
@@ -243,15 +243,15 @@ evidence = ["mydia-indexers::adapters::newznab_caps_and_search"]
 
 [[entry]]
 id = "integration:indexer:prowlarr"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::adapters::prowlarr_connection_search_privacy_and_paused"]
-notes = "Search, caps, paused-indexer listing and privacy lookup are implemented; the privacy lookup is uncached per search (Elixir caches for 1h)."
+notes = "SIMPLIFIED: the privacy lookup is uncached per search (Elixir caches for 1h). Search, caps and paused-indexer listing are implemented."
 
 [[entry]]
 id = "job:Mydia.Jobs.CardigannHealthCheck"
 status = "ported"
 evidence = ["mydia-indexers::jobs::cardigann_health_check_job_updates_status"]
-notes = "Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags. Gaps: probe query choice is simplified (movie/tv/generic by advertised modes), cooldown skipping and health cache share the service runtime only within a process copy, and search result count uses parsed rows."
+notes = "SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), cooldown skipping and health cache share the service runtime only within a process copy, and search result count uses parsed rows. Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags."
 
 [[entry]]
 id = "job:Mydia.Jobs.DefinitionSync"
@@ -271,25 +271,25 @@ evidence = ["mydia-indexers::jobs::indexer_stats_cleanup_prunes_old_rows"]
 id = "job:Mydia.Jobs.MovieSearch"
 status = "ported"
 evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
-notes = "all_monitored and specific search sides run through Library public APIs, dedup/rank and backoff; grabs go through the new `DownloadGrab` hook seam (no hook registered yet, so a selected release returns an explicit error). Gaps: minimum-availability/release-date gating, downloads.min_seeders/deferral, download blacklist and Upgrades eligibility; upgrade mode returns an explicit unported error."
+notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs, dedup/rank and backoff; grabs go through the new `DownloadGrab` hook seam (no hook registered yet, so a selected release returns an explicit error). Gaps: minimum-availability/release-date gating, downloads.min_seeders/deferral, download blacklist and Upgrades eligibility; upgrade mode returns an explicit unported error."
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
 status = "ported"
 evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
-notes = "all_monitored/specific/season/show search sides use Library public APIs, season-pack preference heuristic, backoff and the `DownloadGrab` hook seam. Gaps: season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules and Upgrades modes (upgrade_* returns an explicit unported error)."
+notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, season-pack preference heuristic, backoff and the `DownloadGrab` hook seam. Gaps: season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules and Upgrades modes (upgrade_* returns an explicit unported error)."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeFinalize"
 status = "ported"
 evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
-notes = "Worker/unique definition registered; calls the new `UpgradeFinalize` hook seam when the owning slice registers one, otherwise returns an explicit unported error. Mydia.Upgrades.finalize_upgrade is not implemented in this wave."
+notes = "SIMPLIFIED: worker/unique definition registered; calls the new `UpgradeFinalize` hook seam when the owning slice registers one, otherwise returns an explicit unported error. Mydia.Upgrades.finalize_upgrade is not implemented in this wave."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeSweep"
 status = "ported"
 evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
-notes = "Worker/unique/cron registered and honours upgrades.sweep_enabled; when enabled it returns an explicit error because Mydia.Upgrades candidate selection is not ported in this wave."
+notes = "SIMPLIFIED: worker/unique/cron registered and honours upgrades.sweep_enabled; when enabled it returns an explicit error because Mydia.Upgrades candidate selection is not ported in this wave."
 
 [[entry]]
 id = "page:/admin/indexers"
@@ -378,9 +378,9 @@ evidence = [
 
 [[entry]]
 id = "table:tracker_sightings"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-indexers::entities::entities_load_from_baseline",
     "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
 ]
-notes = "Recorded synchronously from merged search results; stale detection uses sightings + rule age only (downloads.indexer grab recency is not consulted because that table belongs to another slice)."
+notes = "SIMPLIFIED: recorded synchronously from merged search results; stale detection uses sightings + rule age only (downloads.indexer grab recency and grab_limit counts are not consulted because that table belongs to another slice)."
