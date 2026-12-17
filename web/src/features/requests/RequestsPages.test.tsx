@@ -87,7 +87,7 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
   } as Parameters<typeof stubApi>[0];
 }
 
-test("my_requests_lists_filters_submits_and_cancels", async () => {
+test("my_requests_lists_opens_details_and_filters", async () => {
   const pendingReq = sampleRequest();
   const approvedReq = sampleRequest({
     id: "00000000-0000-4000-8000-0000000000r2",
@@ -102,25 +102,12 @@ test("my_requests_lists_filters_submits_and_cancels", async () => {
     media_item_id: "00000000-0000-4000-8000-00000000m001",
     requester_notes: null,
   });
-  const createdReq = sampleRequest({
-    id: "00000000-0000-4000-8000-0000000000r3",
-    title: "Arrival",
-    year: 2016,
-    tmdb_id: 329865,
-  });
 
-  let cancelled = false;
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/requests/me": (call: Call) => {
         if (call.path.includes("status=approved")) return { body: [approvedReq] };
-        if (call.path.includes("media_type=tv_show")) return { body: [approvedReq] };
-        return { body: cancelled ? [approvedReq] : [pendingReq, approvedReq] };
-      },
-      "POST /api/v1/requests": { status: 201, body: createdReq },
-      "DELETE /api/v1/requests/00000000-0000-4000-8000-0000000000r1": () => {
-        cancelled = true;
-        return { status: 204 };
+        return { body: [pendingReq, approvedReq] };
       },
     }),
   );
@@ -134,6 +121,11 @@ test("my_requests_lists_filters_submits_and_cancels", async () => {
     "href",
     "/media/00000000-0000-4000-8000-00000000m001",
   );
+  // Elixir's page only links out to Discover to request something; it has no create form or cancel.
+  expect(screen.getAllByRole("link", { name: "Request Movie" })[0]).toHaveAttribute("href", "/discover?type=movie");
+  expect(screen.getAllByRole("link", { name: "Request Series" })[0]).toHaveAttribute("href", "/discover?type=tv_show");
+  expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel Request" })).not.toBeInTheDocument();
 
   // Open detail modal for Dune: Part Two
   fireEvent.click(screen.getByRole("button", { name: "Dune: Part Two" }));
@@ -142,40 +134,12 @@ test("my_requests_lists_filters_submits_and_cancels", async () => {
   fireEvent.click(within(detailDialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  // Submit a new request
-  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
-  const createDialog = screen.getByRole("dialog");
-  fireEvent.change(within(createDialog).getByLabelText("Title"), { target: { value: "Arrival" } });
-  fireEvent.change(within(createDialog).getByLabelText("Year"), { target: { value: "2016" } });
-  fireEvent.change(within(createDialog).getByLabelText("TMDB ID (Optional)"), { target: { value: "329865" } });
-  fireEvent.click(within(createDialog).getByRole("button", { name: "Submit Request" }));
-  expect(await screen.findByText("Request submitted for Arrival")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/requests")?.body).toMatchObject({
-    title: "Arrival",
-    media_type: "movie",
-    year: 2016,
-    tmdb_id: 329865,
-  });
-
-  // Cancel pending request
-  const duneCard = document.getElementById("request-00000000-0000-4000-8000-0000000000r1")!;
-  fireEvent.click(within(duneCard).getByRole("button", { name: "Cancel Request" }));
-  const cancelDialog = screen.getByRole("dialog");
-  fireEvent.click(within(cancelDialog).getByRole("button", { name: "Confirm Cancel" }));
-  expect(await screen.findByText("Request cancelled")).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByText("Dune: Part Two")).not.toBeInTheDocument());
-
-  // Filter by status and media type
+  // Filter by status
   fireEvent.click(screen.getByRole("tab", { name: "Approved" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/requests/me?status=approved")).toBe(true));
-
-  fireEvent.change(screen.getByLabelText("Filter by media type"), { target: { value: "tv_show" } });
-  await waitFor(() =>
-    expect(calls.some((c) => c.path === "/api/v1/requests/me?status=approved&media_type=tv_show")).toBe(true),
-  );
 });
 
-test("admin_requests_displays_stats_filters_approves_and_rejects", async () => {
+test("admin_requests_filters_approves_and_rejects", async () => {
   const r1 = sampleRequest();
   const r2 = sampleRequest({
     id: "00000000-0000-4000-8000-0000000000r2",
@@ -250,23 +214,21 @@ test("admin_requests_displays_stats_filters_approves_and_rejects", async () => {
 
   renderRequestsApp("/admin/requests");
 
-  expect(await screen.findByRole("heading", { name: "Manage Requests" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /Administration/ })).toBeInTheDocument();
   expect(await screen.findByText("Dune: Part Two")).toBeInTheDocument();
   expect(screen.getByText("Severance")).toBeInTheDocument();
+  expect(screen.getByText("Alice")).toBeInTheDocument();
 
-  // Stats section shows user stats
-  expect(screen.getByText("Requests by User")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Alice/ }));
-  await waitFor(() => expect(screen.queryByText("Severance")).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole("button", { name: "All Users" }));
-  expect(await screen.findByText("Severance")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Approved" }));
+  await waitFor(() => expect(calls.some((c) => c.path.includes("status=approved"))).toBe(true));
+  fireEvent.click(screen.getByRole("button", { name: "Pending" }));
 
   // Approve r1
   const r1Row = document.getElementById(`request-${r1.id}`)!;
   fireEvent.click(within(r1Row).getByRole("button", { name: "Approve" }));
   const approveDialog = await screen.findByRole("dialog");
   await waitFor(() =>
-    expect(within(approveDialog).getByLabelText("Library Path")).toHaveValue("00000000-0000-4000-8000-00000000lp01"),
+    expect(within(approveDialog).getByLabelText(/^Library/)).toHaveValue("00000000-0000-4000-8000-00000000lp01"),
   );
   fireEvent.change(within(approveDialog).getByLabelText("Admin Notes (Optional)"), {
     target: { value: "Enjoy!" },
@@ -344,7 +306,7 @@ test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
   fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
   const dialog = await screen.findByRole("dialog");
   await waitFor(() =>
-    expect(within(dialog).getByLabelText("Library Path")).toHaveValue(
+    expect(within(dialog).getByLabelText(/^Library/)).toHaveValue(
       "00000000-0000-4000-8000-00000000lp02",
     ),
   );
@@ -354,5 +316,5 @@ test("admin_requests_requires_admin_role", async () => {
   stubApi(baseRoutes({ "GET /api/v1/accounts/me": { body: user("user") } }));
   renderRequestsApp("/admin/requests");
   expect(await screen.findByText("Redirected Home")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Manage Requests" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /Administration/ })).not.toBeInTheDocument();
 });

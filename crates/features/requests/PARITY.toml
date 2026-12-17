@@ -7,12 +7,12 @@ tracked_mydia_commit = "870a9ecb0"
 [[entry]]
 id = "page:/admin/requests"
 status = "ported"
-notes = "SPA page (web/src/features/requests/AdminRequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; the approve modal prefers the admin's stored add_movie/add_series_library_path_id preference, then the default-for-type path, then the first matching library. Playwright e2e pending."
+notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). SIMPLIFIED: the approve modal is a reduced `add_config_fields` (library, quality profile, monitoring and notes; no season monitoring or search-on-add). SPA page (web/src/features/requests/AdminRequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; the approve modal prefers the admin's stored add_movie/add_series_library_path_id preference, then the default-for-type path, then the first matching library. Playwright e2e pending."
 
 [[entry]]
 id = "page:/requests"
 status = "ported"
-notes = "SPA page (web/src/features/requests/RequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; Playwright e2e pending."
+notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). SPA page (web/src/features/requests/RequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; Playwright e2e pending."
 
 [[entry]]
 id = "table:media_requests"

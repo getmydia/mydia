@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { collectionsQuery } from "../collections/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
-import { Icon } from "../system/icons";
+import { Hero } from "../small_admin/Hero";
+import { AdminHeader, AdminList, AdminModal, AdminRow, AdminSection, RowAction, RowActions } from "../small_admin/kit";
 import {
   type ImportList,
   type Preset,
@@ -34,6 +35,10 @@ import {
 
 type Collection = components["schemas"]["CollectionBody"];
 
+function mediaTypeIcon(mediaType: string) {
+  return mediaType === "movie" ? "film" : mediaType === "tv_show" ? "tv" : "queue-list";
+}
+
 function syncEventPayload(
   payload: unknown,
 ): { ok: boolean; newItems: number; totalItems: number; error: string } | null {
@@ -53,7 +58,6 @@ export function AdminImportListsPage() {
   const [form, setForm] = useState<{ list: ImportList | null } | null>(null);
   const [pendingPreset, setPendingPreset] = useState<Preset | null>(null);
   const [itemsList, setItemsList] = useState<ImportList | null>(null);
-  const [deleting, setDeleting] = useState<ImportList | null>(null);
 
   useEffect(() => {
     document.title = `${t("Import Lists")} · Mydia`;
@@ -140,12 +144,10 @@ export function AdminImportListsPage() {
     mutationFn: (list: ImportList) => deleteImportList(list.id),
     onSuccess: (_, list) => {
       setFlash({ kind: "info", text: t("%{name} deleted", { name: list.name }) });
-      setDeleting(null);
       void refresh();
     },
     onError: () => {
       setFlash({ kind: "error", text: t("Failed to delete list") });
-      setDeleting(null);
       void refresh();
     },
   });
@@ -179,44 +181,34 @@ export function AdminImportListsPage() {
   const disabled = lists.error instanceof StatusFailure && lists.error.status === 403;
   const listRows = lists.data ?? [];
 
+  const headerActions = disabled ? undefined : (
+    <>
+      <button
+        id="sync-all-import-lists"
+        type="button"
+        className="btn btn-sm btn-ghost"
+        disabled={syncAll.isPending}
+        onClick={() => syncAll.mutate()}
+      >
+        <Hero name="arrow-path" className="w-4 h-4" /> {t("Sync All")}
+      </button>
+      <button id="new-import-list" type="button" className="btn btn-sm btn-primary" onClick={() => setForm({ list: null })}>
+        <Hero name="plus" className="w-4 h-4" /> {t("New TMDB List")}
+      </button>
+    </>
+  );
   const header = (
-    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-      <div>
-        <div className="flex items-center gap-3">
-          <h1 id="admin-page-title" className="text-3xl font-bold">
-            {t("Import Lists")}
-          </h1>
-          {lists.data && <span className="badge badge-neutral">{lists.data.length}</span>}
-        </div>
-        <p className="mt-1 text-base-content/70">{t("Lists that add media automatically")}</p>
-      </div>
-      {!disabled && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            id="sync-all-import-lists"
-            type="button"
-            className="btn btn-sm btn-ghost gap-1"
-            disabled={syncAll.isPending}
-            onClick={() => syncAll.mutate()}
-          >
-            <Icon name="arrow-path" className="h-4 w-4" /> {t("Sync All")}
-          </button>
-          <button
-            id="new-import-list"
-            type="button"
-            className="btn btn-sm btn-primary gap-1"
-            onClick={() => setForm({ list: null })}
-          >
-            <Icon name="plus-circle" className="h-4 w-4" /> {t("New TMDB List")}
-          </button>
-        </div>
-      )}
-    </div>
+    <AdminHeader
+      title={t("Import Lists")}
+      description={t("Lists that add media automatically")}
+      count={lists.data ? lists.data.length : undefined}
+      actions={headerActions}
+    />
   );
 
   if (disabled) {
     return (
-      <div className="space-y-4 py-4 sm:p-6">
+      <div className="py-4 sm:p-6">
         {header}
         <div role="alert" className="alert alert-error">
           <span>{t("Import Lists is currently disabled")}</span>
@@ -234,7 +226,7 @@ export function AdminImportListsPage() {
   );
 
   return (
-    <div className="space-y-6 py-4 sm:p-6">
+    <div className="py-4 sm:p-6">
       {header}
       <FlashBanner flash={flash} />
 
@@ -247,11 +239,8 @@ export function AdminImportListsPage() {
       {lists.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
 
       {lists.isSuccess && (
-        <>
-          <section id="import-lists-quick-add" aria-labelledby="import-lists-quick-add-title">
-            <h2 id="import-lists-quick-add-title" className="mb-3 flex items-center gap-2 text-lg font-semibold">
-              <Icon name="sparkles" className="h-5 w-5" /> {t("Quick Add")}
-            </h2>
+        <div className="space-y-6 mt-6">
+          <AdminSection id="import-lists-quick-add" title={t("Quick Add")} icon="bolt">
             {availablePresets.length === 0 ? (
               <p className="text-sm text-base-content/60">{t("All presets enabled")}</p>
             ) : (
@@ -262,119 +251,58 @@ export function AdminImportListsPage() {
                     id={`enable-preset-${preset.id}`}
                     type="button"
                     title={preset.description}
-                    className="btn btn-outline btn-sm gap-1.5 rounded-full border-base-300 font-normal hover:border-primary hover:bg-primary/5 hover:text-base-content"
+                    className="btn btn-sm btn-outline rounded-full gap-1.5 border-base-300 font-normal hover:border-primary hover:bg-primary/5 hover:text-base-content"
                     onClick={() => setPendingPreset(preset)}
                   >
-                    <Icon
-                      name={preset.media_type === "movie" ? "film" : "play-circle"}
-                      className="h-3.5 w-3.5 text-base-content/60"
-                    />
+                    <Hero name={mediaTypeIcon(preset.media_type)} className="w-3.5 h-3.5 text-base-content/60" />
                     {preset.name}
-                    <Icon name="plus-circle" className="h-3 w-3 text-primary" />
+                    <Hero name="plus" className="w-3 h-3 text-primary" />
                   </button>
                 ))}
               </div>
             )}
-          </section>
+          </AdminSection>
 
-          <section id="import-lists-section" aria-labelledby="import-lists-section-title">
-            <h2 id="import-lists-section-title" className="mb-3 flex items-center gap-2 text-lg font-semibold">
-              <Icon name="inbox" className="h-5 w-5" /> {t("Active Lists")}
-            </h2>
-            {listRows.length === 0 ? (
-              <p className="rounded-box bg-base-200 p-4 text-sm text-base-content/60">
-                {t("No import lists configured. Enable a preset above or create a custom list.")}
-              </p>
-            ) : (
-              <div id="import-lists" className="space-y-3">
-                {listRows.map((list) => {
-                  const collectionName = list.target_collection_id
-                    ? collectionNames.get(list.target_collection_id)
-                    : undefined;
-                  const descriptor = [
-                    typeLabel(t, list.type),
-                    mediaTypeLabel(t, list.media_type),
-                    syncIntervalLabel(t, list.sync_interval),
-                    t("Synced %{time}", { time: formatLastSynced(t, list.last_synced_at) }),
-                  ].join(" · ");
-                  const pending = list.item_counts.pending;
-                  return (
-                    <div
-                      key={list.id}
-                      id={`import-list-${list.id}`}
-                      className={`rounded-box bg-base-100 p-4 shadow-sm ${list.enabled ? "" : "opacity-60"}`}
-                    >
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <h3 className="flex items-center gap-2 font-semibold">
-                            <Icon
-                              name={list.media_type === "movie" ? "film" : "play-circle"}
-                              className="h-4 w-4 opacity-60"
-                            />
-                            {list.name}
-                          </h3>
-                          <p className="text-sm text-base-content/70">{descriptor}</p>
-                          {list.sync_error && (
-                            <p className="mt-1 flex items-start gap-1 text-error">
-                              <Icon name="exclamation-circle" className="mt-0.5 h-4 w-4 shrink-0" />
-                              <span>{list.sync_error}</span>
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            id={`sync-import-list-${list.id}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title={t("Sync")}
-                            aria-label={`${t("Sync")} ${list.name}`}
-                            disabled={syncingId === list.id || sync.isPending}
-                            onClick={() => sync.mutate(list)}
-                          >
-                            {syncingId === list.id ? (
-                              <span className="loading loading-spinner loading-xs" />
-                            ) : (
-                              <Icon name="arrow-path" className="h-4 w-4" />
-                            )}
-                          </button>
-                          <button
-                            id={`view-import-list-items-${list.id}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title={t("Items")}
-                            aria-label={`${t("Items")} ${list.name}`}
-                            onClick={() => setItemsList(list)}
-                          >
-                            <Icon name="squares-2x2" className="h-4 w-4" />
-                          </button>
-                          <button
-                            id={`edit-import-list-${list.id}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title={t("Edit")}
-                            aria-label={`${t("Edit")} ${list.name}`}
-                            onClick={() => setForm({ list })}
-                          >
-                            <Icon name="pencil-square" className="h-4 w-4" />
-                          </button>
-                          <button
-                            id={`delete-import-list-${list.id}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm text-error"
-                            title={t("Delete")}
-                            aria-label={`${t("Delete")} ${list.name}`}
-                            onClick={() => setDeleting(list)}
-                          >
-                            <Icon name="trash" className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
+          <AdminSection id="import-lists-section" title={t("Active Lists")} icon="list-bullet">
+            <AdminList
+              id="import-lists"
+              items={listRows}
+              empty={t("No import lists configured. Enable a preset above or create a custom list.")}
+              row={(list) => {
+                const collectionName = list.target_collection_id ? collectionNames.get(list.target_collection_id) : undefined;
+                const descriptor = [
+                  typeLabel(t, list.type),
+                  mediaTypeLabel(t, list.media_type),
+                  syncIntervalLabel(t, list.sync_interval),
+                  t("Synced %{time}", { time: formatLastSynced(t, list.last_synced_at) }),
+                ].join(" · ");
+                const pending = list.item_counts.pending;
+                return (
+                  <AdminRow
+                    key={list.id}
+                    id={`import-list-${list.id}`}
+                    className={!list.enabled && "opacity-60"}
+                    title={
+                      <>
+                        <Hero name={mediaTypeIcon(list.media_type)} className="w-4 h-4 opacity-60" />
+                        {list.name}
+                      </>
+                    }
+                    descriptor={descriptor}
+                    details={
+                      list.sync_error ? (
+                        <p className="text-error flex items-start gap-1">
+                          <Hero name="exclamation-circle" className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{list.sync_error}</span>
+                        </p>
+                      ) : undefined
+                    }
+                    badges={
+                      <>
                         <input
                           id={`toggle-import-list-${list.id}`}
                           type="checkbox"
-                          className="toggle toggle-success toggle-sm shrink-0"
+                          className="toggle toggle-sm toggle-success shrink-0"
                           checked={list.enabled}
                           title={list.enabled ? t("Disable") : t("Enable")}
                           aria-label={
@@ -385,26 +313,24 @@ export function AdminImportListsPage() {
                           onChange={() => toggle.mutate(list)}
                         />
                         {list.auto_add && (
-                          <span className="badge badge-info badge-outline badge-sm gap-1">
-                            <Icon name="sparkles" className="h-3 w-3" /> {t("Auto-add")}
+                          <span className="badge badge-info badge-sm badge-outline gap-1">
+                            <Hero name="bolt" className="w-3 h-3" /> {t("Auto-add")}
                           </span>
                         )}
                         {list.target_collection_id && collectionName && (
                           <span
-                            className="badge badge-accent badge-outline badge-sm gap-1"
+                            className="badge badge-accent badge-sm badge-outline gap-1"
                             title={t("Add to: %{name}", { name: collectionName })}
                           >
-                            <Icon name="folder" className="h-3 w-3" /> {collectionName}
+                            <Hero name="folder" className="w-3 h-3" /> {collectionName}
                           </span>
                         )}
-                        <span className="badge badge-ghost badge-sm">
-                          {itemCountBadge(t, list.item_counts, list.auto_add)}
-                        </span>
+                        <span className="badge badge-ghost badge-sm">{itemCountBadge(t, list.item_counts, list.auto_add)}</span>
                         {pending > 0 && !list.auto_add && (
                           <button
                             id={`add-pending-import-list-${list.id}`}
                             type="button"
-                            className="badge badge-warning badge-sm cursor-pointer gap-1 hover:brightness-110"
+                            className="badge badge-warning badge-sm gap-1 hover:brightness-110 cursor-pointer"
                             title={t.nt(
                               "Add %{count} pending item to library",
                               "Add %{count} pending items to library",
@@ -413,18 +339,49 @@ export function AdminImportListsPage() {
                             disabled={addPending.isPending}
                             onClick={() => addPending.mutate(list.id)}
                           >
-                            <Icon name="plus-circle" className="h-3 w-3" />{" "}
-                            {t("%{count} pending", { count: pending })}
+                            <Hero name="plus" className="w-3 h-3" /> {t("%{count} pending", { count: pending })}
                           </button>
                         )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </>
+                      </>
+                    }
+                    actions={
+                      <RowActions>
+                        <RowAction
+                          id={`sync-import-list-${list.id}`}
+                          icon="arrow-path"
+                          title={t("Sync")}
+                          loading={syncingId === list.id}
+                          onClick={() => sync.mutate(list)}
+                        />
+                        <RowAction
+                          id={`view-import-list-items-${list.id}`}
+                          icon="list-bullet"
+                          title={t("Items")}
+                          onClick={() => setItemsList(list)}
+                        />
+                        <RowAction
+                          id={`edit-import-list-${list.id}`}
+                          icon="pencil"
+                          title={t("Edit")}
+                          onClick={() => setForm({ list })}
+                        />
+                        <RowAction
+                          id={`delete-import-list-${list.id}`}
+                          icon="trash"
+                          title={t("Delete")}
+                          destructive
+                          onClick={() => {
+                            if (window.confirm(t("Are you sure you want to delete this import list?"))) remove.mutate(list);
+                          }}
+                        />
+                      </RowActions>
+                    }
+                  />
+                );
+              }}
+            />
+          </AdminSection>
+        </div>
       )}
 
       {form && (
@@ -446,25 +403,31 @@ export function AdminImportListsPage() {
       )}
 
       {pendingPreset && (
-        <Modal
+        <AdminModal
           id="preset-confirm-modal"
+          icon="question-mark-circle"
           title={t("Enable %{name}?", { name: pendingPreset.name })}
           subtitle={t("How would you like to handle new items from this list?")}
           onClose={() => setPendingPreset(null)}
+          actions={
+            <button type="button" className="btn btn-ghost" onClick={() => setPendingPreset(null)}>
+              {t("Cancel")}
+            </button>
+          }
         >
           <div className="space-y-3">
             <button
               id="confirm-preset-auto-add"
               type="button"
-              className="w-full rounded-box bg-base-200 p-4 text-left transition-colors hover:bg-base-300"
+              className="w-full text-left bg-base-200 hover:bg-base-300 rounded-box p-4 transition-colors"
               disabled={enablePreset.isPending}
               onClick={() => enablePreset.mutate({ preset: pendingPreset, autoAdd: true })}
             >
               <div className="flex items-start gap-3">
-                <Icon name="sparkles" className="mt-0.5 h-6 w-6 shrink-0 text-warning" />
+                <Hero name="bolt" className="w-6 h-6 text-warning shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-semibold">{t("Yes, auto-add new items")}</h4>
-                  <p className="mt-1 text-sm text-base-content/60">
+                  <p className="text-sm text-base-content/60 mt-1">
                     {t("New items will be automatically added to your library when synced.")}{" "}
                     {t("Good if you trust this list's selections.")}
                   </p>
@@ -475,15 +438,15 @@ export function AdminImportListsPage() {
             <button
               id="confirm-preset-review"
               type="button"
-              className="w-full rounded-box bg-base-200 p-4 text-left transition-colors hover:bg-base-300"
+              className="w-full text-left bg-base-200 hover:bg-base-300 rounded-box p-4 transition-colors"
               disabled={enablePreset.isPending}
               onClick={() => enablePreset.mutate({ preset: pendingPreset, autoAdd: false })}
             >
               <div className="flex items-start gap-3">
-                <Icon name="eye" className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
+                <Hero name="eye" className="w-6 h-6 text-primary shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-semibold">{t("No, I'll review first")}</h4>
-                  <p className="mt-1 text-sm text-base-content/60">
+                  <p className="text-sm text-base-content/60 mt-1">
                     {t('Items will be marked as "pending" and you can add them manually.')}{" "}
                     {t("Best for discovering new content at your own pace.")}
                   </p>
@@ -491,12 +454,7 @@ export function AdminImportListsPage() {
               </div>
             </button>
           </div>
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={() => setPendingPreset(null)}>
-              {t("Cancel")}
-            </button>
-          </div>
-        </Modal>
+        </AdminModal>
       )}
 
       {itemsList && (
@@ -506,29 +464,6 @@ export function AdminImportListsPage() {
           onFlash={setFlash}
           onSync={(list) => sync.mutate(list)}
         />
-      )}
-
-      {deleting && (
-        <Modal
-          id="delete-import-list"
-          title={t("Are you sure you want to delete this import list?")}
-          onClose={() => setDeleting(null)}
-        >
-          <p className="font-semibold">{deleting.name}</p>
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-error"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(deleting)}
-            >
-              {t("Delete")}
-            </button>
-          </div>
-        </Modal>
       )}
     </div>
   );

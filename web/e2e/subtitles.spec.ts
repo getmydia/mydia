@@ -1,13 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 test("admin_manages_subtitle_providers", async ({ page }) => {
+  const providerRow = (name: string) => page.locator('[id^="subtitle-provider-row-"]').filter({ hasText: name });
   await page.goto("/admin/subtitle-providers");
-  await expect(page.getByRole("heading", { name: "Subtitle Providers" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Configuration" })).toBeVisible();
+  await expect(page.locator("#subtitle-providers")).toBeVisible();
   // A fresh install lists the enabled built-ins.
-  const relay = page.getByRole("listitem").filter({ hasText: "Mydia Relay" });
+  const relay = providerRow("Mydia Relay");
   await expect(relay.getByText("Default", { exact: true })).toBeVisible();
   await expect(relay.getByText("Priority: 30 · Quota: unknown · Circuit: available")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Gestdown" })).toBeVisible();
+  await expect(providerRow("Gestdown")).toBeVisible();
 
   await page.getByRole("button", { name: "New" }).click();
   const dialog = page.getByRole("dialog");
@@ -20,7 +22,7 @@ test("admin_manages_subtitle_providers", async ({ page }) => {
   await dialog.getByRole("button", { name: "Save Provider" }).click();
   await expect(page.getByText("Subtitle provider saved successfully")).toBeVisible();
 
-  const row = page.getByRole("listitem").filter({ hasText: "E2E SubDL" });
+  const row = providerRow("E2E SubDL");
   await expect(row.getByText("Priority: 15 · Quota: unknown · Circuit: available")).toBeVisible();
   await row.getByRole("button", { name: "Test configuration" }).click();
   await expect(page.getByText("Provider configuration is valid")).toBeVisible();
@@ -34,14 +36,14 @@ test("admin_manages_subtitle_providers", async ({ page }) => {
   await dialog.getByLabel("Priority").fill("31");
   await dialog.getByRole("button", { name: "Save Provider" }).click();
   await expect(page.getByText("Subtitle provider saved successfully")).toBeVisible();
-  const stored = page.getByRole("listitem").filter({ hasText: "Mydia Relay" });
+  const stored = providerRow("Mydia Relay");
   await expect(stored.getByText("Priority: 31 · Quota: unknown · Circuit: available")).toBeVisible();
   await expect(stored.getByText("Default", { exact: true })).toHaveCount(0);
 
   // Leave the shared server as found.
   for (const name of ["Mydia Relay", "E2E SubDL"]) {
-    await page.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    page.once("dialog", (d) => void d.accept());
+    await providerRow(name).getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Subtitle provider deleted")).toBeVisible();
   }
   await expect(page.getByText("E2E SubDL")).toHaveCount(0);

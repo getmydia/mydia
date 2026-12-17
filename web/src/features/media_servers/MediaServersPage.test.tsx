@@ -2,7 +2,20 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** The `AdminRow` whose title names `name`. */
+function rowOf(name: string): HTMLElement {
+  const title = screen.getByText(name, { selector: ".font-semibold" });
+  return title.closest('[id^="media-server-"]') as HTMLElement;
+}
+const findRow = async (name: string) => {
+  await screen.findByText(name, { selector: ".font-semibold" });
+  return rowOf(name);
+};
 
 const SERVER_ID = "00000000-0000-4000-8000-0000000000a1";
 const RUNTIME_ID = "runtime::media_server::Declared";
@@ -147,31 +160,31 @@ test("renders_servers_with_type_health_watched_sync_and_last_run", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  expect(await screen.findByRole("heading", { level: 1, name: "Media Servers" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Configuration" })).toBeInTheDocument();
 
-  const living = await screen.findByRole("article", { name: "Living Room" });
+  const living = await findRow("Living Room");
   expect(within(living).getByText("Jellyfin")).toBeInTheDocument();
   expect(within(living).getByText("Active")).toHaveClass("badge-success");
   expect(within(living).getByText("Healthy")).toHaveClass("badge-success");
-  expect(within(living).getByText("Watched sync enabled")).toBeInTheDocument();
+  expect(within(living).getByText(/^Watched sync enabled/)).toBeInTheDocument();
   expect(within(living).getByText("No users linked yet")).toBeInTheDocument();
   expect(within(living).getByRole("button", { name: "Sync now" })).toBeEnabled();
 
-  const bedroom = screen.getByRole("article", { name: "Bedroom" });
+  const bedroom = rowOf("Bedroom");
   expect(within(bedroom).getByText("Inactive")).toHaveClass("badge-ghost");
   expect(within(bedroom).getByText("Unhealthy")).toHaveClass("badge-error");
   expect(within(bedroom).getByText("Server unreachable: connection refused")).toBeInTheDocument();
 
-  const declared = screen.getByRole("article", { name: "Declared" });
-  expect(within(declared).getByText("Read-only")).toBeInTheDocument();
+  const declared = rowOf("Declared");
+  expect(within(declared).getByText("ENV")).toBeInTheDocument();
   expect(within(declared).getByText("Configured via environment variables, read-only")).toBeInTheDocument();
   expect(within(declared).getByText("Unknown")).toBeInTheDocument();
   expect(within(declared).getByRole("button", { name: "Edit" })).toBeDisabled();
   expect(within(declared).getByRole("button", { name: "Delete" })).toBeDisabled();
   expect(within(declared).getByRole("button", { name: "Accounts" })).toBeDisabled();
-  expect(within(declared).getByRole("button", { name: "Edit" })).toHaveAttribute(
-    "title",
-    "Cannot edit runtime-configured media server. This server is configured via environment variables and is read-only in the UI.",
+  expect(within(declared).getByRole("button", { name: "Edit" }).closest("[data-tip]")).toHaveAttribute(
+    "data-tip",
+    "Configured via environment variables (read-only)",
   );
 });
 
@@ -217,6 +230,7 @@ test("creates_server_with_connection_settings_and_flashes_success", async () => 
   );
   renderApp("/admin/media-servers");
   fireEvent.click(await screen.findByRole("button", { name: "Add server" }));
+  fireEvent.click(screen.getByRole("button", { name: "Jellyfin" }));
 
   const dialog = screen.getByRole("dialog", { name: "Add Media Server" });
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Office" } });
@@ -241,13 +255,14 @@ test("creates_server_with_connection_settings_and_flashes_success", async () => 
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Add Media Server" })).not.toBeInTheDocument(),
   );
-  expect(await screen.findByRole("article", { name: "Office" })).toBeInTheDocument();
+  expect(await findRow("Office")).toBeInTheDocument();
 });
 
 test("create_modal_requires_name_url_and_token", async () => {
   stubApi(base());
   renderApp("/admin/media-servers");
   fireEvent.click(await screen.findByRole("button", { name: "Add server" }));
+  fireEvent.click(screen.getByRole("button", { name: "Jellyfin" }));
   const dialog = screen.getByRole("dialog", { name: "Add Media Server" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Server" }));
   expect(within(dialog).getByRole("alert")).toHaveTextContent("Name, URL and token are required.");
@@ -263,7 +278,7 @@ test("edits_server_tests_connection_and_preserves_settings", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
+  const article = await findRow("Living Room");
   fireEvent.click(within(article).getByRole("button", { name: "Edit" }));
 
   const dialog = screen.getByRole("dialog", { name: "Edit Media Server" });
@@ -314,7 +329,7 @@ test("row_test_connection_reports_success_and_failure", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
+  const article = await findRow("Living Room");
   fireEvent.click(within(article).getByRole("button", { name: "Test" }));
   expect(await screen.findByText("Connection to Living Room successful!")).toBeInTheDocument();
   fireEvent.click(within(article).getByRole("button", { name: "Test" }));
@@ -345,21 +360,22 @@ test("deletes_server_after_confirmation_and_shows_api_refusal", async () => {
       ],
     }),
   );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
+  const article = await findRow("Living Room");
   fireEvent.click(within(article).getByRole("button", { name: "Delete" }));
-  let dialog = screen.getByRole("dialog", { name: "Delete media server?" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(confirm).toHaveBeenCalledWith("Are you sure you want to delete this media server?");
+  expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+  fireEvent.click(within(article).getByRole("button", { name: "Delete" }));
   expect(
     await screen.findByText("Server is configured through env and is read-only"),
   ).toBeInTheDocument();
 
   fireEvent.click(within(article).getByRole("button", { name: "Delete" }));
-  dialog = screen.getByRole("dialog", { name: "Delete media server?" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("Media server deleted successfully")).toBeInTheDocument();
   expect(calls.filter((c) => c.method === "DELETE").length).toBe(2);
-  await waitFor(() => expect(screen.queryByRole("article", { name: "Living Room" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText("Living Room", { selector: ".font-semibold" })).not.toBeInTheDocument());
 });
 
 test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", async () => {
@@ -399,8 +415,8 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
-  fireEvent.click(within(article).getByRole("button", { name: "Accounts" }));
+  const article = await findRow("Living Room");
+  fireEvent.click(within(article).getByRole("button", { name: /^Accounts/ }));
 
   const dialog = screen.getByRole("dialog", { name: "Jellyfin accounts" });
   const aliceSelect = await within(dialog).findByLabelText("Mydia user alice");
@@ -474,12 +490,12 @@ test("user_links_crud_sends_expected_payloads", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
-  fireEvent.click(within(article).getByRole("button", { name: "Accounts" }));
+  const article = await findRow("Living Room");
+  fireEvent.click(within(article).getByRole("button", { name: /^Accounts/ }));
   const dialog = screen.getByRole("dialog", { name: "Jellyfin accounts" });
 
   expect(await within(dialog).findByText("alice-remote")).toBeInTheDocument();
-  expect(within(dialog).getByText("Alice", { selector: "td" })).toBeInTheDocument();
+  expect(await within(dialog).findByText("Alice", { selector: "td" })).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Add link" }));
   fireEvent.change(within(dialog).getByLabelText("Mydia user for link"), {
@@ -528,24 +544,9 @@ test("user_links_crud_sends_expected_payloads", async () => {
   expect(await within(dialog).findByText("No links yet")).toBeInTheDocument();
 });
 
-test("sync_runs_modal_lists_history_and_sync_now_queues", async () => {
-  const skipped = syncRun({
-    id: "00000000-0000-4000-8000-0000000000r2",
-    status: "skipped",
-    skip_reason: "no_token",
-    counts: {},
-  });
-  const failed = syncRun({
-    id: "00000000-0000-4000-8000-0000000000r3",
-    status: "error",
-    error: "Unauthorized",
-    counts: {},
-  });
+test("sync_now_queues_watched_sync", async () => {
   const calls = stubApi(
     base({
-      "GET /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/sync-runs": {
-        body: [syncRun(), skipped, failed],
-      },
       "POST /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/sync": {
         status: 202,
         body: { queued: true, job_id: 7 },
@@ -553,19 +554,32 @@ test("sync_runs_modal_lists_history_and_sync_now_queues", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
+  const article = await findRow("Living Room");
   fireEvent.click(within(article).getByRole("button", { name: "Sync now" }));
   expect(await screen.findByText("Watched sync queued for Living Room")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/sync"))).toBe(true);
+});
 
-  fireEvent.click(within(article).getByRole("button", { name: "Sync runs" }));
-  const dialog = screen.getByRole("dialog", { name: "Sync runs" });
-  expect(await within(dialog).findByText("Synced 3 in, 1 out")).toBeInTheDocument();
-  expect(within(dialog).getByText("No API token configured")).toBeInTheDocument();
+test("last_sync_run_shows_skip_and_error_details", async () => {
+  const failing = server({ id: "00000000-0000-4000-8000-0000000000a2", name: "Bedroom" });
+  stubApi(
+    base({
+      "GET /api/v1/media-servers/configs": { body: [server(), failing] },
+      "GET /api/v1/media-servers/sync-runs": {
+        body: [
+          syncRun({ status: "skipped", skip_reason: "no_token", counts: {} }),
+          syncRun({ provider_instance_id: failing.id, status: "error", error: "Unauthorized", counts: {} }),
+        ],
+      },
+    }),
+  );
+  renderApp("/admin/media-servers");
+  const living = await findRow("Living Room");
+  expect(within(living).getByText("No API token configured")).toBeInTheDocument();
   expect(
-    within(dialog).getByText("This server has no API token, so sync could not authenticate. Add one and save."),
+    within(living).getByText("This server has no API token, so sync could not authenticate. Add one and save."),
   ).toBeInTheDocument();
-  expect(within(dialog).getByText("Unauthorized")).toBeInTheDocument();
+  expect(within(rowOf("Bedroom")).getByText("Unauthorized")).toBeInTheDocument();
 });
 
 test("accounts_modal_shows_empty_remote_accounts_and_error", async () => {
@@ -583,8 +597,8 @@ test("accounts_modal_shows_empty_remote_accounts_and_error", async () => {
     }),
   );
   renderApp("/admin/media-servers");
-  const article = await screen.findByRole("article", { name: "Living Room" });
-  fireEvent.click(within(article).getByRole("button", { name: "Accounts" }));
+  const article = await findRow("Living Room");
+  fireEvent.click(within(article).getByRole("button", { name: /^Accounts/ }));
   const dialog = screen.getByRole("dialog", { name: "Jellyfin accounts" });
   expect(
     await within(dialog).findByText(

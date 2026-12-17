@@ -1,22 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal, failureText } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { AppLink } from "../small_admin/kit";
+import { Hero } from "../small_admin/Hero";
+import { useTimeDisplay } from "../small_admin/timeDisplay";
+import { type MediaRequestView, type StatusFilter, myRequestsQuery } from "./api";
 import {
-  type CreateRequestInput,
-  type MediaRequestView,
-  type MediaTypeFilter,
-  type RequestMediaType,
-  type StatusFilter,
-  cancelRequest,
-  createRequest,
-  myRequestsQuery,
-  requestsKeys,
-} from "./api";
-import {
-  MediaTypeFilterSelect,
   RequestDetailModal,
   formatRequestDate,
   isDetailable,
@@ -41,114 +30,54 @@ function emptyFilterMessage(t: ReturnType<typeof useT>, status: StatusFilter): s
   }
 }
 
+/** `MyRequestsLive`: the signed-in user's own requests. */
 export function RequestsPage() {
   const t = useT();
-  const queryClient = useQueryClient();
+  const display = useTimeDisplay();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [mediaTypeFilter, setMediaTypeFilter] = useState<MediaTypeFilter>("all");
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [canceling, setCanceling] = useState<MediaRequestView | null>(null);
 
   useEffect(() => {
     document.title = `${t("My Requests")} · Mydia`;
   }, [t]);
 
-  const requests = useQuery(myRequestsQuery(statusFilter, mediaTypeFilter));
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKeys.all });
-
-  const createMutation = useMutation({
-    mutationFn: (input: CreateRequestInput) => createRequest(input),
-    onSuccess: (created) => {
-      setShowCreateModal(false);
-      setFlash({ kind: "info", text: t("Request submitted for %{title}", { title: created.title }) });
-      void refresh();
-    },
-    onError: (err) => {
-      const msg = failureText(
-        err,
-        {
-          "A request for this title is already pending": t("A request for this title is already pending"),
-          "Title is already in the library": t("Title is already in the library"),
-        },
-        err instanceof ApiFailure && err.message ? err.message : t("Failed to submit request"),
-      );
-      setFlash({ kind: "error", text: msg });
-    },
-  });
-
-  const cancelMutation = useMutation({
-    mutationFn: (id: string) => cancelRequest(id),
-    onSuccess: () => {
-      setCanceling(null);
-      setFlash({ kind: "info", text: t("Request cancelled") });
-      void refresh();
-    },
-    onError: (err) => {
-      setCanceling(null);
-      const msg = err instanceof ApiFailure && err.message ? err.message : t("Failed to cancel request");
-      setFlash({ kind: "error", text: msg });
-    },
-  });
-
+  const requests = useQuery(myRequestsQuery(statusFilter, "all"));
   const items = requests.data ?? [];
 
+  const tabLabel = (tab: StatusFilter) =>
+    tab === "all" ? t("All") : tab === "pending" ? t("Pending") : tab === "approved" ? t("Approved") : t("Rejected");
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 id="my-requests-heading" className="text-3xl font-bold">
             {t("My Requests")}
           </h1>
-          <p className="mt-1 text-base-content/70">{t("View the status of your media requests")}</p>
+          <p className="text-base-content/70 mt-1">{t("View the status of your media requests")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
-            <Icon name="plus-circle" className="h-4 w-4" />
-            {t("New Request")}
-          </button>
-          <Link to="/discover" className="btn btn-outline btn-sm">
-            <Icon name="magnifying-glass" className="h-4 w-4" />
-            {t("Request Movie")}
-          </Link>
-          <Link to="/discover" search={{ type: "tv_show" }} className="btn btn-outline btn-sm">
-            <Icon name="magnifying-glass" className="h-4 w-4" />
-            {t("Request Series")}
-          </Link>
+        <div className="flex gap-2 max-sm:flex-wrap">
+          <AppLink to="/discover?type=movie" className="btn btn-primary btn-sm">
+            <Hero name="plus" className="w-4 h-4" /> {t("Request Movie")}
+          </AppLink>
+          <AppLink to="/discover?type=tv_show" className="btn btn-primary btn-sm">
+            <Hero name="plus" className="w-4 h-4" /> {t("Request Series")}
+          </AppLink>
         </div>
       </div>
 
-      <FlashBanner flash={flash} />
-
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div role="tablist" aria-label={t("Filter requests by status")} className="tabs tabs-border">
-          {STATUS_TABS.map((tab) => {
-            const label =
-              tab === "all"
-                ? t("All")
-                : tab === "pending"
-                  ? t("Pending")
-                  : tab === "approved"
-                    ? t("Approved")
-                    : t("Rejected");
-            return (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === tab}
-                className={`tab ${statusFilter === tab ? "tab-active" : ""}`}
-                onClick={() => setStatusFilter(tab)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        <MediaTypeFilterSelect value={mediaTypeFilter} onChange={setMediaTypeFilter} />
+      <div role="tablist" className="tabs tabs-border mb-6">
+        {STATUS_TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            className={`tab ${statusFilter === tab ? "tab-active" : ""}`}
+            onClick={() => setStatusFilter(tab)}
+          >
+            {tabLabel(tab)}
+          </button>
+        ))}
       </div>
 
       {requests.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
@@ -159,301 +88,123 @@ export function RequestsPage() {
       )}
 
       {!requests.isPending && !requests.isError && items.length === 0 && (
-        <div className="py-12 text-center">
-          <Icon name="inbox" className="mx-auto mb-4 h-16 w-16 text-base-content/30" />
-          <h3 className="mb-2 text-lg font-semibold">{t("No requests found")}</h3>
-          <p className="mb-6 text-base-content/70">{emptyFilterMessage(t, statusFilter)}</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Icon name="plus-circle" className="h-5 w-5" />
-              {t("New Request")}
-            </button>
-            <Link to="/discover" className="btn btn-outline">
-              {t("Request Movie")}
-            </Link>
-            <Link to="/discover" search={{ type: "tv_show" }} className="btn btn-outline">
-              {t("Request Series")}
-            </Link>
+        <div className="text-center py-12">
+          <Hero name="inbox" className="w-16 h-16 mx-auto text-base-content/30 mb-4" />
+          <h3 className="text-lg font-semibold mb-2">{t("No requests found")}</h3>
+          <p className="text-base-content/70 mb-6">{emptyFilterMessage(t, statusFilter)}</p>
+          <div className="flex gap-2 justify-center max-sm:flex-wrap">
+            <AppLink to="/discover?type=movie" className="btn btn-primary">
+              <Hero name="plus" className="w-5 h-5" /> {t("Request Movie")}
+            </AppLink>
+            <AppLink to="/discover?type=tv_show" className="btn btn-primary">
+              <Hero name="plus" className="w-5 h-5" /> {t("Request Series")}
+            </AppLink>
           </div>
         </div>
       )}
 
       {items.length > 0 && (
         <div id="my-requests-list" className="space-y-4">
-          {items.map((request) => {
-            const detailable = isDetailable(request);
-            const poster = requestPosterSrc(request);
-            return (
-              <div key={request.id} id={`request-${request.id}`} className="card bg-base-100 shadow-lg">
-                <div className="card-body">
-                  <div className="flex gap-4">
-                    {detailable ? (
-                      <button
-                        type="button"
-                        onClick={() => setDetailRequest(request)}
-                        aria-label={t("View details for %{title}", { title: request.title })}
-                        className="w-16 shrink-0 overflow-hidden rounded-lg transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-primary md:w-24"
-                      >
-                        <img
-                          src={poster}
-                          alt=""
-                          loading="lazy"
-                          className="aspect-[2/3] w-full bg-base-300 object-cover"
-                        />
-                      </button>
-                    ) : (
-                      <div className="w-16 shrink-0 overflow-hidden rounded-lg md:w-24">
-                        <img
-                          src={poster}
-                          alt=""
-                          loading="lazy"
-                          className="aspect-[2/3] w-full bg-base-300 object-cover"
-                        />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="card-title flex-wrap">
-                        {detailable ? (
-                          <button
-                            type="button"
-                            onClick={() => setDetailRequest(request)}
-                            className="link link-hover text-left"
-                          >
-                            {request.title}
-                          </button>
-                        ) : (
-                          <span>{request.title}</span>
-                        )}
-                        {request.year != null && (
-                          <span className="font-normal text-base-content/70">({request.year})</span>
-                        )}
-                      </h3>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
-                          {statusLabel(t, request.status)}
-                        </span>
-                        <span className="badge badge-sm badge-ghost">{mediaTypeLabel(t, request.media_type)}</span>
-                      </div>
-
-                      <div className="mt-4 space-y-2 text-sm">
-                        <div className="flex items-center gap-2 text-base-content/70">
-                          <Icon name="calendar" className="h-4 w-4" />
-                          <span>{t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at) })}</span>
-                        </div>
-                        {request.requester_notes && (
-                          <p className="text-xs text-base-content/70">{request.requester_notes}</p>
-                        )}
-                        {request.status === "approved" && (
-                          <div className="flex items-start gap-2 text-success">
-                            <Icon name="check-circle" className="mt-0.5 h-4 w-4 shrink-0" />
-                            <div>
-                              <div>{t("Approved on %{date}", { date: formatRequestDate(t, request.approved_at) })}</div>
-                              {request.admin_notes && (
-                                <div className="mt-1 text-xs">
-                                  {t("Admin notes: %{notes}", { notes: request.admin_notes })}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                        {request.status === "rejected" && (
-                          <div className="flex items-start gap-2 text-error">
-                            <Icon name="x-circle" className="mt-0.5 h-4 w-4 shrink-0" />
-                            <div>
-                              <div>{t("Rejected on %{date}", { date: formatRequestDate(t, request.rejected_at) })}</div>
-                              {request.rejection_reason && (
-                                <div className="mt-1 text-xs">
-                                  {t("Reason: %{reason}", { reason: request.rejection_reason })}
-                                </div>
-                              )}
-                              {request.admin_notes && (
-                                <div className="mt-1 text-xs">
-                                  {t("Admin notes: %{notes}", { notes: request.admin_notes })}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="card-actions mt-4">
-                        {request.status === "approved" && request.media_item_id && (
-                          <Link
-                            to="/media/$id"
-                            params={{ id: request.media_item_id }}
-                            className="btn btn-success btn-sm"
-                          >
-                            <Icon name="arrow-right-circle" className="h-4 w-4" />
-                            {t("View in Library")}
-                          </Link>
-                        )}
-                        {request.status === "pending" && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm text-error"
-                            onClick={() => setCanceling(request)}
-                          >
-                            <Icon name="x-circle" className="h-4 w-4" />
-                            {t("Cancel Request")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {items.map((request) => (
+            <RequestCard key={request.id} request={request} onSelect={() => setDetailRequest(request)} display={display} />
+          ))}
         </div>
       )}
 
       {detailRequest && <RequestDetailModal request={detailRequest} onClose={() => setDetailRequest(null)} />}
-
-      {showCreateModal && (
-        <NewRequestModal
-          submitting={createMutation.isPending}
-          onClose={() => setShowCreateModal(false)}
-          onSubmit={(input) => createMutation.mutate(input)}
-        />
-      )}
-
-      {canceling && (
-        <Modal id="cancel-request-modal" title={t("Cancel Request")} onClose={() => setCanceling(null)}>
-          <p className="text-sm">
-            {t("Are you sure you want to cancel your request for %{title}?", { title: canceling.title })}
-          </p>
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={() => setCanceling(null)}>
-              {t("Keep Request")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-error"
-              disabled={cancelMutation.isPending}
-              onClick={() => cancelMutation.mutate(canceling.id)}
-            >
-              {t("Confirm Cancel")}
-            </button>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
 
-function NewRequestModal({
-  submitting,
-  onClose,
-  onSubmit,
+function RequestCard({
+  request,
+  onSelect,
+  display,
 }: {
-  submitting: boolean;
-  onClose: () => void;
-  onSubmit: (input: CreateRequestInput) => void;
+  request: MediaRequestView;
+  onSelect: () => void;
+  display: ReturnType<typeof useTimeDisplay>;
 }) {
   const t = useT();
-  const [title, setTitle] = useState("");
-  const [mediaType, setMediaType] = useState<RequestMediaType>("movie");
-  const [year, setYear] = useState("");
-  const [tmdbId, setTmdbId] = useState("");
-  const [notes, setNotes] = useState("");
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) return;
-    const parsedYear = year.trim() ? Number.parseInt(year.trim(), 10) : null;
-    const parsedTmdb = tmdbId.trim() ? Number.parseInt(tmdbId.trim(), 10) : null;
-    onSubmit({
-      title: trimmedTitle,
-      media_type: mediaType,
-      year: parsedYear != null && Number.isFinite(parsedYear) ? parsedYear : null,
-      tmdb_id: parsedTmdb != null && Number.isFinite(parsedTmdb) ? parsedTmdb : null,
-      requester_notes: notes.trim() || null,
-    });
-  };
-
+  const detailable = isDetailable(request);
+  const poster = requestPosterSrc(request);
+  const img = <img src={poster} alt="" loading="lazy" className="w-full aspect-[2/3] object-cover bg-base-300" />;
   return (
-    <Modal id="new-request-modal" title={t("New Request")} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="form-control">
-          <label className="label" htmlFor="new-request-title">
-            <span className="label-text font-semibold">{t("Title")}</span>
-          </label>
-          <input
-            id="new-request-title"
-            type="text"
-            className="input input-bordered w-full"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="form-control">
-            <label className="label" htmlFor="new-request-type">
-              <span className="label-text font-semibold">{t("Media Type")}</span>
-            </label>
-            <select
-              id="new-request-type"
-              className="select select-bordered w-full"
-              value={mediaType}
-              onChange={(e) => setMediaType(e.target.value as RequestMediaType)}
+    <div className="card bg-base-100 shadow-lg" id={`request-${request.id}`}>
+      <div className="card-body">
+        <div className="flex gap-4">
+          {detailable ? (
+            <button
+              type="button"
+              onClick={onSelect}
+              aria-label={t("View details for %{title}", { title: request.title })}
+              className="shrink-0 w-16 md:w-24 rounded-lg overflow-hidden transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-primary"
             >
-              <option value="movie">{t("Movie")}</option>
-              <option value="tv_show">{t("TV Show")}</option>
-            </select>
+              {img}
+            </button>
+          ) : (
+            <div className="shrink-0 w-16 md:w-24 rounded-lg overflow-hidden">{img}</div>
+          )}
+
+          <div className="flex-1 min-w-0">
+            <h3 className="card-title">
+              {detailable ? (
+                <button type="button" onClick={onSelect} className="link link-hover text-left">
+                  {request.title}
+                </button>
+              ) : (
+                <span>{request.title}</span>
+              )}
+              {request.year != null && <span className="text-base-content/70 font-normal">({request.year})</span>}
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>{statusLabel(t, request.status)}</span>
+              <span className="badge badge-sm badge-ghost">{mediaTypeLabel(t, request.media_type)}</span>
+            </div>
+
+            <div className="mt-4 space-y-2 text-sm">
+              <div className="flex items-center gap-2 text-base-content/70">
+                <Hero name="calendar" className="w-4 h-4" />
+                <span>{t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at, display) })}</span>
+              </div>
+              {request.status === "approved" && (
+                <div className="flex items-start gap-2 text-success">
+                  <Hero name="check-circle" className="w-4 h-4 mt-0.5" />
+                  <div>
+                    <div>{t("Approved on %{date}", { date: formatRequestDate(t, request.approved_at, display) })}</div>
+                    {request.admin_notes && (
+                      <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {request.status === "rejected" && (
+                <div className="flex items-start gap-2 text-error">
+                  <Hero name="x-circle" className="w-4 h-4 mt-0.5" />
+                  <div>
+                    <div>{t("Rejected on %{date}", { date: formatRequestDate(t, request.rejected_at, display) })}</div>
+                    {request.rejection_reason && (
+                      <div className="text-xs mt-1">{t("Reason: %{reason}", { reason: request.rejection_reason })}</div>
+                    )}
+                    {request.admin_notes && (
+                      <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {request.status === "approved" && request.media_item_id && (
+              <div className="card-actions mt-4">
+                <AppLink to={`/media/${request.media_item_id}`} className="btn btn-sm btn-success">
+                  <Hero name="arrow-top-right-on-square" className="w-4 h-4" /> {t("View in Library")}
+                </AppLink>
+              </div>
+            )}
           </div>
-          <div className="form-control">
-            <label className="label" htmlFor="new-request-year">
-              <span className="label-text font-semibold">{t("Year")}</span>
-            </label>
-            <input
-              id="new-request-year"
-              type="number"
-              className="input input-bordered w-full"
-              value={year}
-              onChange={(e) => setYear(e.target.value)}
-            />
-          </div>
         </div>
-
-        <div className="form-control">
-          <label className="label" htmlFor="new-request-tmdb">
-            <span className="label-text font-semibold">{t("TMDB ID (Optional)")}</span>
-          </label>
-          <input
-            id="new-request-tmdb"
-            type="number"
-            className="input input-bordered w-full"
-            value={tmdbId}
-            onChange={(e) => setTmdbId(e.target.value)}
-          />
-        </div>
-
-        <div className="form-control">
-          <label className="label" htmlFor="new-request-notes">
-            <span className="label-text font-semibold">{t("Notes (Optional)")}</span>
-          </label>
-          <textarea
-            id="new-request-notes"
-            className="textarea textarea-bordered h-20 w-full"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
-
-        <div className="modal-action">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={submitting || !title.trim()}>
-            {t("Submit Request")}
-          </button>
-        </div>
-      </form>
-    </Modal>
+      </div>
+    </div>
   );
 }

@@ -242,7 +242,7 @@ evidence = [
     "remote_access.spec.ts::pairing_off_notice_and_revoke_device",
     "remote_access.spec.ts::devices_show_platform_icon_and_web_player_tile",
 ]
-notes = "Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`), platform icons, the \"Web\" player tile linking to `/player`, and the relay-connected pairing check (`GET /api/v1/remote-access/status` reports `relay_connected`). The typed code shows only when the relay registered the claim, as Elixir. The e2e server runs with remote access off (no network), so the pairing modal and the relay wait notice are covered by Vitest only."
+notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`), platform icons, the \"Web\" player tile linking to `/player`, and the relay-connected pairing check (`GET /api/v1/remote-access/status` reports `relay_connected`). The typed code shows only when the relay registered the claim, as Elixir. The e2e server runs with remote access off (no network), so the pairing modal and the relay wait notice are covered by Vitest only."
 
 [[entry]]
 id = "route:GET /admin/devices"
