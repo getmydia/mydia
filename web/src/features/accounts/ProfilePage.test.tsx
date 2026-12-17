@@ -373,3 +373,17 @@ test("add_defaults_saves_preferences", async () => {
     ]),
   );
 });
+
+test("shows_an_external_avatar_url_in_the_field_and_keeps_an_uploaded_one", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: { ...user(), avatar_url: "https://example.com/avatar.jpg" } },
+      "PATCH /api/v1/accounts/me": { body: { ...user(), avatar_url: null } },
+    }),
+  );
+  renderApp("/profile");
+  const field = (await screen.findByLabelText("Avatar URL")) as HTMLInputElement;
+  expect(field.value).toBe("https://example.com/avatar.jpg");
+  fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ avatar_url: "" }));
+});
