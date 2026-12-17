@@ -695,3 +695,103 @@ async fn smart_space_lists_upcoming_and_manages_keeps() {
         assert_eq!(body["due"].as_array().unwrap().len(), 1);
     }
 }
+
+/// Play All (`Collections.get_playable_items/3`): a movie with its best file
+/// and a show's episodes by season and number; items without a file drop out.
+#[tokio::test]
+async fn playable_lists_best_files_for_play_all() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let arrival = item(&db, "movie", "Arrival", 2016, "movie", "[]").await;
+        let blade = item(&db, "movie", "Blade", 1998, "movie", "[]").await;
+        let dark = item(&db, "tv_show", "Dark", 2017, "tv_show", "[]").await;
+        let (ep1, ep2, ep3) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (low, high) = (Uuid::new_v4(), Uuid::new_v4());
+        let (f1, f2) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut sql = vec![
+            format!(
+                "INSERT INTO media_files (id, media_item_id, relative_path, resolution, inserted_at, updated_at) \
+                 VALUES ('{low}', '{arrival}', 'a-720.mkv', '720p', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, relative_path, resolution, inserted_at, updated_at) \
+                 VALUES ('{high}', '{arrival}', 'a-1080.mkv', '1080p', '{TS}', '{TS}')"
+            ),
+        ];
+        for (ep, n, title) in [(ep1, 1, "'Secrets'"), (ep2, 2, "NULL"), (ep3, 3, "'Lies'")] {
+            sql.push(format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, monitored, inserted_at, updated_at) \
+                 VALUES ('{ep}', '{dark}', 1, {n}, {title}, TRUE, '{TS}', '{TS}')"
+            ));
+        }
+        for (file, ep) in [(f1, ep1), (f2, ep2)] {
+            sql.push(format!(
+                "INSERT INTO media_files (id, episode_id, relative_path, inserted_at, updated_at) \
+                 VALUES ('{file}', '{ep}', '{file}.mkv', '{TS}', '{TS}')"
+            ));
+        }
+        let sql: Vec<&str> = sql.iter().map(String::as_str).collect();
+        execute_all(&db, &sql).await;
+
+        let user = app.session("viewer", Role::User).await;
+        let (_, made, _) = app
+            .call(
+                "POST",
+                "/api/v1/collections",
+                Some(json!({"name": "Mine"})),
+                &user,
+            )
+            .await;
+        let id = made["id"].as_str().unwrap().to_owned();
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &format!("/api/v1/collections/{id}/items/order"),
+                Some(json!({"media_item_ids": []})),
+                &user,
+            )
+            .await;
+        assert!(status.is_success(), "{backend:?} {body}");
+        let (status, body, _) = app
+            .call(
+                "POST",
+                &format!("/api/v1/collections/{id}/items"),
+                Some(json!({"media_item_ids": [dark, blade, arrival]})),
+                &user,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/collections/{id}/playable"),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?} {body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 3, "{body}");
+        assert_eq!(items[0]["type"], "episode");
+        assert_eq!(items[0]["id"], ep1.to_string());
+        assert_eq!(items[0]["file_id"], f1.to_string());
+        assert_eq!(items[0]["title"], "Dark - S01E01 - Secrets");
+        assert_eq!(items[1]["title"], "Dark - S01E02");
+        // Blade has no file; Arrival plays its better file.
+        assert_eq!(items[2]["type"], "movie");
+        assert_eq!(items[2]["id"], arrival.to_string());
+        assert_eq!(items[2]["file_id"], high.to_string());
+
+        let (status, _, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/collections/{}/playable", Uuid::new_v4()),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}
