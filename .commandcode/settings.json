@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(cd /home/arosenfeld/Code/mydia-rs/.claude/worktrees/agent-a4c55e7fa1f9fb17d && du -sh * .[!.]* 2>/dev/null | sort -rh | head -20; echo \"--- find targets ---\"; find . -maxdepth 4 -type d -name target 2>/dev/null | xargs -r du -sh 2>/dev/null | sort -rh | head -20)",
+      "Shell(ps:*)",
+      "Shell(grep:*)",
+      "Shell(ls:*)"
+    ],
+    "deny": [],
+    "defaultMode": "yolo"
+  }
+}
