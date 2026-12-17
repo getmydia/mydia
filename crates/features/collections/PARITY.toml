@@ -253,6 +253,9 @@ id = "table:smart_space_overrides"
 status = "verified"
 evidence = [
     "mydia-collections::entities::entities_load_from_baseline",
+    "mydia-collections::smart_space_overrides::partial_custom_update_keeps_unit_and_updates_grace",
+    "mydia-collections::smart_space_overrides::override_of_an_unknown_show_is_rejected",
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
+notes = "Per-show override row (`Rules.get_override/list_overrides/put_override`). `put_override` upserts through `Override.changeset/2`'s checks on the resulting row: a field absent from the attrs keeps what the row holds (so a partial `custom` update retains a stored unit or grace), a blank unit casts to nil, `inherit` deletes the row and is never stored, and only TV shows may carry an override."
 

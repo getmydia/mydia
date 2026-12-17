@@ -20,7 +20,8 @@ use crate::scan::walk::video_file;
 use crate::storage::{TRASH_DIR_NAME, is_s3_path};
 use crate::trash::store::default_root;
 
-const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "vtt"];
+/// `Subtitles.Sidecars.extensions/0` plus `.nfo` and `.edl`
+/// (`LibraryMove.Sidecars`' `@extensions`).
 const SIDECAR_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "vtt", "nfo", "edl"];
 const THUMB_EXTENSIONS: &[&str] = &["jpg", "png"];
 const EXACT_DENY: &[&str] = &["tvshow.nfo", "movie.nfo", "season.nfo"];
@@ -142,8 +143,9 @@ pub async fn sidecars_for(
         .all(lib.db.conn())
         .await
         .map_err(|e| e.to_string())?;
-    let siblings: Vec<media_files::Model> = all_rows
+    let mut siblings: Vec<media_files::Model> = all_rows
         .into_iter()
+        .filter(|row| row.id.0 != mf.id.0)
         .filter(|row| {
             row.relative_path.as_deref().is_some_and(|r| {
                 let p = dirs::join_storage(root, r);
@@ -153,6 +155,9 @@ pub async fn sidecars_for(
             })
         })
         .collect();
+    // `owned_by/2` weighs `media_file` among its siblings even when its row
+    // no longer sits there (a move asks which sidecars it left behind).
+    siblings.insert(0, mf.clone());
 
     Ok(candidates
         .into_iter()
@@ -161,18 +166,19 @@ pub async fn sidecars_for(
         .collect())
 }
 
+/// Whether `entry` belongs to the sibling `target_id`
+/// (`Subtitles.Sidecars.owned_by/2` through its `owning_media_file/2`): the
+/// sibling whose basename without its extension is the longest prefix of
+/// `entry`, ties broken by `FileRanking.best/1`. Every sidecar extension —
+/// subtitles, `.nfo`, `.edl` and `-thumb` images alike — follows this one
+/// rule, so `Movie.mkv` never takes `Movie.Extended.nfo` from the
+/// `Movie.Extended.mkv` beside it.
 fn owned_by_file(
     entry: &str,
     target_id: Uuid,
     siblings: &[media_files::Model],
     root: &str,
 ) -> bool {
-    let ext = ext_lower(entry);
-    if !SUBTITLE_EXTENSIONS.contains(&ext.as_str()) {
-        // Non-subtitle sidecars (.nfo, .edl, -thumb) aren't subject to the
-        // multi-file subtitle adopter tie-break, so they belong to the matching video.
-        return true;
-    }
     let mut best_len = 0usize;
     let mut tied: Vec<media_files::Model> = Vec::new();
     for sib in siblings {

@@ -2651,17 +2651,23 @@ notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan ph
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
-evidence = ["mydia-library::maintenance::library_move_plans_previews_executes_and_handles_cancel"]
-notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. SIMPLIFIED: subtitle rows' `file_path` is repointed via `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it, and media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
+evidence = [
+    "mydia-library::maintenance::library_move_plans_previews_executes_and_handles_cancel",
+    "mydia-library::maintenance::sidecars_follow_longest_prefix_ownership_in_multi_version_folders",
+    "mydia-library::maintenance::sidecars_tie_break_by_file_ranking",
+]
+notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. Sidecars of every form (subtitles, `.nfo`, `.edl`, `-thumb` images) are chosen through `Subtitles.Sidecars.owned_by/2` (`LibraryMove.Sidecars.for/1`): the sibling of the same directory and library path with the longest basename prefix owns each entry, ties broken by `FileRanking.best/1`. SIMPLIFIED: subtitle rows' `file_path` is repointed via `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it, and media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRename"
 status = "ported"
 evidence = [
     "mydia-library::maintenance::library_rename_renames_files_sidecars_and_emits_events",
+    "mydia-library::maintenance::sidecars_follow_longest_prefix_ownership_in_multi_version_folders",
+    "mydia-library::maintenance::sidecars_tie_break_by_file_ranking",
     "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
 ]
-notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. SIMPLIFIED: subtitle rows' `file_path` repointing uses `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it."
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. Sidecars use the same longest-prefix ownership rule as `LibraryMove`. SIMPLIFIED: subtitle rows' `file_path` repointing uses `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryReorganize"
@@ -2997,10 +3003,11 @@ evidence = [
     "mydia-library::imports::match_failures_record_backoff_and_clear_outstanding",
     "mydia-library::imports::rematch_drain_ingests_matches_and_counts_matcher_errors",
     "mydia-library::imports::import_run_scan_skips_samples_trailers_and_extras",
+    "mydia-library::delete::tests::provider_identity_matches_elixir_clause_order",
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
     "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
 ]
-notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths; import-run scans reject sample/trailer/extra files before insertion), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
+notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths; import-run scans reject sample/trailer/extra files before insertion), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, parked as dismissed rows by media-item deletion (`ImportCandidates.Store.provider_identity/1`'s clauses in Elixir's order: a source with its own id, then a source alone answering nil, then whichever id exists), and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
 [[entry]]
 id = "table:import_runs"
 status = "ported"

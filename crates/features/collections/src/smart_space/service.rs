@@ -573,7 +573,9 @@ impl SmartSpace {
     }
 
     /// `Rules.put_override/2`: `inherit` deletes the row (`Ok(None)`);
-    /// otherwise upserts it after `Override.changeset/2`'s checks.
+    /// otherwise upserts it after `Override.changeset/2`'s checks on the
+    /// resulting row (a field absent from the attrs keeps what the row holds,
+    /// and a blank unit casts to nil as Ecto's `cast/4` does).
     pub async fn put_override(
         &self,
         media_item_id: Uuid,
@@ -595,24 +597,18 @@ impl SmartSpace {
             .mode
             .clone()
             .or_else(|| existing.as_ref().map(|o| o.mode.clone()));
-        // A custom rule casts its unit and grace (blank ones fail); any
-        // other mode keeps what the row holds.
-        let custom = mode.as_deref() == Some("custom");
-        let unit = if custom {
-            attrs.unit.clone().filter(|u| !u.is_empty())
-        } else {
-            attrs
-                .unit
-                .clone()
-                .or_else(|| existing.as_ref().and_then(|o| o.unit.clone()))
+        // `Override.changeset/2` casts the attrs onto the existing row, so a
+        // field absent from them keeps the row's value and a blank string
+        // casts to nil; the checks then run on the resulting row. A custom
+        // rule needs both unit and grace, whether sent or already stored.
+        let unit = match attrs.unit.as_deref() {
+            Some("") => None,
+            Some(u) => Some(u.to_owned()),
+            None => existing.as_ref().and_then(|o| o.unit.clone()),
         };
-        let grace = if custom {
-            attrs.grace_days
-        } else {
-            attrs
-                .grace_days
-                .or_else(|| existing.as_ref().and_then(|o| o.grace_days.map(i64::from)))
-        };
+        let grace = attrs
+            .grace_days
+            .or_else(|| existing.as_ref().and_then(|o| o.grace_days.map(i64::from)));
         let mut errors = override_errors(mode.as_deref(), unit.as_deref(), grace);
         if errors.is_empty() && !self.is_tv_show(media_item_id).await? {
             errors.push(("media_item_id".to_owned(), "must be a TV show".to_owned()));

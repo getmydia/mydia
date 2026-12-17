@@ -75,14 +75,28 @@ fn storage_path(file: &media_files::Model, roots: &HashMap<Uuid, String>) -> Opt
     Some(dirs::join_storage(root, rel))
 }
 
-fn provider_identity(item: &media_items::Model) -> (Option<String>, Option<String>) {
-    match (item.metadata_source.as_deref(), item.tmdb_id, item.tvdb_id) {
-        (Some("tmdb"), Some(id), _) => (Some("tmdb".into()), Some(id.to_string())),
-        (_, _, Some(id)) => (Some("tvdb".into()), Some(id.to_string())),
-        (Some("tmdb"), None, _) => (Some("tmdb".into()), None),
-        (Some("tvdb"), _, None) => (Some("tvdb".into()), None),
-        (_, Some(id), None) => (Some("tmdb".into()), Some(id.to_string())),
-        _ => (None, None),
+/// The provider identity a parked import candidate is stamped with
+/// (`ImportCandidates.Store.provider_identity/1`), in Elixir's clause order: a
+/// source agrees with its own id first, then either source stands alone, and
+/// only then does whichever id exists decide.
+#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+fn provider_identity(
+    metadata_source: Option<&str>,
+    tmdb_id: Option<i32>,
+    tvdb_id: Option<i32>,
+) -> (Option<String>, Option<String>) {
+    match metadata_source {
+        // `{metadata_source: :tmdb, tmdb_id: id}` before `{metadata_source: :tmdb}`:
+        // the source sets the type and only its own id is used, even when the
+        // other provider's id is present.
+        Some("tmdb") => (Some("tmdb".into()), tmdb_id.map(|id| id.to_string())),
+        Some("tvdb") => (Some("tvdb".into()), tvdb_id.map(|id| id.to_string())),
+        // `{tvdb_id: id}` before `{tmdb_id: id}`: whichever id exists decides.
+        _ => match (tvdb_id, tmdb_id) {
+            (Some(id), _) => (Some("tvdb".into()), Some(id.to_string())),
+            (None, Some(id)) => (Some("tmdb".into()), Some(id.to_string())),
+            (None, None) => (None, None),
+        },
     }
 }
 
@@ -128,7 +142,8 @@ async fn upsert_candidate(
     };
     let library_root = root.unwrap_or("");
     let anchor = anchor_for(&absolute, library_root);
-    let (provider_type, provider_id) = provider_identity(item);
+    let (provider_type, provider_id) =
+        provider_identity(item.metadata_source.as_deref(), item.tmdb_id, item.tvdb_id);
     let existing = import_candidates::Entity::find()
         .filter(import_candidates::Column::LibraryPathId.eq(library_path_id))
         .filter(import_candidates::Column::RelativePath.eq(relative_path))
@@ -476,5 +491,63 @@ impl Library {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::provider_identity;
+
+    /// `ImportCandidates.Store.provider_identity/1`'s clauses in Elixir's
+    /// order: a source with its own id, then a source alone, then whichever id
+    /// exists. A `tmdb` source without a `tmdb_id` answers `("tmdb", nil)` even
+    /// when a `tvdb_id` is present.
+    #[test]
+    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    fn provider_identity_matches_elixir_clause_order() {
+        let tmdb = |source: Option<&str>, tmdb_id, tvdb_id| {
+            assert_eq!(
+                provider_identity(source, tmdb_id, tvdb_id),
+                (Some("tmdb".to_owned()), Some("100".to_owned()))
+            );
+        };
+        let tvdb = |source: Option<&str>, tmdb_id, tvdb_id| {
+            assert_eq!(
+                provider_identity(source, tmdb_id, tvdb_id),
+                (Some("tvdb".to_owned()), Some("200".to_owned()))
+            );
+        };
+
+        // A source agreeing with its own id wins, whatever else is stored.
+        tmdb(Some("tmdb"), Some(100), Some(200));
+        tmdb(Some("tmdb"), Some(100), None);
+        tvdb(Some("tvdb"), Some(100), Some(200));
+        tvdb(Some("tvdb"), None, Some(200));
+
+        // A source alone keeps its type and carries no id, even when the other
+        // provider's id is present (GAP-46).
+        assert_eq!(
+            provider_identity(Some("tmdb"), None, Some(200)),
+            (Some("tmdb".to_owned()), None)
+        );
+        assert_eq!(
+            provider_identity(Some("tvdb"), Some(100), None),
+            (Some("tvdb".to_owned()), None)
+        );
+        assert_eq!(
+            provider_identity(Some("tmdb"), None, None),
+            (Some("tmdb".to_owned()), None)
+        );
+        assert_eq!(
+            provider_identity(Some("tvdb"), None, None),
+            (Some("tvdb".to_owned()), None)
+        );
+
+        // With no recognised source, whichever id exists decides; tvdb first.
+        tvdb(None, Some(100), Some(200));
+        tvdb(None, None, Some(200));
+        tmdb(None, Some(100), None);
+        tmdb(Some("imdb"), Some(100), None);
+        assert_eq!(provider_identity(None, None, None), (None, None));
     }
 }

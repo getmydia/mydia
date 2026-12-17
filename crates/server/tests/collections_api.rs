@@ -693,6 +693,75 @@ async fn smart_space_lists_upcoming_and_manages_keeps() {
             .await;
         assert_eq!(body["rule"], json!({"unit": "season", "grace_days": 7}));
         assert_eq!(body["due"].as_array().unwrap().len(), 1);
+
+        // A custom override, then a partial update of it: Elixir casts the
+        // attrs onto the existing row (`Override.changeset/2`), so the stored
+        // unit is kept and only the grace changes (GAP-32).
+        let override_url = format!("/api/v1/collections/smart-space/shows/{show}/override");
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &override_url,
+                Some(json!({"mode": "custom", "unit": "episode", "grace_days": 3})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["mode"], "custom", "{body}");
+        assert_eq!(body["unit"], "episode", "{body}");
+        assert_eq!(body["grace_days"], 3, "{body}");
+
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &override_url,
+                Some(json!({"mode": "custom", "grace_days": 14})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["mode"], "custom", "{body}");
+        assert_eq!(body["unit"], "episode", "{body}");
+        assert_eq!(body["grace_days"], 14, "{body}");
+        let (_, body, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/collections/smart-space/shows/{show}"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(body["override"]["unit"], "episode", "{body}");
+        assert_eq!(body["override"]["grace_days"], 14, "{body}");
+        assert_eq!(
+            body["rule"],
+            json!({"unit": "episode", "grace_days": 14}),
+            "{body}"
+        );
+
+        // Only the unit sent: the stored grace is kept.
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &override_url,
+                Some(json!({"mode": "custom", "unit": "season"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["mode"], "custom", "{body}");
+        assert_eq!(body["unit"], "season", "{body}");
+        assert_eq!(body["grace_days"], 14, "{body}");
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &override_url,
+                Some(json!({"mode": "inherit"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, Value::Null);
     }
 }
 

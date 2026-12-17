@@ -598,6 +598,197 @@ async fn sidecar_cleanup_previews_and_moves_only_orphans() {
     }
 }
 
+/// `LibraryMove.Sidecars.for/1` passes every sidecar form — subtitles,
+/// `.nfo`, `.edl` and `-thumb` images alike — through
+/// `Subtitles.Sidecars.owned_by/2`: the sibling whose basename is the longest
+/// prefix of the entry owns it. In a multi-version folder `Movie.Extended.nfo`
+/// and `Movie.Extended.edl` belong to `Movie.Extended.mkv` only, never to
+/// `Movie.mkv` beside it.
+#[tokio::test]
+async fn sidecars_follow_longest_prefix_ownership_in_multi_version_folders() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("movies");
+        let trash = tmp.path().join("trash");
+        let folder = root.join("Movie (2010)");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let base_rel = "Movie (2010)/Movie.mkv";
+        let extended_rel = "Movie (2010)/Movie.Extended.mkv";
+        for (name, bytes) in [
+            ("Movie.mkv", &b"base"[..]),
+            ("Movie.Extended.mkv", &b"extended"[..]),
+            ("Movie.nfo", &b"<movie/>"[..]),
+            ("Movie.en.srt", &b"base-sub"[..]),
+            ("Movie-thumb.jpg", &b"base-thumb"[..]),
+            ("Movie.Extended.nfo", &b"<movie/>"[..]),
+            ("Movie.Extended.edl", &b"0.0 1.0 0"[..]),
+            ("Movie.Extended.en.srt", &b"extended-sub"[..]),
+            ("Movie.Extended-thumb.jpg", &b"extended-thumb"[..]),
+        ] {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(Item::new("Movie").id(item_id).year(2010))
+            .await;
+        let base_id = insert_movie_file_with_rel(
+            tdb.db(),
+            item_id,
+            lp_id,
+            base_rel,
+            None,
+            Some("720p"),
+            None,
+        )
+        .await;
+        let extended_id = insert_movie_file_with_rel(
+            tdb.db(),
+            item_id,
+            lp_id,
+            extended_rel,
+            None,
+            Some("1080p"),
+            None,
+        )
+        .await;
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![TestPaths::lp(
+            lp_id,
+            root.to_str().unwrap(),
+            false,
+            false,
+        )]));
+        let (state, _, _) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+        let lib = Library::from_state(&state);
+        let base = media_files::Entity::find_by_id(DbUuid(base_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let extended = media_files::Entity::find_by_id(DbUuid(extended_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let root_str = root.to_str().unwrap();
+
+        let names = |paths: Vec<String>| -> Vec<String> {
+            let mut names: Vec<String> = paths
+                .into_iter()
+                .map(|p| {
+                    std::path::Path::new(&p)
+                        .file_name()
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .to_owned()
+                })
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            names(sidecars::sidecars_for(&lib, &base, root_str).await.unwrap()),
+            vec!["Movie-thumb.jpg", "Movie.en.srt", "Movie.nfo"],
+            "{backend:?}"
+        );
+        assert_eq!(
+            names(
+                sidecars::sidecars_for(&lib, &extended, root_str)
+                    .await
+                    .unwrap()
+            ),
+            vec![
+                "Movie.Extended-thumb.jpg",
+                "Movie.Extended.edl",
+                "Movie.Extended.en.srt",
+                "Movie.Extended.nfo",
+            ],
+            "{backend:?}"
+        );
+    }
+}
+
+/// `Movie.mkv` beside `Movie.mp4` tie on the longest prefix, so
+/// `FileRanking.best/1` picks the winner; the losing sibling takes none of
+/// their shared sidecars.
+#[tokio::test]
+async fn sidecars_tie_break_by_file_ranking() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("movies");
+        let trash = tmp.path().join("trash");
+        let folder = root.join("Movie (2010)");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let hd_rel = "Movie (2010)/Movie.mkv";
+        let sd_rel = "Movie (2010)/Movie.mp4";
+        for (name, bytes) in [
+            ("Movie.mkv", &b"hd"[..]),
+            ("Movie.mp4", &b"sd"[..]),
+            ("Movie.nfo", &b"<movie/>"[..]),
+            ("Movie.en.srt", &b"sub"[..]),
+            ("Movie-thumb.jpg", &b"thumb"[..]),
+        ] {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(Item::new("Movie").id(item_id).year(2010))
+            .await;
+        let hd_id =
+            insert_movie_file_with_rel(tdb.db(), item_id, lp_id, hd_rel, None, Some("1080p"), None)
+                .await;
+        let sd_id =
+            insert_movie_file_with_rel(tdb.db(), item_id, lp_id, sd_rel, None, Some("720p"), None)
+                .await;
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![TestPaths::lp(
+            lp_id,
+            root.to_str().unwrap(),
+            false,
+            false,
+        )]));
+        let (state, _, _) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+        let lib = Library::from_state(&state);
+        let hd = media_files::Entity::find_by_id(DbUuid(hd_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let sd = media_files::Entity::find_by_id(DbUuid(sd_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let root_str = root.to_str().unwrap();
+
+        let mut hd_sidecars = sidecars::sidecars_for(&lib, &hd, root_str).await.unwrap();
+        hd_sidecars.sort();
+        let expected: Vec<String> = ["Movie-thumb.jpg", "Movie.en.srt", "Movie.nfo"]
+            .into_iter()
+            .map(|n| folder.join(n).to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(hd_sidecars, expected, "{backend:?}");
+        assert!(
+            sidecars::sidecars_for(&lib, &sd, root_str)
+                .await
+                .unwrap()
+                .is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn scan_and_maintenance_routes_enqueue_jobs_with_admin_auth() {
     for backend in backends() {
