@@ -4,9 +4,11 @@ import { api } from "../../api/client";
 import { type User, meQuery, useBootstrap, useMe } from "../../app/auth";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { AddDefaultsCard } from "./AddDefaultsCard";
+import { AppLink, Field, HeroIcon, SelectField } from "./kit";
 import { errorMessage } from "./messages";
 import { OidcSection, PasskeysSection } from "./ProfilePasskeys";
 import { TwoFactorSection } from "./ProfileTwoFactor";
+import { zoneGroups } from "./timeZones";
 
 /** A server error body's message; anything else (a network error) is not shown raw. */
 class ApiFailure extends Error {
@@ -38,22 +40,22 @@ const DARK_THEMES = [
   ["zinc-dark", "Zinc Dark"],
 ] as const;
 
-/** `Mydia.Locale` native names. */
+/**
+ * `Mydia.Locale.available/0` native names with their translation completion, as
+ * Elixir's `language_label/1` writes them ("Español · 86%"; English is plain).
+ */
+// SIMPLIFIED(accounts): the completion percentages are those of the baseline
+// commit's gettext catalogs; the API does not report them, so they are fixed
+// here. A full port serves `Mydia.Locale.available/0` with its completion.
 export const LANGUAGES: [string, string][] = [
   ["en", "English"],
-  ["es", "Español"],
-  ["pt_BR", "Português (Brasil)"],
-  ["sr", "Српски"],
-  ["cnr", "Crnogorski"],
+  ["es", "Español · 86%"],
+  ["pt_BR", "Português (Brasil) · 86%"],
+  ["sr", "Српски · 99%"],
+  ["cnr", "Crnogorski · 99%"],
 ];
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
-
-function timeZones(current: string): string[] {
-  const zones = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
-  const all = zones.includes("UTC") ? zones : ["UTC", ...zones];
-  return current && !all.includes(current) ? [current, ...all] : all;
-}
 
 function formatDateTime(date: Date, prefs: Prefs, locale: string): string {
   const clock = str(prefs.clock_format, "auto");
@@ -70,48 +72,102 @@ function formatDateTime(date: Date, prefs: Prefs, locale: string): string {
   }
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, icon, id, children }: { title: string; icon?: string; id?: string; children: ReactNode }) {
   return (
-    <section className="card bg-base-100 shadow-sm">
+    <div id={id} className="card bg-base-100 shadow-sm">
       <div className="card-body">
-        <h2 className="card-title mb-4 text-lg">{title}</h2>
+        <h2 className="card-title text-lg mb-4">
+          {icon && (
+            <>
+              <HeroIcon name={icon} className="w-5 h-5" />{" "}
+            </>
+          )}
+          {title}
+        </h2>
         {children}
       </div>
-    </section>
+    </div>
   );
 }
 
 function Hint({ children }: { children: ReactNode }) {
-  return <p className="mb-3 text-sm text-base-content/60">{children}</p>;
+  return <p className="text-sm text-base-content/60 mb-3">{children}</p>;
 }
 
-/** A joined row of radio buttons, as Elixir's segmented control. */
+/** `MydiaWeb.SegmentedControl`: a join of buttons, one `aria-pressed`. */
 function Segmented({
-  name,
+  id,
   label,
   value,
   options,
   onChange,
 }: {
-  name: string;
+  id: string;
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; icon?: string }[];
   onChange: (value: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="join join-vertical w-full sm:join-horizontal sm:w-auto">
-      {options.map((o) => (
-        <label key={o.value} className={`btn join-item${o.value === value ? " btn-primary" : ""}`}>
+    <div id={id} className="join join-vertical w-full sm:join-horizontal sm:w-auto" role="group" aria-label={label}>
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            className={`btn join-item gap-1.5 ${selected ? "btn-primary" : "border-base-content/20 dark:hover:bg-base-300"}`}
+            aria-pressed={selected}
+            onClick={() => onChange(o.value)}
+          >
+            {o.icon && <HeroIcon name={o.icon} className="w-4 h-4" />}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** `radius_picker/1`: each preset's `--radius-box` drawn as a corner glyph. */
+const RADII = [
+  ["theme", null],
+  ["sharp", "0.25rem"],
+  ["soft", "0.5rem"],
+  ["round", "0.75rem"],
+] as const;
+
+function RadiusPicker({ selected, onPick }: { selected: string; onPick: (id: string) => void }) {
+  const t = useT();
+  const labels: Record<string, string> = { theme: t("Theme"), sharp: t("Sharp"), soft: t("Soft"), round: t("Round") };
+  return (
+    <div
+      id="theme-radius-picker"
+      className="join join-vertical w-full sm:join-horizontal sm:w-auto"
+      role="radiogroup"
+      aria-label={t("Corners")}
+    >
+      {RADII.map(([value, corner]) => (
+        <label key={value} className={`btn join-item${value === selected ? " btn-primary" : ""}`}>
           <input
+            id={`theme-radius-${value}`}
             type="radio"
-            name={name}
-            value={o.value}
-            checked={o.value === value}
-            onChange={() => onChange(o.value)}
+            name="theme_radius"
+            value={value}
+            checked={value === selected}
+            onChange={() => onPick(value)}
             className="sr-only"
           />
-          {o.label}
+          {corner === null ? (
+            <HeroIcon name="swatch" className="size-4" />
+          ) : (
+            <span
+              className="inline-block size-4 border-t-2 border-l-2 border-current"
+              style={{ borderTopLeftRadius: corner }}
+              aria-hidden="true"
+            />
+          )}
+          {labels[value]}
         </label>
       ))}
     </div>
@@ -119,6 +175,7 @@ function Segmented({
 }
 
 function ThemeGallery({
+  id,
   title,
   slot,
   themes,
@@ -126,6 +183,7 @@ function ThemeGallery({
   inUse,
   onPick,
 }: {
+  id: string;
   title: string;
   slot: "light" | "dark";
   themes: readonly (readonly [string, string])[];
@@ -135,35 +193,48 @@ function ThemeGallery({
 }) {
   const t = useT();
   return (
-    <fieldset className="mt-6">
+    <fieldset id={id} className="mt-6">
       <legend className="mb-3 flex items-center gap-2 text-sm font-medium">
         {title}
-        {inUse && <span className="badge badge-primary badge-sm">{t("In use")}</span>}
+        {inUse && (
+          <span data-role="in-use" className="badge badge-primary badge-sm">
+            {t("In use")}
+          </span>
+        )}
       </legend>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {themes.map(([id, label]) => (
-          <label key={id} className="group cursor-pointer">
+        {themes.map(([themeId, label]) => (
+          <label key={themeId} id={`${id}-${themeId}`} className="group cursor-pointer">
             <input
               type="radio"
               name={`${slot}_theme`}
-              value={id}
-              checked={id === selected}
-              onChange={() => onPick(id)}
+              value={themeId}
+              checked={themeId === selected}
+              onChange={() => onPick(themeId)}
               className="peer sr-only"
             />
-            <div className="rounded-box ring-offset-2 ring-offset-base-100 transition peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-base-content/40">
-              <div data-theme={id} className="rounded-box border border-base-300 bg-base-200 p-2 text-base-content">
+            <div className="rounded-box ring-offset-2 ring-offset-base-100 transition duration-150 group-hover:-translate-y-0.5 peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-base-content/40">
+              <div data-theme={themeId} className="rounded-box border border-base-300 bg-base-200 p-2 text-base-content">
                 <div className="flex gap-2">
                   <div className="aspect-[2/3] w-8 shrink-0 rounded bg-base-300" />
                   <div className="flex-1 space-y-1.5">
                     <div className="h-2 w-3/4 rounded bg-base-content/70" />
                     <div className="h-2 w-1/2 rounded bg-base-content/30" />
+                    <div className="flex gap-1 pt-0.5">
+                      <span className="h-2 w-3 rounded-full bg-info" />
+                      <span className="h-2 w-3 rounded-full bg-success" />
+                      <span className="h-2 w-3 rounded-full bg-warning" />
+                      <span className="h-2 w-3 rounded-full bg-error" />
+                    </div>
                     <div className="h-3 w-10 rounded bg-primary" />
                   </div>
                 </div>
               </div>
             </div>
-            <span className="mt-2 block text-sm">{label}</span>
+            <span className="mt-2 flex items-center gap-1 text-sm">
+              {themeId === selected && <HeroIcon name="check-circle-mini" className="size-4 text-primary" />}
+              {label}
+            </span>
           </label>
         ))}
       </div>
@@ -171,16 +242,21 @@ function ThemeGallery({
   );
 }
 
+/** Elixir shows only an external avatar URL in the field; an uploaded `/generated/avatars/` one stays out of it. */
+const GENERATED_AVATAR = "/generated/avatars/";
+const externalAvatarUrl = (url: string | null | undefined) =>
+  url && !url.startsWith(GENERATED_AVATAR) ? url : "";
+
 function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(me.display_name ?? "");
-  const [avatarUrl, setAvatarUrl] = useState(me.avatar_url ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(externalAvatarUrl(me.avatar_url));
   const [error, setError] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: async () => {
+  const update = useMutation({
+    mutationFn: async (avatar: string) => {
       const { data, error } = await api.PATCH("/api/v1/accounts/me", {
-        body: { display_name: displayName.trim(), avatar_url: avatarUrl.trim() },
+        body: { display_name: displayName.trim(), avatar_url: avatar },
       });
       if (error || !data) throw new ApiFailure(errorMessage(error), error);
       return data;
@@ -194,37 +270,71 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate();
+    const typed = avatarUrl.trim();
+    // A blank field keeps an uploaded avatar, as Elixir's `validate_profile` does.
+    update.mutate(typed === "" && me.avatar_url?.startsWith(GENERATED_AVATAR) ? me.avatar_url : typed);
   };
   return (
-    <Card title={t("Edit Profile")}>
-      <form onSubmit={submit} className="space-y-4">
-        <label className="form-control w-full">
-          <span className="label-text mb-1 block font-medium">{t("Display Name")}</span>
-          <input
-            className="input input-bordered w-full"
-            value={displayName}
-            placeholder={t("Your display name")}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-        </label>
-        <label className="form-control w-full">
-          <span className="label-text mb-1 block font-medium">{t("Avatar URL")}</span>
-          <input
-            className="input input-bordered w-full"
-            value={avatarUrl}
-            placeholder={t("https://example.com/avatar.jpg")}
-            onChange={(e) => setAvatarUrl(e.target.value)}
-          />
-        </label>
+    <Card title={t("Edit Profile")} icon="user">
+      <form id="profile-form" onSubmit={submit} className="space-y-4">
+        <Field
+          type="text"
+          name="user[display_name]"
+          id="profile-form_display_name"
+          label={t("Display Name")}
+          placeholder={t("Your display name")}
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+        />
+        <div className="form-control">
+          <label className="label">
+            <span className="label-text font-medium">{t("Avatar Image")}</span>
+          </label>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              {/* SIMPLIFIED(accounts): the API has no avatar upload endpoint (Elixir stores the image
+                  under /generated/avatars/); the picker is shown disabled until one exists. */}
+              <input
+                type="file"
+                name="avatar"
+                accept=".jpg,.jpeg,.png,.webp,.gif"
+                disabled
+                className="file-input file-input-bordered file-input-primary w-full"
+              />
+              {me.avatar_url && (
+                <button
+                  type="button"
+                  id="remove-avatar-btn"
+                  className="btn btn-outline btn-error shrink-0"
+                  disabled={update.isPending}
+                  onClick={() => update.mutate("")}
+                >
+                  <HeroIcon name="trash" className="w-4 h-4" /> {t("Remove Avatar")}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="divider text-xs text-base-content/50">{t("OR PROVIDE AN IMAGE URL")}</div>
+        <Field
+          type="text"
+          name="user[avatar_url]"
+          id="profile-form_avatar_url"
+          label={t("Avatar URL")}
+          placeholder={t("https://example.com/avatar.jpg")}
+          value={avatarUrl}
+          onChange={(e) => setAvatarUrl(e.target.value)}
+        />
         {error && (
           <p role="alert" className="text-sm text-error">
             {error}
           </p>
         )}
-        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
-          {t("Save Changes")}
-        </button>
+        <div className="flex justify-end pt-2">
+          <button type="submit" className="btn btn-primary" disabled={update.isPending}>
+            <HeroIcon name="check" className="w-4 h-4" /> {t("Save Changes")}
+          </button>
+        </div>
       </form>
     </Card>
   );
@@ -262,56 +372,59 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
     }
   };
   return (
-    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+    <div id="password-modal" className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
       <div className="modal-box">
-        <h3 id="password-modal-title" className="mb-4 text-lg font-bold">
+        <button
+          type="button"
+          className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2"
+          aria-label={t("Close")}
+          onClick={onClose}
+        >
+          <HeroIcon name="x-mark" className="w-4 h-4" />
+        </button>
+        <h3 id="password-modal-title" className="font-bold text-lg mb-4">
           {t("Change Password")}
         </h3>
         {error && (
           <div role="alert" className="alert alert-error mb-4">
+            <HeroIcon name="exclamation-circle" className="w-5 h-5" />
             <span>{error}</span>
           </div>
         )}
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("Current Password")}</span>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              className="input input-bordered w-full"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
-          </label>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("New Password")}</span>
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              className="input input-bordered w-full"
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
-            />
-          </label>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block">{t("Confirm New Password")}</span>
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              className="input input-bordered w-full"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-          </label>
+        <form id="password-form" onSubmit={submit} noValidate className="space-y-4">
+          <Field
+            type="password"
+            name="password[current_password]"
+            label={t("Current Password")}
+            required
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
+          <Field
+            type="password"
+            name="password[new_password]"
+            label={t("New Password")}
+            required
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+          />
+          <Field
+            type="password"
+            name="password[confirm_password]"
+            label={t("Confirm New Password")}
+            required
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t("Cancel")}
             </button>
             <button type="submit" className="btn btn-primary" disabled={change.isPending}>
-              {t("Update Password")}
+              <HeroIcon name="check" className="w-4 h-4" /> {t("Update Password")}
             </button>
           </div>
         </form>
@@ -368,16 +481,22 @@ export function ProfilePage() {
   const hasPassword = user.auth_type !== "oidc";
   const authType = { local: t("Local"), both: t("Local + SSO"), oidc: t("OpenID Connect (SSO)") }[user.auth_type];
   const initial = (user.display_name || user.username || user.email || "U").charAt(0).toUpperCase();
+  const serverZone = bootstrap.data?.instance_time_zone ?? "UTC";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">{t("Profile & Preferences")}</h1>
-        <p className="text-base-content/70">{t("Manage your account and customize your experience")}</p>
+    <div className="max-w-4xl mx-auto">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">{t("Profile & Preferences")}</h1>
+          <p className="text-base-content/70 mt-1">{t("Manage your account and customize your experience")}</p>
+        </div>
       </div>
 
       {flash && (
-        <div role={flash.kind === "error" ? "alert" : "status"} className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}>
+        <div
+          role={flash.kind === "error" ? "alert" : "status"}
+          className={`alert mb-6 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
+        >
           <span>{flash.text}</span>
           <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Close")} onClick={() => setFlash(null)}>
             ×
@@ -385,67 +504,77 @@ export function ProfilePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-1">
-          <Card title={t("Account Info")}>
-            <div className="mb-4 flex justify-center">
-              <div className="avatar placeholder">
-                <div className="h-24 w-24 rounded-full bg-primary text-primary-content">
-                  {user.avatar_url ? (
-                    <img src={user.avatar_url} alt={t("Avatar")} className="rounded-full" />
-                  ) : (
-                    <span className="text-3xl">{initial}</span>
-                  )}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-1 min-w-0">
+          <div className="card bg-base-100 shadow-sm">
+            <div className="card-body">
+              <h2 className="card-title text-lg mb-4">{t("Account Info")}</h2>
+              <div className="flex justify-center mb-4">
+                <div className="avatar placeholder">
+                  <div className="bg-primary text-primary-content rounded-full w-24 h-24">
+                    {user.avatar_url ? (
+                      <img src={user.avatar_url} alt={t("Avatar")} className="rounded-full" />
+                    ) : (
+                      <span className="text-3xl">{initial}</span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-            <dl className="space-y-3">
-              {(
-                [
-                  [t("Username"), user.username || "-"],
-                  [t("Email"), user.email || "-"],
-                  [t("Role"), user.role],
-                  [t("Authentication"), authType],
+              <div className="space-y-3">
+                {(
                   [
-                    t("Last Login"),
-                    user.last_login_at ? formatDateTime(new Date(user.last_login_at), prefs, locale) : t("Never"),
-                  ],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-xs uppercase tracking-wide text-base-content/50">{label}</dt>
-                  <dd>
-                    <p className={`font-medium${label === t("Role") ? " capitalize" : ""}`}>{value}</p>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
+                    [t("Username"), user.username || "-", "font-medium"],
+                    [t("Email"), user.email || "-", "font-medium"],
+                    [t("Role"), user.role, "font-medium capitalize"],
+                    [t("Authentication"), authType, "font-medium"],
+                    [
+                      t("Last Login"),
+                      user.last_login_at ? formatDateTime(new Date(user.last_login_at), prefs, locale) : t("Never"),
+                      "font-medium",
+                    ],
+                  ] as const
+                ).map(([label, value, cls]) => (
+                  <div key={label}>
+                    <span className="text-xs text-base-content/50 uppercase tracking-wide">{label}</span>
+                    <p
+                      className={cls}
+                      {...(label === t("Authentication") ? { id: "auth-method", "data-method": user.auth_type } : {})}
+                    >
+                      {value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="min-w-0 space-y-6 lg:col-span-2">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
           <ProfileForm key={`${user.display_name}|${user.avatar_url}`} me={user} onFlash={setFlash} />
 
-          <Card title={t("Appearance")}>
+          <Card title={t("Appearance")} icon="paint-brush">
             <div className="form-control w-full">
-              <span className="label-text mb-1 font-medium">{t("Theme")}</span>
+              <label className="label max-sm:min-h-6" htmlFor="theme-picker">
+                <span className="label-text font-medium">{t("Theme")}</span>
+              </label>
               <Hint>
                 {t(
                   "Choose how Mydia looks. System follows your device, using your light theme by day and your dark theme by night.",
                 )}
               </Hint>
               <Segmented
-                name="theme_mode"
+                id="theme-picker"
                 label={t("Theme")}
                 value={mode}
                 options={[
-                  { value: "system", label: t("System") },
-                  { value: "light", label: t("Light") },
-                  { value: "dark", label: t("Dark") },
+                  { value: "system", label: t("System"), icon: "computer-desktop" },
+                  { value: "light", label: t("Light"), icon: "sun" },
+                  { value: "dark", label: t("Dark"), icon: "moon" },
                 ]}
                 onChange={(v) => save({ theme: v }, themeFailure)}
               />
               <ThemeGallery
+                id="light-theme-gallery"
                 title={t("Light theme")}
                 slot="light"
                 themes={LIGHT_THEMES}
@@ -454,6 +583,7 @@ export function ProfilePage() {
                 onPick={(id) => save({ light_theme: id }, themeFailure)}
               />
               <ThemeGallery
+                id="dark-theme-gallery"
                 title={t("Dark theme")}
                 slot="dark"
                 themes={DARK_THEMES}
@@ -463,30 +593,28 @@ export function ProfilePage() {
               />
             </div>
 
-            <div className="form-control mt-6 w-full">
-              <span className="label-text mb-1 font-medium">{t("Corners")}</span>
+            <div className="form-control w-full mt-6">
+              <span className="label-text font-medium">{t("Corners")}</span>
               <Hint>{t("How round cards, buttons and inputs are. Theme keeps each theme's own corners.")}</Hint>
-              <Segmented
-                name="theme_radius"
-                label={t("Corners")}
-                value={radius}
-                options={[
-                  { value: "theme", label: t("Theme") },
-                  { value: "sharp", label: t("Sharp") },
-                  { value: "soft", label: t("Soft") },
-                  { value: "round", label: t("Round") },
-                ]}
-                onChange={(v) => save({ radius: v }, themeFailure)}
-              />
+              <RadiusPicker selected={radius} onPick={(v) => save({ radius: v }, themeFailure)} />
             </div>
 
-            <div className="form-control mt-6 w-full">
-              <span className="label-text mb-1 font-medium">{t("Language")}</span>
-              <label>
-                <span className="label-text mb-1 block">{t("Interface language")}</span>
-                <select
-                  className="select select-bordered w-full sm:w-auto"
+            <div className="form-control w-full mt-6" id="interface-language-settings">
+              <span id="interface-language-title" className="label-text font-medium">
+                {t("Language")}
+              </span>
+              <Hint>
+                {t(
+                  "Automatic follows your browser. Percentages show how much of Mydia is translated; the rest stays in English.",
+                )}
+              </Hint>
+              <form id="interface-language-form" onSubmit={(e) => e.preventDefault()}>
+                <SelectField
+                  id="interface-language-select"
+                  name="interface_language"
+                  label={t("Interface language")}
                   value={language}
+                  options={[[t("Automatic (browser language)"), "auto"], ...LANGUAGES.map(([c, n]) => [n, c] as const)]}
                   onChange={(e) =>
                     save({ interface_language: e.target.value }, t("Could not save your language"), (merged) => {
                       const code = resolveLocale({
@@ -498,46 +626,44 @@ export function ProfilePage() {
                       document.documentElement.lang = code.replace("_", "-");
                     })
                   }
-                >
-                  <option value="auto">{t("Automatic (browser language)")}</option>
-                  {LANGUAGES.map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </form>
             </div>
 
-            <div className="form-control mt-6 w-full">
-              <span className="label-text mb-1 font-medium">{t("Date & time")}</span>
+            <div className="form-control w-full mt-6" id="time-display-settings">
+              <span className="label-text font-medium">{t("Date & time")}</span>
               <Hint>
                 {t("Times across Mydia are shown in this zone. The server default comes from the %{tz} setting.", {
                   tz: "TZ",
                 })}
               </Hint>
-              <label>
-                <span className="label-text mb-1 block">{t("Time zone")}</span>
-                <select
-                  className="select select-bordered w-full sm:w-auto"
+              <form id="time-display-form" onSubmit={(e) => e.preventDefault()}>
+                <SelectField
+                  id="time-zone-select"
+                  name="time_zone"
+                  label={t("Time zone")}
                   value={zone}
+                  prompt={t("Server default (%{zone})", { zone: serverZone })}
                   onChange={(e) => save({ time_zone: e.target.value === "" ? null : e.target.value }, timeFailure)}
                 >
-                  <option value="">{t("Server default (%{zone})", { zone: "UTC" })}</option>
-                  {timeZones(zone).map((z) => (
-                    <option key={z} value={z}>
-                      {z}
-                    </option>
+                  {zoneGroups().map((group) => (
+                    <optgroup key={group.region} label={group.region}>
+                      {group.zones.map((z) => (
+                        <option key={z.value} value={z.value}>
+                          {z.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
-                </select>
-              </label>
+                </SelectField>
+              </form>
               <div className="mt-4">
                 <Segmented
-                  name="clock_format"
+                  id="clock-format-picker"
                   label={t("Clock")}
                   value={str(prefs.clock_format, "auto")}
                   options={[
-                    { value: "auto", label: t("Auto (%{format})", { format: autoClock(locale) }) },
+                    { value: "auto", label: t("Auto (%{format})", { format: autoClock(locale, t) }) },
                     { value: "12", label: t("12-hour") },
                     { value: "24", label: t("24-hour") },
                   ]}
@@ -546,7 +672,7 @@ export function ProfilePage() {
               </div>
               <div className="mt-4">
                 <Segmented
-                  name="week_start"
+                  id="week-start-picker"
                   label={t("Week starts on")}
                   value={str(prefs.week_start, "auto")}
                   options={[
@@ -557,60 +683,77 @@ export function ProfilePage() {
                   onChange={(v) => save({ week_start: v }, timeFailure)}
                 />
               </div>
-              <p className="mt-3 text-sm text-base-content/60">
+              <p id="time-display-preview" className="text-sm text-base-content/60 mt-3">
                 {t("Now:")} {formatDateTime(new Date(), prefs, locale)}
               </p>
             </div>
 
             <div className="divider my-2" />
+
             <div className="form-control w-full">
-              <span className="label-text mb-1 font-medium">{t("Player")}</span>
+              <span className="label-text font-medium">{t("Player")}</span>
               <Hint>
                 {t(
                   "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly.",
                 )}
               </Hint>
-              <label className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  className="toggle toggle-primary"
-                  checked={prefs.hide_player === true}
-                  onChange={(e) =>
-                    save({ hide_player: e.target.checked }, t("Failed to update the player setting"))
-                  }
-                />
-                <span>{t("Hide the player")}</span>
-              </label>
+              <div className="fieldset mb-2">
+                <label>
+                  <span className="label">
+                    <input
+                      type="checkbox"
+                      id="hide-player-toggle"
+                      name="hide_player"
+                      value="true"
+                      className="toggle toggle-primary"
+                      checked={prefs.hide_player === true}
+                      onChange={(e) => save({ hide_player: e.target.checked }, t("Failed to update the player setting"))}
+                    />
+                    {t("Hide the player")}
+                  </span>
+                </label>
+              </div>
             </div>
           </Card>
 
-          <Card title={t("Security")}>
+          <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />
+
+          <Card title={t("Security")} icon="shield-check">
             {hasPassword ? (
               <>
-                <p className="mb-4 text-base-content/70">{t("Change your password to keep your account secure.")}</p>
-                <div>
-                  <button type="button" className="btn btn-outline" onClick={() => setPasswordOpen(true)}>
-                    {t("Change Password")}
-                  </button>
-                </div>
+                <p className="text-base-content/70 mb-4">{t("Change your password to keep your account secure.")}</p>
+                <button type="button" id="change-password-btn" className="btn btn-outline" onClick={() => setPasswordOpen(true)}>
+                  <HeroIcon name="key" className="w-4 h-4" /> {t("Change Password")}
+                </button>
+                <TwoFactorSection user={user} hasPassword={hasPassword} onFlash={setFlash} />
+                <PasskeysSection hasPassword={hasPassword} onFlash={setFlash} />
               </>
             ) : (
               <div className="alert">
+                <HeroIcon name="information-circle" className="w-5 h-5" />
                 <span>
                   {t("Your account is managed through your SSO provider. Password changes are not available.")}
                 </span>
               </div>
             )}
-            <PasskeysSection hasPassword={hasPassword} onFlash={setFlash} />
-            <TwoFactorSection user={user} hasPassword={hasPassword} onFlash={setFlash} />
-            <OidcSection
-              user={user}
-              oidcEnabled={bootstrap.data?.oidc_enabled === true}
-              onFlash={setFlash}
-            />
+            <OidcSection user={user} oidcEnabled={bootstrap.data?.oidc_enabled === true} onFlash={setFlash} />
           </Card>
 
-          <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />
+          <Card title={t("Integrations")} icon="puzzle-piece">
+            <p className="text-base-content/70 mb-4">{t("Connect third-party plugins to sync your watch history.")}</p>
+            <AppLink to="/integrations" id="integrations-link" className="btn btn-outline">
+              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" /> {t("Manage Integrations")}
+            </AppLink>
+          </Card>
+
+          <Card title={t("Devices")} icon="device-phone-mobile">
+            <p className="text-base-content/70 mb-4">
+              {t("Connect a player to your account, or download one for your device.")}
+            </p>
+            <AppLink to="/devices" id="devices-link" className="btn btn-outline">
+              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" /> {t("Manage Devices")}
+            </AppLink>
+          </Card>
         </div>
       </div>
 
@@ -636,7 +779,7 @@ function getUiLocale(preference: string, instanceDefault: string | undefined): s
 }
 
 /** What `auto` resolves to for a locale: its own default hour cycle. */
-function autoClock(locale: string): string {
+function autoClock(locale: string, t: (msgid: string) => string): string {
   const hour12 = new Intl.DateTimeFormat(locale.replace("_", "-"), { hour: "numeric" }).resolvedOptions().hour12;
-  return hour12 ? "12-hour" : "24-hour";
+  return hour12 ? t("12-hour") : t("24-hour");
 }

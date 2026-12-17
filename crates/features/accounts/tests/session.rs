@@ -281,6 +281,7 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
                 "oidc_enabled": false,
                 "default_locale": "en",
                 "locales": ["en", "es", "pt_BR", "sr", "cnr"],
+                "instance_time_zone": "Etc/UTC",
             })
         );
         app.create_user("alice", Role::User, "password1").await;
@@ -298,6 +299,10 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
         let res = app.get("/api/v1/accounts/bootstrap", None).await;
         assert_eq!(res.body["local_enabled"], false);
         assert_eq!(res.body["default_locale"], "pt_BR");
+
+        let app = App::with_env(backend, &[("TZ", "Europe/Rome")]).await;
+        let res = app.get("/api/v1/accounts/bootstrap", None).await;
+        assert_eq!(res.body["instance_time_zone"], "Europe/Rome");
     }
 }
 

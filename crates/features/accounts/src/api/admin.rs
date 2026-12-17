@@ -45,6 +45,8 @@ pub(crate) struct AdminUserBody {
     username: Option<String>,
     email: Option<String>,
     display_name: Option<String>,
+    /// The avatar image URL the user set, shown in the admin list.
+    avatar_url: Option<String>,
     role: RoleBody,
     auth_type: AuthType,
     last_login_at: Option<DateTime<Utc>>,
@@ -61,6 +63,7 @@ impl AdminUserBody {
             username: summary.username,
             email: summary.email,
             display_name: summary.display_name,
+            avatar_url: summary.avatar_url,
             role: summary.role.into(),
             auth_type: summary.auth_type,
             last_login_at: summary.last_login_at,

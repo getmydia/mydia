@@ -7,6 +7,7 @@ import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal, check, failureText, formatDate } from "./adminUi";
+import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
 
 type AdminUser = components["schemas"]["AdminUser"];
 type PasswordMode = components["schemas"]["PasswordModeBody"];
@@ -17,8 +18,9 @@ const ROLES: Role[] = ["guest", "readonly", "user", "admin"];
 const CATEGORIES = ["movie", "tv_show", "anime_movie", "anime_series", "cartoon_movie", "cartoon_series"] as const;
 const AGES = [0, 7, 12, 14, 16, 18] as const;
 
+/** `User.label/1`: the username, else the display name, else the email. */
 const label = (u: { display_name?: string | null; username?: string | null; email?: string | null }) =>
-  u.display_name || u.username || u.email || "";
+  u.username || u.display_name || u.email || "";
 
 registerEventInvalidations("accounts.restrictions_changed", [["admin", "users"]]);
 
@@ -121,16 +123,24 @@ export function AdminUsersPage() {
   const lastAdmin = (user: AdminUser) => user.role === "admin" && adminCount <= 1;
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Administration")}</h1>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: "create" })}>
-          {t("Create Local User")}
+    <AdminPage
+      page="users"
+      count={users.data?.length}
+      actions={
+        <button
+          id="create-user-button"
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => setDialog({ kind: "create" })}
+        >
+          <HeroIcon name="plus" className="w-4 h-4" /> {t("Create Local User")}
         </button>
-      </div>
+      }
+    >
       <FlashBanner flash={flash} />
 
       <div className="alert alert-info">
+        <HeroIcon name="information-circle" className="w-6 h-6" />
         <div>
           <div className="font-semibold">{t("OIDC Auto-Registration")}</div>
           <div className="text-sm">
@@ -140,112 +150,131 @@ export function AdminUsersPage() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          type="text"
-          className="input input-bordered w-full flex-1"
-          value={q}
-          placeholder={t("Search by username, email, or name...")}
-          aria-label={t("Search users")}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <select
-          className="select select-bordered"
-          aria-label={t("Filter by role")}
-          value={search.role ?? "all"}
-          onChange={(e) => setSearch({ role: e.target.value === "all" ? undefined : (e.target.value as Role) })}
-        >
-          <option value="all">{t("All Roles")}</option>
-          {[...ROLES].reverse().map((r) => (
-            <option key={r} value={r}>
-              {roleLabel(r)}
-            </option>
-          ))}
-        </select>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <form id="users-search-form" className="flex-1" onSubmit={(e) => e.preventDefault()}>
+          <input
+            type="text"
+            name="search"
+            className="input input-bordered w-full"
+            value={q}
+            placeholder={t("Search by username, email, or name...")}
+            aria-label={t("Search users")}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </form>
+        <form id="users-role-filter-form" onSubmit={(e) => e.preventDefault()}>
+          <select
+            id="users-role-filter"
+            name="role"
+            className="select select-bordered"
+            aria-label={t("Filter by role")}
+            value={search.role ?? "all"}
+            onChange={(e) => setSearch({ role: e.target.value === "all" ? undefined : (e.target.value as Role) })}
+          >
+            <option value="all">{t("All Roles")}</option>
+            {[...ROLES].reverse().map((r) => (
+              <option key={r} value={r}>
+                {roleLabel(r)}
+              </option>
+            ))}
+          </select>
+        </form>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{t("User")}</th>
-              <th>{t("Auth Type")}</th>
-              <th>{t("Role")}</th>
-              <th>{t("Requests")}</th>
-              <th>{t("Last Login")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {users.data?.length === 0 && (
-              <tr>
-                <td colSpan={6}>{t("No users found")}</td>
-              </tr>
-            )}
-            {users.data?.map((u) => {
+      <AdminTable
+        id="users"
+        rows={users.data ?? []}
+        rowId={(u) => `user-${u.id}`}
+        empty={t("No users found")}
+        columns={[
+          { label: t("User"), cell: (u) => <UserCell user={u} /> },
+          {
+            label: t("Auth Type"),
+            cell: (u) => {
               const secondFactor = u.has_totp || u.passkey_count > 0;
-              const hasPassword = u.auth_type !== "oidc";
               return (
-                <tr key={u.id} id={`user-${u.id}`}>
-                  <td>
-                    <div className="font-bold">{label(u)}</div>
-                    <div className="text-sm text-base-content/70">{u.email}</div>
-                    {u.display_name && u.display_name !== label(u) && (
-                      <div className="text-xs text-base-content/50">{u.display_name}</div>
-                    )}
-                  </td>
-                  <td>
-                    <span className="font-mono text-sm">
-                      {u.auth_type === "both" ? t("Local + SSO") : u.auth_type === "oidc" ? "OIDC" : t("Local")}
+                <>
+                  <span className="font-mono text-sm">
+                    {u.auth_type === "both" ? t("Local + SSO") : u.auth_type === "oidc" ? "OIDC" : t("Local")}
+                  </span>
+                  {secondFactor && " "}
+                  {secondFactor && (
+                    <span
+                      id={`totp-badge-${u.id}`}
+                      className="badge badge-success badge-sm ml-1"
+                      title={t("Two-factor authentication is on")}
+                    >
+                      2FA
                     </span>
-                    {secondFactor && (
-                      <span className="badge badge-success badge-sm ml-1" title={t("Two-factor authentication is on")}>
-                        2FA
-                      </span>
-                    )}
-                    {u.passkey_count > 0 && (
-                      <span className="badge badge-ghost badge-sm ml-1" title={t("Passkeys registered")}>
-                        {t.nt("%{count} passkey", "%{count} passkeys", u.passkey_count)}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`badge badge-lg ${roleBadge(u.role)}`}>{roleLabel(u.role)}</span>
-                  </td>
-                  <td className="text-sm" data-request-stats={u.id}>
-                    {requestStats.data?.[u.id] ? requestStats.data[u.id].total : "-"}
-                  </td>
-                  <td className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</td>
-                  <td>
-                    <div className="flex flex-wrap justify-end gap-1">
-                      <RowAction title={t("Edit role")} onClick={() => setDialog({ kind: "role", user: u })} />
-                      {hasPassword && (
-                        <RowAction title={t("Reset password")} onClick={() => setDialog({ kind: "password", user: u })} />
-                      )}
-                      {secondFactor && (
-                        <RowAction
-                          title={t("Reset two-factor authentication")}
-                          onClick={() => setDialog({ kind: "twofa", user: u })}
-                        />
-                      )}
-                      {u.role !== "admin" && (
-                        <RowAction title={t("Library access")} onClick={() => setDialog({ kind: "access", user: u })} />
-                      )}
-                      {u.id !== me.data?.id && (
-                        <RowAction
-                          title={t("Delete user")}
-                          destructive
-                          onClick={() => setDialog({ kind: "delete", user: u })}
-                        />
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                  )}
+                  {u.passkey_count > 0 && " "}
+                  {u.passkey_count > 0 && (
+                    <span
+                      id={`passkey-badge-${u.id}`}
+                      className="badge badge-ghost badge-sm ml-1"
+                      title={t("Passkeys registered")}
+                    >
+                      {t.nt("%{count} passkey", "%{count} passkeys", u.passkey_count)}
+                    </span>
+                  )}
+                </>
               );
-            })}
-          </tbody>
-        </table>
-      </div>
+            },
+          },
+          {
+            label: t("Role"),
+            cell: (u) => <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(u.role)}</span>,
+          },
+          {
+            label: t("Last Login"),
+            cell: (u) => <span className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</span>,
+          },
+          {
+            label: t("Statistics"),
+            cell: (u) => <StatsCell stats={requestStats.data?.[u.id]} />,
+          },
+        ]}
+        action={(u) => {
+          const secondFactor = u.has_totp || u.passkey_count > 0;
+          return (
+            <>
+              <RowAction icon="pencil" title={t("Edit role")} onClick={() => setDialog({ kind: "role", user: u })} />
+              {u.auth_type !== "oidc" && (
+                <RowAction
+                  id={`reset-password-${u.id}`}
+                  icon="key"
+                  title={t("Reset password")}
+                  onClick={() => setDialog({ kind: "password", user: u })}
+                />
+              )}
+              {secondFactor && (
+                <RowAction
+                  id={`reset-2fa-${u.id}`}
+                  icon="shield-exclamation"
+                  title={t("Reset two-factor authentication")}
+                  onClick={() => setDialog({ kind: "twofa", user: u })}
+                />
+              )}
+              {u.role !== "admin" && (
+                <RowAction
+                  id={`open-access-${u.id}`}
+                  icon="shield-check"
+                  title={t("Library access")}
+                  onClick={() => setDialog({ kind: "access", user: u })}
+                />
+              )}
+              {u.id !== me.data?.id && (
+                <RowAction
+                  icon="trash"
+                  title={t("Delete user")}
+                  destructive
+                  onClick={() => setDialog({ kind: "delete", user: u })}
+                />
+              )}
+            </>
+          );
+        }}
+      />
 
       {dialog?.kind === "create" && (
         <CreateUserModal onClose={() => setDialog(null)} onChanged={() => void refresh()} onFlash={setFlash} />
@@ -265,21 +294,56 @@ export function AdminUsersPage() {
       {dialog?.kind === "twofa" && <ResetTwoFactorModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
       {dialog?.kind === "access" && <AccessModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
       {dialog?.kind === "delete" && <DeleteModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
+    </AdminPage>
+  );
+}
+
+function UserCell({ user }: { user: AdminUser }) {
+  const name = label(user);
+  return (
+    <div className="flex items-center gap-3">
+      <div className="avatar placeholder">
+        <div className="bg-primary text-primary-content rounded-full w-12">
+          {user.avatar_url ? (
+            <img src={user.avatar_url} alt={name} />
+          ) : (
+            <span className="text-lg">{Array.from(name)[0]?.toUpperCase()}</span>
+          )}
+        </div>
+      </div>
+      <div className="max-sm:min-w-0 max-sm:wrap-anywhere">
+        <div className="font-bold" id={`user-name-${user.id}`}>
+          {name}
+        </div>
+        <div className="text-sm text-base-content/70">{user.email}</div>
+        {user.display_name && user.display_name !== name && (
+          <div className="text-xs text-base-content/50">{user.display_name}</div>
+        )}
+      </div>
     </div>
   );
 }
 
-function RowAction({ title, onClick, destructive }: { title: string; onClick: () => void; destructive?: boolean }) {
+function StatsCell({ stats }: { stats?: RequestStats }) {
+  const t = useT();
   return (
-    <button
-      type="button"
-      className={`btn btn-ghost btn-xs ${destructive ? "text-error" : ""}`}
-      aria-label={title}
-      title={title}
-      onClick={onClick}
-    >
-      {title}
-    </button>
+    <div className="text-sm">
+      <div className="flex items-center gap-1">
+        <HeroIcon name="inbox-arrow-down" className="w-4 h-4" />
+        <span className="font-semibold">{stats?.total ?? 0}</span>
+        <span className="text-base-content/60">{t("submitted")}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <HeroIcon name="check-circle" className="w-4 h-4 text-success" />
+        <span className="font-semibold">{stats?.approved ?? 0}</span>
+        <span className="text-base-content/60">{t("approved")}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <HeroIcon name="x-circle" className="w-4 h-4 text-error" />
+        <span className="font-semibold">{stats?.rejected ?? 0}</span>
+        <span className="text-base-content/60">{t("rejected")}</span>
+      </div>
+    </div>
   );
 }
 

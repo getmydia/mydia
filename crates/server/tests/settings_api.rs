@@ -279,6 +279,13 @@ async fn general_lists_categories_with_sources() {
         let locale = row(&res.body, "ui.default_locale");
         assert_eq!(locale["value"], "en");
         assert_eq!(res.body["invalid"], json!([]));
+
+        // The Streaming section's hardware row: the streaming slice's probe
+        // has not run in a test, so this is its software answer.
+        let hwaccel = &res.body["hwaccel"];
+        assert_eq!(hwaccel["backend"], Value::Null, "{backend:?}");
+        assert_eq!(hwaccel["decode_profiles"], json!([]));
+        assert!(hwaccel["reason"].is_string(), "{hwaccel}");
     }
 }
 

@@ -50,7 +50,7 @@ export function LoginPage() {
 
   const localEnabled = bootstrap.data?.local_enabled ?? true;
   return (
-    <AuthCard>
+    <AuthCard title="Mydia">
       <h2 id="login-heading" className="card-title text-2xl font-bold">
         {t("Sign In")}
       </h2>
@@ -73,7 +73,7 @@ export function LoginPage() {
               id="user_username"
               name="username"
               className="input input-bordered w-full"
-              autoComplete="username"
+              autoComplete="username webauthn"
               required
               autoFocus
               value={username}

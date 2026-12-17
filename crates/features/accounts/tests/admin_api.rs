@@ -452,6 +452,8 @@ async fn restrictions_round_trip() {
             carol_row(&list.body)["restrictions"],
             json!({"allowed_categories": ["movie", "tv_show"], "max_content_age": 12})
         );
+        // The row carries the avatar URL (none set here) for the list's avatar.
+        assert_eq!(carol_row(&list.body)["avatar_url"], Value::Null);
 
         let res = app
             .call(

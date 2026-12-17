@@ -30,6 +30,9 @@ pub(crate) struct Bootstrap {
     oidc_enabled: bool,
     default_locale: String,
     locales: Vec<&'static str>,
+    /// The instance time zone from `TZ`, or `Etc/UTC` (always present). The
+    /// profile's time zone select names it as the server default.
+    instance_time_zone: Option<String>,
 }
 
 /// `ui.default_locale` through its registered definition (`DEFAULT_UI_LANGUAGE`,
@@ -61,6 +64,7 @@ pub(crate) async fn bootstrap(
         oidc_enabled: auth.oidc().config().configured(),
         default_locale: default_locale(&state),
         locales: LOCALES.to_vec(),
+        instance_time_zone: Some(state.config.current().instance_time_zone()),
     }))
 }
 

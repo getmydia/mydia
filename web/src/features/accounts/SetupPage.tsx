@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { signedIn, useBootstrap } from "../../app/auth";
 import { useT } from "../../i18n";
 import { AuthCard } from "./AuthCard";
+import { Field } from "./kit";
 import { authErrorMessage, errorCode, errorMessage } from "./messages";
 
 type Mode = "custom" | "random";
@@ -59,7 +60,7 @@ export function SetupPage() {
 
   if (generated) {
     return (
-      <AuthCard wide>
+      <AuthCard wide title={t("Welcome to Mydia")}>
         <h2 className="card-title text-2xl font-bold">{t("Your Admin Password")}</h2>
         <div className="alert alert-warning my-4">
           <div>
@@ -99,7 +100,7 @@ export function SetupPage() {
   const localEnabled = bootstrap.data?.local_enabled ?? true;
   const oidcEnabled = bootstrap.data?.oidc_enabled ?? false;
   return (
-    <AuthCard wide>
+    <AuthCard wide title={t("Welcome to Mydia")}>
       <h2 className="card-title text-2xl font-bold">{t("Welcome to Mydia!")}</h2>
       <p className="mb-4 text-sm text-base-content/70">
         {localEnabled && oidcEnabled
@@ -141,10 +142,10 @@ export function SetupPage() {
             <label className="label" htmlFor="user_username">
               <span className="label-text">{t("Username")}</span>
             </label>
-            <input
+            <Field
               id="user_username"
+              name="user[username]"
               type="text"
-              className="input input-bordered w-full"
               required
               autoFocus
               value={username}
@@ -155,10 +156,10 @@ export function SetupPage() {
             <label className="label" htmlFor="user_email">
               <span className="label-text">{t("Email")}</span>
             </label>
-            <input
+            <Field
               id="user_email"
+              name="user[email]"
               type="email"
-              className="input input-bordered w-full"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -168,10 +169,10 @@ export function SetupPage() {
             <label className="label" htmlFor="user_display_name">
               <span className="label-text">{t("Display Name (Optional)")}</span>
             </label>
-            <input
+            <Field
               id="user_display_name"
+              name="user[display_name]"
               type="text"
-              className="input input-bordered w-full"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
             />
@@ -179,10 +180,10 @@ export function SetupPage() {
 
           <div className="divider">{t("Password Setup")}</div>
 
-          <fieldset className="form-control">
-            <legend className="label">
+          <div className="form-control" role="radiogroup" aria-labelledby="password-mode-label">
+            <label id="password-mode-label" className="label cursor-pointer">
               <span className="label-text">{t("Choose how to set your password")}</span>
-            </legend>
+            </label>
             <div className="flex gap-4">
               {(
                 [
@@ -203,17 +204,17 @@ export function SetupPage() {
                 </label>
               ))}
             </div>
-          </fieldset>
+          </div>
 
           {mode === "custom" ? (
             <div className="form-control mt-4">
               <label className="label" htmlFor="user_password">
                 <span className="label-text">{t("Password")}</span>
               </label>
-              <input
+              <Field
                 id="user_password"
+                name="user[password]"
                 type="password"
-                className="input input-bordered w-full"
                 autoComplete="new-password"
                 required
                 minLength={8}

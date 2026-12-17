@@ -1,11 +1,49 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
+import { HeroIcon } from "./kit";
 
 type Prefs = Record<string, unknown>;
 type Save = (delta: Prefs, failure: string) => void;
 
-const str = (value: unknown, fallback: string) => (typeof value === "string" && value !== "" ? value : fallback);
+/** `ProfileLive.Components.inherit_select/1`: a preference select whose blank option inherits the server default. */
+function InheritSelect({
+  name,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  options: readonly (readonly [string, string])[];
+  onChange: (value: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div>
+      <label className="block">
+        <span className="label mb-1 text-sm font-medium text-base-content/80">{label}</span>
+        <select
+          name={name}
+          className="select select-bordered select-sm w-full"
+          value={options.some(([v]) => v === value) ? value : ""}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">{t("Use server default")}</option>
+          {options.map(([v, text]) => (
+            <option key={v} value={v}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+const asValue = (v: unknown) => (typeof v === "string" ? v : typeof v === "boolean" ? String(v) : "");
 
 export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
   const t = useT();
@@ -27,93 +65,78 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
     },
   });
   const options = libraryOptions.data ?? [];
-  const moviePaths = options.filter((o) => o.type === "movies" || o.type === "mixed");
-  const seriesPaths = options.filter((o) => o.type === "series" || o.type === "mixed");
-  const movieValue = str(prefs.add_movie_library_path_id, "");
-  const seriesValue = str(prefs.add_series_library_path_id, "");
-  const qualityValue = str(prefs.add_quality_profile_id, "");
+  const pathChoices = (types: readonly string[]) =>
+    options.filter((o) => types.includes(o.type)).map((o) => [o.id, o.label] as const);
+  const yesNo = [
+    ["true", t("Yes")],
+    ["false", t("No")],
+  ] as const;
 
-  const pathSelect = (
-    label: string,
-    value: string,
-    choices: typeof options,
-    key: string,
-  ) => (
-    <label className="form-control w-full">
-      <span className="label-text mb-1 block font-medium">{label}</span>
-      <select
-        className="select select-bordered w-full"
-        value={choices.some((o) => o.id === value) ? value : ""}
-        onChange={(e) => save({ [key]: e.target.value === "" ? null : e.target.value }, failure)}
-      >
-        <option value="">{t("No default")}</option>
-        {choices.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  /** An empty select means "inherit", stored as null; the boolean keys store `true`/`false`. */
+  const pick = (key: string, boolean = false) => (value: string) =>
+    save({ [key]: value === "" ? null : boolean ? value === "true" : value }, failure);
 
   return (
-    <section id="add-defaults-section" className="card bg-base-100 shadow-sm">
+    <div id="add-defaults-section" className="card bg-base-100 shadow-sm">
       <div className="card-body">
-        <h2 className="card-title mb-4 text-lg">{t("Add Defaults")}</h2>
-        <p className="mb-4 text-sm text-base-content/60">
-          {t("These defaults are applied when you add a movie or series to your library.")}
+        <h2 className="card-title text-lg mb-4">
+          <HeroIcon name="plus-circle" className="w-5 h-5" /> {t("Add Defaults")}
+        </h2>
+        <p className="text-sm text-base-content/60 mb-3">
+          {t(
+            'Override what happens when you add a movie or TV show. Leave a field on "Use server default" to follow the instance-wide setting.',
+          )}
         </p>
-        <div className="space-y-4">
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              className="toggle toggle-primary"
-              checked={prefs.add_monitored !== false}
-              onChange={(e) => save({ add_monitored: e.target.checked }, failure)}
-            />
-            <span>{t("Monitor newly added items")}</span>
-          </label>
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              className="toggle toggle-primary"
-              checked={prefs.add_search_on_add === true}
-              onChange={(e) => save({ add_search_on_add: e.target.checked }, failure)}
-            />
-            <span>{t("Search for releases after adding")}</span>
-          </label>
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block font-medium">{t("Season monitoring")}</span>
-            <select
-              className="select select-bordered w-full"
-              value={str(prefs.add_season_monitoring, "all")}
-              onChange={(e) => save({ add_season_monitoring: e.target.value }, failure)}
-            >
-              <option value="all">{t("All seasons")}</option>
-              <option value="first">{t("First season")}</option>
-              <option value="future">{t("Future seasons")}</option>
-              <option value="none">{t("None")}</option>
-            </select>
-          </label>
-          {pathSelect(t("Default movie library"), movieValue, moviePaths, "add_movie_library_path_id")}
-          {pathSelect(t("Default series library"), seriesValue, seriesPaths, "add_series_library_path_id")}
-          <label className="form-control w-full">
-            <span className="label-text mb-1 block font-medium">{t("Default quality profile")}</span>
-            <select
-              className="select select-bordered w-full"
-              value={qualityValue}
-              onChange={(e) => save({ add_quality_profile_id: e.target.value === "" ? null : e.target.value }, failure)}
-            >
-              <option value="">{t("No default")}</option>
-              {(qualityProfiles.data ?? []).map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <form id="profile-add-defaults-form" className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+          <InheritSelect
+            name="add_movie_library_path_id"
+            label={t("Movie library")}
+            value={asValue(prefs.add_movie_library_path_id)}
+            options={pathChoices(["movies", "mixed"])}
+            onChange={pick("add_movie_library_path_id")}
+          />
+          <InheritSelect
+            name="add_series_library_path_id"
+            label={t("TV library")}
+            value={asValue(prefs.add_series_library_path_id)}
+            options={pathChoices(["series", "mixed"])}
+            onChange={pick("add_series_library_path_id")}
+          />
+          <InheritSelect
+            name="add_quality_profile_id"
+            label={t("Quality profile")}
+            value={asValue(prefs.add_quality_profile_id)}
+            options={(qualityProfiles.data ?? []).map((p) => [String(p.id), p.name] as const)}
+            onChange={pick("add_quality_profile_id")}
+          />
+          <InheritSelect
+            name="add_season_monitoring"
+            label={t("Season monitoring")}
+            value={asValue(prefs.add_season_monitoring)}
+            options={[
+              ["all", t("All seasons")],
+              ["first", t("First season")],
+              ["future", t("Future only")],
+              ["none", t("None")],
+            ]}
+            onChange={pick("add_season_monitoring")}
+          />
+          <InheritSelect
+            name="add_monitored"
+            label={t("Monitored on add")}
+            value={asValue(prefs.add_monitored)}
+            options={yesNo}
+            onChange={pick("add_monitored", true)}
+          />
+          <InheritSelect
+            name="add_search_on_add"
+            label={t("Search for a release on add")}
+            value={asValue(prefs.add_search_on_add)}
+            options={yesNo}
+            onChange={pick("add_search_on_add", true)}
+          />
+        </form>
       </div>
-    </section>
+    </div>
   );
 }

@@ -4,6 +4,8 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type User, meQuery } from "../../app/auth";
 import { useT } from "../../i18n";
+import { formatDate } from "./adminUi";
+import { HeroIcon } from "./kit";
 
 export type Flash = { kind: "info" | "error"; text: string };
 type Passkey = components["schemas"]["Passkey"];
@@ -90,6 +92,17 @@ function serializeCredential(credential: CreatedCredential) {
     },
     clientExtensionResults: {},
   };
+}
+
+/**
+ * Whether a passkey can be added here: the browser has WebAuthn and the page is
+ * on a name a relying party id can be (a secure context, and not an IP address,
+ * as Elixir's `relying_party` is `{:ok, _}` only for a host name).
+ */
+function passkeysAvailable(): boolean {
+  if (typeof window === "undefined" || !window.isSecureContext || !("PublicKeyCredential" in window)) return false;
+  const host = window.location.hostname;
+  return !(/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":"));
 }
 
 export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean; onFlash: (f: Flash) => void }) {
@@ -191,41 +204,42 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
   };
 
   return (
-    <section id="passkeys-section" aria-labelledby="passkeys-title" className="mt-6 border-t border-base-300 pt-4">
-      <div className="flex items-center justify-between">
-        <h3 id="passkeys-title" className="font-medium">
-          {t("Passkeys")}
-        </h3>
-        {hasPassword && (
-          <button
-            type="button"
-            className="btn btn-sm btn-outline"
-            onClick={() => {
-              setError(null);
-              setAddOpen(true);
-            }}
-          >
-            {t("Add passkey")}
-          </button>
-        )}
-      </div>
-      <p className="mb-3 mt-1 text-sm text-base-content/60">
-        {t("Sign in with a passkey instead of your password.")}
-      </p>
+    <div id="passkeys" className="mt-6 border-t border-base-300 pt-6">
+      <h3 className="font-semibold flex items-center gap-2 mb-2">
+        <HeroIcon name="finger-print" className="w-5 h-5" /> {t("Passkeys")}
+      </h3>
+
       {passkeys.data && passkeys.data.length === 0 && (
-        <p className="text-sm text-base-content/60">{t("No passkeys yet.")}</p>
+        <p id="passkey-2fa-note" className="text-base-content/70 mb-4">
+          {t(
+            "Sign in with your fingerprint, face or device PIN instead of a password. Once you add a passkey, signing in with your password will also ask for it (or your authenticator code).",
+          )}
+        </p>
       )}
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200">
-        {(passkeys.data ?? []).map((passkey) => (
-          <li key={passkey.id} data-passkey={passkey.id} className="flex items-center justify-between gap-3 p-3">
-            <div className="min-w-0">
-              <p className="truncate font-medium">{passkey.name}</p>
-              <p className="truncate text-xs text-base-content/60">{passkey.rp_id}</p>
-            </div>
-            <div className="flex shrink-0 gap-1">
+
+      {passkeys.data && passkeys.data.length > 0 && (
+        <ul className="divide-y divide-base-300 mb-4">
+          {passkeys.data.map((passkey) => (
+            <li
+              key={passkey.id}
+              id={`passkey-${passkey.id}`}
+              data-passkey={passkey.id}
+              className="flex flex-wrap items-center gap-3 py-2"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="font-medium truncate">{passkey.name}</div>
+                <div className="text-xs text-base-content/60">
+                  {t("Works at %{site} · Added %{added} · Last used %{last_used}", {
+                    site: passkey.rp_id,
+                    added: formatDate(passkey.inserted_at) ?? t("never"),
+                    last_used: formatDate(passkey.last_used_at) ?? t("never"),
+                  })}
+                </div>
+              </div>
               <button
                 type="button"
-                className="btn btn-ghost btn-xs"
+                id={`passkey-rename-${passkey.id}`}
+                className="btn btn-ghost btn-sm"
                 onClick={() => {
                   setError(null);
                   setRenameTarget(passkey);
@@ -237,22 +251,42 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
               {hasPassword && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-xs text-error"
+                  id={`passkey-delete-${passkey.id}`}
+                  className="btn btn-ghost btn-sm text-error"
                   onClick={() => {
                     setError(null);
                     setDeleteTarget(passkey);
                   }}
                 >
-                  {t("Delete")}
+                  {t("Remove")}
                 </button>
               )}
-            </div>
-          </li>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {hasPassword &&
+        (passkeysAvailable() ? (
+          <button
+            type="button"
+            id="add-passkey"
+            className="btn btn-outline"
+            onClick={() => {
+              setError(null);
+              setAddOpen(true);
+            }}
+          >
+            <HeroIcon name="plus" className="w-4 h-4" /> {t("Add a passkey")}
+          </button>
+        ) : (
+          <p id="passkey-unsupported" className="text-sm text-base-content/60">
+            {t("Adding a passkey needs a browser that supports them and a secure (https) address for Mydia.")}
+          </p>
         ))}
-      </ul>
 
       {addOpen && (
-        <Modal title={t("Add passkey")} id="passkey-add-title" onClose={() => setAddOpen(false)}>
+        <Modal title={t("Add a passkey")} id="passkey-add-title" onClose={() => setAddOpen(false)}>
           {error && <div role="alert" className="alert alert-error mb-4"><span>{error}</span></div>}
           <form onSubmit={submitAdd} className="space-y-4">
             <label className="form-control w-full">
@@ -280,7 +314,7 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
                 {t("Cancel")}
               </button>
               <button type="submit" className="btn btn-primary" disabled={add.isPending}>
-                {t("Add passkey")}
+                {t("Continue")}
               </button>
             </div>
           </form>
@@ -319,9 +353,9 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       )}
 
       {deleteTarget && (
-        <Modal title={t("Delete passkey")} id="passkey-delete-title" onClose={() => setDeleteTarget(null)}>
+        <Modal title={t("Remove passkey")} id="passkey-delete-title" onClose={() => setDeleteTarget(null)}>
           {error && <div role="alert" className="alert alert-error mb-4"><span>{error}</span></div>}
-          <p className="mb-4">{t("Remove %{name}? Confirm with your password.", { name: deleteTarget.name })}</p>
+          <p className="mb-4">{t("Remove %{name}? You won't be able to sign in with it again.", { name: deleteTarget.name })}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -346,13 +380,13 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
                 {t("Cancel")}
               </button>
               <button type="submit" className="btn btn-error" disabled={remove.isPending}>
-                {t("Delete")}
+                {t("Remove")}
               </button>
             </div>
           </form>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }
 

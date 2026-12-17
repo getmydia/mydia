@@ -1,18 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
 import { type Flash, Modal, check } from "../accounts/adminUi";
+import { AdminList, AdminModal, AdminRow, AdminSection, HeroIcon, RowAction, RowActions } from "../accounts/kit";
 
 type Theme = components["schemas"]["CustomThemeBody"];
+
+const GENERATOR_URL = "https://daisyui.com/theme-generator/";
+
+/** The theme's own colours, set inline so the swatches work for any saved theme (`custom_theme_declarations/2`). */
+function themeStyle(theme: Theme): CSSProperties {
+  const style: Record<string, string> = {};
+  if (theme.scheme === "light" || theme.scheme === "dark") style.colorScheme = theme.scheme;
+  for (const [name, value] of Object.entries(theme.variables)) {
+    if (name.startsWith("--") && typeof value === "string") style[name] = value;
+  }
+  return style as CSSProperties;
+}
 
 export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [importOpen, setImportOpen] = useState(false);
   const [renameTheme, setRenameTheme] = useState<Theme | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<Theme | null>(null);
 
   const themes = useQuery({
     queryKey: ["admin", "themes"] as const,
@@ -34,69 +46,103 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
       check(response.ok, error);
     },
     onSuccess: () => {
-      setConfirmDelete(null);
       onFlash({ kind: "info", text: t("Theme deleted.") });
       void refresh();
     },
     onError: () => {
-      setConfirmDelete(null);
       onFlash({ kind: "error", text: t("Failed to delete theme") });
       void refresh();
     },
   });
 
   return (
-    <section id="themes-section" aria-labelledby="themes-section-title" className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h2 id="themes-section-title" className="text-xl font-semibold">
-          {t("Themes")}
-        </h2>
-        <button
-          id="import-theme"
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => setImportOpen(true)}
+    <>
+      <AdminSection
+        id="custom-themes"
+        title={t("Themes")}
+        icon="swatch"
+        count={rows.length}
+        actions={
+          <button id="import-theme-button" type="button" className="btn btn-sm btn-primary" onClick={() => setImportOpen(true)}>
+            <HeroIcon name="arrow-up-tray" className="w-4 h-4" />
+            {t("Import theme")}
+          </button>
+        }
+      >
+        <p className="text-sm text-base-content/70 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{t("Make a theme in the daisyUI theme generator, then paste its CSS here.")}</span>
+          <a
+            id="theme-generator-link"
+            href={GENERATOR_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="link link-primary inline-flex min-h-6 items-center gap-1"
+          >
+            {t("Open the theme generator")}
+            <HeroIcon name="arrow-top-right-on-square" className="w-3.5 h-3.5" />
+          </a>
+        </p>
+        <AdminList
+          id="custom-themes-list"
+          isEmpty={rows.length === 0}
+          empty={t("No custom themes yet. Imported themes appear in everyone's theme picker beside the built-in ones.")}
         >
-          {t("Import Theme")}
-        </button>
-      </div>
-      <div className="divide-y divide-base-300 rounded-box bg-base-200">
-        {themes.data && rows.length === 0 && (
-          <p id="themes-empty" className="p-4 text-base-content/70">
-            {t("No custom themes")}
-          </p>
-        )}
-        {rows.map((theme) => (
-          <div key={theme.id} data-theme-row={theme.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="min-w-0">
-              <div className="font-medium">
-                {theme.label}{" "}
-                <span className="badge badge-ghost badge-xs">{theme.scheme}</span>
-              </div>
-              <div className="font-mono text-xs text-base-content/50">{theme.slug}</div>
-            </div>
-            <div className="flex gap-1">
-              <a
-                className="btn btn-ghost btn-xs"
-                href={`/admin/themes/${theme.slug}/export.css`}
-              >
-                {t("Export")}
-              </a>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={() => setRenameTheme(theme)}>
-                {t("Rename")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs text-error"
-                disabled={remove.isPending}
-                onClick={() => setConfirmDelete(theme)}
-              >
-                {t("Delete")}
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          {rows.map((theme) => (
+            <AdminRow
+              key={theme.id}
+              id={`custom-theme-${theme.slug}`}
+              title={
+                <>
+                  <span
+                    id={`custom-theme-swatches-${theme.slug}`}
+                    className="inline-flex shrink-0 rounded-full border border-base-content/20 overflow-hidden"
+                    style={themeStyle(theme)}
+                    aria-hidden="true"
+                  >
+                    <span className="w-3.5 h-5 bg-base-100" />
+                    <span className="w-3.5 h-5 bg-primary" />
+                    <span className="w-3.5 h-5 bg-secondary" />
+                    <span className="w-3.5 h-5 bg-accent" />
+                  </span>
+                  <span id={`custom-theme-label-${theme.slug}`}>{theme.label}</span>
+                </>
+              }
+              descriptor={<span className="font-mono">{`custom-${theme.slug}`}</span>}
+              badges={
+                <span className="badge badge-sm badge-outline gap-1">
+                  <HeroIcon name={theme.scheme === "dark" ? "moon" : "sun"} className="w-3 h-3" />
+                  {theme.scheme === "dark" ? t("Dark") : t("Light")}
+                </span>
+              }
+              actions={
+                <RowActions id={`custom-theme-actions-${theme.slug}`}>
+                  <RowAction id={`rename-theme-${theme.slug}`} icon="pencil" title={t("Rename")} onClick={() => setRenameTheme(theme)} />
+                  <a
+                    id={`export-theme-${theme.slug}`}
+                    href={`/admin/themes/${theme.slug}/export.css`}
+                    download
+                    className="btn btn-sm btn-ghost join-item"
+                    title={t("Export as CSS")}
+                    aria-label={t("Export as CSS")}
+                  >
+                    <HeroIcon name="arrow-down-tray" className="w-4 h-4" />
+                  </a>
+                  <RowAction
+                    id={`delete-theme-${theme.slug}`}
+                    icon="trash"
+                    title={t("Delete")}
+                    destructive
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      if (window.confirm(t("Delete %{label}?", { label: theme.label }))) remove.mutate(theme);
+                    }}
+                  />
+                </RowActions>
+              }
+            />
+          ))}
+        </AdminList>
+      </AdminSection>
 
       {importOpen && (
         <ImportThemeModal
@@ -119,27 +165,7 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
           }}
         />
       )}
-      {confirmDelete && (
-        <Modal id="delete-theme" title={t("Delete Theme")} onClose={() => setConfirmDelete(null)}>
-          <p className="mb-4">
-            {t("Delete the custom theme %{name}?", { name: confirmDelete.label })}
-          </p>
-          <div className="modal-action">
-            <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-error"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(confirmDelete)}
-            >
-              {t("Delete")}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </section>
+    </>
   );
 }
 
@@ -159,7 +185,13 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
     onError: (err: Error) => setError(err.message || t("An error occurred")),
   });
   return (
-    <Modal id="import-theme-modal" title={t("Import Theme")} onClose={onClose}>
+    <AdminModal
+      id="import-theme-modal"
+      icon="swatch"
+      title={t("Import theme")}
+      subtitle={t("A daisyUI theme, pasted or as a .css file")}
+      onClose={onClose}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -199,7 +231,7 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
           </button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }
 

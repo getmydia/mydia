@@ -14,6 +14,7 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-library = { path = "../library" }
+mydia-streaming = { path = "../streaming" }
 mydia-system = { path = "../system" }
 sea-orm.workspace = true
 serde.workspace = true

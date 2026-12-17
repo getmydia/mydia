@@ -47,7 +47,7 @@ export function TotpPage() {
   }
 
   return (
-    <AuthCard>
+    <AuthCard title="Mydia">
       <h2 className="card-title text-2xl font-bold">{t("Verify it's you")}</h2>
 
       {shown && (

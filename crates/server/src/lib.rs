@@ -90,7 +90,11 @@ where
     api_router(state, features)
         .merge(graphql)
         .merge(browser)
+        // The sign-in pages are SPA routes that the browser routes' wildcard
+        // (`/auth/{provider}`) or their own POST-only route would otherwise
+        // answer (404 / 405).
         .route("/auth/login", get(spa::serve))
+        .route("/auth/login/totp", get(spa::serve))
         .fallback(spa::serve)
         // ENABLE_PLAYER=false answers 404 for every player path, whichever
         // slice serves it (`mydia_streaming::player_switch`).

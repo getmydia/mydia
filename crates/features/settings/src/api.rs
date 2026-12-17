@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use mydia_config::{Resolved, SettingDef, SettingKind, Source};
 use mydia_http::auth::{AdminUser, AtLeast};
 use mydia_http::{ApiError, AppState};
+use mydia_streaming::hls::hwaccel::{Backend, Codec, HwAccel};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{OpenApi, ToSchema};
@@ -31,6 +32,7 @@ pub(crate) fn routes() -> Router<AppState> {
     paths(general, update, delete_invalid),
     components(schemas(
         GeneralSettings,
+        HwaccelBody,
         CategoryBody,
         SettingRow,
         KindBody,
@@ -177,12 +179,42 @@ impl From<InvalidRow> for InvalidRowBody {
     }
 }
 
+/// What the host's hardware can transcode (`Streaming.HardwareAccel.capabilities/0`),
+/// for the Streaming section's "Hardware transcoding" row.
+#[derive(Serialize, ToSchema)]
+#[schema(as = HardwareTranscoding)]
+pub(crate) struct HwaccelBody {
+    /// The backend in use (`vaapi`); `null` is software transcoding.
+    backend: Option<String>,
+    /// The render device, when a backend is in use.
+    device: Option<String>,
+    /// ffprobe names of the codecs the device decodes.
+    decode_profiles: Vec<String>,
+    /// Why there is no backend.
+    reason: Option<String>,
+}
+
+fn codec_name(codec: Codec) -> &'static str {
+    match codec {
+        Codec::H264 => "h264",
+        Codec::Hevc => "hevc",
+        Codec::Av1 => "av1",
+        Codec::Vp9 => "vp9",
+        Codec::Vp8 => "vp8",
+        Codec::Mpeg2Video => "mpeg2video",
+        Codec::Vc1 => "vc1",
+    }
+}
+
 /// The general settings page.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct GeneralSettings {
     categories: Vec<CategoryBody>,
     /// Stored rows of registered settings that cannot be used.
     invalid: Vec<InvalidRowBody>,
+    /// Hardware transcoding support; absent when the streaming slice is not running.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hwaccel: Option<HwaccelBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -253,9 +285,28 @@ pub(crate) async fn general(
         .into_iter()
         .map(InvalidRowBody::from)
         .collect();
+    let hwaccel = match state.services.get::<HwAccel>() {
+        Some(hwaccel) => {
+            let caps = hwaccel.capabilities().await;
+            Some(HwaccelBody {
+                backend: caps.backend.map(|b| match b {
+                    Backend::Vaapi => "vaapi".to_owned(),
+                }),
+                device: caps.device,
+                decode_profiles: caps
+                    .decode_profiles
+                    .into_iter()
+                    .map(|c| codec_name(c).to_owned())
+                    .collect(),
+                reason: caps.reason,
+            })
+        }
+        None => None,
+    };
     Ok(Json(GeneralSettings {
         categories,
         invalid,
+        hwaccel,
     }))
 }
 

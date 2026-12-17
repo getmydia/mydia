@@ -133,7 +133,7 @@ test("failed_theme_save_shows_flash", async () => {
   );
   renderApp("/profile");
   await screen.findByRole("heading", { name: "Profile & Preferences" });
-  fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dark" }));
   expect(await screen.findByText("Could not save your theme")).toBeInTheDocument();
 });
 
@@ -149,7 +149,7 @@ test("theme_slot_and_clock_changes_send_preference_deltas", async () => {
   await screen.findByRole("heading", { name: "Profile & Preferences" });
   fireEvent.click(screen.getByRole("radio", { name: /Nord/ }));
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe("nord"));
-  fireEvent.click(screen.getByRole("radio", { name: "24-hour" }));
+  fireEvent.click(screen.getByRole("button", { name: "24-hour" }));
   fireEvent.click(screen.getByRole("radio", { name: "Sharp" }));
   await waitFor(() => expect(document.documentElement.dataset.radius).toBe("sharp"));
   const bodies = calls.filter((c) => c.method === "PATCH").map((c) => c.body);
@@ -195,12 +195,12 @@ test("list_rename_and_delete_passkeys", async () => {
   const patch = calls.find((c) => c.method === "PATCH");
   expect(patch?.body).toEqual({ name: "Work" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   const deleteDialog = await screen.findByRole("dialog");
   fireEvent.change(within(deleteDialog).getByLabelText("Current Password"), {
     target: { value: "password1" },
   });
-  fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+  fireEvent.click(within(deleteDialog).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("Passkey deleted")).toBeInTheDocument();
   const del = calls.find((c) => c.method === "DELETE");
   expect(del?.body).toEqual({ password: "password1" });
@@ -214,6 +214,9 @@ test("adds_a_passkey_with_the_webauthn_credential", async () => {
     response: { clientDataJSON: new ArrayBuffer(4), attestationObject: new ArrayBuffer(4) },
   }));
   Object.defineProperty(navigator, "credentials", { configurable: true, value: { create } });
+  // Elixir offers a passkey only on a secure origin with a host name (jsdom serves http://localhost:3000).
+  Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+  Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: class {} });
   try {
     const calls = stubApi(
       base({
@@ -232,14 +235,14 @@ test("adds_a_passkey_with_the_webauthn_credential", async () => {
       }),
     );
     renderApp("/profile");
-    await screen.findByText("No passkeys yet.");
-    fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+    await screen.findByText(/Sign in with your fingerprint/);
+    fireEvent.click(screen.getByRole("button", { name: "Add a passkey" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Current Password"), {
       target: { value: "password1" },
     });
     fireEvent.change(within(dialog).getByLabelText("Passkey name"), { target: { value: "Phone" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add passkey" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Passkey added")).toBeInTheDocument();
     expect(create).toHaveBeenCalled();
     const register = calls.find(
@@ -251,6 +254,8 @@ test("adds_a_passkey_with_the_webauthn_credential", async () => {
     });
   } finally {
     Object.defineProperty(navigator, "credentials", { configurable: true, value: undefined });
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
+    Reflect.deleteProperty(window, "PublicKeyCredential");
   }
 });
 
@@ -311,7 +316,7 @@ test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
   expect(calls.some((c) => c.path === "/api/v1/accounts/me/2fa/setup")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(await screen.findByText("Two-factor authentication enabled")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Disable two-factor authentication" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
 });
 
 test("disables_two_factor_after_confirming_password", async () => {
@@ -322,12 +327,12 @@ test("disables_two_factor_after_confirming_password", async () => {
     }),
   );
   renderApp("/profile");
-  fireEvent.click(await screen.findByRole("button", { name: "Disable two-factor authentication" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Current Password"), {
     target: { value: "password1" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Disable two-factor authentication" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
   expect(await screen.findByText("Two-factor authentication disabled")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/disable")?.body).toEqual({
     password: "password1",
@@ -353,14 +358,19 @@ test("add_defaults_saves_preferences", async () => {
   );
   renderApp("/profile");
   expect(await screen.findByRole("heading", { name: "Add Defaults" })).toBeInTheDocument();
+<<<<<<< HEAD
   const main = await screen.findByRole("main");
   await within(main).findByText("Movies");
   fireEvent.click(screen.getByLabelText("Monitor newly added items"));
+=======
+  await screen.findByText("Movies");
+  fireEvent.change(screen.getByLabelText("Monitored on add"), { target: { value: "false" } });
+>>>>>>> t3/accounts-settings-ui-parity
   await waitFor(() =>
     expect(calls.some((c) => c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false)).toBe(true),
   );
-  fireEvent.change(screen.getByLabelText("Default movie library"), { target: { value: movieId } });
-  fireEvent.change(screen.getByLabelText("Default quality profile"), { target: { value: profileId } });
+  fireEvent.change(screen.getByLabelText("Movie library"), { target: { value: movieId } });
+  fireEvent.change(screen.getByLabelText("Quality profile"), { target: { value: profileId } });
   await waitFor(() =>
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
       { add_monitored: false },
@@ -368,4 +378,18 @@ test("add_defaults_saves_preferences", async () => {
       { add_quality_profile_id: profileId },
     ]),
   );
+});
+
+test("shows_an_external_avatar_url_in_the_field_and_keeps_an_uploaded_one", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: { ...user(), avatar_url: "https://example.com/avatar.jpg" } },
+      "PATCH /api/v1/accounts/me": { body: { ...user(), avatar_url: null } },
+    }),
+  );
+  renderApp("/profile");
+  const field = (await screen.findByLabelText("Avatar URL")) as HTMLInputElement;
+  expect(field.value).toBe("https://example.com/avatar.jpg");
+  fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ avatar_url: "" }));
 });
