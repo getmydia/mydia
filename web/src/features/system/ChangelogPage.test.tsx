@@ -19,13 +19,14 @@ test("renders_release_notes_and_new_badge", async () => {
     },
   } as Parameters<typeof stubApi>[0]);
   renderApp("/changelog");
-  expect(await screen.findByRole("heading", { level: 1, name: "Changelog" })).toBeInTheDocument();
-  await screen.findByText("0.20.0");
-  const first = document.getElementById("release-0.20.0")!;
-  expect(first).toHaveTextContent("0.20.0");
+  expect(await screen.findByRole("heading", { level: 1, name: "What's new" })).toBeInTheDocument();
+  await screen.findByText("v0.20.0");
+  const first = document.getElementById("changelog-entry-0-20-0")!;
+  expect(first).toHaveTextContent("v0.20.0");
+  expect(first.querySelector("details")).toHaveAttribute("open");
   expect(first).toHaveTextContent("New");
   expect(first).toHaveTextContent("Fresh stuff");
-  expect(document.getElementById("release-0.19.0")!).not.toHaveTextContent("New");
+  expect(document.getElementById("changelog-entry-0-19-0")!).not.toHaveTextContent("New");
 });
 
 test("shows_empty_state", async () => {
@@ -35,5 +36,5 @@ test("shows_empty_state", async () => {
     "GET /api/v1/system/changelog": { body: { latest: null, entries: [] } },
   } as Parameters<typeof stubApi>[0]);
   renderApp("/changelog");
-  expect(await screen.findByText("No release notes yet.")).toBeInTheDocument();
+  expect(await screen.findByText("No release notes are bundled with this build.")).toBeInTheDocument();
 });
