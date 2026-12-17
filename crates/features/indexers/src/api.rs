@@ -34,6 +34,14 @@ use crate::service::{IndexersService, SearchAllOptions, SearchAllResult};
 use crate::sightings::TrackerRow;
 use crate::stats::SearchStatsSummary;
 
+/// `/api/v1/indexers/` (trailing slash). The OpenAPI document, and so the
+/// SPA's generated client, spells the collection route `"/"`; axum nests that
+/// at `/api/v1/indexers` only, so the slashed spelling is merged at the top
+/// level (static paths outrank the `/api/v1` nest).
+pub(crate) fn trailing_slash_routes() -> Router<AppState> {
+    Router::new().route("/api/v1/indexers/", get(list_indexers).post(create_indexer))
+}
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_indexers).post(create_indexer))
@@ -54,6 +62,9 @@ pub(crate) fn routes() -> Router<AppState> {
                 .patch(update_tracker_rule)
                 .delete(delete_tracker_rule),
         )
+        .route("/flaresolverr", get(flaresolverr_status))
+        .route("/flaresolverr/test", post(flaresolverr_test))
+        .route("/cardigann/engine", get(cardigann_engine))
         .route("/cardigann/summary", get(definitions_summary))
         .route("/cardigann/sync", post(sync_definitions))
         .route("/cardigann/definitions", get(list_definitions))
@@ -107,6 +118,9 @@ pub(crate) fn routes() -> Router<AppState> {
         get_tracker_rule,
         update_tracker_rule,
         delete_tracker_rule,
+        flaresolverr_status,
+        flaresolverr_test,
+        cardigann_engine,
         definitions_summary,
         sync_definitions,
         list_definitions,
@@ -148,6 +162,10 @@ pub(crate) fn routes() -> Router<AppState> {
         SearchStatsSummary,
         IndexerConfigureRequest,
         DefinitionFlaresolverrRequest,
+        crate::admin::FlareSolverrSummary,
+        crate::admin::FlareSolverrTestRequest,
+        crate::admin::FlareSolverrTestResult,
+        crate::admin::CardigannEngineStatus,
         IndexerErrorBody
     )),
     tags((name = "indexers", description = "Indexer configuration, Cardigann definitions, tracker rules and search"))
@@ -180,6 +198,8 @@ pub(crate) struct IndexerListItem {
     health: HealthResult,
     rate_limit_stats: RateLimitStats,
     consecutive_failures: i32,
+    /// While Mydia holds off after an HTTP 429, when it resumes.
+    cooldown_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -291,11 +311,13 @@ pub(crate) async fn list_indexers(
     State(state): State<AppState>,
     _user: CurrentUser,
 ) -> Result<Json<IndexerListResponse>, ApiError> {
-    let rows = service(&state).list_indexers_with_status().await?;
+    let service = service(&state);
+    let rows = service.list_indexers_with_status().await?;
     Ok(Json(IndexerListResponse {
         data: rows
             .into_iter()
             .map(|(record, health, stats, failures)| IndexerListItem {
+                cooldown_until: service.cooldown_until(&record.id),
                 id: record.id,
                 name: record.name,
                 kind: record.kind,
@@ -601,6 +623,63 @@ pub(crate) async fn search(
     Ok(Json(service(&state).search_all(&q, &options).await?))
 }
 
+/// The FlareSolverr summary row: saved config, ENV lock and a live probe.
+#[utoipa::path(
+    get,
+    path = "/flaresolverr",
+    operation_id = "indexers_flaresolverr_status",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "FlareSolverr summary and status", body = crate::admin::FlareSolverrSummary),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn flaresolverr_status(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Json<crate::admin::FlareSolverrSummary> {
+    Json(service(&state).flaresolverr_status().await)
+}
+
+/// Probes a FlareSolverr URL, saved or not, regardless of the Enabled switch
+/// (the edit modal's Test button).
+#[utoipa::path(
+    post,
+    path = "/flaresolverr/test",
+    operation_id = "indexers_flaresolverr_test",
+    tag = "indexers",
+    request_body = crate::admin::FlareSolverrTestRequest,
+    responses(
+        (status = 200, description = "Probe outcome", body = crate::admin::FlareSolverrTestResult),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn flaresolverr_test(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(body): Json<crate::admin::FlareSolverrTestRequest>,
+) -> Json<crate::admin::FlareSolverrTestResult> {
+    Json(service(&state).flaresolverr_test(&body.url).await)
+}
+
+/// The Cardigann engine picker's status.
+#[utoipa::path(
+    get,
+    path = "/cardigann/engine",
+    operation_id = "indexers_cardigann_engine",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Cardigann engine status", body = crate::admin::CardigannEngineStatus),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn cardigann_engine(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Json<crate::admin::CardigannEngineStatus> {
+    Json(service(&state).cardigann_engine())
+}
+
 /// Per-indexer search stats summary.
 #[utoipa::path(
     get,
@@ -609,7 +688,7 @@ pub(crate) async fn search(
     tag = "indexers",
     params(StatsQuery),
     responses(
-        (status = 200, description = "Search stats per indexer", body = Value),
+        (status = 200, description = "Search stats per indexer", body = HashMap<String, Vec<SearchStatsSummary>>),
         (status = 403, description = "Not an admin")
     )
 )]

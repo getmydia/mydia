@@ -126,13 +126,15 @@ pub struct DefinitionFilter {
     pub search: Option<String>,
 }
 
-/// `CardigannFeatureFlags.enabled?/0`: ENABLE_CARDIGANN, default false.
+/// `CardigannFeatureFlags.enabled?/0`: `ENABLE_CARDIGANN` (`true`/`false`),
+/// else the application default, which is on (`config :mydia, :features,
+/// cardigann_enabled: true`).
 pub fn cardigann_enabled(config: &ConfigHandle) -> bool {
     config
         .current()
         .env_with_prefix("ENABLE_CARDIGANN")
         .get("ENABLE_CARDIGANN")
-        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+        .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))
 }
 
 pub fn configured_cardigann_engine(config: &ConfigHandle) -> String {

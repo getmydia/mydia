@@ -232,6 +232,57 @@ impl IndexersService {
         Ok(out)
     }
 
+    /// While Mydia holds off after an HTTP 429, when it resumes.
+    pub fn cooldown_until(&self, id: &str) -> Option<DateTime<Utc>> {
+        self.runtime.cooldown_until(id)
+    }
+
+    /// The saved FlareSolverr config, without probing it.
+    pub fn flaresolverr_summary(&self) -> crate::admin::FlareSolverrSummary {
+        crate::admin::flaresolverr_summary(&self.config.current())
+    }
+
+    /// `FlareSolverr.status/0`: the summary with a live probe when FlareSolverr
+    /// is enabled and has a URL.
+    pub async fn flaresolverr_status(&self) -> crate::admin::FlareSolverrSummary {
+        let mut summary = self.flaresolverr_summary();
+        let Some(url) = summary.url.clone().filter(|_| summary.enabled) else {
+            return summary;
+        };
+        match crate::admin::flaresolverr_probe(&self.net(), &url).await {
+            Ok(version) => {
+                "healthy".clone_into(&mut summary.status);
+                summary.version = version;
+            }
+            Err(error) => {
+                "unhealthy".clone_into(&mut summary.status);
+                summary.error = Some(error);
+            }
+        }
+        summary
+    }
+
+    /// Probes `url`, saved or not, whatever `flaresolverr.enabled` says.
+    pub async fn flaresolverr_test(&self, url: &str) -> crate::admin::FlareSolverrTestResult {
+        match crate::admin::flaresolverr_probe(&self.net(), url.trim()).await {
+            Ok(version) => crate::admin::FlareSolverrTestResult {
+                status: "healthy".to_owned(),
+                version,
+                error: None,
+            },
+            Err(error) => crate::admin::FlareSolverrTestResult {
+                status: "unhealthy".to_owned(),
+                version: None,
+                error: Some(error),
+            },
+        }
+    }
+
+    /// The Cardigann engine picker's status.
+    pub fn cardigann_engine(&self) -> crate::admin::CardigannEngineStatus {
+        crate::admin::cardigann_engine_status(&self.config.current(), self.cardigann_enabled())
+    }
+
     // ---- Health ----
 
     /// `Health.check_health/2`.

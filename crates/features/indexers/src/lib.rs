@@ -29,6 +29,7 @@
 )]
 
 pub mod adapters;
+pub mod admin;
 mod api;
 pub mod backoff;
 pub mod cardigann;
@@ -74,6 +75,10 @@ impl Feature for IndexersFeature {
 
     fn routes(&self) -> Router<AppState> {
         api::routes()
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        api::trailing_slash_routes()
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {

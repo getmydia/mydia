@@ -787,3 +787,90 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         let _ = cardigann_server;
     }
 }
+
+#[tokio::test]
+async fn indexers_api_admin_page_support_routes() {
+    for backend in backends() {
+        let flare = FakeServer::start(|req| match req.path.as_str() {
+            "/v1" => (
+                200,
+                vec![("content-type".to_owned(), "application/json".to_owned())],
+                json!({"status": "ok", "version": "3.3.21", "sessions": []})
+                    .to_string()
+                    .into_bytes(),
+            ),
+            _ => (404, vec![], b"not found".to_vec()),
+        })
+        .await;
+        let app = App::new(
+            backend,
+            &[
+                ("FLARESOLVERR_ENABLED", "true"),
+                ("FLARESOLVERR_URL", flare.base.as_str()),
+            ],
+        )
+        .await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("user", Role::User).await;
+
+        // The generated client calls the trailing-slash spelling.
+        let res = app.call("GET", "/api/v1/indexers/", None, &user).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["data"].as_array().unwrap().len(), 0);
+
+        // Engine picker: Cardigann is on by default (Elixir's config.exs).
+        let res = app
+            .call("GET", "/api/v1/indexers/cardigann/engine", None, &admin)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["enabled"], true);
+        assert_eq!(res.body["active"], "builtin");
+        let res = app
+            .call("GET", "/api/v1/indexers/cardigann/engine", None, &user)
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN);
+
+        // FlareSolverr summary probes the configured URL; env makes it read-only.
+        let res = app
+            .call("GET", "/api/v1/indexers/flaresolverr", None, &admin)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["enabled"], true);
+        assert_eq!(res.body["configured"], true);
+        assert_eq!(res.body["env"], true);
+        assert_eq!(res.body["status"], "healthy");
+        assert_eq!(res.body["version"], "3.3.21");
+
+        // The modal's Test probes the form URL, admin only.
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/indexers/flaresolverr/test",
+                Some(json!({"url": flare.base})),
+                &user,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN);
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/indexers/flaresolverr/test",
+                Some(json!({"url": flare.base})),
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["status"], "healthy");
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/indexers/flaresolverr/test",
+                Some(json!({"url": "not a url"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["status"], "unhealthy");
+        assert_eq!(res.body["error"], "Not a valid http(s) URL");
+    }
+}
