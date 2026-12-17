@@ -19,7 +19,7 @@ use mydia_events::{Audience, Event};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
-    IntoActiveModel as _, QueryFilter as _, Set,
+    IntoActiveModel as _, QueryFilter as _, QuerySelect as _, Set,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -178,7 +178,7 @@ enum ItemEdit {
 }
 
 impl ItemEdit {
-    fn apply(&self, a: &mut Audited) {
+    fn apply(&self, a: &mut Audited, item: &media_items::Model) {
         match self {
             ItemEdit::Changes(c) => {
                 if let Some(m) = c.monitored {
@@ -192,7 +192,19 @@ impl ItemEdit {
                     a.category_override = c.category_override.unwrap_or(true);
                 }
             }
-            ItemEdit::ResetCategory => a.category_override = false,
+            // `CategoryEvents.reset_category_to_auto/2`: classify from the
+            // current metadata and clear the override, as Elixir's
+            // `update_category(scope, item, CategoryClassifier.classify(item), override: false)`.
+            ItemEdit::ResetCategory => {
+                a.category = Some(
+                    crate::maintenance::reclassify::classify(
+                        &item.r#type,
+                        item.metadata.as_deref(),
+                    )
+                    .to_owned(),
+                );
+                a.category_override = false;
+            }
         }
     }
 }
@@ -322,7 +334,7 @@ impl Library {
                     };
                     let old = Audited::of(&row);
                     let mut new = old.clone();
-                    applied.apply(&mut new);
+                    applied.apply(&mut new, &row);
                     if old == new && !always {
                         return Ok(Some((row, old, new, false)));
                     }
@@ -452,9 +464,9 @@ impl Library {
         .await
     }
 
-    /// Clears `category_override`, leaving `category` as it is. Elixir also
-    /// reclassifies here (`CategoryClassifier.classify/1`); that comes with
-    /// the metadata work in Phase 3.
+    /// Clears `category_override` and reclassifies the item from its current
+    /// metadata (`CategoryEvents.reset_category_to_auto/2`). One of
+    /// [`CATEGORIES`] is always produced.
     pub async fn reset_category(&self, p: &Principal, id: Uuid) -> Result<(), LibraryError> {
         self.edit_item(p, id, ItemEdit::ResetCategory).await
     }
@@ -650,6 +662,123 @@ impl Library {
             metadata.insert("media_type".into(), json!(row.r#type));
             metadata.insert("monitored".into(), json!(monitored));
             self.record(p, &row, "media_item.monitoring_changed", metadata);
+            self.publish(ItemUpdated { id: row.id.0 });
+        }
+        Ok(written)
+    }
+
+    /// Reclassifies the selected items that `p` may see, skipping hidden
+    /// ones (`ReclassifyFlash`'s action: Elixir filters the selection
+    /// through `Media.list_media_items(ids:)` first). Items with a category
+    /// override are left alone, as [`reclassify_media_items`] does.
+    pub async fn reclassify_items(
+        &self,
+        p: &Principal,
+        ids: &[Uuid],
+    ) -> Result<crate::maintenance::ReclassifySummary, LibraryError> {
+        require_editor(p)?;
+        let mut seen = HashSet::new();
+        let ids: Vec<DbUuid> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .map(|id| DbUuid(*id))
+            .collect();
+        let mut visible = Vec::new();
+        for chunk in ids.chunks(ID_CHUNK) {
+            let rows = scope::restrict(
+                media_items::Entity::find()
+                    .select_only()
+                    .column(media_items::Column::Id)
+                    .filter(media_items::Column::Id.is_in(chunk.to_vec())),
+                p,
+            )
+            .into_tuple::<DbUuid>()
+            .all(self.db.conn())
+            .await?;
+            visible.extend(rows.into_iter().map(|id| id.0));
+        }
+        crate::maintenance::reclassify::reclassify_media_items(self, &visible, false).await
+    }
+
+    /// `BulkWrites.update_media_items_batch/4`: sets `monitored` and/or
+    /// `quality_profile_id` on the visible items of `ids` in one
+    /// transaction. Only non-`None` attributes are written. A
+    /// `quality_profile_id` that does not exist is `Invalid`; a batch that
+    /// touches `monitored` records a `media_item.monitoring_changed` for
+    /// every visible item, changed or not (`getmydia/mydia#653`).
+    pub async fn update_items_batch(
+        &self,
+        p: &Principal,
+        ids: &[Uuid],
+        monitored: Option<bool>,
+        quality_profile_id: Option<Uuid>,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        if monitored.is_none() && quality_profile_id.is_none() {
+            return Ok(0);
+        }
+        if let Some(profile_id) = quality_profile_id {
+            let exists = mydia_quality::profiles::profile_names(&self.db)
+                .await
+                .map_err(|error| LibraryError::Invalid(format!("quality profiles: {error}")))?
+                .iter()
+                .any(|probe| probe.id == profile_id);
+            if !exists {
+                return Err(LibraryError::Invalid(
+                    "quality_profile_id does not exist".into(),
+                ));
+            }
+        }
+        let mut seen = HashSet::new();
+        let ids: Vec<DbUuid> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .map(|id| DbUuid(*id))
+            .collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let p2 = p.clone();
+        let (written, items) = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut written = 0;
+                    let mut items = Vec::new();
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        let rows = scope::restrict(
+                            media_items::Entity::find()
+                                .filter(media_items::Column::Id.is_in(chunk.to_vec())),
+                            &p2,
+                        )
+                        .all(txn)
+                        .await?;
+                        let mut update = media_items::Entity::update_many()
+                            .col_expr(media_items::Column::UpdatedAt, Expr::value(now))
+                            .filter(media_items::Column::Id.is_in(chunk.to_vec()));
+                        if let Some(monitored) = monitored {
+                            update = update
+                                .col_expr(media_items::Column::Monitored, Expr::value(monitored));
+                        }
+                        if let Some(profile_id) = quality_profile_id {
+                            update = update.col_expr(
+                                media_items::Column::QualityProfileId,
+                                Expr::value(Some(DbUuid(profile_id))),
+                            );
+                        }
+                        written += scope::restrict(update, &p2).exec(txn).await?.rows_affected;
+                        items.extend(rows);
+                    }
+                    Ok((written, items))
+                })
+            })
+            .await?;
+        for row in items {
+            if let Some(monitored) = monitored {
+                let mut metadata = Map::new();
+                metadata.insert("title".into(), json!(row.title));
+                metadata.insert("media_type".into(), json!(row.r#type));
+                metadata.insert("monitored".into(), json!(monitored));
+                self.record(p, &row, "media_item.monitoring_changed", metadata);
+            }
             self.publish(ItemUpdated { id: row.id.0 });
         }
         Ok(written)

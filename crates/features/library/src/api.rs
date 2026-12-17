@@ -41,6 +41,7 @@ use crate::listing::{
     Availability, EpisodeCount, LibraryCounts, LibraryRow, ListingPage, ListingQuery, MediaKind,
     Quality, ShowStatus, SortKey, Status,
 };
+use crate::maintenance::ReclassifySummary;
 use crate::{Library, LibraryError};
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -48,6 +49,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/items", get(items))
         .route("/counts", get(counts))
         .route("/items/batch/monitored", post(batch_monitored))
+        .route("/items/batch/edit", post(batch_edit))
+        .route("/items/batch/reclassify", post(batch_reclassify))
         .route("/items/{id}", get(item).patch(update_item))
         .route("/items/{id}/category/reset", post(reset_category))
         .route(
@@ -89,6 +92,8 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         season_monitoring,
         episode_monitoring,
         batch_monitored,
+        batch_edit,
+        batch_reclassify,
         calendar,
         calendar_missing,
         home,
@@ -112,6 +117,9 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         MonitoredBody,
         PresetBody,
         BatchMonitoredBody,
+        BatchEditBody,
+        BatchReclassifyBody,
+        ReclassifySummary,
         Updated,
         ListingPage,
         LibraryRow,
@@ -275,6 +283,20 @@ pub(crate) struct PresetBody {
 pub(crate) struct BatchMonitoredBody {
     ids: Vec<Uuid>,
     monitored: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryBatchEditBody)]
+pub(crate) struct BatchEditBody {
+    ids: Vec<Uuid>,
+    monitored: Option<bool>,
+    quality_profile_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryBatchReclassifyBody)]
+pub(crate) struct BatchReclassifyBody {
+    ids: Vec<Uuid>,
 }
 
 /// How many rows an edit wrote.
@@ -475,6 +497,54 @@ pub(crate) async fn batch_monitored(
         .set_items_monitored(&p, &body.ids, body.monitored)
         .await?;
     Ok(Json(Updated { updated }))
+}
+
+/// Sets `monitored` and/or `quality_profile_id` on several items
+/// (`BulkWrites.update_media_items_batch/4`), skipping items the caller may
+/// not see.
+#[utoipa::path(
+    post,
+    path = "/items/batch/edit",
+    operation_id = "library_batch_edit_items",
+    tag = "library",
+    request_body = BatchEditBody,
+    responses(
+        (status = 200, description = "Items written", body = Updated),
+        (status = 403, description = "May not edit media"),
+        (status = 422, description = "The quality profile does not exist")
+    )
+)]
+pub(crate) async fn batch_edit(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Json(body): Json<BatchEditBody>,
+) -> Result<Json<Updated>, ApiError> {
+    let updated = library(&state)
+        .update_items_batch(&p, &body.ids, body.monitored, body.quality_profile_id)
+        .await?;
+    Ok(Json(Updated { updated }))
+}
+
+/// Reclassifies several items from their metadata (`ReclassifyFlash`'s
+/// action), skipping hidden items the caller may not see.
+#[utoipa::path(
+    post,
+    path = "/items/batch/reclassify",
+    operation_id = "library_reclassify_items",
+    tag = "library",
+    request_body = BatchReclassifyBody,
+    responses(
+        (status = 200, description = "Reclassification summary", body = ReclassifySummary),
+        (status = 403, description = "May not edit media")
+    )
+)]
+pub(crate) async fn batch_reclassify(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Json(body): Json<BatchReclassifyBody>,
+) -> Result<Json<ReclassifySummary>, ApiError> {
+    let summary = library(&state).reclassify_items(&p, &body.ids).await?;
+    Ok(Json(summary))
 }
 
 /// Calendar query parameters.

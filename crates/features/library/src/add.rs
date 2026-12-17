@@ -1,6 +1,7 @@
 //! Adding media from provider metadata (`Mydia.Media.Add`, `Media.create_media_item/3`)
 //! and the episode persistence helpers `EpisodeFetch` uses.
 
+use chrono::{DateTime, Utc};
 use mydia_db::types::{DbDate, DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
 use sea_orm::sea_query::Expr;
@@ -8,7 +9,7 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
     QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::edits::ItemUpdated;
@@ -413,7 +414,7 @@ impl Library {
         active.tvdb_id = Set(new_tvdb);
         active.updated_at = Set(now);
         let saved = active.update(self.db.conn()).await?;
-        let mut change_map = serde_json::Map::new();
+        let mut change_map = Map::new();
         for (field, old, new) in changes {
             change_map.insert(field.into(), json!({"old": old, "new": new}));
         }
@@ -638,5 +639,190 @@ async fn should_monitor_new_episode(
         Ok(season_number > 0 && default == "all")
     } else {
         Ok(flags.into_iter().any(|flag| flag == Some(true)))
+    }
+}
+
+/// The provider metadata written onto an item by a refresh
+/// (`Mydia.Media.Refresh.write_metadata/5`).
+#[derive(Debug, Clone)]
+pub struct RefreshedMetadata {
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    pub imdb_id: Option<String>,
+    pub metadata_json: Option<String>,
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub metadata_source: Option<String>,
+    pub content_rating_age: Option<i32>,
+    pub reason: String,
+    pub actor_type: String,
+    pub actor_id: String,
+}
+
+impl Library {
+    /// `Refresh.write_metadata/5` plus `Refresh.reclassify_after_refresh/1`:
+    /// writes the refreshed provider fields and metadata, derives and stores
+    /// `content_rating_age`, reclassifies unless the category is overridden,
+    /// records the `media_item.updated` audit record and publishes
+    /// `ItemUpdated`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one transaction + audit + event port of write_metadata and reclassify_after_refresh"
+    )]
+    pub async fn apply_refreshed_metadata(
+        &self,
+        item_id: Uuid,
+        update: RefreshedMetadata,
+    ) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let update_for_txn = update.clone();
+        let outcome = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(row) = media_items::Entity::find_by_id(DbUuid(item_id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let old = row.clone();
+                    let new_category = if row.category_override {
+                        row.category.clone()
+                    } else {
+                        Some(
+                            classify(&row.r#type, update_for_txn.metadata_json.as_deref())
+                                .to_owned(),
+                        )
+                    };
+                    let mut am = row.into_active_model();
+                    am.title = Set(update_for_txn.title.clone());
+                    am.original_title = Set(update_for_txn.original_title.clone());
+                    am.year = Set(update_for_txn.year);
+                    am.imdb_id = Set(update_for_txn.imdb_id.clone());
+                    am.metadata = Set(update_for_txn.metadata_json.clone());
+                    if let Some(id) = update_for_txn.tmdb_id {
+                        am.tmdb_id = Set(Some(id));
+                    }
+                    if let Some(id) = update_for_txn.tvdb_id {
+                        am.tvdb_id = Set(Some(id));
+                    }
+                    if old.r#type == "tv_show"
+                        && let Some(source) = &update_for_txn.metadata_source
+                    {
+                        am.metadata_source = Set(Some(source.clone()));
+                    }
+                    am.content_rating_age = Set(update_for_txn.content_rating_age);
+                    am.category = Set(new_category);
+                    am.updated_at = Set(now);
+                    let saved = am.update(txn).await?;
+                    Ok(Some((old, saved)))
+                })
+            })
+            .await?;
+        let Some((old, saved)) = outcome else {
+            return Err(LibraryError::NotFound);
+        };
+        let mut changes = Map::new();
+        let mut put = |field: &str, old_v: Value, new_v: Value| {
+            if old_v != new_v {
+                changes.insert(field.to_owned(), json!({"old": old_v, "new": new_v}));
+            }
+        };
+        put("title", json!(old.title), json!(saved.title));
+        put(
+            "original_title",
+            json!(old.original_title),
+            json!(saved.original_title),
+        );
+        put("year", json!(old.year), json!(saved.year));
+        put("imdb_id", json!(old.imdb_id), json!(saved.imdb_id));
+        put("category", json!(old.category), json!(saved.category));
+        let mut metadata = Map::new();
+        metadata.insert("title".into(), json!(saved.title));
+        metadata.insert("media_type".into(), json!(saved.r#type));
+        metadata.insert("reason".into(), json!(update.reason));
+        if !changes.is_empty() {
+            metadata.insert("changes".into(), Value::Object(changes));
+        }
+        self.events.publish(ActivityRecord {
+            category: "media".into(),
+            kind: "media_item.updated".into(),
+            actor_type: Some(update.actor_type),
+            actor_id: Some(update.actor_id),
+            resource_type: Some("media_item".into()),
+            resource_id: Some(saved.id.0),
+            severity: Severity::Info,
+            metadata: Value::Object(metadata),
+        });
+        self.events.publish(ItemUpdated { id: saved.id.0 });
+        Ok(())
+    }
+
+    /// `ContentRatingFetch.store_rating/2`: stores the fetched certification
+    /// in `metadata.content_rating` and its derived age in
+    /// `content_rating_age`. A bare update: no activity record, as Elixir.
+    pub async fn set_content_rating(
+        &self,
+        item_id: Uuid,
+        rating: &str,
+        age: Option<i32>,
+    ) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let rating = rating.to_owned();
+        let changed = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(row) = media_items::Entity::find_by_id(DbUuid(item_id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(false);
+                    };
+                    let mut meta = row
+                        .metadata
+                        .as_deref()
+                        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                        .and_then(|v| v.as_object().cloned())
+                        .unwrap_or_default();
+                    meta.insert("content_rating".into(), json!(rating));
+                    let mut am = row.into_active_model();
+                    am.metadata = Set(Some(Value::Object(meta).to_string()));
+                    am.content_rating_age = Set(age);
+                    am.updated_at = Set(now);
+                    am.update(txn).await?;
+                    Ok(true)
+                })
+            })
+            .await?;
+        if changed {
+            Ok(())
+        } else {
+            Err(LibraryError::NotFound)
+        }
+    }
+
+    /// `ContentRatingAgeBackfill.set_age/2`: sets `content_rating_age` only
+    /// while the row is unchanged since it was read and still unrated, so a
+    /// metadata refresh in between is never overwritten. Returns rows written.
+    pub async fn set_content_rating_age_guarded(
+        &self,
+        item_id: Uuid,
+        expected_updated_at: DateTime<Utc>,
+        age: i32,
+    ) -> Result<u64, LibraryError> {
+        let result = media_items::Entity::update_many()
+            .col_expr(
+                media_items::Column::ContentRatingAge,
+                Expr::value(Some(age)),
+            )
+            .filter(media_items::Column::Id.eq(DbUuid(item_id)))
+            .filter(media_items::Column::ContentRatingAge.is_null())
+            .filter(media_items::Column::UpdatedAt.eq(UtcSeconds::new(expected_updated_at)))
+            .exec(self.db.conn())
+            .await?;
+        Ok(result.rows_affected)
     }
 }

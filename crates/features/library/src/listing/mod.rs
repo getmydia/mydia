@@ -157,6 +157,9 @@ pub struct LibraryRow {
     pub original_title: Option<String>,
     pub year: Option<i32>,
     pub category: Option<String>,
+    /// Whether the category was set by hand (automatic reclassification
+    /// leaves it alone).
+    pub category_override: bool,
     pub monitored: Option<bool>,
     /// `metadata.content_rating`.
     pub content_rating: Option<String>,
@@ -460,6 +463,7 @@ fn to_entry(
             original_title: m.original_title,
             year: m.year,
             category: m.category,
+            category_override: m.category_override,
             monitored: m.monitored,
             content_rating: meta.content_rating,
             show_status: if is_show {

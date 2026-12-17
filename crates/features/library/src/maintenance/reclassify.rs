@@ -53,7 +53,8 @@ impl Event for MediaReclassifyCompleted {
 }
 
 /// Summary of a reclassification pass (`Media.reclassify_media_items/2`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = LibraryReclassifySummary)]
 pub struct ReclassifySummary {
     pub total: usize,
     pub updated: usize,

@@ -585,11 +585,14 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             record(&mut records),
             expected(
                 "Category reset to auto-detected",
-                Some(json!({"category_override": {"old": true, "new": false}}))
+                Some(json!({
+                    "category": {"old": "anime_series", "new": "tv_show"},
+                    "category_override": {"old": true, "new": false},
+                }))
             )
         );
         let row = item(db, show).await;
-        assert_eq!(row.category.as_deref(), Some("anime_series"));
+        assert_eq!(row.category.as_deref(), Some("tv_show"));
         assert!(!row.category_override);
         assert!(none(&mut records));
 
@@ -623,7 +626,6 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             expected(
                 "Category updated",
                 Some(json!({
-                    "category": {"old": "anime_series", "new": "tv_show"},
                     "category_override": {"old": false, "new": true},
                 }))
             )
@@ -910,5 +912,87 @@ async fn category_set_without_lock_leaves_override_false() {
         .await
         .unwrap();
         assert!(item(db, show).await.category_override);
+    }
+}
+
+#[tokio::test]
+async fn batch_reclassify_and_edit_respect_visibility_override_and_profiles() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib(db);
+        let p = user();
+        let restricted_p = restricted(&["movie"]);
+
+        let plain = fx.insert_movie(Item::new("Plain").category("movie")).await;
+        let show = fx.insert_show(Item::new("Show").category("tv_show")).await;
+
+        // Batch edit skips items the principal cannot see and validates the profile.
+        let written = l
+            .update_items_batch(&restricted_p, &[plain, show], Some(false), None)
+            .await
+            .unwrap();
+        assert_eq!(written, 1);
+        assert_eq!(item(db, plain).await.monitored, Some(false));
+        assert_eq!(item(db, show).await.monitored, Some(true));
+        assert_eq!(
+            l.update_items_batch(&p, &[plain], None, None)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            kind(
+                l.update_items_batch(&p, &[plain], None, Some(Uuid::new_v4()))
+                    .await
+            ),
+            ErrorKind::Invalid
+        );
+
+        // Reclassify skips hidden items too.
+        let summary = l.reclassify_items(&restricted_p, &[show]).await.unwrap();
+        assert_eq!(summary.total, 0);
+
+        let anime = fx
+            .insert_movie(Item::new("Anime").category("movie").metadata(json!({
+                "genres": ["Animation", "Anime"],
+                "origin_country": ["JP"]
+            })))
+            .await;
+        let locked = fx
+            .insert_movie(Item::new("Locked").category("movie").metadata(json!({
+                "genres": ["Animation", "Anime"],
+                "origin_country": ["JP"]
+            })))
+            .await;
+        l.set_category(&p, locked, "movie").await.unwrap();
+
+        let summary = l.reclassify_items(&p, &[anime]).await.unwrap();
+        assert_eq!(
+            (
+                summary.total,
+                summary.updated,
+                summary.skipped,
+                summary.unchanged
+            ),
+            (1, 1, 0, 0)
+        );
+        assert_eq!(
+            item(db, anime).await.category.as_deref(),
+            Some("anime_movie")
+        );
+
+        let summary = l.reclassify_items(&p, &[locked, anime]).await.unwrap();
+        assert_eq!(
+            (
+                summary.total,
+                summary.updated,
+                summary.skipped,
+                summary.unchanged
+            ),
+            (2, 0, 1, 1)
+        );
+        assert_eq!(item(db, locked).await.category.as_deref(), Some("movie"));
     }
 }
