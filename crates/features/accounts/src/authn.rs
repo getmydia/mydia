@@ -232,6 +232,11 @@ impl AccountsAuthenticator {
         &self.accounts
     }
 
+    /// `server.secret_key_base`, used to encrypt TOTP secrets.
+    pub(crate) fn secret_key_base(&self) -> Option<&str> {
+        self.secret_key_base.as_deref()
+    }
+
     /// The current time from the injected clock.
     pub(crate) fn now(&self) -> DateTime<Utc> {
         self.accounts.clock.now()

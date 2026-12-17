@@ -16,6 +16,7 @@ use chacha20poly1305::aead::array::Array;
 use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305};
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
+use rand::RngCore as _;
 use sha1::Sha1;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -70,14 +71,7 @@ pub fn decrypt_secret(token: &str, secret_key_base: &str) -> Option<Vec<u8>> {
     }
     let (iv, rest) = body.split_at(IV_LEN);
     let (tag, ciphertext) = rest.split_at(TAG_LEN);
-
-    let mut key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(
-        secret_key_base.as_bytes(),
-        ENCRYPTION_SALT,
-        KDF_ITERATIONS,
-        &mut key,
-    );
+    let key = encryption_key(secret_key_base);
     let cipher = XChaCha20Poly1305::new(&key.into());
     let nonce = Array::try_from(iv).ok()?;
     let tag = Array::try_from(tag).ok()?;
@@ -86,6 +80,65 @@ pub fn decrypt_secret(token: &str, secret_key_base: &str) -> Option<Vec<u8>> {
         .decrypt_inout_detached(&nonce, AAD, plain.as_mut_slice().into(), &tag)
         .ok()?;
     Some(plain)
+}
+
+fn encryption_key(secret_key_base: &str) -> [u8; 32] {
+    let mut key = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(
+        secret_key_base.as_bytes(),
+        ENCRYPTION_SALT,
+        KDF_ITERATIONS,
+        &mut key,
+    );
+    key
+}
+
+/// Encrypts a raw TOTP secret in the same Plug.Crypto `XCP.` format as Elixir's
+/// `MessageEncryptor`, so existing installs can decrypt it and vice versa.
+pub fn encrypt_secret(secret: &[u8], secret_key_base: &str) -> Option<String> {
+    let mut iv = [0u8; IV_LEN];
+    rand::rng().fill_bytes(&mut iv);
+    let key = encryption_key(secret_key_base);
+    let cipher = XChaCha20Poly1305::new(&key.into());
+    let nonce = Array::from(iv);
+    let mut plain = secret.to_vec();
+    let tag = cipher
+        .encrypt_inout_detached(&nonce, AAD, plain.as_mut_slice().into())
+        .ok()?;
+    let mut body = Vec::with_capacity(IV_LEN + TAG_LEN + plain.len());
+    body.extend_from_slice(&iv);
+    body.extend_from_slice(tag.as_slice());
+    body.extend_from_slice(&plain);
+    Some(format!("{TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(body)))
+}
+
+/// A fresh 20-byte TOTP secret (`NimbleTOTP`'s default secret length).
+pub fn generate_secret() -> [u8; 20] {
+    let mut secret = [0u8; 20];
+    rand::rng().fill_bytes(&mut secret);
+    secret
+}
+
+const BASE32_ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/// RFC 4648 base32 without padding, as authenticator apps expect it.
+pub fn base32_encode(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    let mut buffer: u32 = 0;
+    let mut bits = 0u32;
+    for &byte in bytes {
+        buffer = (buffer << 8) | u32::from(byte);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(BASE32_ALPHABET[((buffer >> bits) & 31) as usize] as char);
+        }
+        buffer &= (1u32 << bits) - 1;
+    }
+    if bits > 0 {
+        out.push(BASE32_ALPHABET[((buffer << (5 - bits)) & 31) as usize] as char);
+    }
+    out
 }
 
 /// Checks `code` against the current step of `now` and the one before it.
@@ -110,6 +163,10 @@ pub fn check(
 
 /// The RFC 6238 code for the step containing unix time `time`, as
 /// `NimbleTOTP.verification_code(secret, time: time)`. `None` before 1970.
+pub fn verification_code(secret: &[u8], time: DateTime<Utc>) -> Option<String> {
+    generate(secret, time.timestamp())
+}
+
 fn generate(secret: &[u8], time: i64) -> Option<String> {
     let counter = u64::try_from(time.div_euclid(PERIOD)).ok()?;
     let mut mac = Hmac::<Sha1>::new_from_slice(secret).ok()?;
@@ -148,7 +205,19 @@ pub fn normalize(code: &str) -> Code {
 
 #[cfg(test)]
 mod tests {
-    use super::Code;
+    #![allow(clippy::unwrap_used, clippy::panic, reason = "tests may unwrap")]
+    use super::{Code, base32_encode, decrypt_secret, encrypt_secret};
+
+    #[test]
+    fn secret_round_trips_and_base32_matches_rfc4648() {
+        let secret = [7u8; 20];
+        let token = encrypt_secret(&secret, "base-key").unwrap();
+        assert!(token.starts_with("XCP."));
+        assert_eq!(decrypt_secret(&token, "base-key"), Some(secret.to_vec()));
+        assert_eq!(decrypt_secret(&token, "other-key"), None);
+        assert_eq!(base32_encode(b"foo"), "MZXW6");
+        assert_eq!(base32_encode(&secret).len(), 32);
+    }
 
     #[test]
     fn debug_redacts_codes() {

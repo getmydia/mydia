@@ -19,6 +19,7 @@ mod session_profile;
 pub mod settings;
 mod system_hooks;
 mod themes;
+mod two_factor;
 mod users;
 pub mod webauthn;
 

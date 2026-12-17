@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { getLocale, setLocale } from "../../i18n";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
@@ -14,6 +14,9 @@ function base(extra: Record<string, unknown> = {}) {
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user() },
+    "GET /api/v1/accounts/me/passkeys": { body: [] },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    "GET /api/v1/quality/profiles": { body: [] },
     "GET /api/v1/health": HEALTH,
     ...extra,
   } as Parameters<typeof stubApi>[0];
@@ -160,4 +163,208 @@ test("network_failure_shows_generic_error", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
   fillPasswords("password123", "newpassword1", "newpassword1");
   expect(await screen.findByRole("alert")).toHaveTextContent("An error occurred");
+});
+
+const passkey = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Laptop",
+  rp_id: "example.com",
+  credential_id: "cred",
+  transports: [],
+  sign_count: 0,
+  inserted_at: "2026-12-15T00:00:00Z",
+};
+
+test("list_rename_and_delete_passkeys", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me/passkeys": { body: [passkey] },
+      "PATCH /api/v1/accounts/me/passkeys/11111111-1111-4111-8111-111111111111": {
+        body: { ...passkey, name: "Work" },
+      },
+      "DELETE /api/v1/accounts/me/passkeys/11111111-1111-4111-8111-111111111111": { status: 204 },
+    }),
+  );
+  renderApp("/profile");
+  expect(await screen.findByText("Laptop")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+  const renameDialog = await screen.findByRole("dialog");
+  fireEvent.change(within(renameDialog).getByLabelText("Passkey name"), { target: { value: "Work" } });
+  fireEvent.click(within(renameDialog).getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Passkey renamed")).toBeInTheDocument();
+  const patch = calls.find((c) => c.method === "PATCH");
+  expect(patch?.body).toEqual({ name: "Work" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  const deleteDialog = await screen.findByRole("dialog");
+  fireEvent.change(within(deleteDialog).getByLabelText("Current Password"), {
+    target: { value: "password1" },
+  });
+  fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("Passkey deleted")).toBeInTheDocument();
+  const del = calls.find((c) => c.method === "DELETE");
+  expect(del?.body).toEqual({ password: "password1" });
+});
+
+test("adds_a_passkey_with_the_webauthn_credential", async () => {
+  const create = vi.fn(async () => ({
+    id: "newcred",
+    rawId: new ArrayBuffer(4),
+    type: "public-key",
+    response: { clientDataJSON: new ArrayBuffer(4), attestationObject: new ArrayBuffer(4) },
+  }));
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: { create } });
+  try {
+    const calls = stubApi(
+      base({
+        "POST /api/v1/accounts/me/passkeys/options": {
+          body: {
+            publicKey: {
+              challenge: "AAAA",
+              rp: { id: "example.com", name: "Mydia" },
+              user: { id: "AAAA", name: "admin", displayName: "admin" },
+              pubKeyCredParams: [{ alg: -7, type: "public-key" }],
+              excludeCredentials: [],
+            },
+          },
+        },
+        "POST /api/v1/accounts/me/passkeys": { status: 201, body: { ...passkey, name: "Phone" } },
+      }),
+    );
+    renderApp("/profile");
+    await screen.findByText("No passkeys yet.");
+    fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Current Password"), {
+      target: { value: "password1" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Passkey name"), { target: { value: "Phone" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add passkey" }));
+    expect(await screen.findByText("Passkey added")).toBeInTheDocument();
+    expect(create).toHaveBeenCalled();
+    const register = calls.find(
+      (c) => c.method === "POST" && c.path === "/api/v1/accounts/me/passkeys",
+    );
+    expect(register?.body).toMatchObject({
+      name: "Phone",
+      credential: { id: "newcred", type: "public-key", response: { clientDataJSON: "AAAAAA" } },
+    });
+  } finally {
+    Object.defineProperty(navigator, "credentials", { configurable: true, value: undefined });
+  }
+});
+
+test("links_and_unlinks_an_oidc_account", async () => {
+  const oidcBootstrap = { ...BOOTSTRAP, oidc_enabled: true };
+  stubApi(
+    base({
+      "GET /api/v1/accounts/bootstrap": { body: oidcBootstrap },
+      "GET /api/v1/accounts/me": { body: user() },
+    }),
+  );
+  renderApp("/profile");
+  const link = await screen.findByRole("button", { name: "Link OpenID Connect account" });
+  expect(link.closest("form")?.getAttribute("action")).toBe("/auth/oidc/link");
+});
+
+test("unlinks_an_oidc_account", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, oidc_enabled: true } },
+      "GET /api/v1/accounts/me": { body: { ...user(), auth_type: "both" } },
+      "DELETE /auth/oidc/link": { status: 204 },
+    }),
+  );
+  renderApp("/profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink OpenID Connect account" }));
+  expect(await screen.findByText("OpenID Connect account unlinked")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "DELETE" && c.path === "/auth/oidc/link")).toBe(true);
+});
+
+test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
+  const calls = stubApi(
+    base({
+      "POST /api/v1/accounts/me/2fa/setup": {
+        body: {
+          secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+          otpauth_uri: "otpauth://totp/Mydia:admin?secret=JBSWY3DPEHPK3PXP",
+        },
+      },
+      "POST /api/v1/accounts/me/2fa/confirm": {
+        body: { recovery_codes: ["abcde-fghij", "23456-klmno"] },
+      },
+    }),
+  );
+  renderApp("/profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Set up two-factor authentication" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Current Password"), {
+    target: { value: "password1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+  expect(await within(dialog).findByText("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Authentication code"), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enable two-factor authentication" }));
+  expect(await screen.findByText("abcde-fghij")).toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/v1/accounts/me/2fa/setup")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(await screen.findByText("Two-factor authentication enabled")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Disable two-factor authentication" })).toBeInTheDocument();
+});
+
+test("disables_two_factor_after_confirming_password", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: { ...user(), has_totp: true } },
+      "POST /api/v1/accounts/me/2fa/disable": { status: 204 },
+    }),
+  );
+  renderApp("/profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Disable two-factor authentication" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Current Password"), {
+    target: { value: "password1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Disable two-factor authentication" }));
+  expect(await screen.findByText("Two-factor authentication disabled")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/disable")?.body).toEqual({
+    password: "password1",
+  });
+});
+
+test("add_defaults_saves_preferences", async () => {
+  const movieId = "22222222-2222-4222-8222-222222222222";
+  const profileId = "33333333-3333-4333-8333-333333333333";
+  const calls = stubApi(
+    base({
+      "GET /api/v1/settings/library-paths/options": {
+        body: [
+          { id: movieId, label: "Movies", type: "movies" },
+          { id: "44444444-4444-4444-8444-444444444444", label: "Shows", type: "series" },
+        ],
+      },
+      "GET /api/v1/quality/profiles": { body: [{ id: profileId, name: "HD" }] },
+      "PATCH /api/v1/accounts/me/preferences": (call: Call) => ({
+        body: { ...user().preferences, ...(call.body as object) },
+      }),
+    }),
+  );
+  renderApp("/profile");
+  expect(await screen.findByRole("heading", { name: "Add Defaults" })).toBeInTheDocument();
+  await screen.findByText("Movies");
+  fireEvent.click(screen.getByLabelText("Monitor newly added items"));
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false)).toBe(true),
+  );
+  fireEvent.change(screen.getByLabelText("Default movie library"), { target: { value: movieId } });
+  fireEvent.change(screen.getByLabelText("Default quality profile"), { target: { value: profileId } });
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { add_monitored: false },
+      { add_movie_library_path_id: movieId },
+      { add_quality_profile_id: profileId },
+    ]),
+  );
 });

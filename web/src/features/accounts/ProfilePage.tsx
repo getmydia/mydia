@@ -3,7 +3,10 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { type User, meQuery, useBootstrap, useMe } from "../../app/auth";
 import { resolveLocale, setLocale, useT } from "../../i18n";
+import { AddDefaultsCard } from "./AddDefaultsCard";
 import { errorMessage } from "./messages";
+import { OidcSection, PasskeysSection } from "./ProfilePasskeys";
+import { TwoFactorSection } from "./ProfileTwoFactor";
 
 /** A server error body's message; anything else (a network error) is not shown raw. */
 class ApiFailure extends Error {
@@ -598,7 +601,16 @@ export function ProfilePage() {
                 </span>
               </div>
             )}
+            <PasskeysSection hasPassword={hasPassword} onFlash={setFlash} />
+            <TwoFactorSection user={user} hasPassword={hasPassword} onFlash={setFlash} />
+            <OidcSection
+              user={user}
+              oidcEnabled={bootstrap.data?.oidc_enabled === true}
+              onFlash={setFlash}
+            />
           </Card>
+
+          <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />
         </div>
       </div>
 

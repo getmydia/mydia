@@ -9,6 +9,7 @@ mod me;
 mod passkeys;
 mod session;
 mod themes;
+mod two_factor;
 
 use std::sync::Arc;
 
@@ -77,6 +78,13 @@ pub(crate) fn routes() -> Router<AppState> {
             "/me/passkeys/{id}",
             patch(passkeys::rename).delete(passkeys::delete),
         )
+        .route("/me/2fa/setup", post(two_factor::setup))
+        .route("/me/2fa/confirm", post(two_factor::confirm))
+        .route("/me/2fa/disable", post(two_factor::disable))
+        .route(
+            "/me/recovery-codes",
+            post(two_factor::regenerate_recovery_codes),
+        )
         .route(
             "/me/calendar-feed",
             get(me::feed_status)
@@ -116,6 +124,10 @@ pub(crate) fn routes() -> Router<AppState> {
         passkeys::register,
         passkeys::rename,
         passkeys::delete,
+        two_factor::setup,
+        two_factor::confirm,
+        two_factor::disable,
+        two_factor::regenerate_recovery_codes,
         me::feed_status,
         me::feed_rotate,
         me::feed_revoke,
@@ -177,6 +189,10 @@ pub(crate) fn routes() -> Router<AppState> {
         themes::CustomThemeBody,
         themes::ImportThemeRequest,
         themes::RenameThemeRequest,
+        two_factor::ProfilePasswordBody,
+        two_factor::ConfirmTotpRequest,
+        two_factor::TotpSetupResponse,
+        two_factor::RecoveryCodesResponse,
     )),
     tags((name = "accounts", description = "Sign-in, setup and the signed-in user"))
 )]

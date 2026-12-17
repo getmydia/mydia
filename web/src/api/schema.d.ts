@@ -125,6 +125,60 @@ export interface paths {
         patch: operations["accounts_update_me"];
         trace?: never;
     };
+    "/api/v1/accounts/me/2fa/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms a TOTP code, turns the second factor on and returns the new
+         *     recovery codes once.
+         */
+        post: operations["accounts_confirm_two_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turns TOTP off and deletes the account's recovery codes. */
+        post: operations["accounts_disable_two_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts TOTP enrolment; stores an encrypted secret awaiting confirmation. */
+        post: operations["accounts_setup_two_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/me/calendar-feed": {
         parameters: {
             query?: never;
@@ -241,6 +295,23 @@ export interface paths {
          *     map over the defaults.
          */
         patch: operations["accounts_update_preferences"];
+        trace?: never;
+    };
+    "/api/v1/accounts/me/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replaces the account's recovery codes (TOTP must be enabled). */
+        post: operations["accounts_regenerate_recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/accounts/session": {
@@ -5990,6 +6061,9 @@ export interface components {
             /** @description As `enabled_source`; `env` locks the field. */
             relay_urls_source: string;
         };
+        ConfirmTotpRequest: {
+            code: string;
+        };
         /**
          * @description A connection test's outcome. `error` is the storage error's message
          *     when it failed; the page shows `<name>: connected` or `<name>: <error>`.
@@ -8746,6 +8820,9 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
+        ProfilePasswordBody: {
+            password?: string | null;
+        };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
             avatar_url?: string | null;
@@ -8884,6 +8961,10 @@ export interface components {
             resource_type: string;
             /** @description The viewer's id as recorded (not necessarily a user id). */
             user_id?: string | null;
+        };
+        RecoveryCodesResponse: {
+            /** @description The new recovery codes (shown once). */
+            recovery_codes: string[];
         };
         RefreshResponse: {
             message: string;
@@ -9576,6 +9657,12 @@ export interface components {
             ok: boolean;
             sample_items: components["schemas"]["ProviderItem"][];
         };
+        TotpSetupResponse: {
+            /** @description `otpauth://` provisioning URI. */
+            otpauth_uri: string;
+            /** @description Base32 secret for manual entry / authenticator apps. */
+            secret: string;
+        };
         /** @description One subtitle track of a media file. */
         Track: {
             /** @description False for bitmap tracks. */
@@ -10229,6 +10316,121 @@ export interface operations {
             };
         };
     };
+    accounts_confirm_two_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmTotpRequest"];
+            };
+        };
+        responses: {
+            /** @description Enabled; recovery codes shown once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Invalid code or setup not started */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_disable_two_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfilePasswordBody"];
+            };
+        };
+        responses: {
+            /** @description Two-factor authentication turned off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_setup_two_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfilePasswordBody"];
+            };
+        };
+        responses: {
+            /** @description TOTP secret and provisioning URI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupResponse"];
+                };
+            };
+            /** @description Wrong password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     accounts_feed_status: {
         parameters: {
             query?: never;
@@ -10575,6 +10777,48 @@ export interface operations {
             };
             /** @description Invalid value */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_regenerate_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfilePasswordBody"];
+            };
+        };
+        responses: {
+            /** @description New recovery codes shown once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResponse"];
+                };
+            };
+            /** @description Wrong password or TOTP not enabled */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

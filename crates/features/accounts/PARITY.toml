@@ -493,7 +493,7 @@ evidence = [
     "mydia-accounts::admin_api::demote_last_admin_is_422_with_elixir_message",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "Missing in Phase 1 scope: the access modal's unrated-items count sentence (#unrated-count; no API reports Media.count_unrated_items yet), and the last-admin hint (Elixir disables the role select for the only admin; the SPA lets the change be submitted and shows the server's \"This is the only admin. Promote another user to admin first.\"). Later: the request statistics column (Phase 4, requests)."
+notes = "The last-admin hint now disables both the role select and its submit button, and the table's Requests column reads GET /api/v1/requests/stats per user. Remaining gap: the access modal's unrated-items count sentence (#unrated-count; no library REST API reports Media.count_unrated_items yet — needs a cross-slice library API)."
 
 [[entry]]
 id = "page:/profile"
@@ -502,8 +502,9 @@ evidence = [
     "accounts.spec.ts::profile_updates_display_name_and_theme",
     "mydia-accounts::session::me_updates_profile_password_and_preferences",
     "mydia-accounts::passkeys::profile_passkey_endpoints_list_add_rename_and_delete",
+    "mydia-accounts::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
 ]
-notes = "The passkey list/add/rename/delete REST endpoints and the OIDC link/unlink browser routes are ported; the SPA profile controls still need to be wired to them (web slice). Not yet: avatar upload, two-factor enrolment and recovery codes, and the add-defaults section (Mydia.Media.AddDefaults, with adding media in Phase 3; its quality profile select needs quality, Phase 4). The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
+notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration, and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Remaining: avatar upload (no upload endpoint, storage or static file route ported; only avatar_url is editable), the server default time zone label is fixed to \"UTC\" (no API reports the instance zone), language options carry no translation percentages, and the hide-player toggle is always shown (no player-enabled flag in bootstrap)."
 
 [[entry]]
 id = "page:/setup"
@@ -735,12 +736,14 @@ notes = "SIMPLIFIED: keys without a Phase 1 reader (theme slots, Discover, home 
 
 [[entry]]
 id = "table:user_recovery_codes"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-accounts::session::recovery_code_works_once",
     "mydia-accounts::crypto::recovery_code_verifies_against_elixir_hash",
+    "mydia-accounts::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
+    "mydia-accounts::two_factor::regenerate_requires_totp_enabled",
 ]
-notes = "Redeemed at sign-in; generating and regenerating codes comes with two-factor enrolment (Phase 5)."
+notes = "Profile two-factor enrolment generates ten single-use bcrypt-hashed codes and replaces all of them on regeneration; sign-in redeems once (case-insensitive, dash-tolerant) and disabling TOTP or admin reset-2fa deletes them."
 
 [[entry]]
 id = "table:users"
@@ -752,4 +755,4 @@ evidence = [
     "mydia-accounts::session::login_with_totp_requires_second_step",
     "mydia-accounts::users::concurrent_demotions_leave_one_admin",
 ]
-notes = "OIDC and avatar columns are read and kept but not yet written (Phase 5); totp_secret is written only by two-factor enrolment (Phase 5), totp_last_used_at by sign-in."
+notes = "OIDC and avatar columns are read and kept but not yet written (Phase 5); totp_secret and totp_enabled_at are written by profile two-factor enrolment, totp_last_used_at by sign-in and confirmation."

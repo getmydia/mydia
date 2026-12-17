@@ -25,6 +25,18 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/me": { body: user() },
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
     "GET /api/v1/accounts/users": { body: [ADMIN, BOB] },
+    "GET /api/v1/requests/stats": {
+      body: {
+        approved: 2,
+        pending: 1,
+        rejected: 0,
+        total: 3,
+        users: [
+          { user_id: "00000000-0000-4000-8000-000000000001", approved: 2, pending: 1, rejected: 0, total: 3 },
+          { user_id: "00000000-0000-4000-8000-000000000002", approved: 2, pending: 1, rejected: 0, total: 3 },
+        ],
+      },
+    },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
@@ -36,6 +48,9 @@ test("lists_users_with_badges", async () => {
   expect(within(row).getByText("2FA")).toBeInTheDocument();
   expect(within(row).getByText("User", { selector: "span.badge" })).toBeInTheDocument();
   expect(within(row).getByText("Never")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(row).getByText("3")).toBeInTheDocument(),
+  );
 });
 
 test("create_user_shows_generated_password_once", async () => {
@@ -130,25 +145,16 @@ test("back_navigation_updates_search_input", async () => {
   await waitFor(() => expect(screen.getByLabelText("Search users")).toHaveValue("bob"));
 });
 
-test("last_admin_demotion_shows_message", async () => {
-  stubApi(
-    base({
-      "PATCH /api/v1/accounts/users/00000000-0000-4000-8000-000000000001/role": {
-        status: 422,
-        body: {
-          error: { code: "validation", message: "This is the only admin. Promote another user to admin first." },
-        },
-      },
-    }),
-  );
+test("last_admin_role_select_is_disabled_with_hint", async () => {
+  stubApi(base());
   renderApp("/admin/users");
   const row = (await screen.findByText("admin@example.com")).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Edit role" }));
-  fireEvent.change(screen.getByLabelText("Role", { selector: "select" }), { target: { value: "user" } });
-  fireEvent.click(screen.getByRole("button", { name: "Update Role" }));
+  expect(screen.getByLabelText("Role", { selector: "select" })).toBeDisabled();
   expect(
-    await screen.findByText("This is the only admin. Promote another user to admin first."),
+    screen.getByText("This is the only admin. Promote another user to admin first."),
   ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Update Role" })).toBeDisabled();
 });
 
 test("cannot_delete_self_and_delete_asks_for_confirmation", async () => {
