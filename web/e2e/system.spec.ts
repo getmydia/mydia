@@ -62,21 +62,22 @@ test("activity_lists_media_update", async ({ page }) => {
 test("status_page_shows_database", async ({ page }) => {
   await page.goto("/admin/status");
   await expect(page.getByRole("heading", { level: 1, name: "System" })).toBeVisible();
-  const db = page.getByRole("region", { name: "Database" });
+  const db = page.locator("#status-database");
   await expect(db.getByText("Healthy")).toBeVisible();
   await expect(db.getByText("SQLite")).toBeVisible();
   await expect(db.getByText(process.env.MYDIA_E2E_DB!)).toBeVisible();
   await expect(db.getByText("Yes")).toBeVisible();
   await expect(db.getByText(/^\d+(\.\d+)? (B|KB|MB)$/)).toBeVisible();
-  const system = page.getByRole("region", { name: "System" });
+  const system = page.locator("#status-system");
   await expect(system.getByText("Uptime")).toBeVisible();
   await expect(system.getByText(/^\d+(\.\d+)? (KB|MB|GB)$/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Configuration" }).getByText("Library Paths")).toBeVisible();
+  await expect(page.locator("#status-configuration").getByText("Library Paths")).toBeVisible();
 });
 
 test("admin_jobs_page_lists_jobs", async ({ page }) => {
   await page.goto("/admin/jobs");
-  await expect(page.getByRole("heading", { level: 1, name: "Background Jobs" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Administration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Scheduled Jobs/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Job History/ })).toBeVisible();
 });
 
@@ -88,8 +89,8 @@ test("admin_errors_page_renders", async ({ page }) => {
 
 test("changelog_page_lists_releases", async ({ page }) => {
   await page.goto("/changelog");
-  await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
-  await expect(page.locator('[id="release-0.20.0"]')).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "What's new" })).toBeVisible();
+  await expect(page.locator("#changelog-entry-0-20-0")).toBeVisible();
 });
 
 test("non_admin_redirected_from_admin_pages", async ({ page, browser, baseURL }) => {

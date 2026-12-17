@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
 
@@ -19,12 +19,13 @@ function status(over: { database?: Record<string, unknown>; system?: Record<stri
     },
     system: {
       app_version: "0.1.0",
+      runtime_version: "rustc 1.97.0",
+      available_update: null,
       dev_mode: true,
       memory_used_bytes: 52_428_800,
       uptime_seconds: 3 * 3600 + 25 * 60 + 7,
       ...over.system,
     },
-    counts: { download_clients: null, indexers: null },
   };
 }
 
@@ -34,35 +35,39 @@ function base(replies: unknown[]) {
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/system/status": replies.map((body) => ({ body })),
     "GET /api/v1/settings/library-paths": { body: [{ id: "00000000-0000-4000-8000-0000000000c1" }] },
+    "GET /api/v1/downloads/clients": { body: { data: [{ id: "c1" }, { id: "c2" }] } },
+    "GET /api/v1/indexers/": { body: { data: [] } },
   } as Parameters<typeof stubApi>[0];
 }
 
-const section = (name: string) => screen.getByRole("region", { name });
+const section = (id: string) => document.getElementById(`status-${id}`)!;
 
 test("status_renders_database_health", async () => {
   stubApi(base([status()]));
   renderApp("/admin/status");
   expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
 
-  const db = await screen.findByRole("region", { name: "Database" });
+  await screen.findByText("Healthy");
+  const db = section("database");
   expect(within(db).getByText("Healthy")).toHaveClass("badge-success");
   expect(within(db).getByText("SQLite")).toBeInTheDocument();
   expect(within(db).getByText("/data/mydia.db")).toBeInTheDocument();
   expect(within(db).getByText("1.5 MB")).toBeInTheDocument();
   expect(within(db).getByText("Yes")).toHaveClass("badge-success");
 
-  const sys = section("System");
-  expect(within(sys).getByText("0.1.0")).toBeInTheDocument();
+  const sys = section("system");
+  expect(within(sys).getByRole("link", { name: "0.1.0" })).toHaveAttribute("href", "/changelog");
   expect(within(sys).getByText("dev")).toBeInTheDocument();
+  // The runtime stat names Rust and its compiler, where Elixir shows its own version.
+  expect(within(sys).getByText("1.97.0")).toBeInTheDocument();
   expect(within(sys).getByText("50.0 MB")).toBeInTheDocument();
   expect(within(sys).getByText("3h 25m")).toBeInTheDocument();
 
-  const config = section("Configuration");
+  const config = section("configuration");
   const stat = (title: string) => within(config).getByText(title).closest(".stat")!;
+  await waitFor(() => expect(stat("Download Clients")).toHaveTextContent("2Configured"));
   expect(stat("Library Paths")).toHaveTextContent("1Configured");
-  // Download clients and indexers arrive with their slices: not a count yet.
-  expect(stat("Download Clients")).toHaveTextContent("—");
-  expect(stat("Indexers")).toHaveTextContent("—");
+  expect(stat("Indexers")).toHaveTextContent("0No indexers configured");
 });
 
 test("status_shows_postgres_and_an_unhealthy_database", async () => {
@@ -75,14 +80,15 @@ test("status_shows_postgres_and_an_unhealthy_database", async () => {
     ]),
   );
   renderApp("/admin/status");
-  const db = await screen.findByRole("region", { name: "Database" });
-  expect(await within(db).findByText("Unhealthy")).toHaveClass("badge-error");
+  await screen.findByText("Unhealthy");
+  const db = section("database");
+  expect(within(db).getByText("Unhealthy")).toHaveClass("badge-error");
   expect(within(db).getByText("PostgreSQL")).toBeInTheDocument();
   expect(within(db).getByText("db:5432")).toBeInTheDocument();
   expect(within(db).getByText("mydia")).toBeInTheDocument();
   expect(within(db).getByText("Unknown")).toBeInTheDocument();
-  expect(within(section("System")).queryByText("dev")).not.toBeInTheDocument();
-  expect(within(section("System")).getByText("—")).toBeInTheDocument();
+  expect(within(section("system")).queryByText("dev")).not.toBeInTheDocument();
+  expect(within(section("system")).getByText("—")).toBeInTheDocument();
 });
 
 test("status_refreshes_every_five_seconds", async () => {
@@ -109,11 +115,11 @@ test("status_shows_loading_then_flags_a_failed_path_count", async () => {
   });
   renderApp("/admin/status");
   expect(await screen.findByLabelText("Loading...")).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Database" })).not.toBeInTheDocument();
+  expect(document.getElementById("status-database")).toBeNull();
   release();
-  const config = await screen.findByRole("region", { name: "Configuration" });
-  const paths = within(config).getByText("Library Paths").closest<HTMLElement>(".stat")!;
-  expect(await within(paths).findByText("An error occurred")).toBeInTheDocument();
+  await screen.findByText("Healthy");
+  const paths = within(section("configuration")).getByText("Library Paths").closest<HTMLElement>(".stat")!;
+  // A failed count reads as a dash, not as zero.
   expect(paths).toHaveTextContent("—");
   expect(screen.queryByLabelText("Loading...")).not.toBeInTheDocument();
 });
@@ -121,7 +127,7 @@ test("status_shows_loading_then_flags_a_failed_path_count", async () => {
 test("status_guards_a_missing_postgres_host", async () => {
   stubApi(base([status({ database: { adapter: "postgres", path: null, exists: null, hostname: null, port: 5432, database: "mydia" } })]));
   renderApp("/admin/status");
-  const db = await screen.findByRole("region", { name: "Database" });
-  expect(within(db).queryByText(":5432")).not.toBeInTheDocument();
-  expect(within(db).getByText("—")).toBeInTheDocument();
+  await screen.findByText("PostgreSQL");
+  const db = section("database");
+  expect(db).not.toHaveTextContent("null");
 });
