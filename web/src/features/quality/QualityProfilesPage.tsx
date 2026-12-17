@@ -183,12 +183,12 @@ export function QualityProfilesPage() {
       count={profiles.data?.length ?? 0}
       actions={
         <>
-          <button type="button" className="btn btn-sm btn-ghost" disabled title={t("Not available yet")}>
+          <button type="button" className="btn btn-sm btn-ghost" disabled>
             <HeroIcon name="hero-sparkles" className="w-4 h-4" />
             <span className="hidden sm:inline">{t("Browse Presets")}</span>
             <span className="sm:hidden">{t("Presets")}</span>
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled title={t("Not available yet")}>
+          <button type="button" className="btn btn-sm btn-ghost" disabled>
             <HeroIcon name="hero-arrow-up-tray" className="w-4 h-4" /> {t.pt("import", "Import")}
           </button>
           <button
