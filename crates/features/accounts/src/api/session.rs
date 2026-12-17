@@ -164,7 +164,7 @@ pub(crate) async fn setup(
 
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct LoginRequest {
-    /// Username or email.
+    /// Username.
     username: String,
     password: String,
 }

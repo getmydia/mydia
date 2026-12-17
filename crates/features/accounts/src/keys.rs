@@ -21,6 +21,8 @@ use crate::{Accounts, AccountsError};
 
 const EXPIRY_DAYS: [u32; 3] = [30, 90, 365];
 const MAX_NAME_CHARS: usize = 100;
+/// `ApiKey`'s `@valid_permissions` (`Mydia.Accounts.ApiKey`).
+const VALID_PERMISSIONS: [&str; 3] = ["read", "write", "admin"];
 
 /// Where a key is in its life (`AdminApiKeysLive.Components.state/1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +74,22 @@ fn check_name(name: &str) -> Result<(), AccountsError> {
         ));
     }
     Ok(())
+}
+
+fn check_permissions(permissions: &[String]) -> Result<(), AccountsError> {
+    let invalid: Vec<&str> = permissions
+        .iter()
+        .map(String::as_str)
+        .filter(|permission| !VALID_PERMISSIONS.contains(permission))
+        .collect();
+    if invalid.is_empty() {
+        return Ok(());
+    }
+    // Elixir's `inspect/1` of the invalid list: `["foo", "bar"]`.
+    Err(AccountsError::invalid(
+        "permissions",
+        format!("contains invalid permissions: {invalid:?}"),
+    ))
 }
 
 fn to_info(row: api_keys::Model, now: DateTime<Utc>) -> ApiKeyInfo {
@@ -138,8 +156,9 @@ impl Accounts {
     }
 
     /// Creates a key with the given `permissions` and expiry, for the
-    /// player's `createApiKey`, which takes both from the caller. Name
-    /// rules as [`Accounts::create_api_key`].
+    /// player's `createApiKey`, which takes both from the caller. Name rules
+    /// as [`Accounts::create_api_key`]; permissions must be `read`, `write`
+    /// or `admin` (`ApiKey.changeset/2`).
     pub async fn create_api_key_with(
         &self,
         owner: Uuid,
@@ -167,6 +186,7 @@ impl Accounts {
         permissions: Vec<String>,
         expires_at: Option<UtcSeconds>,
     ) -> Result<(ApiKeyInfo, String), AccountsError> {
+        check_permissions(&permissions)?;
         let (plain, prefix) = api_key::generate();
         let hash = {
             let _permit = ARGON2_PERMITS
@@ -255,6 +275,34 @@ mod tests {
                 permissions.iter().map(|p| (*p).to_owned()).collect(),
             )),
         }
+    }
+
+    #[test]
+    fn permissions_are_limited_to_the_elixir_set() {
+        for valid in [
+            &[][..],
+            &["read"],
+            &["write"],
+            &["admin"],
+            &["read", "write", "admin"],
+        ] {
+            let permissions: Vec<String> = valid.iter().map(|p| (*p).to_owned()).collect();
+            assert!(check_permissions(&permissions).is_ok(), "{valid:?}");
+        }
+        let error = check_permissions(&["Admin".to_owned(), "read".to_owned(), "extra".to_owned()])
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            AccountsError::Invalid { ref field, ref message }
+                if field == "permissions"
+                    && message == r#"contains invalid permissions: ["Admin", "extra"]"#
+        ));
+        let single = check_permissions(&["typo".to_owned()]).unwrap_err();
+        assert!(matches!(
+            single,
+            AccountsError::Invalid { ref message, .. }
+                if message == r#"contains invalid permissions: ["typo"]"#
+        ));
     }
 
     #[test]

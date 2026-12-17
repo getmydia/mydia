@@ -371,7 +371,7 @@ async fn library_api_auth_accepts_only_admin_keys_in_the_header() {
         assert_eq!(status, StatusCode::OK);
 
         // A real key without the scope, or of a non-admin, is 403.
-        let player_key = app.key(admin, &["stream"]).await;
+        let player_key = app.key(admin, &["read"]).await;
         let (status, body) = app.post_with(Some(&player_key), query, json!({})).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(

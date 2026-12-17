@@ -411,18 +411,41 @@ async fn setup_twice_is_409() {
 // --- password login ----------------------------------------------------------
 
 #[tokio::test]
-async fn login_with_username_or_email() {
+async fn login_with_username_only() {
     for backend in backends() {
         let app = App::new(backend).await;
         let id = app.create_user("alice", Role::User, "password1").await;
-        for login in ["alice", "alice@example.com"] {
-            let res = app.login(login, "password1").await;
-            assert_eq!(res.status, StatusCode::OK, "{}", res.body);
-            assert_eq!(res.body["totp_required"], false);
-            assert_eq!(res.body["user"]["id"], id.to_string());
-            assert!(res.cookie("mydia_session").is_some());
-        }
+        let res = app.login("alice", "password1").await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["totp_required"], false);
+        assert_eq!(res.body["user"]["id"], id.to_string());
+        assert!(res.cookie("mydia_session").is_some());
         assert!(app.user_row(id).await.last_login_at.is_some());
+
+        // The web session routes look up usernames only
+        // (`SessionController` -> `Accounts.get_user_by_username`), so an
+        // email is not a sign-in credential here.
+        for _ in 0..10 {
+            let res = app.login("alice@example.com", "password1").await;
+            assert_error(
+                &res,
+                StatusCode::UNAUTHORIZED,
+                "invalid_credentials",
+                "Invalid username or password",
+            );
+            assert!(res.set_cookie("mydia_session").is_none());
+        }
+        // The typed email is still the rate-limit bucket key, as in Elixir.
+        let res = app.login("alice@example.com", "password1").await;
+        assert_error(
+            &res,
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "Too many login attempts. Please try again later.",
+        );
+        // Its bucket is separate from the username's, and the IP limit (50)
+        // is not reached.
+        assert_eq!(app.login("alice", "password1").await.status, StatusCode::OK);
 
         let disabled = App::with_env(backend, &[("LOCAL_AUTH_ENABLED", "false")]).await;
         disabled.create_user("alice", Role::User, "password1").await;
@@ -1196,6 +1219,17 @@ async fn form_login_redirects_and_sets_cookie() {
             .send(form(
                 "/auth/local/login",
                 "user%5Busername%5D=alice&user%5Bpassword%5D=nope",
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::FOUND);
+        assert_eq!(res.location(), "/auth/login?error=invalid_credentials");
+        assert!(res.cookie("mydia_session").is_none());
+
+        // The HTML form accepts usernames only as well.
+        let res = app
+            .send(form(
+                "/auth/local/login",
+                "user%5Busername%5D=alice%40example.com&user%5Bpassword%5D=password1",
             ))
             .await;
         assert_eq!(res.status, StatusCode::FOUND);

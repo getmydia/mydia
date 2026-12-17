@@ -27,7 +27,7 @@ id = "config:auth.local_enabled"
 status = "verified"
 evidence = [
     "mydia-accounts::session::setup_twice_is_409",
-    "mydia-accounts::session::login_with_username_or_email",
+    "mydia-accounts::session::login_with_username_only",
     "mydia-accounts::session::bootstrap_reports_needs_setup_until_first_user",
 ]
 notes = "Read per request (LOCAL_AUTH_ENABLED, database, YAML, default true). When off, setup and password sign-in answer 403 local_auth_disabled."
@@ -349,7 +349,9 @@ evidence = [
     "mydia-server::player_contract::sdl_equals_elixir",
     "mydia-server::player_contract::player_documents_execute_on_fixture_library",
     "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+    "mydia-accounts::graphql::api_key_mutations_round_trip",
 ]
+notes = "Permissions are restricted to read, write and admin, as ApiKey.changeset/2 validate_permissions/1; other strings fail with `Failed to create API key` and details.permissions listing them in Elixir's inspect form."
 
 [[entry]]
 id = "gql:Mutation.deleteApiKey"
@@ -367,7 +369,9 @@ evidence = [
     "mydia-server::player_contract::sdl_equals_elixir",
     "mydia-server::player_contract::player_documents_execute_on_fixture_library",
     "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+    "mydia-accounts::graphql::login_returns_token_with_device_id",
 ]
+notes = "Looks up the account by username, then by email (AuthResolver.do_login); the email fallback is GraphQL-only, matching Elixir's web SessionController."
 
 [[entry]]
 id = "gql:Mutation.refreshAccessToken"
@@ -618,7 +622,7 @@ evidence = [
     "mydia-accounts::session::form_login_refuses_cross_site_posts",
     "mydia-accounts::session::eleventh_failed_login_for_username_is_429",
 ]
-notes = "Answers with redirects: / when signed in, /auth/login/totp when a second factor is needed, /auth/login?error=<code> otherwise (Elixir re-renders the form with a flash). Phoenix's form CSRF token is replaced by a login-CSRF guard on Sec-Fetch-Site, else Origin or Referer. The session is the mydia_session cookie, not Phoenix's _mydia_key."
+notes = "Answers with redirects: / when signed in, /auth/login/totp when a second factor is needed, /auth/login?error=<code> otherwise (Elixir re-renders the form with a flash). Looks up usernames only (SessionController's Accounts.get_user_by_username); an email is refused as invalid_credentials. Phoenix's form CSRF token is replaced by a login-CSRF guard on Sec-Fetch-Site, else Origin or Referer. The session is the mydia_session cookie, not Phoenix's _mydia_key."
 
 [[entry]]
 id = "route:POST /auth/login/totp"

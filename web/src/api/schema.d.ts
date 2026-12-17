@@ -8577,7 +8577,7 @@ export interface components {
         };
         LoginRequest: {
             password: string;
-            /** @description Username or email. */
+            /** @description Username. */
             username: string;
         };
         /** @description One matched custom format in [`CustomFormatScoreResult`]. */

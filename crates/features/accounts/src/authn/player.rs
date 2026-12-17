@@ -124,9 +124,10 @@ fn caller_bucket(ip: Option<IpAddr>) -> String {
 }
 
 impl AccountsAuthenticator {
-    /// `AuthResolver.login/3`: a username or email and password. A correct
-    /// password signs in (device row and token) unless TOTP is on, which
-    /// answers with a challenge; passkey-only accounts are refused.
+    /// `AuthResolver.login/3`: a username or email and password (username
+    /// first, then email; the web session login accepts only a username). A
+    /// correct password signs in (device row and token) unless TOTP is on,
+    /// which answers with a challenge; passkey-only accounts are refused.
     pub(crate) async fn player_login(
         &self,
         ip: Option<IpAddr>,

@@ -427,8 +427,8 @@ impl AccountsAuthenticator {
     }
 
     /// Password sign-in (`SessionController.create/2`). The account is
-    /// looked up by username, then by email; an unknown account still spends
-    /// one bcrypt verification.
+    /// looked up by username only, as `Accounts.get_user_by_username`; an
+    /// unknown account still spends one bcrypt verification.
     pub(crate) async fn login(
         &self,
         ip: IpAddr,
@@ -448,7 +448,7 @@ impl AccountsAuthenticator {
         {
             return Err(LoginError::RateLimited);
         }
-        let user = self.accounts.find_login_user(login).await?;
+        let user = self.accounts.find_user_by_username(login).await?;
         let hash = user.as_ref().and_then(|u| u.password_hash.clone());
         // With no hash (unknown user, or an SSO-only account) this still
         // spends one bcrypt verification (`password::dummy_verify`).
@@ -766,23 +766,31 @@ impl Authenticator for AccountsAuthenticator {
 }
 
 impl Accounts {
-    /// The account a sign-in names: by username, then by email (both exact,
-    /// as the unique indexes).
+    /// The account a web sign-in names by username (exact, as the unique
+    /// index), `Accounts.get_user_by_username/1`. The GraphQL `login` adds
+    /// the email fallback through [`Accounts::find_login_user`].
+    pub(crate) async fn find_user_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<users::Model>, AccountsError> {
+        Ok(users::Entity::find()
+            .filter(users::Column::Username.eq(username))
+            .one(self.db.conn())
+            .await?)
+    }
+
+    /// The account a GraphQL player sign-in names: by username, then by
+    /// email (both exact, as the unique indexes), as `AuthResolver.do_login`.
     pub(crate) async fn find_login_user(
         &self,
         login: &str,
     ) -> Result<Option<users::Model>, AccountsError> {
-        let conn = self.db.conn();
-        if let Some(user) = users::Entity::find()
-            .filter(users::Column::Username.eq(login))
-            .one(conn)
-            .await?
-        {
+        if let Some(user) = self.find_user_by_username(login).await? {
             return Ok(Some(user));
         }
         Ok(users::Entity::find()
             .filter(users::Column::Email.eq(login))
-            .one(conn)
+            .one(self.db.conn())
             .await?)
     }
 

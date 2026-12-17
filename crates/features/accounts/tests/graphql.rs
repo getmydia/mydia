@@ -265,11 +265,12 @@ async fn login_returns_token_with_device_id() {
         assert_eq!(claims["sub"], id.to_string());
         assert_eq!(claims["typ"], "access");
 
-        // By email too.
+        // By email too: the GraphQL resolver is the one place with the fallback.
         let body = app
             .anon(&login_query("alice@example.com", "secret-password"))
             .await;
         assert!(body.get("errors").is_none(), "{body}");
+        assert_eq!(body["data"]["login"]["user"]["username"], "alice");
 
         // Without a DeviceDirectory the token has no device.
         let bare = App::new(backend, false).await;
@@ -504,6 +505,21 @@ async fn api_key_mutations_round_trip() {
         assert_eq!(
             body["errors"][0]["details"],
             json!({"name": ["can't be blank"]})
+        );
+        assert_eq!(body["data"]["createApiKey"], Value::Null);
+        // Permissions are restricted to read, write and admin
+        // (`ApiKey.changeset/2` `validate_permissions/1`); the invalid ones
+        // are listed in Elixir's `inspect` form.
+        let body = app
+            .run(
+                r#"mutation { createApiKey(name: "bad", permissions: ["Admin", "read", "extra"]) { key } }"#,
+                as_alice(),
+            )
+            .await;
+        assert_eq!(message(&body), "Failed to create API key");
+        assert_eq!(
+            body["errors"][0]["details"],
+            json!({"permissions": ["contains invalid permissions: [\"Admin\", \"extra\"]"]})
         );
         assert_eq!(body["data"]["createApiKey"], Value::Null);
         // A media token cannot mint keys.
