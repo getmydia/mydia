@@ -2,7 +2,8 @@ import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./AdminKit";
+import { HeroIcon } from "./HeroIcon";
 import {
   type PluginConfig,
   approvePlugin,
@@ -140,41 +141,25 @@ export function AdminPluginsPage() {
     return null;
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <h1 id="admin-page-title" className="text-3xl font-bold">
-            {t("Plugins")}
-          </h1>
-          {installed.data && <span className="badge badge-neutral">{pluginList.length}</span>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            id="sideload-plugin"
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => setSideloadOpen(true)}
-          >
-            {t("Sideload plugin")}
-          </button>
-          <button
-            id="browse-store"
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={browsing}
-            onClick={() => setStoreOpen(true)}
-          >
-            {browsing ? (
-              <span className="loading loading-spinner loading-xs" />
-            ) : (
-              <Icon name="squares-2x2" className="h-4 w-4" />
-            )}
-            {t("Browse store")}
-          </button>
-        </div>
-      </div>
+  const browseStoreButton = (
+    <button
+      id="browse-store"
+      type="button"
+      className="btn btn-sm btn-primary"
+      disabled={browsing && storeOpen}
+      onClick={() => setStoreOpen(true)}
+    >
+      {browsing && storeOpen ? (
+        <span className="loading loading-spinner loading-xs" />
+      ) : (
+        <HeroIcon name="squares-plus" className="w-4 h-4" />
+      )}{" "}
+      {t("Browse store")}
+    </button>
+  );
 
+  return (
+    <AdminPage count={installed.data ? pluginList.length : null} actions={browseStoreButton}>
       <FlashBanner flash={flash} />
 
       <p className="text-sm text-base-content/70">{t("Each plugin runs with only the capabilities you approve.")}</p>
@@ -186,72 +171,73 @@ export function AdminPluginsPage() {
         </div>
       )}
 
-      {installed.isSuccess && pluginList.length === 0 && (
-        <div className="rounded-lg border border-base-300 bg-base-200 p-8 text-center">
-          <p className="text-sm text-base-content/70">{t("No plugins installed yet. Browse the store to add one.")}</p>
-        </div>
-      )}
-
-      {pluginList.length > 0 && (
-        <section id="plugins-installed" aria-label={t("Plugins")} className="space-y-3">
-          {pluginList.map((plugin) => {
-            const badge = originBadge(plugin.origin, plugin.source_name ?? null);
-            const settingsReason = settingsDisabledReason(plugin);
-            const ungrantedSummary = flatCapabilityLabels(plugin.ungranted_capabilities);
-            return (
-              <article
-                key={plugin.slug}
-                id={`plugin-row-${plugin.slug}`}
-                aria-label={plugin.name}
-                className="rounded-lg border border-base-300 bg-base-200 p-4"
-              >
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-lg font-semibold">{plugin.name}</h2>
+      {installed.isSuccess && (
+        <div id="plugins-installed">
+          <AdminList
+            id="plugins-list"
+            isEmpty={pluginList.length === 0}
+            empty={t("No plugins installed yet. Browse the store to add one.")}
+          >
+            {pluginList.map((plugin) => {
+              const badge = originBadge(plugin.origin, plugin.source_name ?? null);
+              const settingsReason = settingsDisabledReason(plugin);
+              const ungrantedSummary = flatCapabilityLabels(plugin.ungranted_capabilities);
+              return (
+                <AdminRow
+                  key={plugin.slug}
+                  id={`plugin-row-${plugin.slug}`}
+                  title={
+                    <>
+                      <span className="truncate">{plugin.name}</span>
                       {plugin.version && (
                         <span className="text-xs font-normal text-base-content/50">v{plugin.version}</span>
                       )}
+                    </>
+                  }
+                  details={
+                    <div>
+                      <PluginDescription id={`plugin-description-${plugin.slug}`} text={plugin.description} />
+                      {plugin.network_hosts.length > 0 && (
+                        <p className="text-xs text-base-content/60 mt-1">
+                          <HeroIcon name="globe-alt" className="w-3 h-3 inline" />{" "}
+                          {t("Can contact: %{hosts}", { hosts: plugin.network_hosts.join(", ") })}
+                        </p>
+                      )}
+                      {plugin.needs_reapproval && (
+                        <p id={`reapproval-note-${plugin.slug}`} className="text-xs text-warning mt-1">
+                          <HeroIcon name="exclamation-triangle" className="w-3 h-3 inline" />{" "}
+                          {t(
+                            "This version asks for more than you approved: %{summary}. Those calls are denied until you re-approve it.",
+                            { summary: ungrantedSummary },
+                          )}
+                        </p>
+                      )}
+                      {plugin.shelf_failures.failing > 0 && (
+                        <p id={`shelf-failure-note-${plugin.slug}`} className="text-xs text-warning mt-1">
+                          <HeroIcon name="exclamation-triangle" className="w-3 h-3 inline" />{" "}
+                          {shelfFailureText(plugin.shelf_failures.failing, plugin.shelf_failures.last_error ?? null)}
+                        </p>
+                      )}
+                      {plugin.multi_instance && (
+                        <ul
+                          id={`plugin-instances-${plugin.slug}`}
+                          className="text-xs text-base-content/70 mt-1 space-y-0.5"
+                        >
+                          {plugin.instances.length === 0 && <li>{t("No instances configured yet.")}</li>}
+                          {plugin.instances.map((instance) => (
+                            <li key={instance.id} className="flex items-center gap-1">
+                              <span
+                                className={`inline-block w-1.5 h-1.5 rounded-full ${instance.enabled ? "bg-success" : "bg-base-content/30"}`}
+                              />
+                              {instance.name}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                    <PluginDescription id={`plugin-description-${plugin.slug}`} text={plugin.description} />
-                    {plugin.network_hosts.length > 0 && (
-                      <p className="mt-1 text-xs text-base-content/60">
-                        <Icon name="globe-alt" className="inline h-3 w-3" />{" "}
-                        {t("Can contact: %{hosts}", { hosts: plugin.network_hosts.join(", ") })}
-                      </p>
-                    )}
-                    {plugin.needs_reapproval && (
-                      <p id={`reapproval-note-${plugin.slug}`} className="mt-1 text-xs text-warning">
-                        <Icon name="exclamation-triangle" className="inline h-3 w-3" />{" "}
-                        {t(
-                          "This version asks for more than you approved: %{summary}. Those calls are denied until you re-approve it.",
-                          { summary: ungrantedSummary },
-                        )}
-                      </p>
-                    )}
-                    {plugin.shelf_failures.failing > 0 && (
-                      <p id={`shelf-failure-note-${plugin.slug}`} className="mt-1 text-xs text-warning">
-                        <Icon name="exclamation-triangle" className="inline h-3 w-3" />{" "}
-                        {shelfFailureText(plugin.shelf_failures.failing, plugin.shelf_failures.last_error ?? null)}
-                      </p>
-                    )}
-                    {plugin.multi_instance && (
-                      <ul id={`plugin-instances-${plugin.slug}`} className="mt-1 space-y-0.5 text-xs text-base-content/70">
-                        {plugin.instances.length === 0 && <li>{t("No instances configured yet.")}</li>}
-                        {plugin.instances.map((instance) => (
-                          <li key={instance.id} className="flex items-center gap-1">
-                            <span
-                              className={`inline-block h-1.5 w-1.5 rounded-full ${instance.enabled ? "bg-success" : "bg-base-content/30"}`}
-                            />
-                            {instance.name}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col items-start gap-2 md:items-end">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  }
+                  badges={
+                    <>
                       <span id={`origin-badge-${plugin.slug}`} className={`badge badge-sm max-w-full truncate ${badge.cls}`}>
                         {badge.label}
                       </span>
@@ -259,90 +245,71 @@ export function AdminPluginsPage() {
                         {pluginStatusLabel(plugin.enabled)}
                       </span>
                       {plugin.needs_reapproval && (
-                        <span id={`reapproval-badge-${plugin.slug}`} className="badge badge-warning badge-sm">
+                        <span id={`reapproval-badge-${plugin.slug}`} className="badge badge-sm badge-warning">
                           {t("needs re-approval")}
                         </span>
                       )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1">
+                    </>
+                  }
+                  actions={
+                    <RowActions>
                       {(plugin.pending_approval || plugin.needs_reapproval) && (
-                        <button
+                        <RowAction
                           id={`approve-${plugin.slug}`}
-                          type="button"
-                          className="btn btn-ghost btn-sm"
+                          icon="shield-check"
                           title={plugin.needs_reapproval ? t("Review & re-approve") : t("Review & approve")}
                           onClick={() => setApproval(approvalFromConfig(plugin))}
-                        >
-                          <Icon name="check-circle" className="h-4 w-4" />
-                          {plugin.needs_reapproval ? t("Review & re-approve") : t("Review & approve")}
-                        </button>
+                        />
                       )}
                       {!plugin.pending_approval && (
-                        <button
+                        <RowAction
                           id={`toggle-${plugin.slug}`}
-                          type="button"
-                          className="btn btn-ghost btn-sm"
+                          icon="power"
                           title={pluginToggleLabel(plugin.enabled)}
                           disabled={toggleMutation.isPending}
                           onClick={() => toggleMutation.mutate(plugin)}
-                        >
-                          {pluginToggleLabel(plugin.enabled)}
-                        </button>
+                        />
                       )}
-                      <button
+                      <RowAction
                         id={`settings-${plugin.slug}`}
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        title={settingsReason ?? t("Settings")}
+                        icon="cog-6-tooth"
+                        title={t("Settings")}
                         disabled={settingsReason !== null}
+                        disabledReason={settingsReason}
                         onClick={() => setSettingsSlug(plugin.slug)}
-                      >
-                        <Icon name="cog-6-tooth" className="h-4 w-4" />
-                        {t("Settings")}
-                      </button>
+                      />
                       {!plugin.pending_approval && (
-                        <>
-                          <button
-                            id={`details-${plugin.slug}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title={t("Details")}
-                            onClick={() => setDetailSlug(plugin.slug)}
-                          >
-                            <Icon name="information-circle" className="h-4 w-4" />
-                            {t("Details")}
-                          </button>
-                          <button
-                            id={`logs-${plugin.slug}`}
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title={t("Logs")}
-                            onClick={() => setLogsSlug(plugin.slug)}
-                          >
-                            <Icon name="document-check" className="h-4 w-4" />
-                            {t("Logs")}
-                          </button>
-                        </>
+                        <RowAction
+                          id={`details-${plugin.slug}`}
+                          icon="information-circle"
+                          title={t("Details")}
+                          onClick={() => setDetailSlug(plugin.slug)}
+                        />
+                      )}
+                      {!plugin.pending_approval && (
+                        <RowAction
+                          id={`logs-${plugin.slug}`}
+                          icon="document-text"
+                          title={t("Logs")}
+                          onClick={() => setLogsSlug(plugin.slug)}
+                        />
                       )}
                       {plugin.removable && (
-                        <button
+                        <RowAction
                           id={`remove-${plugin.slug}`}
-                          type="button"
-                          className="btn btn-ghost btn-sm text-error"
+                          icon="trash"
                           title={t("Remove")}
+                          destructive
                           onClick={() => setRemoveTarget(plugin)}
-                        >
-                          <Icon name="trash" className="h-4 w-4" />
-                          {t("Remove")}
-                        </button>
+                        />
                       )}
-                    </div>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </section>
+                    </RowActions>
+                  }
+                />
+              );
+            })}
+          </AdminList>
+        </div>
       )}
 
       <SourcesCard />
@@ -351,6 +318,10 @@ export function AdminPluginsPage() {
         <PluginStoreModal
           onClose={() => setStoreOpen(false)}
           onReview={(item) => setApproval(approvalFromItem(item))}
+          onSideload={() => {
+            setStoreOpen(false);
+            setSideloadOpen(true);
+          }}
         />
       )}
 
@@ -453,6 +424,6 @@ export function AdminPluginsPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { t as globalT, useT } from "../../i18n";
 import { useMe } from "../../app/auth";
 import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { AppLink } from "./AdminKit";
+import { HeroIcon } from "./HeroIcon";
 import {
   type PluginConnectable,
   connectPoll,
@@ -184,7 +185,7 @@ export function IntegrationsPage() {
       <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title mb-4 text-lg">
-            <Icon name="puzzle-piece" className="h-5 w-5" />
+            <HeroIcon name="puzzle-piece" className="w-5 h-5" />
             {t("Integrations")}
           </h2>
 
@@ -203,10 +204,10 @@ export function IntegrationsPage() {
                 {isAdmin ? (
                   <>
                     <p>{t("No integrations yet. Install a plugin that connects to a service.")}</p>
-                    <a id="integrations-browse-plugins" href="/admin/plugins" className="btn btn-outline btn-sm mt-2">
-                      <Icon name="puzzle-piece" className="h-4 w-4" />
+                    <AppLink id="integrations-browse-plugins" to="/admin/plugins" className="btn btn-sm btn-outline mt-2">
+                      <HeroIcon name="puzzle-piece" className="w-4 h-4" />
                       {t("Browse plugins")}
-                    </a>
+                    </AppLink>
                   </>
                 ) : (
                   <p>{t("No integrations are available yet. Ask your administrator to install one.")}</p>
@@ -229,7 +230,7 @@ export function IntegrationsPage() {
 
                   {state?.error ? (
                     <div id={`plugin-conn-error-${pc.slug}`} role="alert" className="alert alert-error">
-                      <Icon name="exclamation-circle" className="h-5 w-5" />
+                      <HeroIcon name="exclamation-circle" className="w-5 h-5" />
                       <span>{state.error}</span>
                     </div>
                   ) : state?.user_code ? (
@@ -263,7 +264,7 @@ export function IntegrationsPage() {
                   ) : pc.connection && pc.connection.status === "active" ? (
                     <div id={`plugin-conn-connected-${pc.slug}`} className="flex items-center justify-between">
                       <span className="badge badge-success gap-1">
-                        <Icon name="check-circle" className="h-3 w-3" />
+                        <HeroIcon name="check-circle" className="w-3 h-3" />
                         {t("Connected")}
                       </span>
                       <button
@@ -277,7 +278,7 @@ export function IntegrationsPage() {
                   ) : pc.connection && pc.connection.status === "error" ? (
                     <div id={`plugin-conn-errored-${pc.slug}`} className="flex items-center justify-between">
                       <span className="badge badge-error gap-1">
-                        <Icon name="exclamation-triangle" className="h-3 w-3" />
+                        <HeroIcon name="exclamation-triangle" className="w-3 h-3" />
                         {t("Needs reconnect")}
                       </span>
                       <button
@@ -297,7 +298,7 @@ export function IntegrationsPage() {
                       disabled={startMutation.isPending}
                       onClick={() => startMutation.mutate(pc)}
                     >
-                      <Icon name="globe-alt" className="h-4 w-4" />
+                      <HeroIcon name="link" className="w-4 h-4" />
                       {t("Connect %{name}", { name: pc.name })}
                     </button>
                   )}
@@ -335,7 +336,7 @@ export function IntegrationsPage() {
         <div id="plugin-permissions" className="card mt-6 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title text-lg">
-              <Icon name="check-circle" className="h-5 w-5" />
+              <HeroIcon name="shield-check" className="w-5 h-5" />
               {t("Plugin permissions")}
             </h2>
             <p className="text-sm text-base-content/60">
