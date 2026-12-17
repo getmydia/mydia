@@ -10,13 +10,15 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type User, canEditMedia, meQuery, useMe } from "../../app/auth";
-import { registerEventInvalidations } from "../../app/events";
+import { registerEventInvalidations, useEventPayload } from "../../app/events";
 import { GridDensityToggle, useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
 import { useT } from "../../i18n";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useFlash } from "../collections/flash";
 import { HeroIcon } from "../collections/heroIcons";
+import { HeroIcon as MaskIcon } from "./HeroIcon";
+import { usePageTitle } from "./usePageTitle";
 import { Icon } from "./icons";
 import { ListHeader, ListRow } from "./ListRow";
 import {
@@ -38,6 +40,7 @@ import {
 } from "./listingParams";
 import {
   DEFAULT_POSTER_FIELDS,
+  DetailLink,
   POSTER_FIELDS,
   type PosterField,
   PosterCard,
@@ -192,6 +195,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const [view, setView] = useState<"grid" | "list">("grid");
   const [density, setDensity] = useGridDensity();
   const [selecting, setSelecting] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
@@ -495,6 +499,46 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const filtersKey = JSON.stringify({ ...filters, letter: null });
   useEffect(() => setSelected(new Set()), [filtersKey]);
 
+  usePageTitle(heading);
+  const scanType = kind === "movies" ? "movies" : "series";
+  const showScanControls = !section;
+  const startScan = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await api.POST("/api/v1/library/scan");
+      if (!response.ok || error || !data) throw new Error("scan failed", { cause: error });
+      return data;
+    },
+    onSuccess: () => {
+      setScanning(true);
+      setFlash({ kind: "info", text: t("Library scan started...") });
+    },
+    onError: () => setFlash({ kind: "error", text: t("Failed to start library scan") }),
+  });
+  const matchesScan = (payload: unknown) => (payload as { type?: string } | undefined)?.type === scanType;
+  useEventPayload("library.scan_started", (p) => matchesScan(p) && setScanning(true));
+  useEventPayload("library.scan_failed", (p) => {
+    setScanning(false);
+    setFlash({ kind: "error", text: t("Library scan failed: %{error}", { error: (p as { error?: string }).error ?? "" }) });
+  });
+  useEventPayload("library.scan_completed", (p) => {
+    if (!matchesScan(p)) return;
+    const c = p as { new_files: number; modified_files: number; deleted_files: number; auto_linked: number };
+    const parts = [
+      ...(c.new_files > 0 ? [t("%{count} new", { count: c.new_files })] : []),
+      ...(c.modified_files > 0 ? [t("%{count} modified", { count: c.modified_files })] : []),
+      ...(c.deleted_files > 0 ? [t("%{count} removed", { count: c.deleted_files })] : []),
+      ...(c.auto_linked > 0 ? [t("%{count} imported automatically", { count: c.auto_linked })] : []),
+    ];
+    setScanning(false);
+    setFlash({
+      kind: "info",
+      text:
+        parts.length === 0
+          ? t("Library scan completed: No changes detected")
+          : t("Library scan completed: %{changes}", { changes: parts.join(", ") }),
+    });
+  });
+
   const loading = !items.data && !section?.disabled;
   const empty = (items.isSuccess && total === 0) || !!section?.disabled;
   const offsets = summary?.letter_offsets ?? {};
@@ -555,6 +599,47 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             </button>
           )}
           {section?.actions}
+          {showScanControls && (
+            <button
+              type="button"
+              className={`btn btn-sm gap-2 border-base-content/20 ${scanning ? "btn-disabled loading" : ""}`}
+              title={t("Scan library for new media")}
+              disabled={scanning || startScan.isPending}
+              onClick={() => startScan.mutate()}
+            >
+              {scanning ? (
+                <>
+                  <span className="loading loading-spinner loading-sm" />
+                  <span className="hidden sm:inline">{t("Scanning...")}</span>
+                </>
+              ) : (
+                <>
+                  <MaskIcon name="hero-arrow-path" className="h-4 w-4" />
+                  <span className="hidden sm:inline">{t("Re-scan")}</span>
+                </>
+              )}
+            </button>
+          )}
+          {showScanControls && (
+            <DetailLink href={`/discover?type=${kind === "movies" ? "movie" : "tv_show"}`} className="btn btn-primary btn-sm">
+              <MaskIcon name={me.data?.role === "guest" ? "hero-paper-airplane" : "hero-plus"} className="h-5 w-5" />
+              <span className="ml-1 hidden sm:inline">
+                {me.data?.role === "guest"
+                  ? kind === "movies"
+                    ? t("Request Movie")
+                    : t("Request Series")
+                  : kind === "movies"
+                    ? t("Add Movie")
+                    : t("Add Series")}
+              </span>
+            </DetailLink>
+          )}
+          {showScanControls && (
+            <DetailLink href={`/import?type=${kind === "movies" ? "movies" : "tv"}`} className="btn btn-secondary btn-sm">
+              <MaskIcon name="hero-arrow-down-tray" className="h-5 w-5" />
+              <span className="ml-1 hidden sm:inline">{t.pt("library", "Import Files")}</span>
+            </DetailLink>
+          )}
           <div className="ml-auto flex flex-nowrap items-center gap-2">
             <ViewToggle view={view} onChange={setView} />
             {view === "grid" && <GridDensityToggle density={density} onChange={setDensity} />}
