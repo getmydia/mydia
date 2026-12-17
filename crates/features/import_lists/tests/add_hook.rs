@@ -304,7 +304,7 @@ async fn tv_show_creates_episodes_and_monitoring() {
         assert_eq!(media.r#type, "tv_show");
         assert_eq!(media.title, "Breaking Bad");
         assert_eq!(media.tmdb_id, Some(1396));
-        assert_eq!(media.tvdb_id, None);
+        assert_eq!(media.tvdb_id, Some(81189));
         assert_eq!(media.year, Some(2020));
         assert_eq!(media.monitored, Some(true));
         assert_eq!(media.metadata_source.as_deref(), Some("tmdb"));

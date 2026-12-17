@@ -34,6 +34,7 @@ use uuid::Uuid;
 #[derive(Clone, Default)]
 struct Shared {
     routes: Arc<Mutex<HashMap<String, (u16, Value)>>>,
+    fail_counts: Arc<Mutex<HashMap<String, (u16, usize)>>>,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
@@ -47,6 +48,24 @@ pub struct FakeRelay {
 async fn serve(State(shared): State<Shared>, req: Request<Body>) -> Response {
     let path = req.uri().path().to_owned();
     shared.seen.lock().unwrap().push(path.clone());
+    let fail_status = {
+        let mut counts = shared.fail_counts.lock().unwrap();
+        counts.get_mut(&path).and_then(|(status, remaining)| {
+            if *remaining > 0 {
+                *remaining -= 1;
+                Some(*status)
+            } else {
+                None
+            }
+        })
+    };
+    if let Some(status) = fail_status {
+        return (
+            StatusCode::from_u16(status).unwrap(),
+            axum::Json(json!({"error": "boom"})),
+        )
+            .into_response();
+    }
     let route = shared.routes.lock().unwrap().get(&path).cloned();
     match route {
         Some((status, body)) => {
@@ -90,6 +109,14 @@ impl FakeRelay {
             .lock()
             .unwrap()
             .insert(path.to_owned(), (status, json!({"error": "boom"})));
+    }
+
+    pub fn fail_times(&self, path: &str, status: u16, times: usize) {
+        self.shared
+            .fail_counts
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), (status, times));
     }
 
     pub fn hits(&self, path: &str) -> usize {
@@ -178,6 +205,7 @@ impl Env {
             self.state.db.clone(),
             self.state.clock.clone(),
             self.state.config.clone(),
+            self.state.events.clone(),
         )
     }
 

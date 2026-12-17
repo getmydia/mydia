@@ -1,18 +1,17 @@
 //! Real [`ImportListAddHook`] implementation for TMDB-backed items.
 //!
-//! Fetches full TMDB metadata through `mydia_metadata::Metadata`, creates the
-//! `media_items` row (and TV episodes from the show's seasons), and adds the
-//! new item to a manual target collection when the list names one.
+//! Fetches full TMDB metadata through `mydia_metadata::Metadata`, adds the
+//! item and its TMDB episodes through [`mydia_library::Library::add_media`],
+//! stores the fetched content rating, stamps `seasons_refreshed_at` when every
+//! season loaded, and appends a created item to a manual target collection.
 //!
-//! `SIMPLIFIED(table:import_lists)`: `mydia-library` does not yet expose the
-//! `Mydia.Media.Add.from_provider` add path, so this hook writes
-//! `media_items` and `episodes` through `mydia_library::entities` directly. It
-//! also fetches only TMDB metadata (not the richer TVDB metadata Elixir
-//! resolves by default for TV libraries), does not pick a franchise library
-//! when `library_path_id` is unset, and writes `collection_items` through
-//! `mydia_collections::entities` because the collections service has no
-//! internal add-by-id entry point. Move this hook into the Library add API and
-//! the Collections service once those public write APIs exist.
+//! `SIMPLIFIED(table:import_lists)`: the hook still fetches only TMDB metadata
+//! (not the richer TVDB enrichment Elixir resolves by default for TV
+//! libraries) and does not pick a franchise library when `library_path_id` is
+//! unset (its `Library` has no `LibraryPathDirectory` hook). The target
+//! collection is appended through `mydia_collections::entities` because the
+//! collections service has no internal add-by-id entry point; move that part
+//! to the Collections service once that public write API exists.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -22,14 +21,17 @@ use chrono::NaiveDate;
 use mydia_collections::entities::{collection_items, collections};
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
-use mydia_db::types::{DbDate, DbUuid, UtcSeconds};
+use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_db::{Db, DbError};
-use mydia_library::entities::{episodes, media_items};
+use mydia_events::EventBus;
+use mydia_library::Library;
+use mydia_library::add::{AddMediaInput, AddMediaOutcome};
+use mydia_library::hooks::ProviderEpisode;
 use mydia_metadata::content_rating::min_age;
-use mydia_metadata::{FetchOptions, MediaKind, MediaMetadata, Metadata, Ref, SeasonOptions};
+use mydia_metadata::{FetchOptions, MediaKind, Metadata, Ref, SeasonOptions};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, Set, SqlErr,
+    QuerySelect as _, Set,
 };
 use uuid::Uuid;
 
@@ -40,6 +42,7 @@ pub struct TmdbImportListAddHook {
     db: Db,
     clock: Arc<dyn Clock>,
     metadata: Metadata,
+    library: Library,
 }
 
 impl std::fmt::Debug for TmdbImportListAddHook {
@@ -52,22 +55,15 @@ impl std::fmt::Debug for TmdbImportListAddHook {
 impl TmdbImportListAddHook {
     /// Builds the hook with a metadata service sharing the given database,
     /// clock and config.
-    pub fn new(db: Db, clock: Arc<dyn Clock>, config: ConfigHandle) -> Self {
+    pub fn new(db: Db, clock: Arc<dyn Clock>, config: ConfigHandle, events: EventBus) -> Self {
         let metadata = Metadata::new(db.clone(), clock.clone(), config);
+        let library = Library::new(db.clone(), clock.clone(), events);
         Self {
             db,
             clock,
             metadata,
+            library,
         }
-    }
-
-    async fn find_existing(&self, kind: MediaKind, tmdb_id: i32) -> Result<Option<Uuid>, DbError> {
-        let row = media_items::Entity::find()
-            .filter(media_items::Column::Type.eq(kind.as_str()))
-            .filter(media_items::Column::TmdbId.eq(tmdb_id))
-            .one(self.db.conn())
-            .await?;
-        Ok(row.map(|r| r.id.0))
     }
 
     async fn add_to_target_collection(
@@ -150,7 +146,7 @@ impl ImportListAddHook for TmdbImportListAddHook {
             })?;
 
         let (episodes_to_insert, season_fetch_failed) = if kind == MediaKind::TvShow {
-            let mut to_insert = Vec::new();
+            let mut to_insert: Vec<ProviderEpisode> = Vec::new();
             let mut seen = HashSet::new();
             let mut failed = false;
             for season in metadata.seasons.clone().unwrap_or_default() {
@@ -182,9 +178,24 @@ impl ImportListAddHook for TmdbImportListAddHook {
                             else {
                                 continue;
                             };
-                            if seen.insert((ep_season, episode_number)) {
-                                to_insert.push((ep_season, episode_number, episode));
+                            if !seen.insert((ep_season, episode_number)) {
+                                continue;
                             }
+                            let air_date = episode
+                                .air_date
+                                .as_deref()
+                                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
+                            to_insert.push(ProviderEpisode {
+                                season_number: ep_season,
+                                episode_number,
+                                title: episode.name.clone(),
+                                air_date,
+                                absolute_number: episode
+                                    .absolute_number
+                                    .and_then(|n| i32::try_from(n).ok()),
+                                provider_episode_id: episode.provider_episode_id.clone(),
+                                metadata_json: serde_json::to_string(&episode).ok(),
+                            });
                         }
                     }
                     Err(err) => {
@@ -203,8 +214,6 @@ impl ImportListAddHook for TmdbImportListAddHook {
             (Vec::new(), false)
         };
 
-        let now = UtcSeconds::new(self.clock.now());
-        let media_item_id = Uuid::new_v4();
         let title = metadata.title.clone().unwrap_or_else(|| ctx.title.clone());
         let original_title = metadata.original_title.clone();
         let year = metadata
@@ -219,8 +228,6 @@ impl ImportListAddHook for TmdbImportListAddHook {
                 .and_then(|ids| ids.imdb.clone())
         });
         let metadata_json = serde_json::to_string(&metadata).ok();
-        let category = classify_category(kind, &metadata);
-        let content_rating_age = min_age(metadata.content_rating.as_deref());
         let monitored = ctx.monitored;
         let metadata_source = match kind {
             MediaKind::Movie => None,
@@ -230,157 +237,78 @@ impl ImportListAddHook for TmdbImportListAddHook {
             MediaKind::Movie => None,
             MediaKind::TvShow => Some("all".to_owned()),
         };
-        let seasons_refreshed_at = if kind == MediaKind::TvShow && !season_fetch_failed {
-            Some(now)
-        } else {
-            None
+        let input = AddMediaInput {
+            media_type: kind.as_str().to_owned(),
+            title,
+            original_title,
+            year,
+            tmdb_id: Some(ctx.tmdb_id),
+            tvdb_id: None,
+            imdb_id,
+            metadata_json,
+            metadata_source,
+            monitored,
+            quality_profile_id: ctx.quality_profile_id,
+            library_path_id: ctx.library_path_id,
+            monitor_new_seasons,
+            episodes: episodes_to_insert,
+            actor_type: "system".to_owned(),
+            actor_id: "import_list_auto_add".to_owned(),
         };
-        let quality_profile_id = ctx.quality_profile_id.map(DbUuid);
-        let library_path_id = ctx.library_path_id.map(DbUuid);
-        let tmdb_id = ctx.tmdb_id;
-        let kind_str = kind.as_str().to_owned();
-
-        let result = self
-            .db
-            .write_txn(move |txn| {
-                Box::pin(async move {
-                    media_items::ActiveModel {
-                        id: Set(DbUuid(media_item_id)),
-                        r#type: Set(kind_str),
-                        title: Set(title),
-                        original_title: Set(original_title),
-                        year: Set(year),
-                        tmdb_id: Set(Some(tmdb_id)),
-                        imdb_id: Set(imdb_id),
-                        metadata: Set(metadata_json),
-                        monitored: Set(Some(monitored)),
-                        inserted_at: Set(now),
-                        updated_at: Set(now),
-                        quality_profile_id: Set(quality_profile_id),
-                        category: Set(Some(category)),
-                        category_override: Set(false),
-                        seasons_refreshed_at: Set(seasons_refreshed_at),
-                        tvdb_id: Set(None),
-                        metadata_source: Set(metadata_source),
-                        last_upgrade_check_at: Set(None),
-                        library_path_id: Set(library_path_id),
-                        monitor_new_seasons: Set(monitor_new_seasons),
-                        season_order: Set(None),
-                        content_rating_age: Set(content_rating_age),
-                        last_language_check_at: Set(None),
-                        download_audio_language: Set(None),
-                        metadata_source_pinned: Set(false),
-                        poster_override: Set(None),
-                        minimum_availability: Set(None),
-                    }
-                    .insert(txn)
-                    .await?;
-
-                    for (season_number, episode_number, episode) in episodes_to_insert {
-                        episodes::ActiveModel {
-                            id: Set(DbUuid(Uuid::new_v4())),
-                            media_item_id: Set(DbUuid(media_item_id)),
-                            season_number: Set(season_number),
-                            episode_number: Set(episode_number),
-                            title: Set(episode.name.clone()),
-                            air_date: Set(parse_db_date(episode.air_date.as_deref())),
-                            metadata: Set(serde_json::to_string(&episode).ok()),
-                            monitored: Set(Some(monitored && season_number > 0)),
-                            inserted_at: Set(now),
-                            updated_at: Set(now),
-                            last_upgrade_check_at: Set(None),
-                            absolute_number: Set(episode
-                                .absolute_number
-                                .and_then(|n| i32::try_from(n).ok())),
-                            provider_episode_id: Set(episode.provider_episode_id.clone()),
-                            last_language_check_at: Set(None),
-                        }
-                        .insert(txn)
-                        .await?;
-                    }
-                    Ok(())
-                })
-            })
-            .await;
-
-        match result {
-            Ok(()) => {
-                if let Some(collection_id) = ctx.target_collection_id
-                    && let Err(err) = self
-                        .add_to_target_collection(collection_id, media_item_id)
-                        .await
-                {
-                    tracing::warn!(
-                        %collection_id,
-                        %err,
-                        "Import list add could not add the new item to its target collection"
-                    );
-                }
-                Ok(ImportListAddOutcome {
-                    media_item_id,
-                    created: true,
-                })
-            }
-            Err(err) if is_unique_violation(&err) => {
-                if let Some(existing) = self
-                    .find_existing(kind, ctx.tmdb_id)
-                    .await
-                    .map_err(|err| format!("Failed to create media item: {err}"))?
-                {
-                    Ok(ImportListAddOutcome {
-                        media_item_id: existing,
-                        created: false,
-                    })
-                } else {
-                    Err(format!("Failed to create media item: {err}"))
-                }
-            }
-            Err(err) => Err(format!("Failed to create media item: {err}")),
+        let outcome = self
+            .library
+            .add_media_trusting_library_path(input)
+            .await
+            .map_err(|err| format!("Failed to create media item: {err}"))?;
+        let (media_item_id, created) = match outcome {
+            AddMediaOutcome::Created(id) => (id, true),
+            AddMediaOutcome::AlreadyInLibrary(id) => (id, false),
+        };
+        if let Some(rating) = metadata
+            .content_rating
+            .as_deref()
+            .filter(|r| !r.trim().is_empty())
+            && let Err(err) = self
+                .library
+                .set_content_rating(media_item_id, rating, min_age(Some(rating)))
+                .await
+        {
+            tracing::warn!(
+                %media_item_id,
+                %err,
+                "Import list add could not store the content rating"
+            );
         }
+        if kind == MediaKind::TvShow
+            && !season_fetch_failed
+            && created
+            && let Err(err) = self.library.mark_seasons_refreshed(media_item_id).await
+        {
+            tracing::warn!(
+                %media_item_id,
+                %err,
+                "Import list add could not stamp seasons_refreshed_at"
+            );
+        }
+        if created
+            && let Some(collection_id) = ctx.target_collection_id
+            && let Err(err) = self
+                .add_to_target_collection(collection_id, media_item_id)
+                .await
+        {
+            tracing::warn!(
+                %collection_id,
+                %err,
+                "Import list add could not add the new item to its target collection"
+            );
+        }
+        Ok(ImportListAddOutcome {
+            media_item_id,
+            created,
+        })
     }
-}
-
-fn is_unique_violation(err: &DbError) -> bool {
-    matches!(
-        err,
-        DbError::Query(query_err)
-            if matches!(
-                query_err.sql_err(),
-                Some(SqlErr::UniqueConstraintViolation(_))
-            )
-    )
 }
 
 fn year_from_date(raw: Option<&str>) -> Option<i32> {
     raw.and_then(|s| s.get(..4)).and_then(|y| y.parse().ok())
-}
-
-fn parse_db_date(raw: Option<&str>) -> Option<DbDate> {
-    raw.and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-        .map(DbDate)
-}
-
-fn classify_category(kind: MediaKind, metadata: &MediaMetadata) -> String {
-    let animated = metadata
-        .genres
-        .iter()
-        .any(|genre| matches!(genre.as_str(), "Animation" | "Anime"));
-    let japanese = metadata
-        .origin_country
-        .iter()
-        .any(|country| matches!(country.to_uppercase().as_str(), "JP" | "JPN"))
-        || metadata
-            .original_language
-            .as_deref()
-            .is_some_and(|lang| matches!(lang.to_lowercase().as_str(), "ja" | "jpn"))
-        || metadata.genres.iter().any(|genre| genre == "Anime");
-    let category = match (kind, animated, japanese) {
-        (MediaKind::Movie, true, true) => "anime_movie",
-        (MediaKind::Movie, true, false) => "cartoon_movie",
-        (MediaKind::Movie, false, _) => "movie",
-        (MediaKind::TvShow, true, true) => "anime_series",
-        (MediaKind::TvShow, true, false) => "cartoon_series",
-        (MediaKind::TvShow, false, _) => "tv_show",
-    };
-    category.to_owned()
 }

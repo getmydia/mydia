@@ -53,6 +53,7 @@ impl Feature for ImportListsFeature {
             ctx.db.clone(),
             ctx.clock.clone(),
             ctx.config.clone(),
+            ctx.events.clone(),
         ));
         services.insert(hook)
     }
