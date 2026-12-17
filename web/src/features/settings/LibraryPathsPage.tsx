@@ -4,7 +4,17 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { useMe } from "../../app/auth";
+import { type Flash, FlashBanner, Modal, check, formatDateTime } from "../accounts/adminUi";
+import {
+  AdminList,
+  AdminPage,
+  AdminRow,
+  EnvLockBadge,
+  HeroIcon,
+  RowAction,
+  RowActions,
+} from "../accounts/kit";
 
 type Translate = ReturnType<typeof useT>;
 type LibraryPath = components["schemas"]["LibraryPath"];
@@ -128,79 +138,102 @@ export function LibraryPathsPage() {
     },
   });
 
-  const editTip = t("Cannot edit environment-configured libraries");
-  const deleteTip = t("Cannot delete environment-configured libraries");
+  const maintain = useMutation({
+    mutationFn: async ({ lp, action }: { lp: LibraryPath; action: "reclassify" | "reorganize" | "rename" | "sidecars" }) => {
+      const params = idParam(lp.id);
+      const result =
+        action === "reclassify"
+          ? await api.POST("/api/v1/library/paths/{id}/reclassify", params)
+          : action === "reorganize"
+            ? await api.POST("/api/v1/library/paths/{id}/reorganize", params)
+            : action === "rename"
+              ? await api.POST("/api/v1/library/paths/{id}/rename", params)
+              : await api.POST("/api/v1/library/paths/{id}/sidecar-cleanup", params);
+      check(result.response.ok, result.error);
+    },
+    onSuccess: (_, { action }) =>
+      setFlash({
+        kind: "info",
+        text:
+          action === "reclassify"
+            ? t("Media reclassification started...")
+            : action === "reorganize"
+              ? t("Library reorganization started...")
+              : action === "rename"
+                ? t("Library rename started...")
+                : t("Sidecar cleanup started..."),
+      }),
+    onError: (_, { action }) =>
+      setFlash({
+        kind: "error",
+        text:
+          action === "reclassify"
+            ? t("Failed to start reclassification")
+            : action === "rename"
+              ? t("Failed to start rename")
+              : action === "sidecars"
+                ? t("Failed to start cleanup")
+                : t("An error occurred"),
+      }),
+  });
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Configuration")}</h1>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
-          {t("New")}
-        </button>
-      </div>
+    <AdminPage
+      page="library_paths"
+      count={paths.data?.length}
+      actions={
+        <div className="flex items-center gap-2">
+          <div className="dropdown md:dropdown-end">
+            <div tabIndex={0} role="button" id="library-export-menu" className="btn btn-sm btn-ghost">
+              <HeroIcon name="arrow-down-tray" className="w-4 h-4" /> {t("Export")}
+            </div>
+            <ul tabIndex={0} className="dropdown-content menu bg-base-200 rounded-box z-10 w-40 p-2 shadow">
+              <li>
+                <a id="library-export-json" href="/api/v1/library/export?format=json" download>
+                  JSON
+                </a>
+              </li>
+              <li>
+                <a id="library-export-csv" href="/api/v1/library/export?format=csv" download>
+                  CSV
+                </a>
+              </li>
+              <li>
+                <a id="library-export-files-csv" href="/api/v1/library/export?format=files_csv" download>
+                  {t("Files (CSV)")}
+                </a>
+              </li>
+            </ul>
+          </div>
+          <button id="new-library-path" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+            <HeroIcon name="plus" className="w-4 h-4" /> {t("New")}
+          </button>
+        </div>
+      }
+    >
       <FlashBanner flash={flash} />
       {paths.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
-      {paths.data && paths.data.length === 0 && (
-        <p className="text-base-content/70">
-          {t("No library paths configured yet. Add a media directory to get started.")}
-        </p>
+      {paths.data && (
+        <AdminList
+          id="library-paths"
+          isEmpty={paths.data.length === 0}
+          empty={t("No library paths configured yet. Add a media directory to get started.")}
+        >
+          {paths.data.map((lp) => (
+            <LibraryPathRow
+              key={lp.id}
+              lp={lp}
+              onEdit={() => setEditing(lp)}
+              onDelete={() => setDeleting(lp)}
+              onMaintain={(action) => maintain.mutate({ lp, action })}
+            />
+          ))}
+        </AdminList>
       )}
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200" id="library-paths">
-        {paths.data?.map((lp) => (
-          <li key={lp.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
-            <div className="min-w-0">
-              <div className="font-semibold">
-                <span id={`library-path-name-${lp.id}`}>{lp.display_name}</span>{" "}
-                {lp.read_only && (
-                  <span className="badge badge-primary badge-xs gap-1" title={t("Configured via environment variables (read-only)")}>
-                    ENV
-                  </span>
-                )}
-              </div>
-              <div className="font-mono text-sm text-base-content/70">{lp.path}</div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <MetadataBadge lp={lp} />
-              <span className="badge badge-sm badge-outline">{typeLabel(t, lp.type)}</span>
-              {(lp.default_for_movies || lp.default_for_series) && (
-                <span className="badge badge-sm badge-outline">{t("Default")}</span>
-              )}
-              <span className={`badge badge-sm ${lp.monitored ? "badge-success" : "badge-ghost"}`}>
-                {lp.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
-              </span>
-              <span title={lp.read_only ? editTip : undefined}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  id={`library-path-edit-${lp.id}`}
-                  aria-labelledby={`library-path-edit-${lp.id} library-path-name-${lp.id}`}
-                  disabled={lp.read_only}
-                  onClick={() => setEditing(lp)}
-                >
-                  {t("Edit")}
-                </button>
-              </span>
-              <span title={lp.read_only ? deleteTip : undefined}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm text-error"
-                  id={`library-path-delete-${lp.id}`}
-                  aria-labelledby={`library-path-delete-${lp.id} library-path-name-${lp.id}`}
-                  disabled={lp.read_only}
-                  onClick={() => setDeleting(lp)}
-                >
-                  {t("Delete")}
-                </button>
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
 
       {editing && (
         <LibraryPathModal
@@ -234,6 +267,150 @@ export function LibraryPathsPage() {
           </div>
         </Modal>
       )}
+    </AdminPage>
+  );
+}
+
+const TYPE_ICON: Record<string, string> = { series: "tv", movies: "film", mixed: "square-3-stack-3d" };
+const TYPE_BADGE: Record<string, string> = { series: "badge-info", movies: "badge-accent", mixed: "badge-secondary" };
+
+function LibraryPathRow({
+  lp,
+  onEdit,
+  onDelete,
+  onMaintain,
+}: {
+  lp: LibraryPath;
+  onEdit: () => void;
+  onDelete: () => void;
+  onMaintain: (action: "reclassify" | "reorganize" | "rename" | "sidecars") => void;
+}) {
+  const t = useT();
+  const me = useMe();
+  const lastScan = formatDateTime(lp.last_scan_at, me.data?.preferences ?? {});
+  const runtime = lp.read_only;
+  return (
+    <AdminRow
+      id={`library-path-${lp.id}`}
+      title={
+        <>
+          <span id={`library-path-${lp.id}-name`}>{lp.display_name}</span>
+          {runtime && <EnvLockBadge />}
+        </>
+      }
+      descriptor={<span className="font-mono">{lp.path}</span>}
+      details={
+        lastScan ? <p className="text-xs text-base-content/50">{t("Last scan: %{time}", { time: lastScan })}</p> : undefined
+      }
+      badges={
+        <>
+          <MetadataBadge lp={lp} />
+          <span className={`badge badge-sm ${TYPE_BADGE[lp.type] ?? "badge-ghost"}`}>
+            <HeroIcon name={TYPE_ICON[lp.type] ?? "folder"} className="w-3 h-3 mr-1" />
+            {typeLabel(t, lp.type)}
+          </span>
+          {(lp.default_for_movies || lp.default_for_series) && (
+            <span className="badge badge-sm badge-outline">{t("Default")}</span>
+          )}
+          <span className={`badge badge-sm ${lp.monitored ? "badge-success" : "badge-ghost"}`}>
+            {lp.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
+          </span>
+        </>
+      }
+      actions={
+        <div className="flex items-center gap-2 ml-auto sm:ml-2">
+          <MaintenanceMenu lp={lp} onMaintain={onMaintain} />
+          <RowActions>
+            <RowAction
+              id={`edit-library-path-${lp.id}`}
+              icon="pencil"
+              title={t("Edit")}
+              disabled={runtime}
+              disabledReason={runtime ? t("Cannot edit environment-configured libraries") : undefined}
+              onClick={onEdit}
+            />
+            <RowAction
+              id={`delete-library-path-${lp.id}`}
+              icon="trash"
+              title={t("Delete")}
+              destructive
+              disabled={runtime}
+              disabledReason={runtime ? t("Cannot delete environment-configured libraries") : undefined}
+              onClick={onDelete}
+            />
+          </RowActions>
+        </div>
+      }
+    />
+  );
+}
+
+// SIMPLIFIED(settings): Elixir previews a reorganize or rename in a modal before it runs and shows a
+// spinner while the job runs (`MaintenanceModals`, PubSub progress). The API only enqueues, so each
+// action here enqueues straight away and the row shows no progress. A full port needs preview
+// endpoints for reorganize, bulk rename and sidecar cleanup plus job progress events.
+function MaintenanceMenu({
+  lp,
+  onMaintain,
+}: {
+  lp: LibraryPath;
+  onMaintain: (action: "reclassify" | "reorganize" | "rename" | "sidecars") => void;
+}) {
+  const t = useT();
+  const run = (action: "reclassify" | "reorganize" | "rename" | "sidecars") => () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    onMaintain(action);
+  };
+  return (
+    <div className="dropdown dropdown-end">
+      <div tabIndex={0} role="button" className="btn btn-sm btn-ghost gap-1">
+        <HeroIcon name="cog-6-tooth" className="w-4 h-4" />
+        <span className="hidden sm:inline">{t("Actions")}</span>
+        <HeroIcon name="chevron-down" className="w-3 h-3" />
+      </div>
+      <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-56">
+        <li>
+          <button type="button" onClick={run("reclassify")}>
+            <HeroIcon name="tag" className="w-4 h-4" /> {t("Re-classify All")}
+          </button>
+        </li>
+        {lp.auto_organize ? (
+          <>
+            <li className="menu-title pt-2">
+              <span>{t("File Organization")}</span>
+            </li>
+            <li>
+              <button type="button" onClick={run("reorganize")}>
+                <HeroIcon name="folder-arrow-down" className="w-4 h-4" /> {t("Reorganize Files")}
+              </button>
+            </li>
+          </>
+        ) : (
+          <>
+            <li className="menu-title pt-2">
+              <span className="text-base-content/50">{t("File Organization")}</span>
+            </li>
+            <li className="disabled">
+              <span className="text-base-content/40 text-xs">{t("Enable auto-organize to move files")}</span>
+            </li>
+          </>
+        )}
+        <li className="menu-title pt-2">
+          <span>{t("Maintenance")}</span>
+        </li>
+        <li>
+          <button type="button" id={`rename-files-${lp.id}`} onClick={run("rename")}>
+            <HeroIcon name="pencil-square" className="w-4 h-4" /> {t("Rename files")}
+          </button>
+        </li>
+        {!lp.path.startsWith("s3://") && (
+          <li>
+            <button type="button" id={`cleanup-sidecars-${lp.id}`} onClick={run("sidecars")}>
+              <HeroIcon name="trash" className="w-4 h-4" /> {t("Clean up orphaned sidecars")}
+            </button>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
@@ -246,7 +423,8 @@ function MetadataBadge({ lp }: { lp: LibraryPath }) {
   const t = useT();
   const source = lp.type === "movies" ? "TMDB" : lp.tv_metadata_source === "tmdb" ? "TMDB" : "TVDB";
   return (
-    <span className={`badge badge-sm ${source === "TMDB" ? "badge-primary" : "badge-neutral"}`} title={t("Metadata source")}>
+    <span className={`badge badge-sm tooltip ${source === "TMDB" ? "badge-primary" : "badge-neutral"}`} data-tip={t("Metadata source")}>
+      <HeroIcon name="circle-stack" className="w-3 h-3 mr-1" />
       {source}
     </span>
   );
