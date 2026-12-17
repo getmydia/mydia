@@ -425,14 +425,19 @@ function AddItemsDialog({
   const members = useQuery({
     queryKey: [...collectionsKey, "members", collectionId],
     queryFn: async () => {
-      // SIMPLIFIED(page:/collections/:id): membership for the Add Items dialog
-      // reads the first 500 items only; Elixir checks every item. A full port
-      // needs an endpoint returning all member ids.
-      const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
-        params: { path: { id: collectionId }, query: { offset: 0, limit: 500 } },
-      });
-      checkStatus(response, error);
-      return new Set(data!.items.map((i) => i.id));
+      const ids = new Set<string>();
+      let offset = 0;
+      for (;;) {
+        const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
+          params: { path: { id: collectionId }, query: { offset, limit: 500 } },
+        });
+        checkStatus(response, error);
+        const page = data!;
+        for (const item of page.items) ids.add(item.id);
+        offset += page.items.length;
+        if (page.items.length === 0 || offset >= page.total) break;
+      }
+      return ids;
     },
   });
   const results = useQuery({
