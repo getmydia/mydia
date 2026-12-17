@@ -2031,6 +2031,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/cardigann/engine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Cardigann engine picker's status. */
+        get: operations["indexers_cardigann_engine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/cardigann/summary": {
         parameters: {
             query?: never;
@@ -2076,6 +2093,43 @@ export interface paths {
         get: operations["indexers_list_categories"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/flaresolverr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The FlareSolverr summary row: saved config, ENV lock and a live probe. */
+        get: operations["indexers_flaresolverr_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/flaresolverr/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probes a FlareSolverr URL, saved or not, regardless of the Enabled switch
+         *     (the edit modal's Test button).
+         */
+        post: operations["indexers_flaresolverr_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5839,6 +5893,23 @@ export interface components {
             source?: string | null;
             video_codec?: string | null;
         };
+        /**
+         * @description The Cardigann engine picker (`EngineSwitcher.Status`).
+         *
+         *     SIMPLIFIED(indexers): only the built-in engine exists in the port (no
+         *     Prowlarr-based wasm engine to download or switch to), so `active` is always
+         *     `builtin`, there is never a transition and no engine cache. A full port
+         *     reports the wasm engine's state here.
+         */
+        CardigannEngineStatus: {
+            active: string;
+            /** Format: int64 */
+            cache_bytes: number;
+            /** @description Cardigann indexers are switched on (`ENABLE_CARDIGANN`). */
+            enabled: boolean;
+            /** @description `CARDIGANN_ENGINE` pins the engine. */
+            locked: boolean;
+        };
         /** @description A cast member (`CastMember`). */
         CastMember: {
             character?: string | null;
@@ -6695,6 +6766,36 @@ export interface components {
             length: number;
             path: string;
         };
+        /**
+         * @description The saved FlareSolverr config: `enabled`, the `url`, whether one is set and
+         *     whether the environment supplies any of the settings (read-only rows).
+         */
+        FlareSolverrSummary: {
+            configured: boolean;
+            enabled: boolean;
+            /** @description An environment variable supplies `enabled` or `url`. */
+            env: boolean;
+            /** @description Why the probe failed when unhealthy. */
+            error?: string | null;
+            /** @description `healthy`, `unhealthy` or `disabled` (`FlareSolverr.status/0`). */
+            status: string;
+            url?: string | null;
+            /** @description The reported version when healthy. */
+            version?: string | null;
+        };
+        /** @description The URL the modal's Test button probes. */
+        FlareSolverrTestRequest: {
+            url: string;
+        };
+        /**
+         * @description A probe outcome: `healthy` with the reported version, or `unhealthy` with
+         *     the error text.
+         */
+        FlareSolverrTestResult: {
+            error?: string | null;
+            status: string;
+            version?: string | null;
+        };
         /** @description One condition row of the editor. */
         FormCondition: {
             field: string;
@@ -7032,6 +7133,11 @@ export interface components {
             base_url?: string | null;
             /** Format: int32 */
             consecutive_failures: number;
+            /**
+             * Format: date-time
+             * @description While Mydia holds off after an HTTP 429, when it resumes.
+             */
+            cooldown_until?: string | null;
             enabled: boolean;
             health: components["schemas"]["IndexerHealth"];
             id: string;
@@ -15186,6 +15292,33 @@ export interface operations {
             };
         };
     };
+    indexers_cardigann_engine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cardigann engine status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardigannEngineStatus"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     indexers_definitions_summary: {
         parameters: {
             query?: never;
@@ -15260,6 +15393,64 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_flaresolverr_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description FlareSolverr summary and status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlareSolverrSummary"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_flaresolverr_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlareSolverrTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Probe outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlareSolverrTestResult"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15409,7 +15600,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: components["schemas"]["IndexerSearchStatsSummary"][];
+                    };
                 };
             };
             /** @description Not an admin */

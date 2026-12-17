@@ -3,6 +3,8 @@ import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
+import { AdminList, AdminRow, AdminSection, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
+import { HeroIcon } from "./heroicon";
 import {
   deleteTrackerRule,
   createTrackerRule,
@@ -65,23 +67,22 @@ export function TrackerTermsSection({
     Boolean(rule && (rule.runtime || rule.id.startsWith("runtime::")));
 
   return (
-    <section id="tracker-terms-section" aria-labelledby="tracker-terms-title" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="tracker-terms-title" className="flex items-center gap-2 text-lg font-semibold">
-          <Icon name="scale" className="h-5 w-5 opacity-60" />
-          {t("Tracker terms")}
-          <span className="badge badge-sm badge-ghost">{rows?.length ?? 0}</span>
-        </h2>
+    <AdminSection
+      id="tracker-terms-section"
+      title={t("Tracker terms")}
+      icon="hero-scale"
+      count={rows?.length ?? 0}
+      actions={
         <button
           id="new-tracker-rule"
           type="button"
-          className="btn btn-ghost btn-xs text-primary"
+          className="btn btn-xs btn-ghost text-primary"
           onClick={() => setEditing({ mode: "new", tracker: "", rule: null })}
         >
-          <Icon name="plus-circle" className="h-3 w-3" />
-          {t("Add override")}
+          <HeroIcon name="hero-plus" className="w-3 h-3" /> {t("Add override")}
         </button>
-      </div>
+      }
+    >
       <p className="text-sm text-base-content/70">
         {t(
           "Seeding rules each tracker reported in the last %{days} days. An override replaces what the tracker reports; downloads keep the terms in force when they were grabbed.",
@@ -94,90 +95,84 @@ export function TrackerTermsSection({
           <span>{t("An error occurred")}</span>
         </div>
       )}
-      {rows && rows.length === 0 && (
-        <p className="text-sm text-base-content/70">{t("No trackers seen in search results yet.")}</p>
-      )}
-      {rows && rows.length > 0 && (
-        <ul id="tracker-terms" className="divide-y divide-base-300 rounded-box bg-base-200">
-          {rows.map((row) => {
+      {rows && (
+        <AdminList
+          id="tracker-terms"
+          items={rows}
+          empty={t("No trackers seen in search results yet.")}
+          row={(row) => {
             const runtime = isRuntime(row.rule);
             const limits = limitsSummary(t, row.rule);
+            const key = rowId(row);
             return (
-              <li key={row.key} id={rowId(row)} className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{row.tracker}</span>
-                    {runtime && (
-                      <span
-                        className="badge badge-sm badge-outline"
-                        title={t("Configured via environment variables (read-only)")}
-                      >
-                        ENV
-                      </span>
-                    )}
-                    {row.rule && (
-                      <span className="badge badge-sm badge-outline badge-primary">{t("Override")}</span>
-                    )}
-                    {row.stale && (
-                      <span className="badge badge-sm badge-outline badge-warning">{t("Stale")}</span>
-                    )}
-                  </div>
-                  <div className="mt-1 text-sm text-base-content/70">
+              <AdminRow
+                key={row.key}
+                id={key}
+                title={
+                  <>
+                    {row.tracker}
+                    {runtime && <EnvLockBadge />}
+                  </>
+                }
+                descriptor={
+                  <>
                     <span>{termsSummary(t, row.effective)}</span>
-                    {limits && (
-                      <span>
-                        {" "}
-                        · {limits}
-                      </span>
-                    )}
-                  </div>
-                  {row.stale && (
-                    <p className="mt-1 text-sm text-warning">
+                    {limits && <span> · {limits}</span>}
+                  </>
+                }
+                details={
+                  row.stale ? (
+                    <span className="text-warning text-sm">
                       {t(
                         "This override matched no search result or grab in %{days} days. The tracker may have been renamed in Prowlarr or Jackett.",
                         { days: 30 },
                       )}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={runtime}
-                    title={
-                      runtime ? t("Cannot edit an override from the config file or environment") : undefined
-                    }
-                    onClick={() =>
-                      setEditing({
-                        mode: row.rule ? "edit" : "new",
-                        tracker: row.tracker,
-                        rule: row.rule ?? null,
-                      })
-                    }
-                  >
-                    {t("Edit override")}
-                  </button>
-                  {row.rule && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm text-error"
+                    </span>
+                  ) : undefined
+                }
+                badges={
+                  <>
+                    {row.rule && <span className="badge badge-sm badge-outline badge-primary">{t("Override")}</span>}
+                    {row.stale && <span className="badge badge-sm badge-outline badge-warning">{t("Stale")}</span>}
+                  </>
+                }
+                actions={
+                  <RowActions>
+                    <RowAction
+                      id={`edit-${key}`}
+                      icon="hero-pencil"
+                      title={t("Edit override")}
                       disabled={runtime}
-                      title={
-                        runtime
-                          ? t("Cannot remove an override from the config file or environment")
-                          : undefined
+                      disabledReason={
+                        runtime ? t("Cannot edit an override from the config file or environment") : null
                       }
-                      onClick={() => setDeleting(row)}
-                    >
-                      {t("Remove override")}
-                    </button>
-                  )}
-                </div>
-              </li>
+                      onClick={() =>
+                        setEditing({
+                          mode: row.rule ? "edit" : "new",
+                          tracker: row.tracker,
+                          rule: row.rule ?? null,
+                        })
+                      }
+                    />
+                    {row.rule && (
+                      <RowAction
+                        id={`delete-${key}`}
+                        icon="hero-trash"
+                        title={t("Remove override")}
+                        destructive
+                        disabled={runtime}
+                        disabledReason={
+                          runtime ? t("Cannot remove an override from the config file or environment") : null
+                        }
+                        onClick={() => setDeleting(row)}
+                      />
+                    )}
+                  </RowActions>
+                }
+              />
             );
-          })}
-        </ul>
+          }}
+        />
       )}
 
       {editing && (
@@ -201,7 +196,7 @@ export function TrackerTermsSection({
           onConfirm={() => remove.mutate(deleting.rule!.id)}
         />
       )}
-    </section>
+    </AdminSection>
   );
 }
 

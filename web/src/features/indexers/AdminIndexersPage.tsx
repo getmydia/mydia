@@ -2,19 +2,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import { AdminList, AdminPage, AdminRow, AdminSection, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
+import { CooldownBadge, EngineSection, FlareSolverrModal, FlareSolverrRow, StatsStrip, StatsWindowToggle } from "./AdminParts";
+import { HeroIcon } from "./heroicon";
 import {
   type IndexerCardigannDefinition,
   type IndexerListItem,
+  type StatsWindow,
   addDefinition,
+  cardigannEngineQuery,
+  flaresolverrQuery,
+  searchStatsQuery,
   definitionsQuery,
   disableDefinition,
   enableDefinition,
   indexersKeys,
   indexersQuery,
-  refreshIndexers,
   removeDefinition,
-  resetIndexerFailures,
   setDefinitionFlaresolverr,
   syncDefinitions,
   testDefinition,
@@ -29,8 +33,6 @@ import {
   healthStatusBadgeClass,
   healthStatusLabel,
   healthVersion,
-  indexerTypeBadgeClass,
-  indexerTypeLabel,
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
@@ -38,6 +40,11 @@ import {
 import { DefinitionConfigModal, LibraryBrowserModal } from "./CardigannLibrary";
 import { TrackerTermsSection } from "./TrackerTerms";
 import { ConfirmDialog } from "./ui";
+
+/** `format_indexer_type/1`: product names (prowlarr, jackett) capitalised. */
+function indexerKindLabel(type: string) {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
 
 function isRuntimeIndexer(id: string) {
   return id.startsWith("runtime::");
@@ -72,6 +79,7 @@ export function AdminIndexersPage() {
   const [indexerModal, setIndexerModal] = useState<{ id: string | null } | null>(null);
   const [deletingIndexer, setDeletingIndexer] = useState<IndexerListItem | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [flaresolverrOpen, setFlaresolverrOpen] = useState(false);
   const [configDefinition, setConfigDefinition] = useState<IndexerCardigannDefinition | null>(null);
   const [deletingLibrary, setDeletingLibrary] = useState<IndexerCardigannDefinition | null>(null);
 
@@ -82,6 +90,10 @@ export function AdminIndexersPage() {
   const indexers = useQuery(indexersQuery());
   const definitions = useQuery(definitionsQuery(false));
   const trackers = useQuery(trackersQuery());
+  const flaresolverr = useQuery(flaresolverrQuery());
+  const engine = useQuery(cardigannEngineQuery());
+  const [statsWindow, setStatsWindow] = useState<StatsWindow>("day");
+  const stats = useQuery(searchStatsQuery(statsWindow));
   const libraryDefinitions = (definitions.data ?? []).filter((definition) => definition.in_library);
 
   const refreshList = () => queryClient.invalidateQueries({ queryKey: indexersKeys.list() });
@@ -116,26 +128,6 @@ export function AdminIndexersPage() {
     onSettled: () => {
       void refreshList();
     },
-  });
-
-  const resetFailures = useMutation({
-    mutationFn: (id: string) => resetIndexerFailures(id),
-    onSuccess: () => {
-      setFlash({ kind: "info", text: t("Failure counter reset successfully") });
-      void refreshList();
-    },
-    onError: (err) =>
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
-  });
-
-  const refreshAll = useMutation({
-    mutationFn: () => refreshIndexers(),
-    onSuccess: () => {
-      setFlash({ kind: "info", text: t("Health check refresh initiated") });
-      void refreshList();
-    },
-    onError: (err) =>
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
   });
 
   const removeIndexer = useMutation({
@@ -242,267 +234,251 @@ export function AdminIndexersPage() {
   });
 
   const indexerRows = indexers.data ?? [];
+  const loaded = indexers.data !== undefined && definitions.data !== undefined && engine.data !== undefined;
   const noIndexers =
     indexers.data !== undefined &&
     definitions.data !== undefined &&
     indexerRows.length === 0 &&
     libraryDefinitions.length === 0;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 id="admin-page-title" className="text-3xl font-bold">
-          {t("Indexers")}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            disabled={refreshAll.isPending}
-            onClick={() => refreshAll.mutate()}
-          >
-            <Icon name="arrow-path" className="h-4 w-4" />
-            {t("Refresh")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => setBrowserOpen(true)}
-          >
-            <Icon name="folder" className="h-4 w-4" />
-            {t("Browse Indexer Library")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => setIndexerModal({ id: null })}
-          >
-            <Icon name="plus-circle" className="h-4 w-4" />
-            {t("Add Indexer")}
-          </button>
-        </div>
-      </div>
+  const fs = flaresolverr.data;
+  const flaresolverrAvailable = Boolean(fs && fs.configured && fs.status !== "disabled");
+  const engineStatus = engine.data;
+  const libraryVisible = libraryDefinitions.length > 0 || Boolean(engineStatus?.enabled);
+  const statsFor = (id: string) => stats.data?.[id] ?? [];
+  const closeDropdown = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  };
 
+  return (
+    <AdminPage
+      page="indexers"
+      count={loaded ? indexerRows.length + libraryDefinitions.length : null}
+      actions={
+        <div className="dropdown dropdown-end">
+          <div tabIndex={0} role="button" className="btn btn-sm btn-primary">
+            <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("Add Indexer")}
+            <HeroIcon name="hero-chevron-down" className="w-3 h-3" />
+          </div>
+          <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-200 rounded-box w-64">
+            <li>
+              <button
+                type="button"
+                className="flex items-start gap-3"
+                onClick={() => {
+                  closeDropdown();
+                  setIndexerModal({ id: null });
+                }}
+              >
+                <HeroIcon name="hero-server" className="w-5 h-5 mt-0.5 opacity-60" />
+                <div className="text-left">
+                  <div className="font-medium">{t("Connect to Prowlarr/Jackett")}</div>
+                  <div className="text-xs text-base-content/60">{t("Use an existing indexer aggregator")}</div>
+                </div>
+              </button>
+            </li>
+            {engineStatus?.enabled && (
+              <li>
+                <button
+                  type="button"
+                  className="flex items-start gap-3"
+                  onClick={() => {
+                    closeDropdown();
+                    setBrowserOpen(true);
+                  }}
+                >
+                  <HeroIcon name="hero-book-open" className="w-5 h-5 mt-0.5 opacity-60" />
+                  <div className="text-left">
+                    <div className="font-medium">{t("Browse Indexer Library")}</div>
+                    <div className="text-xs text-base-content/60">
+                      {t.nt(
+                        "%{count} indexer available",
+                        "%{count} indexers available",
+                        definitions.data?.length ?? 0,
+                      )}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            )}
+          </ul>
+        </div>
+      }
+    >
       <FlashBanner flash={flash} />
 
-      {indexers.isPending && (
-        <span className="loading loading-spinner" aria-label={t("Loading...")} />
-      )}
-      {indexers.isError && (
+      {(indexers.isError || definitions.isError) && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
-      {definitions.isError && (
-        <div role="alert" className="alert alert-error">
-          <span>{t("An error occurred")}</span>
-        </div>
+
+      {fs && (
+        <FlareSolverrRow
+          flaresolverr={fs}
+          loading={flaresolverr.isFetching}
+          onTest={() => void flaresolverr.refetch()}
+          onEdit={() => setFlaresolverrOpen(true)}
+        />
       )}
-      {noIndexers && (
+
+      {noIndexers ? (
         <div role="alert" className="alert alert-info">
-          <Icon name="information-circle" className="h-5 w-5" />
+          <HeroIcon name="hero-information-circle" className="w-5 h-5" />
           <span>
             {t(
               "No indexers configured yet. Add a Prowlarr/Jackett connection or browse the indexer library to get started.",
             )}
           </span>
         </div>
-      )}
-
-      {indexerRows.length > 0 && (
-        <section
-          id="indexer-connections-section"
-          aria-labelledby="indexer-connections-title"
-          className="space-y-3"
-        >
-          <h2 id="indexer-connections-title" className="flex items-center gap-2 text-lg font-semibold">
-            <Icon name="server" className="h-5 w-5 opacity-60" />
-            {t("Indexer Connections")}
-            <span className="badge badge-sm badge-ghost">{indexerRows.length}</span>
-          </h2>
-          <ul id="indexer-connections" className="divide-y divide-base-300 rounded-box bg-base-200">
-            {indexerRows.map((item) => {
-              const runtime = isRuntimeIndexer(item.id);
-              const version = healthVersion(item.health);
-              const failureLabel = t.nt(
-                "%{count} consecutive failure",
-                "%{count} consecutive failures",
-                item.consecutive_failures,
-              );
-              return (
-                <li
-                  key={item.id}
-                  id={`indexer-${item.id}`}
-                  className="flex flex-wrap items-start justify-between gap-3 p-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{item.name}</span>
-                      {runtime && (
-                        <span
-                          className="badge badge-sm badge-outline"
-                          title={t("Configured via environment variables (read-only)")}
-                        >
-                          ENV
-                        </span>
-                      )}
-                      <span
-                        className={`badge badge-sm badge-outline ${indexerTypeBadgeClass(item.type)}`}
-                      >
-                        {indexerTypeLabel(t, item.type)}
-                      </span>
-                      <span
-                        className={`badge badge-sm badge-outline ${
-                          item.enabled ? "badge-success" : "badge-ghost"
-                        }`}
-                      >
-                        {item.enabled ? t("Enabled") : t("Disabled")}
-                      </span>
-                      <span
-                        className={`badge badge-sm badge-outline ${healthStatusBadgeClass(item.health.status)}`}
+      ) : (
+        loaded && (
+          <>
+            <div className="flex justify-end">
+              <StatsWindowToggle window={statsWindow} onChange={setStatsWindow} />
+            </div>
+            {indexerRows.length > 0 && (
+              <AdminSection
+                id="indexer-connections-section"
+                title={t("Indexer Connections")}
+                icon="hero-server"
+                count={indexerRows.length}
+              >
+                <AdminList
+                  id="indexer-connections"
+                  items={indexerRows}
+                  empty={t("No indexer connections.")}
+                  row={(item) => {
+                    const runtime = isRuntimeIndexer(item.id);
+                    const version = healthVersion(item.health);
+                    const status = item.health.status === "healthy" || item.health.status === "unhealthy" ? item.health.status : "unknown";
+                    return (
+                      <AdminRow
+                        key={item.id}
+                        id={`indexer-${item.id}`}
                         title={
-                          version
-                            ? t("Version: %{version}", { version })
-                            : (item.health.error ?? undefined)
+                          <>
+                            {item.name}
+                            {runtime && <EnvLockBadge />}
+                          </>
                         }
-                      >
-                        {healthStatusLabel(t, item.health.status)}
-                      </span>
-                      {item.consecutive_failures > 0 && (
-                        <span
-                          className="badge badge-sm badge-warning"
-                          title={failureLabel}
-                        >
-                          <Icon name="exclamation-triangle" className="h-3 w-3" />
-                          {failureLabel}
-                        </span>
-                      )}
-                    </div>
-                    {item.base_url && (
-                      <div className="mt-1 font-mono text-sm text-base-content/70">
-                        {item.base_url}
-                      </div>
-                    )}
-                    {item.health.status === "unhealthy" && item.health.error && (
-                      <p className="mt-1 text-sm text-error">{item.health.error}</p>
-                    )}
-                    <p className="mt-1 text-xs text-base-content/50">
-                      {t("Priority: %{priority}", { priority: item.priority })}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={testConnection.isPending}
-                      onClick={() => testConnection.mutate(item.id)}
-                    >
-                      {t("Test Connection")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={resetFailures.isPending}
-                      onClick={() => resetFailures.mutate(item.id)}
-                    >
-                      {t("Reset failures")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={runtime}
-                      title={runtime ? t("Cannot edit runtime-configured indexers") : undefined}
-                      onClick={() => setIndexerModal({ id: item.id })}
-                    >
-                      {t("Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm text-error"
-                      disabled={runtime}
-                      title={runtime ? t("Cannot delete runtime-configured indexers") : undefined}
-                      onClick={() => setDeletingIndexer(item)}
-                    >
-                      {t("Delete")}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+                        descriptor={<span className="font-mono">{item.base_url}</span>}
+                        badges={
+                          <>
+                            <span className="badge badge-sm badge-outline">{indexerKindLabel(item.type)}</span>
+                            <span className={`badge badge-sm badge-outline ${item.enabled ? "badge-success" : "badge-ghost"}`}>
+                              {item.enabled ? t("Enabled") : t("Disabled")}
+                            </span>
+                            <span className={`badge badge-sm badge-outline ${healthStatusBadgeClass(status)}`}>
+                              <HeroIcon
+                                name={status === "healthy" ? "hero-check-circle" : status === "unhealthy" ? "hero-x-circle" : "hero-question-mark-circle"}
+                                className="w-3 h-3 mr-1"
+                              />
+                              {healthStatusLabel(t, status)}
+                            </span>
+                            <CooldownBadge indexerId={item.id} until={item.cooldown_until} />
+                            {status === "unhealthy" && item.health.error && (
+                              <div className="tooltip tooltip-left" data-tip={item.health.error}>
+                                <HeroIcon name="hero-information-circle" className="w-4 h-4 text-error" />
+                              </div>
+                            )}
+                            {status === "healthy" && version && (
+                              <div className="tooltip tooltip-left" data-tip={t("Version: %{version}", { version })}>
+                                <HeroIcon name="hero-information-circle" className="w-4 h-4 text-success" />
+                              </div>
+                            )}
+                          </>
+                        }
+                        actions={
+                          <RowActions>
+                            <RowAction
+                              id={`test-indexer-${item.id}`}
+                              icon="hero-signal"
+                              title={t("Test Connection")}
+                              loading={testConnection.isPending && testConnection.variables === item.id}
+                              onClick={() => testConnection.mutate(item.id)}
+                            />
+                            <RowAction
+                              id={`edit-indexer-${item.id}`}
+                              icon="hero-pencil"
+                              title={runtime ? t("Convert to database-managed") : t("Edit")}
+                              onClick={() => setIndexerModal({ id: item.id })}
+                            />
+                            <RowAction
+                              id={`delete-indexer-${item.id}`}
+                              icon="hero-trash"
+                              title={t("Delete")}
+                              destructive
+                              disabled={runtime}
+                              disabledReason={runtime ? t("Cannot delete runtime-configured indexers") : null}
+                              onClick={() => setDeletingIndexer(item)}
+                            />
+                          </RowActions>
+                        }
+                        body={<StatsStrip indexerId={item.id} summaries={statsFor(item.id)} />}
+                      />
+                    );
+                  }}
+                />
+              </AdminSection>
+            )}
+          </>
+        )
       )}
 
-      {libraryDefinitions.length > 0 && (
-        <section
+      {loaded && libraryVisible && (
+        <AdminSection
           id="library-indexers-section"
-          aria-labelledby="library-indexers-title"
-          className="space-y-3"
+          title={t("Library Indexers")}
+          icon="hero-book-open"
+          count={libraryDefinitions.length}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="library-indexers-title" className="flex items-center gap-2 text-lg font-semibold">
-              <Icon name="folder" className="h-5 w-5 opacity-60" />
-              {t("Library Indexers")}
-              <span className="badge badge-sm badge-ghost">{libraryDefinitions.length}</span>
-            </h2>
+          {engineStatus?.enabled && <EngineSection status={engineStatus} />}
+          <div className="flex justify-end">
             <button
               id="add-more-library-indexers"
               type="button"
-              className="btn btn-ghost btn-xs text-primary"
+              className="btn btn-xs btn-ghost text-primary"
               title={t("Browse and add more indexers from the library")}
               onClick={() => setBrowserOpen(true)}
             >
-              <Icon name="plus-circle" className="h-3 w-3" />
-              {t("Add More")}
+              <HeroIcon name="hero-plus" className="w-3 h-3" /> {t("Add More")}
             </button>
           </div>
-          <ul id="library-indexers" className="divide-y divide-base-300 rounded-box bg-base-200">
-            {libraryDefinitions.map((definition) => (
-              <li
+          <AdminList
+            id="library-indexers"
+            items={libraryDefinitions}
+            empty={t("No library indexers.")}
+            row={(definition) => (
+              <AdminRow
                 key={definition.id}
                 id={`library-indexer-${definition.id}`}
-                className={`flex flex-wrap items-start justify-between gap-3 p-4 ${
-                  definition.enabled ? "" : "opacity-60"
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{definition.name}</span>
-                    <span
-                      className={`badge badge-sm badge-outline ${libraryTypeBadgeClass(definition.type)}`}
-                    >
+                className={definition.enabled ? undefined : "opacity-60"}
+                title={
+                  <>
+                    {definition.name}
+                    <span className={`badge badge-xs ${libraryTypeBadgeClass(definition.type)}`}>
                       {libraryTypeLabel(t, definition.type)}
                     </span>
-                    {definition.language && (
-                      <span className="badge badge-sm badge-ghost">{definition.language}</span>
-                    )}
-                    {!definition.enabled && (
-                      <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>
-                    )}
-                    {definition.health_status !== "unknown" && (
-                      <span
-                        className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}
-                      >
+                    {definition.language && <span className="badge badge-xs badge-ghost">{definition.language}</span>}
+                  </>
+                }
+                descriptor={definition.description || undefined}
+                badges={
+                  <>
+                    {!definition.enabled && <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>}
+                    {definition.health_status && definition.health_status !== "unknown" && (
+                      <span className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}>
                         {healthStatusLabel(t, definition.health_status)}
                       </span>
                     )}
                     {needsLibraryConfig(definition) && (
-                      <span
-                        role="img"
-                        title={t("This indexer requires configuration")}
-                        aria-label={t("This indexer requires configuration")}
-                        className="inline-flex"
-                      >
-                        <Icon name="exclamation-triangle" className="h-4 w-4 text-warning" />
-                      </span>
+                      <div className="tooltip" data-tip={t("This indexer requires configuration")}>
+                        <HeroIcon name="hero-exclamation-triangle" className="w-4 h-4 text-warning" />
+                      </div>
                     )}
-                  </div>
-                  {definition.description && (
-                    <p className="mt-1 text-sm text-base-content/70">{definition.description}</p>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2">
-                      <span className="text-xs text-base-content/60">{t("Enabled")}</span>
+                    <div className="tooltip" data-tip={definition.enabled ? t("Disable") : t("Enable")}>
                       <input
                         type="checkbox"
                         className="toggle toggle-success toggle-sm"
@@ -514,59 +490,66 @@ export function AdminIndexersPage() {
                         }
                         onChange={() => toggleDefinition.mutate(definition)}
                       />
-                    </label>
-                    <label
-                      className="flex items-center gap-1.5"
-                      title={
-                        definition.flaresolverr_required
-                          ? t("Cloudflare bypass (recommended for this indexer)")
-                          : t("Enable Cloudflare bypass via FlareSolverr")
-                      }
-                    >
-                      <span className="text-xs text-base-content/60">CF</span>
-                      <input
-                        type="checkbox"
-                        className={`toggle toggle-xs ${
-                          definition.flaresolverr_required ? "toggle-warning" : "toggle-info"
-                        }`}
-                        checked={definition.flaresolverr_enabled}
-                        aria-label={
-                          definition.flaresolverr_enabled
-                            ? t("Disable Cloudflare bypass for %{name}", { name: definition.name })
-                            : t("Enable Cloudflare bypass for %{name}", { name: definition.name })
+                    </div>
+                    {flaresolverrAvailable && (
+                      <div
+                        className="tooltip tooltip-left"
+                        data-tip={
+                          definition.flaresolverr_required
+                            ? t("Cloudflare bypass (recommended for this indexer)")
+                            : t("Enable Cloudflare bypass via FlareSolverr")
                         }
-                        onChange={() => toggleFlaresolverr.mutate(definition)}
-                      />
-                    </label>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setConfigDefinition(definition)}
-                  >
-                    {t("Configure")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => testLibrary.mutate(definition.id)}
-                  >
-                    {t.pt("verb", "Test")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm text-error"
-                    onClick={() => setDeletingLibrary(definition)}
-                  >
-                    {t("Remove")}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+                      >
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <HeroIcon
+                            name="hero-shield-check"
+                            className={`w-4 h-4 ${definition.flaresolverr_enabled ? "text-warning" : "text-base-content/30"}`}
+                          />
+                          <span className="text-xs text-base-content/60 hidden sm:inline">CF</span>
+                          <input
+                            type="checkbox"
+                            className={`toggle toggle-xs ${definition.flaresolverr_required ? "toggle-warning" : "toggle-info"}`}
+                            checked={definition.flaresolverr_enabled}
+                            aria-label={
+                              definition.flaresolverr_enabled
+                                ? t("Disable Cloudflare bypass for %{name}", { name: definition.name })
+                                : t("Enable Cloudflare bypass for %{name}", { name: definition.name })
+                            }
+                            onChange={() => toggleFlaresolverr.mutate(definition)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </>
+                }
+                actions={
+                  <RowActions>
+                    <RowAction
+                      id={`configure-library-indexer-${definition.id}`}
+                      icon="hero-cog-6-tooth"
+                      title={t("Configure")}
+                      onClick={() => setConfigDefinition(definition)}
+                    />
+                    <RowAction
+                      id={`test-library-indexer-${definition.id}`}
+                      icon="hero-signal"
+                      title={t.pt("verb", "Test")}
+                      onClick={() => testLibrary.mutate(definition.id)}
+                    />
+                    <RowAction
+                      id={`remove-library-indexer-${definition.id}`}
+                      icon="hero-trash"
+                      title={t("Remove")}
+                      destructive
+                      onClick={() => setDeletingLibrary(definition)}
+                    />
+                  </RowActions>
+                }
+                body={<StatsStrip indexerId={definition.id} summaries={statsFor(definition.id)} />}
+              />
+            )}
+          />
+        </AdminSection>
       )}
 
       <TrackerTermsSection
@@ -584,6 +567,15 @@ export function AdminIndexersPage() {
             setIndexerModal(null);
             setFlash({ kind: "info", text: t("Indexer saved successfully") });
             void refreshList();
+          }}
+        />
+      )}
+      {flaresolverrOpen && (
+        <FlareSolverrModal
+          onClose={() => setFlaresolverrOpen(false)}
+          onSaved={(text) => {
+            setFlaresolverrOpen(false);
+            setFlash({ kind: "info", text });
           }}
         />
       )}
@@ -634,6 +626,6 @@ export function AdminIndexersPage() {
           onConfirm={() => removeLibrary.mutate(deletingLibrary.id)}
         />
       )}
-    </div>
+    </AdminPage>
   );
 }

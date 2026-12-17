@@ -95,6 +95,13 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
     "GET /api/v1/indexers/": { body: { data: [] } },
     "GET /api/v1/indexers/cardigann/definitions": { body: [] },
     "GET /api/v1/indexers/trackers": { body: [] },
+    "GET /api/v1/indexers/flaresolverr": {
+      body: { enabled: false, url: null, configured: false, env: false, status: "disabled", version: null, error: null },
+    },
+    "GET /api/v1/indexers/cardigann/engine": {
+      body: { enabled: true, active: "builtin", locked: false, cache_bytes: 0 },
+    },
+    "GET /api/v1/indexers/search/stats": { body: {} },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
@@ -102,7 +109,7 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
 const callsTo = (calls: Call[], method: string, path: string) =>
   calls.filter((call) => call.method === method && call.path === path);
 
-test("admin_indexers_lists_health_and_runs_test_reset_refresh", async () => {
+test("admin_indexers_lists_health_and_runs_test", async () => {
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/indexers/": {
@@ -129,32 +136,21 @@ test("admin_indexers_lists_health_and_runs_test_reset_refresh", async () => {
         { body: { data: { status: "healthy", checked_at: null, details: { version: "2.0.0" }, error: null } } },
         { body: { data: { status: "unhealthy", checked_at: null, details: {}, error: "Bad key" } } },
       ],
-      "POST /api/v1/indexers/idx-healthy/reset-failures": {
-        body: { message: "Failure counter reset successfully" },
-      },
-      "POST /api/v1/indexers/refresh": {
-        status: 202,
-        body: { message: "Health check refresh initiated" },
-      },
     }),
   );
 
   renderApp("/admin/indexers");
-  expect(await screen.findByRole("heading", { level: 1, name: "Indexers" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Configuration" })).toBeInTheDocument();
 
-  const healthyRow = () => screen.getByText("Main Prowlarr").closest("li")!;
+  const healthyRow = () => document.getElementById("indexer-idx-healthy")!;
   await waitFor(() => expect(screen.getByText("Main Prowlarr")).toBeInTheDocument());
   expect(within(healthyRow()).getByText("Prowlarr")).toBeInTheDocument();
   expect(within(healthyRow()).getByText("Enabled")).toBeInTheDocument();
-  const healthBadge = within(healthyRow()).getByText("Healthy");
-  expect(healthBadge).toHaveClass("badge-success");
-  expect(healthBadge).toHaveAttribute("title", "Version: 1.2.3");
+  expect(within(healthyRow()).getByText("Healthy")).toHaveClass("badge-success");
   expect(within(healthyRow()).getByText("http://prowlarr:9696")).toBeInTheDocument();
 
-  const badRow = screen.getByText("Backup Newznab").closest("li")!;
+  const badRow = document.getElementById("indexer-idx-bad")!;
   expect(within(badRow).getByText("Unhealthy")).toHaveClass("badge-error");
-  expect(within(badRow).getByText("Connection refused")).toBeInTheDocument();
-  expect(within(badRow).getByText("3 consecutive failures")).toBeInTheDocument();
 
   fireEvent.click(within(healthyRow()).getByRole("button", { name: "Test Connection" }));
   expect(await screen.findByText("Indexer connection successful! Version: 2.0.0")).toBeInTheDocument();
@@ -163,14 +159,65 @@ test("admin_indexers_lists_health_and_runs_test_reset_refresh", async () => {
   fireEvent.click(within(healthyRow()).getByRole("button", { name: "Test Connection" }));
   expect(await screen.findByText("Indexer connection failed: Bad key")).toBeInTheDocument();
   expect(callsTo(calls, "POST", "/api/v1/indexers/idx-healthy/test")).toHaveLength(2);
+});
 
-  fireEvent.click(within(healthyRow()).getByRole("button", { name: "Reset failures" }));
-  expect(await screen.findByText("Failure counter reset successfully")).toBeInTheDocument();
-  expect(callsTo(calls, "POST", "/api/v1/indexers/idx-healthy/reset-failures")).toHaveLength(1);
+test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
+  const row = (key: string, value: unknown, source = "default") => ({
+    key,
+    value,
+    source,
+    kind: "string",
+    label: key,
+    editable: true,
+    secret: false,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/settings/general": {
+        body: {
+          invalid: [],
+          categories: [
+            {
+              name: "FlareSolverr",
+              rows: [
+                row("flaresolverr.enabled", false),
+                row("flaresolverr.url", null),
+                row("flaresolverr.timeout", 60000),
+                row("flaresolverr.max_timeout", 120000, "environment_variable"),
+              ],
+            },
+          ],
+        },
+      },
+      "POST /api/v1/indexers/flaresolverr/test": {
+        body: { status: "healthy", version: "3.3.21", error: null },
+      },
+      "PUT /api/v1/settings/general/flaresolverr.enabled": { body: row("flaresolverr.enabled", true, "database") },
+      "PUT /api/v1/settings/general/flaresolverr.url": {
+        body: row("flaresolverr.url", "http://fs:8191", "database"),
+      },
+    }),
+  );
 
-  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-  expect(await screen.findByText("Health check refresh initiated")).toBeInTheDocument();
-  expect(callsTo(calls, "POST", "/api/v1/indexers/refresh")).toHaveLength(1);
+  renderApp("/admin/indexers");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const dialog = await screen.findByRole("dialog", { name: "FlareSolverr" });
+  await waitFor(() => expect(within(dialog).getByLabelText("Timeout (ms)")).toHaveValue(60000));
+  expect(within(dialog).getByLabelText("Max Timeout (ms)")).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText("Enabled"));
+  fireEvent.change(within(dialog).getByLabelText("URL"), { target: { value: "http://fs:8191" } });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+  expect(await within(dialog).findByText("Healthy (3.3.21)")).toBeInTheDocument();
+  expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")[0]!.body).toEqual({ url: "http://fs:8191" });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("FlareSolverr settings saved")).toBeInTheDocument();
+  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.enabled")[0]!.body).toEqual({ value: "true" });
+  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.url")[0]!.body).toEqual({
+    value: "http://fs:8191",
+  });
+  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.max_timeout")).toHaveLength(0);
 });
 
 test("admin_indexers_creates_edits_and_deletes_configs", async () => {
@@ -200,7 +247,7 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
   renderApp("/admin/indexers");
   await screen.findByText("Existing");
 
-  fireEvent.click(screen.getByRole("button", { name: "Add Indexer" }));
+  fireEvent.click(screen.getByRole("button", { name: /Connect to Prowlarr\/Jackett/ }));
   const createDialog = screen.getByRole("dialog", { name: "Add Indexer" });
   fireEvent.change(within(createDialog).getByLabelText("Name"), {
     target: { value: "Newznab Indexer" },
@@ -242,7 +289,7 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
     min_post_age_minutes: 5,
   });
 
-  const row = screen.getByText("Existing").closest("li")!;
+  const row = document.getElementById(`indexer-${INDEXER_ID}`)!;
   fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
   const editDialog = await screen.findByRole("dialog", { name: "Edit Indexer" });
   await within(editDialog).findByText("TorrentLeech");
@@ -265,7 +312,7 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
   });
   expect(patchBody.indexer_ids).toEqual(expect.arrayContaining(["1", "2"]));
 
-  const updatedRow = screen.getByText("Existing").closest("li")!;
+  const updatedRow = document.getElementById(`indexer-${INDEXER_ID}`)!;
   fireEvent.click(within(updatedRow).getByRole("button", { name: "Delete" }));
   const confirm = screen.getByRole("dialog", {
     name: "Are you sure you want to delete this indexer?",
@@ -284,8 +331,7 @@ test("admin_indexers_tests_unsaved_config_before_saving", async () => {
     }),
   );
   renderApp("/admin/indexers");
-  await screen.findByRole("button", { name: "Add Indexer" });
-  fireEvent.click(screen.getByRole("button", { name: "Add Indexer" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Connect to Prowlarr\/Jackett/ }));
   const dialog = screen.getByRole("dialog", { name: "Add Indexer" });
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Unsaved" } });
   fireEvent.change(within(dialog).getByLabelText("Base URL"), {
@@ -382,9 +428,10 @@ test("admin_indexers_tracker_rules_crud_and_summaries", async () => {
 
   renderApp("/admin/indexers");
   expect(await screen.findByRole("heading", { name: /Tracker terms/ })).toBeInTheDocument();
-  const fakeRow = (await screen.findByText("FakeNZB")).closest("li")!;
+  await screen.findByText("FakeNZB");
+  const fakeRow = document.getElementById("tracker-fakenzb")!;
   expect(within(fakeRow).getByText("Private · Ratio 1.0 · Seed 3d")).toBeInTheDocument();
-  const otherRow = screen.getByText("OtherTracker").closest("li")!;
+  const otherRow = document.getElementById("tracker-othertracker")!;
   expect(within(otherRow).getByText("Private · Ratio 1.5 · Seed 2h")).toBeInTheDocument();
   expect(within(otherRow).getByText("· 5 grabs/day · 50 searches/day")).toBeInTheDocument();
   expect(within(otherRow).getByText("Stale")).toBeInTheDocument();
@@ -463,6 +510,17 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/indexers/cardigann/definitions": { body: [libraryDef, publicDef] },
+      "GET /api/v1/indexers/flaresolverr": {
+        body: {
+          enabled: true,
+          url: "http://fs:8191",
+          configured: true,
+          env: false,
+          status: "healthy",
+          version: "3.3.21",
+          error: null,
+        },
+      },
       [`POST /api/v1/indexers/cardigann/definitions/${DEF_ID}/test`]: {
         body: {
           success: true,
@@ -496,7 +554,7 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
 
   renderApp("/admin/indexers");
   expect(await screen.findByRole("heading", { name: /Library Indexers/ })).toBeInTheDocument();
-  const libraryRow = () => screen.getByText("ApiFake").closest("li")!;
+  const libraryRow = () => document.getElementById(`library-indexer-${DEF_ID}`)!;
   await waitFor(() => expect(screen.getByText("ApiFake")).toBeInTheDocument());
   expect(within(libraryRow()).getByText("Private")).toBeInTheDocument();
   expect(within(libraryRow()).getByText("Healthy")).toBeInTheDocument();
@@ -543,7 +601,7 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
     callsTo(calls, "POST", `/api/v1/indexers/cardigann/definitions/${DEF_ID}/remove`),
   ).toHaveLength(1);
 
-  fireEvent.click(screen.getByRole("button", { name: "Browse Indexer Library" }));
+  fireEvent.click(screen.getByRole("button", { name: /Browse Indexer Library/ }));
   const browser = screen.getByRole("dialog", { name: "Indexer Library" });
   expect(within(browser).getByText("PublicOne")).toBeInTheDocument();
   fireEvent.click(within(browser).getByRole("button", { name: "Sync Library" }));

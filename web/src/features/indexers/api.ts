@@ -19,6 +19,10 @@ export type TrackerRuleConfig = components["schemas"]["TrackerRuleConfig"];
 export type TrackerRuleInput = components["schemas"]["TrackerRuleInput"];
 export type IndexerProwlarrIndexer = components["schemas"]["IndexerProwlarrIndexer"];
 export type TrackerTerms = components["schemas"]["TrackerTerms"];
+export type FlareSolverrSummary = components["schemas"]["FlareSolverrSummary"];
+export type CardigannEngineStatus = components["schemas"]["CardigannEngineStatus"];
+export type SearchStatsSummary = components["schemas"]["IndexerSearchStatsSummary"];
+export type StatsWindow = "day" | "week";
 
 export const indexersKeys = {
   all: ["indexers"] as const,
@@ -26,6 +30,9 @@ export const indexersKeys = {
   detail: (id: string) => ["indexers", "detail", id] as const,
   definitions: (enabledOnly: boolean) => ["indexers", "definitions", enabledOnly ? "enabled" : "all"] as const,
   trackers: () => ["indexers", "trackers"] as const,
+  flaresolverr: () => ["indexers", "flaresolverr"] as const,
+  engine: () => ["indexers", "engine"] as const,
+  stats: (window: StatsWindow) => ["indexers", "stats", window] as const,
   prowlarrIndexers: (id: string) => ["indexers", "prowlarr", id] as const,
   search: (params: SearchRequest) => ["indexers", "search", params] as const,
 };
@@ -96,6 +103,45 @@ export function trackersQuery() {
       const { data, error, response } = await api.GET("/api/v1/indexers/trackers");
       check(response.ok, error);
       if (!data) throw new Error("could not load trackers");
+      return data;
+    },
+  });
+}
+
+export function flaresolverrQuery() {
+  return queryOptions({
+    queryKey: indexersKeys.flaresolverr(),
+    queryFn: async (): Promise<FlareSolverrSummary> => {
+      const { data, error, response } = await api.GET("/api/v1/indexers/flaresolverr");
+      check(response.ok, error);
+      if (!data) throw new Error("could not load FlareSolverr");
+      return data;
+    },
+  });
+}
+
+export function cardigannEngineQuery() {
+  return queryOptions({
+    queryKey: indexersKeys.engine(),
+    queryFn: async (): Promise<CardigannEngineStatus> => {
+      const { data, error, response } = await api.GET("/api/v1/indexers/cardigann/engine");
+      check(response.ok, error);
+      if (!data) throw new Error("could not load the Cardigann engine");
+      return data;
+    },
+  });
+}
+
+/** Per-indexer search stats over the last day or week, keyed by indexer id. */
+export function searchStatsQuery(window: StatsWindow) {
+  return queryOptions({
+    queryKey: indexersKeys.stats(window),
+    queryFn: async (): Promise<Record<string, SearchStatsSummary[]>> => {
+      const { data, error, response } = await api.GET("/api/v1/indexers/search/stats", {
+        params: { query: { window } },
+      });
+      check(response.ok, error);
+      if (!data) throw new Error("could not load search stats");
       return data;
     },
   });
@@ -299,4 +345,47 @@ export async function testDefinition(id: string): Promise<IndexerCardigannTestRe
   check(response.ok, error);
   if (!data) throw new Error("could not test definition");
   return data;
+}
+
+export type FlareSolverrTestResult = components["schemas"]["FlareSolverrTestResult"];
+export type SettingRow = components["schemas"]["SettingRow"];
+
+export const FLARESOLVERR_KEYS = [
+  "flaresolverr.enabled",
+  "flaresolverr.url",
+  "flaresolverr.timeout",
+  "flaresolverr.max_timeout",
+] as const;
+
+/** The `flaresolverr.*` rows (value + source) of the general settings page. */
+export function flaresolverrSettingsQuery() {
+  return queryOptions({
+    queryKey: [...indexersKeys.all, "flaresolverr-settings"] as const,
+    queryFn: async (): Promise<Record<string, SettingRow>> => {
+      const { data, error, response } = await api.GET("/api/v1/settings/general");
+      check(response.ok, error);
+      const rows: Record<string, SettingRow> = {};
+      for (const category of data?.categories ?? []) {
+        for (const row of category.rows) {
+          if ((FLARESOLVERR_KEYS as readonly string[]).includes(row.key)) rows[row.key] = row;
+        }
+      }
+      return rows;
+    },
+  });
+}
+
+export async function testFlaresolverr(url: string): Promise<FlareSolverrTestResult> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/flaresolverr/test", { body: { url } });
+  check(response.ok, error);
+  if (!data) throw new Error("could not test FlareSolverr");
+  return data;
+}
+
+export async function saveFlaresolverrSetting(key: string, value: string): Promise<void> {
+  const { error, response } = await api.PUT("/api/v1/settings/general/{key}", {
+    params: { path: { key } },
+    body: { value },
+  });
+  check(response.ok, error);
 }
