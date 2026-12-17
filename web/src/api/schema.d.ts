@@ -5766,6 +5766,9 @@ export interface components {
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
             default_locale: string;
+            /** @description The instance time zone from `TZ`, or `Etc/UTC` (always present). The
+             *     profile's time zone select names it as the server default. */
+            instance_time_zone?: string | null;
             local_enabled: boolean;
             locales: string[];
             /** @description No user exists yet: first-time setup is open. */
