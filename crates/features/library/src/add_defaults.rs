@@ -65,7 +65,12 @@ fn as_bool(value: Option<Value>) -> Option<bool> {
 }
 
 impl Library {
-    async fn library_path_valid(&self, id: &str, media_type: &str) -> bool {
+    /// `AddDefaults.library_path_valid?/2`: the library path exists, is of a
+    /// type this media type may be filed in (`movies`/`mixed` for a movie,
+    /// `series`/`mixed` otherwise) and is not disabled. `resolve_add_defaults`
+    /// runs it on every layer; callers holding an explicit id use it to drop an
+    /// unusable one before it overrides the layers below.
+    pub async fn library_path_valid(&self, id: &str, media_type: &str) -> bool {
         let Some(paths) = &self.paths else {
             return false;
         };

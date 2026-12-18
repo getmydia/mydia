@@ -41,9 +41,16 @@ use uuid::Uuid;
 
 const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
 const PATH_ID: &str = "11111111-1111-4111-8111-111111111111";
+/// A `series` library: not a place for a movie.
+const SERIES_PATH_ID: &str = "22222222-2222-4222-8222-222222222222";
+/// A `movies` library: not a place for a TV show.
+const MOVIES_PATH_ID: &str = "33333333-3333-4333-8333-333333333333";
 
 struct FakePaths {
     path: LibraryPathData,
+    /// Libraries `get` answers for besides `path`, which `list` and
+    /// `default_path` never offer.
+    others: Vec<LibraryPathData>,
 }
 
 #[async_trait]
@@ -53,14 +60,21 @@ impl LibraryPathDirectory for FakePaths {
     }
 
     async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
-        Ok((id == self.path.id).then(|| self.path.clone()))
+        Ok(std::iter::once(&self.path)
+            .chain(&self.others)
+            .find(|path| path.id == id)
+            .cloned())
     }
 
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
         Ok(ids
             .iter()
-            .filter(|id| id.to_string() == self.path.id)
-            .map(|id| (*id, self.path.path.clone()))
+            .filter_map(|id| {
+                std::iter::once(&self.path)
+                    .chain(&self.others)
+                    .find(|path| path.id == id.to_string())
+                    .map(|path| (*id, path.path.clone()))
+            })
             .collect())
     }
 
@@ -100,6 +114,14 @@ impl App {
                 "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
                  VALUES ('{PATH_ID}', '/library', 'mixed', true, \
                  '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+            ), &format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                 VALUES ('{SERIES_PATH_ID}', '/library/series', 'series', true, \
+                 '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+            ), &format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                 VALUES ('{MOVIES_PATH_ID}', '/library/movies', 'movies', true, \
+                 '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
             )],
         )
         .await;
@@ -137,6 +159,18 @@ impl App {
         services
             .insert::<dyn LibraryPathDirectory>(Arc::new(FakePaths {
                 path: fake_path(Uuid::parse_str(PATH_ID).unwrap(), "/library", "mixed"),
+                others: vec![
+                    fake_path(
+                        Uuid::parse_str(SERIES_PATH_ID).unwrap(),
+                        "/library/series",
+                        "series",
+                    ),
+                    fake_path(
+                        Uuid::parse_str(MOVIES_PATH_ID).unwrap(),
+                        "/library/movies",
+                        "movies",
+                    ),
+                ],
             }))
             .unwrap();
         let state = AppState {
@@ -471,24 +505,9 @@ async fn rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win() {
         assert_eq!(body["media_item"]["type"], "movie");
         assert_eq!(body["media_item"]["monitored"], false);
         let item_id = Uuid::parse_str(body["media_item"]["id"].as_str().unwrap()).unwrap();
-        let backend = match app.state.db.backend() {
-            mydia_db::Backend::Sqlite => sea_orm::DatabaseBackend::Sqlite,
-            mydia_db::Backend::Postgres => sea_orm::DatabaseBackend::Postgres,
-        };
-        let row = app
-            .state
-            .db
-            .conn()
-            .query_one_raw(sea_orm::Statement::from_string(
-                backend,
-                format!("SELECT library_path_id FROM media_items WHERE id = '{item_id}'"),
-            ))
-            .await
-            .unwrap()
-            .unwrap();
         assert_eq!(
-            row.try_get_by_index::<Option<String>>(0)
-                .unwrap()
+            item_library_path(&app, &item_id.to_string())
+                .await
                 .as_deref(),
             Some(PATH_ID),
             "{backend:?}"
@@ -586,6 +605,101 @@ async fn rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win() 
                         "search_on_add": true,
                     })
         }));
+    }
+}
+
+/// `media_items.library_path_id` of `item_id` as text.
+async fn item_library_path(app: &App, item_id: &str) -> Option<String> {
+    let backend = match app.state.db.backend() {
+        mydia_db::Backend::Sqlite => sea_orm::DatabaseBackend::Sqlite,
+        mydia_db::Backend::Postgres => sea_orm::DatabaseBackend::Postgres,
+    };
+    let sql = match app.state.db.backend() {
+        mydia_db::Backend::Sqlite => {
+            format!("SELECT library_path_id FROM media_items WHERE id = '{item_id}'")
+        }
+        mydia_db::Backend::Postgres => {
+            format!("SELECT CAST(library_path_id AS TEXT) FROM media_items WHERE id = '{item_id}'")
+        }
+    };
+    app.state
+        .db
+        .conn()
+        .query_one_raw(sea_orm::Statement::from_string(backend, sql))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<Option<String>>(0)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn rest_add_drops_an_explicit_library_path_that_is_invalid_for_the_type() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/910" => (200, tmdb_movie_body(910, "Wrong Shelf")),
+        "/tmdb/movies/911" => (200, tmdb_movie_body(911, "Ghost Shelf")),
+        "/tmdb/movies/912" => (200, tmdb_movie_body(912, "Right Shelf")),
+        "/tvdb/series/940/extended" => (200, tvdb_series_body(940, "Wrong Shelf Show")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+        let add = async |route: &str, body: Value| {
+            let (status, body, _) = app.json(route, body, Some(&cookie)).await;
+            assert_eq!(status, StatusCode::CREATED, "{backend:?}: {body}");
+            body["media_item"]["id"].as_str().unwrap().to_owned()
+        };
+
+        // A series library under a movie: dropped, the default layer decides.
+        let id = add(
+            "/api/v1/library/add/movie",
+            json!({"tmdb_id": 910, "library_path_id": SERIES_PATH_ID}),
+        )
+        .await;
+        assert_eq!(
+            item_library_path(&app, &id).await.as_deref(),
+            Some(PATH_ID),
+            "{backend:?}"
+        );
+
+        // A library that does not exist: dropped too.
+        let id = add(
+            "/api/v1/library/add/movie",
+            json!({"tmdb_id": 911, "library_path_id": Uuid::new_v4().to_string()}),
+        )
+        .await;
+        assert_eq!(
+            item_library_path(&app, &id).await.as_deref(),
+            Some(PATH_ID),
+            "{backend:?}"
+        );
+
+        // A movies library under a TV show: dropped.
+        let id = add(
+            "/api/v1/library/add/tv-show",
+            json!({"tvdb_id": 940, "library_path_id": MOVIES_PATH_ID}),
+        )
+        .await;
+        assert_eq!(
+            item_library_path(&app, &id).await.as_deref(),
+            Some(PATH_ID),
+            "{backend:?}"
+        );
+
+        // A usable explicit library still wins over the default.
+        let id = add(
+            "/api/v1/library/add/movie",
+            json!({"tmdb_id": 912, "library_path_id": MOVIES_PATH_ID}),
+        )
+        .await;
+        assert_eq!(
+            item_library_path(&app, &id).await.as_deref(),
+            Some(MOVIES_PATH_ID),
+            "{backend:?}"
+        );
     }
 }
 

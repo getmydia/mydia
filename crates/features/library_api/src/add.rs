@@ -216,6 +216,19 @@ fn content_rating_for(input: &AddMediaInput) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// `id` when it is a library path `media_type` may be filed in.
+async fn usable_library_path(
+    library: &Library,
+    id: Option<Uuid>,
+    media_type: &str,
+) -> Option<Uuid> {
+    let id = id?;
+    library
+        .library_path_valid(&id.to_string(), media_type)
+        .await
+        .then_some(id)
+}
+
 /// `Media.Add.from_provider/5` for a movie through `add_media`, with the
 /// Library GraphQL / Discover add defaults applied.
 ///
@@ -236,6 +249,10 @@ pub async fn add_movie(
         Ok(id) => id,
         Err(error) => return Ok(AddOutcome::Failed(vec![error])),
     };
+    // `AddDefaults.resolve_library/3`'s `valid_layer`: an explicit library that
+    // does not exist, is disabled or is of the wrong type for this media type
+    // is dropped, and the franchise, preference and default layers decide.
+    let library_path_id = usable_library_path(&library, library_path_id, "movie").await;
     let defaults = library
         .resolve_add_defaults(
             user_id_for(principal),
@@ -315,6 +332,10 @@ pub async fn add_tv_show(
         Ok(id) => id,
         Err(error) => return Ok(AddOutcome::Failed(vec![error])),
     };
+    // `AddDefaults.resolve_library/3`'s `valid_layer`: an explicit library that
+    // does not exist, is disabled or is of the wrong type for this media type
+    // is dropped, and the franchise, preference and default layers decide.
+    let library_path_id = usable_library_path(&library, library_path_id, "tv_show").await;
     let season_monitoring = match normalize_season_monitoring(request.season_monitoring) {
         Ok(mode) => mode,
         Err(error) => return Ok(AddOutcome::Failed(vec![error])),
