@@ -43,6 +43,8 @@ struct IdpState {
     token_calls: usize,
     userinfo_calls: usize,
     token_forms: Vec<HashMap<String, String>>,
+    token_authorizations: Vec<Option<String>>,
+    auth_methods: Value,
     userinfo_token: Option<String>,
     nonce: Option<String>,
     now: i64,
@@ -73,6 +75,8 @@ impl FakeIdp {
                 token_calls: 0,
                 userinfo_calls: 0,
                 token_forms: Vec::new(),
+                token_authorizations: Vec::new(),
+                auth_methods: json!(["client_secret_basic", "client_secret_post"]),
                 userinfo_token: None,
                 nonce: None,
                 now: 0,
@@ -147,6 +151,14 @@ impl FakeIdp {
         self.state.lock().unwrap().jwks_failure = true;
     }
 
+    fn set_auth_methods(&self, methods: Value) {
+        self.state.lock().unwrap().auth_methods = methods;
+    }
+
+    fn token_authorizations(&self) -> Vec<Option<String>> {
+        self.state.lock().unwrap().token_authorizations.clone()
+    }
+
     fn discovery_calls(&self) -> usize {
         self.state.lock().unwrap().discovery_calls
     }
@@ -216,13 +228,19 @@ impl OidcTransport for FakeIdp {
                 return Err(OidcHttpError::Status(503));
             }
             let issuer = self.issuer.clone();
-            return Ok(json!({
+            let mut discovery = json!({
                 "issuer": issuer,
                 "authorization_endpoint": format!("{issuer}/authorize"),
                 "token_endpoint": format!("{issuer}/token"),
                 "jwks_uri": format!("{issuer}/jwks"),
                 "userinfo_endpoint": format!("{issuer}/userinfo"),
-            }));
+            });
+            let methods = state.auth_methods.clone();
+            drop(state);
+            if !methods.is_null() {
+                discovery["token_endpoint_auth_methods_supported"] = methods;
+            }
+            return Ok(discovery);
         }
         if url == format!("{}/jwks", self.issuer) {
             {
@@ -241,6 +259,7 @@ impl OidcTransport for FakeIdp {
         &self,
         url: &str,
         form: &[(String, String)],
+        authorization: Option<&str>,
     ) -> Result<(u16, Value), OidcHttpError> {
         if url != format!("{}/token", self.issuer) {
             return Err(OidcHttpError::Status(404));
@@ -248,6 +267,9 @@ impl OidcTransport for FakeIdp {
         let mut state = self.state.lock().unwrap();
         state.token_calls += 1;
         state.token_forms.push(form.iter().cloned().collect());
+        state
+            .token_authorizations
+            .push(authorization.map(str::to_owned));
         if state.token_status != 200 {
             return Ok((state.token_status, json!({"error": "invalid_grant"})));
         }
@@ -451,6 +473,22 @@ async fn oidc_settings_are_read_from_the_environment() {
     assert!(discovery_cfg.configured());
     let _ = start_oidc(&discovery_app).await;
 
+    // Default redirect URI: Elixir's `OidcRedirectUri.default/1`, always
+    // https on the configured host (never the public origin's scheme/port).
+    let default_redirect = oidc_app(
+        mydia_db::Backend::Sqlite,
+        idp.clone(),
+        &[("OIDC_REDIRECT_URI", ""), ("URL_HOST", "media.example")],
+    )
+    .await;
+    let cfg = OidcConfig::from_config(&default_redirect.state.config.current());
+    assert_eq!(cfg.redirect_uri, None);
+    let started = start_oidc(&default_redirect).await;
+    assert_eq!(
+        started.params["redirect_uri"],
+        "https://media.example/auth/oidc/callback"
+    );
+
     // Defaults match Elixir.
     let app = oidc_app(mydia_db::Backend::Sqlite, idp, &[]).await;
     let cfg = OidcConfig::from_config(&app.state.config.current());
@@ -490,26 +528,30 @@ async fn bootstrap_and_provider_routes_respect_oidc_enabled() {
     let _ = start_oidc(&app).await;
     assert_eq!(idp.discovery_calls(), 1);
 
-    // Disabled OIDC: no provider flow.
-    let disabled = oidc_app(
+    // Elixir's runtime configures Ueberauth from the issuer/client
+    // credentials, not `OIDC_ENABLED`: the flag being false does not disable a
+    // configured provider.
+    let without_flag = oidc_app(
         mydia_db::Backend::Sqlite,
         idp.clone(),
         &[("OIDC_ENABLED", "false")],
     )
     .await;
-    let bootstrap = disabled.get("/api/v1/accounts/bootstrap", None).await;
-    assert_eq!(bootstrap.body["oidc_enabled"], false);
-    let res = disabled.get("/auth/oidc", None).await;
-    assert_eq!(res.status, StatusCode::FOUND);
-    assert_eq!(res.location(), "/auth/login?error=oidc_not_configured");
+    let bootstrap = without_flag.get("/api/v1/accounts/bootstrap", None).await;
+    assert_eq!(bootstrap.body["oidc_enabled"], true);
+    let started = start_oidc(&without_flag).await;
+    assert_eq!(started.params["client_id"], "mydia-client");
 
-    // Missing credentials is also unconfigured.
+    // Missing credentials is unconfigured (with the flag off, which is a
+    // valid config because local sign-in is still on).
     let unconfigured = App::with_env(
         mydia_db::Backend::Sqlite,
-        &[("OIDC_ENABLED", "true")],
+        &[("OIDC_ENABLED", "false")],
         |_| {},
     )
     .await;
+    let bootstrap = unconfigured.get("/api/v1/accounts/bootstrap", None).await;
+    assert_eq!(bootstrap.body["oidc_enabled"], false);
     let res = unconfigured.get("/auth/oidc", None).await;
     assert_eq!(res.location(), "/auth/login?error=oidc_not_configured");
     let res = unconfigured.get("/auth/other", None).await;
@@ -583,11 +625,65 @@ async fn callback_signs_in_creates_and_promotes_the_first_user() {
             b64(&Sha256::digest(form["code_verifier"].as_bytes())),
             started.params["code_challenge"]
         );
+        // Both methods advertised: Elixir prefers client_secret_post.
+        assert_eq!(idp.token_authorizations(), vec![None]);
         assert_eq!(idp.userinfo_token().as_deref(), Some("access-1"));
         assert_eq!(idp.jwks_calls(), 1);
         assert_eq!(idp.token_calls(), 1);
         assert_eq!(idp.userinfo_calls(), 1);
     }
+}
+
+#[tokio::test]
+async fn token_exchange_server_client_secret_basic_per_provider_metadata() {
+    use base64::Engine as _;
+    let expected = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode("mydia-client:secret")
+    );
+    for (methods, expect_basic) in [
+        (json!(["client_secret_basic"]), true),
+        (Value::Null, true),
+        (json!(["client_secret_basic", "client_secret_post"]), false),
+    ] {
+        let idp = FakeIdp::new("https://idp.example.test");
+        idp.set_auth_methods(methods);
+        let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+        let started = start_oidc(&app).await;
+        idp.prepare(
+            &started.params["nonce"],
+            app.clock.now().timestamp(),
+            json!({"sub": "sub-basic", "email": "basic@example.test"}),
+        );
+        let res = callback(&app, &started, None, "code-1").await;
+        assert_eq!(res.location(), "/", "{}", res.body);
+        let forms = idp.token_forms();
+        let form = &forms[0];
+        if expect_basic {
+            assert!(!form.contains_key("client_id"));
+            assert!(!form.contains_key("client_secret"));
+            assert_eq!(idp.token_authorizations(), vec![Some(expected.clone())]);
+        } else {
+            assert_eq!(form["client_id"], "mydia-client");
+            assert_eq!(form["client_secret"], "secret");
+            assert_eq!(idp.token_authorizations(), vec![None]);
+        }
+    }
+
+    // A provider that offers only unsupported methods fails the exchange
+    // without posting a token request.
+    let idp = FakeIdp::new("https://idp.example.test");
+    idp.set_auth_methods(json!(["private_key_jwt"]));
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let started = start_oidc(&app).await;
+    idp.prepare(
+        &started.params["nonce"],
+        app.clock.now().timestamp(),
+        json!({"sub": "sub-basic", "email": "basic@example.test"}),
+    );
+    let res = callback(&app, &started, None, "code-1").await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_token_failed");
+    assert_eq!(idp.token_forms().len(), 0);
 }
 
 #[tokio::test]

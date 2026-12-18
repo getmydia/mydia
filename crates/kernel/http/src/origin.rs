@@ -11,8 +11,8 @@ use mydia_config::ServerConfig;
 
 /// `{url_scheme}://{url_host}[:port]`: the port is left out for `https`
 /// (Elixir's production endpoint URL is port 443) and for `http` on 80.
-/// Used for links the server hands out (calendar feed URLs), and for feed
-/// event `URL`s when the request has no `Host` (see [`request_origin`]).
+/// Used when a request has no usable origin (feed event `URL`s, calendar
+/// feed URL fallbacks, relying-party checks; see [`request_origin`]).
 pub fn public_origin(server: &ServerConfig) -> String {
     let default_port = server.url_scheme == "https" || server.port == 80;
     if default_port {

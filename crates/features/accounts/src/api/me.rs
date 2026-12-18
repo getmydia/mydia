@@ -3,7 +3,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, Uri};
 use mydia_config::ServerConfig;
 use mydia_http::auth::CurrentUser;
 use mydia_http::{ApiError, AppState};
@@ -167,6 +167,8 @@ pub(crate) async fn feed_rotate(
     State(state): State<AppState>,
     CurrentUser(p): CurrentUser,
     Auth(auth): Auth,
+    headers: HeaderMap,
+    uri: Uri,
 ) -> Result<Json<FeedUrl>, ApiError> {
     let token = auth.accounts().rotate_calendar_feed(p.user_id).await?;
     let server = state
@@ -174,8 +176,10 @@ pub(crate) async fn feed_rotate(
         .current()
         .section::<ServerConfig>()
         .unwrap_or_default();
+    let origin =
+        mydia_http::request_origin(&uri, &headers).unwrap_or_else(|| public_origin(&server));
     Ok(Json(FeedUrl {
-        url: format!("{}/calendar/feed/{token}.ics", public_origin(&server)),
+        url: format!("{origin}/calendar/feed/{token}.ics"),
     }))
 }
 

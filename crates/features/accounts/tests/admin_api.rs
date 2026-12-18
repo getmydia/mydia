@@ -191,6 +191,7 @@ async fn non_admin_gets_403_on_user_admin_routes() {
         let user_body = json!({"username": "x", "email": "x@example.com", "role": "user", "password_mode": "auto"});
         let routes: Vec<(&str, String, Option<Value>)> = vec![
             ("GET", "/users".into(), None),
+            ("GET", "/api-keys".into(), None),
             ("POST", "/users".into(), Some(user_body)),
             (
                 "PATCH",
@@ -223,9 +224,6 @@ async fn non_admin_gets_403_on_user_admin_routes() {
             assert_eq!(res.status, StatusCode::FORBIDDEN, "{method} {path}");
             assert_eq!(res.body["error"], "Forbidden", "{method} {path}");
         }
-        // Listing one's own keys needs no role.
-        let res = app.call("GET", "/api-keys", None, &cookie).await;
-        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
     }
 }
 

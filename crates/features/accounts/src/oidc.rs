@@ -87,11 +87,12 @@ impl OidcConfig {
         }
     }
 
-    /// An OIDC provider is usable when enabled with a client id, secret and
-    /// either an issuer or a discovery document URI.
+    /// An OIDC provider is usable when a client id, secret and either an
+    /// issuer or a discovery document URI are configured. Elixir's runtime
+    /// configures Ueberauth from those variables regardless of
+    /// `auth.oidc_enabled`.
     pub fn configured(&self) -> bool {
-        self.enabled
-            && self.client_id.is_some()
+        self.client_id.is_some()
             && self.client_secret.is_some()
             && (self.issuer.is_some() || self.discovery_document_uri.is_some())
     }
@@ -121,14 +122,13 @@ impl OidcConfig {
         })
     }
 
-    /// `OIDC_REDIRECT_URI`, else `{public_origin}/auth/{provider}/callback`.
+    /// `OIDC_REDIRECT_URI`, else `https://{url_host}/auth/{provider}/callback`
+    /// (`MydiaWeb.OidcRedirectUri.default/1`: always `https` and the
+    /// configured host, never the public origin's scheme or port).
     pub fn redirect_uri(&self, server: &mydia_config::ServerConfig, provider: &str) -> String {
-        self.redirect_uri.clone().unwrap_or_else(|| {
-            format!(
-                "{}/auth/{provider}/callback",
-                mydia_http::public_origin(server)
-            )
-        })
+        self.redirect_uri
+            .clone()
+            .unwrap_or_else(|| format!("https://{}/auth/{provider}/callback", server.url_host))
     }
 }
 
@@ -263,6 +263,17 @@ pub struct ProviderMetadata {
     pub token_endpoint: String,
     pub jwks_uri: String,
     pub userinfo_endpoint: Option<String>,
+    /// `token_endpoint_auth_methods_supported`, with the OIDC spec default
+    /// `["client_secret_basic"]` when the provider omits it.
+    pub token_endpoint_auth_methods: Vec<String>,
+}
+
+/// How the token endpoint authenticates the client: Elixir's preferred order
+/// `[:client_secret_post, :client_secret_basic]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TokenAuthMethod {
+    ClientSecretPost,
+    ClientSecretBasic,
 }
 
 fn required_url(object: &Map<String, Value>, name: &str) -> Result<String, OidcError> {
@@ -299,14 +310,58 @@ impl ProviderMetadata {
             }
             Some(_) => return Err(OidcError::ProviderUnavailable),
         };
+        let token_endpoint_auth_methods = match object.get("token_endpoint_auth_methods_supported")
+        {
+            None | Some(Value::Null) => vec!["client_secret_basic".to_owned()],
+            Some(Value::Array(values)) => values
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or(OidcError::ProviderUnavailable)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(OidcError::ProviderUnavailable),
+        };
         Ok(Self {
             issuer: issuer.to_owned(),
             authorization_endpoint: required_url(object, "authorization_endpoint")?,
             token_endpoint: required_url(object, "token_endpoint")?,
             jwks_uri: required_url(object, "jwks_uri")?,
             userinfo_endpoint,
+            token_endpoint_auth_methods,
         })
     }
+
+    fn token_auth_method(&self) -> Result<TokenAuthMethod, OidcError> {
+        let supports = |method: &str| {
+            self.token_endpoint_auth_methods
+                .iter()
+                .any(|supported| supported == method)
+        };
+        if supports("client_secret_post") {
+            Ok(TokenAuthMethod::ClientSecretPost)
+        } else if supports("client_secret_basic") {
+            Ok(TokenAuthMethod::ClientSecretBasic)
+        } else {
+            Err(OidcError::TokenExchange)
+        }
+    }
+}
+
+/// `oidcc_http_util.basic_auth_header/2`: form-urlencoded client id and
+/// secret joined by `:`, then base64, as OAuth 2.0 section 2.3.1 requires.
+fn basic_auth_header(client_id: &str, client_secret: &str) -> String {
+    use base64::Engine as _;
+    let encoded = |value: &str| -> String {
+        url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
+    };
+    let credentials = format!("{}:{}", encoded(client_id), encoded(client_secret));
+    format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode(credentials)
+    )
 }
 
 /// An HTTP failure talking to the identity provider.
@@ -329,6 +384,7 @@ pub trait OidcTransport: Send + Sync {
         &self,
         url: &str,
         form: &[(String, String)],
+        authorization: Option<&str>,
     ) -> Result<(u16, Value), OidcHttpError>;
     async fn get_userinfo(&self, url: &str, access_token: &str) -> Result<Value, OidcHttpError>;
 }
@@ -375,13 +431,17 @@ impl OidcTransport for NetTransport {
         &self,
         url: &str,
         form: &[(String, String)],
+        authorization: Option<&str>,
     ) -> Result<(u16, Value), OidcHttpError> {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
             .finish();
-        let request = RawRequest::method(NetMethod::Post, url, HTTP_TIMEOUT)
+        let mut request = RawRequest::method(NetMethod::Post, url, HTTP_TIMEOUT)
             .header("accept", "application/json")
             .raw_body(body, Some("application/x-www-form-urlencoded"));
+        if let Some(authorization) = authorization {
+            request = request.header("authorization", authorization);
+        }
         let reply = self.client().raw(request).await.map_err(net_error)?;
         let value = reply.json().unwrap_or(Value::Null);
         Ok((reply.status, value))
@@ -638,10 +698,9 @@ impl OidcService {
         clippy::too_many_lines,
         reason = "mirrors the callback's validation sequence"
     )]
-    // SIMPLIFIED(route:GET /auth/:provider/callback): token exchange uses
-    // client_secret_post only (Elixir also offers client_secret_basic); ID
-    // tokens signed with HMAC are always refused instead of being accepted
-    // when a userinfo response verifies the subject.
+    // SIMPLIFIED(route:GET /auth/:provider/callback): ID tokens signed with
+    // HMAC are always refused instead of being accepted when a userinfo
+    // response verifies the subject.
     pub async fn complete_authorization(
         &self,
         cfg: &OidcConfig,
@@ -663,21 +722,24 @@ impl OidcService {
             .as_deref()
             .ok_or(OidcError::NotConfigured)?;
         let metadata = self.provider_metadata(cfg, now).await?;
-        // SIMPLIFIED(config:auth.oidc_client_secret): token exchange always
-        // authenticates with client_secret_post; Elixir also offers
-        // client_secret_basic. A full port sends HTTP Basic and omits
-        // client_secret from the form when the provider advertises basic.
-        let form = vec![
+        let method = metadata.token_auth_method()?;
+        let mut form = vec![
             ("grant_type".to_owned(), "authorization_code".to_owned()),
             ("code".to_owned(), code.to_owned()),
             ("redirect_uri".to_owned(), redirect_uri.to_owned()),
-            ("client_id".to_owned(), client_id.to_owned()),
-            ("client_secret".to_owned(), client_secret.to_owned()),
             ("code_verifier".to_owned(), state.verifier.clone()),
         ];
+        let authorization = match method {
+            TokenAuthMethod::ClientSecretPost => {
+                form.push(("client_id".to_owned(), client_id.to_owned()));
+                form.push(("client_secret".to_owned(), client_secret.to_owned()));
+                None
+            }
+            TokenAuthMethod::ClientSecretBasic => Some(basic_auth_header(client_id, client_secret)),
+        };
         let (status, body) = self
             .transport()
-            .post_form(&metadata.token_endpoint, &form)
+            .post_form(&metadata.token_endpoint, &form, authorization.as_deref())
             .await
             .map_err(|error| {
                 tracing::warn!(%error, "OIDC token exchange failed");

@@ -1,10 +1,10 @@
-//! API keys under `/api-keys`: the signed-in user's own keys only.
+//! API keys under `/api-keys`: the signed-in admin's own keys only.
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
+use mydia_http::auth::{AdminUser, AtLeast};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -84,20 +84,23 @@ fn env_key_set(value: Option<&str>) -> bool {
     value.is_some_and(|v| !v.trim().is_empty())
 }
 
-/// The signed-in user's API keys, newest first.
+/// The signed-in admin's API keys, newest first.
 #[utoipa::path(
     get,
     path = "/api-keys",
     operation_id = "accounts_list_api_keys",
     tag = "accounts",
-    responses((status = 200, description = "Own keys", body = KeyList))
+    responses(
+        (status = 200, description = "Own keys", body = KeyList),
+        (status = 403, description = "Not an admin", body = ErrorBody)
+    )
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(admin): AdminUser,
     Auth(auth): Auth,
 ) -> Result<Json<KeyList>, ApiError> {
-    let keys = auth.accounts().list_api_keys(p.user_id).await?;
+    let keys = auth.accounts().list_api_keys(admin.user_id).await?;
     Ok(Json(KeyList {
         keys: keys.into_iter().map(ApiKeyBody::from).collect(),
         env_library_key: env_key_set(
