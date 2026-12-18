@@ -15,7 +15,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -45,6 +45,7 @@ use mydia_indexers::model::SearchResult;
 use mydia_indexers::service::IndexersService;
 use mydia_indexers::{IndexersFeature, stats};
 use mydia_jobs::{CronEntry, Job, JobState, UniqueStates, WorkerDef};
+use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
 use mydia_quality::{
     CustomFormatInput, ProfileFormatScore, QualityDirectory, QualityProfileInput,
     QualityProfileView, QualityService, QualityStandards,
@@ -548,12 +549,34 @@ async fn insert_episode(
     episode: i32,
     monitored: bool,
 ) {
+    insert_episode_with_air_date(
+        db,
+        id,
+        media_item_id,
+        season,
+        episode,
+        monitored,
+        Some("2025-01-01"),
+    )
+    .await;
+}
+
+async fn insert_episode_with_air_date(
+    db: &mydia_db::Db,
+    id: Uuid,
+    media_item_id: Uuid,
+    season: i32,
+    episode: i32,
+    monitored: bool,
+    air_date: Option<&str>,
+) {
     let ts = "2026-01-01T00:00:00Z";
+    let air_date = air_date.map_or_else(|| "NULL".to_owned(), |date| format!("'{date}'"));
     execute_all(
         db,
         &[&format!(
-            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, monitored, inserted_at, updated_at) \
-             VALUES ('{id}', '{media_item_id}', {season}, {episode}, {monitored}, '{ts}', '{ts}')"
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, monitored, air_date, inserted_at, updated_at) \
+             VALUES ('{id}', '{media_item_id}', {season}, {episode}, {monitored}, {air_date}, '{ts}', '{ts}')"
         )],
     )
     .await;
@@ -1138,7 +1161,7 @@ async fn automatic_search_ranks_profile_limits_identity_and_shares_the_tv_path()
             tv_event.metadata["selected_release"],
             "Test Show S01 1080p WEB-DL x264"
         );
-        assert_eq!(tv_event.metadata["all_results"]["total_results"], 4);
+        assert_eq!(tv_event.metadata["all_results"]["total_results"], 2);
     }
 }
 
@@ -1468,10 +1491,7 @@ async fn automatic_search_emits_filtered_out_event_and_all_filtered_backoff() {
             .unwrap();
         assert_eq!(
             worker
-                .perform(&job(
-                    MOVIE_SEARCH.name,
-                    json!({"mode": "specific", "media_item_id": movie_id}),
-                ))
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
                 .await,
             mydia_jobs::Outcome::Ok
         );
@@ -1534,10 +1554,7 @@ async fn automatic_search_applies_min_seeders_setting_and_emits_no_results() {
             .unwrap();
         assert_eq!(
             worker
-                .perform(&job(
-                    MOVIE_SEARCH.name,
-                    json!({"mode": "specific", "media_item_id": movie_id}),
-                ))
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
                 .await,
             mydia_jobs::Outcome::Ok
         );
@@ -2138,5 +2155,596 @@ async fn search_all_skips_capped_trackers_for_background_searches() {
         titles.sort();
         assert_eq!(titles, vec!["Capped Release 1080p", "Open Release 1080p"]);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+async fn set_media_item_audio_settings(
+    db: &mydia_db::Db,
+    id: Uuid,
+    metadata: Option<&str>,
+    download_audio_language: Option<&str>,
+) {
+    let metadata = metadata.map_or_else(|| "NULL".to_owned(), |value| format!("'{value}'"));
+    let language =
+        download_audio_language.map_or_else(|| "NULL".to_owned(), |value| format!("'{value}'"));
+    execute_all(
+        db,
+        &[&format!(
+            "UPDATE media_items SET metadata = {metadata}, download_audio_language = {language} WHERE id = '{id}'"
+        )],
+    )
+    .await;
+}
+
+async fn insert_episode_file(db: &mydia_db::Db, show_id: Uuid, episode_id: Uuid) {
+    let file_id = Uuid::new_v4();
+    let link_id = Uuid::new_v4();
+    execute_all(
+        db,
+        &[
+            &format!(
+                "INSERT INTO media_files (id, media_item_id, episode_id, relative_path, size, inserted_at, updated_at) \
+                 VALUES ('{file_id}', '{show_id}', '{episode_id}', 'f/{file_id}.mkv', 100, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+            &format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, updated_at) \
+                 VALUES ('{link_id}', '{file_id}', '{episode_id}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+        ],
+    )
+    .await;
+}
+
+struct FakeDownloadActivity {
+    episodes: HashSet<Uuid>,
+}
+
+#[async_trait::async_trait]
+impl DownloadActivity for FakeDownloadActivity {
+    async fn active(&self, _media_item_ids: &[Uuid]) -> Result<ActiveDownloads, String> {
+        Ok(ActiveDownloads {
+            items: HashSet::new(),
+            episodes: self.episodes.clone(),
+        })
+    }
+
+    async fn in_flight_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(episode_ids
+            .iter()
+            .copied()
+            .filter(|id| self.episodes.contains(id))
+            .collect())
+    }
+
+    async fn in_flight_items(&self, _media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+}
+
+struct FailingBlacklist {
+    failing_title: String,
+}
+
+#[async_trait::async_trait]
+impl ReleaseBlacklist for FailingBlacklist {
+    async fn reject(&self, results: Vec<SearchResult>) -> Result<Vec<SearchResult>, String> {
+        if results
+            .iter()
+            .any(|result| result.title.contains(&self.failing_title))
+        {
+            Err("blacklist failure".to_owned())
+        } else {
+            Ok(results)
+        }
+    }
+}
+
+#[tokio::test]
+async fn automatic_search_uses_item_original_language_and_show_audio_override() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[
+                    ("Film 2026 1080p WEB-DL ENGLISH x264", "english", 900, None),
+                    ("Film 2026 1080p WEB-DL JAPANESE x264", "japanese", 20, None),
+                ]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item_year(env.db.db(), movie_id, "movie", "Film", 2026, true).await;
+        set_media_item_audio_settings(
+            env.db.db(),
+            movie_id,
+            Some(r#"{"original_language":"ja"}"#),
+            None,
+        )
+        .await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let (state, events) = build_state_with(&env, |services, _| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let mut activity = events.subscribe::<ActivityRecord>();
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == MOVIE_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": movie_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        {
+            let calls = grab.calls.lock().unwrap();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert_eq!(calls[0].0, "Film 2026 1080p WEB-DL JAPANESE x264");
+        }
+        let records = drain_activity(&mut activity);
+        let completed = records
+            .iter()
+            .find(|record| record.kind == "search.completed")
+            .unwrap();
+        assert_eq!(completed.metadata["audio_preference"], json!(["ja"]));
+        assert_eq!(completed.metadata["audio_preference_source"], "server");
+
+        // A show-level override wins over the server default and prefers en,
+        // falling back to the original ja.
+        set_media_item_audio_settings(
+            env.db.db(),
+            movie_id,
+            Some(r#"{"original_language":"ja"}"#),
+            Some("en"),
+        )
+        .await;
+        grab.calls.lock().unwrap().clear();
+        assert_eq!(
+            worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": movie_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        {
+            let calls = grab.calls.lock().unwrap();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert_eq!(calls[0].0, "Film 2026 1080p WEB-DL ENGLISH x264");
+        }
+        let records = drain_activity(&mut activity);
+        let completed = records
+            .iter()
+            .find(|record| record.kind == "search.completed")
+            .unwrap();
+        assert_eq!(completed.metadata["audio_preference"], json!(["en", "ja"]));
+        assert_eq!(completed.metadata["audio_preference_source"], "show");
+    }
+}
+
+#[tokio::test]
+async fn season_pack_search_filters_non_packs_and_targets_only_missing_aired_episodes() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|req| {
+            let query = req.query_value("q").unwrap_or("");
+            if query.starts_with("Test Show") {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[
+                        ("Test Show S01E01 1080p WEB-DL x264", "single", 900, None),
+                        ("Test Show S01 720p WEB-DL x264", "pack", 20, None),
+                    ]),
+                )
+            } else {
+                common::xml_response(200, torznab_xml(&[]))
+            }
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
+        let ep1 = Uuid::new_v4();
+        let ep2 = Uuid::new_v4();
+        let ep3 = Uuid::new_v4();
+        let ep4 = Uuid::new_v4();
+        insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+            .await;
+        insert_episode_with_air_date(env.db.db(), ep2, show_id, 1, 2, true, Some("2025-01-02"))
+            .await;
+        insert_episode_with_air_date(env.db.db(), ep3, show_id, 1, 3, true, Some("2025-01-03"))
+            .await;
+        insert_episode_with_air_date(env.db.db(), ep4, show_id, 1, 4, true, Some("2035-01-01"))
+            .await;
+        insert_episode_file(env.db.db(), show_id, ep3).await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let (state, events) = build_state_with(&env, |services, _| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let mut activity = events.subscribe::<ActivityRecord>();
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "season", "media_item_id": show_id, "season_number": 1}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        {
+            let calls = grab.calls.lock().unwrap();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert_eq!(calls[0].0, "Test Show S01 720p WEB-DL x264");
+            assert_eq!(calls[0].1.season_number, Some(1));
+            let mut targeted = calls[0].1.episode_ids.clone();
+            targeted.sort();
+            let mut expected = vec![ep1, ep2];
+            expected.sort();
+            assert_eq!(
+                targeted, expected,
+                "only missing aired episodes are targeted"
+            );
+        }
+        let records = drain_activity(&mut activity);
+        let completed = records
+            .iter()
+            .find(|record| record.kind == "search.completed")
+            .unwrap();
+        assert_eq!(completed.metadata["all_results"]["total_results"], 1);
+        assert_eq!(completed.metadata["episodes_included"], 2);
+    }
+}
+
+#[tokio::test]
+async fn season_pack_search_falls_back_to_individual_episodes_when_no_packs() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Test Show S01E01 1080p WEB-DL x264", "single", 900, None)]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
+        let ep1 = Uuid::new_v4();
+        insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+            .await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "season", "media_item_id": show_id, "season_number": 1}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].1.episode_id, Some(ep1));
+        assert!(calls[0].1.episode_ids.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn tv_sweep_skips_active_downloads_missing_and_future_air_dates() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Skip Show S01E04 1080p WEB-DL x264", "ep4", 50, None)]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Skip Show", true).await;
+        let downloading = Uuid::new_v4();
+        let no_air = Uuid::new_v4();
+        let future = Uuid::new_v4();
+        let eligible = Uuid::new_v4();
+        insert_episode_with_air_date(
+            env.db.db(),
+            downloading,
+            show_id,
+            1,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        insert_episode_with_air_date(env.db.db(), no_air, show_id, 1, 2, true, None).await;
+        insert_episode_with_air_date(env.db.db(), future, show_id, 1, 3, true, Some("2035-01-01"))
+            .await;
+        insert_episode_with_air_date(
+            env.db.db(),
+            eligible,
+            show_id,
+            1,
+            4,
+            true,
+            Some("2025-01-04"),
+        )
+        .await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let active = FakeDownloadActivity {
+            episodes: HashSet::from([downloading]),
+        };
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn DownloadActivity> = Arc::new(active);
+            services.insert(hook).unwrap();
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(TV_SHOW_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].1.episode_id, Some(eligible));
+        let requests = server.requests.lock().unwrap();
+        assert!(
+            requests
+                .iter()
+                .all(|request| request.query_value("q") == Some("Skip Show S01E04")),
+            "{requests:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn tv_sweep_searches_packs_even_when_the_season_is_in_backoff() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(200, SEASON_XML)
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
+        let ep1 = Uuid::new_v4();
+        insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+            .await;
+        SearchBackoffs::new(env.db.db().clone())
+            .record_failure("season", show_id, "all_filtered", Some(1), env.clock.now())
+            .await
+            .unwrap();
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(TV_SHOW_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].1.season_number, Some(1));
+        assert_eq!(calls[0].1.episode_ids, vec![ep1]);
+    }
+}
+
+#[tokio::test]
+async fn user_started_searches_ignore_and_do_not_record_backoff() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|req| {
+            let query = req.query_value("q").unwrap_or("");
+            if query.contains("Quiet") {
+                common::xml_response(200, torznab_xml(&[]))
+            } else {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[
+                        ("The Matrix 1999 1080p WEB-DL x264", "movie", 50, None),
+                        ("Test Show S01 1080p WEB-DL x264", "pack", 50, None),
+                        ("Test Show S01E01 1080p WEB-DL x264", "episode", 50, None),
+                    ]),
+                )
+            }
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let backoffs = SearchBackoffs::new(env.db.db().clone());
+
+        let movie_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), movie_id, "movie", "The Matrix", true).await;
+        backoffs
+            .record_failure("movie", movie_id, "no_results", None, env.clock.now())
+            .await
+            .unwrap();
+        let quiet_id = Uuid::new_v4();
+        insert_media_item_year(env.db.db(), quiet_id, "movie", "Quiet Film", 2020, true).await;
+
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
+        let ep1 = Uuid::new_v4();
+        insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+            .await;
+        backoffs
+            .record_failure("episode", ep1, "no_results", None, env.clock.now())
+            .await
+            .unwrap();
+        backoffs
+            .record_failure("season", show_id, "no_results", Some(1), env.clock.now())
+            .await
+            .unwrap();
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let movie_worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == MOVIE_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            movie_worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": movie_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        assert_eq!(
+            movie_worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": quiet_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let movie_backoff = backoffs.get("movie", movie_id, None).await;
+        assert_eq!(movie_backoff.unwrap().unwrap().failure_count, 1);
+        assert!(
+            backoffs
+                .get("movie", quiet_id, None)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let tv_worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            tv_worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "specific", "episode_id": ep1}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        assert_eq!(
+            tv_worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "season", "media_item_id": show_id, "season_number": 1}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let episode_backoff = backoffs.get("episode", ep1, None).await.unwrap().unwrap();
+        assert_eq!(episode_backoff.failure_count, 1);
+        let season_backoff = backoffs
+            .get("season", show_id, Some(1))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(season_backoff.failure_count, 1);
+        assert_eq!(grab.calls.lock().unwrap().len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn all_monitored_sweep_continues_after_a_failed_item_and_returns_ok() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|req| {
+            let query = req.query_value("q").unwrap_or("");
+            if query.starts_with("Bad Movie") {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[("Bad Movie 1999 1080p WEB-DL x264", "bad", 50, None)]),
+                )
+            } else {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[("Good Movie 1999 1080p WEB-DL x264", "good", 50, None)]),
+                )
+            }
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let bad_id = Uuid::new_v4();
+        let good_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), bad_id, "movie", "Bad Movie", true).await;
+        insert_media_item(env.db.db(), good_id, "movie", "Good Movie", true).await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let state = build_state(&env, |services| {
+            let blacklist: Arc<dyn ReleaseBlacklist> = Arc::new(FailingBlacklist {
+                failing_title: "Bad Movie".to_owned(),
+            });
+            services.insert(blacklist).unwrap();
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == MOVIE_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].1.media_item_id, Some(good_id));
     }
 }

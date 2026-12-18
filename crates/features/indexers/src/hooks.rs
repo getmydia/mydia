@@ -25,6 +25,10 @@ pub struct GrabTarget {
     pub media_item_id: Option<Uuid>,
     pub episode_id: Option<Uuid>,
     pub season_number: Option<i32>,
+    /// For a season pack, the missing episodes the pack was searched for
+    /// (`SearchResultMetadata.season_pack/3`'s `episode_ids`). A single
+    /// episode grab leaves this empty.
+    pub episode_ids: Vec<Uuid>,
 }
 
 /// Drop results banned in the release blacklist

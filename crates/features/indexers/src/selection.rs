@@ -5,7 +5,9 @@
 
 use chrono::{DateTime, Utc};
 use mydia_config::SettingKind;
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_http::AppState;
+use mydia_library::Library;
 use mydia_library::api_items::ApiItem;
 use mydia_quality::custom_formats::CompiledFormat;
 use mydia_quality::{
@@ -82,17 +84,11 @@ pub async fn resolve_quality_context(
     (profile, formats)
 }
 
-/// `AudioLanguagePolicy.effective/1`'s server fallback: reads
-/// `downloads.audio_language` from the layered runtime config. The media
-/// item's own `download_audio_language` override is not exposed through the
-/// Library API's `ApiItem` yet.
-///
-/// SIMPLIFIED(indexers): only the server
-/// default applies; a show's own download audio choice needs
-/// `media_items.download_audio_language` on `ApiItem`.
-pub fn server_audio_policy(state: &AppState) -> AudioLanguagePolicy {
+/// `downloads.audio_language` from the layered runtime config
+/// (`AudioLanguagePolicy.server_language/0`).
+pub fn server_language(state: &AppState) -> String {
     let config = state.config.current();
-    let choice = config
+    config
         .resolve(
             "downloads.audio_language",
             &SettingKind::String,
@@ -101,11 +97,76 @@ pub fn server_audio_policy(state: &AppState) -> AudioLanguagePolicy {
         .value
         .and_then(|value| value.as_str().map(str::to_owned))
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "original".to_owned());
-    let expanded = AudioLanguagePolicy::expand(Some(choice.as_str()));
-    // The original language comes from the item's metadata, which `ApiItem`
-    // does not expose; `original` with no known language resolves to nothing.
-    AudioLanguagePolicy::new(expanded, LanguagePolicySource::Server, None)
+        .unwrap_or_else(|| "original".to_owned())
+}
+
+/// `AudioLanguagePolicy.effective/1`: the item's own download audio choice
+/// when set, otherwise the server's, resolved against its original language.
+pub fn audio_policy(
+    state: &AppState,
+    download_audio_language: Option<&str>,
+    original_language: Option<&str>,
+) -> AudioLanguagePolicy {
+    let (choice, source) = match download_audio_language {
+        Some(choice) => (choice.to_owned(), LanguagePolicySource::Show),
+        None => (server_language(state), LanguagePolicySource::Server),
+    };
+    AudioLanguagePolicy::new(
+        AudioLanguagePolicy::expand(Some(choice.as_str())),
+        source,
+        original_language,
+    )
+}
+
+/// `AudioLanguagePolicy.effective/1`'s server fallback with a known original
+/// language.
+pub fn server_audio_policy(
+    state: &AppState,
+    original_language: Option<&str>,
+) -> AudioLanguagePolicy {
+    audio_policy(state, None, original_language)
+}
+
+fn system_admin() -> Principal {
+    Principal::new(
+        uuid::Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::LibraryEnvKey,
+    )
+}
+
+/// Reads the item's metadata original language and its
+/// `download_audio_language` override, which `ApiItem` does not carry.
+async fn item_audio_settings(
+    state: &AppState,
+    media_item: &ApiItem,
+) -> (Option<String>, Option<String>) {
+    let library = Library::from_state(state);
+    match library.item_for(&system_admin(), media_item.id).await {
+        Ok(row) => (
+            original_language_from_metadata(row.metadata.as_deref()),
+            row.download_audio_language,
+        ),
+        Err(error) => {
+            tracing::warn!(
+                media_item_id = %media_item.id,
+                %error,
+                "Could not read media item audio-language settings"
+            );
+            (None, None)
+        }
+    }
+}
+
+fn original_language_from_metadata(metadata: Option<&str>) -> Option<String> {
+    let value: Value = serde_json::from_str(metadata?).ok()?;
+    value
+        .get("original_language")
+        .and_then(Value::as_str)
+        .filter(|language| !language.is_empty())
+        .map(str::to_owned)
 }
 
 /// The `audio_preference` / `audio_preference_source` fields
@@ -148,7 +209,13 @@ pub struct ItemRankingInput<'a> {
 /// Builds the ranking options for an automatic search of `media_item`.
 pub async fn build_ranking_options(input: ItemRankingInput<'_>) -> RankingOptions {
     let (profile, custom_formats) = resolve_quality_context(input.state, input.media_item).await;
-    let audio_policy = server_audio_policy(input.state);
+    let (original_language, download_audio_language) =
+        item_audio_settings(input.state, input.media_item).await;
+    let audio_policy = audio_policy(
+        input.state,
+        download_audio_language.as_deref(),
+        original_language.as_deref(),
+    );
     let identity_target = Some(ReleaseIdentityTarget::from_item(input.media_item));
     RankingOptions::from_input(RankingOptionsInput {
         quality_profile: profile,

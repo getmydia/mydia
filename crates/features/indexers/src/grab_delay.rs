@@ -52,7 +52,9 @@ fn meets_cutoff(best: &RankedResult, opts: &RankingOptions) -> bool {
     let Some(profile) = opts.quality_profile.as_ref() else {
         return false;
     };
-    let cutoff = profile.upgrade_until_score;
+    let Some(cutoff) = profile.upgrade_until_score else {
+        return false;
+    };
     let sized = profile_limits::per_episode_sized(&best.result, opts.episode_count);
     let (score, _violations) = score_quality(&sized, profile, opts.media_type);
     score >= f64::from(cutoff)

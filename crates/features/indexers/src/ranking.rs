@@ -256,35 +256,49 @@ fn normalize_title(title: &str) -> String {
         .unwrap_or(lower)
 }
 
-fn merge_duplicates(mut duplicates: Vec<SearchResult>) -> SearchResult {
-    if duplicates.len() == 1 {
-        return duplicates.remove(0);
+fn merge_duplicates(duplicates: Vec<SearchResult>) -> SearchResult {
+    if let [single] = duplicates.as_slice() {
+        return single.clone();
     }
-    let best_index = duplicates
-        .iter()
-        .enumerate()
-        .max_by_key(|(_, result)| (result.seeders.unwrap_or(0), has_complete_metadata(result)))
-        .map(|(i, _)| i)
-        .unwrap_or(0);
-    let mut best = duplicates.remove(best_index);
-    let mut all_sources = vec![best.clone()];
-    all_sources.extend(duplicates);
-    let mut by_indexer: HashMap<String, SearchResultSource> = HashMap::new();
-    for result in all_sources {
-        for source in result.sources() {
-            let entry = by_indexer.get(&source.indexer);
-            match entry {
-                None => {
-                    by_indexer.insert(source.indexer.clone(), source);
-                }
-                Some(existing) if existing.info_url.is_none() && source.info_url.is_some() => {
-                    by_indexer.insert(source.indexer.clone(), source);
-                }
-                _ => {}
-            }
+    // Elixir's Enum.max_by/2 keeps the first of tied results.
+    let mut best_index = 0;
+    let mut best_key = (
+        duplicates[0].seeders.unwrap_or(0),
+        has_complete_metadata(&duplicates[0]),
+    );
+    for (index, result) in duplicates.iter().enumerate().skip(1) {
+        let key = (result.seeders.unwrap_or(0), has_complete_metadata(result));
+        if key > best_key {
+            best_key = key;
+            best_index = index;
         }
     }
-    let mut sources: Vec<SearchResultSource> = by_indexer.into_values().collect();
+    let mut best = duplicates[best_index].clone();
+    let mut copies: HashMap<String, Vec<SearchResultSource>> = HashMap::new();
+    for result in &duplicates {
+        for source in result.sources() {
+            copies
+                .entry(source.indexer.clone())
+                .or_default()
+                .push(source);
+        }
+    }
+    let mut sources: Vec<SearchResultSource> = copies
+        .into_values()
+        .filter_map(|mut copies| {
+            if copies.is_empty() {
+                return None;
+            }
+            let first_usable = copies.iter().position(|source| {
+                crate::model::usable_info_url(source.info_url.as_deref()).is_some()
+            });
+            if let Some(index) = first_usable {
+                Some(copies.swap_remove(index))
+            } else {
+                Some(copies.swap_remove(0))
+            }
+        })
+        .collect();
     sources.sort_by(|a, b| a.indexer.cmp(&b.indexer));
     best.sources = sources;
     best
@@ -321,9 +335,14 @@ pub fn rank_and_dedupe(
     } else {
         filtered
     };
+    // Elixir's rank_all/2 call in rank_and_dedupe passes no `:media_type`, so
+    // a TV-pattern release is not penalized as a movie identity mismatch on
+    // `/search`; Episode is the non-movie media type (scoring without a
+    // profile ignores it).
     let opts = RankingOptions {
         min_seeders,
         search_query: Some(query.to_owned()),
+        media_type: MediaType::Episode,
         ..RankingOptions::default()
     };
     let mut ranked = rank_all(deduped, &opts);
@@ -397,10 +416,16 @@ pub fn rank_all(results: Vec<SearchResult>, opts: &RankingOptions) -> Vec<Ranked
 /// `ReleaseRanker.score_result_with_breakdown/2` with the full ranking options
 /// (`explain/2`'s breakdown).
 pub fn score_result_with_options(result: &SearchResult, opts: &RankingOptions) -> ScoreOutcome {
-    let (quality_score, quality_violations) = match &opts.quality_profile {
-        Some(profile) => score_quality(result, profile, opts.media_type),
-        None => score_quality_without_profile(result),
-    };
+    // Size math (quality score and the breakdown's size component) sees a
+    // season pack per episode; the result itself keeps its real size.
+    let sized = profile_limits::per_episode_sized(result, opts.episode_count);
+    let (quality_score, size_score, quality_violations) =
+        if let Some(profile) = &opts.quality_profile {
+            score_quality_with_size(&sized, profile, opts.media_type)
+        } else {
+            let (score, violations) = score_quality_without_profile(&sized);
+            (score, 0.0, violations)
+        };
     let (availability_score, penalty, availability_violations) = score_availability(result);
     let title_bonus = score_title_match(&result.title, opts.search_query.as_deref());
     let freeleech_bonus = opts
@@ -427,7 +452,7 @@ pub fn score_result_with_options(result: &SearchResult, opts: &RankingOptions) -
         breakdown: ScoreBreakdown {
             quality: round2(quality_score),
             seeders: round2(availability_score),
-            size: 0.0,
+            size: round2(size_score),
             age: 0.0,
             title_match: round2(title_bonus),
             tag_bonus: round2(tag_bonus),
@@ -468,6 +493,24 @@ pub fn score_quality(
     profile: &QualityProfileView,
     media_type: MediaType,
 ) -> (f64, Vec<String>) {
+    let scored = score_quality_result(result, profile, media_type);
+    (scored.score, scored.violations)
+}
+
+fn score_quality_with_size(
+    result: &SearchResult,
+    profile: &QualityProfileView,
+    media_type: MediaType,
+) -> (f64, f64, Vec<String>) {
+    let scored = score_quality_result(result, profile, media_type);
+    (scored.score, scored.breakdown.file_size, scored.violations)
+}
+
+fn score_quality_result(
+    result: &SearchResult,
+    profile: &QualityProfileView,
+    media_type: MediaType,
+) -> mydia_quality::standards::QualityScoreResult {
     let parsed = result.quality.clone().unwrap_or_default();
     #[allow(
         clippy::cast_sign_loss,
@@ -478,8 +521,7 @@ pub fn score_quality(
     if attrs.resolution.is_none() {
         attrs.resolution = Some(ASSUMED_RESOLUTION.to_owned());
     }
-    let scored = score_media_file(profile.quality_standards.as_ref(), &attrs);
-    (scored.score, scored.violations)
+    score_media_file(profile.quality_standards.as_ref(), &attrs)
 }
 
 fn score_quality_without_profile(result: &SearchResult) -> (f64, Vec<String>) {

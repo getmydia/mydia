@@ -14,7 +14,8 @@ use mydia_indexers::grab_delay::{GrabDecision, select as grab_delay_select};
 use mydia_indexers::model::SearchResult;
 use mydia_indexers::profile_limits;
 use mydia_indexers::ranking::{
-    RankedResult, RankingOptions, RankingOptionsInput, rank_all, score_result_with_options,
+    RankedResult, RankingOptions, RankingOptionsInput, deduplicate, rank_all, rank_and_dedupe,
+    score_result_with_options,
 };
 use mydia_indexers::release_identity::{IdentityKind, ReleaseIdentityTarget};
 use mydia_quality::custom_formats::{CompiledFormat, compile_patterns};
@@ -35,7 +36,7 @@ fn profile(standards: QualityStandards) -> QualityProfileView {
         name: "Test Profile".to_owned(),
         description: None,
         upgrades_allowed: true,
-        upgrade_until_score: 85,
+        upgrade_until_score: Some(85),
         min_upgrade_margin: 5,
         grab_delay_hours: 0,
         is_system: false,
@@ -270,7 +271,7 @@ fn grab_delay_waits_for_fresh_release_and_grabs_when_old_or_bypassed() {
     };
     let mut delay_profile = profile(standards);
     delay_profile.grab_delay_hours = 24;
-    delay_profile.upgrade_until_score = 100;
+    delay_profile.upgrade_until_score = Some(100);
     let opts = options(
         Some(delay_profile.clone()),
         MediaType::Movie,
@@ -328,7 +329,7 @@ fn grab_delay_waits_for_fresh_release_and_grabs_when_old_or_bypassed() {
 
     // A best release at or above `upgrade_until_score` grabs immediately.
     let mut cutoff_profile = delay_profile;
-    cutoff_profile.upgrade_until_score = 50;
+    cutoff_profile.upgrade_until_score = Some(50);
     let cutoff_opts = options(Some(cutoff_profile), MediaType::Movie, "Glass Harbor 2031");
     let fresh = single_ranked(
         "Glass.Harbor.2031.1080p.WEB-DL",
@@ -368,4 +369,118 @@ fn tv_identity_penalty_prefers_the_matching_episode_over_a_pack() {
     assert_eq!(ranked[0].breakdown.identity_penalty, 0.0);
     assert_eq!(ranked[1].breakdown.identity_penalty, -1000.0);
     assert_eq!(ranked[2].breakdown.identity_penalty, -1000.0);
+}
+
+#[test]
+fn score_breakdown_size_records_the_quality_file_size_component() {
+    let standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        movie_min_size_mb: Some(50),
+        movie_max_size_mb: Some(200),
+        ..QualityStandards::default()
+    };
+    let opts = options(
+        Some(profile(standards)),
+        MediaType::Movie,
+        "Glass Harbor 2031",
+    );
+    let result = release("Glass.Harbor.2031.1080p.WEB-DL.x264", 40);
+    let outcome = score_result_with_options(&result, &opts);
+    assert_eq!(outcome.breakdown.size, 75.0);
+
+    let opts_no_profile = options(None, MediaType::Movie, "Glass Harbor 2031");
+    let outcome = score_result_with_options(&result, &opts_no_profile);
+    assert_eq!(outcome.breakdown.size, 0.0);
+}
+
+#[test]
+fn season_pack_quality_scoring_uses_per_episode_size() {
+    let standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        episode_min_size_mb: Some(500),
+        episode_max_size_mb: Some(2_000),
+        ..QualityStandards::default()
+    };
+    let mut opts = options(
+        Some(profile(standards)),
+        MediaType::Episode,
+        "Lantern Vale S01",
+    );
+    opts.episode_count = Some(10);
+
+    let mut pack = release("Lantern.Vale.S01.1080p.WEB-DL.x264", 40);
+    pack.size = 10 * 1024 * 1024 * 1024;
+    let outcome = score_result_with_options(&pack, &opts);
+    assert_eq!(outcome.breakdown.size, 75.0);
+    assert!(outcome.violations.is_empty(), "{:?}", outcome.violations);
+
+    let ranked = rank_all(vec![pack.clone()], &opts);
+    assert_eq!(
+        ranked.len(),
+        1,
+        "the per-episode pack size is inside bounds"
+    );
+
+    let without_count = RankingOptions {
+        episode_count: None,
+        ..opts.clone()
+    };
+    assert!(rank_all(vec![pack.clone()], &without_count).is_empty());
+
+    let single = release("Lantern.Vale.S01E01.720p.WEB-DL.x264", 40);
+    let mut single = single;
+    single.size = 10 * 1024 * 1024 * 1024;
+    assert!(
+        rank_all(vec![single], &opts).is_empty(),
+        "a single episode is never divided by episode_count"
+    );
+}
+
+#[test]
+fn slash_search_ranks_episode_results_without_the_movie_identity_penalty() {
+    let mut episode = release("Show.S01E01.1080p.WEB-DL.x264", 100);
+    episode.quality = Some(parse_release_quality(&episode.title));
+    let movie_like = release("Show.2020.1080p.WEB-DL.x264", 1);
+    let ranked = rank_and_dedupe(vec![movie_like, episode], "Show", 0, 1, false);
+    assert_eq!(ranked.len(), 1);
+    assert_eq!(ranked[0].title, "Show.S01E01.1080p.WEB-DL.x264");
+}
+
+#[test]
+fn tied_duplicates_keep_the_first_copy() {
+    let first = release("Film.2024.1080p.WEB-DL.x264", 50);
+    let second = release("Film.2024.1080p.WEB-DL.x264", 50);
+    let first = SearchResult {
+        indexer: "First".to_owned(),
+        ..first
+    };
+    let second = SearchResult {
+        indexer: "Second".to_owned(),
+        ..second
+    };
+    let deduped = deduplicate(vec![first, second]);
+    assert_eq!(deduped.len(), 1);
+    assert_eq!(deduped[0].indexer, "First");
+}
+
+#[test]
+fn grab_delay_with_null_upgrade_cutoff_waits_for_the_delay() {
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        ..QualityStandards::default()
+    };
+    let mut delay_profile = profile(standards);
+    delay_profile.grab_delay_hours = 24;
+    delay_profile.upgrade_until_score = None;
+    let opts = options(Some(delay_profile), MediaType::Movie, "Glass Harbor 2031");
+    let fresh = single_ranked(
+        "Glass.Harbor.2031.1080p.WEB-DL",
+        40,
+        Some(now - Duration::hours(1)),
+    );
+    assert!(matches!(
+        grab_delay_select(vec![fresh], &opts, now, false),
+        GrabDecision::Wait { .. }
+    ));
 }

@@ -3,7 +3,7 @@
 //! `IndexerStatsCleanup`, `MovieSearch`, `TVShowSearch`, `UpgradeSweep`,
 //! `UpgradeFinalize`).
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use chrono::{DateTime, Utc};
 use mydia_http::AppState;
@@ -13,6 +13,7 @@ use mydia_jobs::{
 use mydia_library::Library;
 use mydia_library::api_items::{ApiEpisode, ApiItem};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery};
+use mydia_library::hooks::DownloadActivity;
 use mydia_library::listing::Status;
 use mydia_quality::MediaType;
 use serde_json::{Map, Value, json};
@@ -342,6 +343,9 @@ struct SearchContext<'a> {
     recheck_worker: &'static WorkerDef,
     recheck_args: Value,
     args: &'a SearchArgs,
+    /// Backoff applies only to `all_monitored` sweeps; a search the user
+    /// starts is neither skipped by backoff nor records one.
+    record_backoff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -349,7 +353,9 @@ enum SearchAttempt {
     Grabbed,
     Deferred,
     NoResults,
-    SkippedBackoff,
+    NoPacks,
+    RateLimited,
+    Duplicate,
 }
 
 /// Search one target, apply blacklist/profile ranking/grab delay and grab.
@@ -499,15 +505,6 @@ async fn search_and_grab(
 ) -> Result<SearchAttempt, String> {
     let now = service.now();
     let backoffs = SearchBackoffs::new(service.db().clone());
-    let (resource_type, resource_id, season_number) = ctx.backoff_resource;
-    if !backoffs
-        .eligible(resource_type, resource_id, season_number, now)
-        .await
-        .map_err(|e| e.to_string())?
-    {
-        return Ok(SearchAttempt::SkippedBackoff);
-    }
-
     let min_seeders = ctx
         .args
         .min_seeders
@@ -520,16 +517,19 @@ async fn search_and_grab(
     let target = event_target(ctx);
 
     if response.results.is_empty() {
-        if !response.deferred_by_rate_limits() {
-            record_failure(
-                state_events(state),
-                &backoffs,
-                &target,
-                ctx,
-                "no_results",
-                now,
-            )
-            .await;
+        let rate_limited = response.deferred_by_rate_limits();
+        if !rate_limited {
+            if ctx.record_backoff {
+                record_failure(
+                    state_events(state),
+                    &backoffs,
+                    &target,
+                    ctx,
+                    "no_results",
+                    now,
+                )
+                .await;
+            }
             let mut metadata = Map::new();
             metadata.insert("query".to_owned(), json!(ctx.query));
             metadata.insert(
@@ -544,10 +544,40 @@ async fn search_and_grab(
             }
             search_events::search_no_results(state_events(state), &target, Value::Object(metadata));
         }
-        return Ok(SearchAttempt::NoResults);
+        return Ok(if rate_limited {
+            SearchAttempt::RateLimited
+        } else {
+            SearchAttempt::NoResults
+        });
     }
 
     let mut results = response.results;
+    if let Some(season) = season_pack_season(ctx) {
+        let all_results = std::mem::take(&mut results);
+        let filtered: Vec<_> = all_results
+            .iter()
+            .filter(|result| season_pack_title(&result.title, season))
+            .cloned()
+            .collect();
+        if filtered.is_empty() {
+            let mut metadata = Map::new();
+            metadata.insert("query".to_owned(), json!(ctx.query));
+            metadata.insert("results_count".to_owned(), json!(all_results.len()));
+            metadata.insert("season_number".to_owned(), json!(season));
+            metadata.insert("search_type".to_owned(), json!("season_pack"));
+            metadata.insert(
+                "filter_stats".to_owned(),
+                season_pack_filter_stats(&all_results, season),
+            );
+            search_events::search_filtered_out(
+                state_events(state),
+                &target,
+                Value::Object(metadata),
+            );
+            return Ok(SearchAttempt::NoPacks);
+        }
+        results = filtered;
+    }
     if let Some(blacklist) = state.services.get::<dyn ReleaseBlacklist>() {
         results = blacklist
             .reject(results)
@@ -589,15 +619,17 @@ async fn search_and_grab(
                 total_results = results_count,
                 "No suitable results after ranking"
             );
-            record_failure(
-                state_events(state),
-                &backoffs,
-                &target,
-                ctx,
-                "all_filtered",
-                now,
-            )
-            .await;
+            if ctx.record_backoff {
+                record_failure(
+                    state_events(state),
+                    &backoffs,
+                    &target,
+                    ctx,
+                    "all_filtered",
+                    now,
+                )
+                .await;
+            }
             let mut metadata = Map::new();
             metadata.insert("query".to_owned(), json!(ctx.query));
             metadata.insert("results_count".to_owned(), json!(results_count));
@@ -664,7 +696,9 @@ async fn search_and_grab(
                 .ok_or_else(|| "DownloadGrab hook is not registered".to_owned())?;
             match grab.initiate(&best.result, &ctx.grab_target).await {
                 Ok(()) => {
-                    reset_backoff(state_events(state), &backoffs, &target, ctx).await;
+                    if ctx.record_backoff {
+                        reset_backoff(state_events(state), &backoffs, &target, ctx).await;
+                    }
                     Ok(SearchAttempt::Grabbed)
                 }
                 Err(reason) => {
@@ -693,7 +727,11 @@ async fn search_and_grab(
                         &reason,
                         Value::Object(failure_metadata),
                     );
-                    Ok(SearchAttempt::NoResults)
+                    Ok(if reason.contains("duplicate_download") {
+                        SearchAttempt::Duplicate
+                    } else {
+                        SearchAttempt::NoResults
+                    })
                 }
             }
         }
@@ -728,6 +766,10 @@ fn recheck_args_season(show_id: Uuid, season_number: i32) -> Value {
     })
 }
 
+fn is_download_grab_wiring_error(error: &str) -> bool {
+    error.contains("DownloadGrab hook is not registered")
+}
+
 // ---- MovieSearch ----
 
 pub struct MovieSearchWorker {
@@ -746,6 +788,7 @@ impl MovieSearchWorker {
         target: GrabTarget,
         resource: (&'static str, Uuid, Option<i32>),
         args: &SearchArgs,
+        record_backoff: bool,
     ) -> Result<SearchAttempt, String> {
         let query = movie_query(movie);
         tracing::info!(
@@ -776,6 +819,7 @@ impl MovieSearchWorker {
             recheck_worker: &MOVIE_SEARCH,
             recheck_args,
             args,
+            record_backoff,
         };
         search_and_grab(&self.state, service, &ctx).await
     }
@@ -796,37 +840,56 @@ impl Worker for MovieSearchWorker {
                     Ok(items) => items,
                     Err(error) => return Outcome::Error(error),
                 };
-                let candidates: Vec<ApiItem> = movies
-                    .into_iter()
-                    .filter(|item| {
-                        item.monitored
-                            && item.status.state == Status::Missing
-                            && item.status.file_count.unwrap_or(0) == 0
-                    })
-                    .collect();
+                let now = service.now();
+                let backoffs = SearchBackoffs::new(service.db().clone());
+                let mut candidates = Vec::new();
+                for item in movies {
+                    if !(item.monitored
+                        && item.status.state == Status::Missing
+                        && item.status.file_count.unwrap_or(0) == 0)
+                    {
+                        continue;
+                    }
+                    match backoffs.eligible("movie", item.id, None, now).await {
+                        Ok(true) => candidates.push(item),
+                        Ok(false) => {
+                            tracing::info!(media_item_id = %item.id, "Skipping movie in backoff");
+                        }
+                        Err(error) => return Outcome::Error(error.to_string()),
+                    }
+                }
                 tracing::info!(
                     total_count = candidates.len(),
                     "Starting automatic search for all monitored movies"
                 );
-                let mut errors = Vec::new();
                 for movie in candidates {
                     let target = GrabTarget {
                         media_item_id: Some(movie.id),
                         episode_id: None,
                         season_number: None,
+                        episode_ids: Vec::new(),
                     };
-                    if let Err(error) = self
-                        .search_movie(&movie, &service, target, ("movie", movie.id, None), &args)
+                    match self
+                        .search_movie(
+                            &movie,
+                            &service,
+                            target,
+                            ("movie", movie.id, None),
+                            &args,
+                            true,
+                        )
                         .await
                     {
-                        errors.push(error);
+                        Ok(_) => {}
+                        Err(error) if is_download_grab_wiring_error(&error) => {
+                            return Outcome::Error(error);
+                        }
+                        Err(error) => {
+                            tracing::warn!(media_item_id = %movie.id, %error, "Movie search failed");
+                        }
                     }
                 }
-                if errors.is_empty() {
-                    Outcome::Ok
-                } else {
-                    Outcome::Error(errors.join("; "))
-                }
+                Outcome::Ok
             }
             "specific" => {
                 let Some(id) = job
@@ -854,9 +917,17 @@ impl Worker for MovieSearchWorker {
                     media_item_id: Some(movie.id),
                     episode_id: None,
                     season_number: None,
+                    episode_ids: Vec::new(),
                 };
                 match self
-                    .search_movie(&movie, &service, target, ("movie", movie.id, None), &args)
+                    .search_movie(
+                        &movie,
+                        &service,
+                        target,
+                        ("movie", movie.id, None),
+                        &args,
+                        false,
+                    )
                     .await
                 {
                     Ok(_) => Outcome::Ok,
@@ -894,6 +965,7 @@ impl TVShowSearchWorker {
         service: &IndexersService,
         args: &SearchArgs,
         include_all_results: bool,
+        record_backoff: bool,
     ) -> Result<SearchAttempt, String> {
         let query = episode_query(
             &show.title,
@@ -917,6 +989,7 @@ impl TVShowSearchWorker {
                 media_item_id: Some(show.id),
                 episode_id: Some(episode.id),
                 season_number: Some(episode.season_number),
+                episode_ids: Vec::new(),
             },
             backoff_resource: ("episode", episode.id, None),
             expected_season: Some(episode.season_number.max(0) as u32),
@@ -929,6 +1002,7 @@ impl TVShowSearchWorker {
             recheck_worker: &TV_SHOW_SEARCH,
             recheck_args: recheck_args_episode(episode.id),
             args,
+            record_backoff,
         };
         search_and_grab(&self.state, service, &ctx).await
     }
@@ -937,11 +1011,16 @@ impl TVShowSearchWorker {
         &self,
         show: &ApiItem,
         season_number: i32,
-        episodes_included: usize,
+        episodes: &[&ApiEpisode],
         service: &IndexersService,
         args: &SearchArgs,
+        record_backoff: bool,
     ) -> Result<SearchAttempt, String> {
         let query = season_query(&show.title, season_number.max(0) as u32);
+        let episodes_included = episodes.len();
+        let episode_ids: Vec<Uuid> = episodes.iter().map(|episode| episode.id).collect();
+        let today = service.now().date_naive();
+        let episode_count = aired_season_pack_episode_count(show, season_number, today);
         tracing::info!(
             media_item_id = %show.id,
             title = %show.title,
@@ -949,12 +1028,6 @@ impl TVShowSearchWorker {
             query = %query,
             "Searching for season pack"
         );
-        let season_episode_count = show
-            .episodes
-            .iter()
-            .filter(|episode| episode.season_number == season_number)
-            .count()
-            .max(episodes_included);
         let ctx = SearchContext {
             media: show,
             episode: None,
@@ -964,11 +1037,12 @@ impl TVShowSearchWorker {
                 media_item_id: Some(show.id),
                 episode_id: None,
                 season_number: Some(season_number),
+                episode_ids,
             },
             backoff_resource: ("season", show.id, Some(season_number)),
             expected_season: Some(season_number.max(0) as u32),
             expected_episode: None,
-            episode_count: (season_episode_count > 0).then_some(season_episode_count as u32),
+            episode_count: (episode_count > 0).then_some(episode_count as u32),
             season_number: Some(season_number),
             search_type: Some("season_pack"),
             include_all_results: true,
@@ -976,6 +1050,7 @@ impl TVShowSearchWorker {
             recheck_worker: &TV_SHOW_SEARCH,
             recheck_args: recheck_args_season(show.id, season_number),
             args,
+            record_backoff,
         };
         search_and_grab(&self.state, service, &ctx).await
     }
@@ -986,16 +1061,63 @@ impl TVShowSearchWorker {
         service: &IndexersService,
         season_filter: Option<i32>,
         args: &SearchArgs,
+        all_monitored: bool,
+        force_season_pack: bool,
     ) -> Result<ShowOutcome, String> {
-        let today = Utc::now().date_naive();
         let mut outcome = ShowOutcome::default();
+        if !show.monitored {
+            return Ok(outcome);
+        }
+        let today = service.now().date_naive();
+        let episode_ids: Vec<Uuid> = show.episodes.iter().map(|episode| episode.id).collect();
+        let with_files = match Library::from_state(&self.state)
+            .episodes_with_files(&episode_ids)
+            .await
+        {
+            Ok(episodes) => episodes,
+            Err(error) => {
+                tracing::warn!(%error, "Could not read episode files for TV search");
+                std::collections::HashSet::new()
+            }
+        };
+        let active_episodes = match self.state.services.get::<dyn DownloadActivity>() {
+            Some(hook) => match hook.in_flight_episodes(&episode_ids).await {
+                Ok(episodes) => episodes,
+                Err(error) => {
+                    tracing::warn!(%error, "Could not read active downloads for TV search");
+                    std::collections::HashSet::new()
+                }
+            },
+            None => std::collections::HashSet::new(),
+        };
+        let in_backoff = if all_monitored {
+            let backoffs = SearchBackoffs::new(service.db().clone());
+            match backoffs.list_in_backoff("episode", service.now()).await {
+                Ok(rows) => rows
+                    .into_iter()
+                    .map(|row| row.resource_id.0)
+                    .collect::<std::collections::HashSet<_>>(),
+                Err(error) => {
+                    tracing::warn!(%error, "Could not read episode search backoffs");
+                    std::collections::HashSet::new()
+                }
+            }
+        } else {
+            std::collections::HashSet::new()
+        };
         let mut seasons: std::collections::BTreeMap<i32, Vec<&ApiEpisode>> =
             std::collections::BTreeMap::new();
         for episode in &show.episodes {
-            if !episode.monitored || episode.has_file {
+            if !episode.monitored || episode.has_file || with_files.contains(&episode.id) {
                 continue;
             }
-            if episode.air_date.is_some_and(|date| date > today) {
+            if all_monitored && episode.season_number == 0 {
+                continue;
+            }
+            if !episode.air_date.is_some_and(|date| date <= today) {
+                continue;
+            }
+            if active_episodes.contains(&episode.id) || in_backoff.contains(&episode.id) {
                 continue;
             }
             if let Some(filter) = season_filter
@@ -1012,26 +1134,38 @@ impl TVShowSearchWorker {
             let total = show
                 .episodes
                 .iter()
-                .filter(|e| e.season_number == season_number)
+                .filter(|episode| episode.season_number == season_number)
                 .count()
                 .max(missing.len());
-            let prefer_pack = (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0;
+            let prefer_pack =
+                force_season_pack || (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0;
+            let mut fallback = !prefer_pack;
             if prefer_pack {
                 match self
-                    .search_season_pack(show, season_number, missing.len(), service, args)
+                    .search_season_pack(show, season_number, &missing, service, args, all_monitored)
                     .await
                 {
-                    Ok(SearchAttempt::SkippedBackoff) => {}
-                    Ok(_) => outcome.searches += 1,
+                    Ok(
+                        SearchAttempt::Grabbed
+                        | SearchAttempt::Deferred
+                        | SearchAttempt::RateLimited
+                        | SearchAttempt::Duplicate,
+                    ) => {
+                        outcome.searches += 1;
+                    }
+                    Ok(SearchAttempt::NoResults | SearchAttempt::NoPacks) => {
+                        outcome.searches += 1;
+                        fallback = true;
+                    }
                     Err(error) => outcome.errors.push(error),
                 }
-            } else {
+            }
+            if fallback {
                 for episode in missing {
                     match self
-                        .search_episode(show, episode, service, args, true)
+                        .search_episode(show, episode, service, args, true, all_monitored)
                         .await
                     {
-                        Ok(SearchAttempt::SkippedBackoff) => {}
                         Ok(_) => outcome.searches += 1,
                         Err(error) => outcome.errors.push(error),
                     }
@@ -1040,6 +1174,99 @@ impl TVShowSearchWorker {
         }
         Ok(outcome)
     }
+}
+
+static EPISODE_MARKER_RE: LazyLock<Option<regex::Regex>> =
+    LazyLock::new(|| regex::Regex::new(r"E\d{2}").ok());
+
+/// `TVShowSearch.season_pack?/2`: the season marker, and no episode marker.
+fn season_pack_title(title: &str, season_number: u32) -> bool {
+    let marker = format!("S{season_number:02}");
+    let upper = title.to_uppercase();
+    upper.contains(marker.as_str())
+        && !EPISODE_MARKER_RE
+            .as_ref()
+            .is_some_and(|regex| regex.is_match(&upper))
+}
+
+fn season_pack_season(ctx: &SearchContext<'_>) -> Option<u32> {
+    if ctx.search_type != Some("season_pack") {
+        return None;
+    }
+    ctx.season_number
+        .and_then(|season| u32::try_from(season).ok())
+}
+
+/// `TVShowSearch.build_season_pack_filter_stats/2`.
+fn season_pack_filter_stats(results: &[crate::model::SearchResult], season_number: u32) -> Value {
+    let marker = format!("S{season_number:02}");
+    let mut individual_episodes = 0_usize;
+    let mut missing_season = 0_usize;
+    let mut details = Vec::new();
+    for result in results {
+        let upper = result.title.to_uppercase();
+        let has_season = upper.contains(marker.as_str());
+        let has_episode = EPISODE_MARKER_RE
+            .as_ref()
+            .is_some_and(|regex| regex.is_match(&upper));
+        if has_episode {
+            individual_episodes += 1;
+        }
+        if !has_season {
+            missing_season += 1;
+        }
+        if details.len() < 10 {
+            let rejection_reason = if has_episode {
+                Some("individual_episode")
+            } else if !has_season {
+                Some("missing_season_marker")
+            } else {
+                None
+            };
+            let size_mb = (result.size as f64 / 1_048_576.0 * 10.0).round() / 10.0;
+            let resolution = result
+                .quality
+                .as_ref()
+                .and_then(|quality| quality.resolution.clone());
+            details.push(json!({
+                "title": result.title,
+                "score": 0.0,
+                "seeders": result.seeders,
+                "size_mb": size_mb,
+                "resolution": resolution,
+                "status": if rejection_reason.is_some() { "rejected" } else { "accepted" },
+                "rejection_reason": rejection_reason,
+            }));
+        }
+    }
+    json!({
+        "total_results": results.len(),
+        "rejection_counts": {
+            "individual_episode": individual_episodes,
+            "missing_season_marker": missing_season,
+        },
+        "results": details,
+    })
+}
+
+/// `Media.season_pack_episode_count/2`: aired episodes, or every episode in
+/// the season when none have aired, never below 1.
+fn aired_season_pack_episode_count(
+    show: &ApiItem,
+    season_number: i32,
+    today: chrono::NaiveDate,
+) -> usize {
+    let season: Vec<&ApiEpisode> = show
+        .episodes
+        .iter()
+        .filter(|episode| episode.season_number == season_number)
+        .collect();
+    let aired = season
+        .iter()
+        .filter(|episode| episode.air_date.is_some_and(|date| date <= today))
+        .count();
+    let total = if aired > 0 { aired } else { season.len() };
+    total.max(1)
 }
 
 #[derive(Debug, Default)]
@@ -1065,16 +1292,27 @@ impl Worker for TVShowSearchWorker {
                 };
                 let mut errors = Vec::new();
                 for show in shows {
-                    match self.search_show(&show, &service, None, &args).await {
+                    match self
+                        .search_show(&show, &service, None, &args, true, false)
+                        .await
+                    {
                         Ok(outcome) => errors.extend(outcome.errors),
                         Err(error) => errors.push(error),
                     }
                 }
-                if errors.is_empty() {
-                    Outcome::Ok
-                } else {
-                    Outcome::Error(errors.join("; "))
+                if let Some(error) = errors
+                    .iter()
+                    .find(|error| is_download_grab_wiring_error(error))
+                {
+                    return Outcome::Error(error.clone());
                 }
+                if !errors.is_empty() {
+                    tracing::warn!(
+                        failed_searches = errors.len(),
+                        "TV search sweep completed with failures"
+                    );
+                }
+                Outcome::Ok
             }
             "specific" => {
                 let Some(episode_id) = job
@@ -1104,8 +1342,31 @@ impl Worker for TVShowSearchWorker {
                 if args.recheck && (!episode.monitored || !show.monitored) {
                     return Outcome::Ok;
                 }
+                let has_file = episode.has_file
+                    || match library.episodes_with_files(&[episode.id]).await {
+                        Ok(files) => files.contains(&episode.id),
+                        Err(error) => {
+                            tracing::warn!(%error, "Could not read episode files");
+                            false
+                        }
+                    };
+                if has_file {
+                    tracing::debug!(
+                        episode_id = %episode.id,
+                        "Episode already has files, skipping"
+                    );
+                    return Outcome::Ok;
+                }
+                let today = service.now().date_naive();
+                if episode.air_date.is_some_and(|date| date > today) {
+                    tracing::debug!(
+                        episode_id = %episode.id,
+                        "Episode has future air date, skipping"
+                    );
+                    return Outcome::Ok;
+                }
                 match self
-                    .search_episode(&show, &episode, &service, &args, true)
+                    .search_episode(&show, &episode, &service, &args, true, false)
                     .await
                 {
                     Ok(_) => Outcome::Ok,
@@ -1135,8 +1396,16 @@ impl Worker for TVShowSearchWorker {
                     return Outcome::Error("Media item is not a TV show".to_owned());
                 }
                 let season_filter = if args.mode == "season" { season } else { None };
+                let force_season_pack = args.mode == "season";
                 match self
-                    .search_show(&show, &service, season_filter, &args)
+                    .search_show(
+                        &show,
+                        &service,
+                        season_filter,
+                        &args,
+                        false,
+                        force_season_pack,
+                    )
                     .await
                 {
                     Ok(outcome) if !outcome.errors.is_empty() => {
