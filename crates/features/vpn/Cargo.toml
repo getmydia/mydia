@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
@@ -14,6 +15,7 @@ mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-net = { path = "../../kernel/net" }
 mydia-settings = { path = "../settings" }
+mydia-system = { path = "../system" }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,7 +26,6 @@ tracing.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
-async-trait.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-events = { path = "../../kernel/events" }
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }

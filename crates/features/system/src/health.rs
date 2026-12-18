@@ -2,26 +2,33 @@
 //! and `.Alert`): a one-minute evaluator over the caches the health monitors
 //! fill, with a 10-minute raise grace period and a 5-minute clear period.
 //!
-//! `SIMPLIFIED(health-alerts)`: Elixir's built-in torrent client and VPN
-//! observations have no health source here (the rqbit engine is not ported
-//! and the `vpn` slice exposes no observation hook), so only all download
-//! clients down, all indexers down and missing library roots can raise here.
-//! The SPA has no alert banner yet (`SIMPLIFIED(shell)`), so the alerts are
-//! served from [`HealthAlerts::current`] and not pushed over SSE.
+//! The alerts are served to admins by `GET /api/v1/system/health-alerts` and
+//! pushed as [`HealthAlertsChanged`] (`system.health_alerts`, admins only)
+//! whenever the list changes, as Elixir broadcasts `{:health_alerts, alerts}`
+//! on `health:alerts`.
+//!
+//! `SIMPLIFIED(health-alerts)`: Elixir's built-in torrent client observations
+//! (`built_in_blocked`, `built_in_low_disk`, and the built-in-client half of
+//! `all_download_clients_down`/`vpn_down`) have no health source here: the
+//! rqbit engine is not ported. A status change of the VPN also re-gathers at
+//! once in Elixir; here the VPN is read on the one-minute tick.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
+use mydia_events::{Audience, Event, EventBus};
 use mydia_http::services::Services;
 use serde::Serialize;
 use tokio::task::JoinHandle;
+use utoipa::ToSchema;
 
 use crate::hooks::{
     DownloadClientHealthSource, IndexerHealthSource, LibraryRootHealthSource,
-    LibraryRootObservation, LibraryRootState,
+    LibraryRootObservation, LibraryRootState, VpnHealthSource, VpnObservation,
 };
 
 /// How often the watcher gathers (`Alerts.@interval_ms`).
@@ -34,8 +41,11 @@ const LOG_EVERY: TimeDelta = TimeDelta::hours(1);
 
 /// A fatal condition that has lasted long enough to show to admins
 /// (`Mydia.Health.Alert`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HealthAlert {
+    /// The condition: `built_in_blocked`, `vpn_down`, `vpn_config_moved`,
+    /// `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`
+    /// or `library_root_missing:<id>`.
     pub key: String,
     pub title: String,
     pub detail: Option<String>,
@@ -43,6 +53,22 @@ pub struct HealthAlert {
     pub since: DateTime<Utc>,
     /// The admin page that fixes it.
     pub fix_path: String,
+}
+
+/// The current alert list, published whenever it changes (Elixir's
+/// `{:health_alerts, alerts}` on `health:alerts`). Admins only: Elixir never
+/// subscribes anyone else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HealthAlertsChanged {
+    pub alerts: Vec<HealthAlert>,
+}
+
+impl Event for HealthAlertsChanged {
+    const TOPIC: &'static str = "system.health_alerts";
+
+    fn audience(&self) -> Audience {
+        Audience::MinRole(Role::Admin)
+    }
 }
 
 /// One observed condition (`Evaluator.observation`).
@@ -152,6 +178,7 @@ impl Evaluator {
 pub struct HealthAlerts {
     clock: Arc<dyn Clock>,
     services: OnceLock<Services>,
+    events: OnceLock<EventBus>,
     alerts: RwLock<Vec<HealthAlert>>,
     evaluator: Mutex<Evaluator>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
@@ -171,6 +198,7 @@ impl HealthAlerts {
         Self {
             clock,
             services: OnceLock::new(),
+            events: OnceLock::new(),
             alerts: RwLock::new(Vec::new()),
             evaluator: Mutex::new(Evaluator::new()),
             scheduler: Mutex::new(None),
@@ -181,6 +209,11 @@ impl HealthAlerts {
     /// Installs the services whose hooks provide the observations.
     pub fn configure(&self, services: Services) {
         let _ = self.services.set(services);
+    }
+
+    /// Publishes every change of the list on `events`.
+    pub fn publish_on(&self, events: EventBus) {
+        let _ = self.events.set(events);
     }
 
     /// The alerts to show right now (`Alerts.current/0`).
@@ -206,20 +239,30 @@ impl HealthAlerts {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .evaluate(observations, now);
-        let mut current = self.alerts.write().unwrap_or_else(PoisonError::into_inner);
-        if *current != alerts {
-            current.clone_from(&alerts);
+        let changed = {
+            let mut current = self.alerts.write().unwrap_or_else(PoisonError::into_inner);
+            let changed = *current != alerts;
+            if changed {
+                current.clone_from(&alerts);
+            }
+            changed
+        };
+        // `since` is stable while an alert lasts, so this fires only when an
+        // alert appears, clears or its text changes.
+        if changed && let Some(events) = self.events.get() {
+            events.publish(HealthAlertsChanged {
+                alerts: alerts.clone(),
+            });
         }
         alerts
     }
 
     async fn gather(&self) -> HashMap<String, Option<Observation>> {
         let mut observations: HashMap<String, Option<Observation>> = HashMap::new();
-        // The built-in torrent client and VPN observations (Elixir's
-        // `built_in_blocked`, `vpn_down`, `built_in_low_disk`, `vpn_moved`,
-        // `vpn_config_moved`) have no health source here (the rqbit engine is
-        // not ported and `vpn` exposes no observation hook); an absent key is
-        // clear to the evaluator.
+        // The built-in torrent client observations (Elixir's
+        // `built_in_blocked`, `built_in_low_disk`) have no health source here
+        // (the rqbit engine is not ported); an absent key is clear to the
+        // evaluator.
         let Some(services) = self.services.get().cloned() else {
             return observations;
         };
@@ -251,6 +294,18 @@ impl HealthAlerts {
                     );
                 }
                 Err(error) => self.log_failure("indexer_status", &error),
+            }
+        }
+        if let Some(source) = services.get::<dyn VpnHealthSource>() {
+            match source.observations().await {
+                Ok(vpn) => {
+                    observations.insert("vpn_down".to_owned(), vpn.down.map(vpn_observation));
+                    observations.insert(
+                        "vpn_config_moved".to_owned(),
+                        vpn.config_moved.map(vpn_observation),
+                    );
+                }
+                Err(error) => self.log_failure("vpn_status", &error),
             }
         }
         if let Some(source) = services.get::<dyn LibraryRootHealthSource>() {
@@ -340,6 +395,15 @@ impl HealthAlerts {
         {
             handle.abort();
         }
+    }
+}
+
+fn vpn_observation(observation: VpnObservation) -> Observation {
+    Observation {
+        title: observation.title,
+        detail: Some(observation.detail),
+        fix_path: observation.fix_path,
+        immediate: observation.immediate,
     }
 }
 

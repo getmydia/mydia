@@ -22,6 +22,7 @@ use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
 use crate::errors::{
     ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
+use crate::health::{HealthAlert, HealthAlerts};
 use crate::hooks::ChangelogSeen;
 use crate::jobs_admin::{
     AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
@@ -36,6 +37,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/activity", get(activity))
         .route("/status", get(status))
+        .route("/health-alerts", get(health_alerts))
         .route("/playback-stats", get(playback_stats))
         .route("/errors", get(list_errors))
         .route("/errors/{id}", get(get_error).delete(delete_error))
@@ -58,6 +60,7 @@ pub(crate) fn routes() -> Router<AppState> {
     paths(
         activity,
         status,
+        health_alerts,
         playback_stats,
         list_errors,
         get_error,
@@ -81,6 +84,8 @@ pub(crate) fn routes() -> Router<AppState> {
         ActivityCategory,
         DatePreset,
         Status,
+        HealthAlert,
+        HealthAlertsResponse,
         DatabaseStatus,
         Adapter,
         SystemInfo,
@@ -180,6 +185,39 @@ pub(crate) async fn status(State(state): State<AppState>, AtLeast(_): AdminUser)
         .get::<UpdateCheckSlot>()
         .and_then(|slot| slot.get());
     Json(status)
+}
+
+/// The fatal health alerts (`Alerts.current/0`).
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub(crate) struct HealthAlertsResponse {
+    /// Oldest first; empty when nothing is wrong or the watcher is not running.
+    alerts: Vec<HealthAlert>,
+}
+
+/// The fatal health alerts the sidebar banner and the home card show to admins.
+/// Changes are pushed on the `system.health_alerts` event.
+#[utoipa::path(
+    get,
+    path = "/health-alerts",
+    operation_id = "system_list_health_alerts",
+    tag = "system",
+    responses(
+        (status = 200, description = "Current alerts", body = HealthAlertsResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn health_alerts(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Json<HealthAlertsResponse> {
+    Json(HealthAlertsResponse {
+        alerts: state
+            .services
+            .get::<HealthAlerts>()
+            .map(|alerts| alerts.current())
+            .unwrap_or_default(),
+    })
 }
 
 /// Query parameters of the playback stats.

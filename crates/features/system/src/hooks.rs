@@ -71,3 +71,31 @@ pub struct LibraryRootObservation {
 pub trait LibraryRootHealthSource: Send + Sync {
     async fn failing_roots(&self) -> Result<Vec<LibraryRootObservation>, String>;
 }
+
+/// One condition the built-in VPN reports to the fatal health-alert watcher
+/// (`Observations.vpn_down/2`, `Observations.vpn_config_moved/1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VpnObservation {
+    pub title: String,
+    pub detail: String,
+    pub fix_path: String,
+    /// A capability the container lacks stays missing until it is
+    /// recreated, so these skip the 10-minute grace.
+    pub immediate: bool,
+}
+
+/// The built-in VPN's current fatal conditions (`Mydia.Vpn.Status` and
+/// `Mydia.Vpn.Config` warnings, as `Observations` reads them). Implemented by
+/// `vpn`; `None` means the condition is clear.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VpnObservations {
+    /// `vpn_down`: the tunnel or a leak check is not working.
+    pub down: Option<VpnObservation>,
+    /// `vpn_config_moved`: VPN keys left in their old place in the YAML file.
+    pub config_moved: Option<VpnObservation>,
+}
+
+#[async_trait]
+pub trait VpnHealthSource: Send + Sync {
+    async fn observations(&self) -> Result<VpnObservations, String>;
+}

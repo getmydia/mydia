@@ -6070,6 +6070,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/health-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fatal health alerts the sidebar banner and the home card show to admins.
+         *     Changes are pushed on the `system.health_alerts` event.
+         */
+        get: operations["system_list_health_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/jobs": {
         parameters: {
             query?: never;
@@ -7706,6 +7726,32 @@ export interface components {
         Health: {
             status: string;
             version: string;
+        };
+        /**
+         * @description A fatal condition that has lasted long enough to show to admins
+         *     (`Mydia.Health.Alert`).
+         */
+        HealthAlert: {
+            detail?: string | null;
+            /** @description The admin page that fixes it. */
+            fix_path: string;
+            /**
+             * @description The condition: `built_in_blocked`, `vpn_down`, `vpn_config_moved`,
+             *     `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`
+             *     or `library_root_missing:<id>`.
+             */
+            key: string;
+            /**
+             * Format: date-time
+             * @description When the condition was first observed failing in this run.
+             */
+            since: string;
+            title: string;
+        };
+        /** @description The fatal health alerts (`Alerts.current/0`). */
+        HealthAlertsResponse: {
+            /** @description Oldest first; empty when nothing is wrong or the watcher is not running. */
+            alerts: components["schemas"]["HealthAlert"][];
         };
         HealthResponse: {
             data: components["schemas"]["HealthResult"];
@@ -26905,6 +26951,40 @@ export interface operations {
             };
             /** @description Error not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_health_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current alerts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAlertsResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

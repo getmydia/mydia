@@ -4657,6 +4657,7 @@ dependencies = [
  "mydia-http",
  "mydia-net",
  "mydia-settings",
+ "mydia-system",
  "regex",
  "serde",
  "serde_json",

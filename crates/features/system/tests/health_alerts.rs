@@ -12,11 +12,13 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::{TimeDelta, TimeZone as _, Utc};
 use mydia_core::clock::FixedClock;
+use mydia_events::{Audience, EventBus};
 use mydia_http::services::ServicesBuilder;
 use mydia_system::HealthAlerts;
+use mydia_system::HealthAlertsChanged;
 use mydia_system::hooks::{
     DownloadClientHealthSource, IndexerHealthSource, LibraryRootHealthSource,
-    LibraryRootObservation, LibraryRootState,
+    LibraryRootObservation, LibraryRootState, VpnHealthSource, VpnObservation, VpnObservations,
 };
 
 #[derive(Default)]
@@ -25,6 +27,14 @@ struct FakeSources {
     indexers: Mutex<Vec<String>>,
     roots: Mutex<Vec<LibraryRootObservation>>,
     fail_clients: Mutex<bool>,
+    vpn: Mutex<VpnObservations>,
+}
+
+#[async_trait]
+impl VpnHealthSource for FakeSources {
+    async fn observations(&self) -> Result<VpnObservations, String> {
+        Ok(self.vpn.lock().unwrap().clone())
+    }
 }
 
 #[async_trait]
@@ -62,6 +72,9 @@ fn setup() -> (Arc<FakeSources>, Arc<FixedClock>, Arc<HealthAlerts>) {
         .unwrap();
     builder
         .insert::<dyn LibraryRootHealthSource>(sources.clone())
+        .unwrap();
+    builder
+        .insert::<dyn VpnHealthSource>(sources.clone())
         .unwrap();
     let services = builder.build();
     let clock = Arc::new(FixedClock::new(
@@ -166,4 +179,71 @@ async fn scheduler_starts_and_stops_without_panicking() {
     alerts.spawn_scheduler();
     alerts.stop_scheduler();
     alerts.stop_scheduler();
+}
+
+fn vpn_observation(detail: &str, immediate: bool) -> VpnObservation {
+    VpnObservation {
+        title: "The built-in VPN is not working".to_owned(),
+        detail: detail.to_owned(),
+        fix_path: "/admin/settings#vpn-settings-row".to_owned(),
+        immediate,
+    }
+}
+
+#[tokio::test]
+async fn vpn_observations_raise_after_the_grace_period_or_at_once_when_immediate() {
+    let (sources, clock, alerts) = setup();
+    sources.vpn.lock().unwrap().down = Some(vpn_observation("The VPN tunnel is down.", false));
+    assert!(alerts.refresh().await.is_empty());
+    clock.advance(TimeDelta::minutes(10));
+    let raised = alerts.refresh().await;
+    assert_eq!(raised.len(), 1);
+    assert_eq!(raised[0].key, "vpn_down");
+    assert_eq!(raised[0].title, "The built-in VPN is not working");
+    assert_eq!(raised[0].detail.as_deref(), Some("The VPN tunnel is down."));
+    assert_eq!(raised[0].fix_path, "/admin/settings#vpn-settings-row");
+
+    // A capability the container lacks raises on the first gather.
+    let (sources, _clock, alerts) = setup();
+    sources.vpn.lock().unwrap().down = Some(vpn_observation("needs NET_ADMIN", true));
+    sources.vpn.lock().unwrap().config_moved = Some(VpnObservation {
+        title: "VPN settings in the YAML file are ignored".to_owned(),
+        detail: "moved".to_owned(),
+        fix_path: "/admin/settings#vpn-settings-row".to_owned(),
+        immediate: false,
+    });
+    let raised = alerts.refresh().await;
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].key, "vpn_down");
+}
+
+#[tokio::test]
+async fn a_changed_list_is_published_to_admins_and_an_unchanged_one_is_not() {
+    let (sources, clock, alerts) = setup();
+    let bus = EventBus::new(16);
+    alerts.publish_on(bus.clone());
+    let mut rx = bus.subscribe::<HealthAlertsChanged>();
+    sources.vpn.lock().unwrap().down = Some(vpn_observation("needs NET_ADMIN", true));
+
+    alerts.refresh().await;
+    let event = rx.try_recv().expect("published on the first change");
+    assert_eq!(event.alerts.len(), 1);
+    assert_eq!(event.alerts[0].key, "vpn_down");
+    assert_eq!(
+        mydia_events::Event::audience(&event),
+        Audience::MinRole(mydia_core::auth::Role::Admin)
+    );
+    assert_eq!(
+        <HealthAlertsChanged as mydia_events::Event>::TOPIC,
+        "system.health_alerts"
+    );
+
+    clock.advance(TimeDelta::minutes(1));
+    alerts.refresh().await;
+    assert!(rx.try_recv().is_err(), "same alerts, nothing published");
+
+    *sources.vpn.lock().unwrap() = VpnObservations::default();
+    clock.advance(TimeDelta::minutes(5));
+    alerts.refresh().await;
+    assert!(rx.try_recv().expect("cleared").alerts.is_empty());
 }

@@ -5,6 +5,7 @@ pub mod config;
 mod error;
 pub mod gate;
 pub mod gluetun;
+pub mod health;
 pub mod leak_check;
 pub mod manager;
 pub mod preflight;
@@ -47,6 +48,7 @@ impl Feature for VpnFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        services.insert::<dyn mydia_system::hooks::VpnHealthSource>(Arc::new(health::VpnHealth))?;
         services.insert(Arc::new(VpnService::new(ctx.config.clone())))
     }
 

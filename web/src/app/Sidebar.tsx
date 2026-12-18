@@ -5,6 +5,7 @@ import { AppLink, cx, navActive } from "../components/AppLink";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { sectionsQuery } from "../features/collections/api";
+import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
 import type { PluginPageLink } from "../features/plugins/api";
 import { useT } from "../i18n";
 import { ADMIN_HUBS, hubLandingPath, hubLabel, pageForPath } from "./adminNav";
@@ -319,9 +320,8 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
  * navigation by role (Library for everyone, Acquisition for editors, the
  * Admin hubs for admins), the running-jobs line and the account chip.
  *
- * SIMPLIFIED(shell): Elixir shows fatal health alerts to admins above the
- * navigation (`health_alert_banner/1`, from `Mydia.Health.Alerts`); the
- * system slice exposes no alert feed yet, so the banner never renders.
+ * Admins also get the fatal health alert banner above the navigation
+ * (`health_alert_banner/1`, from `Mydia.Health.Alerts`).
  */
 export function Sidebar({
   me,
@@ -336,6 +336,7 @@ export function Sidebar({
 }) {
   const t = useT();
   const admin = atLeast(me.role, "admin");
+  const health = useHealthAlerts(admin);
   return (
     <aside className="flex flex-col w-64 h-full bg-base-300">
       <div id="sidebar-brand" className="px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-base-300">
@@ -359,6 +360,8 @@ export function Sidebar({
           )}
         </div>
       </div>
+
+      <HealthAlertBanner alerts={health.alerts} now={health.now} />
 
       <nav aria-label="Sidebar" className="flex-1 min-h-0 overflow-y-auto">
         <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">

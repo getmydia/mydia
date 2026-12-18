@@ -25,7 +25,7 @@ pub mod visibility;
 pub use activity::{
     ActivityCategory, ActivityCreated, ActivityPage, ActivityQuery, ActivityView, DatePreset,
 };
-pub use health::{HealthAlert, HealthAlerts};
+pub use health::{HealthAlert, HealthAlerts, HealthAlertsChanged};
 pub use service::{System, SystemError};
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -81,6 +81,7 @@ impl Feature for SystemFeature {
         }
         if let Some(alerts) = state.services.get::<HealthAlerts>() {
             alerts.configure(state.services.clone());
+            alerts.publish_on(state.events.clone());
             alerts.spawn_scheduler();
         }
     }

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useMe } from "../../app/auth";
+import { atLeast, useMe } from "../../app/auth";
+import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
 import { backdropUrl, posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { shortDate, episodeCode } from "./dateNames";
@@ -991,6 +992,7 @@ export function HomePage() {
   const home = useQuery(homeQuery);
   const [editing, setEditing] = useState(false);
   const role = me.data?.role;
+  const health = useHealthAlerts(atLeast(role, "admin"));
   const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
   const stored = prefs.home_widgets;
   const widgets = resolve(role, stored);
@@ -1013,8 +1015,7 @@ export function HomePage() {
   });
 
   // SIMPLIFIED(page:/): the banner follows the user's preferences only; Elixir also hides it when the
-  // server's ENABLE_PLAYER switch is off, which the SPA cannot read yet. The fatal health alerts card
-  // that sits above it is not ported.
+  // server's ENABLE_PLAYER switch is off, which the SPA cannot read yet.
   const dismiss = useMutation({
     mutationFn: async () => {
       const { error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: { player_banner_dismissed: true } });
@@ -1039,6 +1040,8 @@ export function HomePage() {
           <HeroIcon name="hero-adjustments-horizontal" className="h-4 w-4" /> {t("Edit Home")}
         </button>
       </div>
+
+      <FatalAlertsCard alerts={health.alerts} now={health.now} />
 
       {!prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
         <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
