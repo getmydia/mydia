@@ -20,7 +20,7 @@ use crate::calendar::{CalendarEntry, Monitored};
 use crate::detail::{Meta, effective_poster};
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::listing::MediaKind;
-use crate::listing::query::slots;
+use crate::listing::query::{self, slots};
 use crate::{Library, LibraryError, scope};
 
 /// Entries per recently added rail.
@@ -298,19 +298,27 @@ impl Library {
     }
 
     /// `count_movies`, `count_tv_shows`, `count_added_since` (record
-    /// `inserted_at` within 7 days) and `count_downloaded_episodes`.
+    /// `inserted_at` within 7 days) and `count_downloaded_episodes`, under
+    /// the viewer's restrictions and exclusive-section claims (`exclude_opts/1`).
     async fn stats(&self, p: &Principal, now: DateTime<Utc>) -> Result<HomeStats, LibraryError> {
         let conn = self.db.conn();
-        let week_ago = UtcSeconds::new(now - Duration::days(WEEK_DAYS));
-        let of = |kind: &str| {
-            scope::restrict(
-                media_items::Entity::find().filter(media_items::Column::Type.eq(kind)),
-                p,
-            )
+        let claims = self.section_claims(p).await?;
+        let backend = self.db.backend();
+        let filter = |kind: &str| {
+            let mut section_filter = query::claimed(backend, &claims);
+            section_filter = section_filter.add(media_items::Column::Type.eq(kind));
+            if let Some(r) = scope::condition(p) {
+                section_filter = section_filter.add(r);
+            }
+            section_filter
         };
-        let shows = of("tv_show")
+        let movies_filter = filter("movie");
+        let shows_filter = filter("tv_show");
+        let week_ago = UtcSeconds::new(now - Duration::days(WEEK_DAYS));
+        let shows = media_items::Entity::find()
             .select_only()
             .column(media_items::Column::Id)
+            .filter(shows_filter.clone())
             .into_query();
         let to_file: RelationDef = media_file_episodes::Entity::belongs_to(media_files::Entity)
             .from(media_file_episodes::Column::MediaFileId)
@@ -332,13 +340,21 @@ impl Library {
             .count(conn)
             .await?;
         Ok(HomeStats {
-            movies: of("movie").count(conn).await?,
-            tv_shows: of("tv_show").count(conn).await?,
-            movies_added_7d: of("movie")
+            movies: media_items::Entity::find()
+                .filter(movies_filter.clone())
+                .count(conn)
+                .await?,
+            tv_shows: media_items::Entity::find()
+                .filter(shows_filter.clone())
+                .count(conn)
+                .await?,
+            movies_added_7d: media_items::Entity::find()
+                .filter(movies_filter)
                 .filter(media_items::Column::InsertedAt.gte(week_ago))
                 .count(conn)
                 .await?,
-            tv_shows_added_7d: of("tv_show")
+            tv_shows_added_7d: media_items::Entity::find()
+                .filter(shows_filter)
                 .filter(media_items::Column::InsertedAt.gte(week_ago))
                 .count(conn)
                 .await?,

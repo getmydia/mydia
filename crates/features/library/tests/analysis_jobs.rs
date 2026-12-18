@@ -24,6 +24,7 @@ use mydia_library::analysis::{
     FileAnalysis, FileAnalysisResult, HDR_BACKFILL, HdrBackfill,
 };
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::test_support::FakeS3;
 use mydia_library::{FileRef, Library, LibraryFeature};
 use mydia_media::synth::{self, Synth};
 use sea_orm::{ConnectionTrait as _, Statement};
@@ -81,6 +82,7 @@ struct Env {
     root: tempfile::TempDir,
     lib_id: Uuid,
     s3_id: Uuid,
+    fake: FakeS3,
     /// Parent of every file row that names none (`media_files_has_parent`).
     item: Uuid,
 }
@@ -116,8 +118,10 @@ async fn env(backend: mydia_db::Backend) -> Env {
         (lib_id, root_path),
         (s3_id, "s3://wasabi/media".to_owned()),
     ]));
+    let fake = FakeS3::start("media").await;
     let lib = Library::new(db.clone(), clock.clone(), mydia_events::EventBus::new(16))
-        .with_library_paths(Arc::new(roots));
+        .with_library_paths(Arc::new(roots))
+        .with_storage_backends(vec![fake.backend("wasabi")]);
     let jobs = Arc::new(Jobs::new(db.clone(), clock.clone()));
     Env {
         _db: test_db,
@@ -128,11 +132,18 @@ async fn env(backend: mydia_db::Backend) -> Env {
         root,
         lib_id,
         s3_id,
+        fake,
         item,
     }
 }
 
 impl Env {
+    /// Stores a local synthesized file under the fake S3 media prefix.
+    fn put_s3(&self, key: &str, local: &str) {
+        let bytes = std::fs::read(self.root.path().join(local)).unwrap();
+        self.fake.put(key, bytes);
+    }
+
     fn engine(&self, workers: Vec<Arc<dyn Worker>>) -> Engine {
         Engine::builder((*self.jobs).clone())
             .workers(workers)
@@ -275,6 +286,7 @@ async fn file_analysis_worker_fills_tech_metadata_from_ffprobe() {
     for backend in backends() {
         let e = env(backend).await;
         e.synth("Movie/movie.mkv", &Synth::default());
+        e.put_s3("media/r.mkv", "Movie/movie.mkv");
         let ok = e
             .file(
                 Some(e.lib_id),
@@ -354,7 +366,9 @@ async fn file_analysis_worker_fills_tech_metadata_from_ffprobe() {
         assert_eq!(row["analyzed_at"], Value::Null);
         let row = e.row(unresolved).await;
         assert_eq!(row["last_analysis_error"], json!(":path_not_resolved"));
-        // S3 files wait for storage backends; spent rows are not retried.
+        // S3 files are probed through a presigned URL; spent rows are not
+        // retried.
+        assert!(analyzed_at_is_now(&e.row(remote).await));
         assert_eq!(e.row(remote).await["analysis_attempts"], json!(0));
         assert_eq!(e.row(spent).await["last_analysis_error"], Value::Null);
 
@@ -500,6 +514,7 @@ async fn hdr_backfill_reprobes_legacy_rows_stamps_them_and_reschedules() {
     for backend in backends() {
         let e = env(backend).await;
         e.synth("Sdr/sdr.mkv", &Synth::default());
+        e.put_s3("media/r.mkv", "Sdr/sdr.mkv");
         let legacy = e
             .file(
                 Some(e.lib_id),
@@ -562,17 +577,17 @@ async fn hdr_backfill_reprobes_legacy_rows_stamps_them_and_reschedules() {
             "a missing file is stamped as is"
         );
         assert!(row["hdr_backfilled_at"].is_string());
-        assert_eq!(e.row(remote).await["hdr_backfilled_at"], Value::Null);
+        assert!(e.row(remote).await["hdr_backfilled_at"].is_string());
+        assert_eq!(e.row(remote).await["hdr_format"], Value::Null);
         assert_eq!(e.row(trashed).await["hdr_backfilled_at"], Value::Null);
         // The batch stamped rows, so a follow-up is scheduled 5 s later.
         assert_eq!(
             e.job_states("Mydia.Jobs.HdrBackfill").await,
             vec!["completed".to_owned(), "scheduled".to_owned()]
         );
-        // Only the S3 row stays pending: the next pass stamps nothing and
-        // does not reschedule.
+        // Every row was stamped: the next pass has nothing pending.
         let report = e.lib.run_hdr_backfill(None, 50).await.unwrap();
-        assert!(report.stamped.is_empty() && report.skipped == vec![remote]);
+        assert!(report.stamped.is_empty() && report.skipped.is_empty());
     }
 }
 

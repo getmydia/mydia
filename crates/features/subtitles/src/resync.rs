@@ -180,7 +180,7 @@ impl Subtitles {
 
     async fn attempt(&self, file: &PlayableFile, track_ref: &str) -> (Outcome, Option<f64>) {
         let pcm = Removed(tmp_path(file.id, track_ref));
-        let Some(path) = file.local_path.clone() else {
+        let Ok((input, _, _)) = self.media_input(file).await else {
             tracing::warn!(file_id = %file.id, "Subtitle re-sync could not read input: unresolved path");
             return (Outcome::Skipped(Skip::NoAudio), None);
         };
@@ -190,7 +190,7 @@ impl Subtitles {
         let args: Vec<OsString> = ["-v", "error", "-y", "-i"]
             .iter()
             .map(OsString::from)
-            .chain([path.clone().into_os_string()])
+            .chain([OsString::from(input)])
             .chain(
                 ["-vn", "-ac", "1", "-ar", "8000", "-f", "s16le"]
                     .iter()
@@ -204,7 +204,7 @@ impl Subtitles {
                 return (Outcome::Failed(":ffmpeg_not_found".into()), None);
             }
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "Subtitle re-sync could not read input");
+                tracing::warn!(%error, file_id = %file.id, "Subtitle re-sync could not read input");
                 return (Outcome::Skipped(Skip::NoAudio), None);
             }
         }

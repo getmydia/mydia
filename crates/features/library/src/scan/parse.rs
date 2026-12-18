@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use mydia_media_names::parser::{self, LibraryKind, ParsedKind};
+use mydia_media_names::parser::{self, ParsedKind};
 
 /// `%ParsedFileInfo{}`'s fields a scan reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,17 +21,26 @@ pub struct Parsed {
 // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir parses with the V3
 // `Mydia.Library.ReleaseParser` (tokenizer, classifier, resolver, folder
 // priors). Until it is ported this uses the shared `mydia_media_names`
-// parser: episode markers make a `tv_show`, otherwise a parsable title makes
-// a `movie`, else `unknown`. Sample/trailer/extra flags come from the
-// existing `SampleDetector` port (`imports::media_import::placement`). A full
-// port needs `release_parser/*` and `path_parser.ex`.
-/// Parses `path` (absolute) the way discovery does.
-pub fn parse_with_path(path: &str) -> Parsed {
+// parser with the library's kind (`movies` never yields an episode, so
+// "10x10 (2018)" is a movie), episode markers make a `tv_show`, otherwise a
+// parsable title makes a `movie`, else `unknown`. Sample/trailer/extra flags
+// come from the existing `SampleDetector` port (`imports::media_import::placement`).
+// A full port needs `release_parser/*` and `path_parser.ex`.
+/// Parses `path` (absolute) the way discovery does for a library of `kind`.
+pub fn parse_with_path_kind(path: &str, kind: parser::LibraryKind) -> Parsed {
     let (is_sample, is_trailer, is_extra) =
         crate::imports::media_import::placement::detection_flags(path);
     let p = Path::new(path);
     let root = p.parent().and_then(Path::parent).unwrap_or(Path::new("/"));
-    match parser::parse(p, root, LibraryKind::Mixed) {
+    let parsed = parser::parse(p, root, kind).or_else(|| {
+        // A series library's parser only yields episodes; classify a
+        // non-episode file as a movie anyway so `type_compatible` excludes it
+        // instead of treating it as an untyped candidate.
+        (kind == parser::LibraryKind::Series)
+            .then(|| parser::parse(p, root, parser::LibraryKind::Mixed))
+            .flatten()
+    });
+    match parsed {
         Some(file) => match file.kind {
             ParsedKind::Episode {
                 season,
@@ -63,6 +72,11 @@ pub fn parse_with_path(path: &str) -> Parsed {
             is_extra,
         },
     }
+}
+
+/// Parses `path` without a library-kind prior (mixed).
+pub fn parse_with_path(path: &str) -> Parsed {
+    parse_with_path_kind(path, parser::LibraryKind::Mixed)
 }
 
 // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): `Relink.episode_identity/1`
@@ -107,6 +121,20 @@ mod tests {
         );
         assert_eq!(episode_identity("/x/a.S02E05.mkv"), Some((2, vec![5])));
         assert_eq!(episode_identity("/x/Heat.mkv"), None);
+    }
+
+    #[test]
+    fn movies_library_kind_keeps_a_cross_named_movie() {
+        let movies = parser::LibraryKind::Movies;
+        let p = parse_with_path_kind("/movies/10x10 (2018)/10x10 (2018).mkv", movies);
+        assert_eq!(p.r#type, "movie");
+        assert_eq!(p.season, None);
+        assert!(p.episodes.is_empty());
+        // Without the kind prior the cross pattern reads as an episode.
+        assert_eq!(
+            parse_with_path("/movies/10x10 (2018)/10x10 (2018).mkv").r#type,
+            "tv_show"
+        );
     }
 
     #[test]

@@ -90,13 +90,8 @@ impl Subtitles {
         if row.media_file_id.0 != file.id {
             return Err(SubtitlesError::Unauthorized);
         }
-        let raw = match tokio::fs::read(&row.file_path).await {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Err(SubtitlesError::FileNotFound);
-            }
-            Err(e) => return Err(e.into()),
-        };
+        let bytes = self.read_stored_path(&row.file_path).await?;
+        let raw = String::from_utf8_lossy(&bytes).into_owned();
         let converted = format::convert(&raw, &row.format, format.as_str()).await?;
         let offset = self.offset_ms(file.id, &id.to_string()).await?;
         Ok(offset::shift(
@@ -112,16 +107,9 @@ impl Subtitles {
         index: u32,
         format: Fmt,
     ) -> Result<String, SubtitlesError> {
-        let path = local_media(file)?;
         let offset = self.offset_ms(file.id, &index.to_string()).await?;
-        let stat = std::fs::metadata(&path).map_err(|_| SubtitlesError::MediaFileNotFound)?;
-        let cached = cache_path(
-            file.id,
-            index,
-            (stat.modified().ok(), stat.len()),
-            format,
-            offset,
-        );
+        let (input, mtime, size) = self.media_input(file).await?;
+        let cached = cache_path(file.id, index, (mtime, size), format, offset);
         if let Ok(body) = tokio::fs::read_to_string(&cached).await {
             return Ok(body);
         }
@@ -133,23 +121,15 @@ impl Subtitles {
         if !track.deliverable {
             return Err(SubtitlesError::ImageSubtitle);
         }
-        let text = extract(&path, index, format).await?;
+        let text = extract(&input, index, format).await?;
         let shifted = offset::shift(&text, format.as_str(), i64::from(offset));
         write_cache(&cached, &shifted).await;
         Ok(shifted)
     }
 }
 
-/// The local file behind `file`, or [`SubtitlesError::MediaFileNotFound`].
-fn local_media(file: &PlayableFile) -> Result<PathBuf, SubtitlesError> {
-    match &file.local_path {
-        Some(path) if path.is_file() => Ok(path.clone()),
-        _ => Err(SubtitlesError::MediaFileNotFound),
-    }
-}
-
 /// `ffmpeg -v error -y -i IN -map 0:<idx> -f <srt|ass|webvtt> <tmp>`.
-async fn extract(media: &Path, index: u32, format: Fmt) -> Result<String, SubtitlesError> {
+async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, SubtitlesError> {
     let tools = Tools::from_env()?;
     let out = std::env::temp_dir().join(format!(
         "mydia-subextract-{}-{}.{}",
@@ -162,7 +142,7 @@ async fn extract(media: &Path, index: u32, format: Fmt) -> Result<String, Subtit
         "error".into(),
         "-y".into(),
         "-i".into(),
-        media.into(),
+        OsString::from(input),
         "-map".into(),
         format!("0:{index}").into(),
         "-f".into(),

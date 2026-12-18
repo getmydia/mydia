@@ -47,10 +47,7 @@ pub const AUTO_SEARCH_ON_ADD: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["AUTO_SEARCH_ON_ADD"])
-.default("true")
-.unconsumed(
-    "Mydia.Media.AddDefaults is not ported: no add path resolves search-on-add from this setting",
-);
+.default("true");
 
 pub const MINIMUM_AVAILABILITY: SettingDef = SettingDef::new(
     "media.minimum_availability",
@@ -68,8 +65,7 @@ pub const DEFAULT_SEASON_MONITORING: SettingDef = SettingDef::new(
     SettingKind::Select(SEASON_MONITORING_VALUES),
 )
 .env(&["DEFAULT_SEASON_MONITORING"])
-.default("all")
-.unconsumed("Mydia.Media.AddDefaults is not ported: no add path resolves season monitoring from this setting");
+.default("all");
 
 pub const MONITOR_BY_DEFAULT: SettingDef = SettingDef::new(
     "media.monitor_by_default",
@@ -78,10 +74,7 @@ pub const MONITOR_BY_DEFAULT: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["MONITOR_BY_DEFAULT"])
-.default("true")
-.unconsumed(
-    "Mydia.Media.AddDefaults is not ported: no add path resolves monitored from this setting",
-);
+.default("true");
 
 pub const SEASON_REFRESH_THRESHOLD_HOURS: SettingDef = SettingDef::new(
     "media.season_refresh_threshold_hours",

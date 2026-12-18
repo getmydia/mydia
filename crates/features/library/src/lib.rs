@@ -1,6 +1,7 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod add;
+pub mod add_defaults;
 pub mod analysis;
 mod api;
 pub mod api_items;
@@ -31,6 +32,7 @@ pub mod maintenance;
 pub mod match_media;
 pub mod pages;
 pub mod posters;
+mod quality_hooks;
 mod ranking;
 pub mod scan;
 pub mod scope;
@@ -108,6 +110,31 @@ impl Feature for LibraryFeature {
 
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
+    }
+
+    /// Provides the two hooks other slices look up in the library: the
+    /// `quality` slice's profile-usage backstop and the duplicate ranker's
+    /// quality-profile scorer.
+    fn provide(
+        &self,
+        ctx: &mydia_http::ProvideCtx,
+        services: &mut mydia_http::services::ServicesBuilder,
+    ) -> Result<(), String> {
+        use std::sync::Arc;
+        let usage: Arc<dyn mydia_quality::QualityProfileUsage> =
+            Arc::new(quality_hooks::LibraryQualityUsage { db: ctx.db.clone() });
+        services.insert(usage)?;
+        let quality = Arc::new(mydia_quality::QualityService::new(
+            ctx.db.clone(),
+            ctx.config.clone(),
+            ctx.events.clone(),
+            ctx.clock.clone(),
+        ));
+        let directory: Arc<dyn mydia_quality::QualityDirectory> = quality;
+        let scorer: Arc<dyn duplicates::ProfileScorer> =
+            Arc::new(quality_hooks::QualityProfileScorer { directory });
+        services.insert(scorer)?;
+        Ok(())
     }
 
     /// Elixir enqueues the one-shot `HdrBackfill`, `MonitoringRepair`, and

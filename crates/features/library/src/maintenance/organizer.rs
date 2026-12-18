@@ -291,10 +291,62 @@ async fn do_move_local(source: &str, dest: &str) -> Result<PlacedKind, String> {
     }
 }
 
-async fn atomic_copy_local(source: &str, dest: &str) -> Result<(), String> {
+/// `FileOrganizer.partial_path/1`: the deterministic hidden sibling a copy is
+/// assembled in: `Path.dirname(dest) <> "/.mydia-partial-" <> phash2(dest)`.
+pub(crate) fn partial_path(dest: &str) -> std::path::PathBuf {
     let dest_path = Path::new(dest);
     let dir = dest_path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp = dir.join(format!(".mydia-partial-{}", Uuid::new_v4().simple()));
+    dir.join(format!(".mydia-partial-{}", phash2(dest.as_bytes())))
+}
+
+/// Erlang's `:erlang.phash2/1` over a binary (range 2^27), the `block_hash`
+/// lookup2 mix from `erts`' `utils.c`. Only needed to name partial files the
+/// way Elixir does.
+fn phash2(bytes: &[u8]) -> u32 {
+    const HCONST: u32 = 0x9e37_79b9;
+    fn mix(mut a: u32, mut b: u32, mut c: u32) -> (u32, u32, u32) {
+        a = a.wrapping_sub(b).wrapping_sub(c) ^ (c >> 13);
+        b = b.wrapping_sub(c).wrapping_sub(a) ^ (a << 8);
+        c = c.wrapping_sub(a).wrapping_sub(b) ^ (b >> 13);
+        a = a.wrapping_sub(b).wrapping_sub(c) ^ (c >> 12);
+        b = b.wrapping_sub(c).wrapping_sub(a) ^ (a << 16);
+        c = c.wrapping_sub(a).wrapping_sub(b) ^ (b >> 5);
+        a = a.wrapping_sub(b).wrapping_sub(c) ^ (c >> 3);
+        b = b.wrapping_sub(c).wrapping_sub(a) ^ (a << 10);
+        c = c.wrapping_sub(a).wrapping_sub(b) ^ (b >> 15);
+        (a, b, c)
+    }
+    fn word(bytes: &[u8]) -> u32 {
+        bytes
+            .iter()
+            .rev()
+            .fold(0u32, |acc, byte| (acc << 8) | u32::from(*byte))
+    }
+    let konst = HCONST.wrapping_mul(13);
+    let (mut a, mut b, mut c) = (HCONST, HCONST, konst);
+    let mut chunks = bytes.chunks_exact(12);
+    for chunk in &mut chunks {
+        a = a.wrapping_add(word(&chunk[0..4]));
+        b = b.wrapping_add(word(&chunk[4..8]));
+        c = c.wrapping_add(word(&chunk[8..12]));
+        (a, b, c) = mix(a, b, c);
+    }
+    let rest = chunks.remainder();
+    c = c.wrapping_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX));
+    a = a.wrapping_add(word(&rest[..rest.len().min(4)]));
+    if rest.len() > 4 {
+        b = b.wrapping_add(word(&rest[4..rest.len().min(8)]));
+    }
+    if rest.len() > 8 {
+        c = c.wrapping_add(word(&rest[8..]) << 8);
+    }
+    mix(a, b, c).2 & 0x07ff_ffff
+}
+
+async fn atomic_copy_local(source: &str, dest: &str) -> Result<(), String> {
+    let dest_path = Path::new(dest);
+    let tmp = partial_path(dest);
+    let _ = tokio::fs::remove_file(&tmp).await;
     let result: Result<(), String> = async {
         tokio::fs::copy(source, &tmp)
             .await

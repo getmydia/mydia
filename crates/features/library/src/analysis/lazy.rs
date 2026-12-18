@@ -11,26 +11,22 @@ use sea_orm::{ColumnTrait as _, QueryFilter as _};
 use serde_json::{Map, Value};
 
 use super::MAX_ATTEMPTS;
-use super::analyzer::{self, FFPROBE_TIMEOUT};
+use super::analyzer::FFPROBE_TIMEOUT;
 use super::apply::ApplyOutcome;
 use crate::Library;
 use crate::PlayableFile;
 use crate::entities::media_files;
 
 impl Library {
-    /// `Candidates.ensure_codec_info/1`. A local file never analyzed (with
+    /// `Candidates.ensure_codec_info/1`. A file never analyzed (with
     /// attempts left) is probed now through [`Library::apply_analysis`] and
     /// returned as stored afterwards; an analyzed file without a duration
     /// gets one from ffprobe, written to `metadata.duration`. Anything that
-    /// fails leaves `file` as it was. Files on `s3://` roots are left alone
-    /// until storage backends land.
+    /// fails leaves `file` as it was. Local files and S3 objects (through a
+    /// presigned URL, `Storage.input/1`) are handled alike.
     // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): only streaming candidates call this
-    // on-play fallback; Elixir also calls it from the raw stream controller. Files
-    // on `s3://` roots are left alone until storage backends are ported.
+    // on-play fallback; Elixir also calls it from the raw stream controller.
     pub async fn ensure_codec_info(&self, file: PlayableFile) -> PlayableFile {
-        let Some(path) = file.local_path.clone() else {
-            return file;
-        };
         let Ok(Some(row)) = media_files::Entity::find_by_id(DbUuid(file.id))
             .one(self.db.conn())
             .await
@@ -39,10 +35,10 @@ impl Library {
         };
         let tools = Tools::from_env().ok();
         if row.analyzed_at.is_none() {
-            if row.analysis_attempts >= MAX_ATTEMPTS || tokio::fs::metadata(&path).await.is_err() {
+            if row.analysis_attempts >= MAX_ATTEMPTS {
                 return file;
             }
-            let result = analyzer::analyze(tools.as_ref(), &path).await;
+            let result = self.analyze_file_row(tools.as_ref(), &row).await;
             return match self.apply_analysis(file.id, result).await {
                 Ok(ApplyOutcome::Applied | ApplyOutcome::AlreadyAnalyzed) => {
                     let Ok(Some(row)) = media_files::Entity::find_by_id(DbUuid(file.id))
@@ -70,7 +66,10 @@ impl Library {
             return file;
         }
         let Some(tools) = tools else { return file };
-        let Some(duration) = probe_duration(&tools, &path).await else {
+        let Ok((input, _)) = self.media_input(&file).await else {
+            return file;
+        };
+        let Some(duration) = probe_duration(&tools, &input).await else {
             return file;
         };
         let mut map = match row
@@ -100,10 +99,24 @@ impl Library {
             ..file
         }
     }
+
+    /// `ThumbnailGenerator.get_duration/1`: ffprobe over a local path or a
+    /// presigned URL.
+    async fn media_input(
+        &self,
+        file: &PlayableFile,
+    ) -> Result<(String, Option<i64>), crate::storage::StorageError> {
+        if let Some(local) = file.local_path.clone() {
+            return Ok((local.to_string_lossy().into_owned(), None));
+        }
+        let source = self.file_source(file).await?;
+        let input = source.input().await?;
+        Ok((input, None))
+    }
 }
 
 /// `ThumbnailGenerator.get_duration/1`.
-async fn probe_duration(tools: &Tools, path: &std::path::Path) -> Option<f64> {
+async fn probe_duration(tools: &Tools, input: &str) -> Option<f64> {
     let mut args: Vec<OsString> = [
         "-v",
         "error",
@@ -115,7 +128,7 @@ async fn probe_duration(tools: &Tools, path: &std::path::Path) -> Option<f64> {
     .into_iter()
     .map(OsString::from)
     .collect();
-    args.push(path.into());
+    args.push(OsString::from(input));
     let out = tools
         .run(Tool::Ffprobe, &args, FFPROBE_TIMEOUT)
         .await

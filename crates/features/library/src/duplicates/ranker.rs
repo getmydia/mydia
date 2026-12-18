@@ -35,14 +35,15 @@ pub struct ScoredFile {
     pub bitrate: Option<i32>,
     pub size: Option<i64>,
     pub metadata: Option<Value>,
+    pub relative_path: Option<String>,
+    pub source: Option<String>,
+    pub audio_codec_raw: Option<String>,
+    pub audio_languages: Vec<String>,
 }
 
 /// `Upgrades.Comparator.score_file/3`, provided by the slice that owns
-/// quality profiles. Without one, every group takes the fallback ranker.
+/// quality profiles.
 #[async_trait]
-// SIMPLIFIED(page:/admin/duplicates): no slice provides this yet (the quality
-// slice will port `Upgrades.Comparator.score_file/3`), so every group is ranked
-// by the resolution/bitrate fallback even when its item has a quality profile.
 pub trait ProfileScorer: Send + Sync {
     /// One score per file against the profile, `None` for an unscorable
     /// file (never analyzed, or the profile has no quality standards, or
@@ -108,6 +109,24 @@ fn fallback_key(f: &GroupFile) -> (u32, i32, i64, u8, i64, Uuid) {
 
 fn scored(f: &GroupFile) -> ScoredFile {
     let m = &f.model;
+    let metadata = m
+        .metadata
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Value>(s).ok());
+    let audio_languages = metadata
+        .as_ref()
+        .and_then(|v| v.get("streams"))
+        .and_then(Value::as_array)
+        .map(|streams| {
+            streams
+                .iter()
+                .filter(|s| s.get("type").and_then(Value::as_str) == Some("audio"))
+                .filter_map(|s| s.get("language").and_then(Value::as_str))
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
     ScoredFile {
         id: m.id.0,
         analyzed: m.analyzed_at.is_some(),
@@ -119,10 +138,17 @@ fn scored(f: &GroupFile) -> ScoredFile {
         dolby_vision_bl_compat_id: m.dolby_vision_bl_compat_id,
         bitrate: m.bitrate,
         size: m.size,
-        metadata: m
-            .metadata
-            .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok()),
+        source: metadata
+            .as_ref()
+            .and_then(|v| v.get("source").and_then(Value::as_str))
+            .map(str::to_owned),
+        audio_codec_raw: metadata
+            .as_ref()
+            .and_then(|v| v.get("audio_codec_raw").and_then(Value::as_str))
+            .map(str::to_owned),
+        relative_path: m.relative_path.clone(),
+        metadata,
+        audio_languages,
     }
 }
 

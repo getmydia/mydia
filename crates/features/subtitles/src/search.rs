@@ -2,7 +2,7 @@
 //! `search_subtitles/2`, `download_from_result/2`, `Downloader`, and the
 //! season logic of `Mydia.Jobs.SubtitleSearch`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
 use mydia_config::{ConfigHandle, ServerConfig};
@@ -505,20 +505,16 @@ impl SubtitleSearch {
             DetectError::Unsupported(f) => DownloadError::UnsupportedContent(f),
             DetectError::Unrecognized => DownloadError::UnrecognizedContent,
         })?;
-        let media_path = subject
-            .file
-            .local_path
-            .clone()
-            .ok_or(DownloadError::PathNotResolved)?;
+        let media_path = media_storage_path(&subject).ok_or(DownloadError::PathNotResolved)?;
         if !LANGUAGE.is_match(&payload.language) {
             return Err(DownloadError::InvalidLanguage);
         }
         let final_path = destination(&media_path, &payload.language, format);
-        if tokio::fs::try_exists(&final_path).await.unwrap_or(false) {
+        if self.subtitles.stored_path_exists(&final_path).await {
             return Err(DownloadError::AlreadyExists);
         }
         self.check_ownership(&subject, &final_path).await?;
-        write_exclusive(&final_path, &content).await?;
+        write_subtitle(self, &final_path, &content).await?;
 
         let now = UtcSeconds::new(self.now());
         let row = subtitles::ActiveModel {
@@ -527,7 +523,7 @@ impl SubtitleSearch {
             language: Set(payload.language.clone()),
             provider: Set(provider.kind.as_str().to_owned()),
             subtitle_hash: Set(payload.subtitle_hash.clone()),
-            file_path: Set(final_path.to_string_lossy().into_owned()),
+            file_path: Set(final_path.clone()),
             format: Set(format.to_owned()),
             rating: Set(payload.rating.map(DbFloat)),
             download_count: Set(payload.download_count.and_then(|n| i32::try_from(n).ok())),
@@ -568,7 +564,15 @@ impl SubtitleSearch {
                 Ok(row)
             }
             Err(e) => {
-                let _ = tokio::fs::remove_file(&final_path).await;
+                if final_path.starts_with("s3://") {
+                    if let Some(storage) = self.subtitles.storage()
+                        && let Ok(source) = storage.at(&final_path).await
+                    {
+                        let _ = source.delete().await;
+                    }
+                } else {
+                    let _ = tokio::fs::remove_file(&final_path).await;
+                }
                 tracing::error!(error = %e, "Failed to persist subtitle to database");
                 Err(e)
             }
@@ -581,15 +585,12 @@ impl SubtitleSearch {
     async fn check_ownership(
         &self,
         subject: &SubtitleSubject,
-        final_path: &Path,
+        final_path: &str,
     ) -> Result<(), DownloadError> {
-        let (Some(library), Some(dir)) = (subject.library_path_id, final_path.parent()) else {
+        let Some(library) = subject.library_path_id else {
             return Ok(());
         };
-        let Some(filename) = final_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-        else {
+        let Some((dir, filename)) = final_path.rsplit_once('/') else {
             return Ok(());
         };
         let siblings = self
@@ -600,7 +601,7 @@ impl SubtitleSearch {
         let matches: Vec<_> = siblings
             .into_iter()
             .filter_map(|s| {
-                let base = basename(&s.local_path);
+                let base = basename_str(&s.path);
                 filename
                     .starts_with(&base)
                     .then_some((s, base.chars().count()))
@@ -625,16 +626,64 @@ impl SubtitleSearch {
     }
 }
 
-/// `Sidecars.basename_for/1`: the file name without its extension.
-fn basename(path: &Path) -> String {
-    path.file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default()
+/// `MediaFile.storage_path/1` for a subtitle subject's file.
+fn media_storage_path(subject: &SubtitleSubject) -> Option<String> {
+    if let Some(local) = &subject.file.local_path {
+        return Some(local.to_string_lossy().into_owned());
+    }
+    let root = subject.file.library_root.as_deref()?;
+    let rel = subject.file.relative_path.as_deref()?;
+    if root.starts_with("s3://") {
+        Some(format!(
+            "{}/{}",
+            root.trim_end_matches('/'),
+            rel.trim_start_matches('/')
+        ))
+    } else {
+        None
+    }
 }
 
-fn destination(media: &Path, language: &str, format: &str) -> PathBuf {
-    let dir = media.parent().unwrap_or_else(|| Path::new("/"));
-    dir.join(format!("{}.{language}.{format}", basename(media)))
+/// `Sidecars.basename_for/1`: the file name without its extension.
+fn basename_str(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.rsplit_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .to_owned()
+}
+
+fn destination(media: &str, language: &str, format: &str) -> String {
+    let base = basename_str(media);
+    match media.rsplit_once('/') {
+        Some((dir, _)) if !dir.is_empty() => format!("{dir}/{base}.{language}.{format}"),
+        Some((_, _)) => format!("/{base}.{language}.{format}"),
+        None => format!("{base}.{language}.{format}"),
+    }
+}
+
+async fn write_subtitle(
+    search: &SubtitleSearch,
+    path: &str,
+    content: &[u8],
+) -> Result<(), DownloadError> {
+    if path.starts_with("s3://") {
+        let storage = search.library.storage();
+        let source = storage
+            .at(path)
+            .await
+            .map_err(|e| DownloadError::Store(e.to_string()))?;
+        return source
+            .put_binary(content.to_vec(), true, true)
+            .await
+            .map_err(|e| {
+                if e.kind == mydia_library::storage::StorageErrorKind::Exists {
+                    DownloadError::Store(":eexist".into())
+                } else {
+                    DownloadError::Store(e.to_string())
+                }
+            });
+    }
+    write_exclusive(Path::new(path), content).await
 }
 
 async fn write_exclusive(path: &Path, content: &[u8]) -> Result<(), DownloadError> {

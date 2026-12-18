@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use mydia_db::types::DbUuid;
 use regex::Regex;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::ImportContext;
@@ -222,9 +223,10 @@ pub(crate) async fn item_destination_dir(
     item: &media_items::Model,
     episode: Option<&episodes::Model>,
     lp: &LibraryPathData,
+    prefer_file_id: Option<Uuid>,
 ) -> Result<String, LibraryError> {
     if item.r#type == "movie" {
-        if let Some(existing) = existing_item_folder(lib, item, lp, None, None).await? {
+        if let Some(existing) = existing_item_folder(lib, item, lp, None, prefer_file_id).await? {
             return Ok(existing);
         }
         if lp.auto_organize {
@@ -282,7 +284,16 @@ pub(crate) async fn build_destination_path(
     if let Some(item) = &ctx.item
         && (matches!(item.r#type.as_str(), "movie" | "tv_show") || ctx.episode.is_some())
     {
-        return item_destination_dir(lib, item, ctx.episode.as_ref(), lp).await;
+        // `Paths.upgrade_target_id/1`: a movie upgrade lands in the folder its
+        // replaced file already occupies, not the item's fullest folder.
+        let prefer_file_id = ctx
+            .download
+            .metadata
+            .as_ref()
+            .and_then(|m| m.get("upgrade_target_media_file_id"))
+            .and_then(Value::as_str)
+            .and_then(|id| Uuid::parse_str(id).ok());
+        return item_destination_dir(lib, item, ctx.episode.as_ref(), lp, prefer_file_id).await;
     }
     Ok(crate::maintenance::dirs::join_storage(
         &lp.path,

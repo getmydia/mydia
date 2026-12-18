@@ -11,6 +11,7 @@ use mydia_indexers::jobs::{MOVIE_SEARCH, TV_SHOW_SEARCH};
 use mydia_jobs::{Inserted, Jobs, JobsError};
 use mydia_library::LibraryError;
 use mydia_library::add::{AddFieldError, AddMediaError, AddMediaInput, AddMediaOutcome};
+use mydia_library::add_defaults::AddDefaultsOptions;
 use mydia_library::edits::MonitoringPreset;
 use mydia_metadata::content_rating::min_age;
 use serde_json::{Value, json};
@@ -19,7 +20,7 @@ use uuid::Uuid;
 use super::types::{
     AddMediaPayload, AddMovieInput, AddTvShowInput, Episode, EpisodeMonitoringPreset,
     EpisodePayload, MediaItemPayload, RemoveDownloadPayload, RemoveMediaItemInput,
-    RemoveMediaItemPayload, SearchPayload, SeasonMonitoring, UserError, UserErrorCode,
+    RemoveMediaItemPayload, SearchPayload, UserError, UserErrorCode,
 };
 use super::{Action, LibCtx, internal, non_null};
 use crate::writes::{self, AddBase};
@@ -434,19 +435,34 @@ impl Mutation {
         let run = async {
             lib.authorize(Action::ManageLibrary)?;
             let search_now = input.search_now.unwrap_or(false);
-            let base = match add_base(
+            let user_id = (lib.principal.method != AuthMethod::LibraryEnvKey)
+                .then_some(lib.principal.user_id);
+            let defaults = lib
+                .library()
+                .resolve_add_defaults(user_id, "movie", AddDefaultsOptions::default())
+                .await;
+            let monitored = input.monitored.unwrap_or(defaults.monitored);
+            let mut base = match add_base(
                 lib,
                 input.quality_profile_id.clone(),
                 input.library_path_id.clone(),
-                input.monitored.unwrap_or(true),
+                monitored,
                 None,
             ) {
                 Ok(base) => base,
                 Err(error) => return Ok(add_failure(vec![error])),
             };
-            let Ok(resolved) = writes::resolve_movie(&lib.state, input.tmdb_id, &base).await else {
+            base.quality_profile_id = base.quality_profile_id.or(defaults.quality_profile_id);
+            let Ok(mut resolved) = writes::resolve_movie(&lib.state, input.tmdb_id, &base).await
+            else {
                 return Ok(add_failure(vec![metadata_unavailable()]));
             };
+            if resolved.library_path_id.is_none() {
+                resolved.library_path_id = defaults
+                    .library_path_id
+                    .as_deref()
+                    .and_then(|id| Uuid::parse_str(id).ok());
+            }
             let rating = content_rating_for(&resolved);
             match lib.library().add_media(resolved).await {
                 Ok(AddMediaOutcome::Created(id)) => {
@@ -497,23 +513,51 @@ impl Mutation {
                     &["input"],
                 )]));
             }
-            let season_monitoring = input.season_monitoring.unwrap_or(SeasonMonitoring::All);
+            let season_monitoring = input.season_monitoring;
             let search_now = input.search_now.unwrap_or(false);
-            let base = match add_base(
+            let user_id = (lib.principal.method != AuthMethod::LibraryEnvKey)
+                .then_some(lib.principal.user_id);
+            let defaults = lib
+                .library()
+                .resolve_add_defaults(
+                    user_id,
+                    "tv_show",
+                    AddDefaultsOptions {
+                        season_monitoring: season_monitoring
+                            .map(|preset| preset.as_str().to_owned()),
+                        ..AddDefaultsOptions::default()
+                    },
+                )
+                .await;
+            let monitored = input.monitored.unwrap_or(defaults.monitored);
+            let mut base = match add_base(
                 lib,
                 input.quality_profile_id.clone(),
                 input.library_path_id.clone(),
-                input.monitored.unwrap_or(true),
-                Some(season_monitoring.monitor_new_seasons().to_owned()),
+                monitored,
+                Some(defaults.monitor_new_seasons().to_owned()),
             ) {
                 Ok(base) => base,
                 Err(error) => return Ok(add_failure(vec![error])),
             };
-            let Ok(resolved) =
+            base.quality_profile_id = base.quality_profile_id.or(defaults.quality_profile_id);
+            base.library_path_id = base.library_path_id.or_else(|| {
+                defaults
+                    .library_path_id
+                    .as_deref()
+                    .and_then(|id| Uuid::parse_str(id).ok())
+            });
+            let Ok(mut resolved) =
                 writes::resolve_tv_show(&lib.state, input.tvdb_id, input.tmdb_id, &base).await
             else {
                 return Ok(add_failure(vec![metadata_unavailable()]));
             };
+            if resolved.library_path_id.is_none() {
+                resolved.library_path_id = defaults
+                    .library_path_id
+                    .as_deref()
+                    .and_then(|id| Uuid::parse_str(id).ok());
+            }
             let rating = content_rating_for(&resolved);
             match lib.library().add_media(resolved).await {
                 Ok(AddMediaOutcome::Created(id)) => {
@@ -533,7 +577,7 @@ impl Mutation {
                     if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
                         &jobs,
                         id,
-                        Some(season_monitoring.as_str()),
+                        Some(defaults.season_monitoring.as_str()),
                         search_now,
                     )
                     .await
@@ -548,7 +592,7 @@ impl Mutation {
                             &metadata,
                             &lib.library(),
                             id,
-                            season_monitoring.as_str(),
+                            defaults.season_monitoring.as_str(),
                         )
                         .await
                         {

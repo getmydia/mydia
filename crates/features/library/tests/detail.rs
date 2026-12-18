@@ -494,7 +494,7 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
         let mut updates = bus.subscribe::<ItemUpdated>();
         let l = lib_on(db, bus.clone());
         let p = user();
-        let expected = |reason: &str, changes: Option<Value>| {
+        let expected_as = |actor_id: &str, reason: &str, changes: Option<Value>| {
             let mut metadata = json!({"title": "Show", "media_type": "tv_show", "reason": reason});
             if let Some(c) = changes {
                 metadata["changes"] = c;
@@ -503,12 +503,15 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
                 category: "media".into(),
                 kind: "media_item.updated".into(),
                 actor_type: Some("user".into()),
-                actor_id: Some(p.user_id.to_string()),
+                actor_id: Some(actor_id.to_owned()),
                 resource_type: Some("media_item".into()),
                 resource_id: Some(show),
                 severity: Severity::Info,
                 metadata,
             }
+        };
+        let expected = |reason: &str, changes: Option<Value>| {
+            expected_as(&p.user_id.to_string(), reason, changes)
         };
         let none = |rx: &mut tokio::sync::broadcast::Receiver<ActivityRecord>| {
             matches!(rx.try_recv(), Err(TryRecvError::Empty))
@@ -548,7 +551,7 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             .unwrap();
         assert_eq!(
             record(&mut records),
-            expected("New season monitoring set to none", None)
+            expected_as("media_context", "New season monitoring set to none", None)
         );
         assert_eq!(
             item(db, show).await.monitor_new_seasons.as_deref(),
@@ -559,7 +562,7 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             .unwrap();
         assert_eq!(
             record(&mut records),
-            expected("New season monitoring set to none", None)
+            expected_as("media_context", "New season monitoring set to none", None)
         );
 
         while updates.try_recv().is_ok() {}
@@ -619,7 +622,7 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
         );
         assert_eq!(
             record(&mut records),
-            expected("New season monitoring set to all", None)
+            expected_as("media_context", "New season monitoring set to all", None)
         );
         assert_eq!(
             record(&mut records),
@@ -649,8 +652,8 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             ActivityRecord {
                 category: "media".into(),
                 kind: "media_item.monitoring_changed".into(),
-                actor_type: Some("user".into()),
-                actor_id: Some(p.user_id.to_string()),
+                actor_type: Some("system".into()),
+                actor_id: Some("media_context".into()),
                 resource_type: Some("media_item".into()),
                 resource_id: Some(other),
                 severity: Severity::Info,

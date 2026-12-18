@@ -643,6 +643,7 @@ impl Library {
         if has_unresolved {
             tracing::info!(download_id = %ctx.download.id, "Partial import complete, unresolved files flagged");
         }
+        self.notify_media_servers(None).await;
         Ok(())
     }
 
@@ -734,6 +735,7 @@ impl Library {
                     );
                 }
             }
+            self.notify_media_servers(None).await;
             return Ok(());
         }
         tracing::warn!(

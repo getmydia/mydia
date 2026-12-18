@@ -56,6 +56,24 @@ pub fn scan(root: &Path) -> Result<Vec<FoundFile>, WalkError> {
     Ok(files)
 }
 
+/// `Scanner.scan_location/2` on an `s3://` prefix: one prefix listing,
+/// skipping the trash, each `FoundFile.path` its `s3://` storage path.
+pub async fn scan_s3(
+    location: &crate::storage::Location,
+    root: &str,
+) -> Result<Vec<FoundFile>, crate::storage::StorageError> {
+    let entries = location.list().await?;
+    Ok(entries
+        .into_iter()
+        .filter(|e| video_file(Path::new(&e.relative_path)))
+        .map(|entry| FoundFile {
+            path: crate::maintenance::dirs::join_storage(root, &entry.relative_path),
+            size: i64::try_from(entry.size).unwrap_or(i64::MAX),
+            modified_at: entry.mtime,
+        })
+        .collect())
+}
+
 fn validate(root: &Path) -> Result<(), WalkError> {
     let meta = match std::fs::metadata(root) {
         Ok(m) => m,
@@ -118,6 +136,9 @@ fn walk(dir: &Path, files: &mut Vec<FoundFile>) {
 /// `Path.join(root, relative)`, as Elixir builds absolute paths from rows
 /// (a leading `/` on `relative` is ignored).
 pub fn absolute(root: &str, relative: &str) -> String {
+    if root.starts_with("s3://") {
+        return crate::maintenance::dirs::join_storage(root, relative);
+    }
     PathBuf::from(root)
         .join(relative.trim_start_matches('/'))
         .to_string_lossy()
@@ -127,6 +148,9 @@ pub fn absolute(root: &str, relative: &str) -> String {
 /// `Path.relative_to(path, root)`: `path` with the root prefix removed, or
 /// `path` itself when it is not under `root`.
 pub fn relative(path: &str, root: &str) -> String {
+    if path.starts_with("s3://") || root.starts_with("s3://") {
+        return crate::maintenance::dirs::relative_to(path, root);
+    }
     Path::new(path)
         .strip_prefix(root)
         .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned())

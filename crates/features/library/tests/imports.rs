@@ -1157,18 +1157,17 @@ async fn delete_drain_removes_files_and_records_failures_and_owned_paths() {
         std::fs::remove_file(Path::new(&root).join("missing.mkv")).unwrap();
 
         let stats = e.lib.drain_delete_candidates(e.lp_id).await.unwrap();
-        assert_eq!(stats.deleted, 1);
+        assert_eq!(stats.deleted, 2);
         assert_eq!(stats.skipped, 1);
-        assert_eq!(stats.failed, 1);
+        assert_eq!(stats.failed, 0);
         assert!(!Path::new(&root).join("gone.mkv").exists());
         assert!(Path::new(&root).join("owned.mkv").exists());
+        // `File.rm/1` treats a file already gone as deleted, so no row is
+        // restored with a failure.
         let rows = e
             .query("SELECT relative_path, queued_op, queue_error FROM import_candidates")
             .await;
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0]["relative_path"], "missing.mkv");
-        assert_eq!(rows[0]["queued_op"], "");
-        assert!(rows[0]["queue_error"].starts_with("Could not delete from disk:"));
+        assert!(rows.is_empty());
     }
 }
 

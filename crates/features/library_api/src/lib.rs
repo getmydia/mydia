@@ -17,6 +17,8 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Job, Outcome, Worker, WorkerDef};
 use mydia_library::Library;
+use mydia_library::hooks::{AddPreferences, UserAddPreferences};
+use uuid::Uuid;
 
 use crate::http::EnvKey;
 
@@ -59,6 +61,41 @@ impl Worker for LibraryRevisionClockWorker {
                 Outcome::Error(error.to_string())
             }
         }
+    }
+}
+
+/// The `AddPreferences` hook over `accounts`: maps the stored `add_*`
+/// preference keys onto [`UserAddPreferences`].
+struct AccountsAddPreferences {
+    accounts: mydia_accounts::Accounts,
+}
+
+#[async_trait::async_trait]
+impl AddPreferences for AccountsAddPreferences {
+    async fn add_preferences(&self, user_id: Uuid) -> Result<UserAddPreferences, String> {
+        let prefs = self
+            .accounts
+            .preferences(user_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        let text = |key: &str| {
+            prefs
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        };
+        let boolean = |key: &str| prefs.get(key).and_then(serde_json::Value::as_bool);
+        let quality_profile_id =
+            text("add_quality_profile_id").and_then(|raw| Uuid::parse_str(&raw).ok());
+        Ok(UserAddPreferences {
+            movie_library_path_id: text("add_movie_library_path_id"),
+            series_library_path_id: text("add_series_library_path_id"),
+            quality_profile_id,
+            monitored: boolean("add_monitored"),
+            season_monitoring: text("add_season_monitoring"),
+            search_on_add: boolean("add_search_on_add"),
+        })
     }
 }
 
@@ -110,7 +147,11 @@ impl Feature for LibraryApiFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
-        services.insert(Arc::new(env_key(&ctx.config.current())?))
+        services.insert(Arc::new(env_key(&ctx.config.current())?))?;
+        let accounts =
+            mydia_accounts::Accounts::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone());
+        services.insert::<dyn AddPreferences>(Arc::new(AccountsAddPreferences { accounts }))?;
+        Ok(())
     }
 
     /// `RevisionClockBootstrap`: the sweep runs once before the server

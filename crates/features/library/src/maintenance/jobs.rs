@@ -375,10 +375,7 @@ async fn run_move(
     }
 
     move_item::carry_leftovers(lib, &folders, item, target, &keep).await;
-
-    // SIMPLIFIED(job:Mydia.Jobs.LibraryMove): media server notification
-    // (`MediaServerNotifier.notify_all`) is skipped because `media_servers` is
-    // downstream (Phase 4).
+    lib.notify_media_servers(Some(&target.path)).await;
 
     if transient_count == 0 {
         move_item::record_move_event(lib, item, Some(target), args.actor_id.as_deref(), false)

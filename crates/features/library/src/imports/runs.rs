@@ -736,15 +736,6 @@ impl Library {
                 lp.r#type
             )));
         }
-        // SIMPLIFIED(job:Mydia.Jobs.ImportRun): Elixir scans s3:// library
-        // paths through Mydia.Storage; until storage scanning lands the import
-        // scan is local-only and reports this error.
-        if lp.path.starts_with("s3://") {
-            return Err(ImportPhaseError::Message(format!(
-                "Scan failed: S3 storage backends are not available yet ({})",
-                lp.path
-            )));
-        }
         self.apply_run_mutation(
             run_id,
             RunMutation {
@@ -755,23 +746,35 @@ impl Library {
         .await
         .map_err(ImportPhaseError::from_library)?;
 
-        let root = lp.path.clone();
-        let walked = tokio::task::spawn_blocking(move || walk::scan(std::path::Path::new(&root)))
-            .await
-            .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
-        let found = match walked {
-            Ok(found) => found,
-            Err(WalkError::NotFound) => {
-                return Err(ImportPhaseError::Message(":not_found".into()));
-            }
-            Err(WalkError::NotDirectory) => {
-                return Err(ImportPhaseError::Message(":not_a_directory".into()));
-            }
-            Err(WalkError::PermissionDenied) => {
-                return Err(ImportPhaseError::Message(":eacces".into()));
-            }
-            Err(WalkError::Other(reason)) => {
-                return Err(ImportPhaseError::Message(reason));
+        let found = if lp.path.starts_with("s3://") {
+            let storage = self.storage();
+            let location = storage
+                .location(&lp.path)
+                .await
+                .map_err(|error| ImportPhaseError::Message(error.message))?;
+            walk::scan_s3(&location, &lp.path)
+                .await
+                .map_err(|error| ImportPhaseError::Message(error.message))?
+        } else {
+            let root = lp.path.clone();
+            let walked =
+                tokio::task::spawn_blocking(move || walk::scan(std::path::Path::new(&root)))
+                    .await
+                    .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
+            match walked {
+                Ok(found) => found,
+                Err(WalkError::NotFound) => {
+                    return Err(ImportPhaseError::Message(":not_found".into()));
+                }
+                Err(WalkError::NotDirectory) => {
+                    return Err(ImportPhaseError::Message(":not_a_directory".into()));
+                }
+                Err(WalkError::PermissionDenied) => {
+                    return Err(ImportPhaseError::Message(":eacces".into()));
+                }
+                Err(WalkError::Other(reason)) => {
+                    return Err(ImportPhaseError::Message(reason));
+                }
             }
         };
         // `ImportRun.sample_or_extra?/1`: samples, trailers and extras never
@@ -815,6 +818,10 @@ impl Library {
         Ok(ImportPhaseOutcome::Completed)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one batch insert matching insert_scan_candidate_batch/3"
+    )]
     async fn insert_scan_candidate_batch(
         &self,
         lp: &LibraryPathData,
@@ -835,7 +842,9 @@ impl Library {
             if owned {
                 continue;
             }
-            let parsed = parse::parse_with_path(&file.path);
+            let kind = mydia_media_names::parser::LibraryKind::from_str(&lp.r#type)
+                .unwrap_or(mydia_media_names::parser::LibraryKind::Mixed);
+            let parsed = parse::parse_with_path_kind(&file.path, kind);
             if !type_compatible(&lp.r#type, parsed.r#type) {
                 continue;
             }

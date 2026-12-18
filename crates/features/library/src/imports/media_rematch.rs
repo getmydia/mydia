@@ -506,9 +506,9 @@ async fn run(
 
     let _updated = relink(lib, &media_file, &target, &new_rel, download, &placed).await?;
     cleanup_source(lib, importer, download.id, &source, &dest).await;
-    // SIMPLIFIED(job:Mydia.Jobs.MediaRematch): `MediaServerNotifier.notify_all/1`
-    // and `Downloads.broadcast_download_update/1` are not ported; no media
-    // server scan is requested and no live download broadcast is sent.
+    lib.notify_media_servers(Some(&dest)).await;
+    // SIMPLIFIED(job:Mydia.Jobs.MediaRematch): `Downloads.broadcast_download_update/1`
+    // is not sent here.
     tracing::info!(download_id = %download.id, %dest, "Re-match complete");
     Ok(())
 }

@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use mydia_db::types::DbUuid;
 use mydia_library::PlayableFile;
-use mydia_library::hooks::{SidecarReconcileFile, SidecarTally, SubtitleTrackData, SubtitleTracks};
+use mydia_library::hooks::{
+    SidecarReconcileFile, SidecarTally, SubtitleRemoval, SubtitleTrackData, SubtitleTracks,
+};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
@@ -122,5 +124,85 @@ impl SubtitleTracks for Subtitles {
         files: &[SidecarReconcileFile],
     ) -> Result<SidecarTally, String> {
         crate::sidecars::reconcile(self, files).await
+    }
+}
+
+fn stored_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// `Mydia.Media.DiskRemoval.run/1`'s subtitle removal: only rows whose
+/// sidecar sits in the same directory as the removed video are deleted, with
+/// their stored offsets and their bytes (local or `s3://`).
+#[async_trait]
+impl SubtitleRemoval for Subtitles {
+    async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String> {
+        for (media_file_id, video_path) in files {
+            let dir = stored_dir(video_path);
+            let rows = subtitles::Entity::find()
+                .filter(subtitles::Column::MediaFileId.eq(DbUuid(*media_file_id)))
+                .all(self.db.conn())
+                .await
+                .map_err(|error| error.to_string())?;
+            for row in rows {
+                if stored_dir(&row.file_path) != dir {
+                    continue;
+                }
+                if let Err(error) = self
+                    .delete_offset_for_track(*media_file_id, &row.id.0.to_string())
+                    .await
+                {
+                    tracing::debug!(
+                        media_file_id = %media_file_id,
+                        subtitle_id = %row.id.0,
+                        %error,
+                        "Could not delete subtitle track settings for removed sidecar"
+                    );
+                }
+                if let Err(error) = delete_sidecar_path(self, &row.file_path).await {
+                    tracing::warn!(
+                        path = %row.file_path,
+                        %error,
+                        "Failed to delete subtitle file"
+                    );
+                }
+                if let Err(error) = subtitles::Entity::delete_by_id(row.id)
+                    .exec(self.db.conn())
+                    .await
+                {
+                    tracing::warn!(
+                        subtitle_id = %row.id.0,
+                        %error,
+                        "Could not delete removed subtitle row"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn delete_sidecar_path(service: &Subtitles, path: &str) -> Result<(), String> {
+    use mydia_library::storage::StorageErrorKind;
+    if path.starts_with("s3://") {
+        let storage = service.storage().ok_or("storage unavailable")?;
+        match storage.at(path).await {
+            Ok(source) => match source.delete().await {
+                Ok(())
+                | Err(mydia_library::storage::StorageError {
+                    kind: StorageErrorKind::NotFound,
+                    ..
+                }) => Ok(()),
+                Err(error) => Err(error.to_string()),
+            },
+            Err(error) if error.is_not_found() => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    } else {
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 }

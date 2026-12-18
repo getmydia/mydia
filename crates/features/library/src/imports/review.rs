@@ -2452,6 +2452,9 @@ impl Library {
                 } else {
                     match tokio::fs::remove_file(&path).await {
                         Ok(()) => None,
+                        // `File.rm/1` returns `:enoent` for a file already gone
+                        // and Elixir counts that as a successful delete.
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                         Err(error) => Some(DeleteFailure::Io(error)),
                     }
                 };

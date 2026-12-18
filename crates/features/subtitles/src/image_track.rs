@@ -93,7 +93,7 @@ impl Subtitles {
         {
             return ImageTrackState::Failed;
         }
-        let Some(source) = file.local_path.clone().filter(|p| p.is_file()) else {
+        let Ok((source, _, _)) = self.media_input(file).await else {
             return ImageTrackState::Failed;
         };
         let tracks = self.embedded_tracks(file).await;
@@ -128,7 +128,7 @@ impl Drop for Slot {
 
 /// Runs the copy unless one is running for `copy` (the single flight), or it
 /// has just finished or failed.
-async fn copy_once(source: PathBuf, index: u32, copy: PathBuf) {
+async fn copy_once(source: String, index: u32, copy: PathBuf) {
     let fresh = IN_FLIGHT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -151,7 +151,7 @@ async fn copy_once(source: PathBuf, index: u32, copy: PathBuf) {
 
 /// `ffmpeg -v error -y -i SRC -map 0:IDX -c copy -f matroska TMP`, then a
 /// rename, so a half-written file is never served.
-async fn run_copy(source: &Path, index: u32, copy: &Path) -> Result<(), String> {
+async fn run_copy(source: &str, index: u32, copy: &Path) -> Result<(), String> {
     let dir = copy.parent().ok_or("no parent directory")?;
     tokio::fs::create_dir_all(dir)
         .await
@@ -166,7 +166,7 @@ async fn run_copy(source: &Path, index: u32, copy: &Path) -> Result<(), String> 
         "error".into(),
         "-y".into(),
         "-i".into(),
-        source.into(),
+        OsString::from(source),
         "-map".into(),
         format!("0:{index}").into(),
         "-c".into(),

@@ -74,8 +74,11 @@ pub enum RepairOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FileLocation {
     Local(PathBuf),
-    /// On an `s3://` library root: not readable until storage backends land.
-    Remote,
+    /// On an `s3://` library root: its library root and relative path.
+    Remote {
+        root: String,
+        rel: String,
+    },
     /// No library path, relative path or known root.
     Unresolved,
 }
@@ -135,7 +138,7 @@ impl Library {
             .eq(comparable_timestamp(backend, Expr::val(at)))
     }
 
-    /// The local path of `row`'s file, through the library-path hook.
+    /// The location of `row`'s file, through the library-path hook.
     pub(crate) async fn file_location(
         &self,
         row: &media_files::Model,
@@ -145,14 +148,57 @@ impl Library {
         };
         let roots = self.library_roots(&[lp.0]).await?;
         let root = roots.get(&lp.0).map(String::as_str);
-        // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): files on `s3://` library roots
-        // are not analyzed (no attempt charged) until storage backends are ported;
-        // Elixir probes them through a presigned URL (`Mydia.Storage.input/1`).
-        if root.is_some_and(|r| r.starts_with("s3://")) {
-            return Ok(FileLocation::Remote);
+        if let Some(root) = root.filter(|r| r.starts_with("s3://")) {
+            return Ok(match row.relative_path.as_deref() {
+                Some(rel) if !rel.is_empty() => FileLocation::Remote {
+                    root: root.to_owned(),
+                    rel: rel.to_owned(),
+                },
+                _ => FileLocation::Unresolved,
+            });
         }
         Ok(absolute_path(root, row.relative_path.as_deref())
             .map_or(FileLocation::Unresolved, FileLocation::Local))
+    }
+
+    /// `FileAnalyzer.analyze/1` on a row: a local file or an S3 object read
+    /// through a presigned URL (`Storage.input/1`).
+    pub(crate) async fn analyze_file_row(
+        &self,
+        tools: Option<&Tools>,
+        row: &media_files::Model,
+    ) -> Result<FileAnalysisResult, AnalysisError> {
+        match self
+            .file_location(row)
+            .await
+            .map_err(|_| AnalysisError::PathNotResolved)?
+        {
+            FileLocation::Local(path) => analyzer::analyze(tools, &path).await,
+            FileLocation::Remote { root, rel } => {
+                let storage = self.storage();
+                let source = storage
+                    .source(&root, &rel)
+                    .await
+                    .map_err(|e| match e.kind {
+                        crate::storage::StorageErrorKind::NotFound => AnalysisError::FileNotFound,
+                        _ => AnalysisError::UnexpectedError,
+                    })?;
+                let input = source.input().await.map_err(|e| {
+                    if e.is_not_found() {
+                        AnalysisError::FileNotFound
+                    } else {
+                        AnalysisError::UnexpectedError
+                    }
+                })?;
+                let size = source
+                    .stat()
+                    .await
+                    .ok()
+                    .and_then(|entry| i64::try_from(entry.size).ok());
+                analyzer::analyze_input(tools, &input, size).await
+            }
+            FileLocation::Unresolved => Err(AnalysisError::PathNotResolved),
+        }
     }
 
     // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): Elixir enqueues
@@ -256,28 +302,27 @@ impl Library {
         else {
             return Ok(RepairOutcome::NotFound);
         };
-        let FileLocation::Local(path) = self.file_location(&row).await? else {
-            return Ok(RepairOutcome::Failed(AnalysisError::PathNotResolved));
-        };
-        if tokio::fs::metadata(&path).await.is_err() {
-            return Ok(RepairOutcome::Failed(AnalysisError::FileNotFound));
-        }
-        let result = match analyzer::analyze(tools, &path).await {
+        let result = match self.analyze_file_row(tools, &row).await {
             Ok(r) => r,
             Err(reason) => {
-                media_files::Entity::update_many()
-                    .col_expr(
-                        Column::AnalysisAttempts,
-                        Expr::col(Column::AnalysisAttempts).add(1),
-                    )
-                    .col_expr(
-                        Column::LastAnalysisError,
-                        Expr::value(Some(error_text(&reason))),
-                    )
-                    .col_expr(Column::UpdatedAt, Expr::value(self.now_seconds()))
-                    .filter(Column::Id.eq(DbUuid(file_id)))
-                    .exec(self.db.conn())
-                    .await?;
+                if !matches!(
+                    reason,
+                    AnalysisError::FileNotFound | AnalysisError::PathNotResolved
+                ) {
+                    media_files::Entity::update_many()
+                        .col_expr(
+                            Column::AnalysisAttempts,
+                            Expr::col(Column::AnalysisAttempts).add(1),
+                        )
+                        .col_expr(
+                            Column::LastAnalysisError,
+                            Expr::value(Some(error_text(&reason))),
+                        )
+                        .col_expr(Column::UpdatedAt, Expr::value(self.now_seconds()))
+                        .filter(Column::Id.eq(DbUuid(file_id)))
+                        .exec(self.db.conn())
+                        .await?;
+                }
                 return Ok(RepairOutcome::Failed(reason));
             }
         };
@@ -320,18 +365,11 @@ impl Library {
         else {
             return Ok(None);
         };
-        let FileLocation::Local(path) = self.file_location(&row).await? else {
-            return Ok(Some(ApplyOutcome::Failed(AnalysisError::PathNotResolved)));
-        };
-        if tokio::fs::metadata(&path).await.is_err() {
-            return Ok(Some(ApplyOutcome::Failed(AnalysisError::FileNotFound)));
-        }
         if !self.reset_analysis_state(file_id).await? {
             return Ok(None);
         }
-        let outcome = self
-            .apply_analysis(file_id, analyzer::analyze(tools, &path).await)
-            .await?;
+        let result = self.analyze_file_row(tools, &row).await;
+        let outcome = self.apply_analysis(file_id, result).await?;
         if matches!(
             outcome,
             ApplyOutcome::Applied | ApplyOutcome::AlreadyAnalyzed

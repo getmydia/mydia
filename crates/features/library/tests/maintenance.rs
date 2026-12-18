@@ -121,6 +121,7 @@ impl Authenticator for TestAuth {
         let role = match token {
             "admin" => Role::Admin,
             "user" => Role::User,
+            "guest" => Role::Guest,
             _ => return Ok(None),
         };
         Ok(Some(Principal::new(
@@ -808,14 +809,14 @@ async fn scan_and_maintenance_routes_enqueue_jobs_with_admin_auth() {
         let (state, jobs, _engine) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
         let app = LibraryFeature.routes().with_state(state);
 
-        // Non-admin rejected with 403
+        // Guests cannot trigger a scan (editors may, as in Elixir)
         let resp = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
                     .uri("/scan")
-                    .header(header::AUTHORIZATION, "Bearer user")
+                    .header(header::AUTHORIZATION, "Bearer guest")
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from("{}"))
                     .unwrap(),

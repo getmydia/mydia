@@ -29,8 +29,56 @@ use uuid::Uuid;
 
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::settings::TRASH_RETENTION_DAYS;
+use crate::storage::{Storage, StorageErrorKind, is_s3_path};
 use crate::{Library, LibraryError};
 use store::{FileLocation, Restored, StoreError, Stored, TrashState};
+
+/// `Trash.delete_path_from_disk/1`: removes a file and its NFO sidecar. An
+/// absent path is success (and leaves any same-named NFO alone); a real
+/// failure returns `false`.
+async fn delete_path_from_disk(storage: &Storage, path: &str) -> bool {
+    if is_s3_path(path) {
+        let source = match storage.at(path).await {
+            Ok(source) => source,
+            Err(error) if error.kind == StorageErrorKind::NotFound => return true,
+            Err(error) => {
+                tracing::warn!(path, %error, "Could not resolve a media file on storage for delete");
+                return false;
+            }
+        };
+        match source.stat().await {
+            Err(error) if error.is_not_found() => return true,
+            Err(error) => {
+                tracing::warn!(path, %error, "Could not stat a media file on storage for delete");
+                return false;
+            }
+            Ok(_) => {}
+        }
+        match source.delete().await {
+            Ok(()) => {
+                store::delete_nfo_for_file(storage, path).await;
+                true
+            }
+            Err(error) if error.is_not_found() => true,
+            Err(error) => {
+                tracing::warn!(path, %error, "Failed to delete a media file from storage");
+                false
+            }
+        }
+    } else {
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => {
+                store::delete_nfo_for_file(storage, path).await;
+                true
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+            Err(error) => {
+                tracing::warn!(path, %error, "Failed to delete a media file from disk");
+                false
+            }
+        }
+    }
+}
 
 /// Why a file was trashed (`media_files.trashed_reason`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -177,6 +225,14 @@ impl Event for TrashActionProgress {
     fn audience(&self) -> Audience {
         Audience::MinRole(mydia_core::auth::Role::Admin)
     }
+}
+
+/// What deleting a single media file did (`Trash.delete_media_file/2`).
+#[derive(Debug, Clone)]
+pub struct DeletedMediaFile {
+    pub media_file: media_files::Model,
+    /// `{:ok, file, :file_delete_failed}`: the row went, the bytes did not.
+    pub file_delete_failed: bool,
 }
 
 /// The result of a batch trash (`trash_media_files/2`).
@@ -345,6 +401,38 @@ impl Library {
     async fn location(&self, row: &media_files::Model) -> Result<FileLocation, LibraryError> {
         let mut map = self.locations(std::slice::from_ref(row)).await?;
         map.remove(&row.id.0).ok_or(LibraryError::NotFound)
+    }
+
+    /// `Trash.delete_media_file/2`: deletes one media file row, and with
+    /// `delete_files` also its physical file and `.nfo` sidecar after the row
+    /// commit. A file that could not be removed is reported in
+    /// [`DeletedMediaFile::file_delete_failed`]; the row is gone either way.
+    pub async fn delete_media_file(
+        &self,
+        id: Uuid,
+        delete_files: bool,
+    ) -> Result<DeletedMediaFile, TrashError> {
+        let row = media_files::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+        let path = if delete_files {
+            self.location(&row).await?.storage_path()
+        } else {
+            None
+        };
+        media_files::Entity::delete_by_id(DbUuid(id))
+            .exec(self.db.conn())
+            .await?;
+        let file_delete_failed = if let Some(path) = path {
+            !delete_path_from_disk(&self.storage(), &path).await
+        } else {
+            delete_files
+        };
+        Ok(DeletedMediaFile {
+            media_file: row,
+            file_delete_failed,
+        })
     }
 
     /// Moves a media file to the trash and stamps the row
@@ -769,7 +857,7 @@ impl Library {
                 let mut roots: Vec<String> = all
                     .into_iter()
                     .map(|(_, p)| p)
-                    .filter(|p| !crate::storage::is_s3_path(p))
+                    .filter(|p| !is_s3_path(p))
                     .map(|p| store::default_root(&p))
                     .collect();
                 let mut seen = HashSet::new();

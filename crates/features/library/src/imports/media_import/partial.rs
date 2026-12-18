@@ -120,6 +120,7 @@ pub(crate) async fn run(
         record_early_imports(importer, ctx.download.id, &placed_targets, &failed_paths).await;
     }
     if !placed_targets.is_empty() {
+        lib.notify_media_servers(None).await;
         tracing::info!(
             download_id = %ctx.download.id,
             placed = placed_targets.len(),

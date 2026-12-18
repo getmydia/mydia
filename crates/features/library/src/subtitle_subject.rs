@@ -4,8 +4,6 @@
 //! `Sidecars.siblings_in_dir/2`, `SubtitleSearch.season_media_files/2`).
 //! No access checks: callers have already authorized the file.
 
-use std::path::{Path, PathBuf};
-
 use mydia_db::types::DbUuid;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
@@ -42,7 +40,8 @@ pub struct SubtitleSubject {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SiblingFile {
     pub id: Uuid,
-    pub local_path: PathBuf,
+    /// Its storage path (absolute local path or `s3://` URI).
+    pub path: String,
     resolution: Option<String>,
     bitrate: Option<i64>,
 }
@@ -123,12 +122,12 @@ impl Library {
         }))
     }
 
-    /// Every media file of `library_path_id` (trashed included) whose local
-    /// path sits directly in `dir`.
+    /// Every media file of `library_path_id` (trashed included) whose stored
+    /// path sits directly in `dir` (a local directory or `s3://` prefix).
     pub async fn files_in_dir(
         &self,
         library_path_id: Uuid,
-        dir: &Path,
+        dir: &str,
     ) -> Result<Vec<SiblingFile>, LibraryError> {
         let rows = media_files::Entity::find()
             .filter(media_files::Column::LibraryPathId.eq(DbUuid(library_path_id)))
@@ -136,13 +135,23 @@ impl Library {
             .await?;
         let roots = self.library_roots(&[library_path_id]).await?;
         let root = roots.get(&library_path_id).map(String::as_str);
+        let target = dir.trim_end_matches('/');
         Ok(rows
             .into_iter()
             .filter_map(|row| {
-                let path = absolute_path(root, row.relative_path.as_deref())?;
-                (path.parent() == Some(dir)).then(|| SiblingFile {
+                let rel = row.relative_path.as_deref()?;
+                let path = match root {
+                    Some(root) if root.starts_with("s3://") => {
+                        crate::maintenance::dirs::join_storage(root, rel)
+                    }
+                    _ => absolute_path(root, Some(rel))?
+                        .to_string_lossy()
+                        .into_owned(),
+                };
+                let parent = path.rsplit_once('/').map_or("", |(p, _)| p);
+                (parent == target).then(|| SiblingFile {
                     id: row.id.0,
-                    local_path: path,
+                    path,
                     resolution: row.resolution,
                     bitrate: row.bitrate.map(i64::from),
                 })

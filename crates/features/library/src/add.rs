@@ -85,6 +85,20 @@ fn metadata_xrefs(metadata_json: Option<&str>) -> (Option<i32>, Option<i32>) {
     (pick("tmdb"), pick("tvdb"))
 }
 
+fn metadata_xref_imdb(metadata_json: Option<&str>) -> Option<String> {
+    let value = metadata_json.and_then(|raw| serde_json::from_str::<Value>(raw).ok())?;
+    value
+        .get("external_ids")?
+        .get("imdb")?
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn metadata_xrefs_in(metadata_json: Option<&str>) -> (Option<i32>, Option<i32>) {
+    metadata_xrefs(metadata_json)
+}
+
 impl Library {
     /// `Media.Add.from_attrs/4` + `Media.create_media_item/3`: validates,
     /// detects an existing item by provider id, inserts the item and any
@@ -138,7 +152,7 @@ impl Library {
 
         if let Some(item) = existing {
             let updated = self
-                .backfill_existing_ids(&item, input.tmdb_id, xrefs.1, &input)
+                .backfill_existing_ids(&item, input.tmdb_id, xrefs.1)
                 .await?;
             return Ok(AddMediaOutcome::AlreadyInLibrary(updated.id.0));
         }
@@ -409,7 +423,6 @@ impl Library {
         item: &media_items::Model,
         tmdb: Option<i32>,
         xref_tvdb: Option<i32>,
-        input: &AddMediaInput,
     ) -> Result<media_items::Model, LibraryError> {
         let mut changes = Vec::new();
         let mut new_tmdb = item.tmdb_id;
@@ -450,8 +463,10 @@ impl Library {
         self.events.publish(ActivityRecord {
             category: "media".into(),
             kind: "media_item.updated".into(),
-            actor_type: Some(input.actor_type.clone()),
-            actor_id: Some(input.actor_id.clone()),
+            // Elixir's `Add.backfill_ids/3` calls `update_media_item(scope, ...)`
+            // with no actor options, which defaults to system/media_context.
+            actor_type: Some("system".into()),
+            actor_id: Some("media_context".into()),
             resource_type: Some("media_item".into()),
             resource_id: Some(saved.id.0),
             severity: Severity::Info,
@@ -517,6 +532,22 @@ impl Library {
             .all(self.db.conn())
             .await?;
         if eps.is_empty() {
+            if matches!(mode, "future" | "none") {
+                self.events.publish(ActivityRecord {
+                    category: "media".into(),
+                    kind: "media_item.updated".into(),
+                    actor_type: Some("user".into()),
+                    actor_id: Some("media_context".into()),
+                    resource_type: Some("media_item".into()),
+                    resource_id: Some(show.id.0),
+                    severity: Severity::Info,
+                    metadata: json!({
+                        "title": show.title,
+                        "media_type": show.r#type,
+                        "reason": format!("Applied '{mode}' monitoring to episodes"),
+                    }),
+                });
+            }
             return Ok(0);
         }
         let today = self.clock.now().date_naive();
@@ -549,6 +580,26 @@ impl Library {
         }
         if written > 0 {
             self.events.publish(ItemUpdated { id: show_id });
+        }
+        // `apply_initial_season_monitoring/2` routes "future" and "none"
+        // through `Monitoring.apply_episode_monitoring/2`, which always writes
+        // this audit record (as user/media_context); "all", "first" and
+        // "latest" write none.
+        if matches!(mode, "future" | "none") {
+            self.events.publish(ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.updated".into(),
+                actor_type: Some("user".into()),
+                actor_id: Some("media_context".into()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(show.id.0),
+                severity: Severity::Info,
+                metadata: json!({
+                    "title": show.title,
+                    "media_type": show.r#type,
+                    "reason": format!("Applied '{mode}' monitoring to episodes"),
+                }),
+            });
         }
         Ok(written)
     }
@@ -697,7 +748,8 @@ impl Library {
     /// `ItemUpdated`.
     #[allow(
         clippy::too_many_lines,
-        reason = "one transaction + audit + event port of write_metadata and reclassify_after_refresh"
+        clippy::similar_names,
+        reason = "one transaction + audit + event port of write_metadata and reclassify_after_refresh; TMDB, TVDB and IMDB ids"
     )]
     pub async fn apply_refreshed_metadata(
         &self,
@@ -706,6 +758,8 @@ impl Library {
     ) -> Result<(), LibraryError> {
         let now = UtcSeconds::new(self.clock.now());
         let update_for_txn = update.clone();
+        let xrefs = metadata_xrefs_in(update.metadata_json.as_deref());
+        let xref_imdb = metadata_xref_imdb(update.metadata_json.as_deref());
         let outcome = self
             .db
             .write_txn(move |txn| {
@@ -725,18 +779,58 @@ impl Library {
                                 .to_owned(),
                         )
                     };
+                    // `Refresh.write_metadata/4`: the fetched provider id wins,
+                    // then every missing provider id takes a free cross-reference
+                    // (`ExternalIds.put_free_ids/3`), never overwriting a stored one.
+                    let mut new_tmdb = update_for_txn.tmdb_id.or(old.tmdb_id);
+                    let mut new_tvdb = update_for_txn.tvdb_id.or(old.tvdb_id);
+                    let mut conflicts: Vec<(String, i32, Uuid, String)> = Vec::new();
+                    for (provider, slot, xref) in [
+                        ("tmdb", &mut new_tmdb, xrefs.0),
+                        ("tvdb", &mut new_tvdb, xrefs.1),
+                    ] {
+                        if slot.is_some() {
+                            continue;
+                        }
+                        let Some(id) = xref else {
+                            continue;
+                        };
+                        let column = if provider == "tmdb" {
+                            media_items::Column::TmdbId
+                        } else {
+                            media_items::Column::TvdbId
+                        };
+                        let owner = media_items::Entity::find()
+                            .filter(media_items::Column::Type.eq(&old.r#type))
+                            .filter(column.eq(id))
+                            .filter(media_items::Column::Id.ne(old.id))
+                            .one(txn)
+                            .await?;
+                        match owner {
+                            None => *slot = Some(id),
+                            Some(other) => {
+                                conflicts.push((
+                                    provider.to_owned(),
+                                    id,
+                                    other.id.0,
+                                    other.title.clone(),
+                                ));
+                            }
+                        }
+                    }
+                    let new_imdb = update_for_txn
+                        .imdb_id
+                        .clone()
+                        .or_else(|| old.imdb_id.clone())
+                        .or(xref_imdb.clone());
                     let mut am = row.into_active_model();
                     am.title = Set(update_for_txn.title.clone());
                     am.original_title = Set(update_for_txn.original_title.clone());
                     am.year = Set(update_for_txn.year);
-                    am.imdb_id = Set(update_for_txn.imdb_id.clone());
+                    am.imdb_id = Set(new_imdb);
                     am.metadata = Set(update_for_txn.metadata_json.clone());
-                    if let Some(id) = update_for_txn.tmdb_id {
-                        am.tmdb_id = Set(Some(id));
-                    }
-                    if let Some(id) = update_for_txn.tvdb_id {
-                        am.tvdb_id = Set(Some(id));
-                    }
+                    am.tmdb_id = Set(new_tmdb);
+                    am.tvdb_id = Set(new_tvdb);
                     if old.r#type == "tv_show"
                         && let Some(source) = &update_for_txn.metadata_source
                     {
@@ -746,13 +840,38 @@ impl Library {
                     am.category = Set(new_category);
                     am.updated_at = Set(now);
                     let saved = am.update(txn).await?;
-                    Ok(Some((old, saved)))
+                    Ok(Some((old, saved, conflicts)))
                 })
             })
             .await?;
-        let Some((old, saved)) = outcome else {
+        let Some((old, saved, conflicts)) = outcome else {
             return Err(LibraryError::NotFound);
         };
+        for (provider, provider_id, owner_id, existing_title) in conflicts {
+            tracing::warn!(
+                provider,
+                provider_id,
+                media_item_id = %owner_id,
+                existing_title,
+                incoming_title = %saved.title,
+                "[ExternalIds] provider id is already owned by another media item"
+            );
+            self.events.publish(ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.duplicate_provider_id".into(),
+                actor_type: Some("system".into()),
+                actor_id: Some("external_ids".into()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(owner_id),
+                severity: Severity::Warning,
+                metadata: json!({
+                    "provider": provider,
+                    "provider_id": provider_id,
+                    "existing_title": existing_title,
+                    "incoming_title": saved.title,
+                }),
+            });
+        }
         let mut changes = Map::new();
         let mut put = |field: &str, old_v: Value, new_v: Value| {
             if old_v != new_v {

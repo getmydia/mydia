@@ -151,7 +151,7 @@ pub(super) fn ids_query(filter: Condition) -> SelectStatement {
 
 /// Drops what exclusive sections claim (Elixir's `:exclude_categories` and
 /// `:exclude_queries`).
-fn claimed(backend: Backend, claims: &SectionClaims) -> Condition {
+pub(crate) fn claimed(backend: Backend, claims: &SectionClaims) -> Condition {
     let mut cond = Condition::all();
     if let Some(c) = filter::exclude_categories(&claims.categories) {
         cond = cond.add(c);

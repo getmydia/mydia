@@ -716,3 +716,34 @@ pub trait TorrentRemoval: Send + Sync {
 pub trait SubtitleRemoval: Send + Sync {
     async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String>;
 }
+
+/// Account add preferences (`UserPreference.add_*` keys), provided by
+/// `accounts` (through the `AddPreferences` hook).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserAddPreferences {
+    pub movie_library_path_id: Option<String>,
+    pub series_library_path_id: Option<String>,
+    pub quality_profile_id: Option<Uuid>,
+    pub monitored: Option<bool>,
+    pub season_monitoring: Option<String>,
+    pub search_on_add: Option<bool>,
+}
+
+/// A user's `add_*` preferences, provided by the `accounts` slice. Without a
+/// hook, [`Library::resolve_add_defaults`](crate::Library::resolve_add_defaults)
+/// skips the user-preference layer.
+#[async_trait]
+pub trait AddPreferences: Send + Sync {
+    async fn add_preferences(&self, user_id: Uuid) -> Result<UserAddPreferences, String>;
+}
+
+/// Library rescan notification for native media servers, provided by
+/// `media_servers` (`Mydia.MediaServer.Notifier.notify_all/1`): after an
+/// import, partial import, move or re-match every enabled media server is
+/// told to refresh its library. `path` is Elixir's optional path hint
+/// (Jellyfin ignores it and refreshes the whole library). Without a hook,
+/// media servers are never notified.
+#[async_trait]
+pub trait MediaServerNotifier: Send + Sync {
+    async fn notify_all(&self, path: Option<&str>) -> Result<(), String>;
+}

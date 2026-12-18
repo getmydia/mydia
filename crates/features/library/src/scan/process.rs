@@ -167,48 +167,52 @@ impl Scanner {
         )
         .await;
 
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir scans `s3://`
-        // library paths through `Mydia.Storage` (one prefix listing). Until
-        // storage backends are ported an S3 path fails the scan with this
-        // message; a full port lists the prefix through the storage backend.
-        if lp.path.starts_with("s3://") {
-            return Err(self
-                .scan_failed(
-                    lp,
-                    format!(
-                        "Scan failed: S3 storage backends are not available yet ({})",
-                        lp.path
-                    ),
-                )
-                .await);
-        }
-
-        let root = lp.path.clone();
-        let walked = tokio::task::spawn_blocking(move || walk::scan(Path::new(&root)))
-            .await
-            .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
-        let found = match walked {
-            Ok(found) => found,
-            Err(WalkError::NotFound) => {
-                return Err(self
-                    .scan_failed(lp, format!("Library path does not exist: {}", lp.path))
-                    .await);
-            }
-            Err(WalkError::NotDirectory) => {
-                return Err(self
-                    .scan_failed(lp, format!("Path is not a directory: {}", lp.path))
-                    .await);
-            }
-            Err(WalkError::PermissionDenied) => {
+        let found = if lp.path.starts_with("s3://") {
+            let Some(lib) = &self.lib else {
                 return Err(self
                     .scan_failed(
                         lp,
-                        format!("Permission denied when accessing path: {}", lp.path),
+                        format!("Scan failed: storage unavailable ({})", lp.path),
                     )
                     .await);
+            };
+            let storage = lib.storage();
+            let location = match storage.location(&lp.path).await {
+                Ok(location) => location,
+                Err(error) => return Err(self.scan_failed(lp, error.message).await),
+            };
+            match walk::scan_s3(&location, &lp.path).await {
+                Ok(found) => found,
+                Err(error) => return Err(self.scan_failed(lp, error.message).await),
             }
-            Err(WalkError::Other(reason)) => {
-                return Err(self.scan_failed(lp, format!("Scan failed: {reason}")).await);
+        } else {
+            let root = lp.path.clone();
+            let walked = tokio::task::spawn_blocking(move || walk::scan(Path::new(&root)))
+                .await
+                .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
+            match walked {
+                Ok(found) => found,
+                Err(WalkError::NotFound) => {
+                    return Err(self
+                        .scan_failed(lp, format!("Library path does not exist: {}", lp.path))
+                        .await);
+                }
+                Err(WalkError::NotDirectory) => {
+                    return Err(self
+                        .scan_failed(lp, format!("Path is not a directory: {}", lp.path))
+                        .await);
+                }
+                Err(WalkError::PermissionDenied) => {
+                    return Err(self
+                        .scan_failed(
+                            lp,
+                            format!("Permission denied when accessing path: {}", lp.path),
+                        )
+                        .await);
+                }
+                Err(WalkError::Other(reason)) => {
+                    return Err(self.scan_failed(lp, format!("Scan failed: {reason}")).await);
+                }
             }
         };
 
@@ -394,9 +398,7 @@ impl Scanner {
         let now = UtcSeconds::new(self.now());
         for row in missing {
             if let Some(rel) = &row.relative_path
-                && tokio::fs::try_exists(absolute(root, rel))
-                    .await
-                    .unwrap_or(false)
+                && self.stored_exists(root, rel).await
             {
                 tracing::info!(media_file_id = %row.id.0, "A file the scan called missing is back on disk; leaving it in place");
                 continue;
@@ -439,7 +441,7 @@ impl Scanner {
             // so a trash copy that still exists stays in place and the row keeps
             // its `trashed_path`; otherwise the trash state is dropped.
             let copy_kept = match trashed_path(row.metadata.as_deref()) {
-                Some(copy) => tokio::fs::try_exists(&copy).await.unwrap_or(false),
+                Some(copy) => self.stored_path_exists(&copy).await,
                 None => false,
             };
             let mut model: media_files::ActiveModel = row.clone().into();
@@ -595,22 +597,54 @@ impl Scanner {
         }
     }
 
+    /// Whether `root`/`rel` exists (a local file or an S3 object).
+    async fn stored_exists(&self, root: &str, rel: &str) -> bool {
+        if root.starts_with("s3://") {
+            let Some(lib) = &self.lib else {
+                return false;
+            };
+            let Ok(source) = lib.storage().source(root, rel).await else {
+                return false;
+            };
+            source.exists().await
+        } else {
+            tokio::fs::try_exists(absolute(root, rel))
+                .await
+                .unwrap_or(false)
+        }
+    }
+
+    /// Whether a stored path (absolute local or `s3://`) exists.
+    async fn stored_path_exists(&self, path: &str) -> bool {
+        if path.starts_with("s3://") {
+            let Some(lib) = &self.lib else {
+                return false;
+            };
+            lib.storage().path_exists(path).await
+        } else {
+            tokio::fs::try_exists(path).await.unwrap_or(false)
+        }
+    }
+
     /// `Relink.Scan.absent?/1`: the file is definitely not where the row
     /// says: a local library whose root exists and is non-empty, and no file
-    /// at the row's path.
+    /// at the row's path; for S3 only a definite not-found from a stat.
     async fn absent(&self, row: &media_files::Model, roots: &HashMap<Uuid, String>) -> bool {
         let Some(root) = row.library_path_id.and_then(|l| roots.get(&l.0)) else {
             return false;
         };
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir stats S3 objects
-        // (absent only on a definite not-found); until storage backends are
-        // ported an S3 row is never considered absent, so it is never relinked.
-        if root.starts_with("s3://") {
-            return false;
-        }
         let Some(rel) = &row.relative_path else {
             return false;
         };
+        if root.starts_with("s3://") {
+            let Some(lib) = &self.lib else {
+                return false;
+            };
+            return match lib.storage().source(root, rel).await {
+                Ok(source) => source.stat().await.is_err_and(|error| error.is_not_found()),
+                Err(error) => error.is_not_found(),
+            };
+        }
         let root_present = match std::fs::read_dir(root) {
             Ok(mut entries) => entries.next().is_some(),
             Err(_) => false,
@@ -628,12 +662,7 @@ impl Scanner {
         ) else {
             return false;
         };
-        if root.starts_with("s3://") {
-            return false;
-        }
-        tokio::fs::try_exists(absolute(root, rel))
-            .await
-            .unwrap_or(false)
+        self.stored_exists(root, rel).await
     }
 
     /// `Relink.relink_all/2` in one transaction, each relink in a
@@ -766,7 +795,9 @@ impl Scanner {
     ) -> Result<(usize, usize), ScanError> {
         let mut writes = 0;
         for file in unknown {
-            let parsed = parse::parse_with_path(&file.path);
+            let kind = mydia_media_names::parser::LibraryKind::from_str(&lp.r#type)
+                .unwrap_or(mydia_media_names::parser::LibraryKind::Mixed);
+            let parsed = parse::parse_with_path_kind(&file.path, kind);
             if !type_compatible(&lp.r#type, parsed.r#type) {
                 tracing::debug!(path = %file.path, "Skipping a library-type-incompatible file during discovery");
                 continue;

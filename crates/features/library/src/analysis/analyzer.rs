@@ -1,12 +1,11 @@
 //! `Mydia.Library.FileAnalyzer`: ffprobe a local file and map its JSON into
 //! a [`FileAnalysisResult`].
 
+use mydia_media::{MediaError, Tool, Tools};
+use serde_json::{Map, Value};
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
-
-use mydia_media::{MediaError, Tool, Tools};
-use serde_json::{Map, Value};
 
 use super::hdr::{Hdr, leading_int};
 use super::stream_info;
@@ -72,9 +71,20 @@ pub async fn analyze(
     tools: Option<&Tools>,
     path: &Path,
 ) -> Result<FileAnalysisResult, AnalysisError> {
-    if tokio::fs::metadata(path).await.is_err() {
-        return Err(AnalysisError::FileNotFound);
-    }
+    let meta = tokio::fs::metadata(path)
+        .await
+        .map_err(|_| AnalysisError::FileNotFound)?;
+    let size = i64::try_from(meta.len()).ok();
+    analyze_input(tools, &path.to_string_lossy(), size).await
+}
+
+/// `FileAnalyzer.analyze/1` on an ffprobe input: a local path or a presigned
+/// `s3://` URL (`Storage.input/1`). `size` is the stat'd size when known.
+pub async fn analyze_input(
+    tools: Option<&Tools>,
+    input: &str,
+    size: Option<i64>,
+) -> Result<FileAnalysisResult, AnalysisError> {
     let tools = tools.ok_or(AnalysisError::FfprobeNotFound)?;
     let data = run_ffprobe(
         tools,
@@ -86,23 +96,20 @@ pub async fn analyze(
             "-show_format",
             "-show_streams",
         ],
-        path,
+        input,
     )
     .await?;
     let mut result = parse_probe(&data);
     if result.hdr.needs_frame_probe()
-        && let Ok(side) = frame_side_data(tools, path).await
+        && let Ok(side) = frame_side_data(tools, input).await
     {
         result.hdr = Hdr::from_ffprobe(&serde_json::json!({"color_transfer": "smpte2084"}), &side);
     }
-    result.size = tokio::fs::metadata(path)
-        .await
-        .ok()
-        .and_then(|m| i64::try_from(m.len()).ok());
+    result.size = size;
     Ok(result)
 }
 
-async fn frame_side_data(tools: &Tools, path: &Path) -> Result<Vec<Value>, AnalysisError> {
+async fn frame_side_data(tools: &Tools, input: &str) -> Result<Vec<Value>, AnalysisError> {
     let data = run_ffprobe(
         tools,
         &[
@@ -118,7 +125,7 @@ async fn frame_side_data(tools: &Tools, path: &Path) -> Result<Vec<Value>, Analy
             "-show_entries",
             "frame=side_data_list",
         ],
-        path,
+        input,
     )
     .await?;
     Ok(match data.get("frames") {
@@ -134,9 +141,9 @@ async fn frame_side_data(tools: &Tools, path: &Path) -> Result<Vec<Value>, Analy
     })
 }
 
-async fn run_ffprobe(tools: &Tools, args: &[&str], path: &Path) -> Result<Value, AnalysisError> {
+async fn run_ffprobe(tools: &Tools, args: &[&str], input: &str) -> Result<Value, AnalysisError> {
     let mut command: Vec<OsString> = args.iter().map(OsString::from).collect();
-    command.push(path.into());
+    command.push(OsString::from(input));
     let out = tools
         .run(Tool::Ffprobe, &command, FFPROBE_TIMEOUT)
         .await

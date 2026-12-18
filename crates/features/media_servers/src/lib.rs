@@ -8,6 +8,7 @@ pub mod error;
 pub mod health;
 pub mod jobs;
 pub mod links;
+pub mod notifier;
 pub mod service;
 pub mod settings;
 pub mod sync_runs;
@@ -66,7 +67,18 @@ impl Feature for MediaServersFeature {
             ctx.events.clone(),
             ctx.clock.clone(),
         );
-        services.insert(Arc::new(health))
+        services.insert(Arc::new(health))?;
+        let jobs = Arc::new(mydia_jobs::Jobs::new(ctx.db.clone(), ctx.clock.clone()));
+        let servers = MediaServers::new(
+            ctx.db.clone(),
+            ctx.config.clone(),
+            ctx.events.clone(),
+            ctx.clock.clone(),
+            jobs,
+        );
+        services.insert::<dyn mydia_library::hooks::MediaServerNotifier>(notifier::native_notifier(
+            servers,
+        ))
     }
 
     fn start(&self, state: &AppState) {

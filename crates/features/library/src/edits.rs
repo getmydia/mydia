@@ -266,6 +266,17 @@ impl Library {
         reason: &str,
         changes: Map<String, Value>,
     ) {
+        self.audit_as(actor_type(p), &actor_id(p), item, reason, changes);
+    }
+
+    fn audit_as(
+        &self,
+        actor_type: &str,
+        actor_id: &str,
+        item: &media_items::Model,
+        reason: &str,
+        changes: Map<String, Value>,
+    ) {
         let mut metadata = Map::new();
         metadata.insert("title".into(), json!(item.title));
         metadata.insert("media_type".into(), json!(item.r#type));
@@ -273,14 +284,15 @@ impl Library {
         if !changes.is_empty() {
             metadata.insert("changes".into(), Value::Object(changes));
         }
-        self.record(p, item, "media_item.updated", metadata);
+        self.record_as(actor_type, actor_id, item, "media_item.updated", metadata);
     }
 
     /// An `ActivityRecord` of category `media` about `item`, actor
     /// `user`/`p`.
-    fn record(
+    fn record_as(
         &self,
-        p: &Principal,
+        actor_type: &str,
+        actor_id: &str,
         item: &media_items::Model,
         kind: &str,
         metadata: Map<String, Value>,
@@ -288,8 +300,8 @@ impl Library {
         self.publish(ActivityRecord {
             category: "media".into(),
             kind: kind.into(),
-            actor_type: Some(actor_type(p).into()),
-            actor_id: Some(actor_id(p)),
+            actor_type: Some(actor_type.into()),
+            actor_id: Some(actor_id.to_owned()),
             resource_type: Some("media_item".into()),
             resource_id: Some(item.id.0),
             severity: Severity::Info,
@@ -297,7 +309,13 @@ impl Library {
         });
     }
 
-    async fn edit_item(&self, p: &Principal, id: Uuid, edit: ItemEdit) -> Result<(), LibraryError> {
+    async fn edit_item(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        edit: ItemEdit,
+        monitored_actor: Option<(&'static str, &'static str)>,
+    ) -> Result<(), LibraryError> {
         require_editor(p)?;
         if let ItemEdit::Changes(ItemChanges {
             category: Some(cat),
@@ -344,7 +362,7 @@ impl Library {
             })
             .await?;
         let (item, old, new, wrote) = outcome.ok_or(LibraryError::NotFound)?;
-        self.audit_item_edit(p, &item, &edit, &old, &new);
+        self.audit_item_edit(p, &item, &edit, &old, &new, monitored_actor);
         if wrote {
             self.publish(ItemUpdated { id });
         }
@@ -362,6 +380,10 @@ impl Library {
     /// - category: `Category updated` / `Category reset to auto-detected`
     ///   (`CategoryEvents`), with the `category` and `category_override`
     ///   changes.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one audit record per edit action, each with Elixir's actor"
+    )]
     fn audit_item_edit(
         &self,
         p: &Principal,
@@ -369,6 +391,7 @@ impl Library {
         edit: &ItemEdit,
         old: &Audited,
         new: &Audited,
+        monitored_actor: Option<(&str, &str)>,
     ) {
         const CATEGORY: &[&str] = &["category", "category_override"];
         match edit {
@@ -379,11 +402,19 @@ impl Library {
                     } else {
                         "Monitoring disabled"
                     };
-                    self.audit(p, item, reason, old.changes_in(new, &["monitored"]));
+                    let changes = old.changes_in(new, &["monitored"]);
+                    match monitored_actor {
+                        Some((kind, id)) => {
+                            self.audit_as(kind, id, item, reason, changes);
+                        }
+                        None => self.audit(p, item, reason, changes),
+                    }
                 }
                 if let Some(mode) = c.monitor_new_seasons {
                     let reason = format!("New season monitoring set to {}", mode.as_str());
-                    self.audit(p, item, &reason, Map::new());
+                    // `Monitoring.set_monitor_new_seasons/2` hard-codes
+                    // user/media_context, not the acting principal.
+                    self.audit_as("user", "media_context", item, &reason, Map::new());
                 }
                 let category = old.changes_in(new, CATEGORY);
                 if c.category.is_some() && !category.is_empty() {
@@ -407,7 +438,27 @@ impl Library {
         id: Uuid,
         changes: ItemChanges,
     ) -> Result<(), LibraryError> {
-        self.edit_item(p, id, ItemEdit::Changes(changes)).await
+        self.edit_item(p, id, ItemEdit::Changes(changes), None)
+            .await
+    }
+
+    /// The detail page's `update_media_item` calls: its monitoring toggle
+    /// passes no actor options, so Elixir records the monitoring change as
+    /// `system/media_context` while category and new-season changes keep their
+    /// own hard-coded actors.
+    pub async fn update_item_live(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        changes: ItemChanges,
+    ) -> Result<(), LibraryError> {
+        self.edit_item(
+            p,
+            id,
+            ItemEdit::Changes(changes),
+            Some(("system", "media_context")),
+        )
+        .await
     }
 
     pub async fn set_monitored(
@@ -468,7 +519,7 @@ impl Library {
     /// metadata (`CategoryEvents.reset_category_to_auto/2`). One of
     /// [`CATEGORIES`] is always produced.
     pub async fn reset_category(&self, p: &Principal, id: Uuid) -> Result<(), LibraryError> {
-        self.edit_item(p, id, ItemEdit::ResetCategory).await
+        self.edit_item(p, id, ItemEdit::ResetCategory, None).await
     }
 
     /// Sets one episode's `monitored` flag (Elixir `update_episode/2` from
@@ -596,8 +647,11 @@ impl Library {
                 })
             })
             .await?;
-        self.audit(
-            p,
+        // `Monitoring.apply_episode_monitoring/2` hard-codes
+        // user/media_context rather than the acting principal.
+        self.audit_as(
+            "user",
+            "media_context",
             &item,
             &format!("Applied '{}' monitoring to episodes", preset.as_str()),
             Map::new(),
@@ -661,7 +715,15 @@ impl Library {
             metadata.insert("title".into(), json!(row.title));
             metadata.insert("media_type".into(), json!(row.r#type));
             metadata.insert("monitored".into(), json!(monitored));
-            self.record(p, &row, "media_item.monitoring_changed", metadata);
+            // `BulkWrites.update_media_items_monitored/4` defaults to
+            // system/media_context when the LiveView passes no actor options.
+            self.record_as(
+                "system",
+                "media_context",
+                &row,
+                "media_item.monitoring_changed",
+                metadata,
+            );
             self.publish(ItemUpdated { id: row.id.0 });
         }
         Ok(written)
@@ -777,7 +839,15 @@ impl Library {
                 metadata.insert("title".into(), json!(row.title));
                 metadata.insert("media_type".into(), json!(row.r#type));
                 metadata.insert("monitored".into(), json!(monitored));
-                self.record(p, &row, "media_item.monitoring_changed", metadata);
+                // `BulkWrites.update_media_items_batch/4` defaults to
+                // system/media_context without actor options.
+                self.record_as(
+                    "system",
+                    "media_context",
+                    &row,
+                    "media_item.monitoring_changed",
+                    metadata,
+                );
             }
             self.publish(ItemUpdated { id: row.id.0 });
         }

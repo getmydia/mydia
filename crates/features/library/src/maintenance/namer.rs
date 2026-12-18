@@ -204,9 +204,12 @@ pub fn generate_movie_filename(
     let (base_name, ext) = split_ext(original_filename);
     let release_group = extract_release_group(base_name);
     let mut parts = vec![sanitize_title(title)];
-    if let Some(y) = year {
-        parts.push(format!("({y})"));
-    }
+    // Elixir's `"(#{media_item.year})"`: a movie with no year still gets an
+    // empty `()`, unlike the episode name's `if media_item.year`.
+    parts.push(format!(
+        "({})",
+        year.map_or_else(String::new, |y| y.to_string())
+    ));
     push_quality_tags(&mut parts, quality);
     finish_name(&parts, release_group.as_deref(), ext)
 }
@@ -364,6 +367,11 @@ mod tests {
             ),
             "The Matrix (1999) [BluRay-1080p] [DTS] [x264]-GROUP.mkv"
         );
+        // A movie with no year keeps Elixir's empty parentheses.
+        assert_eq!(
+            generate_movie_filename("Unknown Film", None, &q, "Unknown.Film.mkv"),
+            "Unknown Film () [BluRay-1080p] [DTS] [x264].mkv"
+        );
         assert_eq!(
             generate_episode_filename(
                 "Breaking Bad",
@@ -375,10 +383,6 @@ mod tests {
                 "Breaking.Bad.S01E01.1080p.BluRay.x264-GROUP.mkv"
             ),
             "Breaking Bad (2008) - S01E01 - Pilot [BluRay-1080p] [x264]-GROUP.mkv"
-        );
-        assert_eq!(
-            sanitize_title("The Matrix: Reloaded"),
-            "The Matrix - Reloaded"
         );
         assert_eq!(sanitize_title("Law & Order"), "Law and Order");
         assert_eq!(

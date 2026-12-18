@@ -161,6 +161,13 @@ const TIER_A: &[Case] = &[
         year: Some(2020),
         episode: None,
     },
+    Case {
+        relative: "10x10 (2018)/10x10 (2018).mkv",
+        kind: LibraryKind::Movies,
+        title: "10x10",
+        year: Some(2018),
+        episode: None,
+    },
 ];
 
 #[test]

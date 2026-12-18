@@ -299,6 +299,20 @@ impl Library {
         }
 
         let now = UtcSeconds::new(self.clock.now());
+        // Elixir's `DiskRemoval.plan/1` reads the subtitle sidecars before the
+        // deleting transaction; rows cascade with the media files, so capture
+        // them here and remove them before that cascade.
+        if delete_files && let Some(hook) = &self.subtitle_removal {
+            let planned_paths: Vec<(Uuid, String)> = planned_files
+                .iter()
+                .filter_map(|file| Some((file.id.0, storage_path(file, &roots)?)))
+                .collect();
+            if !planned_paths.is_empty()
+                && let Err(error) = hook.remove_sidecars(&planned_paths).await
+            {
+                tracing::warn!(%error, "Failed to remove subtitle sidecars");
+            }
+        }
         let item_owned = item.clone();
         let eps_owned = item_eps.clone();
         let roots_owned = roots.clone();
@@ -471,12 +485,6 @@ impl Library {
                     result.files_failed += 1;
                 }
             }
-        }
-        if let Some(hook) = &self.subtitle_removal
-            && !removed_paths.is_empty()
-            && let Err(error) = hook.remove_sidecars(&removed_paths).await
-        {
-            tracing::warn!(%error, "Failed to remove subtitle sidecars");
         }
 
         for folder in folders {

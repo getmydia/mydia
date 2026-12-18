@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::analyzer;
-use super::apply::{ApplyOutcome, FileLocation};
+use super::apply::ApplyOutcome;
 use super::extra::{self, ClassifiedFile, Decision};
 use super::{BATCH_SIZE, MAX_ATTEMPTS};
 use crate::entities::{media_files, media_items};
@@ -94,20 +94,6 @@ pub struct HdrBackfillReport {
 }
 
 impl Library {
-    /// Library paths on `s3://` roots, whose files cannot be read until
-    /// storage backends land; the analysis lanes leave them alone.
-    async fn remote_library_ids(&self) -> Result<Vec<DbUuid>, LibraryError> {
-        let Some(paths) = &self.paths else {
-            return Ok(vec![]);
-        };
-        let list = paths.list().await.map_err(LibraryError::LibraryPaths)?;
-        Ok(list
-            .iter()
-            .filter(|lp| lp.path.starts_with("s3://"))
-            .filter_map(|lp| Uuid::parse_str(&lp.id).ok().map(DbUuid))
-            .collect())
-    }
-
     /// One `FileAnalysis` tick: up to `batch_size` un-analyzed rows with
     /// attempts left (oldest first), then the repair lane over analyzed rows
     /// missing width, height or streams with whatever capacity is left.
@@ -118,17 +104,9 @@ impl Library {
         max_attempts: i32,
     ) -> Result<BatchReport, LibraryError> {
         let backend = self.db.backend();
-        let remote = self.remote_library_ids().await?;
-        let mut unanalyzed = media_files::Entity::find()
+        let unanalyzed = media_files::Entity::find()
             .filter(media_files::Column::AnalyzedAt.is_null())
             .filter(media_files::Column::AnalysisAttempts.lt(max_attempts));
-        if !remote.is_empty() {
-            unanalyzed = unanalyzed.filter(
-                media_files::Column::LibraryPathId
-                    .is_null()
-                    .or(media_files::Column::LibraryPathId.is_not_in(remote.clone())),
-            );
-        }
         let rows = unanalyzed
             .order_by(
                 comparable_timestamp(
@@ -143,16 +121,9 @@ impl Library {
             .await?;
         let mut report = BatchReport::default();
         for row in &rows {
-            let outcome = match self.file_location(row).await? {
-                FileLocation::Local(path) => {
-                    let result = analyzer::analyze(tools, &path).await;
-                    self.apply_analysis(row.id.0, result).await?
-                }
-                FileLocation::Remote => continue,
-                FileLocation::Unresolved => {
-                    self.apply_analysis(row.id.0, Err(analyzer::AnalysisError::PathNotResolved))
-                        .await?
-                }
+            let outcome = match self.analyze_file_row(tools, row).await {
+                Ok(result) => self.apply_analysis(row.id.0, Ok(result)).await?,
+                Err(reason) => self.apply_analysis(row.id.0, Err(reason)).await?,
             };
             if let ApplyOutcome::Failed(reason) = outcome {
                 tracing::warn!(file_id = %row.id.0, %reason, "Failed to analyze media file");
@@ -243,7 +214,7 @@ impl Library {
 
     /// One `HdrBackfill` batch: re-probe each pending row and stamp it,
     /// with the HDR columns on success. Missing files and unresolvable
-    /// paths are stamped; rows on an `s3://` root are skipped.
+    /// paths are stamped.
     pub async fn run_hdr_backfill(
         &self,
         tools: Option<&Tools>,
@@ -258,29 +229,18 @@ impl Library {
                 report.skipped.push(id);
                 continue;
             };
-            // SIMPLIFIED(job:Mydia.Jobs.HdrBackfill): rows on `s3://` roots are skipped
-            // (left pending) until storage backends are ported; Elixir stats and probes
-            // them through `Mydia.Storage`.
-            let hdr = match self.file_location(&row).await? {
-                FileLocation::Remote => {
-                    tracing::warn!(file_id = %id, "HDR backfill skipping file, storage unavailable");
-                    report.skipped.push(id);
-                    continue;
+            let hdr = match self.analyze_file_row(tools, &row).await {
+                Ok(result) => Some(result.hdr),
+                Err(
+                    analyzer::AnalysisError::FileNotFound
+                    | analyzer::AnalysisError::PathNotResolved,
+                ) => {
+                    tracing::info!(file_id = %id, "HDR backfill stamping missing file");
+                    None
                 }
-                FileLocation::Unresolved => None,
-                FileLocation::Local(path) => {
-                    if tokio::fs::metadata(&path).await.is_err() {
-                        tracing::info!(file_id = %id, "HDR backfill stamping missing file");
-                        None
-                    } else {
-                        match analyzer::analyze(tools, &path).await {
-                            Ok(result) => Some(result.hdr),
-                            Err(reason) => {
-                                tracing::warn!(file_id = %id, %reason, "HDR backfill ffprobe failed");
-                                None
-                            }
-                        }
-                    }
+                Err(reason) => {
+                    tracing::warn!(file_id = %id, %reason, "HDR backfill ffprobe failed");
+                    None
                 }
             };
             let to_i32 = |v: Option<i64>| v.and_then(|n| i32::try_from(n).ok());

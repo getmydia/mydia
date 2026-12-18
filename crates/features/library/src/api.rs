@@ -16,17 +16,21 @@
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use mydia_config::ServerConfig;
 use mydia_core::error::ErrorKind;
+use mydia_db::types::DbUuid;
 use mydia_http::auth::{AdminUser, AtLeast, AuthFailure, Authenticator, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState, ClientIp, public_origin, request_origin};
+use sea_orm::EntityTrait as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
+
+use crate::entities::{episodes, media_files};
 
 use crate::calendar::{
     CalendarEntry, CalendarKind, CalendarMissing, CalendarStatus, EntryType, MAX_RANGE_DAYS,
@@ -52,7 +56,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/items/batch/monitored", post(batch_monitored))
         .route("/items/batch/edit", post(batch_edit))
         .route("/items/batch/reclassify", post(batch_reclassify))
-        .route("/items/{id}", get(item).patch(update_item))
+        .route(
+            "/items/{id}",
+            get(item).patch(update_item).delete(delete_item),
+        )
+        .route("/files/{id}", delete(delete_file))
         .route("/items/{id}/category/reset", post(reset_category))
         .route(
             "/items/{id}/seasons/{season}/monitoring",
@@ -89,6 +97,8 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         counts,
         item,
         update_item,
+        delete_item,
+        delete_file,
         reset_category,
         update_episode,
         season_monitoring,
@@ -357,7 +367,7 @@ pub(crate) async fn update_item(
 ) -> Result<Response, ApiError> {
     let id = parse_id(&id)?;
     let lib = library(&state);
-    lib.update_item(
+    lib.update_item_live(
         &p,
         id,
         ItemChanges {
@@ -373,6 +383,116 @@ pub(crate) async fn update_item(
         Err(LibraryError::NotFound) => Ok(StatusCode::NO_CONTENT.into_response()),
         Err(e) => Err(e.into()),
     }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct DeleteItemParams {
+    /// Also delete the item's files and empty folders (`delete_files: true`).
+    delete_files: Option<bool>,
+}
+
+/// Deletes a media item and, with `delete_files`, its files and empty folders
+/// (`Mydia.Media.delete_media_item/3` from `MediaLive.Show`/`MediaLive.Index`).
+#[utoipa::path(
+    delete,
+    path = "/items/{id}",
+    operation_id = "library_delete_item",
+    tag = "library",
+    params(
+        ("id" = String, Path, description = "Media item id"),
+        DeleteItemParams
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 403, description = "May not delete media"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn delete_item(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Query(params): Query<DeleteItemParams>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_id(&id)?;
+    let lib = library(&state);
+    lib.visible_item(&p, id).await?;
+    let delete_files = params.delete_files.unwrap_or(false);
+    lib.delete_media_item(id, delete_files, "system", "media_context")
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct DeleteFileParams {
+    /// `trash` (default), `permanent` or `library_only`
+    /// (`media_live/show/file_events.ex`'s `file_delete_mode`).
+    mode: Option<String>,
+}
+
+/// Deletes one media file: moves it to the trash, removes the row and its
+/// bytes, or removes only the row (`MediaLive.Show` file delete modal).
+#[utoipa::path(
+    delete,
+    path = "/files/{id}",
+    operation_id = "library_delete_file",
+    tag = "library",
+    params(
+        ("id" = String, Path, description = "Media file id"),
+        DeleteFileParams
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 403, description = "May not delete media"),
+        (status = 404, description = "No such file, or hidden from the caller"),
+        (status = 409, description = "The bytes could not be moved to the trash")
+    )
+)]
+pub(crate) async fn delete_file(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Query(params): Query<DeleteFileParams>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_id(&id)?;
+    let lib = library(&state);
+    let row = media_files::Entity::find_by_id(DbUuid(id))
+        .one(lib.db.conn())
+        .await
+        .map_err(LibraryError::from)?
+        .ok_or_else(|| ApiError::not_found("Media file not found"))?;
+    let owner = if let Some(item_id) = row.media_item_id {
+        Some(item_id.0)
+    } else if let Some(episode_id) = row.episode_id {
+        episodes::Entity::find_by_id(episode_id)
+            .one(lib.db.conn())
+            .await
+            .map_err(LibraryError::from)?
+            .map(|episode| episode.media_item_id.0)
+    } else {
+        None
+    };
+    let Some(owner) = owner else {
+        return Err(ApiError::not_found("Media file not found"));
+    };
+    lib.visible_item(&p, owner).await?;
+    match params.mode.as_deref() {
+        Some("permanent") => {
+            lib.delete_media_file(id, true).await?;
+        }
+        Some("library_only") => {
+            lib.delete_media_file(id, false).await?;
+        }
+        // Elixir's `toggle_file_delete_mode` falls back to trash for a
+        // missing or unrecognised mode.
+        _ => {
+            lib.trash_media_file(id, Some(crate::trash::TrashReason::Manual), true)
+                .await?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Hands the category back to automatic classification; returns the item.
@@ -733,7 +853,8 @@ async fn require_library_path(
 }
 
 /// Enqueues a library scan (`Mydia.Jobs.LibraryScanner`) for one library path,
-/// one library type, or all monitored paths. Admin only.
+/// one library type, or all monitored paths. Editors and admins may run it
+/// (`MydiaWeb.MediaLive.Index.start_scan` checks `can_update_media?`).
 #[utoipa::path(
     post,
     path = "/scan",
@@ -742,14 +863,14 @@ async fn require_library_path(
     request_body = Option<ScanRequest>,
     responses(
         (status = 202, description = "Scan enqueued", body = JobEnqueued),
-        (status = 403, description = "Not an admin"),
+        (status = 403, description = "May not edit media"),
         (status = 404, description = "Library path not found"),
         (status = 422, description = "Invalid library_type")
     )
 )]
 pub(crate) async fn trigger_scan(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _editor: EditorUser,
     body: Option<Json<ScanRequest>>,
 ) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
     let jobs = require_jobs(&state)?;

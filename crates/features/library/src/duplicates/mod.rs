@@ -166,17 +166,26 @@ pub struct Duplicates {
 }
 
 impl Duplicates {
-    /// Without a [`ProfileScorer`]: every group takes the fallback ranker.
+    /// Uses the library's `QualityDirectory` hook as the scorer when one is
+    /// attached; `with_scorer` can replace it.
     pub fn new(lib: Library) -> Self {
-        Self { lib, scorer: None }
+        let scorer = lib.quality.clone().map(|directory| {
+            Arc::new(crate::quality_hooks::QualityProfileScorer { directory })
+                as Arc<dyn ProfileScorer>
+        });
+        Self { lib, scorer }
     }
 
     /// Over the server's library, with the scorer registered in `Services`.
     pub fn from_state(state: &AppState) -> Self {
-        Self {
-            lib: Library::from_state(state),
-            scorer: state.services.get::<dyn ProfileScorer>(),
-        }
+        let lib = Library::from_state(state);
+        let scorer = state.services.get::<dyn ProfileScorer>().or_else(|| {
+            lib.quality.clone().map(|directory| {
+                Arc::new(crate::quality_hooks::QualityProfileScorer { directory })
+                    as Arc<dyn ProfileScorer>
+            })
+        });
+        Self { lib, scorer }
     }
 
     #[must_use]

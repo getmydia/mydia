@@ -192,7 +192,7 @@ impl Subtitles {
                 })
                 .collect();
         }
-        probe_embedded(file).await
+        self.probe_embedded(file).await
     }
 
     /// Sidecar tracks of `file_ids`.
@@ -222,31 +222,82 @@ impl Subtitles {
             .map(|row| (row.media_file_id.0, external_track(row)))
             .collect())
     }
-}
 
-async fn probe_embedded(file: &PlayableFile) -> Vec<Track> {
-    let Some(path) = file.local_path.as_ref().filter(|p| p.is_file()) else {
-        return Vec::new();
-    };
-    let Ok(tools) = Tools::from_env() else {
-        return Vec::new();
-    };
-    let Ok(probed) = probe(&tools, path, Duration::from_secs(30)).await else {
-        return Vec::new();
-    };
-    probed
-        .subtitle_tracks
-        .iter()
-        .filter_map(|t| {
-            let index = t.track_id.parse().ok()?;
-            Some(embedded_track(
-                index,
-                Some(&t.language),
-                Some(&t.title),
-                Some(&t.format),
-                false,
-                false,
-            ))
-        })
-        .collect()
+    /// `Extractor.embedded_tracks_via_ffprobe/1`, reading a local file or a
+    /// presigned S3 input.
+    async fn probe_embedded(&self, file: &PlayableFile) -> Vec<Track> {
+        let Ok((input, _, _)) = self.media_input(file).await else {
+            return Vec::new();
+        };
+        if let Some(path) = file.local_path.as_ref().filter(|p| p.is_file()) {
+            let Ok(tools) = Tools::from_env() else {
+                return Vec::new();
+            };
+            if let Ok(probed) = probe(&tools, path, Duration::from_secs(30)).await {
+                return probed
+                    .subtitle_tracks
+                    .iter()
+                    .filter_map(|t| {
+                        let index = t.track_id.parse().ok()?;
+                        Some(embedded_track(
+                            index,
+                            Some(&t.language),
+                            Some(&t.title),
+                            Some(&t.format),
+                            false,
+                            false,
+                        ))
+                    })
+                    .collect();
+            }
+        }
+        let Ok(tools) = Tools::from_env() else {
+            return Vec::new();
+        };
+        let mut args: Vec<std::ffi::OsString> = [
+            "-v",
+            "quiet",
+            "-print_format",
+            "json",
+            "-show_streams",
+            "-select_streams",
+            "s",
+        ]
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+        args.push(std::ffi::OsString::from(&input));
+        let Ok(out) = tools
+            .run(mydia_media::Tool::Ffprobe, &args, Duration::from_secs(30))
+            .await
+        else {
+            return Vec::new();
+        };
+        let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&out) else {
+            return Vec::new();
+        };
+        parsed
+            .get("streams")
+            .and_then(serde_json::Value::as_array)
+            .map_or_else(Vec::new, |streams| {
+                streams
+                    .iter()
+                    .filter_map(|stream| {
+                        let index = stream
+                            .get("index")
+                            .and_then(serde_json::Value::as_u64)
+                            .and_then(|i| u32::try_from(i).ok())?;
+                        let codec = stream.get("codec_name").and_then(serde_json::Value::as_str);
+                        let tags = stream.get("tags");
+                        let language = tags
+                            .and_then(|t| t.get("language"))
+                            .and_then(serde_json::Value::as_str);
+                        let title = tags
+                            .and_then(|t| t.get("title"))
+                            .and_then(serde_json::Value::as_str);
+                        Some(embedded_track(index, language, title, codec, false, false))
+                    })
+                    .collect()
+            })
+    }
 }

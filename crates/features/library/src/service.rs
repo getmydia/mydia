@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use mydia_config::{Config, ConfigHandle};
 use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::DbUuid;
@@ -16,8 +17,8 @@ use uuid::Uuid;
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
-    DownloadActivity, DownloadImporter, LibraryPathDirectory, MetadataLookup, SectionExclusions,
-    SubtitleRemoval, SubtitleTracks, TorrentRemoval, WatchState,
+    AddPreferences, DownloadActivity, DownloadImporter, LibraryPathDirectory, MediaServerNotifier,
+    MetadataLookup, SectionExclusions, SubtitleRemoval, SubtitleTracks, TorrentRemoval, WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -106,6 +107,8 @@ pub struct Library {
     pub(crate) torrent_removal: Option<Arc<dyn TorrentRemoval>>,
     pub(crate) metadata: Option<Arc<dyn MetadataLookup>>,
     pub(crate) download_importer: Option<Arc<dyn DownloadImporter>>,
+    pub(crate) media_server_notifier: Option<Arc<dyn MediaServerNotifier>>,
+    pub(crate) add_preferences: Option<Arc<dyn AddPreferences>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
@@ -115,6 +118,8 @@ pub struct Library {
     /// Default `media.movies_path` and `media.tv_path` from config.
     pub(crate) default_movies_path: Option<String>,
     pub(crate) default_tv_path: Option<String>,
+    /// The live configuration, for settings an add resolves per request.
+    pub(crate) config: Option<ConfigHandle>,
 }
 
 impl Library {
@@ -134,20 +139,65 @@ impl Library {
             torrent_removal: None,
             metadata: None,
             download_importer: None,
+            media_server_notifier: None,
+            add_preferences: None,
             events,
             generated_base: generated_media_base(),
             runtime_backends: Arc::new(Vec::new()),
             trash_dir: None,
             default_movies_path: None,
             default_tv_path: None,
+            config: None,
         }
+    }
+
+    /// The service over `db`/`clock`/`events` and `config`, with no SDK hook
+    /// attachments (used by slices that only need its storage paths).
+    pub fn from_parts(
+        db: Db,
+        clock: Arc<dyn Clock>,
+        events: EventBus,
+        config: &ConfigHandle,
+    ) -> Self {
+        let mut lib = Self::new(db, clock, events);
+        lib.apply_config(config);
+        lib
+    }
+
+    fn apply_config(&mut self, config: &ConfigHandle) {
+        let current = config.current();
+        self.runtime_backends = Arc::new(runtime_backends(&current));
+        self.trash_dir = current
+            .env_with_prefix("MYDIA_TRASH_DIR")
+            .get("MYDIA_TRASH_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        self.default_movies_path = match current.typed(&crate::settings::MOVIES_PATH) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
+            _ => None,
+        };
+        self.default_tv_path = match current.typed(&crate::settings::TV_PATH) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
+            _ => None,
+        };
+        self.config = Some(config.clone());
+    }
+
+    /// The current config, when this service was built over one.
+    pub(crate) fn config(&self) -> Option<Arc<Config>> {
+        self.config.as_ref().map(ConfigHandle::current)
     }
 
     /// The service over the server's state, with every hook registered in
     /// `state.services` ([`DownloadActivity`], [`LibraryPathDirectory`],
     /// [`WatchState`], [`SectionExclusions`]).
     pub fn from_state(state: &AppState) -> Self {
-        let mut lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
+        let mut lib = Self::from_parts(
+            state.db.clone(),
+            state.clock.clone(),
+            state.events.clone(),
+            &state.config,
+        );
         lib.activity = state.services.get::<dyn DownloadActivity>();
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
@@ -158,24 +208,11 @@ impl Library {
         lib.torrent_removal = state.services.get::<dyn TorrentRemoval>();
         lib.metadata = state.services.get::<dyn MetadataLookup>();
         lib.download_importer = state.services.get::<dyn DownloadImporter>();
+        lib.media_server_notifier = state.services.get::<dyn MediaServerNotifier>();
+        lib.add_preferences = state.services.get::<dyn AddPreferences>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
-        let config = state.config.current();
-        lib.runtime_backends = Arc::new(runtime_backends(&config));
-        lib.trash_dir = config
-            .env_with_prefix("MYDIA_TRASH_DIR")
-            .get("MYDIA_TRASH_DIR")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from);
-        lib.default_movies_path = match config.typed(&crate::settings::MOVIES_PATH) {
-            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
-            _ => None,
-        };
-        lib.default_tv_path = match config.typed(&crate::settings::TV_PATH) {
-            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
-            _ => None,
-        };
         lib
     }
 
@@ -284,6 +321,14 @@ impl Library {
         self
     }
 
+    /// Uses `notifier` for native media-server rescans after imports, moves
+    /// and re-matches (`MediaServerNotifier.notify_all/1`).
+    #[must_use]
+    pub fn with_media_server_notifier(mut self, notifier: Arc<dyn MediaServerNotifier>) -> Self {
+        self.media_server_notifier = Some(notifier);
+        self
+    }
+
     /// Uses `metadata` for external provider lookups and candidate matching.
     #[must_use]
     pub fn with_metadata_lookup(mut self, metadata: Arc<dyn MetadataLookup>) -> Self {
@@ -327,6 +372,18 @@ impl Library {
             }
         }
         Ok((relative.len(), found))
+    }
+
+    /// Notifies enabled native media servers to rescan
+    /// (`MediaServerNotifier.notify_all/1`); a failure is logged and never
+    /// affects the caller.
+    pub(crate) async fn notify_media_servers(&self, path: Option<&str>) {
+        let Some(hook) = &self.media_server_notifier else {
+            return;
+        };
+        if let Err(error) = hook.notify_all(path).await {
+            tracing::warn!(%error, "Failed to notify media servers");
+        }
     }
 
     /// The root of every stored library path, disabled ones included,

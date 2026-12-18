@@ -32,7 +32,8 @@ use mydia_db::Db;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 use mydia_jobs::Jobs;
-use mydia_library::hooks::SubtitleTracks;
+use mydia_library::hooks::{SubtitleRemoval, SubtitleTracks};
+use mydia_library::{Library, PlayableFile};
 use utoipa::OpenApi as _;
 
 pub use error::SubtitlesError;
@@ -45,6 +46,7 @@ pub struct Subtitles {
     db: Db,
     clock: Arc<dyn Clock>,
     jobs: Option<Jobs>,
+    library: Option<Library>,
 }
 
 impl std::fmt::Debug for Subtitles {
@@ -60,6 +62,7 @@ impl Subtitles {
             db,
             clock: Arc::new(SystemClock),
             jobs: None,
+            library: None,
         }
     }
 
@@ -67,6 +70,19 @@ impl Subtitles {
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;
         self
+    }
+
+    /// Uses `library` for storage-backed reads, ffmpeg inputs and sidecar
+    /// deletion on S3 libraries (Elixir `Mydia.Storage.media_input/1`).
+    #[must_use]
+    pub fn with_library(mut self, library: Library) -> Self {
+        self.library = Some(library);
+        self
+    }
+
+    /// The storage facade, when a library service is attached.
+    pub(crate) fn storage(&self) -> Option<mydia_library::storage::Storage> {
+        self.library.as_ref().map(Library::storage)
     }
 
     /// Enqueues `Mydia.Jobs.SubtitleResync` after a subtitle is adopted or
@@ -82,11 +98,91 @@ impl Subtitles {
         Self::new(state.db.clone())
             .with_clock(state.clock.clone())
             .with_jobs_opt(state.services.get::<Jobs>().map(|jobs| (*jobs).clone()))
+            .with_library(Library::from_state(state))
     }
 
     fn with_jobs_opt(mut self, jobs: Option<Jobs>) -> Self {
         self.jobs = jobs;
         self
+    }
+
+    /// `Delivery.media_input/1`: the ffmpeg/ffprobe input (a local path or a
+    /// presigned URL), its mtime and its size. Falls back to `file.local_path`
+    /// for a `PlayableFile` built without a library service.
+    pub(crate) async fn media_input(
+        &self,
+        file: &PlayableFile,
+    ) -> Result<(String, Option<std::time::SystemTime>, u64), SubtitlesError> {
+        let is_s3 = file
+            .library_root
+            .as_deref()
+            .is_some_and(|root| root.starts_with("s3://"));
+        if is_s3
+            && let Some(library) = &self.library
+            && let Ok(source) = library.file_source(file).await
+        {
+            let input = source
+                .input()
+                .await
+                .map_err(|e| storage_error(e, &source.path))?;
+            let entry = source
+                .stat()
+                .await
+                .map_err(|e| storage_error(e, &source.path))?;
+            let mtime = std::time::SystemTime::from(entry.mtime);
+            return Ok((input, Some(mtime), entry.size));
+        }
+        let path = file
+            .local_path
+            .clone()
+            .filter(|p| p.is_file())
+            .ok_or(SubtitlesError::MediaFileNotFound)?;
+        let meta = std::fs::metadata(&path).map_err(|_| SubtitlesError::MediaFileNotFound)?;
+        Ok((
+            path.to_string_lossy().into_owned(),
+            meta.modified().ok(),
+            meta.len(),
+        ))
+    }
+
+    /// Reads a stored path's bytes: a local file or an `s3://` sidecar.
+    pub(crate) async fn read_stored_path(&self, path: &str) -> Result<Vec<u8>, SubtitlesError> {
+        if path.starts_with("s3://") {
+            let storage = self.storage().ok_or(SubtitlesError::FileNotFound)?;
+            let source = storage.at(path).await.map_err(|e| storage_error(e, path))?;
+            return source.read().await.map_err(|e| storage_error(e, path));
+        }
+        tokio::fs::read(path).await.map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                SubtitlesError::FileNotFound
+            } else {
+                SubtitlesError::Io(e)
+            }
+        })
+    }
+
+    /// Whether a stored path (local or `s3://`) exists.
+    pub(crate) async fn stored_path_exists(&self, path: &str) -> bool {
+        if path.starts_with("s3://") {
+            let Some(storage) = self.storage() else {
+                return false;
+            };
+            return storage.path_exists(path).await;
+        }
+        tokio::fs::try_exists(path).await.unwrap_or(false)
+    }
+}
+
+/// Maps a storage failure onto the subtitle error shape.
+pub(crate) fn storage_error(
+    error: mydia_library::storage::StorageError,
+    path: &str,
+) -> SubtitlesError {
+    if error.is_not_found() {
+        SubtitlesError::FileNotFound
+    } else {
+        tracing::warn!(path, %error, "Storage access failed for subtitle");
+        SubtitlesError::NotFound(error.message)
     }
 }
 
@@ -122,11 +218,18 @@ impl Feature for SubtitlesFeature {
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let jobs = Jobs::new(ctx.db.clone(), ctx.clock.clone());
-        services.insert::<dyn SubtitleTracks>(Arc::new(
-            Subtitles::new(ctx.db.clone())
-                .with_clock(ctx.clock.clone())
-                .with_jobs(jobs),
-        ))
+        let library = Library::from_parts(
+            ctx.db.clone(),
+            ctx.clock.clone(),
+            ctx.events.clone(),
+            &ctx.config,
+        );
+        let subtitles = Subtitles::new(ctx.db.clone())
+            .with_clock(ctx.clock.clone())
+            .with_jobs(jobs)
+            .with_library(library);
+        services.insert::<dyn SubtitleTracks>(Arc::new(subtitles.clone()))?;
+        services.insert::<dyn SubtitleRemoval>(Arc::new(subtitles))
     }
 
     /// Spawns the sweep that evicts bitmap-track copies nobody has touched
