@@ -468,6 +468,92 @@ async fn chapter_markers_resolve_a_lone_episode() {
     }
 }
 
+struct MapRoots(HashMap<Uuid, String>);
+
+#[async_trait]
+impl LibraryPathDirectory for MapRoots {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(vec![])
+    }
+    async fn get(&self, _id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(None)
+    }
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(ids
+            .iter()
+            .filter_map(|id| self.0.get(id).map(|r| (*id, r.clone())))
+            .collect())
+    }
+}
+
+/// `Storage.media_input/1`: an episode on an `s3://` root resolves to a
+/// presigned URL, so its chapters are read from the object.
+#[tokio::test]
+async fn chapter_markers_resolve_an_episode_on_an_s3_library() {
+    let Some(tools) = synth::require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = chaptered(scratch.path());
+    let fake = mydia_library::test_support::FakeS3::start("media").await;
+    for backend in backends() {
+        let e = Env::new(backend).await;
+        let f = Fixture::new(e.db());
+        let s3_lib = f.insert_library_path("s3://wasabi/media").await;
+        let show = f.insert_show(Item::new("Show")).await;
+        let ep = f.insert_episode_with(show, &Episode::new(1, 1)).await;
+        let id = f
+            .insert_episode_file(
+                &[ep],
+                File::new()
+                    .library(s3_lib)
+                    .metadata(json!({"duration": 30.0})),
+            )
+            .await;
+        execute_all(
+            e.db(),
+            &[&format!(
+                "UPDATE media_files SET analyzed_at = '{TS}' WHERE id = '{id}'"
+            )],
+        )
+        .await;
+        fake.put(
+            &format!("media/f/{id}.mkv"),
+            std::fs::read(&source).unwrap(),
+        );
+        let library = mydia_library::Library::new(
+            e.db().clone(),
+            e.clock.clone(),
+            mydia_events::EventBus::new(16),
+        )
+        .with_storage_backends(vec![fake.backend("wasabi")]);
+        let d = SegmentDetector::new(e.db().clone(), e.clock.clone(), Stub::new(true))
+            .with_library_paths(Arc::new(MapRoots(HashMap::from([(
+                s3_lib,
+                "s3://wasabi/media".to_owned(),
+            )]))))
+            .with_library(library)
+            .with_generated_media_base(e.dir.path().join("generated"))
+            .with_tools(Some(tools.clone()));
+        d.analyze_season(show, 1).await.unwrap();
+        let mut segs = e.segments(id).await;
+        segs.sort_by_key(|s| s.start_ms);
+        let got: Vec<_> = segs
+            .iter()
+            .map(|s| (s.r#type.as_str(), s.start_ms, s.end_ms, s.source.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("intro", 0, 5_000, "chapters"),
+                ("credits", 25_000, 30_000, "chapters")
+            ],
+            "{backend:?}"
+        );
+        assert_eq!(e.file(id).await.segment_analysis_state, "detected");
+    }
+}
+
 #[tokio::test]
 async fn credits_end_snaps_to_the_last_black_frame() {
     let Some(tools) = synth::require_ffmpeg() else {

@@ -597,3 +597,84 @@ async fn scan_reconciles_sidecar_subtitles_through_the_library_service() {
         assert_eq!(calls[0].entries[0].content.as_deref(), Some(&[0u8; 20][..]));
     }
 }
+
+/// An `s3://` library scans through the storage backend (one prefix
+/// listing), detects new and missing objects, and reconciles sidecar
+/// subtitles from the listed objects' bytes.
+#[tokio::test]
+async fn scan_walks_an_s3_library_and_reconciles_its_sidecars() {
+    let fake = mydia_library::test_support::FakeS3::start("media").await;
+    fake.put("media/Movie (2010)/Movie.mkv", vec![0u8; 4]);
+    fake.put("media/Movie (2010)/Movie.en.srt", vec![7u8; 20]);
+    fake.put("media/Other (2011)/Other.mkv", vec![0u8; 6]);
+    for backend in backends() {
+        let e = env(backend, "movies", false).await;
+        let s3_lib = Uuid::new_v4();
+        execute_all(
+            &e.db,
+            &[
+                &format!(
+                    "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                     VALUES ('{s3_lib}', 's3://wasabi/media', 'movies', '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                     size, verified_at, inserted_at, updated_at) VALUES ('{}', '{}', \
+                     '{s3_lib}', 'Movie (2010)/Movie.mkv', 4, '{FUTURE}', '{TS}', '{TS}')",
+                    Uuid::new_v4(),
+                    e.item
+                ),
+            ],
+        )
+        .await;
+        let gone = Uuid::new_v4();
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 size, inserted_at, updated_at) VALUES ('{gone}', '{}', '{s3_lib}', \
+                 'Gone (2001)/Gone.mkv', 9, '{TS}', '{TS}')",
+                e.item
+            )],
+        )
+        .await;
+        let lp = data(s3_lib, "s3://wasabi/media", "movies", false);
+        e.dir.paths.lock().unwrap().push(lp.clone());
+        let hook = Arc::new(SidecarHook::default());
+        let lib = Library::new(
+            e.db.clone(),
+            Arc::new(FixedClock::new(now())),
+            mydia_events::EventBus::new(16),
+        )
+        .with_library_paths(e.dir.clone())
+        .with_storage_backends(vec![fake.backend("wasabi")])
+        .with_subtitle_tracks(hook.clone());
+        let scanner = e.scanner.clone().with_library(lib);
+
+        let summary = scanner.scan_library_path(&lp).await.unwrap();
+        assert_eq!(
+            (
+                summary.new_files,
+                summary.modified_files,
+                summary.deleted_files
+            ),
+            (1, 0, 1),
+            "{backend:?}"
+        );
+        let g = e.file(gone).await;
+        assert!(is_now(&g["trashed_at"]), "{backend:?}");
+        assert_eq!(g["trashed_reason"], json!("missing"));
+        let calls = hook.0.lock().unwrap();
+        let call = calls
+            .iter()
+            .find(|c| c.media_basename == "Movie")
+            .expect("the S3 file's sidecars reach the subtitles hook");
+        assert_eq!(call.entries.len(), 1);
+        assert_eq!(call.entries[0].name, "Movie.en.srt");
+        assert_eq!(
+            call.entries[0].path,
+            "s3://wasabi/media/Movie (2010)/Movie.en.srt"
+        );
+        assert_eq!(call.entries[0].content.as_deref(), Some(&[7u8; 20][..]));
+    }
+}

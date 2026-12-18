@@ -33,9 +33,11 @@ use uuid::Uuid;
 
 use self::cache::Cache;
 use self::fingerprint::{Fingerprinter, FpResult, Fpcalc};
+use crate::Library;
 use crate::entities::{episodes, media_files, media_segments};
 use crate::files::{FileMeta, absolute_path, generated_media_base};
 use crate::hooks::LibraryPathDirectory;
+use crate::storage::is_s3_path;
 
 /// `Mydia.Jobs.SegmentDetection`: one season, args
 /// `{"media_item_id", "season_number"}`.
@@ -266,6 +268,8 @@ pub fn window(kind: &str, duration: f64) -> (f64, f64) {
 #[derive(Debug, Clone)]
 struct SeasonFile {
     row: media_files::Model,
+    /// The library root, `s3://backend/prefix` for an object library.
+    root: Option<String>,
     path: Option<PathBuf>,
 }
 
@@ -289,13 +293,6 @@ impl SeasonFile {
     fn pending(&self) -> bool {
         self.row.segment_analysis_state == "pending"
             && self.row.segment_analysis_attempts < MAX_ATTEMPTS
-    }
-
-    /// `Storage.media_input/1`: the local path, when the file is there.
-    async fn input(&self) -> Option<PathBuf> {
-        let path = self.path.clone()?;
-        tokio::fs::metadata(&path).await.ok()?;
-        Some(path)
     }
 }
 
@@ -330,6 +327,8 @@ pub struct SegmentDetector {
     fingerprinter: Arc<dyn Fingerprinter>,
     tools: Option<Tools>,
     cache: Cache,
+    /// Reads S3 objects through the storage facade (`Storage.media_input/1`).
+    library: Option<Library>,
 }
 
 impl SegmentDetector {
@@ -346,6 +345,7 @@ impl SegmentDetector {
             paths: None,
             fingerprinter,
             tools: Tools::from_env().ok(),
+            library: None,
         }
     }
 
@@ -359,6 +359,7 @@ impl SegmentDetector {
             .unwrap_or_else(|| Arc::new(Fpcalc));
         let mut d = Self::new(state.db.clone(), state.clock.clone(), fingerprinter);
         d.paths = state.services.get::<dyn LibraryPathDirectory>();
+        d.library = Some(Library::from_state(state));
         if let Some(base) = state.services.get::<crate::GeneratedMediaBase>() {
             d.cache.base.clone_from(&base.0);
         }
@@ -368,6 +369,14 @@ impl SegmentDetector {
     #[must_use]
     pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
         self.paths = Some(paths);
+        self
+    }
+
+    /// Resolves files on an `s3://` root through `library`'s storage
+    /// backends. Without one, only local files resolve.
+    #[must_use]
+    pub fn with_library(mut self, library: Library) -> Self {
+        self.library = Some(library);
         self
     }
 
@@ -453,10 +462,6 @@ impl SegmentDetector {
         Ok(self.resolve(rows).await)
     }
 
-    // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): files resolve only to local
-    // paths under their library root; a file on an `s3://` root has no path, so
-    // its chapter read and fingerprint fail as `:path_not_resolved`. Elixir
-    // reads S3 objects through `Mydia.Storage.media_input/1`.
     async fn resolve(&self, rows: Vec<media_files::Model>) -> Vec<SeasonFile> {
         let ids: Vec<Uuid> = rows
             .iter()
@@ -470,9 +475,33 @@ impl SegmentDetector {
             .map(|row| {
                 let root = row.library_path_id.and_then(|id| roots.get(&id.0));
                 let path = absolute_path(root.map(String::as_str), row.relative_path.as_deref());
-                SeasonFile { row, path }
+                SeasonFile {
+                    row,
+                    root: root.cloned(),
+                    path,
+                }
             })
             .collect()
+    }
+
+    /// `Storage.media_input/1`: the path ffmpeg reads. A local file's path
+    /// when it exists, an S3 object's presigned URL (a missing object or
+    /// backend does not resolve).
+    async fn input(&self, file: &SeasonFile) -> Option<PathBuf> {
+        if let Some(root) = file.root.as_deref().filter(|r| is_s3_path(r)) {
+            let rel = file.row.relative_path.as_deref()?;
+            let source = self
+                .library
+                .as_ref()?
+                .storage()
+                .source(root, rel)
+                .await
+                .ok()?;
+            return source.input().await.ok().map(PathBuf::from);
+        }
+        let path = file.path.clone()?;
+        tokio::fs::metadata(&path).await.ok()?;
+        Some(path)
     }
 
     /// Analyses one season and writes its segments (`analyze_season/2`).
@@ -541,7 +570,7 @@ impl SegmentDetector {
     /// Chapter spans; any failure reads as "no chapters".
     async fn chapter_segments(&self, file: &SeasonFile) -> chapters::Segments {
         let (Some(tools), Some(path), Some(duration)) =
-            (&self.tools, file.input().await, file.duration())
+            (&self.tools, self.input(file).await, file.duration())
         else {
             return chapters::Segments::new();
         };
@@ -620,7 +649,7 @@ impl SegmentDetector {
         if kind != "credits" {
             return end;
         }
-        let (Some(tools), Some(path)) = (&self.tools, file.input().await) else {
+        let (Some(tools), Some(path)) = (&self.tools, self.input(file).await) else {
             return end;
         };
         let refined = boundary::refine_end(tools, &path, end).await;
@@ -629,8 +658,8 @@ impl SegmentDetector {
 
     async fn fingerprint_for(&self, file: &SeasonFile, kind: &str) -> Result<FpResult, SegError> {
         let duration = file.duration().ok_or(SegError::Atom("duration_unknown"))?;
-        let path = file
-            .input()
+        let path = self
+            .input(file)
             .await
             .ok_or(SegError::Atom("path_not_resolved"))?;
         let (start_s, length_s) = window(kind, duration);
