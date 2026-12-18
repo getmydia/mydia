@@ -373,9 +373,113 @@ async fn put_rejects_env_controlled_key_with_elixir_message() {
 }
 
 #[tokio::test]
-async fn put_reloads_config() {
+async fn auth_settings_cannot_lock_everyone_out() {
     for backend in backends() {
         let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+
+        // Turning local auth off while OIDC is off is rejected before any
+        // row is stored.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/auth.local_enabled",
+                Some(json!({"value": "false"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert!(
+            res.body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("at least one authentication method (local or OIDC) must be enabled"),
+            "{}",
+            res.body
+        );
+
+        // Enabling OIDC without credentials is rejected too.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/auth.oidc_enabled",
+                Some(json!({"value": "true"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        let msg = res.body["error"]["message"].as_str().unwrap();
+        assert!(msg.contains("auth.oidc_client_id"), "{msg}");
+        assert!(msg.contains("auth.oidc_client_secret"), "{msg}");
+        assert!(
+            msg.contains("either oidc_issuer or oidc_discovery_document_uri must be provided when OIDC is enabled"),
+            "{msg}"
+        );
+        assert_eq!(app.row_keys().await, Vec::<String>::new());
+
+        // The legacy API applies the same rule.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/auth.oidc_enabled",
+                Some(json!({"value": "true"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["error"], "Validation failed");
+        assert!(res.body["details"]["value"][0].is_string());
+        assert_eq!(app.row_keys().await, Vec::<String>::new());
+
+        // With credentials stored, enabling OIDC and turning local off are
+        // accepted in order.
+        for (key, value) in [
+            ("auth.oidc_issuer", "https://issuer.example.test"),
+            ("auth.oidc_client_id", "mydia-client"),
+            ("auth.oidc_client_secret", "secret"),
+            ("auth.oidc_enabled", "true"),
+            ("auth.local_enabled", "false"),
+        ] {
+            let res = app
+                .call(
+                    "PUT",
+                    &format!("/api/v1/settings/general/{key}"),
+                    Some(json!({"value": value})),
+                    &cookie,
+                )
+                .await;
+            assert_eq!(res.status, StatusCode::OK, "{key}: {}", res.body);
+        }
+
+        // Deleting the OIDC secret row while OIDC is enabled is refused.
+        let res = app
+            .call("DELETE", "/api/v1/config/auth.oidc_client_secret", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert!(
+            app.row_keys()
+                .await
+                .contains(&"auth.oidc_client_secret".to_owned())
+        );
+    }
+}
+
+#[tokio::test]
+async fn put_reloads_config() {
+    for backend in backends() {
+        // A valid merged auth config: OIDC is enabled and configured so
+        // turning local sign-in off does not lock everyone out.
+        let (app, _) = App::with_rows(
+            backend,
+            &[],
+            &[
+                ("auth.oidc_enabled", "true"),
+                ("auth.oidc_issuer", "https://issuer.example.test"),
+                ("auth.oidc_client_id", "mydia-client"),
+                ("auth.oidc_client_secret", "secret"),
+            ],
+        )
+        .await;
         let cookie = app.admin().await;
         let mut events = app.state.events.subscribe::<ConfigReloaded>();
         let res = app

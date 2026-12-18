@@ -4,6 +4,7 @@
 //! `config.yml` files and deployments keep working. The `database` section is
 //! never read from the overlay.
 
+mod auth;
 mod database;
 mod handle;
 mod overlay;
@@ -105,7 +106,7 @@ pub fn load_bootstrap(opts: &LoadOptions) -> Result<Bootstrap, ConfigError> {
 
 /// Defaults < YAML < `config_settings` overlay < env.
 pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
-    Ok(Config {
+    let config = Config {
         layers: Layers {
             file: opts.config_file.clone(),
             yaml: read_yaml(&opts.config_file)?,
@@ -113,7 +114,9 @@ pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
             env: opts.env.clone(),
         },
         warned: Arc::default(),
-    })
+    };
+    config.validate_auth()?;
+    Ok(config)
 }
 
 impl Config {
@@ -188,6 +191,33 @@ impl Config {
             .yaml
             .get(key)
             .and_then(|v| serde_json::to_value(v).ok())
+    }
+
+    /// Validates the cross-key `auth` rules (at least one sign-in method,
+    /// OIDC credentials when enabled, valid default role).
+    pub fn validate_auth(&self) -> Result<(), ConfigError> {
+        self.layers.validate_auth()
+    }
+
+    /// Validates the `auth` rules as they would be after setting `key` to
+    /// `value` (or removing its stored row when `None`), without writing.
+    pub fn validate_auth_with_overlay_change(
+        &self,
+        key: &str,
+        value: Option<&str>,
+    ) -> Result<(), ConfigError> {
+        let mut layers = self.layers.clone();
+        if key.starts_with("auth.") {
+            match value {
+                Some(value) => {
+                    layers.overlay.insert(key.to_owned(), value.to_owned());
+                }
+                None => {
+                    layers.overlay.remove(key);
+                }
+            }
+        }
+        layers.validate_auth()
     }
 }
 

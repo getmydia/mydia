@@ -152,6 +152,7 @@ impl Settings {
             key: key.to_owned(),
             reason,
         })?;
+        self.check_auth_change(key, Some(raw))?;
         // A `db_over_env` value equal to the env-derived one is still
         // stored: saving pins it against later env changes (Elixir).
         let current = self.resolve(def);
@@ -180,6 +181,7 @@ impl Settings {
             key: key.to_owned(),
             reason,
         })?;
+        self.check_auth_change(key, Some(raw))?;
         let created = self
             .write_with_category(def, raw, description, Actor::Keep, category_for_new)
             .await?;
@@ -198,6 +200,7 @@ impl Settings {
                 env,
             });
         }
+        self.check_auth_change(key, None)?;
         let deleted = config_settings::Entity::delete_many()
             .filter(config_settings::Column::Key.eq(key))
             .exec(self.db.conn())
@@ -284,6 +287,19 @@ impl Settings {
             });
         }
         Ok(def)
+    }
+
+    /// Refuses a write (or row removal) whose merged `auth` configuration
+    /// would violate Elixir's schema rules (no sign-in method left, or OIDC
+    /// enabled without credentials).
+    fn check_auth_change(&self, key: &str, value: Option<&str>) -> Result<(), SettingsError> {
+        self.config
+            .current()
+            .validate_auth_with_overlay_change(key, value)
+            .map_err(|error| SettingsError::InvalidValue {
+                key: key.to_owned(),
+                reason: error.to_string(),
+            })
     }
 
     async fn write(

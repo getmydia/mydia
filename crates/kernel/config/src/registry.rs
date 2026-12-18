@@ -212,7 +212,7 @@ pub fn parse_value(kind: &SettingKind, raw: &str) -> Result<Json, String> {
     match kind {
         SettingKind::Bool => match raw.to_ascii_lowercase().as_str() {
             "true" | "1" | "yes" | "on" => Ok(Json::Bool(true)),
-            "false" | "0" => Ok(Json::Bool(false)),
+            "false" | "0" | "no" | "off" => Ok(Json::Bool(false)),
             _ => Err("expected a boolean (true/false)".to_owned()),
         },
         SettingKind::Int => raw

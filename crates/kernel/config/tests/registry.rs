@@ -126,7 +126,12 @@ fn source_serializes_like_elixir() {
 #[test]
 fn parse_value_matches_elixir_casts() {
     assert_eq!(parse_value(&SettingKind::Bool, "yes"), Ok(json!(true)));
+    assert_eq!(parse_value(&SettingKind::Bool, "on"), Ok(json!(true)));
+    assert_eq!(parse_value(&SettingKind::Bool, "1"), Ok(json!(true)));
+    assert_eq!(parse_value(&SettingKind::Bool, "no"), Ok(json!(false)));
+    assert_eq!(parse_value(&SettingKind::Bool, "off"), Ok(json!(false)));
     assert_eq!(parse_value(&SettingKind::Bool, "0"), Ok(json!(false)));
+    assert_eq!(parse_value(&SettingKind::Bool, " FALSE "), Ok(json!(false)));
     assert!(parse_value(&SettingKind::Bool, "maybe").is_err());
     assert_eq!(parse_value(&SettingKind::Int, "12"), Ok(json!(12)));
     assert!(parse_value(&SettingKind::Int, "12x").is_err());
