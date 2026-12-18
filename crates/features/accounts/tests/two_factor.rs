@@ -55,7 +55,7 @@ async fn enable_totp(app: &App, cookie: &str) -> (String, String, String) {
     let res = post(
         app,
         "/api/v1/accounts/me/2fa/confirm",
-        json!({"code": code, "secret": secret}),
+        json!({"code": code}),
         Some(cookie),
     )
     .await;
@@ -98,22 +98,22 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         assert!(row.totp_enabled_at.is_none());
         assert!(row.totp_last_used_at.is_none());
 
-        // Invalid code or invalid secret are 422.
+        // An invalid code is 422 and keeps the pending secret.
         let code = totp::verification_code(&secret, app.clock.now()).unwrap();
-        for body in [
-            json!({"code": "000000", "secret": secret_b32}),
-            json!({"code": code, "secret": "!!!"}),
-            json!({"code": code}),
-        ] {
-            let res = post(&app, "/api/v1/accounts/me/2fa/confirm", body, Some(&cookie)).await;
-            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-        }
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/confirm",
+            json!({"code": "000000"}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
         assert!(app.user_row(id).await.totp_enabled_at.is_none());
 
         let res = post(
             &app,
             "/api/v1/accounts/me/2fa/confirm",
-            json!({"code": code, "secret": secret_b32}),
+            json!({"code": code}),
             Some(&cookie),
         )
         .await;
@@ -268,7 +268,7 @@ async fn setup_does_not_turn_off_an_enabled_second_factor_and_confirm_cannot_rac
         let res = post(
             &app,
             "/api/v1/accounts/me/2fa/confirm",
-            json!({"code": code, "secret": new_secret}),
+            json!({"code": code}),
             Some(&cookie),
         )
         .await;
@@ -298,7 +298,7 @@ async fn setup_does_not_turn_off_an_enabled_second_factor_and_confirm_cannot_rac
         let secret = res.body["secret"].as_str().unwrap().to_owned();
         let raw = totp::base32_decode(&secret).unwrap();
         let code = totp::verification_code(&raw, app.clock.now()).unwrap();
-        let body = json!({"code": code, "secret": secret});
+        let body = json!({"code": code});
         let (a, b) = tokio::join!(
             post(
                 &app,
@@ -331,6 +331,72 @@ async fn setup_does_not_turn_off_an_enabled_second_factor_and_confirm_cannot_rac
         );
         assert!(app.user_row(id2).await.totp_enabled_at.is_some());
         assert_eq!(recovery_code_count(&app, id2).await, 10);
+    }
+}
+
+#[tokio::test]
+async fn confirm_uses_the_servers_pending_secret_and_ignores_a_client_one() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let id = app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        let confirm = "/api/v1/accounts/me/2fa/confirm";
+
+        // No enrolment in progress: nothing to confirm, whatever the client
+        // sends.
+        let attacker = totp::base32_encode(&totp::generate_secret());
+        let attacker_raw = totp::base32_decode(&attacker).unwrap();
+        let attacker_code = totp::verification_code(&attacker_raw, app.clock.now()).unwrap();
+        let res = post(
+            &app,
+            confirm,
+            json!({"code": attacker_code, "secret": attacker}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert!(app.user_row(id).await.totp_enabled_at.is_none());
+
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/setup",
+            json!({}),
+            Some(&cookie),
+        )
+        .await;
+        let secret = res.body["secret"].as_str().unwrap().to_owned();
+        let raw = totp::base32_decode(&secret).unwrap();
+        let good_code = totp::verification_code(&raw, app.clock.now()).unwrap();
+
+        // A client-chosen secret and its matching code are refused, and the
+        // pending secret survives the failed attempt.
+        let res = post(
+            &app,
+            confirm,
+            json!({"code": attacker_code, "secret": attacker}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["error"]["message"], "Invalid code");
+        assert!(app.user_row(id).await.totp_enabled_at.is_none());
+
+        // The code for the server's secret wins even beside a forged secret.
+        let res = post(
+            &app,
+            confirm,
+            json!({"code": good_code, "secret": attacker}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let row = app.user_row(id).await;
+        let stored = totp::decrypt_secret(
+            row.totp_secret_encrypted.as_deref().unwrap(),
+            &fx("secret_key_base"),
+        )
+        .unwrap();
+        assert_eq!(stored, raw);
     }
 }
 
@@ -449,6 +515,9 @@ async fn regenerate_requires_a_valid_code_even_without_totp() {
         )
         .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-        assert_eq!(res.body["error"]["message"], "Invalid code");
+        assert_eq!(
+            res.body["error"]["message"],
+            "No two-factor setup in progress. Start again."
+        );
     }
 }

@@ -759,7 +759,7 @@ evidence = [
     "mydia-accounts::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
     "mydia-accounts::two_factor::regenerate_requires_a_valid_code_even_without_totp",
 ]
-notes = "Profile two-factor enrolment generates ten single-use bcrypt-hashed codes and replaces all of them on regeneration; sign-in redeems once (case-insensitive, dash-tolerant). Setup returns a secret without persisting, confirm requires code+secret and the conditional totp_enabled_at IS NULL update, regeneration requires a TOTP or recovery code, disable requires password plus code, and disabling TOTP or admin reset-2fa deletes them."
+notes = "Profile two-factor enrolment generates ten single-use bcrypt-hashed codes and replaces all of them on regeneration; sign-in redeems once (case-insensitive, dash-tolerant). Setup returns a secret and keeps it server-side in memory (as Elixir's TwoFactorComponent keeps it in the LiveView process; replaced by a new setup, dropped on success or already-on, expires after an hour), confirm takes only the code, checks it against that pending secret and ignores any client-supplied secret (no setup in progress: 422), then does the conditional totp_enabled_at IS NULL update, regeneration requires a TOTP or recovery code, disable requires password plus code, and disabling TOTP or admin reset-2fa deletes them."
 
 [[entry]]
 id = "table:users"

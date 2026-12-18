@@ -55,6 +55,8 @@ pub struct Accounts {
     /// The `PluginUserData` hook, installed once every feature is provided
     /// (`Feature::start`); shared by every clone of this service.
     plugin_user_data: Arc<OnceLock<Arc<dyn PluginUserData>>>,
+    /// Pending TOTP enrolments (`two_factor.rs`), shared by every clone.
+    pub(crate) pending_totp: crate::two_factor::PendingTotp,
 }
 
 impl fmt::Debug for Accounts {
@@ -330,6 +332,7 @@ impl Accounts {
             events,
             issuer: None,
             plugin_user_data: Arc::new(OnceLock::new()),
+            pending_totp: crate::two_factor::PendingTotp::default(),
         }
     }
 

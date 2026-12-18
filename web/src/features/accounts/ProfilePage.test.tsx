@@ -314,7 +314,6 @@ test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/setup")?.body).toBeUndefined();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/confirm")?.body).toEqual({
     code: "123456",
-    secret,
   });
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(await screen.findByText("Two-factor authentication enabled")).toBeInTheDocument();

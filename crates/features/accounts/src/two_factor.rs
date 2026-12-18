@@ -1,12 +1,15 @@
 //! TOTP two-factor enrolment and recovery codes (`Mydia.Accounts.Totp` setup
 //! flows used by the profile page).
 
+use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use rand::RngCore as _;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 use crate::crypto::password;
@@ -16,6 +19,44 @@ use crate::{Accounts, AccountsError};
 
 const RECOVERY_CODE_COUNT: usize = 10;
 const RECOVERY_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
+
+/// How long an unconfirmed enrolment secret is kept. Elixir holds it in the
+/// profile `LiveView`'s process for as long as the page is open; a REST client
+/// has no such lifetime, so an abandoned secret expires instead.
+const PENDING_TOTP_TTL: chrono::Duration = chrono::Duration::hours(1);
+
+type PendingMap = HashMap<Uuid, (Vec<u8>, DateTime<Utc>)>;
+
+/// The secrets of enrolments begun but not confirmed, per user, in memory only
+/// (Elixir keeps `socket.assigns.secret` in the `TwoFactorComponent` process
+/// and never persists it, so a restart loses it too). Starting again replaces
+/// the user's secret, as `start_enroll` does; the client never supplies it.
+#[derive(Clone, Default)]
+pub(crate) struct PendingTotp(Arc<Mutex<PendingMap>>);
+
+impl PendingTotp {
+    fn lock(&self) -> std::sync::MutexGuard<'_, PendingMap> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn put(&self, user_id: Uuid, secret: Vec<u8>, now: DateTime<Utc>) {
+        let mut map = self.lock();
+        map.retain(|_, (_, at)| now - *at < PENDING_TOTP_TTL);
+        map.insert(user_id, (secret, now));
+    }
+
+    fn get(&self, user_id: Uuid, now: DateTime<Utc>) -> Option<Vec<u8>> {
+        let map = self.lock();
+        let (secret, at) = map.get(&user_id)?;
+        (now - *at < PENDING_TOTP_TTL).then(|| secret.clone())
+    }
+
+    fn clear(&self, user_id: Uuid) {
+        self.lock().remove(&user_id);
+    }
+}
 
 /// What the setup step returns: the base32 secret and its `otpauth://` URI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,7 +102,8 @@ async fn hash_recovery_codes(codes: Vec<String>) -> Result<Vec<String>, Accounts
 
 impl Accounts {
     /// `Accounts.begin_totp_enrollment/1`: generates a fresh TOTP secret and
-    /// its `otpauth://` URI, persisting nothing. The caller keeps the secret
+    /// its `otpauth://` URI, persisting nothing in the database. The service
+    /// holds the secret in memory for the user (a second call replaces it)
     /// until `confirm_totp_enrolment` proves the authenticator has it.
     pub async fn start_totp_enrolment(
         &self,
@@ -77,6 +119,8 @@ impl Accounts {
         let otpauth_uri = format!(
             "otpauth://totp/Mydia:{label}?secret={secret_base32}&issuer=Mydia&algorithm=SHA1&digits=6&period=30"
         );
+        self.pending_totp
+            .put(user_id, secret.to_vec(), self.clock.now());
         Ok(TotpEnrolment {
             secret: secret_base32,
             otpauth_uri,
@@ -84,20 +128,36 @@ impl Accounts {
     }
 
     /// `Accounts.confirm_totp_enrollment/3`: enables TOTP once `code` matches
-    /// `secret`, and replaces all recovery codes with a fresh set returned
+    /// the secret [`Accounts::start_totp_enrolment`] issued to this user (the
+    /// client never names it), and replaces all recovery codes with a fresh set returned
     /// once. The update is conditional on `totp_enabled_at IS NULL`, so two
     /// concurrent confirmations cannot both replace the secret and codes.
     pub async fn confirm_totp_enrolment(
         &self,
         user_id: Uuid,
-        secret: &[u8],
         code: &str,
         secret_key_base: &str,
     ) -> Result<Vec<String>, AccountsError> {
+        let now = self.clock.now();
+        let Some(secret) = self.pending_totp.get(user_id, now) else {
+            // A confirmation that lost the race to another one finds the
+            // secret already consumed: it is the same "already on" answer.
+            let enabled = users::Entity::find_by_id(DbUuid(user_id))
+                .one(self.db.conn())
+                .await?
+                .ok_or(AccountsError::NotFound)?
+                .totp_enabled_at
+                .is_some();
+            return Err(if enabled {
+                AccountsError::Conflict("Two-factor authentication is already on.".to_owned())
+            } else {
+                AccountsError::invalid("", "No two-factor setup in progress. Start again.")
+            });
+        };
+        let secret = secret.as_slice();
         let totp::Code::Totp(code) = totp::normalize(code) else {
             return Err(AccountsError::invalid("", "Invalid code"));
         };
-        let now = self.clock.now();
         let step = totp::check(secret, &code, None, now)
             .ok_or_else(|| AccountsError::invalid("", "Invalid code"))?;
 
@@ -107,38 +167,43 @@ impl Accounts {
         let hashes = hash_recovery_codes(codes.clone()).await?;
         let now_secs = UtcSeconds::new(now);
         let step_secs = UtcSeconds::new(step);
-        self.txn(move |txn| {
-            Box::pin(async move {
-                let updated = users::Entity::update_many()
-                    .col_expr(
-                        users::Column::TotpSecretEncrypted,
-                        Expr::value(Some(encrypted)),
-                    )
-                    .col_expr(users::Column::TotpEnabledAt, Expr::value(Some(now_secs)))
-                    .col_expr(users::Column::TotpLastUsedAt, Expr::value(Some(step_secs)))
-                    .col_expr(users::Column::UpdatedAt, Expr::value(now_secs))
-                    .filter(users::Column::Id.eq(DbUuid(user_id)))
-                    .filter(users::Column::TotpEnabledAt.is_null())
-                    .exec(txn)
-                    .await?;
-                if updated.rows_affected == 0 {
-                    let exists = users::Entity::find_by_id(DbUuid(user_id))
-                        .one(txn)
-                        .await?
-                        .is_some();
-                    return Ok(Err(if exists {
-                        AccountsError::Conflict(
-                            "Two-factor authentication is already on.".to_owned(),
+        let outcome = self
+            .txn(move |txn| {
+                Box::pin(async move {
+                    let updated = users::Entity::update_many()
+                        .col_expr(
+                            users::Column::TotpSecretEncrypted,
+                            Expr::value(Some(encrypted)),
                         )
-                    } else {
-                        AccountsError::NotFound
-                    }));
-                }
-                replace_recovery_codes(txn, user_id, hashes, now_secs).await?;
-                Ok(Ok(()))
+                        .col_expr(users::Column::TotpEnabledAt, Expr::value(Some(now_secs)))
+                        .col_expr(users::Column::TotpLastUsedAt, Expr::value(Some(step_secs)))
+                        .col_expr(users::Column::UpdatedAt, Expr::value(now_secs))
+                        .filter(users::Column::Id.eq(DbUuid(user_id)))
+                        .filter(users::Column::TotpEnabledAt.is_null())
+                        .exec(txn)
+                        .await?;
+                    if updated.rows_affected == 0 {
+                        let exists = users::Entity::find_by_id(DbUuid(user_id))
+                            .one(txn)
+                            .await?
+                            .is_some();
+                        return Ok(Err(if exists {
+                            AccountsError::Conflict(
+                                "Two-factor authentication is already on.".to_owned(),
+                            )
+                        } else {
+                            AccountsError::NotFound
+                        }));
+                    }
+                    replace_recovery_codes(txn, user_id, hashes, now_secs).await?;
+                    Ok(Ok(()))
+                })
             })
-        })
-        .await?;
+            .await;
+        // Elixir resets the flow (drops the secret) on success and on
+        // `:already_enabled`; an invalid code keeps it for another try.
+        self.pending_totp.clear(user_id);
+        outcome?;
         Ok(codes
             .iter()
             .map(|code| format_recovery_code(code))

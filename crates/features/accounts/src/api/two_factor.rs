@@ -12,15 +12,11 @@ use utoipa::ToSchema;
 use super::{Auth, ErrorBody};
 use crate::AccountsError;
 use crate::authn::{AccountsAuthenticator, LoginError};
-use crate::crypto::totp;
 use crate::two_factor::TotpEnrolment;
 
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct ConfirmTotpRequest {
     code: String,
-    /// The base32 secret `POST /me/2fa/setup` returned.
-    #[serde(default)]
-    secret: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -83,7 +79,8 @@ pub(crate) async fn setup(CurrentUser(p): CurrentUser, Auth(auth): Auth) -> Resp
     }
 }
 
-/// Confirms a TOTP code against the enrolment's secret, turns the second
+/// Confirms a TOTP code against the secret `setup` issued to this user (held
+/// server-side; a client-supplied secret is never read), turns the second
 /// factor on and returns the new recovery codes once.
 #[utoipa::path(
     post,
@@ -106,12 +103,9 @@ pub(crate) async fn confirm(
         Ok(key) => key,
         Err(error) => return error.into_response(),
     };
-    let Some(secret) = totp::base32_decode(&body.secret) else {
-        return ApiError::from(AccountsError::invalid("", "Invalid code")).into_response();
-    };
     match auth
         .accounts()
-        .confirm_totp_enrolment(p.user_id, &secret, &body.code, &key)
+        .confirm_totp_enrolment(p.user_id, &body.code, &key)
         .await
     {
         Ok(recovery_codes) => Json(RecoveryCodesResponse { recovery_codes }).into_response(),

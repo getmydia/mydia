@@ -84,7 +84,7 @@ function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (c
   const confirm = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/accounts/me/2fa/confirm", {
-        body: { code: code.trim(), secret },
+        body: { code: code.trim() },
       });
       if (error || !data) throw new ApiFailure(message(error), error);
       return data;
