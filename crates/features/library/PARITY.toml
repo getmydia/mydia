@@ -60,8 +60,9 @@ evidence = [
     "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::library_paths::sync_from_runtime_config_leaves_a_stored_auto_organize_alone",
 ]
-notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `MOVIES_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`), and carried onto a startup-synced row when enabled."
+notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `MOVIES_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`). `LibraryPathSync` never writes `auto_organize` (a synced row takes the schema default and a stored value wins), so the flag only shapes a runtime path no row exists for yet."
 
 [[entry]]
 id = "config:media.movies_path"
@@ -96,8 +97,9 @@ evidence = [
     "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::library_paths::sync_from_runtime_config_leaves_a_stored_auto_organize_alone",
 ]
-notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `TV_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`), and carried onto a startup-synced row when enabled."
+notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `TV_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`). `LibraryPathSync` never writes `auto_organize` (a synced row takes the schema default and a stored value wins), so the flag only shapes a runtime path no row exists for yet."
 
 [[entry]]
 id = "config:media.tv_path"

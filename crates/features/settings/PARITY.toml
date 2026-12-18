@@ -16,7 +16,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.default_for_series"
@@ -30,7 +30,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.monitored"
@@ -44,7 +44,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.name"
@@ -58,7 +58,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.path"
@@ -72,7 +72,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.scan_interval"
@@ -86,7 +86,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:library_paths.type"
@@ -100,7 +100,7 @@ evidence = [
     "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:ui.default_locale"

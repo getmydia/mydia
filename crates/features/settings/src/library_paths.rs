@@ -852,7 +852,10 @@ impl LibraryPaths {
                     from_env: Set(true),
                     disabled: Set(false),
                     category_paths: Set(Some(JsonMap(Value::Object(serde_json::Map::new())))),
-                    auto_organize: Set(Some(view.auto_organize)),
+                    // `upsert_library_path/1` never sets `auto_organize`: a new
+                    // row takes the schema default, whatever
+                    // `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE` say.
+                    auto_organize: Set(Some(false)),
                     auto_import: Set(Some(false)),
                     write_nfo: Set(false),
                     auto_rename: Set(Some(true)),
@@ -876,9 +879,8 @@ impl LibraryPaths {
                 if let Some(name) = &view.name {
                     model.name = Set(Some(name.clone()));
                 }
-                if view.auto_organize {
-                    model.auto_organize = Set(Some(true));
-                }
+                // `auto_organize` is not part of the synced attrs: the stored
+                // row's value (an admin's choice) wins.
                 model.updated_at = Set(now);
                 model.update(self.db.conn()).await?;
             }

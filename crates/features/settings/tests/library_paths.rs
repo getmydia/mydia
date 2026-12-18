@@ -821,7 +821,10 @@ async fn sync_from_runtime_config_upserts_rows_and_is_idempotent() {
         let by_path = |path: &str| list.iter().find(|p| p.path == path).unwrap();
         assert!(by_path("/env/movies").from_env && by_path("/env/movies").read_only);
         assert_eq!(by_path("/env/movies").r#type, "movies");
-        assert!(by_path("/env/movies").auto_organize);
+        // `LibraryPathSync` never writes `auto_organize`: the synced row takes
+        // the schema default even with `MOVIES_AUTO_ORGANIZE=true`, and the
+        // stored row now wins over the runtime flag in the listing.
+        assert!(!by_path("/env/movies").auto_organize, "{backend:?}");
         assert_eq!(by_path("/env/tv").r#type, "series");
         let env_one = by_path("/env/one");
         assert_eq!(
@@ -856,6 +859,46 @@ async fn sync_from_runtime_config_upserts_rows_and_is_idempotent() {
             .map(|p| (p.id.clone(), p.path.clone()))
             .collect();
         assert_eq!(ids, again);
+    }
+}
+
+#[tokio::test]
+async fn sync_from_runtime_config_leaves_a_stored_auto_organize_alone() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let env = [
+            ("MOVIES_PATH", "/env/movies"),
+            ("MOVIES_AUTO_ORGANIZE", "true"),
+            ("TV_PATH", "/env/tv"),
+            ("TV_AUTO_ORGANIZE", "false"),
+        ];
+        let f = fixture(db, &env, "").await;
+        f.service.sync_from_runtime_config().await.unwrap();
+        assert_eq!(
+            count(
+                db,
+                "SELECT COUNT(*) FROM library_paths WHERE auto_organize = TRUE"
+            )
+            .await,
+            0,
+            "{backend:?}: a synced row takes the schema default, not the env flag"
+        );
+
+        // The admin turns it on for the TV row (off by env) and off for movies
+        // (on by env); a restart's sync leaves both stored values alone.
+        db.conn()
+            .execute_unprepared(
+                "UPDATE library_paths SET auto_organize = TRUE WHERE path = '/env/tv'",
+            )
+            .await
+            .unwrap();
+        let f = fixture(db, &env, "").await;
+        f.service.sync_from_runtime_config().await.unwrap();
+        let list = f.service.list().await.unwrap();
+        let by_path = |path: &str| list.iter().find(|p| p.path == path).unwrap();
+        assert!(by_path("/env/tv").auto_organize, "{backend:?}");
+        assert!(!by_path("/env/movies").auto_organize, "{backend:?}");
     }
 }
 
