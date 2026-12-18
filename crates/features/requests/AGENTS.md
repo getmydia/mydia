@@ -9,12 +9,13 @@ Feature slice `requests` (package `mydia-requests`), mounted at `/api/v1/request
 
 ## Public API
 
-- `RequestsFeature`: implements `mydia_http::Feature`, mounts REST routes at `/api/v1/requests`, exposes OpenAPI (`operation_id = "requests_*"`), and registers `Arc<RequestsService>` plus the `Arc<dyn RequestFulfillmentHook>` provider (`fulfillment::LibraryRequestFulfillment`) in `Services`.
+- `RequestsFeature`: implements `mydia_http::Feature`, mounts REST routes at `/api/v1/requests`, exposes OpenAPI (`operation_id = "requests_*"`), and registers `Arc<RequestsService>`, the `Arc<dyn RequestFulfillmentHook>` provider (`fulfillment::LibraryRequestFulfillment`) and the `Arc<dyn mydia_library::hooks::RequestAutoApprover>` provider (`LibraryRequestAutoApprover`, `src/auto_approve.rs`) in `Services`.
 - `RequestsService`: request submission (guest accounts only, `Authorization.can_submit_request?/1`), deduplication (TMDB/TVDB ids only, pending requests only for request duplicates), listing (admin and user-scoped with restriction masking), approval (via the registered `RequestFulfillmentHook`, re-approval and re-linking of existing items without a pending-status guard), rejection (including rejecting an approved request to revoke the approval), cancellation (pending only), auto-approval, per-user statistics, poster backfill (`update_poster_path`), and `ActivityRecord` publishing.
 - `LibraryRequestFulfillment` (`src/fulfillment.rs`): `MediaRequests.approve_request/4` + `Media.create_media_item/3`. Resolves the request's provider ref (TMDB wins, else TVDB) through the metadata slice's `MetadataLookup` hook and the library's derived TV metadata source (`LibraryPathDirectory`), adds or links the item with `Library::add_media` (quality profile, library path, monitored flag, actor user), stores the content rating, queues `Mydia.Jobs.EpisodeFetch` for a new TV show when `Jobs` is wired (inline metadata/episode upsert when the queue is absent or the insert fails), and lets failures surface as `RequestsError::Fulfillment` (503, request untouched). It uses the hook's cached `fetch_by_ref` (not a direct uncached fetch), keeps TMDB metadata/poster for a TMDB TV show with no TVDB cross-reference (no TVDB title search), and skips the movie franchise-library pick when no library is chosen.
+- `LibraryRequestAutoApprover` (`src/auto_approve.rs`): `library`'s `RequestAutoApprover` hook (`Media.Items.create_media_item/3` calling `MediaRequests.auto_approve_matching_requests/2`), approving matching pending requests for a newly added item and linking them to it.
 - `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
-Not yet ported: auto-approving pending requests when a media item is created outside approval (library add/import/scan — the library's `media_item.added` activity is not subscribed to), and the SPA's request submission button (`web/src/features/metadata/DiscoverParts.tsx`).
+The SPA's request submission button is on the Discover page (`web/src/features/metadata/DiscoverPage.tsx` via `DiscoverParts.tsx`): a guest's Request action posts to `POST /api/v1/requests` and shows Requested from `/api/v1/requests/me` (`DiscoverPage.test.tsx discover_guest_requests_*`).
 
 ## Endpoints
 
@@ -34,6 +35,6 @@ Not yet ported: auto-approving pending requests when a media item is created out
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-requests`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-requests`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `tests/auto_approve.rs`: the `RequestAutoApprover` hook auto-approving matching pending requests after `Library::add_media` creates an item (and leaving them alone without the hook).
 - `tests/api.rs`: REST endpoint, auth/CSRF, guest-only submission, fulfillment hook (create/link/options/activity/inline TV episodes/metadata failure), auto-approval, approval/rejection/re-linking transitions, poster backfill, duplicate checks (no IMDb fallback, pending-only request duplicates), stats, and OpenAPI integration tests on SQLite and Postgres.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

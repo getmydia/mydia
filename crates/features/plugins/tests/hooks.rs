@@ -135,6 +135,7 @@ async fn relay_handler(State(state): State<RelayState>, request: Request) -> Res
         "/tmdb/movies/2" => Json(movie_detail(2, "R Movie", "R", false)).into_response(),
         "/tmdb/movies/3" => Json(movie_detail(3, "Anime Movie", "PG", true)).into_response(),
         "/tmdb/movies/55" => Json(movie_detail(55, "Add Movie", "PG", false)).into_response(),
+        "/tmdb/movies/56" => Json(movie_detail(56, "Add Movie 2", "PG", false)).into_response(),
         _ => (
             StatusCode::NOT_FOUND,
             Json(json!({"status_message": "not found"})),
@@ -212,14 +213,21 @@ struct Fixture {
 }
 
 async fn fixture(backend: mydia_db::Backend) -> Fixture {
+    fixture_with_env(backend, &[]).await
+}
+
+async fn fixture_with_env(backend: mydia_db::Backend, extra_env: &[(&str, &str)]) -> Fixture {
     let test_db = TestDb::migrated(backend).await;
     let relay = FakeRelay::start().await;
-    let env = HashMap::from([
+    let mut env = HashMap::from([
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
         ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
         ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
         ("METADATA_RELAY_URL".to_owned(), relay.url.clone()),
     ]);
+    for (key, value) in extra_env {
+        env.insert((*key).to_owned(), (*value).to_owned());
+    }
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-hooks-config.yml"),
         env,
@@ -1569,5 +1577,121 @@ async fn default_hooks_prepare_and_execute_media_add_create_then_find_existing()
             .unwrap();
         assert_eq!(results[0]["ok"], json!(true));
         assert_eq!(results[0]["result"]["status"], json!("already-in-library"));
+    }
+}
+
+#[tokio::test]
+async fn default_hooks_media_add_uses_instance_and_user_add_defaults() {
+    for backend in backends() {
+        let f = fixture_with_env(
+            backend,
+            &[
+                ("MONITOR_BY_DEFAULT", "false"),
+                ("DEFAULT_SEASON_MONITORING", "first"),
+                ("AUTO_SEARCH_ON_ADD", "false"),
+            ],
+        )
+        .await;
+        let lp_default = Uuid::from_u128(0x700);
+        let lp_user = Uuid::from_u128(0x701);
+        let qp_default = Uuid::from_u128(0x702);
+        let qp_user = Uuid::from_u128(0x703);
+        let ts = "2020-01-01T00:00:00Z";
+        let rows = [
+            format!(
+                "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                 VALUES ('{qp_default}', 'Any', '{ts}', '{ts}')"
+            ),
+            format!(
+                "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                 VALUES ('{qp_user}', 'User Pick', '{ts}', '{ts}')"
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, \
+                 updated_at, from_env, disabled, write_nfo, tv_metadata_source, \
+                 default_for_movies, default_for_series) VALUES ('{lp_default}', \
+                 '/movies/default', 'movies', TRUE, '{ts}', '{ts}', FALSE, FALSE, FALSE, \
+                 'tvdb', TRUE, FALSE)"
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, \
+                 updated_at, from_env, disabled, write_nfo, tv_metadata_source, \
+                 default_for_movies, default_for_series) VALUES ('{lp_user}', \
+                 '/movies/user', 'movies', TRUE, '{ts}', '{ts}', FALSE, FALSE, FALSE, \
+                 'tvdb', FALSE, FALSE)"
+            ),
+        ];
+        execute_all(
+            f.db_conn(),
+            &rows.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+        .await;
+        let user_id = f.user(Role::User).await;
+        let user = principal(user_id, Role::User, Restrictions::default());
+
+        // Instance settings and the seeded "Any" default profile apply when
+        // the account has no add preferences.
+        let prepared = f
+            .hooks
+            .prepare_media_add(&user, "movie", Some(55), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            prepared.defaults.library_path_id,
+            Some(lp_default.to_string())
+        );
+        assert_eq!(prepared.defaults.quality_profile_id, Some(qp_default));
+        assert!(!prepared.defaults.monitored);
+        assert_eq!(prepared.defaults.season_monitoring, "first");
+        assert!(!prepared.defaults.search_on_add);
+        let created = f.hooks.execute_media_add(&user, &prepared).await.unwrap();
+        let detail = f
+            .library()
+            .detail(&user, created.media_item_id)
+            .await
+            .unwrap();
+        assert!(!detail.monitored);
+        assert_eq!(detail.library_path_id, Some(lp_default));
+        assert_eq!(detail.quality_profile_id, Some(qp_default));
+        let jobs = mydia_jobs::Jobs::new(f.db_conn().clone(), f.clock.clone());
+        assert_eq!(
+            jobs.count_history(Some("Mydia.Jobs.MovieSearch"), None)
+                .await
+                .unwrap(),
+            0,
+            "search_on_add false queues no search"
+        );
+
+        // The account's add_* preferences win over the instance settings.
+        let accounts = Accounts::new(f.db_conn().clone(), f.clock.clone(), f.events.clone());
+        let Value::Object(delta) = json!({
+            "add_movie_library_path_id": lp_user.to_string(),
+            "add_quality_profile_id": qp_user.to_string(),
+            "add_monitored": true,
+            "add_season_monitoring": "future",
+            "add_search_on_add": true,
+        }) else {
+            panic!("preferences JSON must be an object");
+        };
+        accounts.update_preferences(user_id, delta).await.unwrap();
+        let prepared = f
+            .hooks
+            .prepare_media_add(&user, "movie", Some(56), None)
+            .await
+            .unwrap();
+        assert_eq!(prepared.defaults.library_path_id, Some(lp_user.to_string()));
+        assert_eq!(prepared.defaults.quality_profile_id, Some(qp_user));
+        assert!(prepared.defaults.monitored);
+        assert_eq!(prepared.defaults.season_monitoring, "future");
+        assert!(prepared.defaults.search_on_add);
+        let created = f.hooks.execute_media_add(&user, &prepared).await.unwrap();
+        assert!(!created.already_in_library);
+        assert_eq!(
+            jobs.count_history(Some("Mydia.Jobs.MovieSearch"), None)
+                .await
+                .unwrap(),
+            1,
+            "search_on_add true queues MovieSearch"
+        );
     }
 }

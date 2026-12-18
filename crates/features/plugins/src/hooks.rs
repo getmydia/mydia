@@ -25,9 +25,13 @@ use mydia_downloads::history::ListDownloads;
 use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::add::{AddMediaError, AddMediaInput, AddMediaOutcome};
+use mydia_library::add_defaults::{AddDefaults, AddDefaultsOptions};
 use mydia_library::api_items::ExternalId;
 use mydia_library::detail::MediaDetail;
-use mydia_library::hooks::ItemKey;
+use mydia_library::hooks::{
+    AddPreferences, ItemKey, LibraryPathData, LibraryPathDirectory, RequestAutoApprover,
+    ScanRecord, UserAddPreferences,
+};
 use mydia_library::search::{SearchKind, SearchResult as LibraryHit};
 use mydia_metadata::{
     FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions, default_append_to_response,
@@ -383,6 +387,10 @@ pub struct PreparedAdd {
     pub imdb_id: Option<String>,
     pub metadata_json: Option<String>,
     pub metadata_source: Option<String>,
+    /// `Media.AddDefaults.resolve/3`'s result for the adding user and media
+    /// type (`PageWrites.prepare("media_add", ...)`): monitored, library path,
+    /// quality profile, season monitoring and search-on-add.
+    pub defaults: AddDefaults,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -737,6 +745,205 @@ pub trait PlatformHooks: Send + Sync {
     }
 }
 
+/// The `library` slice's `LibraryPathDirectory` hook over the settings
+/// slice's public `LibraryPaths` API, so the plugin add path resolves the
+/// same default library the server's `Library::from_state` would
+/// (`Media.AddDefaults.resolve/3`'s library layers).
+struct PluginLibraryPaths {
+    paths: mydia_settings::LibraryPaths,
+}
+
+fn library_path_data(v: mydia_settings::LibraryPathView) -> LibraryPathData {
+    LibraryPathData {
+        id: v.id,
+        path: v.path,
+        r#type: v.r#type,
+        monitored: v.monitored,
+        scan_interval: v.scan_interval,
+        last_scan_at: v.last_scan_at,
+        auto_organize: v.auto_organize,
+        auto_import: v.auto_import,
+        write_nfo: v.write_nfo,
+        auto_rename: v.auto_rename,
+        tv_metadata_source: Some(v.tv_metadata_source),
+    }
+}
+
+impl PluginLibraryPaths {
+    fn new(
+        db: Db,
+        config: ConfigHandle,
+        events: EventBus,
+        clock: std::sync::Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            paths: mydia_settings::LibraryPaths::new(db, config, events, clock),
+        }
+    }
+}
+
+#[async_trait]
+impl LibraryPathDirectory for PluginLibraryPaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .list()
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(library_path_data)
+            .collect())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .get(id)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(library_path_data))
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .paths
+            .roots(ids)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect())
+    }
+
+    async fn all_roots(&self) -> Result<Vec<(Uuid, String)>, String> {
+        self.paths.all_roots().await.map_err(|e| e.to_string())
+    }
+
+    async fn disabled(&self, id: &str) -> Result<bool, String> {
+        self.paths.is_disabled(id).await.map_err(|e| e.to_string())
+    }
+
+    async fn default_path(&self, kind: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .default_for(kind)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(library_path_data))
+    }
+
+    async fn category_paths(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        self.paths
+            .category_paths(id)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn display_name(&self, id: &str) -> Result<Option<String>, String> {
+        self.paths.display_name(id).await.map_err(|e| e.to_string())
+    }
+
+    async fn record_scan(&self, id: Uuid, record: ScanRecord) -> Result<(), String> {
+        self.paths
+            .record_scan(id, record.status, record.error, record.at)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// `library`'s `AddPreferences` hook (the user's `add_*` preferences) over
+/// the accounts slice's public `preferences/1`, as `library_api` provides it.
+struct PluginAddPreferences {
+    accounts: Accounts,
+}
+
+impl PluginAddPreferences {
+    fn new(db: Db, clock: std::sync::Arc<dyn Clock>, events: EventBus) -> Self {
+        Self {
+            accounts: Accounts::new(db, clock, events),
+        }
+    }
+}
+
+#[async_trait]
+impl AddPreferences for PluginAddPreferences {
+    async fn add_preferences(&self, user_id: Uuid) -> Result<UserAddPreferences, String> {
+        let prefs = self
+            .accounts
+            .preferences(user_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        let text = |key: &str| {
+            prefs
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        };
+        let boolean = |key: &str| prefs.get(key).and_then(serde_json::Value::as_bool);
+        let quality_profile_id =
+            text("add_quality_profile_id").and_then(|raw| Uuid::parse_str(&raw).ok());
+        Ok(UserAddPreferences {
+            movie_library_path_id: text("add_movie_library_path_id"),
+            series_library_path_id: text("add_series_library_path_id"),
+            quality_profile_id,
+            monitored: boolean("add_monitored"),
+            season_monitoring: text("add_season_monitoring"),
+            search_on_add: boolean("add_search_on_add"),
+        })
+    }
+}
+
+/// `library`'s `RequestAutoApprover` hook (`Media.Items.create_media_item/3`
+/// auto-approving pending requests for a new item) over the requests slice's
+/// public service API.
+struct PluginRequestAutoApprover {
+    db: Db,
+    clock: std::sync::Arc<dyn Clock>,
+    events: EventBus,
+}
+
+impl PluginRequestAutoApprover {
+    fn new(db: Db, clock: std::sync::Arc<dyn Clock>, events: EventBus) -> Self {
+        Self { db, clock, events }
+    }
+}
+
+#[async_trait]
+impl RequestAutoApprover for PluginRequestAutoApprover {
+    async fn auto_approve(
+        &self,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        let media_type = match media_type {
+            "movie" => RequestMediaType::Movie,
+            "tv_show" => RequestMediaType::TvShow,
+            other => return Err(format!("unknown media type {other}")),
+        };
+        let service =
+            RequestsService::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let approved = service
+            .auto_approve_matching_requests(
+                media_type,
+                tmdb_id,
+                tvdb_id,
+                media_item_id,
+                approved_by,
+                None,
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(approved.len())
+    }
+}
+
 /// Default hook implementation over the public service APIs.
 #[derive(Clone)]
 pub struct DefaultHooks {
@@ -762,7 +969,64 @@ impl DefaultHooks {
     }
 
     fn library(&self) -> Library {
-        Library::new(self.db.clone(), self.clock.clone(), self.events.clone())
+        // `Media.AddDefaults.resolve` reads the stored library paths, the
+        // instance config and the user's `add_*` preferences; attach the same
+        // `LibraryPathDirectory` and `AddPreferences` hooks the server's
+        // `Library::from_state` picks up.
+        let paths: std::sync::Arc<dyn LibraryPathDirectory> =
+            std::sync::Arc::new(PluginLibraryPaths::new(
+                self.db.clone(),
+                self.config.clone(),
+                self.events.clone(),
+                self.clock.clone(),
+            ));
+        let prefs: std::sync::Arc<dyn AddPreferences> = std::sync::Arc::new(
+            PluginAddPreferences::new(self.db.clone(), self.clock.clone(), self.events.clone()),
+        );
+        let approver: std::sync::Arc<dyn RequestAutoApprover> =
+            std::sync::Arc::new(PluginRequestAutoApprover::new(
+                self.db.clone(),
+                self.clock.clone(),
+                self.events.clone(),
+            ));
+        Library::from_parts(
+            self.db.clone(),
+            self.clock.clone(),
+            self.events.clone(),
+            &self.config,
+        )
+        .with_library_paths(paths)
+        .with_add_preferences(prefs)
+        .with_request_auto_approver(approver)
+    }
+
+    fn jobs(&self) -> mydia_jobs::Jobs {
+        mydia_jobs::Jobs::new(self.db.clone(), self.clock.clone())
+    }
+
+    /// `Mydia.Search.maybe_queue_search/2` for one new item: `MovieSearch` in
+    /// `specific` mode or `TVShowSearch` in `show` mode, both with
+    /// `bypass_delay`, as `Search.auto_search_job/2` builds them.
+    async fn queue_movie_or_show_search(
+        &self,
+        media_item_id: Uuid,
+        is_show: bool,
+    ) -> Result<mydia_jobs::Inserted, mydia_jobs::JobsError> {
+        let id = media_item_id.to_string();
+        let job = if is_show {
+            mydia_indexers::jobs::TV_SHOW_SEARCH.new_job(serde_json::json!({
+                "mode": "show",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        } else {
+            mydia_indexers::jobs::MOVIE_SEARCH.new_job(serde_json::json!({
+                "mode": "specific",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        };
+        self.jobs().insert(job).await
     }
 
     fn collections(&self) -> Collections {
@@ -1570,20 +1834,16 @@ impl PlatformHooks for DefaultHooks {
 
     async fn prepare_media_add(
         &self,
-        _user: &Principal,
+        user: &Principal,
         media_type: &str,
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
     ) -> Result<PreparedAdd, PluginError> {
-        // `PageWrites.prepare("media_add", ...)`: the relay lookup happens
-        // before the write transaction.
-        // SIMPLIFIED(plugins): `Media.AddDefaults.resolve` (user preferences,
-        // default library path/quality profile, franchise library,
-        // season_monitoring and search_on_add) is not ported; the item is
-        // added monitored with `monitor_new_seasons: "all"` and no
-        // library/quality defaults, and a TMDB-keyed show keeps TMDB metadata
-        // (TVDB cross-reference if supplied) rather than re-resolving TVDB's
-        // richer metadata first.
+        // `PageWrites.prepare("media_add", ...)`: the relay lookup and
+        // `Media.AddDefaults.resolve/3` happen before the write transaction.
+        // SIMPLIFIED(plugins): a TMDB-keyed show keeps TMDB metadata (TVDB
+        // cross-reference if supplied) rather than re-resolving TVDB's richer
+        // metadata first.
         let kind = match media_type {
             "movie" => MediaKind::Movie,
             "tv_show" => MediaKind::TvShow,
@@ -1655,6 +1915,64 @@ impl PlatformHooks for DefaultHooks {
                 Some("tmdb".to_owned()),
             ),
         };
+        let library = self.library();
+        // `AddDefaults.resolve/3`'s franchise layer: the library most of a
+        // movie's TMDB collection already lives in (`FranchiseLibrary`).
+        let franchise_library_id = if kind == MediaKind::Movie
+            && let (Some(collection_id), Some(movie_tmdb_id)) = (meta.collection_id, tmdb_id)
+        {
+            let metadata = self.metadata();
+            let lookup = async {
+                let (part_ids, name) = match metadata.fetch_collection(collection_id, None).await {
+                    Ok(collection) => {
+                        let ids = collection
+                            .parts
+                            .iter()
+                            .filter_map(|part| part.provider_id.parse::<i32>().ok())
+                            .filter(|id| *id != movie_tmdb_id)
+                            .collect();
+                        (ids, collection.name)
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            collection_id,
+                            %error,
+                            "Franchise library lookup failed for collection"
+                        );
+                        (Vec::new(), meta.collection_name.clone())
+                    }
+                };
+                match library
+                    .franchise_library(movie_tmdb_id, collection_id, name.as_deref(), &part_ids)
+                    .await
+                {
+                    Ok(id) => id,
+                    Err(error) => {
+                        tracing::warn!(collection_id, %error, "Franchise library vote failed");
+                        None
+                    }
+                }
+            };
+            if let Ok(Some(id)) =
+                tokio::time::timeout(std::time::Duration::from_secs(3), lookup).await
+            {
+                Some(id.to_string())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let defaults = library
+            .resolve_add_defaults(
+                Some(user.user_id),
+                media_type,
+                AddDefaultsOptions {
+                    franchise_library_id,
+                    ..AddDefaultsOptions::default()
+                },
+            )
+            .await;
         Ok(PreparedAdd {
             media_type: media_type.to_owned(),
             title: meta
@@ -1670,6 +1988,7 @@ impl PlatformHooks for DefaultHooks {
             imdb_id,
             metadata_json: serde_json::to_string(&meta).ok(),
             metadata_source,
+            defaults,
         })
     }
 
@@ -1678,6 +1997,8 @@ impl PlatformHooks for DefaultHooks {
         user: &Principal,
         prepared: &PreparedAdd,
     ) -> Result<MediaAddResult, PluginError> {
+        let defaults = &prepared.defaults;
+        let is_show = prepared.media_type == "tv_show";
         let input = AddMediaInput {
             media_type: prepared.media_type.clone(),
             title: prepared.title.clone(),
@@ -1687,22 +2008,78 @@ impl PlatformHooks for DefaultHooks {
             tvdb_id: prepared.tvdb_id,
             imdb_id: prepared.imdb_id.clone(),
             metadata_json: prepared.metadata_json.clone(),
-            metadata_source: (prepared.media_type == "tv_show")
-                .then(|| prepared.metadata_source.clone())
-                .flatten(),
-            monitored: true,
-            quality_profile_id: None,
-            library_path_id: None,
-            monitor_new_seasons: (prepared.media_type == "tv_show").then(|| "all".to_owned()),
+            metadata_source: is_show.then(|| prepared.metadata_source.clone()).flatten(),
+            monitored: defaults.monitored,
+            quality_profile_id: defaults.quality_profile_id,
+            library_path_id: defaults
+                .library_path_id
+                .as_deref()
+                .and_then(|id| Uuid::parse_str(id).ok()),
+            monitor_new_seasons: is_show.then(|| defaults.monitor_new_seasons().to_owned()),
             episodes: Vec::new(),
             actor_type: "user".to_owned(),
             actor_id: user.user_id.to_string(),
         };
         match self.library().add_media(input).await {
-            Ok(AddMediaOutcome::Created(media_item_id)) => Ok(MediaAddResult {
-                media_item_id,
-                already_in_library: false,
-            }),
+            Ok(AddMediaOutcome::Created(media_item_id)) => {
+                // `Media.Add.from_attrs/4`'s `queue_search`: a new movie gets
+                // its search queued now; a new show's `EpisodeFetch` carries
+                // `search_on_add` and queues the show search once episodes
+                // exist.
+                if is_show {
+                    let jobs = self.jobs();
+                    if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
+                        &jobs,
+                        media_item_id,
+                        Some(defaults.season_monitoring.as_str()),
+                        defaults.search_on_add,
+                    )
+                    .await
+                    {
+                        tracing::warn!(
+                            media_item_id = %media_item_id,
+                            %error,
+                            "media-add failed to enqueue EpisodeFetch; fetching episodes inline"
+                        );
+                        if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
+                            &self.metadata(),
+                            &self.library(),
+                            media_item_id,
+                            defaults.season_monitoring.as_str(),
+                        )
+                        .await
+                        {
+                            tracing::warn!(
+                                media_item_id = %media_item_id,
+                                error = %fetch_error,
+                                "media-add inline episode fetch failed"
+                            );
+                        }
+                        if defaults.search_on_add
+                            && let Err(error) =
+                                self.queue_movie_or_show_search(media_item_id, true).await
+                        {
+                            tracing::warn!(
+                                media_item_id = %media_item_id,
+                                %error,
+                                "media-add failed to queue the search on add"
+                            );
+                        }
+                    }
+                } else if defaults.search_on_add
+                    && let Err(error) = self.queue_movie_or_show_search(media_item_id, false).await
+                {
+                    tracing::warn!(
+                        media_item_id = %media_item_id,
+                        %error,
+                        "media-add failed to queue the search on add"
+                    );
+                }
+                Ok(MediaAddResult {
+                    media_item_id,
+                    already_in_library: false,
+                })
+            }
             Ok(AddMediaOutcome::AlreadyInLibrary(media_item_id)) => {
                 let media_type = match prepared.media_type.as_str() {
                     "tv_show" => Some(RequestMediaType::TvShow),

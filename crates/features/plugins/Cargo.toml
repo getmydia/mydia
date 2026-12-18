@@ -18,12 +18,14 @@ mydia-db = { path = "../../kernel/db" }
 mydia-downloads = { path = "../downloads" }
 mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
+mydia-indexers = { path = "../indexers" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-media-servers = { path = "../media_servers" }
 mydia-metadata = { path = "../metadata" }
 mydia-net = { path = "../../kernel/net" }
 mydia-requests = { path = "../requests" }
+mydia-settings = { path = "../settings" }
 mydia-streaming = { path = "../streaming" }
 regex.workspace = true
 reqwest.workspace = true

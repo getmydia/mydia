@@ -712,6 +712,7 @@ impl PlatformHooks for TestHooks {
             imdb_id: None,
             metadata_json: None,
             metadata_source: None,
+            defaults: mydia_library::add_defaults::AddDefaults::default(),
         })
     }
 
