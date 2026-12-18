@@ -127,7 +127,7 @@ async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
             .unwrap();
         assert_eq!(created.name, "Custom 1080p");
         assert_eq!(created.description.as_deref(), Some("Test desc"));
-        assert_eq!(created.upgrade_until_score, 90);
+        assert_eq!(created.upgrade_until_score, Some(90));
         // Legacy sources folded on create
         assert_eq!(
             created
@@ -227,6 +227,63 @@ async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
             fx.service.get_profile(created.id).await,
             Err(QualityError::ProfileNotFound)
         ));
+    }
+}
+
+#[tokio::test]
+async fn null_upgrade_until_score_preserves_null_on_read_and_update() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let profile = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "Null Cutoff".to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(85),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+        execute_all(
+            &fx.db,
+            &[&format!(
+                "UPDATE quality_profiles SET upgrade_until_score = NULL WHERE id = '{}'",
+                profile.id
+            )],
+        )
+        .await;
+
+        let fetched = fx.service.get_profile(profile.id).await.unwrap();
+        assert_eq!(fetched.upgrade_until_score, None, "{backend:?}");
+
+        let updated = fx
+            .service
+            .update_profile(
+                profile.id,
+                QualityProfilePatch {
+                    description: Some("still null".to_owned()),
+                    ..QualityProfilePatch::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.upgrade_until_score, None, "{backend:?}");
+
+        let listed = fx
+            .service
+            .list_profiles()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == profile.id)
+            .unwrap();
+        assert_eq!(listed.upgrade_until_score, None, "{backend:?}");
     }
 }
 
@@ -393,6 +450,82 @@ async fn custom_formats_builtins_overrides_scores_and_release_scoring() {
         fx.service.delete_custom_format(&op1_id).await.unwrap();
         let assignments = fx.service.list_assignments(profile.id).await.unwrap();
         assert!(!assignments.iter().any(|a| a.format_slug == op1.slug));
+    }
+}
+
+#[tokio::test]
+async fn custom_format_pcre_lookaround_rejects_a_release() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let profile = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "PCRE Profile".to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(85),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+        let format = fx
+            .service
+            .create_custom_format(CustomFormatInput {
+                name: "Not CAM".to_owned(),
+                slug: Some("not-cam".to_owned()),
+                description: None,
+                patterns: s(&[r"^(?!.*\bCAM\b).*$"]),
+            })
+            .await
+            .unwrap();
+        fx.service
+            .set_profile_scores(
+                profile.id,
+                vec![ProfileFormatScore {
+                    format_slug: format.slug.clone(),
+                    score: 0,
+                    reject: true,
+                }],
+            )
+            .await
+            .unwrap();
+
+        let release = fx
+            .service
+            .score_release(ScoreReleaseRequest {
+                release_name: "Film.2026.1080p.WEB-DL.x264-GRP".to_owned(),
+                profile_id: Some(profile.id),
+                media_type: Some(MediaType::Movie),
+                size_bytes: None,
+                episode_count: None,
+                is_season_pack: None,
+                patterns: Some(s(&[r"^(?!.*\bCAM\b).*$"])),
+            })
+            .await
+            .unwrap();
+        assert!(release.rejected, "{backend:?}");
+        assert!(release.custom_formats.reject);
+
+        let cam = fx
+            .service
+            .score_release(ScoreReleaseRequest {
+                release_name: "Film.2026.CAM.1080p.x264-GRP".to_owned(),
+                profile_id: Some(profile.id),
+                media_type: Some(MediaType::Movie),
+                size_bytes: None,
+                episode_count: None,
+                is_season_pack: None,
+                patterns: None,
+            })
+            .await
+            .unwrap();
+        assert!(!cam.rejected, "{backend:?}");
+        assert!(!cam.custom_formats.reject);
     }
 }
 

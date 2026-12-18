@@ -353,7 +353,7 @@ async fn export_builds_json_csv_and_files_csv_across_backends() {
             name: "HD-1080p".to_owned(),
             description: None,
             upgrades_allowed: true,
-            upgrade_until_score: 0,
+            upgrade_until_score: Some(0),
             min_upgrade_margin: 0,
             grab_delay_hours: 0,
             is_system: false,

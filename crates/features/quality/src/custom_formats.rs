@@ -3,9 +3,8 @@
 //! `CustomFormats.Matcher`).
 
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
-use regex::{Regex, RegexBuilder};
+use fancy_regex::{Error as PcreError, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -117,16 +116,27 @@ pub fn unique_slug<S: std::hash::BuildHasher>(name: &str, taken: &HashSet<String
     format!("{base}-{}", uuid::Uuid::new_v4())
 }
 
-static NON_ASCII_RE: LazyLock<Option<Regex>> = LazyLock::new(|| None);
+/// `Matcher`'s `:re` match limit: a backtracking pattern aborts instead of
+/// stalling a search.
+const MATCH_LIMIT: usize = 10_000;
 
 /// Compiles one pattern case-insensitively (`Matcher.compile_pattern/1`).
 pub fn compile_pattern(pattern: &str) -> Result<Regex, String> {
-    let _ = &*NON_ASCII_RE;
-    RegexBuilder::new(pattern)
+    let mut builder = RegexBuilder::new(pattern);
+    builder
         .case_insensitive(true)
-        .size_limit(1_048_576)
-        .build()
-        .map_err(|e| e.to_string())
+        .backtrack_limit(MATCH_LIMIT)
+        .delegate_size_limit(1_048_576);
+    builder.build().map_err(format_compile_error)
+}
+
+fn format_compile_error(error: PcreError) -> String {
+    match error {
+        PcreError::ParseError(position, parse_error) => {
+            format!("{parse_error} at position {position}")
+        }
+        other => other.to_string(),
+    }
 }
 
 /// Compiles a list of patterns, failing on the first invalid one.
@@ -178,7 +188,27 @@ pub struct CompiledFormat {
 impl CompiledFormat {
     /// True when any pattern matches `title`.
     pub fn matches(&self, title: &str) -> bool {
-        self.patterns.iter().any(|re| re.is_match(title))
+        self.patterns
+            .iter()
+            .any(|re| matches_pattern(re, title, Some(&self.name)))
+    }
+}
+
+/// Runs one compiled pattern, treating a backtracking abort as a miss like
+/// `Matcher.matches?/2`.
+fn matches_pattern(re: &Regex, title: &str, name: Option<&str>) -> bool {
+    match re.is_match(title) {
+        Ok(matched) => matched,
+        Err(error) => {
+            let preview: String = title.chars().take(80).collect();
+            tracing::warn!(
+                format = name.unwrap_or("test"),
+                %error,
+                title = %preview,
+                "[CustomFormats] pattern aborted; treating as no match"
+            );
+            false
+        }
     }
 }
 
@@ -256,7 +286,7 @@ pub fn test_patterns(patterns: &[String], title: &str) -> Vec<PatternTestResult>
         .map(|pattern| {
             let result = match compile_pattern(pattern) {
                 Ok(re) => {
-                    if re.is_match(title) {
+                    if matches_pattern(&re, title, None) {
                         PatternMatchStatus::Match
                     } else {
                         PatternMatchStatus::Miss

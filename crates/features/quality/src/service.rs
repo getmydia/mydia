@@ -94,7 +94,7 @@ pub struct QualityProfileView {
     pub name: String,
     pub description: Option<String>,
     pub upgrades_allowed: bool,
-    pub upgrade_until_score: i32,
+    pub upgrade_until_score: Option<i32>,
     pub min_upgrade_margin: i32,
     pub grab_delay_hours: i32,
     pub is_system: bool,
@@ -113,7 +113,7 @@ impl QualityProfileView {
     pub fn as_comparator(&self) -> ComparatorProfile {
         ComparatorProfile {
             upgrades_allowed: self.upgrades_allowed,
-            upgrade_until_score: Some(self.upgrade_until_score),
+            upgrade_until_score: self.upgrade_until_score,
             min_upgrade_margin: Some(self.min_upgrade_margin),
             quality_standards: self.quality_standards.clone(),
         }
@@ -418,7 +418,7 @@ impl QualityService {
         if name.is_empty() {
             return Err(QualityError::invalid("name", "can't be blank"));
         }
-        let upgrade_until_score = input.upgrade_until_score.unwrap_or(85);
+        let upgrade_until_score = input.upgrade_until_score.or(Some(85));
         let min_upgrade_margin = input.min_upgrade_margin.unwrap_or(5);
         let grab_delay_hours = input.grab_delay_hours.unwrap_or(0);
         validate_profile_numbers(upgrade_until_score, min_upgrade_margin, grab_delay_hours)?;
@@ -445,7 +445,7 @@ impl QualityService {
             source_url: Set(None),
             last_synced_at: Set(None),
             quality_standards: Set(Some(standards_json)),
-            upgrade_until_score: Set(Some(upgrade_until_score)),
+            upgrade_until_score: Set(upgrade_until_score),
             min_upgrade_margin: Set(Some(min_upgrade_margin)),
             grab_delay_hours: Set(grab_delay_hours),
         };
@@ -484,9 +484,7 @@ impl QualityService {
             None => existing.name.clone(),
         };
 
-        let upgrade_until_score = patch
-            .upgrade_until_score
-            .unwrap_or_else(|| existing.upgrade_until_score.unwrap_or(85));
+        let upgrade_until_score = patch.upgrade_until_score.or(existing.upgrade_until_score);
         let min_upgrade_margin = patch
             .min_upgrade_margin
             .unwrap_or_else(|| existing.min_upgrade_margin.unwrap_or(5));
@@ -520,7 +518,7 @@ impl QualityService {
         active.name = Set(name);
         active.description = Set(description);
         active.upgrades_allowed = Set(Some(upgrades_allowed));
-        active.upgrade_until_score = Set(Some(upgrade_until_score));
+        active.upgrade_until_score = Set(upgrade_until_score);
         active.min_upgrade_margin = Set(Some(min_upgrade_margin));
         active.grab_delay_hours = Set(grab_delay_hours);
         active.quality_standards = Set(standards_json);
@@ -1268,11 +1266,11 @@ impl QualityDirectory for QualityService {
 }
 
 fn validate_profile_numbers(
-    upgrade_until_score: i32,
+    upgrade_until_score: Option<i32>,
     min_upgrade_margin: i32,
     grab_delay_hours: i32,
 ) -> Result<(), QualityError> {
-    if !(0..=100).contains(&upgrade_until_score) {
+    if upgrade_until_score.is_some_and(|score| !(0..=100).contains(&score)) {
         return Err(QualityError::invalid(
             "upgrade_until_score",
             "must be between 0 and 100",
@@ -1324,7 +1322,7 @@ fn profile_to_view(
         name: row.name,
         description: row.description,
         upgrades_allowed: row.upgrades_allowed.unwrap_or(true),
-        upgrade_until_score: row.upgrade_until_score.unwrap_or(85),
+        upgrade_until_score: row.upgrade_until_score,
         min_upgrade_margin: row.min_upgrade_margin.unwrap_or(5),
         grab_delay_hours: row.grab_delay_hours,
         is_system: row.is_system.unwrap_or(false),

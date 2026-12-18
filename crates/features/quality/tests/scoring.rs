@@ -424,6 +424,52 @@ fn custom_formats_slugify_validate_and_score() {
     ));
 }
 
+#[test]
+fn custom_formats_match_pcre_lookaround_and_backreferences() {
+    assert!(validate_patterns(&[r"^(?!.*\bCAM\b).*$".to_owned()]).is_ok());
+    assert!(validate_patterns(&[r"\b(\w+)\s+\1\b".to_owned()]).is_ok());
+
+    let lookahead = compile_pattern(r"^(?!.*\bCAM\b).*$").unwrap();
+    assert!(lookahead.is_match("Film.2026.1080p.WEB-DL").unwrap());
+    assert!(!lookahead.is_match("Film.2026.CAM.1080p").unwrap());
+
+    let backreference = compile_pattern(r"\b(\w+)-\1\b").unwrap();
+    assert!(backreference.is_match("Film.2026.1080p-1080p").unwrap());
+    assert!(!backreference.is_match("Film.2026.1080p-x264").unwrap());
+
+    let lookbehind = compile_pattern(r"(?<=2026\.)1080p").unwrap();
+    assert!(lookbehind.is_match("Film.2026.1080p").unwrap());
+    assert!(!lookbehind.is_match("Film.2025.1080p").unwrap());
+
+    let formats = vec![CompiledFormat {
+        slug: "not-cam".to_owned(),
+        name: "Not CAM".to_owned(),
+        score: 50,
+        reject: false,
+        patterns: vec![lookahead],
+    }];
+    assert_eq!(score_title("Film.2026.CAM.1080p", &formats).score, 0);
+    assert_eq!(score_title("Film.2026.1080p.WEB-DL", &formats).score, 50);
+
+    let tested = test_patterns(
+        &s(&[r"^(?!.*\bCAM\b).*$", r"\b(\w+)-\1\b"]),
+        "Film.2026.1080p-1080p",
+    );
+    assert_eq!(tested[0].result, PatternMatchStatus::Match);
+    assert_eq!(tested[1].result, PatternMatchStatus::Match);
+
+    let invalid = compile_pattern("(unclosed").unwrap_err();
+    assert!(invalid.contains("parenthesis"), "{invalid}");
+    assert!(invalid.contains("position"), "{invalid}");
+}
+
+#[test]
+fn catastrophic_custom_format_pattern_is_bounded_and_misses() {
+    let evil = compile_pattern("(a+)+$").unwrap();
+    let subject = format!("{}!", "a".repeat(60));
+    assert!(!evil.is_match(&subject).unwrap_or(false));
+}
+
 fn detected(languages: &[&str], assumed: bool) -> ReleaseLanguages {
     ReleaseLanguages {
         languages: s(languages),
