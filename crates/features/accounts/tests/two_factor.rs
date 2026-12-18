@@ -1,5 +1,5 @@
-//! Profile two-factor enrolment, recovery-code generation/regeneration and the
-//! recovery-code DB table.
+//! Profile two-factor enrolment, recovery-code generation/regeneration, TOTP
+//! disable and the recovery-code DB table.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -11,31 +11,16 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{App, backends_or_sqlite};
+use common::{App, backends_or_sqlite, fx};
+use mydia_accounts::NewUser;
+use mydia_accounts::crypto::jwt::Issuer;
 use mydia_accounts::crypto::totp;
 use mydia_accounts::entities::user_recovery_codes;
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock as _;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::json;
-
-fn base32_decode(input: &str) -> Vec<u8> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let mut value = 0u32;
-    let mut bits = 0u32;
-    let mut out = Vec::new();
-    for byte in input.bytes() {
-        let index = ALPHABET.iter().position(|&a| a == byte).unwrap() as u32;
-        value = (value << 5) | index;
-        bits += 5;
-        while bits >= 8 {
-            bits -= 8;
-            out.push((value >> bits) as u8);
-            value &= (1u32 << bits) - 1;
-        }
-    }
-    out
-}
+use uuid::Uuid;
 
 async fn post(
     app: &App,
@@ -46,6 +31,42 @@ async fn post(
     app.json("POST", path, body, cookie).await
 }
 
+async fn recovery_code_count(app: &App, id: Uuid) -> usize {
+    user_recovery_codes::Entity::find()
+        .filter(user_recovery_codes::Column::UserId.eq(mydia_db::types::DbUuid(id)))
+        .all(app.state.db.conn())
+        .await
+        .unwrap()
+        .len()
+}
+
+async fn enable_totp(app: &App, cookie: &str) -> (String, String, String) {
+    let res = post(
+        app,
+        "/api/v1/accounts/me/2fa/setup",
+        json!({}),
+        Some(cookie),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let secret = res.body["secret"].as_str().unwrap().to_owned();
+    let raw = totp::base32_decode(&secret).unwrap();
+    let code = totp::verification_code(&raw, app.clock.now()).unwrap();
+    let res = post(
+        app,
+        "/api/v1/accounts/me/2fa/confirm",
+        json!({"code": code, "secret": secret}),
+        Some(cookie),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    (
+        secret,
+        code,
+        res.body["recovery_codes"][0].as_str().unwrap().to_owned(),
+    )
+}
+
 #[tokio::test]
 async fn setup_confirm_generates_recovery_codes_and_regenerates() {
     for backend in backends_or_sqlite() {
@@ -53,20 +74,11 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         let id = app.create_user("alice", Role::User, "password1").await;
         let cookie = app.session_for("alice", "password1").await;
 
-        // Setup rejects a wrong password and returns a base32 secret + URI.
+        // Setup needs no password and persists nothing.
         let res = post(
             &app,
             "/api/v1/accounts/me/2fa/setup",
-            json!({"password": "wrong"}),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-
-        let res = post(
-            &app,
-            "/api/v1/accounts/me/2fa/setup",
-            json!({"password": "password1"}),
+            json!({}),
             Some(&cookie),
         )
         .await;
@@ -79,27 +91,29 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
                 .unwrap()
                 .starts_with("otpauth://totp/Mydia:alice?secret=")
         );
-        let secret = base32_decode(&secret_b32);
+        let secret = totp::base32_decode(&secret_b32).unwrap();
         assert_eq!(secret.len(), 20);
-
         let row = app.user_row(id).await;
-        assert!(row.totp_secret_encrypted.is_some());
+        assert!(row.totp_secret_encrypted.is_none());
         assert!(row.totp_enabled_at.is_none());
+        assert!(row.totp_last_used_at.is_none());
 
+        // Invalid code or invalid secret are 422.
         let code = totp::verification_code(&secret, app.clock.now()).unwrap();
-        let res = post(
-            &app,
-            "/api/v1/accounts/me/2fa/confirm",
-            json!({"code": "000000"}),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        for body in [
+            json!({"code": "000000", "secret": secret_b32}),
+            json!({"code": code, "secret": "!!!"}),
+            json!({"code": code}),
+        ] {
+            let res = post(&app, "/api/v1/accounts/me/2fa/confirm", body, Some(&cookie)).await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        }
+        assert!(app.user_row(id).await.totp_enabled_at.is_none());
 
         let res = post(
             &app,
             "/api/v1/accounts/me/2fa/confirm",
-            json!({"code": code}),
+            json!({"code": code, "secret": secret_b32}),
             Some(&cookie),
         )
         .await;
@@ -111,15 +125,10 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
             s.len() == 11 && s.as_bytes()[5] == b'-'
         }));
         let row = app.user_row(id).await;
+        assert!(row.totp_secret_encrypted.is_some());
         assert!(row.totp_enabled_at.is_some());
         assert!(row.totp_last_used_at.is_some());
-        let stored = user_recovery_codes::Entity::find()
-            .filter(user_recovery_codes::Column::UserId.eq(mydia_db::types::DbUuid(id)))
-            .all(app.state.db.conn())
-            .await
-            .unwrap();
-        assert_eq!(stored.len(), 10);
-        assert!(stored.iter().all(|c| c.used_at.is_none()));
+        assert_eq!(recovery_code_count(&app, id).await, 10);
 
         // A generated code redeems once during sign-in.
         let first = codes[0].as_str().unwrap().to_owned();
@@ -149,20 +158,21 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.body);
         assert_eq!(res.body["error"]["code"], "invalid_code");
 
-        // Regenerating replaces all codes; old unused codes stop working.
+        // Regenerating needs a TOTP or recovery code, not a password.
         let old_unused = codes[1].as_str().unwrap().to_owned();
         let res = post(
             &app,
             "/api/v1/accounts/me/recovery-codes",
-            json!({"password": "wrong"}),
+            json!({"code": "000000"}),
             Some(&cookie),
         )
         .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["error"]["message"], "Invalid code");
         let res = post(
             &app,
             "/api/v1/accounts/me/recovery-codes",
-            json!({"password": "password1"}),
+            json!({"code": old_unused}),
             Some(&cookie),
         )
         .await;
@@ -170,6 +180,7 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         let fresh = res.body["recovery_codes"].as_array().unwrap();
         assert_eq!(fresh.len(), 10);
         assert!(!fresh.iter().any(|c| c.as_str() == Some(first.as_str())));
+        assert_eq!(recovery_code_count(&app, id).await, 10);
 
         let res = app.login("alice", "password1").await;
         let pending = res.set_cookie("mydia_pending_2fa").unwrap();
@@ -182,19 +193,36 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         .await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.body);
 
-        // Disabling clears the second factor and recovery codes.
+        // Regenerating with a current TOTP code works too (a later step,
+        // since confirmation consumed the current one).
+        app.clock.advance(chrono::TimeDelta::seconds(30));
+        let raw = totp::base32_decode(secret_b32.as_str()).unwrap();
+        let now_code = totp::verification_code(&raw, app.clock.now()).unwrap();
         let res = post(
             &app,
-            "/api/v1/accounts/me/2fa/disable",
-            json!({"password": "wrong"}),
+            "/api/v1/accounts/me/recovery-codes",
+            json!({"code": now_code}),
             Some(&cookie),
         )
         .await;
-        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        // Disabling needs both the password and a second factor.
+        let fresh = res.body["recovery_codes"].as_array().unwrap();
+        let second = fresh[0].as_str().unwrap().to_owned();
+        for body in [
+            json!({"password": "wrong", "code": second}),
+            json!({"password": "password1", "code": "000000"}),
+            json!({"password": "password1"}),
+        ] {
+            let res = post(&app, "/api/v1/accounts/me/2fa/disable", body, Some(&cookie)).await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        }
+        assert!(app.user_row(id).await.totp_enabled_at.is_some());
         let res = post(
             &app,
             "/api/v1/accounts/me/2fa/disable",
-            json!({"password": "password1"}),
+            json!({"password": "password1", "code": second}),
             Some(&cookie),
         )
         .await;
@@ -202,17 +230,203 @@ async fn setup_confirm_generates_recovery_codes_and_regenerates() {
         let row = app.user_row(id).await;
         assert!(row.totp_secret_encrypted.is_none());
         assert!(row.totp_enabled_at.is_none());
-        let stored = user_recovery_codes::Entity::find()
-            .filter(user_recovery_codes::Column::UserId.eq(mydia_db::types::DbUuid(id)))
-            .all(app.state.db.conn())
-            .await
-            .unwrap();
-        assert!(stored.is_empty());
+        assert!(row.totp_last_used_at.is_none());
+        assert_eq!(recovery_code_count(&app, id).await, 0);
     }
 }
 
 #[tokio::test]
-async fn regenerate_requires_totp_enabled() {
+async fn setup_does_not_turn_off_an_enabled_second_factor_and_confirm_cannot_race() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let id = app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        let (old_secret, _code, first_code) = enable_totp(&app, &cookie).await;
+        let before = app.user_row(id).await;
+
+        // Setup while TOTP is already enabled returns a fresh secret but
+        // changes nothing.
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/setup",
+            json!({}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let new_secret = res.body["secret"].as_str().unwrap().to_owned();
+        assert_ne!(new_secret, old_secret);
+        let after = app.user_row(id).await;
+        assert_eq!(after.totp_secret_encrypted, before.totp_secret_encrypted);
+        assert_eq!(after.totp_enabled_at, before.totp_enabled_at);
+        assert_eq!(after.totp_last_used_at, before.totp_last_used_at);
+
+        // Confirming the new enrolment reports already_enabled and keeps the
+        // original secret and recovery codes.
+        let raw = totp::base32_decode(&new_secret).unwrap();
+        let code = totp::verification_code(&raw, app.clock.now()).unwrap();
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/confirm",
+            json!({"code": code, "secret": new_secret}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.body);
+        assert_eq!(
+            res.body["error"]["message"],
+            "Two-factor authentication is already on."
+        );
+        assert_eq!(
+            app.user_row(id).await.totp_secret_encrypted,
+            before.totp_secret_encrypted
+        );
+        assert_eq!(recovery_code_count(&app, id).await, 10);
+        assert_eq!(first_code.len(), 11);
+
+        // Two concurrent confirmations of one secret: only one enables TOTP;
+        // the other gets already_enabled.
+        let id2 = app.create_user("bob", Role::User, "password1").await;
+        let cookie2 = app.session_for("bob", "password1").await;
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/setup",
+            json!({}),
+            Some(&cookie2),
+        )
+        .await;
+        let secret = res.body["secret"].as_str().unwrap().to_owned();
+        let raw = totp::base32_decode(&secret).unwrap();
+        let code = totp::verification_code(&raw, app.clock.now()).unwrap();
+        let body = json!({"code": code, "secret": secret});
+        let (a, b) = tokio::join!(
+            post(
+                &app,
+                "/api/v1/accounts/me/2fa/confirm",
+                body.clone(),
+                Some(&cookie2)
+            ),
+            post(
+                &app,
+                "/api/v1/accounts/me/2fa/confirm",
+                body,
+                Some(&cookie2)
+            ),
+        );
+        let statuses = [a.status, b.status];
+        assert_eq!(
+            statuses.iter().filter(|s| **s == StatusCode::OK).count(),
+            1,
+            "{statuses:?} / {} / {}",
+            a.body,
+            b.body
+        );
+        assert_eq!(
+            statuses
+                .iter()
+                .filter(|s| **s == StatusCode::CONFLICT)
+                .count(),
+            1,
+            "{statuses:?}"
+        );
+        assert!(app.user_row(id2).await.totp_enabled_at.is_some());
+        assert_eq!(recovery_code_count(&app, id2).await, 10);
+    }
+}
+
+#[tokio::test]
+async fn passwordless_sso_accounts_follow_elixir_rules() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let accounts = app.accounts();
+        let user = accounts
+            .create_user(NewUser {
+                username: "sso".to_owned(),
+                email: "sso@example.com".to_owned(),
+                display_name: None,
+                role: Role::User,
+                password: None,
+            })
+            .await
+            .unwrap();
+        let issuer = Issuer::new(fx("jwt_secret").as_bytes());
+        let token = issuer
+            .issue(user.id, serde_json::Map::new(), app.clock.now())
+            .0;
+        let cookie = format!("mydia_session={token}");
+
+        // Setup and confirm work without a password.
+        let (secret, _code, recovery) = enable_totp(&app, &cookie).await;
+        assert_eq!(recovery.len(), 11);
+
+        // Regenerating recovery codes needs only a valid second factor.
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/recovery-codes",
+            json!({"code": recovery}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(recovery_code_count(&app, user.id).await, 10);
+
+        // Disabling still requires the password Elixir's verify_password/2
+        // demands; an account without one gets invalid_password.
+        app.clock.advance(chrono::TimeDelta::seconds(30));
+        let raw = totp::base32_decode(&secret).unwrap();
+        let now_code = totp::verification_code(&raw, app.clock.now()).unwrap();
+        for body in [
+            json!({"password": "anything", "code": now_code}),
+            json!({"code": now_code}),
+        ] {
+            let res = post(&app, "/api/v1/accounts/me/2fa/disable", body, Some(&cookie)).await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+            assert_eq!(
+                res.body["error"]["message"],
+                "Current password is incorrect"
+            );
+        }
+        assert!(app.user_row(user.id).await.totp_enabled_at.is_some());
+    }
+}
+
+#[tokio::test]
+async fn regenerate_and_disable_are_rate_limited() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let _id = app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        let (_secret, _code, _recovery) = enable_totp(&app, &cookie).await;
+        let mut last = None;
+        for _ in 0..10 {
+            last = Some(
+                post(
+                    &app,
+                    "/api/v1/accounts/me/recovery-codes",
+                    json!({"code": "000000"}),
+                    Some(&cookie),
+                )
+                .await,
+            );
+        }
+        assert_eq!(last.unwrap().status, StatusCode::UNPROCESSABLE_ENTITY);
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/recovery-codes",
+            json!({"code": "000000"}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(
+            res.status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "the 11th failed attempt trips the throttle"
+        );
+    }
+}
+
+#[tokio::test]
+async fn regenerate_requires_a_valid_code_even_without_totp() {
     for backend in backends_or_sqlite() {
         let app = App::new(backend).await;
         let _id = app.create_user("bob", Role::User, "password1").await;
@@ -220,24 +434,21 @@ async fn regenerate_requires_totp_enabled() {
         let res = post(
             &app,
             "/api/v1/accounts/me/recovery-codes",
-            json!({"password": "password1"}),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-        assert_eq!(
-            res.body["error"]["message"],
-            "Two-factor authentication is not enabled"
-        );
-
-        let res = post(
-            &app,
-            "/api/v1/accounts/me/2fa/confirm",
             json!({"code": "123456"}),
             Some(&cookie),
         )
         .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-        assert_eq!(res.body["error"]["message"], "Start two-factor setup first");
+        assert_eq!(res.body["error"]["message"], "Invalid code");
+
+        let res = post(
+            &app,
+            "/api/v1/accounts/me/2fa/confirm",
+            json!({"code": "123456", "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"}),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["error"]["message"], "Invalid code");
     }
 }

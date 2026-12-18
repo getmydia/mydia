@@ -141,6 +141,31 @@ pub fn base32_encode(bytes: &[u8]) -> String {
     out
 }
 
+/// Decodes RFC 4648 base32 without padding, as shown to the user during
+/// enrolment. Whitespace and dashes are ignored; case is insensitive.
+pub fn base32_decode(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buffer: u32 = 0;
+    let mut bits = 0u32;
+    let mut seen = false;
+    for ch in input.chars() {
+        if ch.is_whitespace() || ch == '-' {
+            continue;
+        }
+        let upper = u8::try_from(u32::from(ch.to_ascii_uppercase())).ok()?;
+        let index = BASE32_ALPHABET.iter().position(|&a| a == upper)?;
+        seen = true;
+        buffer = (buffer << 5) | u32::try_from(index).ok()?;
+        bits += 5;
+        while bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from(buffer >> bits).ok()?);
+            buffer &= (1u32 << bits) - 1;
+        }
+    }
+    (seen && buffer == 0).then_some(out)
+}
+
 /// Checks `code` against the current step of `now` and the one before it.
 /// Steps at or before `last_used` are skipped. Returns the matched step's
 /// start time, to be stored as the new `totp_last_used_at`.
@@ -206,7 +231,7 @@ pub fn normalize(code: &str) -> Code {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic, reason = "tests may unwrap")]
-    use super::{Code, base32_encode, decrypt_secret, encrypt_secret};
+    use super::{Code, base32_decode, base32_encode, decrypt_secret, encrypt_secret};
 
     #[test]
     fn secret_round_trips_and_base32_matches_rfc4648() {
@@ -217,6 +242,13 @@ mod tests {
         assert_eq!(decrypt_secret(&token, "other-key"), None);
         assert_eq!(base32_encode(b"foo"), "MZXW6");
         assert_eq!(base32_encode(&secret).len(), 32);
+        assert_eq!(base32_decode("MZXW6"), Some(b"foo".to_vec()));
+        assert_eq!(
+            base32_decode(&base32_encode(&secret)),
+            Some(secret.to_vec())
+        );
+        assert_eq!(base32_decode(""), None);
+        assert_eq!(base32_decode("MZXW1"), None);
     }
 
     #[test]

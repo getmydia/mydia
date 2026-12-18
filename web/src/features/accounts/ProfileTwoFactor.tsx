@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { type User, meQuery } from "../../app/auth";
 import { useT } from "../../i18n";
@@ -51,18 +51,9 @@ function CodesList({ codes }: { codes: string[] }) {
   );
 }
 
-function SetupModal({
-  hasPassword,
-  onClose,
-  onEnabled,
-}: {
-  hasPassword: boolean;
-  onClose: () => void;
-  onEnabled: (codes: string[]) => void;
-}) {
+function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (codes: string[]) => void }) {
   const t = useT();
-  const [step, setStep] = useState<"password" | "secret" | "codes">("password");
-  const [password, setPassword] = useState("");
+  const [step, setStep] = useState<"secret" | "codes">("secret");
   const [code, setCode] = useState("");
   const [secret, setSecret] = useState("");
   const [uri, setUri] = useState("");
@@ -71,25 +62,29 @@ function SetupModal({
 
   const start = useMutation({
     mutationFn: async () => {
-      const { data, error } = await api.POST("/api/v1/accounts/me/2fa/setup", {
-        body: { password },
-      });
+      const { data, error } = await api.POST("/api/v1/accounts/me/2fa/setup");
       if (error || !data) throw new ApiFailure(message(error), error);
       return data;
     },
     onSuccess: (data) => {
       setSecret(data.secret);
       setUri(data.otpauth_uri);
-      setStep("secret");
       setError(null);
     },
     onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
+  useEffect(() => {
+    start.mutate();
+    // The enrolment secret is generated once when the modal opens, as
+    // Elixir's TwoFactorComponent.start_enroll/2 does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const confirm = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/accounts/me/2fa/confirm", {
-        body: { code: code.trim() },
+        body: { code: code.trim(), secret },
       });
       if (error || !data) throw new ApiFailure(message(error), error);
       return data;
@@ -101,13 +96,6 @@ function SetupModal({
     },
     onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
-
-  const submitPassword = (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (hasPassword && !password) setError(t("can't be blank"));
-    else start.mutate();
-  };
 
   const submitCode = (e: FormEvent) => {
     e.preventDefault();
@@ -122,31 +110,6 @@ function SetupModal({
         <div role="alert" className="alert alert-error mb-4">
           <span>{error}</span>
         </div>
-      )}
-      {step === "password" && (
-        <form onSubmit={submitPassword} noValidate className="space-y-4">
-          {hasPassword && (
-            <label className="form-control w-full">
-              <span className="label-text mb-1 block">{t("Current Password")}</span>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                className="input input-bordered w-full"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-          )}
-          <div className="modal-action">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              {t("Cancel")}
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={start.isPending}>
-              {t("Continue")}
-            </button>
-          </div>
-        </form>
       )}
       {step === "secret" && (
         <form onSubmit={submitCode} noValidate className="space-y-4">
@@ -174,7 +137,7 @@ function SetupModal({
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t("Cancel")}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={confirm.isPending}>
+            <button type="submit" className="btn btn-primary" disabled={confirm.isPending || !secret}>
               {t("Enable two-factor authentication")}
             </button>
           </div>
@@ -194,7 +157,7 @@ function SetupModal({
   );
 }
 
-function PasswordActionModal({
+function SecondFactorActionModal({
   title,
   id,
   submitLabel,
@@ -210,16 +173,18 @@ function PasswordActionModal({
   onDone: (codes: string[] | null) => void;
 }) {
   const t = useT();
+  const isDisable = path === "/api/v1/accounts/me/2fa/disable";
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const action = useMutation({
     mutationFn: async () => {
-      if (path === "/api/v1/accounts/me/2fa/disable") {
-        const { error } = await api.POST(path, { body: { password } });
+      if (isDisable) {
+        const { error } = await api.POST(path, { body: { password, code: code.trim() } });
         if (error) throw new ApiFailure(message(error), error);
         return null;
       }
-      const { data, error } = await api.POST(path, { body: { password } });
+      const { data, error } = await api.POST(path, { body: { code: code.trim() } });
       if (error || !data) throw new ApiFailure(message(error), error);
       return data.recovery_codes;
     },
@@ -229,7 +194,8 @@ function PasswordActionModal({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!password) setError(t("can't be blank"));
+    if (isDisable && !password) setError(t("can't be blank"));
+    else if (!code.trim()) setError(t("can't be blank"));
     else action.mutate();
   };
   return (
@@ -240,15 +206,30 @@ function PasswordActionModal({
         </div>
       )}
       <form onSubmit={submit} noValidate className="space-y-4">
+        {isDisable && (
+          <label className="form-control w-full">
+            <span className="label-text mb-1 block">{t("Current Password")}</span>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              className="input input-bordered w-full"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
         <label className="form-control w-full">
-          <span className="label-text mb-1 block">{t("Current Password")}</span>
+          <span className="label-text mb-1 block">
+            {isDisable ? t("Authentication code or recovery code") : t("Authentication code")}
+          </span>
           <input
-            type="password"
+            type="text"
             required
-            autoComplete="current-password"
-            className="input input-bordered w-full"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="one-time-code"
+            className="input input-bordered w-full font-mono"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
           />
         </label>
         <div className="modal-action">
@@ -266,11 +247,9 @@ function PasswordActionModal({
 
 export function TwoFactorSection({
   user,
-  hasPassword,
   onFlash,
 }: {
   user: User;
-  hasPassword: boolean;
   onFlash: (f: Flash) => void;
 }) {
   const t = useT();
@@ -328,7 +307,6 @@ export function TwoFactorSection({
 
       {setupOpen && (
         <SetupModal
-          hasPassword={hasPassword}
           onClose={() => setSetupOpen(false)}
           onEnabled={(codes) => {
             setSetupOpen(false);
@@ -339,7 +317,7 @@ export function TwoFactorSection({
         />
       )}
       {regenOpen && (
-        <PasswordActionModal
+        <SecondFactorActionModal
           title={t("New recovery codes")}
           id="recovery-regenerate-title"
           submitLabel={t("Generate")}
@@ -355,7 +333,7 @@ export function TwoFactorSection({
         />
       )}
       {disableOpen && (
-        <PasswordActionModal
+        <SecondFactorActionModal
           title={t("Turn off two-factor authentication")}
           id="totp-disable-title"
           submitLabel={t("Turn off")}

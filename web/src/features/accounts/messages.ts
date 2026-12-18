@@ -21,8 +21,6 @@ export function authErrorMessage(t: typeof T, code: string | undefined | null): 
       return t("Sign-in expired, please try again");
     case "invalid_code":
       return t("Invalid code");
-    case "passkey_unavailable":
-      return t("Sign in with your passkey is not available yet; use a recovery code");
     case "invalid_token":
       return t("Invalid or expired authentication token");
     default:

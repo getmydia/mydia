@@ -6,6 +6,13 @@ import { type User, meQuery } from "../../app/auth";
 import { useT } from "../../i18n";
 import { formatDate } from "./adminUi";
 import { HeroIcon } from "./kit";
+import {
+  type CreatedCredential,
+  type CreationOptions,
+  decodeCreationOptions,
+  encodeRegistration,
+  passkeysSupported,
+} from "./passkey";
 
 export type Flash = { kind: "info" | "error"; text: string };
 type Passkey = components["schemas"]["Passkey"];
@@ -36,73 +43,6 @@ function Modal({ title, id, onClose, children }: { title: string; id: string; on
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
-}
-
-function b64url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function unb64url(value: string): ArrayBuffer {
-  const base = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base + "=".repeat((4 - (base.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-type CreationOptions = {
-  challenge: string;
-  rp: { id: string; name: string };
-  user: { id: string; name: string; displayName: string };
-  pubKeyCredParams: { alg: number; type: "public-key" }[];
-  timeout?: number;
-  attestation?: AttestationConveyancePreference;
-  authenticatorSelection?: AuthenticatorSelectionCriteria;
-  excludeCredentials?: { id: string; type: "public-key"; transports?: AuthenticatorTransport[] }[];
-};
-
-type CreatedCredential = {
-  id: string;
-  rawId: string | ArrayBuffer;
-  type: string;
-  response: { clientDataJSON: ArrayBuffer; attestationObject: ArrayBuffer };
-};
-
-function creationOptions(raw: CreationOptions): PublicKeyCredentialCreationOptions {
-  return {
-    ...raw,
-    challenge: unb64url(raw.challenge),
-    user: { ...raw.user, id: unb64url(raw.user.id) },
-    excludeCredentials: (raw.excludeCredentials ?? []).map((c) => ({ ...c, id: unb64url(c.id) })),
-  };
-}
-
-function serializeCredential(credential: CreatedCredential) {
-  return {
-    id: credential.id,
-    rawId: typeof credential.rawId === "string" ? credential.rawId : b64url(credential.rawId),
-    type: credential.type,
-    response: {
-      clientDataJSON: b64url(credential.response.clientDataJSON),
-      attestationObject: b64url(credential.response.attestationObject),
-    },
-    clientExtensionResults: {},
-  };
-}
-
-/**
- * Whether a passkey can be added here: the browser has WebAuthn and the page is
- * on a name a relying party id can be (a secure context, and not an IP address,
- * as Elixir's `relying_party` is `{:ok, _}` only for a host name).
- */
-function passkeysAvailable(): boolean {
-  if (typeof window === "undefined" || !window.isSecureContext || !("PublicKeyCredential" in window)) return false;
-  const host = window.location.hostname;
-  return !(/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":"));
 }
 
 export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean; onFlash: (f: Flash) => void }) {
@@ -138,13 +78,13 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
         throw new ApiFailure(t("Passkeys are not supported in this browser"), undefined);
       }
       const raw = options.data.publicKey as unknown as CreationOptions;
-      const created = (await navigator.credentials.create({ publicKey: creationOptions(raw) })) as
+      const created = (await navigator.credentials.create({ publicKey: decodeCreationOptions(raw) })) as
         | CreatedCredential
         | null;
       if (!created) throw new ApiFailure(t("Passkey registration was cancelled"), undefined);
       const { data, error } = await api.POST("/api/v1/accounts/me/passkeys", {
         body: {
-          credential: serializeCredential(created) as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
+          credential: encodeRegistration(created) as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
           name: name.trim() || null,
         },
       });
@@ -267,7 +207,7 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       )}
 
       {hasPassword &&
-        (passkeysAvailable() ? (
+        (passkeysSupported() ? (
           <button
             type="button"
             id="add-passkey"

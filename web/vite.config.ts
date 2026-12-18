@@ -11,7 +11,7 @@ export default defineConfig({
     // The API plus the server's browser routes (sign-out, form login,
     // auto-login); every other path is the SPA.
     proxy: Object.fromEntries(
-      ["/api", "/auth/logout", "/auth/local", "/auth/auto-login", "/preferences"].map((p) => [
+      ["/api", "/auth/logout", "/auth/local", "/auth/auto-login", "/auth/passkey", "/auth/login/totp/passkey", "/preferences"].map((p) => [
         p,
         `http://127.0.0.1:${process.env.PORT ?? 4000}`,
       ]),

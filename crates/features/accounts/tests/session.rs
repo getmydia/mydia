@@ -34,6 +34,16 @@ use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
+/// A valid config with local sign-in off: Elixir requires another enabled
+/// method (OIDC here) to keep the configuration valid.
+const LOCAL_DISABLED: &[(&str, &str)] = &[
+    ("LOCAL_AUTH_ENABLED", "false"),
+    ("OIDC_ENABLED", "true"),
+    ("OIDC_ISSUER", "https://issuer.example.test"),
+    ("OIDC_CLIENT_ID", "mydia-client"),
+    ("OIDC_CLIENT_SECRET", "secret"),
+];
+
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/auth.json")).unwrap()
 }
@@ -288,14 +298,9 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
         let res = app.get("/api/v1/accounts/bootstrap", None).await;
         assert_eq!(res.body["needs_setup"], false);
 
-        let app = App::with_env(
-            backend,
-            &[
-                ("LOCAL_AUTH_ENABLED", "false"),
-                ("DEFAULT_UI_LANGUAGE", "pt_BR"),
-            ],
-        )
-        .await;
+        let mut local_disabled = LOCAL_DISABLED.to_vec();
+        local_disabled.push(("DEFAULT_UI_LANGUAGE", "pt_BR"));
+        let app = App::with_env(backend, &local_disabled).await;
         let res = app.get("/api/v1/accounts/bootstrap", None).await;
         assert_eq!(res.body["local_enabled"], false);
         assert_eq!(res.body["default_locale"], "pt_BR");
@@ -395,7 +400,7 @@ async fn setup_twice_is_409() {
         assert_eq!(second.status, StatusCode::CONFLICT, "{}", second.body);
         assert!(second.set_cookie("mydia_session").is_none());
 
-        let disabled = App::with_env(backend, &[("LOCAL_AUTH_ENABLED", "false")]).await;
+        let disabled = App::with_env(backend, LOCAL_DISABLED).await;
         let res = disabled
             .json("POST", "/api/v1/accounts/setup", again, None)
             .await;
@@ -447,7 +452,7 @@ async fn login_with_username_only() {
         // is not reached.
         assert_eq!(app.login("alice", "password1").await.status, StatusCode::OK);
 
-        let disabled = App::with_env(backend, &[("LOCAL_AUTH_ENABLED", "false")]).await;
+        let disabled = App::with_env(backend, LOCAL_DISABLED).await;
         disabled.create_user("alice", Role::User, "password1").await;
         let res = disabled.login("alice", "password1").await;
         assert_error(
@@ -803,8 +808,8 @@ async fn passkey_only_account_needs_a_recovery_code() {
         assert_error(
             &res,
             StatusCode::UNAUTHORIZED,
-            "passkey_unavailable",
-            "Sign in with your passkey is not available yet; use a recovery code",
+            "invalid_code",
+            "Invalid code",
         );
         let res = app
             .json(
@@ -1488,6 +1493,40 @@ async fn me_updates_profile_password_and_preferences() {
 }
 
 // --- calendar feed -----------------------------------------------------------------
+
+#[tokio::test]
+async fn calendar_feed_url_uses_the_request_origin() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        app.create_user("alice", Role::User, "password1").await;
+        let session = app.session_for("alice", "password1").await;
+        for (headers, origin) in [
+            (
+                &[("host", "192.168.1.5:4000")][..],
+                "http://192.168.1.5:4000",
+            ),
+            (
+                &[("host", "mydia.lan"), ("x-forwarded-proto", "https")][..],
+                "https://mydia.lan",
+            ),
+        ] {
+            let mut req = Request::post("/api/v1/accounts/me/calendar-feed")
+                .header(header::COOKIE, &session)
+                .header("x-mydia-csrf", "1");
+            for (name, value) in headers {
+                req = req.header(*name, *value);
+            }
+            let res = app.send(req.body(Body::empty()).unwrap()).await;
+            assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+            let url = res.body["url"].as_str().unwrap();
+            assert!(
+                url.starts_with(&format!("{origin}/calendar/feed/")),
+                "{url}"
+            );
+            assert!(url.strip_suffix(".ics").is_some(), "{url}");
+        }
+    }
+}
 
 #[tokio::test]
 async fn calendar_feed_token_resolves_principal_and_regenerate_invalidates_old() {

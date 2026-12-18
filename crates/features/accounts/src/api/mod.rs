@@ -189,8 +189,9 @@ pub(crate) fn routes() -> Router<AppState> {
         themes::CustomThemeBody,
         themes::ImportThemeRequest,
         themes::RenameThemeRequest,
-        two_factor::ProfilePasswordBody,
         two_factor::ConfirmTotpRequest,
+        two_factor::DisableTotpRequest,
+        two_factor::RecoveryCodeRequest,
         two_factor::TotpSetupResponse,
         two_factor::RecoveryCodesResponse,
     )),
@@ -247,7 +248,6 @@ impl IntoResponse for LoginError {
             Self::InvalidCredentials
             | Self::SignInExpired
             | Self::InvalidCode
-            | Self::PasskeyUnavailable
             | Self::InvalidPasskey => StatusCode::UNAUTHORIZED,
         };
         let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });

@@ -3,9 +3,9 @@
 
 use mydia_db::types::{DbUuid, UtcSeconds};
 use rand::RngCore as _;
+use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _,
-    IntoActiveModel as _, QueryFilter as _,
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
 use uuid::Uuid;
 
@@ -60,79 +60,80 @@ async fn hash_recovery_codes(codes: Vec<String>) -> Result<Vec<String>, Accounts
 }
 
 impl Accounts {
-    /// Generates a fresh TOTP secret, stores it encrypted but not yet enabled
-    /// (`totp_enabled_at` is cleared until a code is confirmed).
+    /// `Accounts.begin_totp_enrollment/1`: generates a fresh TOTP secret and
+    /// its `otpauth://` URI, persisting nothing. The caller keeps the secret
+    /// until `confirm_totp_enrolment` proves the authenticator has it.
     pub async fn start_totp_enrolment(
         &self,
         user_id: Uuid,
-        secret_key_base: &str,
     ) -> Result<TotpEnrolment, AccountsError> {
         let user = users::Entity::find_by_id(DbUuid(user_id))
             .one(self.db.conn())
             .await?
             .ok_or(AccountsError::NotFound)?;
         let secret = totp::generate_secret();
-        let encrypted = totp::encrypt_secret(&secret, secret_key_base)
-            .ok_or_else(|| AccountsError::Hash("could not encrypt totp secret".to_owned()))?;
-        let account = user_account(&user);
-        let now = self.now();
-        let mut active = user.into_active_model();
-        active.totp_secret_encrypted = Set(Some(encrypted));
-        active.totp_enabled_at = Set(None);
-        active.totp_last_used_at = Set(None);
-        active.updated_at = Set(now);
-        active.update(self.db.conn()).await?;
-
-        let secret = totp::base32_encode(&secret);
-        let label = account.replace(' ', "%20");
+        let secret_base32 = totp::base32_encode(&secret);
+        let label = user_account(&user).replace(' ', "%20");
         let otpauth_uri = format!(
-            "otpauth://totp/Mydia:{label}?secret={secret}&issuer=Mydia&algorithm=SHA1&digits=6&period=30"
+            "otpauth://totp/Mydia:{label}?secret={secret_base32}&issuer=Mydia&algorithm=SHA1&digits=6&period=30"
         );
         Ok(TotpEnrolment {
-            secret,
+            secret: secret_base32,
             otpauth_uri,
         })
     }
 
-    /// Confirms enrolment with a current TOTP code, enables TOTP and replaces
-    /// the account's recovery codes. Returns the new codes once.
+    /// `Accounts.confirm_totp_enrollment/3`: enables TOTP once `code` matches
+    /// `secret`, and replaces all recovery codes with a fresh set returned
+    /// once. The update is conditional on `totp_enabled_at IS NULL`, so two
+    /// concurrent confirmations cannot both replace the secret and codes.
     pub async fn confirm_totp_enrolment(
         &self,
         user_id: Uuid,
+        secret: &[u8],
         code: &str,
         secret_key_base: &str,
     ) -> Result<Vec<String>, AccountsError> {
-        let user = users::Entity::find_by_id(DbUuid(user_id))
-            .one(self.db.conn())
-            .await?
-            .ok_or(AccountsError::NotFound)?;
-        let encrypted = user
-            .totp_secret_encrypted
-            .as_deref()
-            .ok_or_else(|| AccountsError::invalid("", "Start two-factor setup first"))?;
-        let secret = totp::decrypt_secret(encrypted, secret_key_base)
-            .ok_or_else(|| AccountsError::invalid("code", "Invalid code"))?;
         let totp::Code::Totp(code) = totp::normalize(code) else {
-            return Err(AccountsError::invalid("code", "Invalid code"));
+            return Err(AccountsError::invalid("", "Invalid code"));
         };
         let now = self.clock.now();
-        let step = totp::check(&secret, &code, None, now)
-            .ok_or_else(|| AccountsError::invalid("code", "Invalid code"))?;
+        let step = totp::check(secret, &code, None, now)
+            .ok_or_else(|| AccountsError::invalid("", "Invalid code"))?;
 
+        let encrypted = totp::encrypt_secret(secret, secret_key_base)
+            .ok_or_else(|| AccountsError::Hash("could not encrypt totp secret".to_owned()))?;
         let codes = generate_recovery_codes();
         let hashes = hash_recovery_codes(codes.clone()).await?;
         let now_secs = UtcSeconds::new(now);
         let step_secs = UtcSeconds::new(step);
         self.txn(move |txn| {
             Box::pin(async move {
-                let Some(user) = users::Entity::find_by_id(DbUuid(user_id)).one(txn).await? else {
-                    return Ok(Err(AccountsError::NotFound));
-                };
-                let mut active = user.into_active_model();
-                active.totp_enabled_at = Set(Some(now_secs));
-                active.totp_last_used_at = Set(Some(step_secs));
-                active.updated_at = Set(now_secs);
-                active.update(txn).await?;
+                let updated = users::Entity::update_many()
+                    .col_expr(
+                        users::Column::TotpSecretEncrypted,
+                        Expr::value(Some(encrypted)),
+                    )
+                    .col_expr(users::Column::TotpEnabledAt, Expr::value(Some(now_secs)))
+                    .col_expr(users::Column::TotpLastUsedAt, Expr::value(Some(step_secs)))
+                    .col_expr(users::Column::UpdatedAt, Expr::value(now_secs))
+                    .filter(users::Column::Id.eq(DbUuid(user_id)))
+                    .filter(users::Column::TotpEnabledAt.is_null())
+                    .exec(txn)
+                    .await?;
+                if updated.rows_affected == 0 {
+                    let exists = users::Entity::find_by_id(DbUuid(user_id))
+                        .one(txn)
+                        .await?
+                        .is_some();
+                    return Ok(Err(if exists {
+                        AccountsError::Conflict(
+                            "Two-factor authentication is already on.".to_owned(),
+                        )
+                    } else {
+                        AccountsError::NotFound
+                    }));
+                }
                 replace_recovery_codes(txn, user_id, hashes, now_secs).await?;
                 Ok(Ok(()))
             })
@@ -144,21 +145,24 @@ impl Accounts {
             .collect())
     }
 
-    /// Replaces the account's recovery codes (requires TOTP enabled) and
-    /// returns the new plain codes once.
+    /// `Accounts.regenerate_recovery_codes/2`: replaces the account's recovery
+    /// codes after a valid TOTP or recovery code, returning the new plain
+    /// codes once.
     pub async fn regenerate_recovery_codes(
         &self,
         user_id: Uuid,
+        code: &str,
+        secret_key_base: &str,
     ) -> Result<Vec<String>, AccountsError> {
         let user = users::Entity::find_by_id(DbUuid(user_id))
             .one(self.db.conn())
             .await?
             .ok_or(AccountsError::NotFound)?;
-        if user.totp_enabled_at.is_none() {
-            return Err(AccountsError::invalid(
-                "",
-                "Two-factor authentication is not enabled",
-            ));
+        if !self
+            .verify_second_factor(&user, code, secret_key_base)
+            .await?
+        {
+            return Err(AccountsError::invalid("", "Invalid code"));
         }
         let codes = generate_recovery_codes();
         let hashes = hash_recovery_codes(codes.clone()).await?;
@@ -176,21 +180,57 @@ impl Accounts {
             .collect())
     }
 
-    /// Turns TOTP off and deletes the account's recovery codes (passkeys are
-    /// left alone).
-    pub async fn disable_totp(&self, user_id: Uuid) -> Result<(), AccountsError> {
+    /// `Accounts.disable_totp/3`: turns TOTP off for the account's owner, who
+    /// must supply both their password and a current TOTP or recovery code.
+    /// Passkeys are left alone.
+    pub async fn disable_totp(
+        &self,
+        user_id: Uuid,
+        password: Option<&str>,
+        code: &str,
+        secret_key_base: &str,
+    ) -> Result<(), AccountsError> {
+        let user = users::Entity::find_by_id(DbUuid(user_id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(AccountsError::NotFound)?;
+        if !crate::users::verify_password(
+            password.unwrap_or_default().to_owned(),
+            user.password_hash.clone(),
+        )
+        .await
+        {
+            return Err(AccountsError::invalid("", "Current password is incorrect"));
+        }
+        if !self
+            .verify_second_factor(&user, code, secret_key_base)
+            .await?
+        {
+            return Err(AccountsError::invalid("", "Invalid code"));
+        }
         let now = self.now();
         self.txn(move |txn| {
             Box::pin(async move {
-                let Some(user) = users::Entity::find_by_id(DbUuid(user_id)).one(txn).await? else {
+                let updated = users::Entity::update_many()
+                    .col_expr(
+                        users::Column::TotpSecretEncrypted,
+                        Expr::value(Option::<String>::None),
+                    )
+                    .col_expr(
+                        users::Column::TotpEnabledAt,
+                        Expr::value(Option::<UtcSeconds>::None),
+                    )
+                    .col_expr(
+                        users::Column::TotpLastUsedAt,
+                        Expr::value(Option::<UtcSeconds>::None),
+                    )
+                    .col_expr(users::Column::UpdatedAt, Expr::value(now))
+                    .filter(users::Column::Id.eq(DbUuid(user_id)))
+                    .exec(txn)
+                    .await?;
+                if updated.rows_affected == 0 {
                     return Ok(Err(AccountsError::NotFound));
-                };
-                let mut active = user.into_active_model();
-                active.totp_secret_encrypted = Set(None);
-                active.totp_enabled_at = Set(None);
-                active.totp_last_used_at = Set(None);
-                active.updated_at = Set(now);
-                active.update(txn).await?;
+                }
                 user_recovery_codes::Entity::delete_many()
                     .filter(user_recovery_codes::Column::UserId.eq(DbUuid(user_id)))
                     .exec(txn)
@@ -202,24 +242,35 @@ impl Accounts {
         Ok(())
     }
 
-    /// Verifies a profile password when the account has one; an account
-    /// without a local password succeeds (there is nothing to check).
-    pub async fn verify_profile_password(
+    /// `Accounts.verify_second_factor/2` over a TOTP or recovery code. Both
+    /// branches consume what they accept with a conditional update.
+    async fn verify_second_factor(
         &self,
-        user_id: Uuid,
-        password: Option<&str>,
+        user: &users::Model,
+        code: &str,
+        secret_key_base: &str,
     ) -> Result<bool, AccountsError> {
-        let user = users::Entity::find_by_id(DbUuid(user_id))
-            .one(self.db.conn())
-            .await?
-            .ok_or(AccountsError::NotFound)?;
-        if user.password_hash.is_none() {
-            return Ok(true);
+        match totp::normalize(code) {
+            totp::Code::Totp(code) => {
+                let Some(encrypted) = user.totp_secret_encrypted.as_deref() else {
+                    return Ok(false);
+                };
+                let Some(secret) = totp::decrypt_secret(encrypted, secret_key_base) else {
+                    tracing::warn!(
+                        user_id = %user.id.0,
+                        "TOTP secret could not be decrypted; SECRET_KEY_BASE may have changed"
+                    );
+                    return Ok(false);
+                };
+                let last_used = user.totp_last_used_at.map(UtcSeconds::get);
+                match totp::check(&secret, &code, last_used, self.clock.now()) {
+                    Some(step) => self.advance_totp(user.id.0, step).await,
+                    None => Ok(false),
+                }
+            }
+            totp::Code::Recovery(code) => self.redeem_recovery_code(user.id.0, code).await,
+            totp::Code::Invalid => Ok(false),
         }
-        let password = password.filter(|p| !p.is_empty()).ok_or_else(|| {
-            AccountsError::invalid("current_password", "Current password is incorrect")
-        })?;
-        Ok(crate::users::verify_password(password.to_owned(), user.password_hash).await)
     }
 }
 

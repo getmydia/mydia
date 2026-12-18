@@ -619,7 +619,13 @@ async fn passwordless_passkey_login_is_rate_limited() {
 async fn disabled_local_auth_turns_passkeys_off() {
     let app = App::with_env(
         mydia_db::Backend::Sqlite,
-        &[("LOCAL_AUTH_ENABLED", "false")],
+        &[
+            ("LOCAL_AUTH_ENABLED", "false"),
+            ("OIDC_ENABLED", "true"),
+            ("OIDC_ISSUER", "https://issuer.example.test"),
+            ("OIDC_CLIENT_ID", "mydia-client"),
+            ("OIDC_CLIENT_SECRET", "secret"),
+        ],
         |_| {},
     )
     .await;

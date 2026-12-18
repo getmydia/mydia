@@ -109,6 +109,179 @@ test("login_goes_to_totp_step", async () => {
   expect(totp.map((c) => c.body)).toEqual([{ code: "000000" }, { code: "123456" }]);
 });
 
+const ASSERTION = {
+  id: "cred-1",
+  rawId: new ArrayBuffer(4),
+  type: "public-key",
+  response: {
+    authenticatorData: new ArrayBuffer(4),
+    clientDataJSON: new ArrayBuffer(4),
+    signature: new ArrayBuffer(4),
+    userHandle: null,
+  },
+};
+
+function enablePasskeyBrowser(get: () => Promise<unknown>) {
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: { get } });
+  Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+  Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: class {} });
+  return () => {
+    Object.defineProperty(navigator, "credentials", { configurable: true, value: undefined });
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
+    Reflect.deleteProperty(window, "PublicKeyCredential");
+  };
+}
+
+test("login_with_a_passkey_signs_in", async () => {
+  const get = vi.fn(async () => ASSERTION);
+  const restore = enablePasskeyBrowser(get);
+  try {
+    const calls = stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": { body: user() },
+      "POST /auth/passkey/options": {
+        body: {
+          publicKey: {
+            challenge: "AAAA",
+            rpId: "localhost",
+            allowCredentials: [],
+            userVerification: "required",
+          },
+        },
+      },
+      "POST /auth/passkey/login": { body: { redirect: "/" } },
+      "GET /api/v1/health": HEALTH,
+    });
+    const { router } = renderApp("/auth/login?next=%2Fcalendar");
+    await screen.findByRole("heading", { name: "Sign In" });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/calendar"));
+    expect(get).toHaveBeenCalled();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/auth/passkey/options")).toBe(true);
+    const verify = calls.find((c) => c.path === "/auth/passkey/login");
+    expect(verify?.body).toMatchObject({
+      credential: {
+        id: "cred-1",
+        type: "public-key",
+        response: {
+          authenticatorData: "AAAAAA",
+          clientDataJSON: "AAAAAA",
+          signature: "AAAAAA",
+          userHandle: null,
+        },
+      },
+    });
+  } finally {
+    restore();
+  }
+});
+
+test("login_with_a_passkey_shows_the_server_error", async () => {
+  const restore = enablePasskeyBrowser(async () => ASSERTION);
+  try {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+      "POST /auth/passkey/options": {
+        body: { publicKey: { challenge: "AAAA", rpId: "localhost", allowCredentials: [] } },
+      },
+      "POST /auth/passkey/login": {
+        status: 401,
+        body: { error: "Passkey not recognised" },
+      },
+    });
+    renderApp("/auth/login");
+    await screen.findByRole("heading", { name: "Sign In" });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not recognised");
+  } finally {
+    restore();
+  }
+});
+
+test("login_with_a_passkey_reports_a_cancelled_ceremony", async () => {
+  const cancelled = Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
+  const restore = enablePasskeyBrowser(async () => {
+    throw cancelled;
+  });
+  try {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+      "POST /auth/passkey/options": {
+        body: { publicKey: { challenge: "AAAA", rpId: "localhost", allowCredentials: [] } },
+      },
+    });
+    renderApp("/auth/login");
+    await screen.findByRole("heading", { name: "Sign In" });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The passkey request was cancelled or timed out.",
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("totp_page_completes_a_pending_sign_in_with_a_passkey", async () => {
+  const get = vi.fn(async () => ASSERTION);
+  const restore = enablePasskeyBrowser(get);
+  try {
+    const calls = stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": { body: user() },
+      "POST /auth/login/totp/passkey-options": {
+        body: {
+          publicKey: {
+            challenge: "AAAA",
+            allowCredentials: [{ id: "AAAA", type: "public-key" }],
+            userVerification: "preferred",
+          },
+        },
+      },
+      "POST /auth/login/totp/passkey": { body: { redirect: "/" } },
+      "GET /api/v1/health": HEALTH,
+    });
+    const { router } = renderApp("/auth/login/totp");
+    fireEvent.click(await screen.findByRole("button", { name: "Use a passkey" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(get).toHaveBeenCalled();
+    const options = calls.find((c) => c.path === "/auth/login/totp/passkey-options");
+    expect(options).toBeDefined();
+    const verify = calls.find((c) => c.path === "/auth/login/totp/passkey");
+    expect(verify?.body).toMatchObject({
+      credential: { id: "cred-1", response: { signature: "AAAAAA" } },
+    });
+    expect(calls.some((c) => c.path === "/api/v1/accounts/session/totp")).toBe(false);
+  } finally {
+    restore();
+  }
+});
+
+test("totp_page_passkey_failure_shows_the_server_error", async () => {
+  const restore = enablePasskeyBrowser(async () => ASSERTION);
+  try {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+      "POST /auth/login/totp/passkey-options": {
+        body: { publicKey: { challenge: "AAAA", allowCredentials: [], userVerification: "preferred" } },
+      },
+      "POST /auth/login/totp/passkey": {
+        status: 429,
+        body: { error: "Too many login attempts. Please try again later." },
+      },
+    });
+    renderApp("/auth/login/totp");
+    fireEvent.click(await screen.findByRole("button", { name: "Use a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many login attempts. Please try again later.",
+    );
+  } finally {
+    restore();
+  }
+});
+
 test("anonymous_is_sent_to_login", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },

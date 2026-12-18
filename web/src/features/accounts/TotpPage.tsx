@@ -5,7 +5,9 @@ import { api } from "../../api/client";
 import { safeNext, signedIn } from "../../app/auth";
 import { useT } from "../../i18n";
 import { AuthCard } from "./AuthCard";
+import { HeroIcon } from "./kit";
 import { authErrorMessage, errorCode } from "./messages";
+import { passkeyErrorMessage, passkeysSupported, runPasskeyAssertion } from "./passkey";
 
 const route = getRouteApi("/auth/login/totp");
 
@@ -22,7 +24,28 @@ export function TotpPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
   const shown = error ?? authErrorMessage(t, errorParam);
+
+  async function passkeySecondFactor() {
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    try {
+      await runPasskeyAssertion(
+        "/auth/login/totp/passkey-options",
+        "/auth/login/totp/passkey",
+      );
+      const { data } = await api.GET("/api/v1/accounts/me");
+      if (!data) throw new Error("could not load the signed-in user");
+      signedIn(queryClient, data);
+      await router.navigate({ href: safeNext(next) });
+    } catch (e) {
+      setPasskeyError(passkeyErrorMessage(t, e));
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -54,6 +77,29 @@ export function TotpPage() {
         <div role="alert" id="totp-error" className="alert alert-error mb-4">
           <span>{shown}</span>
         </div>
+      )}
+
+      {passkeysSupported() && (
+        <>
+          <div id="passkey-second-factor-section" className="mb-2">
+            <p className="mb-4 text-sm text-base-content/70">{t("Use one of your passkeys.")}</p>
+            <button
+              type="button"
+              id="passkey-second-factor"
+              className="btn btn-primary w-full"
+              disabled={passkeyBusy}
+              onClick={() => void passkeySecondFactor()}
+            >
+              <HeroIcon name="finger-print" className="w-5 h-5" /> {t("Use a passkey")}
+            </button>
+            {passkeyError && (
+              <p id="passkey-second-factor-error" role="alert" className="mt-2 text-sm text-error">
+                {passkeyError}
+              </p>
+            )}
+          </div>
+          <div className="divider text-xs text-base-content/60">{t("or")}</div>
+        </>
       )}
 
       <p className="mb-4 text-sm text-base-content/70">

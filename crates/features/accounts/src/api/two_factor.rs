@@ -8,21 +8,30 @@ use mydia_http::ApiError;
 use mydia_http::auth::CurrentUser;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-use uuid::Uuid;
 
 use super::{Auth, ErrorBody};
 use crate::AccountsError;
 use crate::authn::{AccountsAuthenticator, LoginError};
+use crate::crypto::totp;
 use crate::two_factor::TotpEnrolment;
 
 #[derive(Deserialize, ToSchema)]
-pub(crate) struct ProfilePasswordBody {
+pub(crate) struct ConfirmTotpRequest {
+    code: String,
+    /// The base32 secret `POST /me/2fa/setup` returned.
     #[serde(default)]
-    password: Option<String>,
+    secret: String,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub(crate) struct ConfirmTotpRequest {
+pub(crate) struct DisableTotpRequest {
+    #[serde(default)]
+    password: Option<String>,
+    code: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub(crate) struct RecoveryCodeRequest {
     code: String,
 }
 
@@ -40,37 +49,6 @@ pub(crate) struct RecoveryCodesResponse {
     recovery_codes: Vec<String>,
 }
 
-async fn authorize(
-    auth: &AccountsAuthenticator,
-    user_id: Uuid,
-    password: Option<&str>,
-) -> Result<(), Response> {
-    let accounts = auth.accounts();
-    let user = match accounts.get_user(user_id).await {
-        Ok(Some(user)) => user,
-        Ok(None) => return Err(ApiError::from(AccountsError::NotFound).into_response()),
-        Err(error) => return Err(ApiError::from(error).into_response()),
-    };
-    if !user.has_password {
-        return Ok(());
-    }
-    if !auth.reserve_profile_attempt(user_id, user.username.as_deref()) {
-        return Err(LoginError::RateLimited.into_response());
-    }
-    match accounts.verify_profile_password(user_id, password).await {
-        Ok(true) => {
-            auth.reset_profile_attempt(user_id, user.username.as_deref());
-            Ok(())
-        }
-        Ok(false) => Err(ApiError::from(AccountsError::invalid(
-            "current_password",
-            "Current password is incorrect",
-        ))
-        .into_response()),
-        Err(error) => Err(ApiError::from(error).into_response()),
-    }
-}
-
 fn secret_key_base(auth: &AccountsAuthenticator) -> Result<String, ApiError> {
     auth.secret_key_base().map(str::to_owned).ok_or_else(|| {
         ApiError::from(AccountsError::Hash(
@@ -79,32 +57,20 @@ fn secret_key_base(auth: &AccountsAuthenticator) -> Result<String, ApiError> {
     })
 }
 
-/// Starts TOTP enrolment; stores an encrypted secret awaiting confirmation.
+/// Starts TOTP enrolment: returns a fresh base32 secret and provisioning URI,
+/// persisting nothing (the caller holds the secret until confirmation).
 #[utoipa::path(
     post,
     path = "/me/2fa/setup",
     operation_id = "accounts_setup_two_factor",
     tag = "accounts",
-    request_body = ProfilePasswordBody,
     responses(
         (status = 200, description = "TOTP secret and provisioning URI", body = TotpSetupResponse),
-        (status = 422, description = "Wrong password", body = ErrorBody),
-        (status = 429, description = "Too many attempts", body = ErrorBody)
+        (status = 401, description = "Not signed in", body = ErrorBody),
     )
 )]
-pub(crate) async fn setup(
-    CurrentUser(p): CurrentUser,
-    Auth(auth): Auth,
-    Json(body): Json<ProfilePasswordBody>,
-) -> Response {
-    if let Err(response) = authorize(&auth, p.user_id, body.password.as_deref()).await {
-        return response;
-    }
-    let key = match secret_key_base(&auth) {
-        Ok(key) => key,
-        Err(error) => return error.into_response(),
-    };
-    match auth.accounts().start_totp_enrolment(p.user_id, &key).await {
+pub(crate) async fn setup(CurrentUser(p): CurrentUser, Auth(auth): Auth) -> Response {
+    match auth.accounts().start_totp_enrolment(p.user_id).await {
         Ok(TotpEnrolment {
             secret,
             otpauth_uri,
@@ -117,8 +83,8 @@ pub(crate) async fn setup(
     }
 }
 
-/// Confirms a TOTP code, turns the second factor on and returns the new
-/// recovery codes once.
+/// Confirms a TOTP code against the enrolment's secret, turns the second
+/// factor on and returns the new recovery codes once.
 #[utoipa::path(
     post,
     path = "/me/2fa/confirm",
@@ -127,7 +93,8 @@ pub(crate) async fn setup(
     request_body = ConfirmTotpRequest,
     responses(
         (status = 200, description = "Enabled; recovery codes shown once", body = RecoveryCodesResponse),
-        (status = 422, description = "Invalid code or setup not started", body = ErrorBody)
+        (status = 409, description = "Two-factor authentication is already on", body = ErrorBody),
+        (status = 422, description = "Invalid code", body = ErrorBody)
     )
 )]
 pub(crate) async fn confirm(
@@ -139,9 +106,12 @@ pub(crate) async fn confirm(
         Ok(key) => key,
         Err(error) => return error.into_response(),
     };
+    let Some(secret) = totp::base32_decode(&body.secret) else {
+        return ApiError::from(AccountsError::invalid("", "Invalid code")).into_response();
+    };
     match auth
         .accounts()
-        .confirm_totp_enrolment(p.user_id, &body.code, &key)
+        .confirm_totp_enrolment(p.user_id, &secret, &body.code, &key)
         .await
     {
         Ok(recovery_codes) => Json(RecoveryCodesResponse { recovery_codes }).into_response(),
@@ -149,56 +119,90 @@ pub(crate) async fn confirm(
     }
 }
 
-/// Turns TOTP off and deletes the account's recovery codes.
+/// Turns TOTP off after checking the account's password and a current TOTP
+/// or recovery code, and deletes the account's recovery codes.
 #[utoipa::path(
     post,
     path = "/me/2fa/disable",
     operation_id = "accounts_disable_two_factor",
     tag = "accounts",
-    request_body = ProfilePasswordBody,
+    request_body = DisableTotpRequest,
     responses(
         (status = 204, description = "Two-factor authentication turned off"),
-        (status = 422, description = "Wrong password", body = ErrorBody),
+        (status = 422, description = "Wrong password or invalid code", body = ErrorBody),
         (status = 429, description = "Too many attempts", body = ErrorBody)
     )
 )]
 pub(crate) async fn disable(
     CurrentUser(p): CurrentUser,
     Auth(auth): Auth,
-    Json(body): Json<ProfilePasswordBody>,
+    Json(body): Json<DisableTotpRequest>,
 ) -> Response {
-    if let Err(response) = authorize(&auth, p.user_id, body.password.as_deref()).await {
-        return response;
+    let key = match secret_key_base(&auth) {
+        Ok(key) => key,
+        Err(error) => return error.into_response(),
+    };
+    let accounts = auth.accounts();
+    let user = match accounts.get_user(p.user_id).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return ApiError::from(AccountsError::NotFound).into_response(),
+        Err(error) => return ApiError::from(error).into_response(),
+    };
+    if !auth.reserve_profile_attempt(p.user_id, user.username.as_deref()) {
+        return LoginError::RateLimited.into_response();
     }
-    match auth.accounts().disable_totp(p.user_id).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+    match accounts
+        .disable_totp(p.user_id, body.password.as_deref(), &body.code, &key)
+        .await
+    {
+        Ok(()) => {
+            auth.reset_profile_attempt(p.user_id, user.username.as_deref());
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(error) => ApiError::from(error).into_response(),
     }
 }
 
-/// Replaces the account's recovery codes (TOTP must be enabled).
+/// Replaces the account's recovery codes after a current TOTP or recovery
+/// code.
 #[utoipa::path(
     post,
     path = "/me/recovery-codes",
     operation_id = "accounts_regenerate_recovery_codes",
     tag = "accounts",
-    request_body = ProfilePasswordBody,
+    request_body = RecoveryCodeRequest,
     responses(
         (status = 200, description = "New recovery codes shown once", body = RecoveryCodesResponse),
-        (status = 422, description = "Wrong password or TOTP not enabled", body = ErrorBody),
+        (status = 422, description = "Invalid code", body = ErrorBody),
         (status = 429, description = "Too many attempts", body = ErrorBody)
     )
 )]
 pub(crate) async fn regenerate_recovery_codes(
     CurrentUser(p): CurrentUser,
     Auth(auth): Auth,
-    Json(body): Json<ProfilePasswordBody>,
+    Json(body): Json<RecoveryCodeRequest>,
 ) -> Response {
-    if let Err(response) = authorize(&auth, p.user_id, body.password.as_deref()).await {
-        return response;
+    let key = match secret_key_base(&auth) {
+        Ok(key) => key,
+        Err(error) => return error.into_response(),
+    };
+    let accounts = auth.accounts();
+    let user = match accounts.get_user(p.user_id).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return ApiError::from(AccountsError::NotFound).into_response(),
+        Err(error) => return ApiError::from(error).into_response(),
+    };
+    if !auth.reserve_profile_attempt(p.user_id, user.username.as_deref()) {
+        return LoginError::RateLimited.into_response();
     }
-    match auth.accounts().regenerate_recovery_codes(p.user_id).await {
-        Ok(recovery_codes) => Json(RecoveryCodesResponse { recovery_codes }).into_response(),
+    match accounts
+        .regenerate_recovery_codes(p.user_id, &body.code, &key)
+        .await
+    {
+        Ok(recovery_codes) => {
+            auth.reset_profile_attempt(p.user_id, user.username.as_deref());
+            Json(RecoveryCodesResponse { recovery_codes }).into_response()
+        }
         Err(error) => ApiError::from(error).into_response(),
     }
 }

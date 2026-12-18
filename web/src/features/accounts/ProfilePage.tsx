@@ -725,7 +725,7 @@ export function ProfilePage() {
                 <button type="button" id="change-password-btn" className="btn btn-outline" onClick={() => setPasswordOpen(true)}>
                   <HeroIcon name="key" className="w-4 h-4" /> {t("Change Password")}
                 </button>
-                <TwoFactorSection user={user} hasPassword={hasPassword} onFlash={setFlash} />
+                <TwoFactorSection user={user} onFlash={setFlash} />
                 <PasskeysSection hasPassword={hasPassword} onFlash={setFlash} />
               </>
             ) : (

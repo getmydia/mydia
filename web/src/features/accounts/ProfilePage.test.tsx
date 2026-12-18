@@ -287,12 +287,13 @@ test("unlinks_an_oidc_account", async () => {
 });
 
 test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
+  const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
   const calls = stubApi(
     base({
       "POST /api/v1/accounts/me/2fa/setup": {
         body: {
-          secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
-          otpauth_uri: "otpauth://totp/Mydia:admin?secret=JBSWY3DPEHPK3PXP",
+          secret,
+          otpauth_uri: `otpauth://totp/Mydia:admin?secret=${secret}`,
         },
       },
       "POST /api/v1/accounts/me/2fa/confirm": {
@@ -303,23 +304,24 @@ test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
   renderApp("/profile");
   fireEvent.click(await screen.findByRole("button", { name: "Set up two-factor authentication" }));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("Current Password"), {
-    target: { value: "password1" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
-  expect(await within(dialog).findByText("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")).toBeInTheDocument();
+  expect(await within(dialog).findByText(secret)).toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("Current Password")).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText("Authentication code"), {
     target: { value: "123456" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Enable two-factor authentication" }));
   expect(await screen.findByText("abcde-fghij")).toBeInTheDocument();
-  expect(calls.some((c) => c.path === "/api/v1/accounts/me/2fa/setup")).toBe(true);
+  expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/setup")?.body).toBeUndefined();
+  expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/confirm")?.body).toEqual({
+    code: "123456",
+    secret,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(await screen.findByText("Two-factor authentication enabled")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
 });
 
-test("disables_two_factor_after_confirming_password", async () => {
+test("disables_two_factor_after_confirming_password_and_code", async () => {
   const calls = stubApi(
     base({
       "GET /api/v1/accounts/me": { body: { ...user(), has_totp: true } },
@@ -332,10 +334,41 @@ test("disables_two_factor_after_confirming_password", async () => {
   fireEvent.change(within(dialog).getByLabelText("Current Password"), {
     target: { value: "password1" },
   });
+  expect(dialog.querySelector("input[autocomplete='one-time-code']")).not.toBeNull();
+  // Both fields are required before the request.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("can't be blank");
+  fireEvent.change(within(dialog).getByLabelText("Authentication code or recovery code"), {
+    target: { value: "123456" },
+  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
   expect(await screen.findByText("Two-factor authentication disabled")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/disable")?.body).toEqual({
     password: "password1",
+    code: "123456",
+  });
+});
+
+test("regenerates_recovery_codes_with_a_second_factor_only", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: { ...user(), has_totp: true } },
+      "POST /api/v1/accounts/me/recovery-codes": {
+        body: { recovery_codes: ["fresh-code1", "fresh-code2"] },
+      },
+    }),
+  );
+  renderApp("/profile");
+  fireEvent.click(await screen.findByRole("button", { name: "New recovery codes" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryByLabelText("Current Password")).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Authentication code"), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
+  expect(await screen.findByText("fresh-code1")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/accounts/me/recovery-codes")?.body).toEqual({
+    code: "123456",
   });
 });
 

@@ -111,8 +111,6 @@ pub(crate) enum LoginError {
     SignInExpired,
     #[error("Invalid code")]
     InvalidCode,
-    #[error("Sign in with your passkey is not available yet; use a recovery code")]
-    PasskeyUnavailable,
     #[error("Passkey not recognised")]
     InvalidPasskey,
     #[error(transparent)]
@@ -128,7 +126,6 @@ impl LoginError {
             Self::InvalidCredentials => "invalid_credentials",
             Self::SignInExpired => "sign_in_expired",
             Self::InvalidCode => "invalid_code",
-            Self::PasskeyUnavailable => "passkey_unavailable",
             Self::InvalidPasskey => "invalid_passkey",
             Self::Accounts(_) => "internal",
         }
@@ -145,7 +142,6 @@ impl Classify for LoginError {
             Self::InvalidCredentials
             | Self::SignInExpired
             | Self::InvalidCode
-            | Self::PasskeyUnavailable
             | Self::InvalidPasskey => ErrorKind::Unauthorized,
             Self::Accounts(err) => err.kind(),
         }
@@ -517,9 +513,6 @@ impl AccountsAuthenticator {
 
         let accepted = match totp::normalize(code) {
             Code::Recovery(code) => self.accounts.redeem_recovery_code(user_id, code).await?,
-            // A passkey is the account's only second factor; this port has
-            // no passkey sign-in yet (Phase 5).
-            _ if !has_totp => return Err(LoginError::PasskeyUnavailable),
             Code::Totp(code) => self.check_totp(&user, &code).await?,
             Code::Invalid => false,
         };

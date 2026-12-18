@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in user's API keys, newest first. */
+        /** The signed-in admin's API keys, newest first. */
         get: operations["accounts_list_api_keys"];
         put?: never;
         /** Creates a Library API key for the signed-in admin. */
@@ -135,8 +135,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirms a TOTP code, turns the second factor on and returns the new
-         *     recovery codes once.
+         * Confirms a TOTP code against the enrolment's secret, turns the second
+         *     factor on and returns the new recovery codes once.
          */
         post: operations["accounts_confirm_two_factor"];
         delete?: never;
@@ -154,7 +154,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turns TOTP off and deletes the account's recovery codes. */
+        /**
+         * Turns TOTP off after checking the account's password and a current TOTP
+         *     or recovery code, and deletes the account's recovery codes.
+         */
         post: operations["accounts_disable_two_factor"];
         delete?: never;
         options?: never;
@@ -171,7 +174,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Starts TOTP enrolment; stores an encrypted secret awaiting confirmation. */
+        /**
+         * Starts TOTP enrolment: returns a fresh base32 secret and provisioning URI,
+         *     persisting nothing (the caller holds the secret until confirmation).
+         */
         post: operations["accounts_setup_two_factor"];
         delete?: never;
         options?: never;
@@ -306,7 +312,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replaces the account's recovery codes (TOTP must be enabled). */
+        /**
+         * Replaces the account's recovery codes after a current TOTP or recovery
+         *     code.
+         */
         post: operations["accounts_regenerate_recovery_codes"];
         delete?: never;
         options?: never;
@@ -6434,6 +6443,8 @@ export interface components {
         };
         ConfirmTotpRequest: {
             code: string;
+            /** @description The base32 secret `POST /me/2fa/setup` returned. */
+            secret?: string;
         };
         /**
          * @description A connection test's outcome. `error` is the storage error's message
@@ -6654,6 +6665,10 @@ export interface components {
             platform: string;
             /** Format: date-time */
             revoked_at?: string | null;
+        };
+        DisableTotpRequest: {
+            code: string;
+            password?: string | null;
         };
         /**
          * @description What a discover page shows: a curated list, TMDB discover (any filter
@@ -9401,9 +9416,6 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
-        ProfilePasswordBody: {
-            password?: string | null;
-        };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
             avatar_url?: string | null;
@@ -9483,7 +9495,7 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             /** Format: int32 */
-            upgrade_until_score: number;
+            upgrade_until_score?: number | null;
             upgrades_allowed: boolean;
             /** Format: int32 */
             version: number;
@@ -9542,6 +9554,9 @@ export interface components {
             resource_type: string;
             /** @description The viewer's id as recorded (not necessarily a user id). */
             user_id?: string | null;
+        };
+        RecoveryCodeRequest: {
+            code: string;
         };
         RecoveryCodesResponse: {
             /** @description The new recovery codes (shown once). */
@@ -10797,6 +10812,15 @@ export interface operations {
                     "application/json": components["schemas"]["KeyList"];
                 };
             };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     accounts_create_api_key: {
@@ -10996,7 +11020,16 @@ export interface operations {
                     "application/json": components["schemas"]["RecoveryCodesResponse"];
                 };
             };
-            /** @description Invalid code or setup not started */
+            /** @description Two-factor authentication is already on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid code */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11016,7 +11049,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfilePasswordBody"];
+                "application/json": components["schemas"]["DisableTotpRequest"];
             };
         };
         responses: {
@@ -11027,7 +11060,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Wrong password */
+            /** @description Wrong password or invalid code */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11054,11 +11087,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfilePasswordBody"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description TOTP secret and provisioning URI */
             200: {
@@ -11069,17 +11098,8 @@ export interface operations {
                     "application/json": components["schemas"]["TotpSetupResponse"];
                 };
             };
-            /** @description Wrong password */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Too many attempts */
-            429: {
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11453,7 +11473,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfilePasswordBody"];
+                "application/json": components["schemas"]["RecoveryCodeRequest"];
             };
         };
         responses: {
@@ -11466,7 +11486,7 @@ export interface operations {
                     "application/json": components["schemas"]["RecoveryCodesResponse"];
                 };
             };
-            /** @description Wrong password or TOTP not enabled */
+            /** @description Invalid code */
             422: {
                 headers: {
                     [name: string]: unknown;

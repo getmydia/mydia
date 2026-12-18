@@ -5,7 +5,9 @@ import { api } from "../../api/client";
 import { safeNext, signedIn, useBootstrap } from "../../app/auth";
 import { useT } from "../../i18n";
 import { AuthCard } from "./AuthCard";
+import { HeroIcon } from "./kit";
 import { authErrorMessage, errorCode } from "./messages";
+import { passkeyErrorMessage, passkeysSupported, runPasskeyAssertion } from "./passkey";
 
 const route = getRouteApi("/auth/login");
 
@@ -19,8 +21,26 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
   const shown = error ?? authErrorMessage(t, errorParam);
+
+  async function passkeySignIn() {
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    try {
+      await runPasskeyAssertion("/auth/passkey/options", "/auth/passkey/login");
+      const { data } = await api.GET("/api/v1/accounts/me");
+      if (!data) throw new Error("could not load the signed-in user");
+      signedIn(queryClient, data);
+      await router.navigate({ href: safeNext(next) });
+    } catch (e) {
+      setPasskeyError(passkeyErrorMessage(t, e));
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -101,6 +121,26 @@ export function LoginPage() {
             </button>
           </div>
         </form>
+      )}
+
+      {localEnabled && passkeysSupported() && (
+        <div id="passkey-login-section" className="mt-4">
+          <div className="divider text-xs text-base-content/60">{t("or")}</div>
+          <button
+            type="button"
+            id="passkey-login"
+            className="btn btn-outline w-full"
+            disabled={passkeyBusy}
+            onClick={() => void passkeySignIn()}
+          >
+            <HeroIcon name="finger-print" className="w-5 h-5" /> {t("Sign in with a passkey")}
+          </button>
+          {passkeyError && (
+            <p id="passkey-login-error" role="alert" className="mt-2 text-sm text-error">
+              {passkeyError}
+            </p>
+          )}
+        </div>
       )}
 
       {bootstrap.data?.oidc_enabled && (
