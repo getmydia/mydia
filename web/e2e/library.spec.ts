@@ -159,8 +159,13 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
     const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
     await pilot.getByRole("button", { name: "Unmonitor" }).click();
     await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
-    await page.goto("/activity");
-    await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible();
+    // The activity row is stored asynchronously: reload until the feed has it.
+    await expect(async () => {
+      await page.goto("/activity");
+      await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 15_000 });
   } finally {
     // Leave the shared fixture as found, whatever failed above.
     await restoreBreakingBad(page.request);
@@ -215,8 +220,10 @@ test("home_shows_recently_added", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome to Mydia" })).toBeVisible();
   // The fixture's files arrived in the last 4 days; Severance's two episodes are the newest.
-  const rail = page.getByRole("region", { name: "Recently Added", exact: true });
-  const cards = rail.getByRole("listitem");
+  // Elixir's dashboard rail: a titled block (#recently-added-rail) of poster cards.
+  const rail = page.locator("#recently-added-rail");
+  await expect(rail.getByRole("heading", { name: "Recently Added", exact: true })).toBeVisible();
+  const cards = rail.locator('[id^="recently-added-rail-item-"]');
   await expect(cards).toHaveCount(4);
   await expect(cards.first()).toContainText("Severance");
   await expect(cards.first()).toContainText("2 new episodes");
@@ -225,6 +232,9 @@ test("home_shows_recently_added", async ({ page }) => {
   await expect(page.locator("#stat-tile-movies")).toContainText("3");
   await expect(page.locator("#stat-tile-tv-shows")).toContainText("3 episodes");
 
-  await cards.first().getByRole("link", { name: "Severance" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tv/${SEVERANCE}$`));
+  // Elixir's card: a poster link to /media/:id, the title beneath it.
+  await expect(cards.first().getByRole("heading", { name: "Severance" })).toBeVisible();
+  await cards.first().getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/media/${SEVERANCE}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Severance" })).toBeVisible();
 });
