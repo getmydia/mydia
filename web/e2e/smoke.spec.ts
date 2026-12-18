@@ -12,7 +12,7 @@ test("app_loads_and_reports_health", async ({ page }) => {
 
   // A client-side route that does not exist is rendered by the SPA's own
   // NotFound page, not by a server 404.
-  const response = await page.goto("/admin/indexers");
+  const response = await page.goto("/admin/no-such-page");
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
