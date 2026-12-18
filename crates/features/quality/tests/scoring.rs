@@ -463,6 +463,49 @@ fn custom_formats_match_pcre_lookaround_and_backreferences() {
     assert!(invalid.contains("position"), "{invalid}");
 }
 
+/// Elixir compiles `[:unicode, :caseless]` without `:ucp`: `\d`, `\w`, `\s`
+/// and `\b` are ASCII classes, their negations match every other code point.
+#[test]
+fn custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp() {
+    let matches =
+        |pattern: &str, title: &str| compile_pattern(pattern).unwrap().is_match(title).unwrap();
+
+    // Arabic-indic digit three, e acute, no-break space.
+    assert!(!matches(r"\d", "\u{663}"));
+    assert!(matches(r"\d", "x1"));
+    assert!(matches(r"\D", "\u{663}"));
+    assert!(!matches(r"^\w+$", "caf\u{e9}"));
+    assert!(matches(r"^\w+$", "cafe_1"));
+    assert!(matches(r"\W", "\u{e9}"));
+    assert!(!matches(r"\s", "\u{a0}"));
+    assert!(matches(r"\s", "a b"));
+    assert!(matches(r"\S", "\u{a0}"));
+
+    // `\b` sits between an ASCII word character and anything else, so a
+    // non-ASCII letter next to `foo` is a boundary (a Unicode `\b` is not).
+    assert!(matches(r"\bfoo\b", "\u{e9}foo\u{e9}"));
+    assert!(matches(r"\bfoo\b", "Film.foo.1080p"));
+    assert!(!matches(r"\bfoo\b", "Film.xfoox.1080p"));
+    assert!(matches(r"foo\B", "foox"));
+    assert!(!matches(r"foo\B", "foo.x"));
+
+    // Inside a character class, with a literal hyphen after the escape.
+    assert!(!matches(r"^[\d]+$", "\u{663}"));
+    assert!(matches(r"^[\w-.]+$", "a-b.c"));
+    assert!(!matches(r"^[\w-.]+$", "caf\u{e9}"));
+    assert!(matches(r"^[^\d]+$", "\u{663}"));
+    assert!(matches(r"[\D]", "\u{663}"));
+
+    // Groups and backreferences keep their numbering.
+    assert!(matches(r"\b(\w+)-\1\b", "x 1080p-1080p"));
+
+    // A parse error reports the position in the pattern as typed.
+    let invalid = compile_pattern(r"\d\w)x").unwrap_err();
+    assert!(invalid.ends_with("at position 4"), "{invalid}");
+    let invalid = compile_pattern(r"\d\w(unclosed").unwrap_err();
+    assert!(invalid.ends_with("at position 13"), "{invalid}");
+}
+
 #[test]
 fn catastrophic_custom_format_pattern_is_bounded_and_misses() {
     let evil = compile_pattern("(a+)+$").unwrap();
