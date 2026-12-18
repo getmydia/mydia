@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 import { discoverSearch } from "./discoverParams";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -462,4 +462,385 @@ test("discover_grid_density_and_saved_filters", async () => {
   );
   expect(await screen.findByRole("heading", { level: 3, name: "The Matrix" })).toBeInTheDocument();
   window.localStorage.clear();
+});
+
+const addedMovie = {
+  id: "00000000-0000-4000-8000-00000000add1",
+  title: "The Matrix",
+  type: "movie",
+  monitored: true,
+};
+
+test("discover_adds_a_movie_through_the_library_rest_add_route", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "POST /api/v1/library/add/movie": {
+        status: 201,
+        body: { media_item: addedMovie, created: true, user_errors: [] },
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  const matrix = card("The Matrix");
+  const add = within(matrix).getByRole("button", { name: "Add to Library" });
+  expect(add).toHaveTextContent("Add");
+  fireEvent.click(add);
+
+  expect(await screen.findByText("The Matrix has been added to your library")).toBeInTheDocument();
+  const post = calls.find((c) => c.path === "/api/v1/library/add/movie") as Call;
+  expect(post.method).toBe("POST");
+  expect(post.headers.get("content-type")).toContain("application/json");
+  expect(post.headers.get("x-mydia-csrf")).toBe("1");
+  // Plain add leaves every default to the backend's AddDefaults resolution.
+  const body = post.body as Record<string, unknown>;
+  expect(body).toEqual({ tmdb_id: 603 });
+  expect(body).not.toHaveProperty("monitored");
+  expect(body).not.toHaveProperty("search_now");
+  expect(body).not.toHaveProperty("season_monitoring");
+
+  // The card flips to owned and the grid refreshes afterwards.
+  expect(await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" })).toHaveAttribute(
+    "href",
+    `/movies/${addedMovie.id}`,
+  );
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path.startsWith("/api/v1/metadata/discover")).length).toBeGreaterThan(1),
+  );
+});
+
+test("discover_add_config_modal_sends_the_chosen_options_for_a_tv_show", async () => {
+  const shows = "00000000-0000-4000-8000-00000000lp02";
+  const profile = "00000000-0000-4000-8000-00000000qp02";
+  const tv = {
+    provider: "tvdb",
+    provider_id: "81189",
+    id: 81189,
+    media_type: "tv_show",
+    name: "Breaking Bad",
+    year: 2008,
+    poster_path: "/bb.jpg",
+    vote_average: 9.2,
+    genre_ids: [],
+    origin_country: [],
+    library_item_id: null,
+    ignored: false,
+  };
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([tv], { media_type: "tv_show" }),
+      "GET /api/v1/settings/library-paths/options": {
+        body: [
+          { id: "00000000-0000-4000-8000-00000000lp01", label: "Movies", type: "movies" },
+          { id: shows, label: "Shows", type: "series" },
+        ],
+      },
+      "GET /api/v1/quality/profiles": {
+        body: [{ id: profile, name: "HD", is_default: true }],
+      },
+      "POST /api/v1/library/add/tv-show": {
+        status: 201,
+        body: {
+          media_item: { id: "00000000-0000-4000-8000-00000000add2", title: "Breaking Bad", type: "tv_show", monitored: true },
+          created: true,
+          user_errors: [],
+        },
+      },
+    }),
+  );
+  renderApp("/discover?type=tv_show");
+  await screen.findByRole("heading", { level: 3, name: "Breaking Bad" });
+  const breaking = card("Breaking Bad");
+  expect(within(breaking).queryByRole("button", { name: "Request" })).toBeNull();
+  fireEvent.click(within(breaking).getByRole("button", { name: "Configure before adding" }));
+  const dialog = await screen.findByRole("dialog", { name: "Configure Before Adding" });
+  const library = await within(dialog).findByRole("combobox", { name: "Library" });
+  await waitFor(() => expect(library).toHaveValue(shows));
+  expect(within(dialog).getByRole("heading", { level: 4, name: "Breaking Bad" })).toBeInTheDocument();
+  expect(within(dialog).getByText("2008")).toBeInTheDocument();
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Quality Profile" }), { target: { value: profile } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Monitor this series" }));
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Season Monitoring" }), { target: { value: "future" } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Search on Add" }));
+  fireEvent.submit(document.getElementById("add-config-form")!);
+
+  expect(await screen.findByText("Breaking Bad has been added. Episodes are being fetched in the background.")).toBeInTheDocument();
+  const body = calls.find((c) => c.path === "/api/v1/library/add/tv-show")!.body as Record<string, unknown>;
+  expect(body).toEqual({
+    tvdb_id: 81189,
+    library_path_id: shows,
+    quality_profile_id: profile,
+    monitored: false,
+    season_monitoring: "future",
+    search_now: false,
+  });
+  expect(await screen.findByRole("link", { name: "Go to Show" })).toBeInTheDocument();
+});
+
+test("discover_add_reports_permission_and_already_in_library_answers", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "POST /api/v1/library/add/movie": [
+        { status: 403, body: { error: "Forbidden", message: "You do not have permission to access this resource" } },
+        {
+          status: 409,
+          body: {
+            media_item: addedMovie,
+            created: false,
+            user_errors: [
+              { field: null, code: "ALREADY_IN_LIBRARY", message: "The Matrix is already in the library" },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
+  expect(await screen.findByText("You do not have permission to add media items")).toBeInTheDocument();
+
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
+  expect(await screen.findByText("The Matrix is already in your library")).toBeInTheDocument();
+  expect(await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" })).toBeInTheDocument();
+});
+
+test("discover_add_maps_invalid_and_metadata_errors", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "POST /api/v1/library/add/movie": [
+        {
+          status: 422,
+          body: {
+            media_item: null,
+            created: false,
+            user_errors: [{ field: ["input", "quality_profile_id"], code: "INVALID_INPUT", message: "Not a valid id" }],
+          },
+        },
+        {
+          status: 503,
+          body: {
+            media_item: null,
+            created: false,
+            user_errors: [
+              {
+                field: null,
+                code: "METADATA_UNAVAILABLE",
+                message: "The metadata relay could not provide this title",
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
+  expect(await screen.findByText("Failed to add: input.quality_profile_id: Not a valid id")).toBeInTheDocument();
+
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
+  expect(
+    await screen.findByText("Failed to fetch metadata: The metadata relay could not provide this title"),
+  ).toBeInTheDocument();
+});
+
+test("discover_guest_requests_a_title_and_shows_requested_state", async () => {
+  const guest = user("guest");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: guest },
+      "GET /api/v1/requests/me": { body: [] },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "POST /api/v1/requests": {
+        status: 201,
+        body: {
+          id: "00000000-0000-4000-8000-0000000000r1",
+          media_type: "movie",
+          title: "The Matrix",
+          year: 1999,
+          tmdb_id: 603,
+          tvdb_id: null,
+          poster_path: "/p603.jpg",
+          status: "pending",
+          requester_id: guest.id,
+          requester: null,
+          inserted_at: "2026-12-15T10:00:00Z",
+          updated_at: "2026-12-15T10:00:00Z",
+        },
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  const matrix = card("The Matrix");
+  expect(within(matrix).queryByRole("button", { name: "Add to Library" })).toBeNull();
+  fireEvent.click(within(matrix).getByRole("button", { name: "Request" }));
+
+  expect(await screen.findByText("The Matrix requested. An admin will review it soon.")).toBeInTheDocument();
+  const post = calls.find((c) => c.method === "POST" && c.path === "/api/v1/requests")!;
+  expect(post.body).toMatchObject({
+    media_type: "movie",
+    title: "The Matrix",
+    year: 1999,
+    poster_path: "/p603.jpg",
+    tmdb_id: 603,
+  });
+  const requested = await within(card("The Matrix")).findByRole("button", { name: "Requested" });
+  expect(requested).toBeDisabled();
+});
+
+test("discover_guest_request_warns_when_already_in_library_or_pending", async () => {
+  const guest = user("guest");
+  stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: guest },
+      "GET /api/v1/requests/me": { body: [] },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "POST /api/v1/requests": {
+        status: 409,
+        body: { error: { code: "conflict", message: "This media item is already in the library" } },
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Request" }));
+  expect(await screen.findByText("That title is already in the library.")).toBeInTheDocument();
+  expect(within(card("The Matrix")).getByRole("button", { name: "Request" })).toBeEnabled();
+});
+
+test("discover_guest_shows_existing_requests_as_requested", async () => {
+  const guest = user("guest");
+  stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: guest },
+      "GET /api/v1/requests/me": {
+        body: [
+          {
+            id: "00000000-0000-4000-8000-0000000000r1",
+            media_type: "movie",
+            title: "The Matrix",
+            status: "pending",
+            tmdb_id: 603,
+            tvdb_id: null,
+            poster_path: "/p603.jpg",
+            requester_id: guest.id,
+            requester: null,
+            inserted_at: "2026-12-15T10:00:00Z",
+            updated_at: "2026-12-15T10:00:00Z",
+          },
+        ],
+      },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  expect(await screen.findByRole("button", { name: "Requested" })).toBeDisabled();
+});
+
+test("discover_readonly_gets_no_add_or_request_action", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: user("readonly") },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  const matrix = card("The Matrix");
+  expect(within(matrix).queryByRole("button", { name: "Add to Library" })).toBeNull();
+  expect(within(matrix).queryByRole("button", { name: "Request" })).toBeNull();
+});
+
+const metadataDetails = {
+  alternative_titles: [],
+  backdrop_path: "/b.jpg",
+  cast: [{ name: " Carrie-Anne Moss", character: "Trinity", profile_path: "/p.jpg", tmdb_person_id: 1 }],
+  crew: [],
+  genres: ["Action"],
+  media_type: "movie",
+  origin_country: [],
+  provider: "tmdb",
+  provider_id: "603",
+  recommended_tmdb_ids: [],
+  production_companies: [],
+  production_countries: [],
+  spoken_languages: [],
+  schema_version: 1,
+  title: "The Matrix",
+  overview: "A hacker learns the truth.",
+  runtime: 136,
+  videos: [{ key: "abc", name: "Trailer", site: "YouTube", type: "Trailer" }],
+  year: 1999,
+  vote_average: 8.2,
+};
+
+test("discover_detail_modal_adds_and_requests_from_its_actions", async () => {
+  const guest = user("guest");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": { body: guest },
+      "GET /api/v1/requests/me": { body: [] },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "GET /api/v1/metadata/details/tmdb%3A603": { body: metadataDetails },
+      "POST /api/v1/requests": {
+        status: 201,
+        body: {
+          id: "00000000-0000-4000-8000-0000000000r1",
+          media_type: "movie",
+          title: "The Matrix",
+          tmdb_id: 603,
+          tvdb_id: null,
+          status: "pending",
+          requester_id: guest.id,
+          requester: null,
+          inserted_at: "2026-12-15T10:00:00Z",
+          updated_at: "2026-12-15T10:00:00Z",
+        },
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }));
+  const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
+  expect(await within(dialog).findByText("A hacker learns the truth.")).toBeInTheDocument();
+  expect(within(dialog).getByText("Trinity")).toBeInTheDocument();
+  expect(within(dialog).getByRole("link", { name: "Trailer" })).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/watch?v=abc",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request" }));
+  expect(await within(dialog).findByRole("button", { name: "Requested" })).toBeDisabled();
+  expect(calls.some((c) => c.path === "/api/v1/requests")).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("discover_detail_modal_adds_as_editor_and_refreshes", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+      "GET /api/v1/metadata/details/tmdb%3A603": { body: metadataDetails },
+      "POST /api/v1/library/add/movie": {
+        status: 201,
+        body: { media_item: addedMovie, created: true, user_errors: [] },
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }));
+  const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
+  await within(dialog).findByText("A hacker learns the truth.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add to Library" }));
+  expect(await screen.findByText("The Matrix has been added to your library")).toBeInTheDocument();
+  expect(await within(dialog).findByRole("link", { name: "Go to Movie" })).toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/v1/library/add/movie")).toBe(true);
 });

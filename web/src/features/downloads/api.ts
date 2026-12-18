@@ -1,7 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { check } from "../accounts/adminUi";
+import { registerEventInvalidations } from "../../app/events";
+import { ApiFailure, check } from "../accounts/adminUi";
+import { errorMessage } from "../accounts/messages";
 
 export type DownloadView = components["schemas"]["DownloadView"];
 export type DownloadResponse = components["schemas"]["DownloadResponse"];
@@ -13,8 +15,12 @@ export type HealthResult = components["schemas"]["HealthResult"];
 export type PathMappingView = components["schemas"]["PathMappingView"];
 export type PathMappingInput = components["schemas"]["PathMappingInput"];
 export type PathMappingSuggestion = components["schemas"]["PathMappingSuggestion"];
+export type ApplyPathMappingResult = components["schemas"]["ApplyPathMappingResponse"];
 export type ReleaseBlacklistView = components["schemas"]["ReleaseBlacklistView"];
 export type ReleaseBlacklistInput = components["schemas"]["ReleaseBlacklistInput"];
+export type RematchDownloadRequest = components["schemas"]["RematchDownloadRequest"];
+export type RematchDownloadResponse = components["schemas"]["RematchDownloadResponse"];
+export type RematchOutcome = components["schemas"]["RematchOutcome"];
 
 export type DownloadViewFilter = "active" | "imported" | "all";
 export type RemovalKind = "cancel" | "clear" | "reject";
@@ -34,6 +40,33 @@ export const downloadsKeys = {
     [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
 };
 
+/**
+ * The `download.*` topics the downloads slice publishes on the event bus
+ * (`crates/features/downloads/src/events.rs`), Elixir's `"downloads"` PubSub
+ * topic split by lifecycle stage.
+ */
+export const DOWNLOAD_EVENT_TOPICS = [
+  "download.started",
+  "download.updated",
+  "download.completed",
+  "download.failed",
+  "download.imported",
+] as const;
+
+// Download activity changes the queue (and its sidebar badge), every library
+// query that reads the downloads hook (listing statuses, calendar in-flight
+// marks, detail availability/downloads, home stats and counts), and downloads
+// whose import set `imported_at`. Elixir's `MediaLive.Index`, `CalendarLive`,
+// `DashboardLive`, `MediaLive.Show` and `DownloadsLive.Index` all subscribe to
+// `"downloads"` and reload the same data.
+for (const topic of DOWNLOAD_EVENT_TOPICS) {
+  registerEventInvalidations(topic, [
+    downloadsKeys.lists(),
+    ["nav", "downloads-active"],
+    ["library"],
+  ]);
+}
+
 export function downloadsListQuery(view: DownloadViewFilter) {
   return queryOptions({
     queryKey: downloadsKeys.list(view),
@@ -45,7 +78,9 @@ export function downloadsListQuery(view: DownloadViewFilter) {
       if (!data) throw new Error("could not load downloads");
       return data.data;
     },
-    // The downloads slice has no SSE topics; poll while work is in flight.
+    // Row changes arrive live as `download.*` events; the client's synthesized
+    // progress and status are not persisted, so keep polling while work is in
+    // flight (Elixir's `@progress_refresh_interval_ms`).
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
       return rows.some(
@@ -249,6 +284,30 @@ export async function createPathMapping(input: PathMappingInput): Promise<PathMa
   return data.data;
 }
 
+/** `ApiFailure` carrying the HTTP status, so callers can tell 403 from 409/422. */
+export class StatusFailure extends ApiFailure {
+  constructor(
+    readonly status: number,
+    message: string | undefined,
+    cause: unknown,
+  ) {
+    super(message, cause);
+  }
+}
+
+/**
+ * `apply_mapping_and_retry` (`DownloadsLive.Index`): creates the mapping and
+ * re-runs every failed import under its remote prefix. Returns how many
+ * downloads were re-queued.
+ */
+export async function applyPathMapping(input: PathMappingInput): Promise<ApplyPathMappingResult> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings/apply", {
+    body: input,
+  });
+  if (!response.ok || !data) throw new StatusFailure(response.status, errorMessage(error), error);
+  return data;
+}
+
 export async function updatePathMapping(id: string, input: PathMappingInput): Promise<PathMappingView> {
   const { data, error, response } = await api.PATCH("/api/v1/downloads/path-mappings/{id}", {
     ...mappingPath(id),
@@ -290,4 +349,17 @@ export async function cleanupBlacklist(): Promise<number> {
   const { data, error, response } = await api.POST("/api/v1/downloads/release-blacklist/cleanup");
   check(response.ok, error);
   return data?.deleted ?? 0;
+}
+
+/**
+ * `DownloadsLive.Index`'s post-import rematch (`Queue.rematch_imported_download/3`).
+ * Refusals carry Elixir's error code as the message on a 422.
+ */
+export async function rematchDownload(id: string, body: RematchDownloadRequest): Promise<RematchDownloadResponse> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/rematch", {
+    ...downloadPath(id),
+    body,
+  });
+  if (!response.ok || !data) throw new StatusFailure(response.status, errorMessage(error), error);
+  return data;
 }

@@ -28,7 +28,7 @@ const entry = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-function base(role: "admin" | "readonly" = "admin", extra = {}) {
+function base(role: "admin" | "readonly" | "guest" = "admin", extra = {}) {
   const me = user(role);
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -106,6 +106,17 @@ test("readonly_user_never_asks_for_missing", async () => {
   await screen.findByRole("link", { name: /Severance/ });
   expect(screen.queryByText("Aired in the last 30 days, monitored, and not downloaded.")).toBeNull();
   expect(calls.some((c) => c.path.startsWith("/api/v1/library/calendar/missing"))).toBe(false);
+  expect(document.getElementById("missing-search-all")).toBeNull();
+});
+
+test("guest_user_never_sees_missing_search_controls", async () => {
+  const calls = stubApi(base("guest"));
+  renderApp("/calendar");
+  await screen.findByRole("link", { name: /Severance/ });
+  expect(screen.queryByText("Aired in the last 30 days, monitored, and not downloaded.")).toBeNull();
+  expect(document.getElementById("missing-search-all")).toBeNull();
+  expect(document.querySelector('[id^="missing-search-"]')).toBeNull();
+  expect(calls.some((c) => c.path.startsWith("/api/v1/library/calendar/missing"))).toBe(false);
 });
 
 test("subscribe_shows_the_feed_url_once_in_component_state", async () => {
@@ -149,4 +160,79 @@ test("feed_failures_are_shown_in_the_panel", async () => {
   await waitFor(() => expect(within(dialog).getByText("Something went wrong")).toBeInTheDocument());
   expect(within(dialog).queryByText("Could not create the key")).toBeNull();
   expect(within(dialog).getByRole("button", { name: "Turn off" })).toBeInTheDocument();
+});
+
+test("missing_row_search_flashes_queued_conflict_missing_and_failure", async () => {
+  const calls = stubApi(
+    base("admin", {
+      "POST /api/v1/library/calendar/missing/search": [
+        { body: { queued: true, conflict: false, job_id: 1 } },
+        { body: { queued: true, conflict: true, job_id: 1 } },
+        { status: 404, body: { error: { code: "not_found", message: "That item is no longer missing" } } },
+        { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      ],
+    }),
+  );
+  renderApp("/calendar");
+  await screen.findByText("Breaking Bad");
+  expect(document.getElementById("missing-queued-episode-m1")).toBeNull();
+  const button = document.getElementById("missing-search-episode-m1")!;
+  expect(button).toHaveTextContent("Search");
+
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/library/calendar/missing/search")?.body).toEqual({
+      type: "episode",
+      id: "m1",
+    }),
+  );
+  expect(await screen.findByText("Searching for Breaking Bad")).toBeInTheDocument();
+  expect(document.getElementById("missing-queued-episode-m1")).toHaveTextContent("Queued");
+  expect(document.getElementById("missing-search-episode-m1")).toHaveTextContent("Search again");
+
+  fireEvent.click(document.getElementById("missing-search-episode-m1")!);
+  expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("missing-search-episode-m1")!);
+  expect(await screen.findByText("That item is no longer missing")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("missing-search-episode-m1")!);
+  expect(await screen.findByText("Could not queue the search")).toBeInTheDocument();
+  const posts = calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/calendar/missing/search");
+  expect(posts).toHaveLength(4);
+  expect(posts.every((c) => c.headers.get("x-mydia-csrf") === "1")).toBe(true);
+});
+
+test("missing_search_all_marks_rows_queued_and_flashes_elixir_counts", async () => {
+  const calls = stubApi(
+    base("admin", {
+      "POST /api/v1/library/calendar/missing/search-all": [
+        { body: { queued: 2, already_queued: 0, total: 3 } },
+        { body: { queued: 0, already_queued: 3, total: 3 } },
+        { body: { queued: 1, already_queued: 0, total: 1 } },
+        { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      ],
+    }),
+  );
+  renderApp("/calendar");
+  await screen.findByText("Breaking Bad");
+  const all = document.getElementById("missing-search-all")!;
+  expect(all).toHaveTextContent("Search all missing");
+  fireEvent.click(all);
+  expect(await screen.findByText("Searching for 2 missing items")).toBeInTheDocument();
+  expect(document.getElementById("missing-queued-episode-m1")).toHaveTextContent("Queued");
+
+  fireEvent.click(document.getElementById("missing-search-all")!);
+  expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("missing-search-all")!);
+  expect(await screen.findByText("Searching for 1 missing item")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("missing-search-all")!);
+  await waitFor(() =>
+    expect(
+      calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/calendar/missing/search-all"),
+    ).toHaveLength(4),
+  );
+  expect(await screen.findByText("Could not queue the search")).toBeInTheDocument();
+
+  const posts = calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/calendar/missing/search-all");
+  expect(posts).toHaveLength(4);
+  expect(posts.every((c) => c.body === undefined)).toBe(true);
 });

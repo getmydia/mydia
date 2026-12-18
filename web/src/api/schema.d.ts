@@ -1239,6 +1239,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/path-mappings/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates a path mapping and re-runs every failed import it covers
+         *     (`apply_mapping_and_retry` in `DownloadsLive.Index`).
+         */
+        post: operations["downloads_apply_path_mapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/path-mappings/suggestions": {
         parameters: {
             query?: never;
@@ -1430,6 +1450,31 @@ export interface paths {
          *     row and queues a replacement search.
          */
         post: operations["downloads_reject_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/rematch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-matches an already-imported download to a corrected movie or episode
+         *     (`Mydia.Downloads.Queue.rematch_imported_download/3`): validates the
+         *     download, target and destination library, then enqueues
+         *     `Mydia.Jobs.MediaRematch`. Answers `unchanged` when the target already
+         *     matches; refusals carry Elixir's error codes as the message
+         *     (`not_imported`, `not_single_target`, `multiple_files`,
+         *     `no_imported_file`, `no_library_path`, `library_type_mismatch`).
+         */
+        post: operations["downloads_rematch_download"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2204,6 +2249,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/grab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Manual grab of a search result (`SearchEvents.grab_opts/2` +
+         *     `Downloads.grab_async/2`): starts the download through the downloads
+         *     slice's `DownloadGrab` hook with manual semantics.
+         */
+        post: operations["indexers_manual_grab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/prowlarr/{id}/indexers": {
         parameters: {
             query?: never;
@@ -2266,6 +2332,28 @@ export interface paths {
         get: operations["indexers_search_failures"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/search/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Profile-aware manual search from the media detail page
+         *     (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`):
+         *     interactive indexer fan-out, manual ranking with profile limits and
+         *     identity removal kept visible, and the dialog's per-row context.
+         */
+        post: operations["indexers_manual_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2433,6 +2521,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/add/movie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a movie by its TMDB id. Editors and admins; cookie sessions need
+         *     `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_add_movie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/add/tv-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a TV show by its TVDB or TMDB id. Editors and admins; cookie
+         *     sessions need `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_add_tv_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/calendar": {
         parameters: {
             query?: never;
@@ -2467,6 +2595,53 @@ export interface paths {
         get: operations["library_list_calendar_missing"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/calendar/missing/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues a search for one entry from the calendar's missing list
+         *     (`CalendarLive.Index.handle_event("search_missing", ...)`): episodes run a
+         *     `specific` episode search, movies repeat the detail page's movie search
+         *     (bypassing minimum availability). Editors and admins; cookie sessions need
+         *     `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_missing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/calendar/missing/search-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues a search for every entry in the calendar's missing list
+         *     (`CalendarLive.Index.handle_event("search_all_missing", ...)`):
+         *     `Calendar.Search.queue_all/1` inserts one job per entry of the capped list
+         *     and counts only newly inserted jobs. An entry whose insert fails is logged
+         *     and skipped, as Elixir's `count/1` does. Editors and admins; cookie sessions
+         *     need `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_all_missing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2584,6 +2759,27 @@ export interface paths {
         patch: operations["library_update_episode"];
         trace?: never;
     };
+    "/api/v1/library/episodes/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues an automatic search for one episode
+         *     (`SearchEvents.auto_search_episode/2`; `TVShowSearch` in `specific`
+         *     mode). Editors and admins; cookie sessions need `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_episode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/export": {
         parameters: {
             query?: never;
@@ -2599,6 +2795,26 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes one media file: moves it to the trash, removes the row and its
+         *     bytes, or removes only the row (`MediaLive.Show` file delete modal).
+         */
+        delete: operations["library_delete_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3116,6 +3332,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/batch/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Runs the listing's batch automatic search on the selected item ids
+         *     (`MediaLive.Index.run_batch_auto_search/1`): `Media.partition_for_auto_search/1`
+         *     picks the items that need a search, then
+         *     `Search.queue_auto_searches(items, ignore_availability: true)` queues one
+         *     job each. Editors and admins; cookie sessions need `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_items_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/{id}": {
         parameters: {
             query?: never;
@@ -3127,7 +3366,11 @@ export interface paths {
         get: operations["library_get_item"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Deletes a media item and, with `delete_files`, its files and empty folders
+         *     (`Mydia.Media.delete_media_item/3` from `MediaLive.Show`/`MediaLive.Index`).
+         */
+        delete: operations["library_delete_item"];
         options?: never;
         head?: never;
         /** Changes an item's monitoring or category in one write; returns the item. */
@@ -3168,6 +3411,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues an automatic search for a movie or TV show from its detail page
+         *     (`MediaLive.Show.SearchEvents.auto_search_download/2`): a movie searches
+         *     itself ignoring minimum availability, a show searches its missing
+         *     monitored episodes. Editors and admins; cookie sessions need
+         *     `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/{id}/seasons/{season}/monitoring": {
         parameters: {
             query?: never;
@@ -3179,6 +3445,28 @@ export interface paths {
         put?: never;
         /** Monitors or unmonitors every episode of a season. */
         post: operations["library_set_season_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/seasons/{season}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues the season search for one season of a TV show
+         *     (`SearchEvents.auto_search_season/2`; `TVShowSearch` in `season` mode,
+         *     preferring a season pack). Editors and admins; cookie sessions need
+         *     `x-mydia-csrf: 1`.
+         */
+        post: operations["library_api_search_season"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3264,7 +3552,8 @@ export interface paths {
         put?: never;
         /**
          * Enqueues a library scan (`Mydia.Jobs.LibraryScanner`) for one library path,
-         *     one library type, or all monitored paths. Admin only.
+         *     one library type, or all monitored paths. Editors and admins may run it
+         *     (`MydiaWeb.MediaLive.Index.start_scan` checks `can_update_media?`).
          */
         post: operations["library_trigger_scan"];
         delete?: never;
@@ -4968,7 +5257,7 @@ export interface paths {
          */
         get: operations["requests_list_all"];
         put?: never;
-        /** Submits a new media request for the signed-in user. */
+        /** Submits a new media request for the signed-in guest. */
         post: operations["requests_create_request"];
         delete?: never;
         options?: never;
@@ -5381,6 +5670,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subtitles/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download a subtitle candidate returned by `POST /api/v1/subtitles/search`. */
+        post: operations["subtitles_download_subtitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/offset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Store a timing correction for one subtitle track (`TrackSettings.set_offset/3`). */
+        put: operations["subtitles_set_offset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subtitles/provider-types": {
         parameters: {
             query?: never;
@@ -5476,6 +5799,111 @@ export interface paths {
          */
         post: operations["subtitles_toggle_provider"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile a media file's sidecar subtitle rows against the directory. */
+        post: operations["subtitles_rescan_subtitles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/resync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a timing re-sync for one subtitle track. */
+        post: operations["subtitles_resync_subtitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search every enabled subtitle provider for a media file. */
+        post: operations["subtitles_search_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/seasons/{season_number}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue `Mydia.Jobs.SubtitleSearch` to fill in a season's missing subtitle
+         *     languages (`SubtitleEvents.fetch_season_subtitles/2`).
+         */
+        post: operations["subtitles_fetch_season_subtitles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a subtitle file for a media file. The bytes decide the format. */
+        post: operations["subtitles_upload_subtitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a sidecar subtitle row and its stored file (and its timing offset). */
+        delete: operations["subtitles_delete_subtitle"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5962,6 +6390,15 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /**
+         * @description `apply_mapping_and_retry`: the created mapping and how many downloads were
+         *     re-queued.
+         */
+        ApplyPathMappingResponse: {
+            data: components["schemas"]["PathMappingView"];
+            /** Format: int64 */
+            retried: number;
+        };
         /** @description Input for [`RequestsService::approve_request`]. */
         ApproveRequestInput: {
             admin_notes?: string | null;
@@ -6047,6 +6484,32 @@ export interface components {
         BlacklistResponse: {
             data: components["schemas"]["ReleaseBlacklistView"];
         };
+        /**
+         * @description One download that would block a manual grab
+         *     (`Mydia.Downloads.blocking_downloads/2`), database fields only.
+         */
+        BlockingDownload: {
+            download_client?: string | null;
+            download_client_id?: string | null;
+            download_url?: string | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            indexer?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            metadata: unknown;
+            /** @description `grabbing`, `downloading` or `completed` (awaiting import). */
+            status: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
             default_locale: string;
@@ -6063,7 +6526,10 @@ export interface components {
         };
         /** @description The panel's state. */
         BuiltInPanel: {
-            /** @description `enabled` comes from the environment, so the panel offers no Enable button. */
+            /**
+             * @description The panel offers no Enable button: this build cannot start the managed
+             *     engine (Elixir locks Enable only when the environment sets `enabled`).
+             */
             enable_locked: boolean;
             off_reason?: null | components["schemas"]["OffReason"];
             /** @description Whether the managed client runs. Always false in this port. */
@@ -6836,6 +7302,12 @@ export interface components {
             progress: number;
             /** Format: double */
             ratio: number;
+            /**
+             * @description `DownloadsLive.Rows.annotate_rematch_eligibility/1`: `Some(true)` when
+             *     an imported row resolves to exactly one non-trashed imported file, so
+             *     it can be re-matched as a unit; `None` while not imported.
+             */
+            rematch_eligible?: boolean | null;
             removal_delete_files: boolean;
             removal_error?: string | null;
             removal_kind?: string | null;
@@ -7029,6 +7501,26 @@ export interface components {
             id: number;
             worker: string;
         };
+        /**
+         * @description What is already on disk for the search context
+         *     (`MydiaWeb.MediaLive.Show.ExistingFiles.summarize/2`).
+         */
+        ExistingFilesSummary: {
+            codec?: string | null;
+            /** Format: int64 */
+            extra_count: number;
+            filename?: string | null;
+            /** @description `file` or `season`. */
+            kind: string;
+            /** Format: int64 */
+            on_disk?: number | null;
+            resolution?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+            source?: string | null;
+            /** Format: int64 */
+            total?: number | null;
+        };
         /** @description The ids of the other providers (`external_ids`). */
         ExternalIds: {
             imdb?: string | null;
@@ -7129,6 +7621,27 @@ export interface components {
             /** Format: int64 */
             id?: number | null;
             name?: string | null;
+        };
+        /** @description The download a manual grab created, without live client polling. */
+        GrabDownload: {
+            download_client?: string | null;
+            download_client_id?: string | null;
+            download_url?: string | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            indexer?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            metadata: unknown;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /**
          * @description What the host's hardware can transcode (`Streaming.HardwareAccel.capabilities/0`),
@@ -7523,6 +8036,39 @@ export interface components {
             /** Format: int64 */
             window_start: number;
         };
+        /**
+         * @description `Structs.ScoreBreakdown` in Elixir's field shape, so activity metadata and
+         *     the ranking API carry the same keys.
+         */
+        IndexerScoreBreakdown: {
+            /** Format: double */
+            age: number;
+            audio_assumed: boolean;
+            audio_languages: string[];
+            /** Format: int32 */
+            custom_format_score: number;
+            /** Format: double */
+            freeleech: number;
+            /** Format: double */
+            identity_penalty: number;
+            language_matches: number;
+            language_rank: number;
+            limit_violation?: string | null;
+            /** Format: double */
+            quality: number;
+            /** Format: double */
+            seeder_penalty: number;
+            /** Format: double */
+            seeders: number;
+            /** Format: double */
+            size: number;
+            /** Format: double */
+            tag_bonus: number;
+            /** Format: double */
+            title_match: number;
+            /** Format: double */
+            total: number;
+        };
         IndexerSearchAllResponse: {
             indexer_errors: components["schemas"]["IndexerSearchError"][];
             indexers_searched: number;
@@ -7744,6 +8290,102 @@ export interface components {
             value: string;
         };
         /**
+         * @description The Elixir `UserErrorCode` values, serialized as GraphQL spells them.
+         * @enum {string}
+         */
+        LibraryAddErrorCode: "ALREADY_IN_LIBRARY" | "METADATA_UNAVAILABLE" | "INVALID_INPUT" | "NOT_FOUND";
+        /** @description Body of `POST /api/v1/library/add/movie`. */
+        LibraryAddMovieRequest: {
+            /**
+             * @description Library path id; omit or null for the `AddDefaults` chain (a movie's
+             *     franchise library is tried before the configured default).
+             */
+            library_path_id?: string | null;
+            /** @description Monitor the new item; omit or null to use `AddDefaults`. */
+            monitored?: boolean | null;
+            /** @description Quality profile UUID; omit or null for the `AddDefaults` chain. */
+            quality_profile_id?: string | null;
+            /**
+             * @description Queue an automatic search after adding; omit or null to use
+             *     `AddDefaults` (`media.auto_search_on_add` or the user preference).
+             */
+            search_now?: boolean | null;
+            /**
+             * Format: int32
+             * @description TMDB movie id.
+             */
+            tmdb_id: number;
+        };
+        /**
+         * @description The result of an add: the media item summary, whether it was created,
+         *     and any Elixir `userErrors`. Failures still carry this shape (and the
+         *     matching 4xx/5xx status) so a client can branch on `user_errors[].code`.
+         */
+        LibraryAddResponse: {
+            created: boolean;
+            media_item?: null | components["schemas"]["LibraryAddedMedia"];
+            user_errors: components["schemas"]["LibraryAddUserError"][];
+        };
+        /**
+         * @description Body of `POST /api/v1/library/add/tv-show`. Give `tvdb_id` or `tmdb_id`;
+         *     `tvdb_id` wins when both are set.
+         */
+        LibraryAddTvShowRequest: {
+            /** @description Library path id; omit or null for the `AddDefaults` chain. */
+            library_path_id?: string | null;
+            /** @description Monitor the new item; omit or null to use `AddDefaults`. */
+            monitored?: boolean | null;
+            /** @description Quality profile UUID; omit or null for the `AddDefaults` chain. */
+            quality_profile_id?: string | null;
+            /**
+             * @description Queue an automatic search once episodes land; omit or null to use
+             *     `AddDefaults` (`media.auto_search_on_add` or the user preference).
+             */
+            search_now?: boolean | null;
+            /**
+             * @description `all`, `future`, `latest`, `first` or `none`; omit or null to use
+             *     `AddDefaults` (`media.default_season_monitoring` or the user preference).
+             */
+            season_monitoring?: string | null;
+            /**
+             * Format: int32
+             * @description TMDB show id, used when `tvdb_id` is absent.
+             */
+            tmdb_id?: number | null;
+            /**
+             * Format: int32
+             * @description TVDB series id.
+             */
+            tvdb_id?: number | null;
+        };
+        /**
+         * @description One Elixir `UserError`: code, human message, and the argument path when
+         *     one caused it.
+         */
+        LibraryAddUserError: {
+            code: components["schemas"]["LibraryAddErrorCode"];
+            /**
+             * @description Argument path in the request's `snake_case` spelling (`["input",
+             *     "quality_profile_id"]`), or null.
+             */
+            field?: string[] | null;
+            message: string;
+        };
+        /** @description The media item an add created, or the one already in the library. */
+        LibraryAddedMedia: {
+            /** Format: uuid */
+            id: string;
+            monitored: boolean;
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            type: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /**
          * @description A row's availability. `monitored` is whether anything is chasing it,
          *     which for a show also needs a monitored episode (see [`for_series`]).
          */
@@ -7777,6 +8419,50 @@ export interface components {
         };
         LibraryBatchReclassifyBody: {
             ids: string[];
+        };
+        /** @description One selected item that was queued by the batch search. */
+        LibraryBatchSearchItem: {
+            /** @description True when a matching search job was already queued. */
+            conflict: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            job_id: number;
+            type: string;
+        };
+        /** @description Body of `POST /api/v1/library/items/batch/search`: the selected item ids. */
+        LibraryBatchSearchRequest: {
+            /** @description Selected media item ids (movies and/or TV shows). */
+            ids: string[];
+        };
+        /**
+         * @description Result of the listing's batch auto search (`Media.partition_for_auto_search/1`
+         *     followed by `Search.queue_auto_searches(items, ignore_availability: true)`).
+         *     `queued` counts newly inserted jobs only (a repeat merged by the worker's
+         *     uniqueness window is in `already_queued`, not `queued`), matching Elixir's
+         *     `auto_search_flash/2`.
+         */
+        LibraryBatchSearchResponse: {
+            /**
+             * Format: int64
+             * @description Candidates whose search job was already queued within the workers'
+             *     60 s uniqueness window.
+             */
+            already_queued: number;
+            /** @description One entry per candidate, in the order the partition found them. */
+            items: components["schemas"]["LibraryBatchSearchItem"][];
+            /**
+             * Format: int64
+             * @description Jobs newly inserted (conflicts are not counted).
+             */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Existing visible selected items that need no search (they have a
+             *     version file or an occupying download, or a show has no eligible
+             *     aired monitored episode). Missing or hidden ids are not counted.
+             */
+            skipped: number;
         };
         /**
          * @description One calendar entry (Elixir `Media.Structs.CalendarEntry`, without the
@@ -7842,6 +8528,35 @@ export interface components {
             entries: components["schemas"]["LibraryCalendarEntry"][];
             /** Format: int64 */
             total: number;
+        };
+        /** @description Result of `POST /api/v1/library/calendar/missing/search-all`. */
+        LibraryCalendarMissingSearchAllResponse: {
+            /**
+             * Format: int64
+             * @description Missing entries whose search job was already queued.
+             */
+            already_queued: number;
+            /**
+             * Format: int64
+             * @description Missing entries whose search job was newly inserted (conflicts are not
+             *     counted, as `Calendar.Search.queue_all/1`).
+             */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Missing entries considered (the missing list is capped at 200).
+             */
+            total: number;
+        };
+        /**
+         * @description Body of `POST /api/v1/library/calendar/missing/search`: which missing
+         *     calendar entry to search, as the agenda's Search button sends it.
+         */
+        LibraryCalendarMissingSearchRequest: {
+            /** @description The calendar entry id (the episode's or movie's UUID). */
+            id: string;
+            /** @description `episode` or `movie`. */
+            type: string;
         };
         /**
          * @description An entry's status, against the viewer's today.
@@ -8515,6 +9230,29 @@ export interface components {
             /** @description Scan every library of this type (`movies`, `series`, `mixed`). */
             library_type?: string | null;
         };
+        /**
+         * @description A search job queued for an automatic search (`Mydia.Search` and the media
+         *     detail page/calendar events). A repeat inside the worker's 60 s uniqueness
+         *     window returns `queued: true` with `conflict: true` and the existing job's
+         *     `job_id`, as Oban's deduplicated insert and the GraphQL `SearchPayload` do.
+         */
+        LibrarySearchQueued: {
+            /**
+             * @description True when a matching search job was already queued and nothing new was
+             *     inserted; `job_id` names that job.
+             */
+            conflict: boolean;
+            /**
+             * Format: int64
+             * @description The Oban job id of the queued (or existing) search.
+             */
+            job_id: number;
+            /**
+             * @description True when a search job is queued for the item, including a repeat
+             *     merged into an existing job.
+             */
+            queued: boolean;
+        };
         /** @description One season of a show. */
         LibrarySeason: {
             /**
@@ -8646,6 +9384,91 @@ export interface components {
             password: string;
             /** @description Username. */
             username: string;
+        };
+        /** @description Result of a manual grab: the created download and its target. */
+        ManualGrabOutcome: {
+            download: components["schemas"]["GrabDownload"];
+            target: components["schemas"]["ManualGrabTarget"];
+        };
+        /**
+         * @description Request body of `POST /api/v1/indexers/grab`: the chosen release plus the
+         *     manual search target context.
+         */
+        ManualGrabRequest: {
+            category?: string | null;
+            client_name?: string | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            result: components["schemas"]["IndexerSearchResult"];
+            /** Format: int32 */
+            season_number?: number | null;
+        };
+        /** @description The target a manual grab used, echoed back with the created download. */
+        ManualGrabTarget: {
+            category?: string | null;
+            client_name?: string | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            /** Format: int32 */
+            season_number?: number | null;
+            /** @description True when the release was filed as a season pack. */
+            season_pack: boolean;
+        };
+        /** @description Request body of `POST /api/v1/indexers/search/manual`. */
+        ManualSearchRequest: {
+            categories?: number[] | null;
+            /** Format: int64 */
+            deadline_ms?: number | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            indexer_ids?: string[] | null;
+            /** Format: int64 */
+            max_results?: number | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            /** Format: int64 */
+            min_seeders?: number | null;
+            /**
+             * @description Search text; when absent or blank the media item's title (and year or
+             *     season/episode markers) names the search, as the manual dialog does.
+             */
+            query?: string | null;
+            /** Format: int32 */
+            season_number?: number | null;
+        };
+        /** @description Response of `POST /api/v1/indexers/search/manual`. */
+        ManualSearchResponse: {
+            blocking_downloads: components["schemas"]["BlockingDownload"][];
+            existing_files?: null | components["schemas"]["ExistingFilesSummary"];
+            indexer_errors: components["schemas"]["IndexerSearchError"][];
+            indexers_searched: number;
+            query: string;
+            results: components["schemas"]["ManualSearchResult"][];
+        };
+        /** @description One ranked manual-search row, carrying what its dialog row needs. */
+        ManualSearchResult: {
+            breakdown: components["schemas"]["IndexerScoreBreakdown"];
+            /**
+             * @description Why this release's tracker is at its daily grab cap, or null. Manual
+             *     grabs are not refused.
+             */
+            limit_reason?: string | null;
+            /** @description Mirrors `breakdown.limit_violation` at the top level for convenience. */
+            limit_violation?: string | null;
+            prior_attempt?: null | components["schemas"]["PriorAttempt"];
+            result: components["schemas"]["IndexerSearchResult"];
+            /** Format: double */
+            score: number;
+            /** @description Zero-based position in the ranked list (`prepare_for_stream/1`). */
+            stream_position: number;
         };
         /** @description One matched custom format in [`CustomFormatScoreResult`]. */
         MatchedFormatDetail: {
@@ -9409,6 +10232,17 @@ export interface components {
             /** @description The rules as they would be stored. */
             rules: Record<string, never>;
         };
+        /**
+         * @description A release already tried for this target (`Mydia.Downloads.PriorAttempt`):
+         *     a failed download or an active release-blacklist row.
+         */
+        PriorAttempt: {
+            /** Format: date-time */
+            at: string;
+            /** @description `failed` or `blacklisted`. */
+            kind: string;
+            reason?: string | null;
+        };
         /** @description One custom format score assignment attached to a quality profile. */
         ProfileFormatScore: {
             format_slug: string;
@@ -9638,6 +10472,32 @@ export interface components {
             redacted_guid: string;
             title: string;
         };
+        /** @description `{:ok, :enqueued}` / `{:ok, :unchanged}`. */
+        RematchDownloadPayload: {
+            /** Format: uuid */
+            download_id: string;
+            status: components["schemas"]["RematchOutcome"];
+        };
+        /**
+         * @description Body of `POST /downloads/{id}/rematch`: the corrected media item (and the
+         *     episode for a TV file) an already-imported download should be re-matched
+         *     to (`Queue.rematch_imported_download/3`).
+         */
+        RematchDownloadRequest: {
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+        };
+        RematchDownloadResponse: {
+            data: components["schemas"]["RematchDownloadPayload"];
+        };
+        /**
+         * @description Result of a re-match request (`Queue.rematch_imported_download/3`'s
+         *     `{:ok, :enqueued | :unchanged}`).
+         * @enum {string}
+         */
+        RematchOutcome: "enqueued" | "unchanged";
         RemoteAccount: {
             admin: boolean;
             id: string;
@@ -9868,8 +10728,19 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
-        /** @description Extra release metadata. */
+        /** @description Extra release metadata (`Mydia.Indexers.Structs.SearchResultMetadata`). */
         SearchResultMetadata: {
+            /** Format: int64 */
+            episode_count?: number | null;
+            episode_ids?: string[] | null;
+            /** Format: int32 */
+            season_number?: number | null;
+            /** @description Whether this is a season pack (`SearchResultMetadata.season_pack/3`). */
+            season_pack?: boolean | null;
+            /**
+             * @description The download link a Cardigann row had when the built-in engine handed
+             *     out its info-hash magnet; the parity comparator reads it.
+             */
             source_download_url?: string | null;
         };
         /** @description One tracker's copy of a merged release (`SearchResult.Source`). */
@@ -10184,6 +11055,12 @@ export interface components {
             requires_credentials: boolean;
             type: components["schemas"]["SubtitleProviderType"];
         };
+        SubtitlesDownloadRequest: {
+            /** @description Media file id the search was run for. */
+            media_file_id: string;
+            /** @description The candidate's signed token from `POST /api/v1/subtitles/search`. */
+            token: string;
+        };
         /** @description The kernel error shape, for the `OpenAPI` document. */
         SubtitlesErrorBody: {
             error: components["schemas"]["SubtitlesErrorDetail"];
@@ -10191,6 +11068,105 @@ export interface components {
         SubtitlesErrorDetail: {
             code: string;
             message: string;
+        };
+        SubtitlesJobEnqueued: {
+            conflict: boolean;
+            /** Format: int64 */
+            job_id: number;
+        };
+        SubtitlesOffsetRequest: {
+            media_file_id: string;
+            /**
+             * Format: int32
+             * @description Milliseconds to shift every cue; positive shows the subtitle later.
+             */
+            offset_ms: number;
+            /** @description A stream index (embedded) or a subtitle id (external). */
+            track_ref: string;
+        };
+        SubtitlesOffsetResponse: {
+            /** Format: int32 */
+            offset_ms: number;
+            track_ref: string;
+        };
+        SubtitlesRescanRequest: {
+            media_file_id: string;
+        };
+        SubtitlesRescanResponse: {
+            /**
+             * Format: int64
+             * @description Sidecars adopted with `origin: sidecar`.
+             */
+            adopted: number;
+            errors: string[];
+            /**
+             * Format: int64
+             * @description Rows whose file is gone, deleted with their settings.
+             */
+            reaped: number;
+            /**
+             * Format: int64
+             * @description Sidecars skipped (unreadable, unrecognized or duplicate).
+             */
+            skipped: number;
+        };
+        SubtitlesResyncRequest: {
+            media_file_id: string;
+            track_ref: string;
+        };
+        /** @description A subtitle available from a provider, not yet downloaded. */
+        SubtitlesSearchCandidate: {
+            /** Format: int32 */
+            download_count?: number | null;
+            format: string;
+            /** @description Whether the provider matched this subtitle by media file hash. */
+            hash_match: boolean;
+            hearing_impaired: boolean;
+            /** @description ISO 639-1 language code. */
+            language: string;
+            provider_name: string;
+            /** Format: double */
+            rating?: number | null;
+            /** @description Provider's release name, usually the release it matches. */
+            release_name?: string | null;
+            /** Format: int32 */
+            score: number;
+            /** @description Opaque signed handle. Pass to `POST /api/v1/subtitles/download`. Valid 15 minutes. */
+            token: string;
+        };
+        /** @description Outcome of consulting one subtitle provider. */
+        SubtitlesSearchProvider: {
+            /** @description Null when the provider answered; a message when it did not. */
+            error?: string | null;
+            name: string;
+            /** Format: int32 */
+            quota_remaining?: number | null;
+            /** Format: int32 */
+            quota_total?: number | null;
+        };
+        SubtitlesSearchRequest: {
+            /** @description ISO 639-1 codes, e.g. `["en", "es"]`. */
+            languages: string[];
+            /** @description Media file id. */
+            media_file_id: string;
+        };
+        SubtitlesSearchResponse: {
+            providers: components["schemas"]["SubtitlesSearchProvider"][];
+            results: components["schemas"]["SubtitlesSearchCandidate"][];
+        };
+        SubtitlesSeasonFetchRequest: {
+            /** @description Show id. */
+            media_item_id: string;
+        };
+        SubtitlesUploadRequest: {
+            /** @description The subtitle file's bytes, base64 encoded. */
+            content_base64: string;
+            forced?: boolean;
+            hearing_impaired?: boolean;
+            /** @description ISO 639-1 code (e.g. `en`). */
+            language: string;
+            /** @description Media file id the subtitle belongs to. */
+            media_file_id: string;
         };
         /** @description `TrashStore.sweep/1`'s result. */
         SweepResult: {
@@ -13826,6 +14802,44 @@ export interface operations {
             };
         };
     };
+    downloads_apply_path_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathMappingInput"];
+            };
+        };
+        responses: {
+            /** @description Mapping applied and affected downloads retried */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyPathMappingResponse"];
+                };
+            };
+            /** @description Remote prefix already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid mapping */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_list_path_mapping_suggestions: {
         parameters: {
             query?: never;
@@ -14289,6 +15303,61 @@ export interface operations {
             };
             /** @description Download not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_rematch_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RematchDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description Re-match result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RematchDownloadResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Re-match refused (error code in message) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16054,6 +17123,80 @@ export interface operations {
             };
         };
     };
+    indexers_manual_grab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualGrabRequest"];
+            };
+        };
+        responses: {
+            /** @description Download created and its target */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualGrabOutcome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media item or episode not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Existing download or deleted target */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Invalid grab request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Download client unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
     indexers_list_prowlarr_indexers: {
         parameters: {
             query?: never;
@@ -16176,6 +17319,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    indexers_manual_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Ranked manual search results and context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualSearchResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media item or episode not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Invalid search context */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
             };
         };
     };
@@ -16712,6 +17904,136 @@ export interface operations {
             };
         };
     };
+    library_api_add_movie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryAddMovieRequest"];
+            };
+        };
+        responses: {
+            /** @description Created the movie */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in the library (mediaItem is the existing item) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description Invalid input or field validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description The metadata relay could not provide the title */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+        };
+    };
+    library_api_add_tv_show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryAddTvShowRequest"];
+            };
+        };
+        responses: {
+            /** @description Created the TV show */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in the library (mediaItem is the existing item) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description Invalid input or field validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+            /** @description The metadata relay could not provide the title */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAddResponse"];
+                };
+            };
+        };
+    };
     library_list_calendar: {
         parameters: {
             query: {
@@ -16778,6 +18100,92 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_api_search_missing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCalendarMissingSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Search queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchQueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That item is no longer missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid type or id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_api_search_all_missing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCalendarMissingSearchAllResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16999,6 +18407,50 @@ export interface operations {
             };
         };
     };
+    library_api_search_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchQueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such episode, or its show is hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_export_catalog: {
         parameters: {
             query?: {
@@ -17034,6 +18486,54 @@ export interface operations {
             };
             /** @description Not an admin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_delete_file: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `trash` (default), `permanent` or `library_only`
+                 *     (`media_live/show/file_events.ex`'s `file_delete_mode`).
+                 */
+                mode?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not delete media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The bytes could not be moved to the trash */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18381,6 +19881,44 @@ export interface operations {
             };
         };
     };
+    library_api_search_items_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBatchSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued and skipped counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBatchSearchResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_get_item: {
         parameters: {
             query?: never;
@@ -18404,6 +19942,44 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_delete_item: {
+        parameters: {
+            query?: {
+                /** @description Also delete the item's files and empty folders (`delete_files: true`). */
+                delete_files?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not delete media */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18558,6 +20134,57 @@ export interface operations {
             };
         };
     };
+    library_api_search_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchQueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported media item type */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_set_season_monitoring: {
         parameters: {
             query?: never;
@@ -18594,6 +20221,59 @@ export interface operations {
             };
             /** @description No such item, or hidden from the caller */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_api_search_season: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+                /** @description Season number (0 for specials) */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchQueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a TV show, or a negative season number */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18782,7 +20462,7 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryJobEnqueued"];
                 };
             };
-            /** @description Not an admin */
+            /** @description May not edit media */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22896,6 +24576,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Only guest accounts may submit requests */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
             /** @description Media already in library or request already exists */
             409: {
                 headers: {
@@ -24046,6 +25735,117 @@ export interface operations {
             };
         };
     };
+    subtitles_download_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description The downloaded track */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A subtitle for that language already exists, or another file owns the name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid or expired token, or an unsupported/invalid subtitle */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_set_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesOffsetRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored offset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesOffsetResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid track ref or offset outside +-600000 ms */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     subtitles_list_provider_types: {
         parameters: {
             query?: never;
@@ -24329,6 +26129,318 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubtitlesErrorBody"];
                 };
+            };
+        };
+    };
+    subtitles_rescan_subtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesRescanRequest"];
+            };
+        };
+        responses: {
+            /** @description The reconciliation tally */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesRescanResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_resync_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesResyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued (or already queued) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesJobEnqueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not start the re-sync */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_search_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Scored candidates with signed tokens and per-provider status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesSearchResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file has no hash or metadata IDs to search with */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Every provider failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_fetch_season_subtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Season number */
+                season_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesSeasonFetchRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued (or already queued) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesJobEnqueued"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media item not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Could not queue the season fetch */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_upload_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlesUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The uploaded track */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media, or the library path is read-only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A subtitle for that language exists, another file owns the name, or identical content is already stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid language, unrecognized/unsupported subtitle bytes, or an unresolved path */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_delete_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Subtitle id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Subtitle not found, or its media file is hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The subtitle file could not be deleted */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -6,9 +6,11 @@ import type { components } from "../../api/schema";
 import { type User, meQuery, useMe } from "../../app/auth";
 import { useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
+import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { SegmentedControl } from "../collections/SegmentedControl";
+import { AddConfigModal } from "./AddConfigModal";
 import { countryFlag, countryName, validCountry } from "./countries";
 import {
   DEFAULT_SORT,
@@ -26,14 +28,23 @@ import {
   sortValues,
 } from "./discoverParams";
 import {
+  DiscoverDetailModal,
   GridSkeleton,
   type Item,
+  type ItemActionsConfig,
   LoadMoreSentinel,
   PeopleResults,
   TitleCard,
   refOf,
   titleOf,
 } from "./DiscoverParts";
+import {
+  type AddMediaConfig,
+  addMedia,
+  itemKey,
+  requestStatusKey,
+  submitRequest,
+} from "./libraryApi";
 import { CountrySettings, RegionalRows, type Service, savedServices, sourceLabel, sourcesFor } from "./regional";
 
 type Page = components["schemas"]["DiscoverPage"];
@@ -81,6 +92,44 @@ function placeholder(t: T, type: MediaType): string {
   if (type === "tv_show") return t("Search for a show to add");
   if (type === "person") return t("Search people");
   return t("Search for a movie to add");
+}
+
+/** `DiscoverLive`'s add failure flashes (`MediaAddHelpers` / `Authorization`). */
+function addErrorMessage(t: T, code: string, message: string): string {
+  switch (code) {
+    case "forbidden":
+      return t("You do not have permission to add media items");
+    case "restricted":
+      return t("This title is outside what your account is allowed to access.");
+    case "metadata":
+      return t("Failed to fetch metadata: %{reason}", { reason: message });
+    case "invalid":
+      return t("Failed to add: %{errors}", { errors: message });
+    default:
+      return t("Could not add that item");
+  }
+}
+
+/** `DiscoverLive.Messages.request_error_message/1` over the REST error body. */
+function requestErrorMessage(t: T, status: number, code: string | undefined, message: string | undefined): string {
+  const text = (message ?? "").toLowerCase();
+  if (status === 409) {
+    if (text.includes("already in the library")) return t("That title is already in the library.");
+    if (text.includes("already pending") || text.includes("already been requested")) {
+      return t("Someone has already requested that title.");
+    }
+    return t("Could not submit the request. Please try again.");
+  }
+  if (status === 403) {
+    if (text.includes("outside what your account is allowed")) {
+      return t("This title is outside what your account is allowed to access.");
+    }
+    return t("You do not have permission to request media");
+  }
+  if (status === 422 || code === "invalid") {
+    return t("Could not submit the request: %{errors}", { errors: message ?? "" });
+  }
+  return t("Could not submit the request. Please try again.");
 }
 
 async function fetchPage(search: DiscoverSearch, page: number, country: string | null): Promise<Page> {
@@ -131,6 +180,13 @@ export function DiscoverPage() {
   const [toast, setToast] = useState<{ title: string; key: Ignored } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Item | null>(null);
+  const [addConfigFor, setAddConfigFor] = useState<{ item: Item; mediaType: "movie" | "tv_show" } | null>(null);
+  const [addingKeys, setAddingKeys] = useState<Set<string>>(new Set());
+  const [requestingKeys, setRequestingKeys] = useState<Set<string>>(new Set());
+  const [requestedKeys, setRequestedKeys] = useState<Set<string>>(new Set());
+  const [addedOverrides, setAddedOverrides] = useState<Record<string, string>>({});
+  const role = me.data?.role;
   useEffect(() => {
     document.title = `${t("Discover")} · Mydia`;
   }, [t]);
@@ -156,6 +212,18 @@ export function DiscoverPage() {
     const id = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(id);
   }, [toast]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (addConfigFor) {
+        setAddConfigFor(null);
+        return;
+      }
+      if (selected) setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [addConfigFor, selected]);
 
   const go = (next: DiscoverSearch) => void navigate({ to: "/discover", search: next as never });
 
@@ -218,6 +286,38 @@ export function DiscoverPage() {
     () => new Set((ignores.data ?? []).map((k) => ignoreKey(k.media_type, k.ref))),
     [ignores.data],
   );
+  const myRequests = useQuery({
+    queryKey: ["requests", "me", "discover"],
+    enabled: role === "guest",
+    retry: false,
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/v1/requests/me");
+      if (!response.ok) return [];
+      return data ?? [];
+    },
+  });
+  const requestedSet = useMemo(() => {
+    const keys = new Set<string>(requestedKeys);
+    for (const request of myRequests.data ?? []) {
+      if (request.status !== "pending" && request.status !== "approved") continue;
+      const key = requestStatusKey(request);
+      if (key) keys.add(key);
+    }
+    return keys;
+  }, [myRequests.data, requestedKeys]);
+  const detailQuery = useQuery({
+    queryKey: ["metadata", "details", selected?.provider ?? "", selected?.provider_id ?? "", selected?.media_type ?? ""],
+    enabled: !!selected,
+    retry: false,
+    queryFn: async () => {
+      if (!selected) return null;
+      const { data, error } = await api.GET("/api/v1/metadata/details/{ref}", {
+        params: { path: { ref: refOf(selected) }, query: { type: selected.media_type } },
+      });
+      if (error || !data) throw new Error("details failed", { cause: error });
+      return data;
+    },
+  });
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ignoresKey });
@@ -249,7 +349,108 @@ export function DiscoverPage() {
     ignore.mutate({ key: { media_type: item.media_type, ref: refOf(item) }, title: titleOf(item) });
   const unignoreItem = (item: Item) => unignore.mutate({ media_type: item.media_type, ref: refOf(item) });
 
+  /** Flips every cached Discover page and the open modal to owned (`update_library_status_map/2`). */
+  const markAdded = (source: Item, mediaId: string | undefined) => {
+    if (!mediaId) return;
+    setAddedOverrides((prev) => ({ ...prev, [itemKey(source)]: mediaId }));
+    queryClient.setQueriesData({ queryKey: discoverKey }, (data: unknown) => {
+      if (!data || typeof data !== "object") return data;
+      const page = data as { results?: unknown };
+      if (!Array.isArray(page.results)) return data;
+      let changed = false;
+      const results = page.results.map((entry) => {
+        const candidate = entry as Item;
+        if (
+          candidate.provider === source.provider &&
+          candidate.provider_id === source.provider_id &&
+          candidate.media_type === source.media_type
+        ) {
+          changed = true;
+          return { ...candidate, library_item_id: mediaId };
+        }
+        return entry;
+      });
+      return changed ? { ...(data as object), results } : data;
+    });
+    setSelected((current) =>
+      current && itemKey(current) === itemKey(source) ? { ...current, library_item_id: mediaId } : current,
+    );
+  };
+
+  const addMutation = useMutation({
+    mutationFn: ({ item, config }: { item: Item; config?: AddMediaConfig }) => addMedia(item, config),
+    onMutate: ({ item }) => {
+      setAddingKeys((prev) => new Set(prev).add(itemKey(item)));
+    },
+    onSuccess: (result, { item }) => {
+      if (result.kind === "error") {
+        toastFlash("error", addErrorMessage(t, result.code, result.message));
+        return;
+      }
+      const title = result.media?.title || titleOf(item);
+      markAdded(item, result.media?.id);
+      if (result.kind === "already") {
+        toastFlash("info", t("%{title} is already in your library", { title }));
+      } else if (item.media_type === "tv_show") {
+        toastFlash("info", t("%{title} has been added. Episodes are being fetched in the background.", { title }));
+      } else {
+        toastFlash("info", t("%{title} has been added to your library", { title }));
+      }
+      void queryClient.invalidateQueries({ queryKey: discoverKey });
+      void queryClient.invalidateQueries({ queryKey: ignoresKey });
+      void queryClient.invalidateQueries({ queryKey: ["requests"] });
+    },
+    onSettled: (_data, _error, vars) => {
+      setAddingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(itemKey(vars.item));
+        return next;
+      });
+    },
+  });
+
+  const requestMutation = useMutation({
+    mutationFn: (item: Item) => submitRequest(item),
+    onMutate: (item) => {
+      setRequestingKeys((prev) => new Set(prev).add(itemKey(item)));
+    },
+    onSuccess: (outcome, item) => {
+      if (outcome.ok) {
+        setRequestedKeys((prev) => new Set(prev).add(itemKey(item)));
+        toastFlash(
+          "info",
+          t("%{title} requested. An admin will review it soon.", { title: outcome.title || titleOf(item) }),
+        );
+        void queryClient.invalidateQueries({ queryKey: ["requests"] });
+      } else {
+        toastFlash("error", requestErrorMessage(t, outcome.status, outcome.code, outcome.message));
+      }
+    },
+    onSettled: (_data, _error, item) => {
+      setRequestingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(itemKey(item));
+        return next;
+      });
+    },
+  });
+
+  const actions: ItemActionsConfig = {
+    role,
+    isAdding: (item) => addingKeys.has(itemKey(item)),
+    isRequesting: (item) => requestingKeys.has(itemKey(item)),
+    isRequested: (item) => requestedSet.has(itemKey(item)),
+    onAdd: (item) => addMutation.mutate({ item }),
+    onAddConfig: (item) =>
+      setAddConfigFor({ item, mediaType: item.media_type === "tv_show" ? "tv_show" : "movie" }),
+    onRequest: (item) => requestMutation.mutate(item),
+  };
+
   // The pages repeat titles across their boundaries: keep the first sighting.
+  const applyAdded = (item: Item): Item => {
+    const mediaId = addedOverrides[itemKey(item)];
+    return item.library_item_id || !mediaId ? item : { ...item, library_item_id: mediaId };
+  };
   const items = useMemo(() => {
     const seen = new Set<string>();
     const all: Item[] = [];
@@ -258,11 +459,12 @@ export function DiscoverPage() {
         const ref = refOf(item);
         if (seen.has(ref)) continue;
         seen.add(ref);
-        all.push(item);
+        const mediaId = addedOverrides[itemKey(item)];
+        all.push(item.library_item_id || !mediaId ? item : { ...item, library_item_id: mediaId });
       }
     }
     return all;
-  }, [results.data]);
+  }, [results.data, addedOverrides]);
   const isIgnored = (item: Item) => item.ignored || ignoredSet.has(ignoreKey(item.media_type, refOf(item)));
   // Search never hides ignored titles: it is how a user finds one again.
   const hidden = (item: Item) =>
@@ -272,12 +474,13 @@ export function DiscoverPage() {
   const ignoredCount = ignores.data?.length ?? 0;
   const categories = type === "tv_show" ? TV_CATEGORIES : MOVIE_CATEGORIES;
   const columns = gridColumnsClass(density);
+  const selectedItem = selected ? applyAdded(selected) : null;
 
   const rows = Object.fromEntries(
     sources.map((s, i) => {
       const q = rowQueries[i];
       const status = q?.isError ? "error" : q?.data ? "ok" : "loading";
-      return [s.param, { status, items: q?.data?.results ?? [] }] as const;
+      return [s.param, { status, items: (q?.data?.results ?? []).map(applyAdded) }] as const;
     }),
   );
 
@@ -638,6 +841,8 @@ export function DiscoverPage() {
           isIgnored={isIgnored}
           onIgnore={ignoreItem}
           onUnignore={unignoreItem}
+          actions={actions}
+          onSelectReport={setSelected}
           hidden={hidden}
         />
       ) : results.isPending ? (
@@ -680,9 +885,11 @@ export function DiscoverPage() {
                 key={refOf(item)}
                 item={item}
                 eager={index < 6}
+                actions={actions}
                 ignored={isIgnored(item)}
                 onIgnore={() => ignoreItem(item)}
                 onUnignore={() => unignoreItem(item)}
+                onSelect={setSelected}
               />
             ))}
           </div>
@@ -704,6 +911,36 @@ export function DiscoverPage() {
           onSave={(country, picked) => void saveCountry(country, picked)}
           onRemove={() => void saveCountry(null, [])}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {selectedItem && (
+        <DiscoverDetailModal
+          item={selectedItem}
+          metadata={detailQuery.data ?? undefined}
+          loading={detailQuery.isPending}
+          error={detailQuery.isError}
+          actions={actions}
+          ignored={isIgnored(selectedItem)}
+          onUnignore={() => unignoreItem(selectedItem)}
+          onIgnore={() => ignoreItem(selectedItem)}
+          onClose={() => {
+            setSelected(null);
+            setAddConfigFor(null);
+          }}
+        />
+      )}
+
+      {addConfigFor && (
+        <AddConfigModal
+          item={addConfigFor.item}
+          mediaType={addConfigFor.mediaType}
+          onClose={() => setAddConfigFor(null)}
+          onSubmit={(config) => {
+            const target = addConfigFor;
+            setAddConfigFor(null);
+            addMutation.mutate({ item: target.item, config });
+          }}
         />
       )}
 

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
+import { downloadsKeys } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -231,11 +232,97 @@ test("downloads_page_shows_import_problems_and_detail", async () => {
   const detail = await screen.findByRole("dialog");
   expect(within(detail).getByText("1080p")).toBeInTheDocument();
   expect(within(detail).getByText("/downloads/complete/severance.mkv")).toBeInTheDocument();
-  expect(within(detail).getByRole("link", { name: "Add a path mapping" })).toHaveAttribute(
-    "href",
-    "/admin/path-mappings",
-  );
+  expect(
+    within(detail).getByRole("button", { name: "Apply mapping /downloads to /data and retry" }),
+  ).toHaveAttribute("id", `drawer-apply-mapping-${D1}`);
   fireEvent.click(within(detail).getByRole("button", { name: "Close" }));
+});
+
+test("downloads_path_mapping_issue_applies_the_suggestion_and_retries", async () => {
+  const mismatch = download({
+    id: D1,
+    title: "Severance.S02E10.1080p",
+    status: "seeding",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    import_last_error: "Mydia can't access the download path: /downloads/complete/Severance.S02E10.",
+    import_failure_reason: "path_mapping_mismatch",
+    path_mapping_suggestion: { remote_prefix: "/downloads/complete", local_prefix: "/data/torrents/complete" },
+    path_mapping_affected_count: 2,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [mismatch] } },
+      "POST /api/v1/downloads/path-mappings/apply": {
+        body: {
+          data: mapping({
+            id: MAPPING_ID,
+            remote_prefix: "/downloads/complete",
+            local_prefix: "/data/torrents/complete",
+          }),
+          retried: 2,
+        },
+      },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  const apply = await waitFor(() => {
+    const el = document.getElementById(`apply-mapping-${D1}`);
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+  // With a stored suggestion the issue row offers Apply mapping & retry, not plain Retry import.
+  expect(apply).toHaveTextContent("Apply mapping & retry");
+  expect(apply).toHaveAttribute("aria-label", "Apply mapping /downloads/complete to /data/torrents/complete and retry");
+  expect(document.getElementById(`retry-import-${D1}`)).toBeNull();
+
+  // The detail drawer shows the suggested prefixes, affected count and the same action.
+  fireEvent.click(document.getElementById(`issue-open-${D1}`)!);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Retries 2 downloads")).toBeInTheDocument();
+  const drawerApply = within(dialog).getByRole("button", {
+    name: "Apply mapping /downloads/complete to /data/torrents/complete and retry",
+  });
+  fireEvent.click(drawerApply);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path === "/api/v1/downloads/path-mappings/apply")?.body).toEqual({
+      remote_prefix: "/downloads/complete",
+      local_prefix: "/data/torrents/complete",
+    }),
+  );
+  expect(await screen.findByText("Mapping added. Retrying 2 affected downloads.")).toBeInTheDocument();
+});
+
+test("downloads_path_mapping_issue_reports_duplicate_forbidden_and_validation_errors", async () => {
+  const mismatch = download({
+    id: D1,
+    status: "seeding",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    import_failure_reason: "path_mapping_mismatch",
+    path_mapping_suggestion: { remote_prefix: "/downloads/complete", local_prefix: "/data/torrents/complete" },
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [mismatch] } },
+      "POST /api/v1/downloads/path-mappings/apply": [
+        { status: 409, body: { error: { code: "conflict", message: "remote_prefix has already been taken" } } },
+        { status: 403, body: { error: "Forbidden", message: "You do not have permission to access this resource" } },
+        { status: 422, body: { error: { code: "invalid", message: "remote_prefix can't be blank" } } },
+      ],
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  await waitFor(() => expect(document.getElementById(`apply-mapping-${D1}`)).not.toBeNull());
+  const apply = () => fireEvent.click(document.getElementById(`apply-mapping-${D1}`)!);
+
+  apply();
+  expect(
+    await screen.findByText("A mapping for this path already exists. Edit it on the Path Mappings page."),
+  ).toBeInTheDocument();
+  apply();
+  expect(await screen.findByText("Admin access required to add a path mapping")).toBeInTheDocument();
+  apply();
+  expect(await screen.findByText("Couldn't add the mapping: remote_prefix can't be blank")).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === "/api/v1/downloads/path-mappings/apply")).toHaveLength(3);
 });
 
 test("downloads_page_rejects_a_stalled_release", async () => {
@@ -525,7 +612,7 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
         body: { data: { status: "healthy", details: { version: "4.6.0" }, error: null, checked_at: null } },
       },
       "GET /api/v1/downloads/built-in": {
-        body: { data: { running: false, off_reason: "automatic", enable_locked: false } },
+        body: { data: { running: false, off_reason: "automatic", enable_locked: true } },
       },
       [`PATCH /api/v1/downloads/clients/${CLIENT_ID}`]: (call: Call) => ({
         body: { data: clientView({ ...(call.body as Record<string, unknown>) }) },
@@ -549,8 +636,12 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
   // The Elixir page has neither a refresh button nor an enable toggle.
   expect(document.getElementById("refresh-download-clients")).toBeNull();
   expect(document.getElementById(`toggle-download-client-${CLIENT_ID}`)).toBeNull();
-  // The built-in client's panel.
+  // The built-in client's panel. The backend always reports enable_locked in
+  // this port (the managed engine cannot start), so Enable is omitted, as
+  // Elixir hides it when the environment locks the setting.
   expect(await screen.findByText("Built-in torrent client")).toBeInTheDocument();
+  expect(document.getElementById("built-in-enable")).toBeNull();
+  expect(document.getElementById("built-in-configure")).not.toBeNull();
 
   fireEvent.click(document.getElementById(`test-download-client-${CLIENT_ID}`)!);
   expect(await screen.findByText("Connection successful! Version: 4.6.0")).toBeInTheDocument();
@@ -938,4 +1029,227 @@ test("admin_release_blacklist_pagination_empty_and_error_states", async () => {
   stubApi(baseRoutes({ "GET /api/v1/downloads/release-blacklist": { status: 500, body: {} } }));
   renderApp("/admin/release-blacklist");
   expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load release blacklist");
+});
+
+const REMATCH_MOVIE = "00000000-0000-4000-8000-00000000b101";
+const REMATCH_SHOW = "00000000-0000-4000-8000-00000000b102";
+const REMATCH_EPISODE = "00000000-0000-4000-8000-00000000e101";
+
+function libraryRow(over: Record<string, unknown> = {}) {
+  return {
+    id: REMATCH_MOVIE,
+    title: "Arrival",
+    original_title: null,
+    year: 2016,
+    category: "movie",
+    category_override: false,
+    content_rating: null,
+    monitored: true,
+    poster_path: null,
+    resolutions: [],
+    status: { state: "missing", monitored: true },
+    total_size: 0,
+    added_at: "2026-01-01T00:00:00Z",
+    episode_count: null,
+    show_status: null,
+    last_air_date: null,
+    next_air_date: null,
+    ...over,
+  };
+}
+
+function libraryPage(rows: unknown[]) {
+  return {
+    rows,
+    total: rows.length,
+    total_size: 0,
+    letter_offsets: {},
+    description_match_start: null,
+  };
+}
+
+test("downloads_change_match_from_detail_enqueues_a_movie_rematch", async () => {
+  const imported = download({
+    id: D3,
+    title: "Arrival.2016.1080p",
+    status: "imported",
+    imported_at: "2026-12-15T12:00:00Z",
+    match_status: null,
+    rematch_eligible: true,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [imported] } },
+      "GET /api/v1/library/items": { body: libraryPage([libraryRow()]) },
+      [`POST /api/v1/downloads/${D3}/rematch`]: {
+        body: { data: { download_id: D3, status: "enqueued" } },
+      },
+    }),
+  );
+  const { queryClient } = renderApp("/downloads?view=imported");
+  await screen.findByText("Arrival.2016.1080p");
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+  const row = document.getElementById(`download-${D3}`)!;
+  fireEvent.click(within(row).getByRole("button", { name: "Details" }));
+  await screen.findByRole("dialog");
+  const change = document.getElementById(`drawer-rematch-${D3}`)!;
+  expect(change).toHaveTextContent("Change match");
+  expect(change).toHaveAttribute("title", "Re-match to the correct title");
+  fireEvent.click(change);
+
+  const dialog = await screen.findByRole("dialog", { name: "Re-match download" });
+  const queryInput = within(dialog).getByLabelText("Search your library or add a new title...");
+  expect(queryInput).toHaveValue("Arrival");
+  expect(within(dialog).getByRole("checkbox", { name: "Movie" })).toBeChecked();
+
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith("/api/v1/library/items?"))).toBe(true));
+  const listCall = calls.find((c) => c.path.startsWith("/api/v1/library/items?"))!;
+  const params = new URLSearchParams(listCall.path.split("?")[1] ?? "");
+  expect(params.get("type")).toBe("movie");
+  expect(params.get("q")).toBe("Arrival");
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: /Arrival/ }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === `/api/v1/downloads/${D3}/rematch`)?.body).toEqual({
+      media_item_id: REMATCH_MOVIE,
+      episode_id: null,
+    }),
+  );
+  expect(await screen.findByText("Re-match queued — the file will be moved and relinked.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: downloadsKeys.lists() }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+});
+
+test("downloads_change_match_from_row_picks_a_show_episode_and_reports_unchanged", async () => {
+  const imported = download({
+    id: D3,
+    title: "Severance.S02E01.1080p",
+    status: "imported",
+    imported_at: "2026-12-15T12:00:00Z",
+    match_status: null,
+    rematch_eligible: true,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [imported] } },
+      "GET /api/v1/library/items": { body: libraryPage([libraryRow({ id: REMATCH_SHOW, title: "Severance", year: 2022, category: "tv_show" })]) },
+      [`GET /api/v1/library/items/${REMATCH_SHOW}`]: {
+        body: {
+          id: REMATCH_SHOW,
+          title: "Severance",
+          type: "tv_show",
+          seasons: [
+            {
+              season_number: 2,
+              available: 0,
+              total: 1,
+              size: 0,
+              episodes: [
+                {
+                  id: REMATCH_EPISODE,
+                  season_number: 2,
+                  episode_number: 1,
+                  title: "Hello, Ms. Cobel",
+                  monitored: true,
+                  status: "missing",
+                  files: [],
+                  air_date: null,
+                  overview: null,
+                  still_path: null,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      [`POST /api/v1/downloads/${D3}/rematch`]: {
+        body: { data: { download_id: D3, status: "unchanged" } },
+      },
+    }),
+  );
+  renderApp("/downloads?view=imported");
+  await screen.findByText("Severance.S02E01.1080p");
+  const row = document.getElementById(`download-${D3}`)!;
+  fireEvent.click(within(row).getByRole("button", { name: "Re-match to the correct title" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Re-match download" });
+  expect(within(dialog).getByLabelText("Search your library or add a new title...")).toHaveValue("Severance");
+  expect(within(dialog).getByRole("checkbox", { name: "TV" })).toBeChecked();
+
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith("/api/v1/library/items?"))).toBe(true));
+  const listCall = calls.find((c) => c.path.startsWith("/api/v1/library/items?"))!;
+  const params = new URLSearchParams(listCall.path.split("?")[1] ?? "");
+  expect(params.get("type")).toBe("tv_show");
+  expect(params.get("q")).toBe("Severance");
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: /Severance/ }));
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "GET" && c.path === `/api/v1/library/items/${REMATCH_SHOW}`)).toBe(true),
+  );
+  expect(
+    await within(dialog).findByText("Choose the episode for Severance:"),
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("This download imported one file, so it maps to a single episode."),
+  ).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: /S02E01 - Hello, Ms. Cobel/ }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === `/api/v1/downloads/${D3}/rematch`)?.body).toEqual({
+      media_item_id: REMATCH_SHOW,
+      episode_id: REMATCH_EPISODE,
+    }),
+  );
+  expect(await screen.findByText("Already matched to that title.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("downloads_change_match_reports_refusals_with_elixir_messages", async () => {
+  const imported = download({
+    id: D3,
+    title: "Arrival.2016.1080p",
+    status: "imported",
+    imported_at: "2026-12-15T12:00:00Z",
+    match_status: null,
+    rematch_eligible: true,
+  });
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [imported] } },
+      "GET /api/v1/library/items": { body: libraryPage([libraryRow()]) },
+      [`POST /api/v1/downloads/${D3}/rematch`]: {
+        status: 422,
+        body: { error: { code: "invalid", message: "multiple_files" } },
+      },
+    }),
+  );
+  renderApp("/downloads?view=imported");
+  await screen.findByText("Arrival.2016.1080p");
+  fireEvent.click(document.getElementById(`row-rematch-${D3}`)!);
+  const dialog = await screen.findByRole("dialog", { name: "Re-match download" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: /Arrival/ }));
+  expect(
+    await screen.findByText("This download has multiple files; per-file re-match isn't supported yet."),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("downloads_change_match_is_hidden_unless_rematch_eligible", async () => {
+  const notEligible = download({
+    id: D3,
+    title: "Arrival.2016.1080p",
+    status: "imported",
+    imported_at: "2026-12-15T12:00:00Z",
+    match_status: null,
+    rematch_eligible: false,
+  });
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [notEligible] } } }));
+  renderApp("/downloads?view=imported");
+  await screen.findByText("Arrival.2016.1080p");
+  expect(document.getElementById(`row-rematch-${D3}`)).toBeNull();
+  fireEvent.click(document.getElementById(`download-details-${D3}`)!);
+  const detail = await screen.findByRole("dialog");
+  expect(document.getElementById(`drawer-rematch-${D3}`)).toBeNull();
+  expect(within(detail).queryByRole("button", { name: "Change match" })).toBeNull();
 });

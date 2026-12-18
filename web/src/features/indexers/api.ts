@@ -11,6 +11,15 @@ export type IndexerHealth = components["schemas"]["IndexerHealth"];
 export type IndexerSearchResult = components["schemas"]["IndexerSearchResult"];
 export type IndexerSearchAllResponse = components["schemas"]["IndexerSearchAllResponse"];
 export type IndexerSearchError = components["schemas"]["IndexerSearchError"];
+export type ManualSearchRequest = components["schemas"]["ManualSearchRequest"];
+export type ManualSearchResponse = components["schemas"]["ManualSearchResponse"];
+export type ManualSearchResult = components["schemas"]["ManualSearchResult"];
+export type ManualGrabRequest = components["schemas"]["ManualGrabRequest"];
+export type ManualGrabOutcome = components["schemas"]["ManualGrabOutcome"];
+export type ExistingFilesSummary = components["schemas"]["ExistingFilesSummary"];
+export type BlockingDownload = components["schemas"]["BlockingDownload"];
+export type IndexerScoreBreakdown = components["schemas"]["IndexerScoreBreakdown"];
+export type PriorAttempt = components["schemas"]["PriorAttempt"];
 export type IndexerCardigannDefinition = components["schemas"]["IndexerCardigannDefinition"];
 export type IndexerCardigannTestResult = components["schemas"]["IndexerCardigannTestResult"];
 export type IndexerDefinitionSyncStats = components["schemas"]["IndexerDefinitionSyncStats"];
@@ -184,6 +193,22 @@ export function searchQuery(params: SearchRequest) {
       return data;
     },
   });
+}
+
+/** Profile-aware manual search from the media detail page (`POST /api/v1/indexers/search/manual`). */
+export async function manualSearch(body: ManualSearchRequest): Promise<ManualSearchResponse> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/search/manual", { body });
+  check(response.ok, error);
+  if (!data) throw new Error("could not search indexers");
+  return data;
+}
+
+/** Manual grab of a manual-search result (`POST /api/v1/indexers/grab`). */
+export async function manualGrab(body: ManualGrabRequest): Promise<ManualGrabOutcome> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/grab", { body });
+  check(response.ok, error);
+  if (!data) throw new Error("could not start download");
+  return data;
 }
 
 export async function createIndexer(body: IndexerConfigInput): Promise<IndexerConfig> {

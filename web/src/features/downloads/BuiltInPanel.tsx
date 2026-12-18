@@ -97,6 +97,9 @@ export function BuiltInPanel() {
               {running ? t("Unknown") : t("Off")}
             </span>
             <div className="flex items-center gap-2 ml-auto">
+              {/* Elixir hides Enable when enabled comes from the environment; this port's
+                  backend reports `enable_locked` because it cannot start the managed engine,
+                  so the control is omitted rather than looking like it works. */}
               {!running && !enableLocked && (
                 <button
                   id="built-in-enable"

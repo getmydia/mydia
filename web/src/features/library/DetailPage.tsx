@@ -5,16 +5,34 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { NotFound } from "../../app/NotFound";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
+import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { flashNext } from "../collections/flash";
+import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
 import { CopyStreamLink } from "../streaming/CopyStreamLink";
 import { nextUpQuery, progressQuery } from "../streaming/queries";
+import {
+  episodeSearchMessage,
+  itemSearchMessage,
+  seasonSearchMessage,
+} from "./autoSearch";
+import { FileDeleteModal,
+  ItemDeleteModal,
+  SeasonDeleteModal,
+  type DeleteMode,
+  type SeasonFilePlan,
+  heldSeasonEpisodeIds,
+  itemDeletedMessage,
+  seasonFilePlan,
+} from "./deleteUi";
+import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
 import { usePageTitle } from "./usePageTitle";
@@ -31,6 +49,7 @@ import { EpisodeMonitoringMenu, FileRow, SeasonList, formatDate, presetLabel } f
 type Detail = components["schemas"]["LibraryMediaDetail"];
 type Preset = components["schemas"]["LibraryMonitoringPreset"];
 type ShowStatus = components["schemas"]["ShowStatus"];
+type MediaFile = components["schemas"]["LibraryMediaFile"];
 
 const detailKey = (id: string) => [...libraryKey, "item", id] as const;
 
@@ -197,6 +216,7 @@ function useEdits(id: string) {
     fn: (v: V) => Promise<{ data?: R; error?: unknown; response: Response }>,
     failureText: string,
     notice?: (data: R | undefined, v: V) => string,
+    invalidate = true,
   ): UseMutationOptions<R | undefined, Error, V> => ({
     mutationFn: async (v: V) => {
       const { data, error, response } = await fn(v);
@@ -211,7 +231,10 @@ function useEdits(id: string) {
       if (notice) setNotice(notice(data, v));
     },
     onError: () => setFailure(failureText),
-    onSettled: () => refresh(queryClient),
+    onSettled: () => {
+      // Queueing a search does not change what the detail response holds.
+      if (invalidate) refresh(queryClient);
+    },
   });
   const category = useMutation(
     options(
@@ -287,6 +310,46 @@ function useEdits(id: string) {
       },
     ),
   );
+  const seasonSubtitles = useMutation(
+    options(
+      (season: number) =>
+        api.POST("/api/v1/subtitles/seasons/{season_number}/fetch", {
+          params: { path: { season_number: season } },
+          body: { media_item_id: id },
+        }),
+      t("An error occurred"),
+      (_data, season) => t("Fetching subtitles for season %{number}...", { number: season }),
+    ),
+  );
+  const autoItem = useMutation(
+    options(
+      (_v: { type: string; title: string }) =>
+        api.POST("/api/v1/library/items/{id}/search", { params: { path } }),
+      t("Could not queue the search"),
+      (data, v) => itemSearchMessage(t, v.type, v.title, data?.conflict === true),
+      false,
+    ),
+  );
+  const autoSeason = useMutation(
+    options(
+      (season: number) =>
+        api.POST("/api/v1/library/items/{id}/seasons/{season}/search", {
+          params: { path: { id, season } },
+        }),
+      t("Could not queue the search"),
+      (data, season) => seasonSearchMessage(t, season, data?.conflict === true),
+      false,
+    ),
+  );
+  const autoEpisode = useMutation(
+    options(
+      (v: { id: string; season: number; episode: number }) =>
+        api.POST("/api/v1/library/episodes/{id}/search", { params: { path: { id: v.id } } }),
+      t("Could not queue the search"),
+      (data, v) => episodeSearchMessage(t, v.season, v.episode, data?.conflict === true),
+      false,
+    ),
+  );
   return {
     category,
     monitoring,
@@ -295,12 +358,182 @@ function useEdits(id: string) {
     episode,
     season,
     preset,
+    seasonSubtitles,
+    autoItem,
+    autoSeason,
+    autoEpisode,
     failure,
     notice,
     dismiss: () => {
       setFailure(null);
       setNotice(null);
     },
+  };
+}
+
+function apiErrorMessage(error: unknown): string | undefined {
+  const inner = (error as { error?: unknown } | undefined)?.error;
+  if (inner && typeof inner === "object" && "message" in inner) {
+    const message = String((inner as { message?: unknown }).message ?? "");
+    return message || undefined;
+  }
+  return undefined;
+}
+
+function fileDeleteSuccessMessage(t: ReturnType<typeof useT>, mode: DeleteMode): string {
+  if (mode === "permanent") return t("Media file deleted, including the file on disk");
+  if (mode === "library_only") return t("Media file removed from library, file kept on disk");
+  return t("Moved to trash. Restore it from Configuration > Trash until it's purged.");
+}
+
+function seasonDeleteSuccessMessage(t: ReturnType<typeof useT>, mode: DeleteMode, count: number): string {
+  if (mode === "permanent") {
+    return t.nt("Deleted %{count} file, including from disk", "Deleted %{count} files, including from disk", count);
+  }
+  if (mode === "library_only") {
+    return t.nt(
+      "Removed %{count} file from the library, kept on disk",
+      "Removed %{count} files from the library, kept on disk",
+      count,
+    );
+  }
+  return t.nt("Moved %{count} file to trash", "Moved %{count} files to trash", count);
+}
+
+/** Delete controls on the media detail page (`MediaLive.Show`'s item, file and season deletes). */
+function useDeletes(item: Detail) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [itemDeleteOpen, setItemDeleteOpen] = useState(false);
+  const [itemDeleteFiles, setItemDeleteFiles] = useState(true);
+  const [fileToDelete, setFileToDelete] = useState<MediaFile | null>(null);
+  const [seasonPlan, setSeasonPlan] = useState<SeasonFilePlan | null>(null);
+
+  const removeItem = useMutation({
+    mutationFn: async (deleteFiles: boolean) => {
+      const { error, response } = await api.DELETE("/api/v1/library/items/{id}", {
+        params: { path: { id: item.id }, query: { delete_files: deleteFiles } },
+      });
+      if (error || !response.ok) throw new Error("delete failed", { cause: error });
+    },
+    onSuccess: (_data, deleteFiles) => {
+      setItemDeleteOpen(false);
+      flashNext({ kind: "info", text: itemDeletedMessage(t, item.title, deleteFiles) });
+      void refresh(queryClient);
+      void navigate({ to: item.type === "tv_show" ? "/tv" : "/movies" });
+    },
+    onError: () => {
+      setItemDeleteOpen(false);
+      toastFlash("error", t("Failed to delete %{title}", { title: item.title }));
+    },
+  });
+
+  const deleteFile = useMutation({
+    mutationFn: async ({ file, mode }: { file: MediaFile; mode: DeleteMode }) => {
+      try {
+        const { error, response } = await api.DELETE("/api/v1/library/files/{id}", {
+          params: { path: { id: file.id }, query: { mode } },
+        });
+        if (error || !response.ok) {
+          let message = apiErrorMessage(error);
+          if (!message) {
+            try {
+              const body = (await response.clone().json()) as { error?: { message?: string } } | null;
+              message = body?.error?.message ?? undefined;
+            } catch {
+              // A response without a JSON error body falls back to the generic flash.
+            }
+          }
+          return { ok: false, message };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false };
+      }
+    },
+    onSuccess: (result, { mode }) => {
+      setFileToDelete(null);
+      if (result.ok) {
+        toastFlash("info", fileDeleteSuccessMessage(t, mode));
+      } else {
+        toastFlash("error", result.message ?? t("Failed to delete media file"));
+      }
+      void refresh(queryClient);
+    },
+    onError: () => {
+      setFileToDelete(null);
+      toastFlash("error", t("Failed to delete media file"));
+    },
+  });
+
+  const deleteSeason = useMutation({
+    mutationFn: async ({ plan, mode, unmonitor }: { plan: SeasonFilePlan; mode: DeleteMode; unmonitor: boolean }) => {
+      const failed = new Set<string>();
+      await Promise.all(
+        plan.files.map(async (file) => {
+          try {
+            const { error, response } = await api.DELETE("/api/v1/library/files/{id}", {
+              params: { path: { id: file.id }, query: { mode } },
+            });
+            if (error || !response.ok) failed.add(file.id);
+          } catch {
+            failed.add(file.id);
+          }
+        }),
+      );
+      if (unmonitor) {
+        const held = heldSeasonEpisodeIds(plan, failed);
+        await Promise.all(
+          plan.episodeIds
+            .filter((id) => !held.has(id))
+            .map(async (id) => {
+              try {
+                await api.PATCH("/api/v1/library/episodes/{id}", {
+                  params: { path: { id } },
+                  body: { monitored: false },
+                });
+              } catch {
+                // The file deletes are what the dialog promised; a failed unmonitor is retried from the list.
+              }
+            }),
+        );
+      }
+      return { okCount: plan.files.length - failed.size, failedCount: failed.size, mode };
+    },
+    onSuccess: ({ okCount, failedCount, mode }) => {
+      toastFlash("info", seasonDeleteSuccessMessage(t, mode, okCount));
+      if (failedCount > 0) {
+        toastFlash(
+          "error",
+          t.nt("%{count} file could not be removed", "%{count} files could not be removed", failedCount),
+        );
+      }
+      void refresh(queryClient);
+    },
+    onError: () => toastFlash("error", t("Failed to delete media file")),
+  });
+
+  const openSeasonDelete = (seasonNumber: number) => {
+    const plan = seasonFilePlan(item.seasons, seasonNumber);
+    // `show_season_delete_confirm`: a season with no files at all opens nothing.
+    if (plan.files.length === 0 && plan.blockedCount === 0) return;
+    setSeasonPlan(plan);
+  };
+
+  return {
+    itemDeleteOpen,
+    setItemDeleteOpen,
+    itemDeleteFiles,
+    setItemDeleteFiles,
+    removeItem,
+    fileToDelete,
+    setFileToDelete,
+    deleteFile,
+    seasonPlan,
+    setSeasonPlan,
+    deleteSeason,
+    openSeasonDelete,
   };
 }
 
@@ -356,7 +589,10 @@ function Detail({ item }: { item: Detail }) {
   const today = todayInZone((me?.preferences as Record<string, unknown> | undefined)?.time_zone);
   const canEdit = canEditMedia(me?.role);
   const edits = useEdits(item.id);
+  const deletes = useDeletes(item);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [searchTarget, setSearchTarget] = useState<ManualSearchTarget | null>(null);
+  const openManualSearch = (target: ManualSearchTarget) => setSearchTarget(target);
 
   const backdrop = backdropUrl(item.backdrop_path);
   const original = item.original_title && item.original_title !== item.title ? item.original_title : null;
@@ -393,19 +629,76 @@ function Detail({ item }: { item: Detail }) {
           <div>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h1 className="text-2xl font-bold md:text-4xl">{item.title}</h1>
-              {canEdit && (
+              <div className="flex items-center gap-2">
+                {canEdit && (item.type === "movie" || item.type === "tv_show") && (
+                  <button
+                    type="button"
+                    id="auto-search-button"
+                    className="btn btn-primary btn-sm gap-1"
+                    disabled={edits.autoItem.isPending}
+                    onClick={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
+                  >
+                    {edits.autoItem.isPending ? (
+                      <>
+                        <span className="loading loading-spinner loading-sm" /> {t("Searching...")}
+                      </>
+                    ) : (
+                      <>
+                        <HeroIcon name="hero-bolt" className="h-4 w-4" /> {t("Auto")}
+                      </>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
-                  id="media-monitor-toggle"
-                  className={`btn btn-sm gap-1 ${item.monitored ? "btn-primary" : "btn-ghost"}`}
-                  aria-pressed={item.monitored}
-                  disabled={edits.monitoring.isPending}
-                  onClick={() => edits.monitoring.mutate(!item.monitored)}
+                  id="manual-search-button"
+                  className="btn btn-outline btn-sm gap-1"
+                  title={t("Manual Search")}
+                  onClick={() =>
+                    openManualSearch(
+                      item.type === "movie"
+                        ? {
+                            kind: "movie",
+                            mediaItemId: item.id,
+                            title: item.title,
+                            year: item.year,
+                          }
+                        : { kind: "show", mediaItemId: item.id, title: item.title },
+                    )
+                  }
                 >
-                  <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
-                  {item.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
+                  <Icon name="magnifying-glass" className="h-4 w-4" />
+                  {t("Manual")}
                 </button>
-              )}
+                {canEdit && (
+                  <>
+                    <button
+                      type="button"
+                      id="media-monitor-toggle"
+                      className={`btn btn-sm gap-1 ${item.monitored ? "btn-primary" : "btn-ghost"}`}
+                      aria-pressed={item.monitored}
+                      disabled={edits.monitoring.isPending}
+                      onClick={() => edits.monitoring.mutate(!item.monitored)}
+                    >
+                      <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
+                      {item.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
+                    </button>
+                    <button
+                      type="button"
+                      id="delete-media-button"
+                      className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-error"
+                      title={t("Delete")}
+                      aria-label={t("Delete")}
+                      onClick={() => {
+                        deletes.setItemDeleteFiles(true);
+                        deletes.setItemDeleteOpen(true);
+                      }}
+                    >
+                      <Icon name="trash" className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             {original && <p className="mt-1 text-base text-base-content/70 md:text-lg">{original}</p>}
           </div>
@@ -603,6 +896,50 @@ function Detail({ item }: { item: Detail }) {
                 canEdit={canEdit}
                 onToggleEpisode={(e) => edits.episode.mutate({ id: e.id, monitored: !e.monitored })}
                 onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}
+                onFetchSubtitles={canEdit ? (season) => edits.seasonSubtitles.mutate(season) : undefined}
+                fetchingSeason={
+                  edits.seasonSubtitles.isPending ? (edits.seasonSubtitles.variables ?? null) : null
+                }
+                onDeleteSeasonFiles={canEdit ? deletes.openSeasonDelete : undefined}
+                onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
+                onAutoSearchSeason={canEdit ? (season) => edits.autoSeason.mutate(season) : undefined}
+                autoSearchingSeason={
+                  canEdit && edits.autoSeason.isPending ? (edits.autoSeason.variables ?? null) : null
+                }
+                onAutoSearchEpisode={
+                  canEdit
+                    ? (episode) =>
+                        edits.autoEpisode.mutate({
+                          id: episode.id,
+                          season: episode.season_number,
+                          episode: episode.episode_number,
+                        })
+                    : undefined
+                }
+                autoSearchingEpisode={
+                  canEdit && edits.autoEpisode.isPending
+                    ? (edits.autoEpisode.variables?.id ?? null)
+                    : null
+                }
+                onManualSearchSeason={(season) =>
+                  openManualSearch({
+                    kind: "season",
+                    mediaItemId: item.id,
+                    title: item.title,
+                    seasonNumber: season,
+                  })
+                }
+                onManualSearchEpisode={(episode) =>
+                  openManualSearch({
+                    kind: "episode",
+                    mediaItemId: item.id,
+                    episodeId: episode.id,
+                    title: item.title,
+                    seasonNumber: episode.season_number,
+                    episodeNumber: episode.episode_number,
+                    episodeTitle: episode.title,
+                  })
+                }
               />
             </section>
           )}
@@ -611,7 +948,13 @@ function Detail({ item }: { item: Detail }) {
             <Section id="media-files" title={t("Files")}>
               <div className="divide-y divide-base-300">
                 {item.files.map((f) => (
-                  <FileRow key={f.id} file={f} />
+                  <FileRow
+                    key={f.id}
+                    file={f}
+                    canEdit={canEdit}
+                    subtitleButtonId={`subtitle-open-file-${f.id}`}
+                    onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
+                  />
                 ))}
               </div>
             </Section>
@@ -625,6 +968,51 @@ function Detail({ item }: { item: Detail }) {
           onClose={() => setCategoryOpen(false)}
           onSave={(category, lock) => edits.category.mutate({ category, category_override: lock }, { onSuccess: () => setCategoryOpen(false) })}
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
+        />
+      )}
+      {searchTarget && (
+        <ManualSearchModal
+          key={`${searchTarget.kind}-${searchTarget.mediaItemId}-${"episodeId" in searchTarget ? searchTarget.episodeId : ""}-${"seasonNumber" in searchTarget ? searchTarget.seasonNumber : ""}`}
+          target={searchTarget}
+          canGrab={canEdit}
+          onClose={() => setSearchTarget(null)}
+        />
+      )}
+      {deletes.itemDeleteOpen && (
+        <ItemDeleteModal
+          title={item.title}
+          deleteFiles={deletes.itemDeleteFiles}
+          busy={deletes.removeItem.isPending}
+          onToggle={deletes.setItemDeleteFiles}
+          onClose={() => {
+            deletes.setItemDeleteOpen(false);
+            deletes.setItemDeleteFiles(true);
+          }}
+          onConfirm={() => deletes.removeItem.mutate(deletes.itemDeleteFiles)}
+        />
+      )}
+      {deletes.fileToDelete && (
+        <FileDeleteModal
+          file={deletes.fileToDelete}
+          busy={deletes.deleteFile.isPending}
+          onClose={() => deletes.setFileToDelete(null)}
+          onConfirm={(mode) => {
+            const file = deletes.fileToDelete;
+            deletes.setFileToDelete(null);
+            if (file) deletes.deleteFile.mutate({ file, mode });
+          }}
+        />
+      )}
+      {deletes.seasonPlan && (
+        <SeasonDeleteModal
+          plan={deletes.seasonPlan}
+          busy={deletes.deleteSeason.isPending}
+          onClose={() => deletes.setSeasonPlan(null)}
+          onConfirm={({ mode, unmonitor }) => {
+            const plan = deletes.seasonPlan;
+            deletes.setSeasonPlan(null);
+            if (plan) deletes.deleteSeason.mutate({ plan, mode, unmonitor });
+          }}
         />
       )}
     </div>

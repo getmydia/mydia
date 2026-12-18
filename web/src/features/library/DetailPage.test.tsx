@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -61,7 +61,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function routes(role: "admin" | "readonly", item: unknown | unknown[], extra = {}) {
+function routes(role: "admin" | "readonly" | "guest", item: unknown | unknown[], extra = {}) {
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user(role) },
@@ -146,15 +146,38 @@ test("episode_toggle_and_preset_menu_call_api", async () => {
   expect(calls.find((c) => c.path.endsWith("/episode-monitoring"))!.body).toEqual({ preset: "future" });
 });
 
+test("season_subtitles_fetch_queues_the_season_job", async () => {
+  const calls = stubApi(
+    routes("admin", detail(), {
+      [`POST /api/v1/subtitles/seasons/2/fetch`]: { status: 202, body: { job_id: 1, conflict: false } },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  const fetch = document.getElementById("season-2-subtitles")!;
+  expect(fetch).toHaveAttribute("aria-label", "Get subtitles for this season");
+  fireEvent.click(fetch);
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/subtitles/seasons/2/fetch")?.body).toEqual({
+      media_item_id: SHOW,
+    }),
+  );
+  expect(await screen.findByText("Fetching subtitles for season 2...")).toBeInTheDocument();
+});
+
 test("edit_controls_hidden_for_readonly", async () => {
   stubApi(routes("readonly", detail()));
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   expect(document.querySelector("#media-monitor-toggle")).toBeNull();
   expect(screen.queryByRole("button", { name: /Unmonitor/ })).toBeNull();
+  expect(document.getElementById("auto-search-button")).toBeNull();
+  expect(document.getElementById("season-2-auto-search")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Auto search" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Click to change category" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "New seasons" })).toBeNull();
   expect(screen.queryByRole("button", { name: /All Episodes/ })).toBeNull();
+  expect(document.getElementById("season-2-subtitles")).toBeNull();
   // The category is still shown.
   const main = await screen.findByRole("main");
   expect(within(main).getByText("TV")).toBeInTheDocument();
@@ -246,4 +269,528 @@ test("category_save_failure_and_monitoring_flashes", async () => {
 
   fireEvent.click(document.querySelector<HTMLElement>("#media-monitor-toggle")!);
   expect(await screen.findByText("Monitoring disabled")).toBeInTheDocument();
+});
+
+const listing = {
+  rows: [],
+  total: 0,
+  total_size: 0,
+  letter_offsets: {},
+  description_match_start: null,
+};
+
+const mediaFile = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  path: `/library/movies/${id}.mp4`,
+  relative_path: `${id}.mp4`,
+  size: 1024,
+  resolution: "1080p",
+  codec: "h264",
+  hdr_format: null,
+  audio_codec: "aac",
+  extra_kind: null,
+  ...over,
+});
+
+test("delete_movie_item_deletes_everything_and_redirects", async () => {
+  const movieId = "00000000-0000-4000-8000-00000000c001";
+  const calls = stubApi(
+    {
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": { body: user("admin") },
+      "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+      "GET /api/v1/library/items": { body: listing },
+      "GET /api/v1/settings/library-paths/options": { body: [] },
+      [`GET /api/v1/library/items/${movieId}`]: {
+        body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, seasons: [], files: [] }),
+      },
+      [`DELETE /api/v1/library/items/${movieId}`]: { status: 204 },
+    } as Parameters<typeof stubApi>[0],
+  );
+  const { router } = renderApp(`/movies/${movieId}`);
+  await screen.findByRole("heading", { level: 1, name: "The Matrix" });
+  fireEvent.click(document.getElementById("delete-media-button")!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete The Matrix?" });
+  expect(within(dialog).getByRole("radio", { name: /Delete from disk/ })).toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete Everything" }));
+
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  expect(calls.find((c) => c.method === "DELETE")!.path).toBe(
+    `/api/v1/library/items/${movieId}?delete_files=true`,
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe("/movies"));
+  expect(await screen.findByText("The Matrix deleted from disk.")).toBeInTheDocument();
+});
+
+test("delete_movie_item_can_keep_files_and_flashes_preserved", async () => {
+  const movieId = "00000000-0000-4000-8000-00000000c002";
+  const calls = stubApi(
+    {
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": { body: user("admin") },
+      "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+      "GET /api/v1/library/items": { body: listing },
+      "GET /api/v1/settings/library-paths/options": { body: [] },
+      [`GET /api/v1/library/items/${movieId}`]: {
+        body: detail({ id: movieId, type: "movie", title: "Akira", original_title: null, seasons: [], files: [] }),
+      },
+      [`DELETE /api/v1/library/items/${movieId}`]: { status: 204 },
+    } as Parameters<typeof stubApi>[0],
+  );
+  const { router } = renderApp(`/media/${movieId}`);
+  await screen.findByRole("heading", { level: 1, name: "Akira" });
+  fireEvent.click(document.getElementById("delete-media-button")!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete Akira?" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Remove from library only/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove from Library" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "DELETE")?.path).toBe(
+      `/api/v1/library/items/${movieId}?delete_files=false`,
+    ),
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe("/movies"));
+  expect(await screen.findByText("Akira removed from library (files preserved)")).toBeInTheDocument();
+});
+
+test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => {
+  const fileA = mediaFile("00000000-0000-4000-8000-00000000f001");
+  const fileB = mediaFile("00000000-0000-4000-8000-00000000f002");
+  const calls = stubApi(
+    routes("admin", detail({ files: [fileA, fileB] }), {
+      [`DELETE /api/v1/library/files/${fileA.id}`]: { status: 204 },
+      [`DELETE /api/v1/library/files/${fileB.id}`]: { status: 204 },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+
+  fireEvent.click(document.getElementById(`file-delete-${fileA.id}`)!);
+  let dialog = await screen.findByRole("dialog", { name: "Delete Media File?" });
+  expect(within(dialog).getByText(fileA.path)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Delete permanently/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+  await waitFor(() =>
+    expect(calls.some((c) => c.path === `/api/v1/library/files/${fileA.id}?mode=permanent`)).toBe(true),
+  );
+  expect(await screen.findByText("Media file deleted, including the file on disk")).toBeInTheDocument();
+
+  await waitFor(() => expect(document.getElementById(`file-delete-${fileB.id}`)).not.toBeNull());
+  fireEvent.click(document.getElementById(`file-delete-${fileB.id}`)!);
+  dialog = await screen.findByRole("dialog", { name: "Delete Media File?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+  await waitFor(() =>
+    expect(calls.some((c) => c.path === `/api/v1/library/files/${fileB.id}?mode=trash`)).toBe(true),
+  );
+  expect(
+    await screen.findByText("Moved to trash. Restore it from Configuration > Trash until it's purged."),
+  ).toBeInTheDocument();
+});
+
+test("delete_file_failure_flashes_the_server_message", async () => {
+  const file = mediaFile("00000000-0000-4000-8000-00000000f201");
+  stubApi(
+    routes("admin", detail({ files: [file] }), {
+      [`DELETE /api/v1/library/files/${file.id}`]: {
+        status: 409,
+        body: { error: { code: "conflict", message: "The bytes could not be moved to the trash" } },
+      },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById(`file-delete-${file.id}`)!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete Media File?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+  expect(await screen.findByText("The bytes could not be moved to the trash")).toBeInTheDocument();
+});
+
+test("delete_season_files_skips_shared_files_and_unmonitors_released_episodes", async () => {
+  const removableFile = mediaFile("00000000-0000-4000-8000-00000000f101", { size: 1024 });
+  const sharedFile = mediaFile("00000000-0000-4000-8000-00000000f102", { size: 2048 });
+  const epReleased = "00000000-0000-4000-8000-00000000e101";
+  const epShared = "00000000-0000-4000-8000-00000000e102";
+  const epOtherSeason = "00000000-0000-4000-8000-00000000e103";
+  const seasons = [
+    {
+      season_number: 2,
+      available: 1,
+      total: 2,
+      size: 3072,
+      episodes: [
+        episode(2, 1, { id: epReleased, files: [removableFile] }),
+        episode(2, 2, { id: epShared, files: [sharedFile] }),
+      ],
+    },
+    {
+      season_number: 1,
+      available: 1,
+      total: 1,
+      size: 2048,
+      episodes: [episode(1, 1, { id: epOtherSeason, files: [sharedFile] })],
+    },
+  ];
+  const calls = stubApi(
+    routes("admin", detail({ seasons }), {
+      [`DELETE /api/v1/library/files/${removableFile.id}`]: { status: 204 },
+      [`DELETE /api/v1/library/files/${sharedFile.id}`]: { status: 204 },
+      [`PATCH /api/v1/library/episodes/${epReleased}`]: { status: 204 },
+      [`PATCH /api/v1/library/episodes/${epShared}`]: { status: 204 },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("season-2-delete-files")!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete files for season 2?" });
+  expect(within(dialog).getByText("1 file")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("1 file is skipped because it also holds episodes from another season"),
+  ).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+
+  await waitFor(() =>
+    expect(calls.some((c) => c.path === `/api/v1/library/files/${removableFile.id}?mode=trash`)).toBe(true),
+  );
+  expect(calls.some((c) => c.method === "DELETE" && c.path.includes(sharedFile.id))).toBe(false);
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`)).toBe(true),
+  );
+  const unmonitor = calls.find((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`)!;
+  expect(unmonitor.body).toEqual({ monitored: false });
+  expect(calls.some((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epShared}`)).toBe(false);
+  expect(await screen.findByText("Moved 1 file to trash")).toBeInTheDocument();
+});
+
+function manualResult(over: Record<string, unknown> = {}) {
+  return {
+    result: {
+      title: "Long.Show.S02.1080p.BluRay.x264",
+      size: 4 * 1024 * 1024 * 1024,
+      seeders: 120,
+      leechers: 8,
+      download_url: "https://example.com/dl/long-show",
+      info_url: "https://example.com/release/long-show",
+      indexer: "Indexer One",
+      downloads: undefined,
+      quality: {
+        resolution: "1080p",
+        source: "BluRay",
+        codec: "x264",
+        audio: "DTS",
+        hdr_format: null,
+        dolby_vision: false,
+        proper: false,
+        repack: false,
+      },
+      download_protocol: "torrent",
+      published_at: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
+      category: 5040,
+    },
+    score: 87.6,
+    breakdown: {
+      age: 1,
+      audio_assumed: false,
+      audio_languages: ["English"],
+      custom_format_score: 0,
+      freeleech: 0,
+      identity_penalty: 0,
+      language_matches: 0,
+      language_rank: 0,
+      limit_violation: "resolution too low",
+      quality: 100,
+      seeder_penalty: 0,
+      seeders: 20,
+      size: 5,
+      tag_bonus: 0,
+      title_match: 10,
+      total: 87.6,
+    },
+    limit_violation: "resolution too low",
+    prior_attempt: {
+      kind: "failed",
+      reason: "permission denied",
+      at: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+    },
+    limit_reason: "daily grab limit reached (5/5)",
+    stream_position: 0,
+    ...over,
+  };
+}
+
+function manualSearchResponse(over: Record<string, unknown> = {}) {
+  return {
+    query: "Long Show",
+    results: [manualResult()],
+    indexer_errors: [{ indexer: "Bad Indexer", error: "Timed out", error_type: "timeout" }],
+    indexers_searched: 2,
+    existing_files: {
+      kind: "season",
+      filename: null,
+      resolution: "1080p",
+      codec: "AVC",
+      size: null,
+      source: "BluRay",
+      on_disk: 1,
+      total: 3,
+      extra_count: 0,
+    },
+    blocking_downloads: [
+      {
+        id: "00000000-0000-4000-8000-0000000000d1",
+        title: "Long.Show.S02.1080p.WEB-DL",
+        status: "downloading",
+        inserted_at: "2026-12-16T10:00:00Z",
+        updated_at: "2026-12-16T10:05:00Z",
+        metadata: {},
+        download_url: null,
+        download_client: "qbit",
+        download_client_id: "hash-1",
+        media_item_id: SHOW,
+        episode_id: null,
+        library_path_id: null,
+        indexer: "Indexer One",
+      },
+    ],
+    ...over,
+  };
+}
+
+const grabOutcome = {
+  download: {
+    id: "00000000-0000-4000-8000-0000000000d9",
+    title: "Long.Show.S02.1080p.BluRay.x264",
+    indexer: "Indexer One",
+    download_url: "https://example.com/dl/long-show",
+    media_item_id: SHOW,
+    episode_id: null,
+    library_path_id: null,
+    download_client: "qbit",
+    download_client_id: "hash-9",
+    metadata: {},
+    inserted_at: "2026-12-16T10:00:00Z",
+    updated_at: "2026-12-16T10:00:00Z",
+  },
+  target: {
+    media_item_id: SHOW,
+    episode_id: null,
+    season_number: null,
+    season_pack: false,
+    library_path_id: null,
+    client_name: null,
+    category: null,
+  },
+};
+
+test("detail_manual_search_shows_results_context_and_grabs", async () => {
+  const calls = stubApi(
+    routes("admin", detail(), {
+      "POST /api/v1/indexers/search/manual": { body: manualSearchResponse() },
+      "POST /api/v1/indexers/grab": { status: 201, body: grabOutcome },
+    }),
+  );
+  const { queryClient } = renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+  fireEvent.click(document.getElementById("manual-search-button")!);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "Manual Search" })).toBeInTheDocument();
+  expect(within(dialog).getByText("for Long Show")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/search/manual")?.body).toEqual({
+      query: "Long Show",
+      media_item_id: SHOW,
+    }),
+  );
+
+  expect(await within(dialog).findByText("Long.Show.S02.1080p.BluRay.x264")).toBeInTheDocument();
+  expect(within(dialog).getByText("Searching for:")).toBeInTheDocument();
+  expect(within(dialog).getByText("1/3 episodes on disk · mostly 1080p BluRay AVC")).toBeInTheDocument();
+  expect(within(dialog).getByText(/Long\.Show\.S02\.1080p\.WEB-DL/)).toBeInTheDocument();
+  expect(within(dialog).getByText("is already downloading.")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("New grabs for this movie are blocked until it finishes or is removed."),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByText("Failed 3h ago")).toBeInTheDocument();
+  expect(within(dialog).getByText("permission denied")).toBeInTheDocument();
+  expect(within(dialog).getByText("daily grab limit reached (5/5)")).toBeInTheDocument();
+  expect(within(dialog).getByText("Outside profile limits: resolution too low")).toBeInTheDocument();
+  expect(within(dialog).getByText(/Bad Indexer: Timed out/)).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/grab")?.body).toMatchObject({
+      media_item_id: SHOW,
+      result: { download_url: "https://example.com/dl/long-show", title: "Long.Show.S02.1080p.BluRay.x264" },
+    }),
+  );
+  expect(await within(dialog).findByTitle("Grabbed")).toBeDisabled();
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["downloads"] }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+});
+
+test("detail_manual_search_grab_is_hidden_for_readonly", async () => {
+  stubApi(
+    routes("readonly", detail(), {
+      "POST /api/v1/indexers/search/manual": { body: manualSearchResponse({ existing_files: null, blocking_downloads: [] }) },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("manual-search-button")!);
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("Long.Show.S02.1080p.BluRay.x264")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Download" })).toBeNull();
+  expect(document.getElementById("manual-download-0")).toBeNull();
+});
+
+test("detail_season_and_episode_manual_search_send_their_context", async () => {
+  const ep = episode(2, 3);
+  const calls = stubApi(
+    routes("admin", detail(), {
+      "POST /api/v1/indexers/search/manual": (call: Call) => ({
+        body: manualSearchResponse({
+          query: (call.body as { query?: string }).query ?? "",
+          existing_files: null,
+          blocking_downloads: [],
+          results: [],
+        }),
+      }),
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+
+  fireEvent.click(document.getElementById("season-2-manual-search")!);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path === "/api/v1/indexers/search/manual").at(-1)?.body).toEqual({
+      query: "Long Show S02",
+      media_item_id: SHOW,
+      season_number: 2,
+    }),
+  );
+  expect(await screen.findByText("for Long Show - Season 2")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("manual-search-close")!);
+
+  fireEvent.click(document.getElementById(`episode-${ep.id}-manual-search`)!);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path === "/api/v1/indexers/search/manual").at(-1)?.body).toEqual({
+      query: "Long Show S02E03",
+      media_item_id: SHOW,
+      episode_id: ep.id,
+    }),
+  );
+  expect(await screen.findByText("for Episode")).toBeInTheDocument();
+  expect(await screen.findByText("No Results Found")).toBeInTheDocument();
+});
+
+test("detail_movie_manual_search_uses_title_and_year", async () => {
+  const movieId = "00000000-0000-4000-8000-00000000c001";
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+    "GET /api/v1/library/items": { body: { rows: [], total: 0, total_size: 0, letter_offsets: {}, description_match_start: null } },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    [`GET /api/v1/library/items/${movieId}`]: {
+      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, year: 1999, seasons: [], files: [] }),
+    },
+    "POST /api/v1/indexers/search/manual": { body: manualSearchResponse({ query: "The Matrix 1999", results: [], existing_files: null, blocking_downloads: [] }) },
+  } as Parameters<typeof stubApi>[0]);
+  renderApp(`/movies/${movieId}`);
+  await screen.findByRole("heading", { level: 1, name: "The Matrix" });
+  fireEvent.click(document.getElementById("manual-search-button")!);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path === "/api/v1/indexers/search/manual")?.body).toEqual({
+      query: "The Matrix 1999",
+      media_item_id: movieId,
+    }),
+  );
+  expect(await screen.findByText("for The Matrix")).toBeInTheDocument();
+});
+
+test("auto_search_item_queues_and_flashes_conflict_and_failure", async () => {
+  const calls = stubApi(
+    routes("admin", detail(), {
+      [`POST /api/v1/library/items/${SHOW}/search`]: [
+        { body: { queued: true, conflict: false, job_id: 1 } },
+        { body: { queued: true, conflict: true, job_id: 1 } },
+        { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      ],
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  const button = document.getElementById("auto-search-button")!;
+  expect(button).toHaveTextContent("Auto");
+  fireEvent.click(button);
+  expect(await screen.findByText("Searching for all missing episodes of Long Show...")).toBeInTheDocument();
+  const first = calls.find((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`)!;
+  expect(first.headers.get("x-mydia-csrf")).toBe("1");
+
+  fireEvent.click(document.getElementById("auto-search-button")!);
+  expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("auto-search-button")!);
+  expect(await screen.findByText("Could not queue the search")).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`)).toHaveLength(3);
+});
+
+test("auto_search_movie_uses_the_movie_message", async () => {
+  const movieId = "00000000-0000-4000-8000-00000000c101";
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+    "GET /api/v1/library/items": { body: { rows: [], total: 0, total_size: 0, letter_offsets: {}, description_match_start: null } },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    [`GET /api/v1/library/items/${movieId}`]: {
+      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, year: 1999, seasons: [], files: [] }),
+    },
+    [`POST /api/v1/library/items/${movieId}/search`]: { body: { queued: true, conflict: false, job_id: 1 } },
+  } as Parameters<typeof stubApi>[0]);
+  renderApp(`/movies/${movieId}`);
+  await screen.findByRole("heading", { level: 1, name: "The Matrix" });
+  fireEvent.click(document.getElementById("auto-search-button")!);
+  expect(await screen.findByText("Searching indexers for The Matrix...")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/items/${movieId}/search`)).toBe(true);
+});
+
+test("auto_search_season_and_episode_queue_and_flash", async () => {
+  const ep = episode(2, 3);
+  const calls = stubApi(
+    routes("admin", detail(), {
+      [`POST /api/v1/library/items/${SHOW}/seasons/2/search`]: { body: { queued: true, conflict: false, job_id: 1 } },
+      [`POST /api/v1/library/episodes/${ep.id}/search`]: [
+        { body: { queued: true, conflict: false, job_id: 2 } },
+        { body: { queued: true, conflict: true, job_id: 2 } },
+      ],
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+
+  const season = document.getElementById("season-2-auto-search")!;
+  expect(season).toHaveAttribute("aria-label", "Auto search season");
+  expect(season).toHaveTextContent("Auto");
+  fireEvent.click(season);
+  expect(await screen.findByText("Searching for season 2 (preferring season pack)...")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/seasons/2/search`)).toBe(true);
+
+  const row = screen.getByText("Episode 3").closest("li")!;
+  const episodeButton = within(row).getByRole("button", { name: "Auto search" });
+  expect(episodeButton).toHaveAttribute("id", `episode-${ep.id}-auto-search`);
+  fireEvent.click(episodeButton);
+  expect(await screen.findByText("Searching for S2E3...")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/episodes/${ep.id}/search`)).toBe(true);
+
+  fireEvent.click(within(row).getByRole("button", { name: "Auto search" }));
+  expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+});
+
+test("auto_search_controls_hidden_for_guest", async () => {
+  stubApi(routes("guest", detail()));
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  expect(document.getElementById("auto-search-button")).toBeNull();
+  expect(document.getElementById("season-2-auto-search")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Auto search" })).toBeNull();
 });

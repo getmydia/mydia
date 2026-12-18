@@ -216,6 +216,36 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   stop();
 });
 
+test("download_activity_refreshes_downloads_library_and_nav_queries", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  const keys = () => spy.mock.calls.map(([filters]) => (filters as { queryKey: unknown }).queryKey);
+
+  // `library.item_updated` is already wired: every library query (listing,
+  // home, calendar, detail) invalidates off it.
+  es.emit("library.item_updated");
+  expect(keys()).toEqual(expect.arrayContaining([["library"]]));
+  spy.mockClear();
+
+  for (const topic of [
+    "download.started",
+    "download.updated",
+    "download.completed",
+    "download.failed",
+    "download.imported",
+  ]) {
+    es.emit(topic);
+    expect(keys()).toEqual(
+      expect.arrayContaining([["downloads", "list"], ["nav", "downloads-active"], ["library"]]),
+    );
+    spy.mockClear();
+  }
+  stop();
+});
+
 test("running_jobs_follow_the_status_tracker_rules", async () => {
   const { visibleJobs, workerName } = await import("./navData");
   expect(workerName("Mydia.Jobs.LibraryScanner")).toBe("Library scanner");

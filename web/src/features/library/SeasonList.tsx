@@ -6,6 +6,8 @@ import { stillUrl } from "../../app/media";
 import { getLocale, useT } from "../../i18n";
 import { CopyStreamLink } from "../streaming/CopyStreamLink";
 import { progressQuery } from "../streaming/queries";
+import { SubtitleFileControls } from "../subtitles/SubtitleManager";
+import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { ProgressBar, StatusBadge, formatFileSize } from "./PosterCard";
 
@@ -205,7 +207,18 @@ function bestResolution(files: File[]): string | null {
 
 const fileName = (f: File) => (f.relative_path ?? f.path ?? "").split("/").pop() ?? "";
 
-export function FileRow({ file }: { file: File }) {
+export function FileRow({
+  file,
+  canEdit,
+  subtitleButtonId = `subtitle-open-${file.id}`,
+  onDeleteFile,
+}: {
+  file: File;
+  canEdit?: boolean;
+  subtitleButtonId?: string;
+  onDeleteFile?: (file: File) => void;
+}) {
+  const t = useT();
   const parts = [file.resolution, file.codec, file.audio_codec, file.hdr_format].filter(Boolean);
   return (
     <div className="flex flex-wrap items-center gap-2 py-1 text-sm" id={`file-${file.id}`}>
@@ -220,6 +233,19 @@ export function FileRow({ file }: { file: File }) {
         </span>
       ))}
       <span className="font-mono text-xs text-base-content/70">{formatFileSize(file.size)}</span>
+      <SubtitleFileControls file={file} canEdit={!!canEdit} buttonId={subtitleButtonId} />
+      {canEdit && onDeleteFile && (
+        <button
+          id={`file-delete-${file.id}`}
+          type="button"
+          className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-error"
+          title={t("Delete file")}
+          aria-label={t("Delete file")}
+          onClick={() => onDeleteFile(file)}
+        >
+          <Icon name="trash" className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }
@@ -227,11 +253,19 @@ export function FileRow({ file }: { file: File }) {
 function EpisodeRow({
   episode,
   canEdit,
+  autoSearching = false,
   onToggle,
+  onDeleteFile,
+  onManualSearch,
+  onAutoSearch,
 }: {
   episode: Episode;
   canEdit: boolean;
+  autoSearching?: boolean;
   onToggle: (e: Episode) => void;
+  onDeleteFile?: (file: File) => void;
+  onManualSearch?: () => void;
+  onAutoSearch?: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -300,13 +334,42 @@ function EpisodeRow({
             <Icon name="bookmark" solid={episode.monitored} className="h-4 w-4" />
           </button>
         )}
+        {onAutoSearch && (
+          <button
+            type="button"
+            id={`episode-${episode.id}-auto-search`}
+            className="btn btn-ghost btn-sm btn-square"
+            disabled={autoSearching}
+            title={t("Auto search")}
+            aria-label={t("Auto search")}
+            onClick={onAutoSearch}
+          >
+            {autoSearching ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <HeroIcon name="hero-bolt" className="size-4 text-primary" />
+            )}
+          </button>
+        )}
+        {onManualSearch && (
+          <button
+            type="button"
+            id={`episode-${episode.id}-manual-search`}
+            className="btn btn-ghost btn-sm btn-square"
+            title={t("Manual search")}
+            aria-label={t("Manual search")}
+            onClick={onManualSearch}
+          >
+            <Icon name="magnifying-glass" className="h-4 w-4" />
+          </button>
+        )}
       </div>
       {open && (
         <div id={`episode-${episode.id}-detail`} className="mt-2 space-y-2 pl-14 text-sm">
           {still && <img src={still} alt="" className="max-h-32 rounded" loading="lazy" />}
           {episode.overview && <p className="text-base-content/70">{episode.overview}</p>}
           {episode.files.map((f) => (
-            <FileRow key={f.id} file={f} />
+            <FileRow key={f.id} file={f} canEdit={canEdit} onDeleteFile={onDeleteFile} />
           ))}
           {playable && <CopyStreamLink fileId={playable.id} />}
         </div>
@@ -318,16 +381,33 @@ function EpisodeRow({
 function EpisodeList({
   episodes,
   canEdit,
+  autoSearchingEpisode,
   onToggle,
+  onDeleteFile,
+  onManualSearchEpisode,
+  onAutoSearchEpisode,
 }: {
   episodes: Episode[];
   canEdit: boolean;
+  autoSearchingEpisode?: string | null;
   onToggle: (e: Episode) => void;
+  onDeleteFile?: (file: File) => void;
+  onManualSearchEpisode?: (e: Episode) => void;
+  onAutoSearchEpisode?: (e: Episode) => void;
 }) {
   return (
     <ul className="divide-y divide-base-200 rounded-lg bg-base-100">
       {episodes.map((e) => (
-        <EpisodeRow key={e.id} episode={e} canEdit={canEdit} onToggle={onToggle} />
+        <EpisodeRow
+          key={e.id}
+          episode={e}
+          canEdit={canEdit}
+          autoSearching={autoSearchingEpisode === e.id}
+          onToggle={onToggle}
+          onDeleteFile={onDeleteFile}
+          onManualSearch={onManualSearchEpisode ? () => onManualSearchEpisode(e) : undefined}
+          onAutoSearch={onAutoSearchEpisode ? () => onAutoSearchEpisode(e) : undefined}
+        />
       ))}
     </ul>
   );
@@ -337,19 +417,37 @@ function Chunks({
   season,
   list,
   canEdit,
+  autoSearchingEpisode,
   onToggle,
+  onDeleteFile,
+  onManualSearchEpisode,
+  onAutoSearchEpisode,
 }: {
   season: number;
   list: Episode[];
   canEdit: boolean;
+  autoSearchingEpisode?: string | null;
   onToggle: (e: Episode) => void;
+  onDeleteFile?: (file: File) => void;
+  onManualSearchEpisode?: (e: Episode) => void;
+  onAutoSearchEpisode?: (e: Episode) => void;
 }) {
   const t = useT();
   const chunks = episodeChunks(list);
   // Keys toggled away from their default: the newest chunk starts open, the rest closed.
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   if (chunks.length === 1 && chunks[0]!.label === null) {
-    return <EpisodeList episodes={chunks[0]!.episodes} canEdit={canEdit} onToggle={onToggle} />;
+    return (
+      <EpisodeList
+        episodes={chunks[0]!.episodes}
+        canEdit={canEdit}
+        autoSearchingEpisode={autoSearchingEpisode}
+        onToggle={onToggle}
+        onDeleteFile={onDeleteFile}
+        onManualSearchEpisode={onManualSearchEpisode}
+        onAutoSearchEpisode={onAutoSearchEpisode}
+      />
+    );
   }
   return (
     <>
@@ -374,7 +472,17 @@ function Chunks({
               <span className="text-sm font-medium">{t("Episodes %{range}", { range: c.label ?? "" })}</span>
               <span className="text-xs text-base-content/60">{c.episodes.length}</span>
             </button>
-            {open && <EpisodeList episodes={c.episodes} canEdit={canEdit} onToggle={onToggle} />}
+            {open && (
+              <EpisodeList
+                episodes={c.episodes}
+                canEdit={canEdit}
+                autoSearchingEpisode={autoSearchingEpisode}
+                onToggle={onToggle}
+                onDeleteFile={onDeleteFile}
+                onManualSearchEpisode={onManualSearchEpisode}
+                onAutoSearchEpisode={onAutoSearchEpisode}
+              />
+            )}
           </div>
         );
       })}
@@ -394,21 +502,42 @@ function SeasonSection({
   expanded,
   onExpand,
   canEdit,
+  autoSearchingSeason = false,
+  autoSearchingEpisode,
   onToggleEpisode,
   onToggleSeason,
+  onFetchSubtitles,
+  fetchingSubtitles,
+  onDeleteSeasonFiles,
+  onDeleteFile,
+  onAutoSearchSeason,
+  onAutoSearchEpisode,
+  onManualSearchSeason,
+  onManualSearchEpisode,
 }: {
   season: Season;
   expanded: boolean;
   onExpand: () => void;
   canEdit: boolean;
+  autoSearchingSeason?: boolean;
+  autoSearchingEpisode?: string | null;
   onToggleEpisode: (e: Episode) => void;
   onToggleSeason: (season: number, monitored: boolean) => void;
+  onFetchSubtitles?: (season: number) => void;
+  fetchingSubtitles?: boolean;
+  onDeleteSeasonFiles?: (seasonNumber: number) => void;
+  onDeleteFile?: (file: File) => void;
+  onAutoSearchSeason?: (seasonNumber: number) => void;
+  onAutoSearchEpisode?: (episode: Episode) => void;
+  onManualSearchSeason?: (seasonNumber: number) => void;
+  onManualSearchEpisode?: (episode: Episode) => void;
 }) {
   const t = useT();
   const eps = season.episodes;
   const missing = eps.filter((e) => e.status === "missing").length;
   const upcoming = eps.filter((e) => e.status === "upcoming").length;
   const downloading = eps.filter((e) => e.status === "downloading").length;
+  const hasFiles = eps.some((e) => e.files.length > 0);
   const state = seasonState(eps);
   const tooltip = {
     all: t("Unmonitor season"),
@@ -462,10 +591,78 @@ function SeasonSection({
             <Icon name="bookmark" solid={state === "all"} className="h-4 w-4" />
           </button>
         )}
+        {onAutoSearchSeason && (
+          <button
+            type="button"
+            id={`season-${season.season_number}-auto-search`}
+            className="btn btn-ghost btn-sm gap-1"
+            disabled={autoSearchingSeason}
+            aria-label={t("Auto search season")}
+            title={t("Auto search season")}
+            onClick={() => onAutoSearchSeason(season.season_number)}
+          >
+            {autoSearchingSeason ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <HeroIcon name="hero-bolt" className="size-4 text-primary" />
+            )}
+            {t("Auto")}
+          </button>
+        )}
+        {onManualSearchSeason && (
+          <button
+            type="button"
+            id={`season-${season.season_number}-manual-search`}
+            className="btn btn-ghost btn-sm btn-square"
+            aria-label={t("Manual search")}
+            title={t("Manual search")}
+            onClick={() => onManualSearchSeason(season.season_number)}
+          >
+            <Icon name="magnifying-glass" className="h-4 w-4" />
+          </button>
+        )}
+        {onFetchSubtitles && (
+          <button
+            type="button"
+            id={`season-${season.season_number}-subtitles`}
+            className="btn btn-ghost btn-sm btn-square"
+            aria-label={t("Get subtitles for this season")}
+            title={t("Get subtitles for this season")}
+            disabled={fetchingSubtitles}
+            onClick={() => onFetchSubtitles(season.season_number)}
+          >
+            {fetchingSubtitles ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <HeroIcon name="hero-language" className="size-4" />
+            )}
+          </button>
+        )}
+        {canEdit && hasFiles && onDeleteSeasonFiles && (
+          <button
+            type="button"
+            id={`season-${season.season_number}-delete-files`}
+            className="btn btn-ghost btn-sm btn-square text-error"
+            aria-label={t("Delete season files")}
+            title={t("Delete season files")}
+            onClick={() => onDeleteSeasonFiles(season.season_number)}
+          >
+            <Icon name="trash" className="h-4 w-4" />
+          </button>
+        )}
       </div>
       {expanded && (
         <div id={`season-${season.season_number}-episodes`}>
-          <Chunks season={season.season_number} list={eps} canEdit={canEdit} onToggle={onToggleEpisode} />
+          <Chunks
+            season={season.season_number}
+            list={eps}
+            canEdit={canEdit}
+            autoSearchingEpisode={autoSearchingEpisode}
+            onToggle={onToggleEpisode}
+            onDeleteFile={onDeleteFile}
+            onManualSearchEpisode={onManualSearchEpisode}
+            onAutoSearchEpisode={onAutoSearchEpisode}
+          />
         </div>
       )}
     </div>
@@ -477,15 +674,35 @@ export function SeasonList({
   seasons,
   defaultSeason,
   canEdit,
+  autoSearchingSeason,
+  autoSearchingEpisode,
   onToggleEpisode,
   onToggleSeason,
+  onFetchSubtitles,
+  fetchingSeason,
+  onDeleteSeasonFiles,
+  onDeleteFile,
+  onAutoSearchSeason,
+  onAutoSearchEpisode,
+  onManualSearchSeason,
+  onManualSearchEpisode,
 }: {
   seasons: Season[];
   /** The season of the episode to play next; the newest season when unknown (`default_expanded_seasons/2`). */
   defaultSeason?: number | null;
   canEdit: boolean;
+  autoSearchingSeason?: number | null;
+  autoSearchingEpisode?: string | null;
   onToggleEpisode: (e: Episode) => void;
   onToggleSeason: (season: number, monitored: boolean) => void;
+  onFetchSubtitles?: (season: number) => void;
+  fetchingSeason?: number | null;
+  onDeleteSeasonFiles?: (seasonNumber: number) => void;
+  onDeleteFile?: (file: File) => void;
+  onAutoSearchSeason?: (seasonNumber: number) => void;
+  onAutoSearchEpisode?: (episode: Episode) => void;
+  onManualSearchSeason?: (seasonNumber: number) => void;
+  onManualSearchEpisode?: (episode: Episode) => void;
 }) {
   const [toggled, setToggled] = useState<Set<number> | null>(null);
   const ordered = [...seasons].sort((a, b) => b.season_number - a.season_number);
@@ -506,8 +723,18 @@ export function SeasonList({
             setToggled(next);
           }}
           canEdit={canEdit}
+          autoSearchingSeason={autoSearchingSeason === s.season_number}
+          autoSearchingEpisode={autoSearchingEpisode}
           onToggleEpisode={onToggleEpisode}
           onToggleSeason={onToggleSeason}
+          onFetchSubtitles={onFetchSubtitles}
+          fetchingSubtitles={fetchingSeason === s.season_number}
+          onDeleteSeasonFiles={onDeleteSeasonFiles}
+          onDeleteFile={onDeleteFile}
+          onAutoSearchSeason={onAutoSearchSeason}
+          onAutoSearchEpisode={onAutoSearchEpisode}
+          onManualSearchSeason={onManualSearchSeason}
+          onManualSearchEpisode={onManualSearchEpisode}
         />
       ))}
     </div>

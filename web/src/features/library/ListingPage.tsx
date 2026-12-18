@@ -17,6 +17,8 @@ import { useT } from "../../i18n";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useFlash } from "../collections/flash";
 import { HeroIcon } from "../collections/heroIcons";
+import { batchAutoSearchFlash } from "./autoSearch";
+import { BatchDeleteModal, itemsDeletedMessage } from "./deleteUi";
 import { HeroIcon as MaskIcon } from "./HeroIcon";
 import { usePageTitle } from "./usePageTitle";
 import { Icon } from "./icons";
@@ -67,6 +69,8 @@ const API_TYPE = { movies: "movie", tv: "tv_show" } as const;
 const BASE_PATH = { movies: "/movies", tv: "/tv" } as const;
 /** `Window.@previous_batch`: a multiple of 12, so prepended rows fill whole grid rows. */
 const PREVIOUS_BATCH = 48;
+/** `MediaLive.Index.@auto_search_confirm_threshold`. */
+const AUTO_SEARCH_CONFIRM_THRESHOLD = 50;
 
 /** A fetched slice of the listing, with where it starts. `initial` marks the page the letter put first. */
 type Page = ApiPage & { offset: number; initial: boolean };
@@ -200,6 +204,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [batchDeleteFiles, setBatchDeleteFiles] = useState(true);
+  const [autoSearchConfirmOpen, setAutoSearchConfirmOpen] = useState(false);
   const sectionId = section?.id;
   const basePath = sectionId ? `/sections/${sectionId}` : BASE_PATH[kind];
   const heading = section ? section.name : kind === "movies" ? t("Movies") : t("TV Shows");
@@ -454,6 +461,59 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
   });
+  const batchAutoSearch = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { data, error, response } = await api.POST("/api/v1/library/items/batch/search", {
+        body: { ids },
+      });
+      if (error || !data || !response.ok) throw new Error("could not queue searches", { cause: error });
+      return data;
+    },
+    onSuccess: (result) => {
+      setFlash({ kind: "info", text: batchAutoSearchFlash(t, result) });
+      setAutoSearchConfirmOpen(false);
+      setSelecting(false);
+      setSelected(new Set());
+      void refresh();
+    },
+    onError: () => {
+      setAutoSearchConfirmOpen(false);
+      setFlash({ kind: "error", text: t("Failed to queue searches") });
+    },
+  });
+  const batchDelete = useMutation({
+    mutationFn: async ({ ids, deleteFiles }: { ids: string[]; deleteFiles: boolean }) => {
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const { error, response } = await api.DELETE("/api/v1/library/items/{id}", {
+              params: { path: { id }, query: { delete_files: deleteFiles } },
+            });
+            return response.ok && !error;
+          } catch {
+            return false;
+          }
+        }),
+      );
+      return { count: results.filter(Boolean).length, failed: results.filter((ok) => !ok).length, deleteFiles };
+    },
+    onSuccess: ({ count, failed, deleteFiles }) => {
+      setBatchDeleteOpen(false);
+      setBatchDeleteFiles(true);
+      setSelecting(false);
+      setSelected(new Set());
+      if (failed > 0) {
+        setFlash({ kind: "error", text: t("Failed to delete items") });
+      } else {
+        setFlash({ kind: "info", text: itemsDeletedMessage(t, count, deleteFiles) });
+      }
+      void refresh();
+    },
+    onError: () => {
+      setBatchDeleteOpen(false);
+      setFlash({ kind: "error", text: t("Failed to delete items") });
+    },
+  });
 
   // Selection: "Select all" means every match, not only the rows loaded.
   const total = summary?.total ?? 0;
@@ -506,10 +566,18 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const startScan = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/scan");
+      if (response.status === 409) return { job_id: 0, conflict: true };
       if (!response.ok || error || !data) throw new Error("scan failed", { cause: error });
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // The scan job is unique: a deduped insert names an already queued scan
+      // (`MediaLive.Index.LibraryActions.start_scan/1`). Do not switch into a
+      // scanning state no broadcast will clear.
+      if (data.conflict) {
+        setFlash({ kind: "info", text: t("A library scan is already queued") });
+        return;
+      }
       setScanning(true);
       setFlash({ kind: "info", text: t("Library scan started...") });
     },
@@ -868,6 +936,23 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               </button>
             )}
             <div className="mx-1 h-6 w-px bg-base-300" />
+            {canEdit && (
+              <span className="tooltip tooltip-top" data-tip={t("Auto Search")}>
+                <button
+                  id="batch-auto-search-btn"
+                  type="button"
+                  className="btn btn-square btn-ghost btn-sm"
+                  aria-label={t("Auto Search")}
+                  disabled={selected.size === 0 || batchAutoSearch.isPending}
+                  onClick={() => {
+                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD) setAutoSearchConfirmOpen(true);
+                    else batchAutoSearch.mutate([...selected]);
+                  }}
+                >
+                  <Icon name="magnifying-glass" className="h-4 w-4" />
+                </button>
+              </span>
+            )}
             <span className="tooltip tooltip-top" data-tip={t.pt("monitoring", "Monitor")}>
               <button
                 type="button"
@@ -912,6 +997,20 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
                 <Icon name="tag" className="h-4 w-4" />
               </button>
             </span>
+            <span className="tooltip tooltip-top" data-tip={t("Delete")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm text-error"
+                aria-label={t("Delete")}
+                disabled={selected.size === 0 || batchDelete.isPending}
+                onClick={() => {
+                  setBatchDeleteFiles(true);
+                  setBatchDeleteOpen(true);
+                }}
+              >
+                <Icon name="trash" className="h-4 w-4" />
+              </button>
+            </span>
             <span className="tooltip tooltip-top" data-tip={t("Add to Collection")}>
               <button
                 type="button"
@@ -947,6 +1046,44 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         />
       )}
 
+      {autoSearchConfirmOpen && (
+        <div
+          id="auto-search-confirm-modal"
+          className="modal modal-open"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auto-search-confirm-title"
+        >
+          <div className="modal-box">
+            <h3 id="auto-search-confirm-title" className="mb-4 text-lg font-bold">
+              {t("Search for many items?")}
+            </h3>
+            <p>
+              {t.nt(
+                "This will queue searches for %{count} selected item. Searches run two at a time, so a batch this size can take hours of indexer requests to work through.",
+                "This will queue searches for %{count} selected items. Searches run two at a time, so a batch this size can take hours of indexer requests to work through.",
+                selected.size,
+              )}
+            </p>
+            <div className="modal-action">
+              <button type="button" className="btn btn-ghost" onClick={() => setAutoSearchConfirmOpen(false)}>
+                {t("Cancel")}
+              </button>
+              <button
+                id="confirm-batch-auto-search-btn"
+                type="button"
+                className="btn btn-primary"
+                disabled={batchAutoSearch.isPending}
+                onClick={() => batchAutoSearch.mutate([...selected])}
+              >
+                <Icon name="magnifying-glass" className="h-4 w-4" /> {t("Queue searches")}
+              </button>
+            </div>
+          </div>
+          <div className="modal-backdrop" onClick={() => setAutoSearchConfirmOpen(false)} />
+        </div>
+      )}
+
       {batchEditOpen && (
         <BatchEditModal
           count={selected.size}
@@ -954,6 +1091,20 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           busy={batchEdit.isPending}
           onClose={() => setBatchEditOpen(false)}
           onSubmit={(change) => batchEdit.mutate(change)}
+        />
+      )}
+
+      {batchDeleteOpen && (
+        <BatchDeleteModal
+          count={selected.size}
+          deleteFiles={batchDeleteFiles}
+          busy={batchDelete.isPending}
+          onToggle={setBatchDeleteFiles}
+          onClose={() => {
+            setBatchDeleteOpen(false);
+            setBatchDeleteFiles(true);
+          }}
+          onConfirm={() => batchDelete.mutate({ ids: [...selected], deleteFiles: batchDeleteFiles })}
         />
       )}
     </div>

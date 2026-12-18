@@ -36,7 +36,7 @@ const page = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function base(prefs: Record<string, unknown> = {}, role: "admin" | "readonly" = "admin", extra = {}) {
+function base(prefs: Record<string, unknown> = {}, role: "admin" | "readonly" | "user" | "guest" = "admin", extra = {}) {
   const me = user(role);
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -161,6 +161,15 @@ test("readonly_users_get_no_edit_controls", async () => {
   await findCards();
   expect(screen.queryByRole("button", { name: "Unmonitor" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Auto Search" })).toBeNull();
+});
+
+test("guest_users_get_no_batch_auto_search", async () => {
+  stubApi(base({}, "guest"));
+  renderApp("/movies");
+  await findCards();
+  expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Auto Search" })).toBeNull();
 });
 
 test("poster_fields_preference_controls_card_fields", async () => {
@@ -310,4 +319,151 @@ test("batch_edit_and_reclassify_actions_call_the_api_and_flash", async () => {
     expect(calls.find((c) => c.path.endsWith("/batch/reclassify"))?.body).toEqual({ ids: [AKIRA] }),
   );
   expect(await screen.findByText("Reclassified 1 item, 1 skipped (category override)")).toBeInTheDocument();
+});
+
+test("rescan_works_for_editors_and_handles_already_queued_conflict", async () => {
+  const calls = stubApi(
+    base({}, "user", {
+      "POST /api/v1/library/scan": [
+        { status: 202, body: { job_id: 1, conflict: true } },
+        { status: 202, body: { job_id: 2, conflict: false } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  await findCards();
+  const rescan = screen.getByRole("button", { name: "Re-scan" });
+  fireEvent.click(rescan);
+  expect(await screen.findByText("A library scan is already queued")).toBeInTheDocument();
+  // A deduped insert must not switch the UI into a scanning state.
+  expect(screen.getByRole("button", { name: "Re-scan" })).toBeEnabled();
+  expect(screen.queryByText("Scanning...")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Re-scan" }));
+  expect(await screen.findByText("Library scan started...")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: /Scanning/ })).toBeDisabled());
+  expect(calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/scan")).toHaveLength(2);
+});
+
+test("batch_delete_removes_selected_items_and_flashes", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 204 },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: { status: 204 },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete 2 Items?" });
+  expect(within(dialog).getByRole("radio", { name: /Delete from disk/ })).toBeChecked();
+  expect(
+    within(dialog).getByText(
+      "Deletes each item's folder and everything in it. A folder that also holds other media is kept, and only the item's files are removed from it.",
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(2));
+  expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual([
+    `/api/v1/library/items/${AKIRA}?delete_files=true`,
+    `/api/v1/library/items/${MATRIX}?delete_files=true`,
+  ]);
+  expect(await screen.findByText("2 items deleted from disk.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+});
+
+test("batch_delete_can_choose_remove_from_library_only", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 204 },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete 1 Item?" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Remove from library only/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove from Library" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "DELETE")?.path).toBe(
+      `/api/v1/library/items/${AKIRA}?delete_files=false`,
+    ),
+  );
+  expect(await screen.findByText("1 item removed from library (files preserved)")).toBeInTheDocument();
+});
+
+test("batch_auto_search_queues_selected_items_and_flashes_elixir_counts", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/search": {
+        body: { queued: 2, skipped: 1, already_queued: 0, items: [] },
+      },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  const before = itemCalls(calls).length;
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  const button = document.getElementById("batch-auto-search-btn")!;
+  expect(button).toHaveAttribute("aria-label", "Auto Search");
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/library/items/batch/search")?.body).toEqual({
+      ids: [AKIRA, MATRIX],
+    }),
+  );
+  expect(await screen.findByText("Queued 2 searches, skipped 1 that does not need one")).toBeInTheDocument();
+  expect(document.getElementById("batch-auto-search-btn")).toBeNull();
+  await waitFor(() => expect(itemCalls(calls).length).toBeGreaterThan(before));
+});
+
+test("batch_auto_search_reports_already_queued_and_failure", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/search": [
+        { body: { queued: 0, skipped: 0, already_queued: 2, items: [] } },
+        { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(document.getElementById("batch-auto-search-btn")!);
+  expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(document.getElementById("batch-auto-search-btn")!);
+  expect(await screen.findByText("Failed to queue searches")).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/items/batch/search")).toHaveLength(2);
+});
+
+test("batch_auto_search_reports_nothing_to_search_and_skipped_counts", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/search": [
+        { body: { queued: 0, skipped: 0, already_queued: 0, items: [] } },
+        { body: { queued: 0, skipped: 2, already_queued: 0, items: [] } },
+        { body: { queued: 1, skipped: 0, already_queued: 0, items: [] } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  for (const expected of ["Nothing to search", "Nothing to search. None of the 2 selected items need a search.", "Queued 1 search"]) {
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+    fireEvent.click(document.getElementById("batch-auto-search-btn")!);
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  }
+  expect(calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/items/batch/search")).toHaveLength(3);
 });

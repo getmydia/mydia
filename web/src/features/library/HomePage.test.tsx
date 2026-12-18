@@ -113,3 +113,39 @@ test("home_edit_modal_toggles_and_saves_widgets", async () => {
   const sent = calls.find((c) => c.method === "PATCH")?.body as { home_widgets: string[] };
   expect(sent.home_widgets).toEqual(["recently_added", "library_stats"]);
 });
+
+test("home_quick_actions_route_to_discover_and_requests", async () => {
+  stubApi({
+    ...home({ home_widgets: ["quick_actions"] }),
+    "GET /api/v1/requests/stats": { body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] } },
+  });
+  renderApp("/");
+  const addMovie = await waitFor(() => {
+    const el = document.getElementById("qa-add-movie");
+    if (!el) throw new Error("quick actions missing");
+    return el;
+  });
+  expect(addMovie).toHaveAttribute("href", "/discover?type=movie");
+  expect(document.getElementById("qa-add-tv")).toHaveAttribute("href", "/discover?type=tv_show");
+  expect(document.getElementById("qa-import")).toHaveAttribute("href", "/import");
+  await waitFor(() =>
+    expect(document.getElementById("qa-pending-requests")).toHaveAttribute("href", "/admin/requests"),
+  );
+});
+
+test("home_guest_quick_actions_route_to_discover_and_my_requests", async () => {
+  const guest = user("guest");
+  stubApi({
+    ...home({ home_widgets: ["quick_actions"] }),
+    "GET /api/v1/accounts/me": { body: { ...guest, preferences: { ...guest.preferences, home_widgets: ["quick_actions"] } } },
+  });
+  renderApp("/");
+  const requestMovie = await waitFor(() => {
+    const el = document.getElementById("qa-request-movie");
+    if (!el) throw new Error("guest quick actions missing");
+    return el;
+  });
+  expect(requestMovie).toHaveAttribute("href", "/discover?type=movie");
+  expect(document.getElementById("qa-request-tv")).toHaveAttribute("href", "/discover?type=tv_show");
+  expect(document.getElementById("qa-my-requests")).toHaveAttribute("href", "/requests");
+});

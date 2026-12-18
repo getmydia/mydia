@@ -1,16 +1,137 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { components } from "../../api/schema";
-import { posterUrl, profileUrl } from "../../app/media";
+import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
+import type { Role } from "../../app/auth";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
 
 export type Item = components["schemas"]["DiscoverItem"];
 export type Person = components["schemas"]["PersonSearchResult"];
+export type MediaMetadata = components["schemas"]["MediaMetadata"];
 
 export const refOf = (item: Item) => `${item.provider}:${item.provider_id}`;
 export const titleOf = (item: Item) => item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
+
+/**
+ * The card/rail/modal action handlers (`DiscoverLive`'s `add_to_library`,
+ * `open_add_config` and `request_media` events), threaded down to the cards.
+ */
+export type ItemActionsConfig = {
+  role?: Role;
+  isAdding: (item: Item) => boolean;
+  isRequesting: (item: Item) => boolean;
+  isRequested: (item: Item) => boolean;
+  onAdd: (item: Item) => void;
+  onAddConfig: (item: Item) => void;
+  onRequest: (item: Item) => void;
+};
+
+/**
+ * `trending_card_action/1`: a guest requests, an editor adds (with the
+ * configure caret), an owned title links to its page, and a viewer who may do
+ * neither gets no action. Ignored titles swap to Unignore.
+ */
+export function ItemActions({
+  item,
+  actions,
+  ignored,
+  onUnignore,
+  unignoreId,
+  className = "mt-2 w-full",
+}: {
+  item: Item;
+  actions?: ItemActionsConfig;
+  ignored: boolean;
+  onUnignore?: () => void;
+  unignoreId?: string;
+  className?: string;
+}) {
+  const t = useT();
+  if (ignored) {
+    return (
+      <button id={unignoreId} type="button" className={`btn btn-sm ${className}`} onClick={onUnignore}>
+        <HeroIcon name="eye" className="h-4 w-4" /> {t("Unignore")}
+      </button>
+    );
+  }
+  const owned = item.library_item_id;
+  if (owned) {
+    return (
+      <Link
+        to={item.media_type === "movie" ? "/movies/$id" : "/tv/$id"}
+        params={{ id: owned }}
+        className={`btn btn-ghost btn-sm ${className}`}
+      >
+        <HeroIcon name="arrow-right" className="h-4 w-4" />
+        {item.media_type === "movie" ? t("Go to Movie") : t("Go to Show")}
+      </Link>
+    );
+  }
+  if (!actions) return null;
+  if (actions.role === "guest") {
+    const requesting = actions.isRequesting(item);
+    const requested = actions.isRequested(item);
+    return (
+      <button
+        type="button"
+        disabled={requested || requesting}
+        className={`btn btn-primary btn-sm ${className}`}
+        onClick={() => actions.onRequest(item)}
+      >
+        {requesting ? (
+          <>
+            <span className="loading loading-spinner loading-xs" /> {t("Requesting...")}
+          </>
+        ) : requested ? (
+          <>
+            <HeroIcon name="check" className="h-4 w-4" /> {t("Requested")}
+          </>
+        ) : (
+          <>
+            <HeroIcon name="paper-airplane" className="h-4 w-4" /> {t.pt("media request", "Request")}
+          </>
+        )}
+      </button>
+    );
+  }
+  if (actions.role !== "user" && actions.role !== "admin") return null;
+  const adding = actions.isAdding(item);
+  return (
+    <div className={`join ${className}`}>
+      <button
+        type="button"
+        disabled={adding}
+        aria-label={t("Add to Library")}
+        title={t("Add to Library")}
+        className="btn btn-primary btn-sm join-item flex-1"
+        onClick={() => actions.onAdd(item)}
+      >
+        {adding ? (
+          <>
+            <span className="loading loading-spinner loading-xs" /> {t("Adding...")}
+          </>
+        ) : (
+          <>
+            <HeroIcon name="plus" className="h-4 w-4" /> {t.pt("add to library", "Add")}
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        data-test="add-config-caret"
+        aria-label={t("Configure before adding")}
+        title={t("Configure before adding")}
+        className="btn btn-primary btn-sm join-item px-2"
+        disabled={adding}
+        onClick={() => actions.onAddConfig(item)}
+      >
+        <HeroIcon name="chevron-down" className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
 
 /** `poster_card_grid_skeleton/1`: 20 placeholder cards shaped like a card with a body and an action. */
 export function GridSkeleton({ id, columns, count = 20 }: { id?: string; columns: string; count?: number }) {
@@ -75,23 +196,27 @@ export function RailSkeleton({ id, count = 10 }: { id: string; count?: number })
 }
 
 /**
- * `trending_card/1`: a title with its rating, ignore control and either
- * "Go to Movie/Show" (owned) or Unignore. Adding or requesting a title is not
- * ported yet, so an unowned card has no action.
+ * `trending_card/1`: a title with its rating, ignore control and its action
+ * (Request for a guest, Add with the configure caret for an editor, Go to
+ * Movie/Show when owned, Unignore while ignored).
  */
 export function TitleCard({
   item,
   ignored,
+  actions,
   onIgnore,
   onUnignore,
+  onSelect,
   scope,
   posterSize = "w500",
   eager = false,
 }: {
   item: Item;
   ignored: boolean;
+  actions?: ItemActionsConfig;
   onIgnore: () => void;
   onUnignore: () => void;
+  onSelect?: (item: Item) => void;
   /** The rail's id, so a title in two rails still has unique ids. */
   scope?: string;
   posterSize?: string;
@@ -103,6 +228,15 @@ export function TitleCard({
   const owned = item.library_item_id;
   const ref = refOf(item).replace(":", "-");
   const domId = scope ? `${scope}-${item.media_type}-${ref}` : ref;
+  const figure = (
+    <PosterFigure
+      src={item.poster_path ? posterUrl(item.poster_path, posterSize) : null}
+      alt={title}
+      loading={eager ? undefined : "lazy"}
+      fallbackIcon={item.media_type === "movie" ? "film" : "tv"}
+      className="rounded-t-box"
+    />
+  );
   return (
     <div
       className={`card group relative h-full bg-base-100 shadow-lg transition-shadow hover:shadow-xl ${
@@ -138,13 +272,18 @@ export function TitleCard({
         </div>
       )}
       <div>
-        <PosterFigure
-          src={item.poster_path ? posterUrl(item.poster_path, posterSize) : null}
-          alt={title}
-          loading={eager ? undefined : "lazy"}
-          fallbackIcon={item.media_type === "movie" ? "film" : "tv"}
-          className="rounded-t-box"
-        />
+        {onSelect ? (
+          <button
+            type="button"
+            className="block w-full cursor-pointer text-left"
+            aria-label={t("View details for %{title}", { title })}
+            onClick={() => onSelect(item)}
+          >
+            {figure}
+          </button>
+        ) : (
+          figure
+        )}
       </div>
       <div className="card-body p-3">
         <h3 className="line-clamp-2 min-h-[2lh] text-sm font-semibold" title={title}>
@@ -152,22 +291,13 @@ export function TitleCard({
         </h3>
         <div className="mt-auto flex flex-col gap-2">
           {item.year && <p className="text-xs text-base-content/60">{item.year}</p>}
-          {ignored ? (
-            <button id={`discover-unignore-${domId}`} type="button" className="btn btn-sm mt-2 w-full" onClick={onUnignore}>
-              <HeroIcon name="eye" className="h-4 w-4" /> {t("Unignore")}
-            </button>
-          ) : (
-            owned && (
-              <Link
-                to={item.media_type === "movie" ? "/movies/$id" : "/tv/$id"}
-                params={{ id: owned }}
-                className="btn btn-ghost btn-sm mt-2 w-full"
-              >
-                <HeroIcon name="arrow-right" className="h-4 w-4" />
-                {item.media_type === "movie" ? t("Go to Movie") : t("Go to Show")}
-              </Link>
-            )
-          )}
+          <ItemActions
+            item={item}
+            actions={actions}
+            ignored={ignored}
+            onUnignore={onUnignore}
+            unignoreId={`discover-unignore-${domId}`}
+          />
         </div>
       </div>
     </div>
@@ -178,15 +308,19 @@ export function TitleCard({
 export function MediaRail({
   id,
   items,
+  actions,
   isIgnored,
   onIgnore,
   onUnignore,
+  onSelect,
 }: {
   id: string;
   items: Item[];
+  actions?: ItemActionsConfig;
   isIgnored: (item: Item) => boolean;
   onIgnore: (item: Item) => void;
   onUnignore: (item: Item) => void;
+  onSelect?: (item: Item) => void;
 }) {
   if (items.length === 0) return null;
   return (
@@ -200,11 +334,13 @@ export function MediaRail({
           >
             <TitleCard
               item={item}
+              actions={actions}
               scope={id}
               posterSize="w342"
               ignored={isIgnored(item)}
               onIgnore={() => onIgnore(item)}
               onUnignore={() => onUnignore(item)}
+              onSelect={onSelect}
             />
           </div>
         ))}
@@ -213,9 +349,199 @@ export function MediaRail({
   );
 }
 
+function formatRuntime(t: ReturnType<typeof useT>, minutes: number | null | undefined): string | null {
+  if (!minutes || minutes <= 0) return null;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
+  if (hours > 0) return t.pt("runtime", "%{hours}h", { hours });
+  return t.pt("runtime", "%{mins}m", { mins });
+}
+
 /**
- * `load_more_sentinel/1`: asks for the next page about a screen and a half
- * before the end. A failed page keeps it quiet until Retry.
+ * `TrendingDetailModal`: the Discover detail popup with the item's metadata,
+ * artwork, cast, trailer links and the same add/request actions as its card.
+ */
+export function DiscoverDetailModal({
+  item,
+  metadata,
+  loading,
+  error,
+  actions,
+  ignored,
+  onUnignore,
+  onIgnore,
+  onClose,
+}: {
+  item: Item;
+  metadata?: MediaMetadata | undefined;
+  loading: boolean;
+  error: boolean;
+  actions?: ItemActionsConfig;
+  ignored: boolean;
+  onUnignore: () => void;
+  onIgnore: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const title = metadata?.title ?? titleOf(item);
+  const year = metadata?.year ?? item.year;
+  const vote = metadata?.vote_average ?? item.vote_average;
+  const backdrop = backdropUrl(metadata?.backdrop_path ?? item.backdrop_path);
+  const poster = posterUrl(metadata?.poster_path ?? item.poster_path, "w185");
+  const overview = metadata?.overview ?? item.overview;
+  const genres = metadata?.genres ?? [];
+  const runtime = formatRuntime(t, metadata?.runtime);
+  const videos = (metadata?.videos ?? []).filter((v) => v.key && (v.site == null || v.site.toLowerCase() === "youtube"));
+  return (
+    <div
+      id="trending-detail-modal"
+      className="modal modal-open z-[900]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trending-detail-title"
+    >
+      <div className="modal-box flex max-h-[90vh] w-11/12 max-w-5xl flex-col overflow-hidden p-0">
+        <div id="trending-detail-modal-header" className="relative min-h-48 shrink-0 bg-base-300 md:min-h-64">
+          {backdrop ? (
+            <div className="absolute inset-0">
+              <img src={backdrop} alt="" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-base-100 via-base-100/50 to-transparent" />
+            </div>
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-br from-primary/20 to-secondary/20" />
+          )}
+          <button
+            type="button"
+            aria-label={t("Close")}
+            className="btn btn-circle btn-ghost btn-sm absolute top-4 right-4 z-10 bg-base-100/50 hover:bg-base-100"
+            onClick={onClose}
+          >
+            <HeroIcon name="x-mark" className="h-5 w-5" />
+          </button>
+          <div className="relative flex min-h-48 flex-col justify-end p-4 pt-14 md:min-h-64 md:p-6">
+            <div className="flex flex-wrap items-end gap-4">
+              <img src={poster} alt={title} className="hidden w-20 rounded-lg shadow-xl sm:block md:w-28" />
+              <div className="min-w-0 flex-1">
+                <h2 id="trending-detail-title" className="pr-10 text-2xl font-bold text-white drop-shadow-lg md:text-3xl">
+                  {title}
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {year != null && <span className="badge badge-ghost">{year}</span>}
+                  {metadata?.content_rating && (
+                    <span id="trending-detail-content-rating" className="badge badge-outline badge-sm">
+                      {metadata.content_rating}
+                    </span>
+                  )}
+                  {typeof vote === "number" && vote > 0 && (
+                    <span className="badge badge-warning gap-1">
+                      <HeroIcon name="star-solid" className="h-3 w-3" />
+                      {Math.round(vote * 10) / 10}
+                    </span>
+                  )}
+                  {runtime && <span className="badge badge-ghost">{runtime}</span>}
+                  {genres.map((genre) => (
+                    <span key={genre} className="badge badge-outline">
+                      {genre}
+                    </span>
+                  ))}
+                </div>
+                <div id="trending-detail-modal-actions" className="mt-3 flex flex-wrap items-center gap-2">
+                  <ItemActions
+                    item={item}
+                    actions={actions}
+                    ignored={ignored}
+                    onUnignore={onUnignore}
+                    unignoreId="detail-unignore"
+                    className=""
+                  />
+                  {!item.library_item_id && !ignored && (
+                    <button
+                      id="detail-ignore"
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={onIgnore}
+                    >
+                      <HeroIcon name="eye-slash" className="h-4 w-4" /> {t("Ignore")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="trending-detail-modal-body" className="flex-1 overflow-y-auto">
+          <div className="p-4 md:p-6">
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <span className="loading loading-spinner loading-lg" />
+                <span className="ml-3 text-base-content/70">{t("Loading details...")}</span>
+              </div>
+            ) : error ? (
+              <div role="alert" className="alert alert-error">
+                <span>{t("Couldn't load details.")}</span>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {videos.length > 0 && (
+                  <div>
+                    <h3 className="mb-3 text-lg font-semibold">{t("Trailer")}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {videos.map((video) => (
+                        <a
+                          key={video.key}
+                          className="btn btn-sm btn-soft btn-primary gap-1.5"
+                          href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.key ?? "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <HeroIcon name="play" className="h-4 w-4" />
+                          {video.name ?? t("Trailer")}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {overview && (
+                  <div>
+                    <h3 className="mb-2 text-lg font-semibold">{t("Synopsis")}</h3>
+                    <p className="leading-relaxed text-base-content/80">{overview}</p>
+                  </div>
+                )}
+                {(metadata?.cast ?? []).length > 0 && (
+                  <div>
+                    <h3 className="mb-3 text-lg font-semibold">{t("Cast")}</h3>
+                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                      {(metadata?.cast ?? []).slice(0, 6).map((member, index) => {
+                        const photo = profileUrl(member.profile_path);
+                        return (
+                          <div key={`${member.name ?? ""}|${member.character ?? ""}|${index}`} className="min-w-0 text-center text-xs">
+                            {photo ? (
+                              <img src={photo} alt="" className="mx-auto mb-1 h-20 w-20 rounded-full object-cover" loading="lazy" />
+                            ) : (
+                              <div className="mx-auto mb-1 h-20 w-20 rounded-full bg-base-300" />
+                            )}
+                            <div className="truncate font-medium">{member.name}</div>
+                            {member.character && <div className="truncate text-base-content/60">{member.character}</div>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="modal-backdrop bg-black/70" onClick={onClose} />
+    </div>
+  );
+}
+
+/**
+ * `load_more_sentinel/1`: asks for the next page about a screen and a
+ * half before the end. A failed page keeps it quiet until Retry.
  */
 export function LoadMoreSentinel({
   id,

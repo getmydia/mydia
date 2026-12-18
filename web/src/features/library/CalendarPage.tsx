@@ -6,7 +6,9 @@ import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, stillUrl } from "../../app/media";
 import { getLocale, useT } from "../../i18n";
+import { flash as toastFlash } from "../../components/Flash";
 import { check, Modal } from "../accounts/adminUi";
+import { missingEntrySearchMessage, missingSearchAllMessage } from "./autoSearch";
 import { type CalendarParams, DAYS_MAX, DAYS_STEP, calendarHref, parseCalendarParams } from "./calendarParams";
 import {
   type CalendarView,
@@ -364,8 +366,29 @@ function MonthGrid({
   );
 }
 
-/** The agenda's "Missing" card (editors only). Searching needs the downloads slice and is not ported yet. */
-function MissingSection({ entries, total }: { entries: Entry[]; total: number }) {
+const missingKey = (e: Entry) => `${e.type}-${e.id}`;
+
+/** `CalendarLive.Index.entry_title/1`: the media item's title, else the entry's. */
+function missingTitle(e: Entry): string {
+  const media = e.media_item_title?.trim();
+  if (media) return media;
+  return e.title?.trim() ?? "";
+}
+
+/** The agenda's "Missing" card (editors only). */
+function MissingSection({
+  entries,
+  total,
+  queued,
+  onSearch,
+  onSearchAll,
+}: {
+  entries: Entry[];
+  total: number;
+  queued: Set<string>;
+  onSearch: (entry: Entry) => void;
+  onSearchAll: () => void;
+}) {
   const t = useT();
   return (
     <details id="calendar-missing" className="collapse-arrow collapse border border-base-content/10 bg-base-200" open>
@@ -375,21 +398,57 @@ function MissingSection({ entries, total }: { entries: Entry[]; total: number })
         <span className="badge badge-sm badge-error badge-soft">{total}</span>
       </summary>
       <div className="collapse-content flex flex-col gap-2">
-        <p className="text-sm text-base-content/70">{t("Aired in the last 30 days, monitored, and not downloaded.")}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-base-content/70">{t("Aired in the last 30 days, monitored, and not downloaded.")}</p>
+          <button
+            id="missing-search-all"
+            type="button"
+            className="btn btn-primary btn-sm gap-1.5"
+            onClick={onSearchAll}
+          >
+            <Icon name="magnifying-glass" className="h-4 w-4" />
+            {t("Search all missing")}
+          </button>
+        </div>
         <ul className="flex flex-col divide-y divide-base-content/10">
-          {entries.map((e) => (
-            <li key={e.type + e.id} id={`missing-${e.type}-${e.id}`} className="flex items-center gap-3 py-2">
-              <Thumb entry={e} className="w-24 rounded-md" iconClass="h-5 w-5" />
-              <div className="min-w-0 flex-1">
-                <Nav href={entryHref(e)} className="block truncate font-medium hover:underline">
-                  {e.media_item_title}
-                </Nav>
-                <p className="truncate text-sm text-base-content/70">
-                  {subtitle(t, e)} - {shortDateUnpadded(t, e.air_date)}
-                </p>
-              </div>
-            </li>
-          ))}
+          {entries.map((e) => {
+            const isQueued = queued.has(missingKey(e));
+            return (
+              <li key={e.type + e.id} id={`missing-${e.type}-${e.id}`} className="flex items-center gap-3 py-2">
+                <Thumb entry={e} className="w-24 rounded-md" iconClass="h-5 w-5" />
+                <div className="min-w-0 flex-1">
+                  <Nav href={entryHref(e)} className="block truncate font-medium hover:underline">
+                    {e.media_item_title}
+                  </Nav>
+                  <p className="truncate text-sm text-base-content/70">
+                    {subtitle(t, e)} - {shortDateUnpadded(t, e.air_date)}
+                  </p>
+                </div>
+                {isQueued && (
+                  <span
+                    id={`missing-queued-${e.type}-${e.id}`}
+                    className="badge badge-soft badge-info badge-sm shrink-0 gap-1"
+                  >
+                    <Icon name="check" className="h-3.5 w-3.5" />
+                    {t("Queued")}
+                  </span>
+                )}
+                <button
+                  id={`missing-search-${e.type}-${e.id}`}
+                  type="button"
+                  className="btn btn-sm shrink-0 gap-1.5 border-base-content/20"
+                  onClick={() => onSearch(e)}
+                >
+                  {isQueued ? (
+                    <Icon name="arrow-path" className="h-4 w-4" />
+                  ) : (
+                    <Icon name="magnifying-glass" className="h-4 w-4" />
+                  )}
+                  {isQueued ? t("Search again") : t("Search")}
+                </button>
+              </li>
+            );
+          })}
         </ul>
         {total > entries.length && (
           <p id="missing-overflow" className="text-sm text-base-content/70">
@@ -585,6 +644,51 @@ export function CalendarPage() {
       return data;
     },
   });
+  const [missingQueued, setMissingQueued] = useState<Set<string>>(new Set());
+  const markMissingQueued = (entries: Entry[]) =>
+    setMissingQueued((current) => {
+      const next = new Set(current);
+      for (const entry of entries) next.add(missingKey(entry));
+      return next;
+    });
+  const searchMissing = useMutation({
+    mutationFn: async (entry: Entry) => {
+      const { data, error, response } = await api.POST("/api/v1/library/calendar/missing/search", {
+        body: { type: entry.type, id: entry.id },
+      });
+      if (response.status === 404) return { entry, notFound: true as const };
+      if (error || !data || !response.ok) {
+        throw new Error("could not queue the search", { cause: error });
+      }
+      return { entry, notFound: false as const, data };
+    },
+    onSuccess: (result) => {
+      if (result.notFound) {
+        toastFlash("info", t("That item is no longer missing"));
+        return;
+      }
+      markMissingQueued([result.entry]);
+      toastFlash(
+        "info",
+        missingEntrySearchMessage(t, missingTitle(result.entry), result.data.conflict),
+      );
+    },
+    onError: () => toastFlash("error", t("Could not queue the search")),
+  });
+  const searchMissingAll = useMutation({
+    mutationFn: async (entries: Entry[]) => {
+      const { data, error, response } = await api.POST("/api/v1/library/calendar/missing/search-all");
+      if (error || !data || !response.ok) {
+        throw new Error("could not queue the searches", { cause: error });
+      }
+      return { data, entries };
+    },
+    onSuccess: ({ data, entries }) => {
+      if (data.total > 0 && entries.length > 0) markMissingQueued(entries);
+      toastFlash("info", missingSearchAllMessage(t, data));
+    },
+    onError: () => toastFlash("error", t("Could not queue the search")),
+  });
 
   const byDate = new Map<string, Entry[]>();
   for (const e of entries.data ?? []) byDate.set(e.air_date, [...(byDate.get(e.air_date) ?? []), e]);
@@ -708,7 +812,13 @@ export function CalendarPage() {
       {params.view === "agenda" && (
         <>
           {canEdit && missing.data && missing.data.entries.length > 0 && (
-            <MissingSection entries={missing.data.entries} total={missing.data.total} />
+            <MissingSection
+              entries={missing.data.entries}
+              total={missing.data.total}
+              queued={missingQueued}
+              onSearch={(entry) => searchMissing.mutate(entry)}
+              onSearchAll={() => searchMissingAll.mutate(missing.data.entries)}
+            />
           )}
           <Agenda id="calendar-agenda" dates={weekDays} byDate={byDate} today={today} loadMore={loadMore} />
         </>

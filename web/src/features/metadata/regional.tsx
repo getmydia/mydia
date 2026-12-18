@@ -7,7 +7,7 @@ import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { COUNTRIES, countryFlag } from "./countries";
 import type { TitleType } from "./discoverParams";
-import { type Item, MediaRail, RailSkeleton } from "./DiscoverParts";
+import { type Item, type ItemActionsConfig, MediaRail, RailSkeleton } from "./DiscoverParts";
 
 export type Service = { id: number; name: string };
 type Provider = components["schemas"]["WatchProvider"];
@@ -55,6 +55,8 @@ export function RegionalRows({
   isIgnored,
   onIgnore,
   onUnignore,
+  actions,
+  onSelectReport,
   hidden,
 }: {
   sources: Source[];
@@ -66,6 +68,8 @@ export function RegionalRows({
   isIgnored: (item: Item) => boolean;
   onIgnore: (item: Item) => void;
   onUnignore: (item: Item) => void;
+  actions?: ItemActionsConfig;
+  onSelectReport?: (item: Item) => void;
   hidden: (item: Item) => boolean;
 }) {
   const t = useT();
@@ -118,9 +122,11 @@ export function RegionalRows({
               <MediaRail
                 id={`discover-row-${source.param}-rail`}
                 items={items}
+                actions={actions}
                 isIgnored={isIgnored}
                 onIgnore={onIgnore}
                 onUnignore={onUnignore}
+                onSelect={onSelectReport}
               />
             )}
           </section>

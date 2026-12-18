@@ -42,6 +42,16 @@ export function issueKind(download: DownloadView): IssueKind | null {
   return null;
 }
 
+/**
+ * `DownloadsLive.Rows.annotate_rematch_eligibility/1` plus the row's own
+ * condition (`is_nil(download.match_status) and download.rematch_eligible?`):
+ * only an imported, single-target row resolving to one imported file can be
+ * re-matched as a unit.
+ */
+export function rematchEligible(download: DownloadView): boolean {
+  return download.imported_at != null && download.match_status == null && download.rematch_eligible === true;
+}
+
 export type Issue = {
   kind: IssueKind;
   id: string;

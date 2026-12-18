@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMe } from "../../app/auth";
+import { canEditMedia, useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -21,10 +21,13 @@ import {
   StatsBar,
   TabBar,
 } from "./QueueParts";
-import { buildIssues, issueCounts, issueKindLabel, matchesQuery, removedClientGroups } from "./issues";
+import { buildIssues, issueCounts, issueKindLabel, matchesQuery, removedClientGroups, rematchEligible } from "./issues";
+import { RematchDialog } from "./RematchDialog";
 import { type QueueSearch, parseQueueSearch, queuePath } from "./queueSearch";
 import {
   type DownloadView,
+  StatusFailure,
+  applyPathMapping,
   clearRemovedClient,
   clientsQuery,
   type RetryKind,
@@ -196,6 +199,7 @@ export function DownloadsPage() {
   const state = useMemo(() => parseQueueSearch(rawSearch), [rawSearch]);
   const { view } = state;
   const me = useMe();
+  const canEdit = canEditMedia(me.data?.role);
   const display = timeDisplayFor(me.data?.preferences);
   const [sortBy, setSortBy] = useState("added_desc");
   const [selectionMode, setSelectionMode] = useState(false);
@@ -216,6 +220,7 @@ export function DownloadsPage() {
   const [dismissTarget, setDismissTarget] = useState<DownloadView | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearDeleteFiles, setClearDeleteFiles] = useState(false);
+  const [rematchTarget, setRematchTarget] = useState<DownloadView | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
@@ -294,6 +299,42 @@ export function DownloadsPage() {
     },
     onError: (e) => {
       actionError(e, t("Could not start removing that download"));
+      void refresh();
+    },
+  });
+
+  const applyMapping = useMutation({
+    mutationFn: (suggestion: { remote_prefix: string; local_prefix: string }) =>
+      applyPathMapping({ remote_prefix: suggestion.remote_prefix, local_prefix: suggestion.local_prefix }),
+    onSuccess: (result) => {
+      dirtyFlash(
+        "info",
+        t.nt(
+          "Mapping added. Retrying %{count} affected download.",
+          "Mapping added. Retrying %{count} affected downloads.",
+          result.retried,
+          { count: result.retried },
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: downloadsKeys.pathMappings() });
+      void queryClient.invalidateQueries({ queryKey: downloadsKeys.pathMappingSuggestions() });
+      void refresh();
+    },
+    onError: (e) => {
+      const status = e instanceof StatusFailure ? e.status : null;
+      const message = e instanceof ApiFailure ? e.message : "";
+      if (status === 403) {
+        dirtyFlash("error", t("Admin access required to add a path mapping"));
+      } else if (status === 409 || message.includes("remote_prefix has already been taken")) {
+        dirtyFlash(
+          "error",
+          t("A mapping for this path already exists. Edit it on the Path Mappings page."),
+        );
+      } else if (message) {
+        dirtyFlash("error", t("Couldn't add the mapping: %{reason}", { reason: message }));
+      } else {
+        dirtyFlash("error", t("An error occurred"));
+      }
       void refresh();
     },
   });
@@ -547,6 +588,11 @@ export function DownloadsPage() {
     if (window.confirm(t("Dismiss this issue?"))) dismiss.mutate(id);
   };
 
+  const openRematch = (download: DownloadView) => {
+    setDetailId(null);
+    setRematchTarget(download);
+  };
+
   const actionsFor = (download: DownloadView, context: "row" | "drawer") => {
     if (isRemoving(download)) return null;
     const issue = importIssue(download);
@@ -631,6 +677,17 @@ export function DownloadsPage() {
               </button>
             )}
           </>
+        )}
+        {!queue && canEdit && rematchEligible(download) && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            id={`${context}-rematch-${download.id}`}
+            title={t("Re-match to the correct title")}
+            onClick={() => openRematch(download)}
+          >
+            {t("Change match")}
+          </button>
         )}
         {!queue && (
           <button
@@ -875,6 +932,9 @@ export function DownloadsPage() {
                     onResume={() => resume.mutate(download.id)}
                     onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
                     onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
+                    onRematch={
+                      canEdit && rematchEligible(download) ? () => openRematch(download) : undefined
+                    }
                   />
                 }
               />
@@ -915,6 +975,12 @@ export function DownloadsPage() {
                   onRetryImport={() => retry.mutate({ id: issue.id, kind: "import" })}
                   onRetryDownload={() => retry.mutate({ id: issue.id, kind: "regrab" })}
                   onRetryRemoval={() => retryRemove.mutate(issue.id)}
+                  onApplyMapping={
+                    issue.kind === "import_failed" && issue.download.path_mapping_suggestion
+                      ? () => applyMapping.mutate(issue.download.path_mapping_suggestion!)
+                      : undefined
+                  }
+                  applyingMapping={applyMapping.isPending}
                   onDismiss={() => dismissIssue(issue.id)}
                 />
               ))}
@@ -934,6 +1000,12 @@ export function DownloadsPage() {
             t={t}
             download={detailDownload}
             actions={actionsFor(detailDownload, "drawer")}
+            onApplyMapping={
+              detailDownload.path_mapping_suggestion
+                ? () => applyMapping.mutate(detailDownload.path_mapping_suggestion!)
+                : undefined
+            }
+            applyingMapping={applyMapping.isPending}
             onClose={() => setDetailId(null)}
           />
         </Modal>
@@ -1101,6 +1173,18 @@ export function DownloadsPage() {
           </div>
         </Modal>
       )}
+
+      {rematchTarget && (
+        <RematchDialog
+          download={rematchTarget}
+          onClose={() => setRematchTarget(null)}
+          onFlash={(kind, text) => dirtyFlash(kind, text)}
+          onRefresh={() => {
+            void refresh();
+            void queryClient.invalidateQueries({ queryKey: ["library"] });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1109,11 +1193,15 @@ function DownloadDetail({
   t,
   download,
   actions,
+  onApplyMapping,
+  applyingMapping,
   onClose,
 }: {
   t: Translate;
   download: DownloadView;
   actions: ReactNode;
+  onApplyMapping?: () => void;
+  applyingMapping?: boolean;
   onClose: () => void;
 }) {
   const badge = displayStatus(t, download);
@@ -1173,14 +1261,41 @@ function DownloadDetail({
                 "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path.",
               )}
             </p>
-            {download.path_mapping_suggestion && (
-              <p className="mt-2 break-all font-mono text-xs">
-                {download.path_mapping_suggestion.remote_prefix} → {download.path_mapping_suggestion.local_prefix}
-              </p>
+            {download.path_mapping_suggestion ? (
+              <>
+                <p className="mt-2 break-all font-mono text-xs">
+                  {download.path_mapping_suggestion.remote_prefix} → {download.path_mapping_suggestion.local_prefix}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    id={`drawer-apply-mapping-${download.id}`}
+                    type="button"
+                    className="btn btn-warning btn-xs"
+                    disabled={applyingMapping || !onApplyMapping}
+                    aria-label={t("Apply mapping %{remote} to %{local} and retry", {
+                      remote: download.path_mapping_suggestion.remote_prefix,
+                      local: download.path_mapping_suggestion.local_prefix,
+                    })}
+                    onClick={onApplyMapping}
+                  >
+                    {applyingMapping ? t("Applying…") : t("Apply mapping & retry")}
+                  </button>
+                  {download.path_mapping_affected_count ? (
+                    <span className="text-xs opacity-70">
+                      {t.nt(
+                        "Retries %{count} download",
+                        "Retries %{count} downloads",
+                        download.path_mapping_affected_count,
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <Link to="/admin/path-mappings" className="link link-warning mt-2 inline-block">
+                {t("Add a path mapping")}
+              </Link>
             )}
-            <Link to="/admin/path-mappings" className="link link-warning mt-2 inline-block">
-              {t("Add a path mapping")}
-            </Link>
           </div>
         </div>
       )}

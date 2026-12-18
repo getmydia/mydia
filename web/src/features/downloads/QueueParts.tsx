@@ -436,6 +436,7 @@ export function DownloadActions({
   onResume,
   onCancel,
   onClear,
+  onRematch,
 }: {
   download: DownloadView;
   onDetails: () => void;
@@ -443,6 +444,7 @@ export function DownloadActions({
   onResume: () => void;
   onCancel: () => void;
   onClear: () => void;
+  onRematch?: () => void;
 }) {
   const t = useT();
   const queue = download.imported_at == null;
@@ -469,13 +471,23 @@ export function DownloadActions({
             />
           </>
         ) : (
-          <RowAction
-            id={`row-clear-${download.id}`}
-            icon="trash"
-            title={t("Clear completed download")}
-            destructive
-            onClick={onClear}
-          />
+          <>
+            {onRematch && (
+              <RowAction
+                id={`row-rematch-${download.id}`}
+                icon="arrow-path"
+                title={t("Re-match to the correct title")}
+                onClick={onRematch}
+              />
+            )}
+            <RowAction
+              id={`row-clear-${download.id}`}
+              icon="trash"
+              title={t("Clear completed download")}
+              destructive
+              onClick={onClear}
+            />
+          </>
         )}
       </RowActions>
     </div>
@@ -795,6 +807,8 @@ export function IssueRow({
   onRetryImport,
   onRetryDownload,
   onRetryRemoval,
+  onApplyMapping,
+  applyingMapping,
   onDismiss,
 }: {
   issue: Issue;
@@ -807,6 +821,8 @@ export function IssueRow({
   onRetryImport: () => void;
   onRetryDownload: () => void;
   onRetryRemoval: () => void;
+  onApplyMapping?: () => void;
+  applyingMapping?: boolean;
   onDismiss: () => void;
 }) {
   const t = useT();
@@ -872,6 +888,8 @@ export function IssueRow({
           onRetryImport={onRetryImport}
           onRetryDownload={onRetryDownload}
           onRetryRemoval={onRetryRemoval}
+          onApplyMapping={onApplyMapping}
+          applyingMapping={applyingMapping}
           onDismiss={onDismiss}
         />
         <IssueMenu issue={issue} onOpen={onOpen} onMatchFiles={onMatchFiles} onDismiss={onDismiss} />
@@ -886,6 +904,8 @@ function PrimaryAction({
   onRetryImport,
   onRetryDownload,
   onRetryRemoval,
+  onApplyMapping,
+  applyingMapping,
   onDismiss,
 }: {
   issue: Issue;
@@ -893,10 +913,36 @@ function PrimaryAction({
   onRetryImport: () => void;
   onRetryDownload: () => void;
   onRetryRemoval: () => void;
+  onApplyMapping?: () => void;
+  applyingMapping?: boolean;
   onDismiss: () => void;
 }) {
   const t = useT();
   const id = issue.id;
+  const suggestion = issue.download.path_mapping_suggestion;
+  if (issue.kind === "import_failed" && suggestion && onApplyMapping) {
+    return (
+      <button
+        id={`apply-mapping-${id}`}
+        type="button"
+        className="btn btn-sm btn-warning"
+        disabled={applyingMapping}
+        aria-label={t("Apply mapping %{remote} to %{local} and retry", {
+          remote: suggestion.remote_prefix,
+          local: suggestion.local_prefix,
+        })}
+        onClick={onApplyMapping}
+      >
+        {applyingMapping ? (
+          <>
+            <span className="loading loading-spinner loading-xs" /> {t("Applying…")}
+          </>
+        ) : (
+          t("Apply mapping & retry")
+        )}
+      </button>
+    );
+  }
   switch (issue.kind) {
     case "unresolved":
       return (
