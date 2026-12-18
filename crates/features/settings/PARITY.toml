@@ -112,14 +112,14 @@ evidence = [
 
 [[entry]]
 id = "page:/admin/library-paths"
-status = "verified"
+status = "ported"
 evidence = [
     "settings.spec.ts::admin_manages_library_paths",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
     "mydia-settings::library_paths::delete_cascades_files_and_nulls_items",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "The maintenance menu (reorganize, reclassify, bulk rename, sidecar cleanup) and Export come with library management (Phase 3), as does the S3 storage-backend reachability check. An env-controlled change is refused with the generic \"Invalid setting value\", as in Elixir."
+notes = "SPA page over `/api/v1/settings/library-paths` and `/api/v1/library` maintenance triggers: library CRUD/test/default flags, env read-only handling, the maintenance menu (reorganize, reclassify, bulk rename, sidecar cleanup) and Export (JSON/CSV/files CSV through `GET /api/v1/library/export`); component tests in web/src/features/settings/LibraryPathsPage.test.tsx. SIMPLIFIED: the maintenance menu enqueues each action immediately without Elixir's preview/progress modal and job spinner (the API only enqueues); S3 path reachability is not checked and `s3://` path changes are not file-sampled (local validation samples 10 files). An env-controlled change is refused with the generic \"Invalid setting value\", as in Elixir."
 
 [[entry]]
 id = "page:/admin/settings"
@@ -178,7 +178,7 @@ evidence = [
     "mydia-server::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
     "mydia-server::settings_api::legacy_config_masks_secret_keys",
 ]
-notes = "Elixir's @secret_keys (vpn.openvpn_password, vpn.wireguard_private_key) are masked ({value: null, secret: true, set}) even while unregistered; server.secret_key_base and server.guardian_secret_key are masked too (Elixir returns them in clear): a deliberate security deviation. After a PUT it returns the new value (Elixir returns its stale runtime value until restart). Direct-lookup keys show value null like Elixir only once registered with .direct_lookup(); media.default_quality_profile_id is not registered yet, so Rust shows its stored value where Elixir shows null: register it with .direct_lookup() (quality, Phase 4)."
+notes = "Elixir's @secret_keys (vpn.openvpn_password, vpn.wireguard_private_key) are masked ({value: null, secret: true, set}) even while unregistered; server.secret_key_base and server.guardian_secret_key are masked too (Elixir returns them in clear): a deliberate security deviation. After a PUT it returns the new value (Elixir returns its stale runtime value until restart). Direct-lookup keys show value null like Elixir once registered with .direct_lookup(); media.default_quality_profile_id is registered that way by quality, so it shows value null like Elixir."
 
 [[entry]]
 id = "route:POST /api/v1/config/test-connection"
@@ -213,7 +213,7 @@ notes = "A row that does not cast for its kernel section field is skipped with a
 
 [[entry]]
 id = "table:library_paths"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-settings::entities::entities_load_from_baseline",
     "mydia-settings::library_paths::create_validates_like_elixir",
@@ -221,4 +221,4 @@ evidence = [
     "mydia-settings::library_paths::set_default_moves_flag_atomically",
     "mydia-settings::library_paths::delete_cascades_files_and_nulls_items",
 ]
-notes = "A default flag incompatible with the type is refused before saving (Elixir saves, then errors). S3 storage-backend reachability and file sampling on path changes come with storage backends (Phase 3)."
+notes = "A default flag incompatible with the type is refused before saving (Elixir saves, then errors). S3 bucket reachability is not checked and `s3://` path changes are not file-sampled (settings validation skips `s3://`; local changes sample 10 files through `Library::files_reachable_under`)."

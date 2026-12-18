@@ -86,7 +86,10 @@ async fn direct(state: &AppState, p: &Principal, file_id: &str, req: &HlsRequest
         .as_deref()
         .is_some_and(|root| root.starts_with("s3://"))
     {
-        // Storage backends arrive in Phase 3.
+        // SIMPLIFIED(remote_access): p2p direct play only serves local files;
+        // an S3-backed library file answers 404 `Media file not available`
+        // here although streaming's direct play proxies S3 objects. A full
+        // port streams the storage source over p2p too.
         return error(404, "Media file not available");
     }
     let Some(path) = media.local_path.clone() else {

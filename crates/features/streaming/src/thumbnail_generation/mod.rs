@@ -177,8 +177,8 @@ impl Worker for ThumbnailGeneration {
         // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): failures are recorded
         // as `{:error, "<text>"}` (`"file_not_found"`, this message), where
         // Elixir records inspected terms (`{:error, :file_not_found}`, a
-        // FunctionClauseError). A full port needs the jobs kernel to record a
-        // raw Elixir term as the reason.
+        // FunctionClauseError). A full port needs the job's error text to
+        // carry a raw Elixir term.
         let Some((mode, extras)) = parse(&job.args) else {
             return Outcome::Error(format!("no function clause matching args {}", job.args));
         };

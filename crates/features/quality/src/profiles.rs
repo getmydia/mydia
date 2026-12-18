@@ -1,5 +1,5 @@
-//! Quality profile reads other slices need before this slice's service
-//! exists (Phase 4).
+//! Quality profile reads other slices need (library's quality hooks and
+//! `library_api` path options).
 
 use mydia_db::{Db, DbError};
 use sea_orm::{EntityTrait as _, QueryOrder as _};

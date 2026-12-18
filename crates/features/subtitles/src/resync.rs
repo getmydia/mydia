@@ -3,8 +3,8 @@
 //! `ilass` and `webrtc-vad`). Nothing rewrites a subtitle file; the offset
 //! is stored and applied at delivery.
 //!
-//! `Mydia.Jobs.SubtitleResync` (the `subsync` queue, concurrency 1) waits
-//! for the jobs kernel; [`Subtitles::resync`] is its body.
+//! `Mydia.Jobs.SubtitleResync` (the `subsync` queue, concurrency 1) runs on
+//! the jobs kernel; [`Subtitles::resync`] is its body.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

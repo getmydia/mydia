@@ -77,7 +77,7 @@ evidence = [
     "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
     "mydia-vpn::gate::tests::running_tunnel_with_passing_leak_check_sets_proxy_ready",
 ]
-notes = "SIMPLIFIED: plain string trimmed and lowercased on read (it reaches VPN_SERVICE_PROVIDER and the status); provider-table form validation comes with the Admin Settings VPN modal in Phase 5."
+notes = "SIMPLIFIED: plain string trimmed and lowercased on read (it reaches VPN_SERVICE_PROVIDER and the status); provider-table form validation is not ported (the Admin Settings VPN section saves the strings as given)."
 
 [[entry]]
 id = "config:vpn.proxy_port"
@@ -147,7 +147,7 @@ evidence = [
     "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
     "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
 ]
-notes = "SIMPLIFIED: plain string trimmed and lowercased on read; picks the tunnel interface (wireguard -> wg0, otherwise tun0) and reaches VPN_TYPE; provider-table form validation comes with the Admin Settings VPN modal in Phase 5."
+notes = "SIMPLIFIED: plain string trimmed and lowercased on read; picks the tunnel interface (wireguard -> wg0, otherwise tun0) and reaches VPN_TYPE; provider-table form validation is not ported (the Admin Settings VPN section saves the strings as given)."
 
 [[entry]]
 id = "config:vpn.wireguard_addresses"

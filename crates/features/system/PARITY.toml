@@ -95,7 +95,7 @@ evidence = [
     "system.spec.ts::non_admin_redirected_from_admin_pages",
     "library.spec.ts::toggle_episode_monitoring_and_see_activity",
 ]
-notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (now recorded by the jobs kernel and MovieSearch); remaining Elixir breakdowns come with the slices that record those events. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
+notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (recorded by the jobs kernel and MovieSearch), the upgrade events (`media_file.upgraded`/`upgrade_rejected`), `media_item.duplicate_provider_id` and `download.auto_reject_suppressed`; `media_file.returned_to_review` (duplicates send-to-review not ported) and `download.adopted` (untracked-torrent adoption not ported) are never recorded yet. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
 
 [[entry]]
 id = "page:/admin/dashboard"
@@ -106,7 +106,7 @@ evidence = [
     "mydia-streaming::dashboard::dashboard_lists_direct_and_remux_sessions",
     "mydia-streaming::dashboard::dashboard_lists_jobs_and_cancels_one",
 ]
-notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
+notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
 
 [[entry]]
 id = "page:/admin/jobs"

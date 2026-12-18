@@ -67,19 +67,19 @@ On each, `mydia serve` on a copy: sign-in with password and TOTP, `/movies`,
 deleted, a library path added and removed, `/activity` and `/admin/status`
 (scripted Playwright run); `scripts/replay.sh` 14 requests, all match.
 
-Phase 1 is not marked Done: four exit-list pages below stay `ported`, so the
+Phase 1 is not marked Done: exit-list pages below still stay `ported`, so the
 exit criterion is not fully met, and the Done call is left to the user.
 
-Open (in Phase 1 scope; these pages stay `ported`):
+Still open (in Phase 1 scope):
 
-- `/movies`, `/tv`: grid density, the category override marker on rows, and
-  the reclassify and edit batch actions.
-- `/media/:id` (and `/movies/:id`, `/tv/:id`): success flashes after edits; the
-  Lock category checkbox starts checked instead of from the current override;
-  the timeline (Elixir reads it from the `events` table, which `system` now
-  stores).
-- `/admin/users`: the unrated-items count in the access modal and the last-admin
-  hint on the role select.
+- `/media/:id` (and `/movies/:id`, `/tv/:id`): the timeline (Elixir reads it
+  from the `events` table, which `system` stores). Success flashes and the Lock
+  category checkbox starting from the current override are now ported.
+- `/admin/users`: the unrated-items count in the access modal. The last-admin
+  hint on the role select now disables it.
+- `/movies`, `/tv`: the anime nudge and the batch move action. Grid density,
+  the category override marker, re-scan, Add/Import links, batch auto search,
+  batch delete and the reclassify and edit batch actions are now ported.
 - `/profile` and `/admin/settings` are `ported` by design (deferred parts below).
 
 ## Phase 2: Player-ready (**Current**)
@@ -98,15 +98,15 @@ hide-player toggle on `/profile` follows the server's player flag.
 Scope decisions:
 
 - The whole player GraphQL schema ships in Phase 2, including the fields `library`, `accounts`, `collections` and `system` own: the player calls them and the SDL gate compares whole schemas.
-- `collections` ships favorites, `toggleFavorite`, `collections`, `collection` and `collectionItems` for manual collections; `collectionItems` on a smart collection fails with `Smart collections are not available yet` and stays `wip`.
-- `subtitleSearch` returns an empty payload and `downloadSubtitle` fails with `Subtitle providers are not available yet`; both stay `wip` until providers land (Phase 3).
-- `trendingInLibrary` fails with Elixir's own `Trending is unavailable right now` (it needs the metadata relay's curated lists) and stays `wip`.
-- `job:Mydia.Jobs.ThumbnailGeneration` is not ported (nothing in Elixir enqueues it but tests); the thumbnail routes serve files that exist.
-- Files on S3 storage backends answer 404 `Media file not available` until storage backends land (Phase 3).
+- `collections` ships favorites, `toggleFavorite`, `collections`, `collection` and `collectionItems` for manual collections. (Phase 3 later added smart `collectionItems`, counts and posters.)
+- `subtitleSearch` and `downloadSubtitle`: the Phase 2 placeholders were completed in Phase 3 with subtitle providers, the management REST routes and the `SubtitleSearch`/`SubtitleResync` workers.
+- `trendingInLibrary` was completed in Phase 3 with the metadata relay's curated lists.
+- `job:Mydia.Jobs.ThumbnailGeneration`: ported in Phase 3 (still nothing in Elixir enqueues it but tests).
+- Files on S3 storage backends: direct play proxies S3 objects since Phase 3; remux and HLS of S3-backed files answer 502 `Failed to start streaming` (see the streaming ledger).
 - Deliberate fixes: embedded subtitles are extracted to VTT with `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects); a `cursor:<non-integer>` starts at offset 1 instead of raising; a download interrupted by a restart is marked `failed` and download progress really moves (Elixir's never does); a deleted device's media token is 401 `Invalid device` (revoked: 403); an embedded bitmap subtitle is 415 and an unknown embedded index 404 (Elixir: 500); the `/player` config JSON escapes `<`, `>` and `&`; an invalid `ENABLE_PLAYER`, `ENABLE_REMOTE_ACCESS` or relay URL turns the feature off (Elixir refuses to boot).
 - `/admin/dashboard` (moved here from Phase 1) is ported with its backend in `streaming` and reads plays per day from `system` through the SPA (`streaming` does not depend on `system`).
 
-Status: all player GraphQL fields are `verified` except the `wip` ones above (whole-schema SDL gate, player document validation and execution in `mydia-server::player_contract`, and the differential replay below). The streaming, subtitle-serving and remote-access routes, tables and config keys are `verified` except the two preference tables and `media_segments` (no test writes them). Still `ported`, with the gaps in their `notes`: `/play/:type/:id` (no skip intro/credits, next-episode overlay, custom controls, keyboard shortcuts or subtitle/audio selection), `/devices` (no "Web" player tile, platform icons or relay-connected check) and `/admin/dashboard` (generic "Episode" titles, no chart table view).
+Status: all player GraphQL fields are `verified` (the Phase 2 `wip` placeholders were completed in Phase 3; the gates are the whole-schema SDL comparison, player document validation and execution in `mydia-server::player_contract`, and the differential replay below). The streaming, subtitle-serving and remote-access routes, tables and config keys are `verified` except the two preference tables and `media_segments` (no test writes them). Still `ported`, with the gaps in their `notes`: `/play/:type/:id` (no subtitle/audio-track selection on the play page; the Up Next poster uses the show poster; no touch gestures or double-click fullscreen), `/devices` (timestamp time-zone preference fallback; e2e runs with remote access off) and `/admin/dashboard` (generic "Episode" titles, UTC day buckets, no player-off gate on the hub tabs).
 
 **Exit:** the unchanged Flutter player (native and web) works against mydia-rs;
 player GraphQL and player routes are `verified`.
@@ -190,9 +190,11 @@ client, watch sync, jobs/cron, routes and `/admin/media-servers`), `downloads`
 mappings, routes and `/downloads`, `/admin/clients`, `/admin/path-mappings`,
 `/admin/release-blacklist` pages) and `indexers` (config/tracker rules,
 Newznab/Jackett/Prowlarr/built-in Cardigann adapters, search, jobs/cron, routes
-and `/admin/indexers`, `/search` pages). Next: the `wip` Library API fields
-(add/remove/search/download control), Cardigann WASM/login/sessions, and the
-remaining slices (`plugins`, `accounts` OIDC/TOTP/passkeys). Simplified ports
+and `/admin/indexers`, `/search` pages). Next: Cardigann WASM/login/sessions,
+and the remaining ledger approximations (`library_api` add/remove/search/download
+control are implemented but stay `ported` pending evidence). The `plugins`,
+`accounts` OIDC/TOTP/passkeys, `media_servers`, `quality`, `vpn` and `requests`
+slices have also landed (see their ledgers). Simplified ports
 carry `SIMPLIFIED` markers (root `AGENTS.md`, "Simplified code"); `rg
 SIMPLIFIED` lists them for the sweep.
 

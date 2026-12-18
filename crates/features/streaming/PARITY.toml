@@ -1260,7 +1260,7 @@ evidence = [
     "mydia-streaming::dashboard::thumbnails_served_with_cache_header",
     "mydia-streaming::dashboard::thumbnails_404_without_blob",
 ]
-notes = "Served from the generated-media base (`vtt/xx/xx/<checksum>.vtt`, `sprites/xx/xx/<checksum>.jpg`) with `public, max-age=31536000`; Elixir's 404 texts (`No thumbnails available for this file`, `... not found on disk`, `Media file not found` for a hidden file). Generating the files is the ThumbnailGeneration job (a later phase)."
+notes = "Served from the generated-media base (`vtt/xx/xx/<checksum>.vtt`, `sprites/xx/xx/<checksum>.jpg`) with `public, max-age=31536000`; Elixir's 404 texts (`No thumbnails available for this file`, `... not found on disk`, `Media file not found` for a hidden file). The ThumbnailGeneration job in this slice generates the files (its `enqueue_*` helpers exist; as in Elixir nothing enqueues it automatically)."
 
 [[entry]]
 id = "route:GET /api/v1/media/:id/thumbnails.vtt"
@@ -1269,7 +1269,7 @@ evidence = [
     "mydia-streaming::dashboard::thumbnails_served_with_cache_header",
     "mydia-streaming::dashboard::thumbnails_404_without_blob",
 ]
-notes = "Served from the generated-media base (`vtt/xx/xx/<checksum>.vtt`, `sprites/xx/xx/<checksum>.jpg`) with `public, max-age=31536000`; Elixir's 404 texts (`No thumbnails available for this file`, `... not found on disk`, `Media file not found` for a hidden file). Generating the files is the ThumbnailGeneration job (a later phase)."
+notes = "Served from the generated-media base (`vtt/xx/xx/<checksum>.vtt`, `sprites/xx/xx/<checksum>.jpg`) with `public, max-age=31536000`; Elixir's 404 texts (`No thumbnails available for this file`, `... not found on disk`, `Media file not found` for a hidden file). The ThumbnailGeneration job in this slice generates the files (its `enqueue_*` helpers exist; as in Elixir nothing enqueues it automatically)."
 
 [[entry]]
 id = "route:GET /api/v1/playback/episode/:id"

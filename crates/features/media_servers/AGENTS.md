@@ -40,4 +40,4 @@ Feature slice `media_servers` (package `mydia-media-servers`), mounted at `/api/
 - `tests/jobs.rs`: worker/cron registration, link seeding outcomes, watched-sync fan-out/skips/claim restore/misconfigured skip, and sync-run cleanup.
 - `crates/server/tests/media_servers_api.rs`: full-app auth/error shapes and all routes on SQLite and Postgres when `MYDIA_TEST_POSTGRES_URL` is set.
 - Run `cargo nextest run -p mydia-media-servers`, `cargo nextest run -p mydia-server --test media_servers_api`, `cargo clippy -p mydia-media-servers --all-targets -- -D warnings`.
-- `PARITY.toml`: parity ledger for every Elixir surface this slice owns (`page:/admin/media-servers` stays `todo` for the SPA wave). Check with `cargo run -p mydia-parity -- check`.
+- `PARITY.toml`: parity ledger for every Elixir surface this slice owns (`page:/admin/media-servers` is ported). Check with `cargo run -p mydia-parity -- check`.

@@ -80,7 +80,7 @@ evidence = [
     "mydia-net::client::proxy_categories_route_independently",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Boolean proxy.indexers (MYDIA_PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category. SIMPLIFIED: TorrentHash URL fetches use the direct client because download adapters do not carry the config handle."
+notes = "Boolean proxy.indexers (MYDIA_PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category; TorrentHash URL fetches also use the indexer client attached to download adapters (`AdapterConfig::indexer_client`)."
 
 [[entry]]
 id = "config:proxy.metadata"

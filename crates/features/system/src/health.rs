@@ -2,12 +2,12 @@
 //! and `.Alert`): a one-minute evaluator over the caches the health monitors
 //! fill, with a 10-minute raise grace period and a 5-minute clear period.
 //!
-//! `SIMPLIFIED(health-alerts)`: the built-in torrent client and VPN
-//! observations of Elixir's `Observations` are always clear until those
-//! features are ported, so only all download clients down, all indexers down
-//! and missing library roots can raise here. The SPA has no alert banner yet
-//! (`SIMPLIFIED(shell)`), so the alerts are served from [`HealthAlerts::current`]
-//! and not pushed over SSE.
+//! `SIMPLIFIED(health-alerts)`: Elixir's built-in torrent client and VPN
+//! observations have no health source here (the rqbit engine is not ported
+//! and the `vpn` slice exposes no observation hook), so only all download
+//! clients down, all indexers down and missing library roots can raise here.
+//! The SPA has no alert banner yet (`SIMPLIFIED(shell)`), so the alerts are
+//! served from [`HealthAlerts::current`] and not pushed over SSE.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -217,8 +217,9 @@ impl HealthAlerts {
         let mut observations: HashMap<String, Option<Observation>> = HashMap::new();
         // The built-in torrent client and VPN observations (Elixir's
         // `built_in_blocked`, `vpn_down`, `built_in_low_disk`, `vpn_moved`,
-        // `vpn_config_moved`) are clear until those features are ported; an
-        // absent key is clear to the evaluator.
+        // `vpn_config_moved`) have no health source here (the rqbit engine is
+        // not ported and `vpn` exposes no observation hook); an absent key is
+        // clear to the evaluator.
         let Some(services) = self.services.get().cloned() else {
             return observations;
         };

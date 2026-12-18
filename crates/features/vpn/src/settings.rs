@@ -171,8 +171,8 @@ pub fn is_enabled(config: &Config) -> bool {
 }
 
 // SIMPLIFIED(vpn): `vpn.provider` and `vpn.type` are trimmed and lowercased
-// only; Elixir validates them against the provider table in the Admin Settings
-// VPN form (Phase 5).
+// only; provider-table form validation is not ported (the Admin Settings VPN
+// section saves the strings as given).
 /// Normalized (`trim().to_ascii_lowercase()`) `vpn.provider`, if non-empty.
 pub fn provider(config: &Config) -> Option<String> {
     normalized_string(config, &PROVIDER)

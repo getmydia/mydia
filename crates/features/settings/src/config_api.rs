@@ -1,9 +1,9 @@
 //! The Elixir `/api/v1/config` API (`MydiaWeb.Api.ConfigController`), with
 //! its exact response shapes. Admins only. Only registered keys are listed
-//! or written; `cardigann.engine` is not registered yet, so its special case
-//! is not ported. `remote_access.relay_urls` (registered by `remote_access`)
-//! is written like any key; the running p2p node restarts on the
-//! `settings.config_reloaded` event.
+//! or written; `cardigann.engine` is registered by `indexers` and treated
+//! like any other key. `remote_access.relay_urls` (registered by
+//! `remote_access`) is written like any key; the running p2p node restarts on
+//! the `settings.config_reloaded` event.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -92,7 +92,7 @@ fn serialize_value(value: Option<Value>) -> Value {
 }
 
 /// Keys never sent back whether or not a def registers them: Elixir's
-/// `@secret_keys` (`Schema.Vpn.secret_fields`, which later phases register),
+/// `@secret_keys` (`Schema.Vpn.secret_fields`, which the `vpn` slice registers),
 /// and the boot secrets, which Elixir returned in clear (masked here on
 /// purpose).
 const SECRET_KEYS: &[&str] = &[

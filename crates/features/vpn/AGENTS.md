@@ -32,7 +32,7 @@ Ported from Elixir's `Mydia.Vpn.{Config,Manager,Gate,LeakCheck,Preflight,Setting
 - `manager.rs`: builds the config and expected hash, writes the settings file, stores the current config, subscribes to `settings.config_reloaded`, and replaces the gate only when `restart_key` changes; clears proxy readiness when the gate is removed.
 - `status.rs`: `StatusSnapshot` state and `describe_known`/`describe`/`proxy_unavailable_message` copy matching Elixir, plus the `mydia_net::vpn` publication.
 - `mydia_net::vpn` (kernel net): `proxy.target = vpn` routes through gluetun's proxy when the gate marks it ready and credentials are published, and refuses (`NetError::ProxyUnavailable`, never direct) when the VPN is unconfigured, connecting, down, leaking or lacks credentials; long-lived clients pick up new credentials without a restart.
-- Remaining simplification: provider/type form validation against gluetun's provider table belongs to the Admin Settings VPN modal (Phase 5); `vpn.provider` and `vpn.type` are trimmed and lowercased on read.
+- Remaining simplification: provider/type form validation against gluetun's provider table is not ported (the Admin Settings VPN section saves the strings as given); `vpn.provider` and `vpn.type` are trimmed and lowercased on read.
 
 ## HTTP
 

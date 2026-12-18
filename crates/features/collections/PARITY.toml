@@ -246,7 +246,7 @@ evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
     "mydia-collections::smart_space_keeps::carry_episode_keeps_to_seasons_adds_one_per_unkept_season",
 ]
-notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. The provider-switch caller (`Mydia.Media.ProviderSwitch.adopt_provider_switch`) lives in the metadata slice and is not ported yet, so nothing calls the carry in the server."
+notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. No server caller invokes the carry yet: `Mydia.Media.ProviderSwitch.adopt_provider_switch` is not ported in `metadata` (and `metadata` has no dependency on `collections`), so only the service API and tests exercise it. Porting it needs a hook or an explicit cross-slice call before a provider switch deletes episodes."
 
 [[entry]]
 id = "table:smart_space_overrides"

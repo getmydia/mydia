@@ -30,7 +30,7 @@ All routes take `AdminUser` and check `ImportListsService::ensure_enabled()`. JS
 - `POST /{id}/items/{item_id}/reset`, `.../ignore`, `.../add` (200 updated item view)
 - `POST /{id}/items/add-pending` (200 `{added, failed}`)
 
-The SPA page `/admin/import-lists` is still `todo` in `PARITY.toml`.
+The SPA page `/admin/import-lists` is ported (`page:/admin/import-lists` in `PARITY.toml`; component tests in `web/src/features/import_lists/ImportListsPage.test.tsx`).
 
 ## Entities
 
