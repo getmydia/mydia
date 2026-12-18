@@ -10,13 +10,25 @@
 mod common;
 
 use chrono::TimeDelta;
-use common::{ctx, ctx_with_env};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use common::{ctx, ctx_with_env, job_rows, make_job};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
+use mydia_db::harness::execute_all;
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::importer::DownloadsImporter;
+use mydia_downloads::jobs::DownloadMonitor;
 use mydia_downloads::model::ClientConfigInput;
-use mydia_library::hooks::{DownloadImportComplete, DownloadImportFailure, DownloadImporter};
+use mydia_jobs::{Outcome, Worker as _};
+use mydia_library::Library;
+use mydia_library::hooks::{
+    DownloadImportComplete, DownloadImportFailure, DownloadImporter, LibraryPathData,
+    LibraryPathDirectory,
+};
+use mydia_library::imports::MediaImportWorker;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -400,5 +412,145 @@ async fn job_folder_client_and_download_directory_records() {
             Some(temp.path().display().to_string().as_str())
         );
         assert!(importer.consumes_source(&record).await);
+    }
+}
+
+const HANDOFF_TS: &str = "2026-01-01T00:00:00Z";
+
+struct TestPaths {
+    data: LibraryPathData,
+}
+
+#[async_trait]
+impl LibraryPathDirectory for TestPaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(vec![self.data.clone()])
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok((id == self.data.id).then(|| self.data.clone()))
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        let mut map = HashMap::new();
+        if let Ok(id) = Uuid::parse_str(&self.data.id)
+            && ids.contains(&id)
+        {
+            map.insert(id, self.data.path.clone());
+        }
+        Ok(map)
+    }
+}
+
+#[tokio::test]
+async fn real_download_to_import_handoff_imports_file_and_emits_imported_event() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let root = tempfile::tempdir().unwrap();
+        let library_root = root.path().join("library");
+        let completed = root.path().join("completed");
+        std::fs::create_dir_all(&library_root).unwrap();
+        std::fs::create_dir_all(completed.join("handoff1")).unwrap();
+        std::fs::write(
+            completed.join("handoff1/The.Matrix.1999.1080p.BluRay.x264.mkv"),
+            b"movie-bytes",
+        )
+        .unwrap();
+
+        let lp = Uuid::new_v4();
+        let movie = Uuid::new_v4();
+        execute_all(
+            ctx.db.db(),
+            &[
+                &format!(
+                    "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                     VALUES ('{lp}', '{}', 'movies', TRUE, '{HANDOFF_TS}', '{HANDOFF_TS}')",
+                    library_root.display()
+                ),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, year, monitored, library_path_id, inserted_at, updated_at) \
+                     VALUES ('{movie}', 'movie', 'The Matrix', 1999, TRUE, '{lp}', '{HANDOFF_TS}', '{HANDOFF_TS}')"
+                ),
+            ],
+        )
+        .await;
+        let client_name = blackhole(
+            &ctx,
+            "HandoffBlackhole",
+            &completed.display().to_string(),
+            false,
+            Some(completed.display().to_string()),
+        )
+        .await;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                library_path_id: Some(lp),
+                title: "The.Matrix.1999.1080p.BluRay".to_owned(),
+                download_client: Some(client_name),
+                download_client_id: Some("handoff1".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        // Monitor sees the completed blackhole folder and enqueues MediaImport.
+        let monitor = DownloadMonitor::new(service.clone());
+        let monitor_job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(
+            monitor.perform(&monitor_job).await,
+            Outcome::Ok,
+            "{backend:?}"
+        );
+        let jobs = job_rows(&ctx.db).await;
+        let import_args = jobs
+            .iter()
+            .find(|(worker, _, _, args)| {
+                worker == "Mydia.Jobs.MediaImport" && args["download_id"] == json!(row.id.0)
+            })
+            .map(|(_, _, _, args)| args.clone())
+            .expect("monitor enqueued MediaImport");
+
+        // Run the real MediaImport worker over the real DownloadsImporter hook.
+        let paths = Arc::new(TestPaths {
+            data: LibraryPathData {
+                id: lp.to_string(),
+                path: library_root.display().to_string(),
+                r#type: "movies".to_owned(),
+                monitored: true,
+                scan_interval: None,
+                last_scan_at: None,
+                auto_organize: false,
+                auto_import: false,
+                write_nfo: false,
+                auto_rename: false,
+                tv_metadata_source: None,
+            },
+        });
+        let lib = Library::new(ctx.db.db().clone(), ctx.clock.clone(), ctx.events.clone())
+            .with_library_paths(paths)
+            .with_download_importer(Arc::new(DownloadsImporter::new(service.clone())));
+        let mut imported_events = ctx.events.subscribe::<mydia_downloads::DownloadImported>();
+        let import_worker = MediaImportWorker::new(lib);
+        let import_job = make_job("Mydia.Jobs.MediaImport", import_args, 1, 1000);
+        assert_eq!(
+            import_worker.perform(&import_job).await,
+            Outcome::Ok,
+            "{backend:?}"
+        );
+
+        let imported_row = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert!(imported_row.imported_at.is_some(), "{backend:?}");
+        let placed = library_root.join("The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264.mkv");
+        assert!(placed.is_file(), "{backend:?} missing {}", placed.display());
+        assert_eq!(std::fs::read(&placed).unwrap(), b"movie-bytes");
+        let files = job_rows(&ctx.db).await;
+        assert!(files.iter().any(|(worker, _, _, args)| {
+            worker == "Mydia.Jobs.MediaImport" && args["download_id"] == json!(row.id.0)
+        }));
+        let event = imported_events.try_recv().expect("DownloadImported event");
+        assert_eq!(event.download_id, row.id.0);
+        assert_eq!(event.media_item_id, Some(movie));
     }
 }

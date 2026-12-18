@@ -46,6 +46,7 @@ fn config(client_type: ClientType, base_url: &str) -> AdapterConfig {
         priority_profile: json!({}),
         download_directory: None,
         incomplete_grace_minutes: None,
+        indexer_client: None,
     }
 }
 

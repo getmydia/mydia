@@ -41,7 +41,12 @@ fn map_net_error(err: NetError) -> ClientError {
 
 /// Send a request through the shared direct client.
 pub(crate) async fn send(request: RawRequest) -> Result<RawReply, ClientError> {
-    client().raw(request).await.map_err(map_net_error)
+    send_with(client(), request).await
+}
+
+/// Send a request through `net` (an adapter's indexer egress client).
+pub(crate) async fn send_with(net: &Client, request: RawRequest) -> Result<RawReply, ClientError> {
+    net.raw(request).await.map_err(map_net_error)
 }
 
 /// A request with the adapter timeout.

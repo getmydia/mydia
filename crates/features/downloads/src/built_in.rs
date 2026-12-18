@@ -41,7 +41,8 @@ pub struct BuiltInPanel {
     pub running: bool,
     /// Why it is off; set whenever `running` is false.
     pub off_reason: Option<OffReason>,
-    /// `enabled` comes from the environment, so the panel offers no Enable button.
+    /// The panel offers no Enable button: this build cannot start the managed
+    /// engine (Elixir locks Enable only when the environment sets `enabled`).
     pub enable_locked: bool,
 }
 
@@ -119,7 +120,10 @@ pub fn panel(
     BuiltInPanel {
         running: false,
         off_reason: Some(off_reason),
-        enable_locked: inputs.source == Source::Env,
+        // Elixir enables the button only when a click can start the managed
+        // engine; this port does not run rqbit, so enabling could never take
+        // effect and the button must not look like it works.
+        enable_locked: true,
     }
 }
 
@@ -172,7 +176,7 @@ mod tests {
         let panel = panel(&inputs(None, Source::Default), &[client("seedbox")], None);
         assert!(!panel.running);
         assert_eq!(panel.off_reason, Some(OffReason::Automatic));
-        assert!(!panel.enable_locked);
+        assert!(panel.enable_locked);
     }
 
     #[test]
@@ -196,6 +200,7 @@ mod tests {
             None,
         );
         assert_eq!(ui.off_reason, Some(OffReason::Ui));
+        assert!(ui.enable_locked);
     }
 
     #[test]

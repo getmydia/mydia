@@ -379,7 +379,8 @@ impl DownloadImporter for DownloadsImporter {
         let match_status = update.match_status;
         let metadata = update.metadata.map(|m| m.to_string());
         let clear_retry = update.clear_retry && had_failure;
-        self.downloads
+        let updated = self
+            .downloads
             .update_download(row, |active| {
                 active.imported_at = Set(Some(imported_at));
                 active.match_status = Set(match_status);
@@ -395,6 +396,11 @@ impl DownloadImporter for DownloadsImporter {
             })
             .await
             .map_err(|e| e.to_string())?;
+        self.downloads
+            .events
+            .publish(crate::events::DownloadImported::from_row(
+                &updated, "imported",
+            ));
         Ok(())
     }
 

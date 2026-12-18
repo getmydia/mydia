@@ -198,7 +198,7 @@ impl Downloads {
 
     async fn finish_removal(&self, download: downloads::Model) -> Result<(), DownloadsError> {
         let search = if download.removal_kind.as_deref() == Some("reject") {
-            Downloads::replacement_search_job(&download)
+            self.replacement_search_job(&download).await?
         } else {
             None
         };
@@ -232,7 +232,8 @@ impl Downloads {
             "unknown",
             mydia_events::activity::Severity::Info,
             json!({}),
-        );
+        )
+        .await;
         Ok(())
     }
 

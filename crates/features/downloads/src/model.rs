@@ -403,6 +403,7 @@ impl ClientConfig {
             priority_profile: self.priority_profile.clone(),
             download_directory: self.download_directory.clone(),
             incomplete_grace_minutes: Some(self.incomplete_grace_minutes),
+            indexer_client: None,
         }
     }
 

@@ -131,9 +131,22 @@ pub struct AdapterConfig {
     pub priority_profile: Value,
     pub download_directory: Option<String>,
     pub incomplete_grace_minutes: Option<i32>,
+    /// The indexers egress client, attached by the download service for
+    /// indexer-side fetches (Elixir `Mydia.Net.Egress` `:indexers`).
+    pub indexer_client: Option<mydia_net::Client>,
 }
 
 impl AdapterConfig {
+    /// The client to fetch an indexer URL with: the indexer egress category
+    /// when the service attached one, else the never-proxied client used by
+    /// direct adapter calls and tests.
+    #[must_use]
+    pub fn indexer_net(&self) -> mydia_net::Client {
+        self.indexer_client
+            .clone()
+            .unwrap_or_else(mydia_net::Client::direct)
+    }
+
     /// A string under `connection_settings`.
     #[must_use]
     pub fn setting_str(&self, key: &str) -> Option<&str> {

@@ -435,7 +435,13 @@ async fn initiate_download_verifies_active_rows_in_the_client() {
             created.download_client_id.as_deref(),
             Some("ABCDEF0123456789ABCDEF0123456789ABCDEF01")
         );
-        assert_eq!(mock.added.lock().unwrap().as_slice(), &[MAGNET.to_owned()]);
+        let added = mock.added.lock().unwrap().clone();
+        assert_eq!(added.len(), 1, "{backend:?}");
+        assert!(added[0].starts_with(MAGNET), "{added:?}");
+        assert!(
+            added[0].contains("&tr="),
+            "TorrentFetch appends public trackers"
+        );
     }
 }
 
@@ -623,7 +629,12 @@ async fn initiate_download_adds_to_client_persists_metadata_and_emits_event() {
         // The torch routed to the movie category subfolder and holds the magnet.
         let path = magnet_file_path(&watch, Some("movies"));
         assert!(path.is_file(), "{backend:?} missing {}", path.display());
-        assert_eq!(std::fs::read_to_string(path).unwrap(), MAGNET);
+        let written = std::fs::read_to_string(path).unwrap();
+        assert!(written.starts_with(MAGNET), "{written}");
+        assert!(
+            written.contains("&tr="),
+            "TorrentFetch appends public trackers"
+        );
 
         // The download row is persisted once, and the activity record names
         // the media item.

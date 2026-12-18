@@ -457,7 +457,8 @@ impl DownloadClient for QBittorrent {
         input: TorrentInput,
         opts: &AddOptions,
     ) -> Result<String, ClientError> {
-        let hash = torrent_hash::extract(input.clone(), true).await?;
+        let hash =
+            torrent_hash::extract_with_net(input.clone(), true, &config.indexer_net()).await?;
         let request = add_request(config, &input, opts);
         let reply = send_authed(config, request).await?;
         if !(200..300).contains(&reply.status) {

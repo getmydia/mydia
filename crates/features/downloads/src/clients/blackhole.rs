@@ -201,7 +201,11 @@ impl DownloadClient for Blackhole {
                 (magnet.into_bytes(), hash)
             }
             TorrentInput::Url(url) => {
-                let reply = http::send(http::request(mydia_net::Method::Get, url)).await?;
+                let reply = http::send_with(
+                    &config.indexer_net(),
+                    http::request(mydia_net::Method::Get, url),
+                )
+                .await?;
                 if reply.status != 200 {
                     return Err(ClientError::api_error(format!(
                         "Failed to download torrent: HTTP {}",

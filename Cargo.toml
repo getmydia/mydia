@@ -80,6 +80,20 @@ ring = "0.17"
 regex = "1"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 roxmltree = "0.21"
+russh = { version = "0.66", default-features = false, features = [
+    "flate2",
+    "ring",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+russh-sftp = "4.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 scraper = "0.29"
 serde_yaml = "0.9"

@@ -36,6 +36,7 @@ pub mod cardigann;
 pub mod category;
 pub mod configs;
 pub mod definitions;
+pub mod download;
 pub mod entities;
 pub mod error;
 pub mod grab_delay;

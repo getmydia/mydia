@@ -140,7 +140,11 @@ fn field_order(fields: &BTreeMap<String, FieldSpec>) -> (Vec<String>, Vec<String
     (selector_fields, text_fields)
 }
 
-fn apply_filters(mut value: String, filter_list: &[FilterSpec], ctx: &TemplateContext) -> String {
+pub(crate) fn apply_filters(
+    mut value: String,
+    filter_list: &[FilterSpec],
+    ctx: &TemplateContext,
+) -> String {
     for filter in filter_list {
         let args: Vec<String> = filter
             .args
@@ -160,7 +164,7 @@ fn default_value(field: &FieldSpec, ctx: &TemplateContext) -> Option<String> {
     }
 }
 
-fn html_selector(selector: &str) -> Result<(Selector, Vec<String>), String> {
+pub(crate) fn html_selector(selector: &str) -> Result<(Selector, Vec<String>), String> {
     static CONTAINS_RE: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r#":contains\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)"#).ok());
     let mut needles = Vec::new();
@@ -191,7 +195,7 @@ fn html_selector(selector: &str) -> Result<(Selector, Vec<String>), String> {
     Ok((parsed, needles))
 }
 
-fn html_matches_needles(element: &ElementRef<'_>, needles: &[String]) -> bool {
+pub(crate) fn html_matches_needles(element: &ElementRef<'_>, needles: &[String]) -> bool {
     if needles.is_empty() {
         return true;
     }
@@ -347,7 +351,7 @@ fn json_tokens(selector: &str) -> Vec<String> {
         .collect()
 }
 
-fn json_navigate(value: &Value, selector: &str) -> Result<Value, String> {
+pub(crate) fn json_navigate(value: &Value, selector: &str) -> Result<Value, String> {
     let tokens = json_tokens(selector);
     let mut collections: Vec<&Value> = vec![value];
     for token in tokens {
@@ -514,7 +518,7 @@ fn expand_json_attribute(rows: &[Value], attribute: &str) -> Vec<Value> {
     out
 }
 
-fn json_value_string(value: &Value) -> Option<String> {
+pub(crate) fn json_value_string(value: &Value) -> Option<String> {
     match value {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),

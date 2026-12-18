@@ -923,3 +923,189 @@ async fn retry_import_enqueues_media_import_and_clears_failure_fields() {
         ));
     }
 }
+
+#[tokio::test]
+async fn path_mapping_apply_retries_affected_downloads_and_stamps_affected_count() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let now = UtcSeconds::new(ctx.clock.now());
+        let mut rows = Vec::new();
+        for path in [
+            "/downloads/complete/Movie.mkv",
+            "/downloads/complete/Show/ep.mkv",
+            "/elsewhere/file.mkv",
+        ] {
+            let row = service
+                .create_download(mydia_downloads::history::NewDownload {
+                    title: path.to_owned(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            service
+                .update_download(row.clone(), |active| {
+                    active.import_failure_reason = Set(Some("path_mapping_mismatch".to_owned()));
+                    active.import_reported_path = Set(Some(path.to_owned()));
+                    active.import_failed_at = Set(Some(now));
+                })
+                .await
+                .unwrap();
+            rows.push(row);
+        }
+        // The first row carries the stored suggestion; the affected count is
+        // computed for its remote prefix (both downloads under it).
+        service
+            .update_download(rows[0].clone(), |active| {
+                active.path_mapping_remote_prefix = Set(Some("/downloads/complete".to_owned()));
+                active.path_mapping_local_prefix = Set(Some("/data".to_owned()));
+                active.path_mapping_searched_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        let views = service
+            .list_downloads_with_status(&mydia_downloads::history::ListDownloads::default())
+            .await
+            .unwrap();
+        let view = views.iter().find(|view| view.id == rows[0].id.0).unwrap();
+        assert_eq!(view.path_mapping_affected_count, Some(2), "{backend:?}");
+
+        let retried = service
+            .retry_path_mapping_mismatches("/downloads/complete")
+            .await
+            .unwrap();
+        assert_eq!(retried, 2, "{backend:?}");
+        for row in &rows[..2] {
+            let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+            assert!(updated.import_failed_at.is_none(), "{backend:?}");
+            assert!(updated.import_failure_reason.is_none(), "{backend:?}");
+            assert!(updated.path_mapping_remote_prefix.is_none(), "{backend:?}");
+        }
+        let untouched = service.get_download(rows[2].id.0).await.unwrap().unwrap();
+        assert!(untouched.import_failed_at.is_some(), "{backend:?}");
+        let jobs = job_rows(&ctx.db).await;
+        let imports: Vec<_> = jobs
+            .iter()
+            .filter(|(worker, _, _, _)| worker == "Mydia.Jobs.MediaImport")
+            .collect();
+        assert_eq!(imports.len(), 2, "{backend:?}");
+
+        // A mapping whose local side is `/` rewrites through the service too.
+        service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads/complete".to_owned()),
+                local_prefix: Some("/".to_owned()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            service
+                .rewrite_path("/downloads/complete/Movie.mkv")
+                .await
+                .unwrap(),
+            "/Movie.mkv",
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn remote_fetch_client_settings_validate_like_elixir() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let base = |name: &str, connection_settings: serde_json::Value| ClientConfigInput {
+            name: Some(name.to_owned()),
+            client_type: Some("qbittorrent".to_owned()),
+            host: Some("qbit.lan".to_owned()),
+            port: Some(8080),
+            connection_settings: Some(connection_settings),
+            ..ClientConfigInput::default()
+        };
+        let cases = [
+            (
+                json!({"remote_fetch": {"enabled": "maybe"}}),
+                "remote_fetch.enabled must be a boolean",
+            ),
+            (
+                json!({"remote_fetch": "nope"}),
+                "remote_fetch.enabled must be a boolean",
+            ),
+            (
+                json!({"remote_fetch": {"enabled": "true", "username": "u", "auth_method": "password", "password": "p"}}),
+                "remote_fetch.host can't be blank",
+            ),
+            (
+                json!({"remote_fetch": {"enabled": true, "host": "box", "username": "u", "auth_method": "password"}}),
+                "remote_fetch.password can't be blank",
+            ),
+            (
+                json!({"remote_fetch": {"enabled": true, "host": "box", "username": "u", "auth_method": "ssh_key"}}),
+                "remote_fetch.private_key can't be blank",
+            ),
+            (
+                json!({"remote_fetch": {"enabled": true, "host": "box", "username": "u", "auth_method": "telnet"}}),
+                "remote_fetch.auth_method must be one of: password, ssh_key (got \"telnet\")",
+            ),
+        ];
+        for (index, (settings, expected)) in cases.into_iter().enumerate() {
+            let error = service
+                .create_client_config(base(&format!("bad-{index}"), settings))
+                .await
+                .unwrap_err();
+            assert_eq!(error.to_string(), expected, "{backend:?}");
+        }
+        // Disabled and absent enabled are both fine, even for a client type
+        // that does not support remote_fetch.
+        for (index, settings) in [
+            json!({"remote_fetch": {"enabled": false}}),
+            json!({"remote_fetch": {"host": "box"}}),
+            json!({"remote_fetch": {"enabled": "false"}}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            service
+                .create_client_config(base(&format!("off-{index}"), settings))
+                .await
+                .unwrap();
+        }
+        service
+            .create_client_config(base(
+                "seedbox",
+                json!({"remote_fetch": {
+                    "enabled": "true",
+                    "host": "seedbox.example",
+                    "username": "u",
+                    "auth_method": "ssh_key",
+                    "private_key": "-----BEGIN KEY-----"
+                }}),
+            ))
+            .await
+            .unwrap();
+        let error = service
+            .create_client_config(ClientConfigInput {
+                name: Some("hole".to_owned()),
+                client_type: Some("blackhole".to_owned()),
+                connection_settings: Some(json!({
+                    "watch_folder": "/w",
+                    "completed_folder": "/c",
+                    "remote_fetch": {
+                        "enabled": true,
+                        "host": "box",
+                        "username": "u",
+                        "auth_method": "password",
+                        "password": "p"
+                    }
+                })),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "remote_fetch is only supported for qbittorrent, transmission, rqbit, rtorrent clients",
+            "{backend:?}"
+        );
+    }
+}

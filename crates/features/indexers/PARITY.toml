@@ -20,19 +20,19 @@ notes = "SIMPLIFIED: Cardigann search does not yet consult FlareSolverr for clea
 id = "config:flaresolverr.max_concurrent_requests"
 status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "SIMPLIFIED: not yet enforced by a request semaphore. Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
+notes = "Consumed by the download TorrentFetch FlareSolverr path (request.get concurrency gate); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
 
 [[entry]]
 id = "config:flaresolverr.max_timeout"
 status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "SIMPLIFIED: not yet consumed by Cardigann search. Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
+notes = "Consumed by the download TorrentFetch FlareSolverr path (maxTimeout + receive timeout); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
 
 [[entry]]
 id = "config:flaresolverr.timeout"
 status = "ported"
 evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "SIMPLIFIED: not yet consumed by Cardigann search. Registered with FLARESOLVERR_TIMEOUT and default 60000."
+notes = "Consumed by the download TorrentFetch FlareSolverr path (request timeout); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_TIMEOUT and default 60000."
 
 [[entry]]
 id = "config:flaresolverr.url"

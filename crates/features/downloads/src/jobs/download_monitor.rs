@@ -2,23 +2,25 @@
 //! flags missing/stuck/stalled downloads, triggers imports and finishes
 //! deferred client removal.
 //!
-//! `SIMPLIFIED(download_monitor)`: the pre-completion content check, rqbit early
-//! import, untracked-torrent matching, external-torrent scan, built-in client
-//! policies, client adoption writes, stale-grab auto-reject cap and search
-//! failure recording are not ported yet. Core completion, failure, missing,
-//! stale-grab, stuck, stall and client-removal flows follow Elixir.
+//! `SIMPLIFIED(download_monitor)`: rqbit early import, untracked-torrent
+//! matching, external-torrent scan, client adoption writes, built-in client
+//! seeding/disk-space/VPN policies and some metadata healing are not ported
+//! yet. Core completion, failure, missing, stale-grab, stuck, stall, bad-content
+//! rejection, post-import junk sweep, auto-reject cap and client-removal flows
+//! follow Elixir.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use mydia_events::activity::Severity;
+use mydia_indexers::backoff::SearchBackoffs;
 use mydia_jobs::{Job, NewJob, Outcome, Unique, UniqueStates, Worker, WorkerDef};
 use sea_orm::Set;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::client_removal::RemovalResult;
-use crate::clients::helpers;
+use crate::clients::{adapter_for, helpers};
 use crate::entities::downloads;
 use crate::history::ListDownloads;
 use crate::jobs::DOWNLOAD_MONITOR;
@@ -99,14 +101,16 @@ impl DownloadMonitor {
         } else {
             row
         };
-        self.downloads.emit_download_event(
-            "download.completed",
-            &updated,
-            "system",
-            "download_monitor",
-            Severity::Info,
-            json!({}),
-        );
+        self.downloads
+            .emit_download_event(
+                "download.completed",
+                &updated,
+                "system",
+                "download_monitor",
+                Severity::Info,
+                json!({}),
+            )
+            .await;
         self.enqueue_media_import(&updated, save_path.as_deref())
             .await;
     }
@@ -131,18 +135,20 @@ impl DownloadMonitor {
                 failure_detail.as_deref(),
             )
         });
-        self.downloads.emit_download_event(
-            "download.failed",
-            &row,
-            "system",
-            "download_monitor",
-            Severity::Error,
-            json!({
-                "error_message": message,
-                "failure_category": failure_slug,
-                "failure_detail": failure_detail,
-            }),
-        );
+        self.downloads
+            .emit_download_event(
+                "download.failed",
+                &row,
+                "system",
+                "download_monitor",
+                Severity::Error,
+                json!({
+                    "error_message": message,
+                    "failure_category": failure_slug,
+                    "failure_detail": failure_detail,
+                }),
+            )
+            .await;
         self.record_blacklist_entry(&row, failure_slug).await;
         if let Err(error) = self.downloads.delete_download(row.id.0).await {
             tracing::error!(
@@ -236,14 +242,216 @@ impl DownloadMonitor {
         else {
             return;
         };
-        self.downloads.emit_download_event(
-            "download.failed",
-            &updated,
-            "system",
-            "download_monitor",
-            Severity::Error,
-            json!({}),
+        self.downloads
+            .emit_download_event(
+                "download.failed",
+                &updated,
+                "system",
+                "download_monitor",
+                Severity::Error,
+                json!({ "error_message": message }),
+            )
+            .await;
+    }
+
+    /// `DownloadMonitor.evaluate_content/1`: active downloads whose file list
+    /// is already known to contain no importable video file. Returns
+    /// `(bad_ids, checked_ids)`; an empty or unreadable listing means "we do
+    /// not know" and is retried next poll.
+    async fn evaluate_content(&self, active_ids: &[Uuid]) -> (Vec<Uuid>, Vec<Uuid>) {
+        let configs = self
+            .downloads
+            .list_client_configs()
+            .await
+            .unwrap_or_default();
+        let mut bad = Vec::new();
+        let mut checked = Vec::new();
+        for id in active_ids {
+            let Ok(Some(row)) = self.downloads.get_download(*id).await else {
+                continue;
+            };
+            if row.content_checked_at.is_some() {
+                continue;
+            }
+            let (Some(client_name), Some(client_id)) = (
+                row.download_client.as_deref(),
+                row.download_client_id.as_deref(),
+            ) else {
+                continue;
+            };
+            let Some(config) = configs.iter().find(|config| config.name == client_name) else {
+                continue;
+            };
+            let adapter = adapter_for(config.client_type);
+            match adapter
+                .list_files(&self.downloads.adapter_config(config), client_id)
+                .await
+            {
+                Ok(files) if !files.is_empty() => {
+                    if files.iter().any(|path| importable_path(path)) {
+                        checked.push(*id);
+                    } else {
+                        bad.push(*id);
+                        checked.push(*id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        (bad, checked)
+    }
+
+    async fn reject_bad_content(&self, id: Uuid) {
+        let Ok(Some(row)) = self.downloads.get_download(id).await else {
+            return;
+        };
+        if row.removal_requested_at.is_some() {
+            return;
+        }
+        if self.auto_reject_exhausted(row.media_item_id).await {
+            self.suppress_auto_reject(&row).await;
+            return;
+        }
+        tracing::warn!(
+            download_id = %row.id.0,
+            title = %row.title,
+            "Rejecting download before completion — no importable files in torrent"
         );
+        match self
+            .downloads
+            .reject_release(
+                row.clone(),
+                "no_importable_files",
+                None,
+                "system",
+                "download_monitor",
+            )
+            .await
+        {
+            Ok(()) => {
+                self.record_auto_reject(row.media_item_id, "no_importable_files")
+                    .await;
+            }
+            Err(error) => {
+                tracing::warn!(
+                    download_id = %row.id.0,
+                    %error,
+                    "Could not auto-reject bad-content download"
+                );
+            }
+        }
+    }
+
+    async fn suppress_auto_reject(&self, row: &downloads::Model) {
+        tracing::warn!(
+            download_id = %row.id.0,
+            title = %row.title,
+            media_item_id = ?row.media_item_id,
+            "Auto-reject limit reached, leaving download alone"
+        );
+        self.downloads
+            .emit_download_event(
+                "download.auto_reject_suppressed",
+                row,
+                "system",
+                "download_monitor",
+                Severity::Info,
+                json!({}),
+            )
+            .await;
+    }
+
+    async fn suppress_stall_reject(&self, row: &downloads::Model, now: DateTime<Utc>) {
+        tracing::warn!(
+            download_id = %row.id.0,
+            title = %row.title,
+            media_item_id = ?row.media_item_id,
+            "Auto-reject limit reached, leaving stalled download alone"
+        );
+        self.downloads
+            .emit_download_event(
+                "download.auto_reject_suppressed",
+                row,
+                "system",
+                "download_monitor",
+                Severity::Info,
+                json!({}),
+            )
+            .await;
+        let now_micros = mydia_db::types::UtcMicros::new(now);
+        let _ = self
+            .downloads
+            .update_download(row.clone(), |active| {
+                active.stalled_since = Set(Some(now_micros));
+                active.last_observed_at = Set(Some(now_micros));
+            })
+            .await;
+    }
+
+    async fn auto_reject_exhausted(&self, media_item_id: Option<mydia_db::types::DbUuid>) -> bool {
+        let Some(media_item_id) = media_item_id else {
+            return false;
+        };
+        let limit = crate::settings::auto_reject_limit(&self.downloads.config.current());
+        let backoffs = SearchBackoffs::new(self.downloads.db.clone());
+        match backoffs.info("auto_reject", media_item_id.0, None).await {
+            Ok(Some(info)) => i64::from(info.failure_count) >= limit,
+            _ => false,
+        }
+    }
+
+    async fn record_auto_reject(
+        &self,
+        media_item_id: Option<mydia_db::types::DbUuid>,
+        reason: &str,
+    ) {
+        let Some(media_item_id) = media_item_id else {
+            return;
+        };
+        let backoffs = SearchBackoffs::new(self.downloads.db.clone());
+        if let Err(error) = backoffs
+            .record_failure(
+                "auto_reject",
+                media_item_id.0,
+                reason,
+                None,
+                self.downloads.now(),
+            )
+            .await
+        {
+            tracing::error!(%error, "Failed to record auto-reject failure");
+        }
+    }
+
+    async fn reject_junk(&self, id: Uuid) {
+        let Ok(Some(row)) = self.downloads.get_download(id).await else {
+            return;
+        };
+        if row.removal_requested_at.is_some() || !junk_failure_row(&row) {
+            return;
+        }
+        tracing::warn!(
+            download_id = %row.id.0,
+            title = %row.title,
+            "Rejecting completed download: its import found nothing importable or salvageable"
+        );
+        if let Err(error) = self
+            .downloads
+            .reject_release(
+                row.clone(),
+                "no_importable_files",
+                None,
+                "system",
+                "download_monitor",
+            )
+            .await
+        {
+            tracing::warn!(
+                download_id = %row.id.0,
+                %error,
+                "Could not reject junk download"
+            );
+        }
     }
 
     async fn handle_stale_grab(&self, id: Uuid) {
@@ -286,14 +494,16 @@ impl DownloadMonitor {
         else {
             return;
         };
-        self.downloads.emit_download_event(
-            "download.failed",
-            &updated,
-            "system",
-            "download_monitor",
-            Severity::Error,
-            json!({ "error_message": message }),
-        );
+        self.downloads
+            .emit_download_event(
+                "download.failed",
+                &updated,
+                "system",
+                "download_monitor",
+                Severity::Error,
+                json!({ "error_message": message }),
+            )
+            .await;
         self.enqueue_media_import(&updated, None).await;
     }
 
@@ -362,14 +572,16 @@ impl DownloadMonitor {
                 })
                 .await;
                 if was_stalled {
-                    self.downloads.emit_download_event(
-                        "download.unstalled",
-                        &row,
-                        "system",
-                        "download_monitor",
-                        Severity::Info,
-                        json!({}),
-                    );
+                    self.downloads
+                        .emit_download_event(
+                            "download.unstalled",
+                            &row,
+                            "system",
+                            "download_monitor",
+                            Severity::Info,
+                            json!({}),
+                        )
+                        .await;
                 }
                 continue;
             }
@@ -383,19 +595,25 @@ impl DownloadMonitor {
                 })
                 .await;
                 if was_stalled {
-                    self.downloads.emit_download_event(
-                        "download.unstalled",
-                        &row,
-                        "system",
-                        "download_monitor",
-                        Severity::Info,
-                        json!({}),
-                    );
+                    self.downloads
+                        .emit_download_event(
+                            "download.unstalled",
+                            &row,
+                            "system",
+                            "download_monitor",
+                            Severity::Info,
+                            json!({}),
+                        )
+                        .await;
                 }
                 continue;
             }
             if let Some(since) = stalled_since {
                 if (now - since).num_seconds() > escalation * 60 {
+                    if self.auto_reject_exhausted(row.media_item_id).await {
+                        self.suppress_stall_reject(&row, now).await;
+                        continue;
+                    }
                     let message = format!("no progress for {}", format_window(grace + escalation));
                     match self
                         .downloads
@@ -411,18 +629,21 @@ impl DownloadMonitor {
                     {
                         Ok(()) => {
                             stalled_count += 1;
-                            self.downloads.emit_download_event(
-                                "download.failed",
-                                &row,
-                                "system",
-                                "download_monitor",
-                                Severity::Error,
-                                json!({
-                                    "error_message": message,
-                                    "failure_category": "stalled",
-                                    "failure_detail": row.download_client,
-                                }),
-                            );
+                            self.record_auto_reject(row.media_item_id, "stalled").await;
+                            self.downloads
+                                .emit_download_event(
+                                    "download.failed",
+                                    &row,
+                                    "system",
+                                    "download_monitor",
+                                    Severity::Error,
+                                    json!({
+                                        "error_message": message,
+                                        "failure_category": "stalled",
+                                        "failure_detail": row.download_client,
+                                    }),
+                                )
+                                .await;
                         }
                         Err(error) => {
                             failures += 1;
@@ -462,14 +683,16 @@ impl DownloadMonitor {
                     %message,
                     "Download soft-stalled — no progress within grace window"
                 );
-                self.downloads.emit_download_event(
-                    "download.stalled",
-                    &updated,
-                    "system",
-                    "download_monitor",
-                    Severity::Warning,
-                    json!({ "message": message }),
-                );
+                self.downloads
+                    .emit_download_event(
+                        "download.stalled",
+                        &updated,
+                        "system",
+                        "download_monitor",
+                        Severity::Warning,
+                        json!({ "message": message }),
+                    )
+                    .await;
             } else if observation_stale {
                 self.update_progress(&row, |active| {
                     active.last_observed_at = Set(Some(now_micros));
@@ -617,6 +840,21 @@ impl Worker for DownloadMonitor {
             })
             .map(|view| (view.id, view.downloaded))
             .collect();
+        let active_ids: Vec<Uuid> = active.iter().map(|(id, _)| *id).collect();
+        let (bad_content, content_checked) = self.evaluate_content(&active_ids).await;
+        if !content_checked.is_empty() {
+            let _ = self.downloads.mark_content_checked(&content_checked).await;
+        }
+        let bad_set: HashSet<Uuid> = bad_content.iter().copied().collect();
+        let active: Vec<(Uuid, i64)> = active
+            .into_iter()
+            .filter(|(id, _)| !bad_set.contains(id))
+            .collect();
+        let junk: Vec<Uuid> = views
+            .iter()
+            .filter(|view| sweepable_junk(view))
+            .map(|view| view.id)
+            .collect();
 
         for (id, save_path) in completed {
             self.handle_completion(id, save_path, now).await;
@@ -626,6 +864,12 @@ impl Worker for DownloadMonitor {
         }
         for id in missing {
             self.handle_missing(id).await;
+        }
+        for id in bad_content {
+            self.reject_bad_content(id).await;
+        }
+        for id in junk {
+            self.reject_junk(id).await;
         }
         let stale_grabs = self
             .downloads
@@ -672,6 +916,140 @@ impl Worker for DownloadMonitor {
     }
 }
 
+fn importable_path(path: &str) -> bool {
+    const VIDEO_EXTENSIONS: &[&str] = &[
+        ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".m2ts",
+    ];
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| format!(".{}", ext.to_ascii_lowercase()))
+        .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.as_str()))
+}
+
+fn sweepable_junk(view: &DownloadView) -> bool {
+    view.client_config_state.as_deref() == Some("present")
+        && view.in_client == Some(true)
+        && view.imported_at.is_none()
+        && view.import_failed_at.is_some()
+        && view.import_next_retry_at.is_none()
+        && view.import_failure_reason.as_deref() == Some("no_importable_files")
+        && provably_junk(view.metadata.get("import_candidates"))
+}
+
+fn junk_failure_row(row: &downloads::Model) -> bool {
+    let metadata = crate::blacklist::download_metadata(row);
+    row.imported_at.is_none()
+        && row.import_failed_at.is_some()
+        && row.import_next_retry_at.is_none()
+        && row.import_failure_reason.as_deref() == Some("no_importable_files")
+        && provably_junk(metadata.get("import_candidates"))
+}
+
+/// `ImportCandidates.provably_junk?/1`: every candidate was dropped on its
+/// extension and ruled out as media (ffprobe `not_media`, or under 10 MiB so
+/// never probed).
+fn provably_junk(candidates: Option<&Value>) -> bool {
+    const PROBE_SIZE_FLOOR: i64 = 10_485_760;
+    let Some(Value::Array(items)) = candidates else {
+        return false;
+    };
+    if items.is_empty() {
+        return false;
+    }
+    items.iter().all(|item| {
+        let Some(candidate) = item.as_object() else {
+            return false;
+        };
+        if candidate.get("skip_reason").and_then(Value::as_str) != Some("not_video_extension") {
+            return false;
+        }
+        match candidate.get("probe") {
+            Some(Value::Object(probe)) => {
+                probe.get("status").and_then(Value::as_str) == Some("not_media")
+            }
+            Some(_) => false,
+            None => candidate
+                .get("size")
+                .and_then(Value::as_i64)
+                .is_some_and(|size| size < PROBE_SIZE_FLOOR),
+        }
+    })
+}
+
 fn completed_len(views: &[DownloadView]) -> usize {
     views.iter().filter(|view| collect_completed(view)).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(skip_reason: &str, size: i64, probe: Option<Value>) -> Value {
+        let mut value = json!({
+            "path": "/downloads/X/file.bin",
+            "name": "file.bin",
+            "size": size,
+            "skip_reason": skip_reason,
+        });
+        if let Some(probe) = probe {
+            value["probe"] = probe;
+        }
+        value
+    }
+
+    #[test]
+    fn importable_path_uses_video_extensions() {
+        for path in ["/a/Movie.mkv", "/a/movie.MP4", "/a/ep.avi", "/a/x.m2ts"] {
+            assert!(importable_path(path), "{path}");
+        }
+        for path in ["/a/Movie.exe", "/a/Release", "/a/sample.txt", "/a/sub.srt"] {
+            assert!(!importable_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn provably_junk_requires_every_candidate_ruled_out_as_media() {
+        // Non-empty list, all extension-dropped and small (never probed).
+        assert!(provably_junk(Some(&json!([candidate(
+            "not_video_extension",
+            100,
+            None
+        )]))));
+        // ffprobe said not_media.
+        assert!(provably_junk(Some(&json!([candidate(
+            "not_video_extension",
+            20_000_000,
+            Some(json!({"status": "not_media"}))
+        )]))));
+        // A probed file with a media or unknown verdict is salvageable.
+        assert!(!provably_junk(Some(&json!([candidate(
+            "not_video_extension",
+            20_000_000,
+            Some(json!({"status": "media"}))
+        )]))));
+        assert!(!provably_junk(Some(&json!([candidate(
+            "not_video_extension",
+            20_000_000,
+            Some(json!({"status": "unknown"}))
+        )]))));
+        // A large unprobed file (past probe_cap or old snapshot) is salvageable.
+        assert!(!provably_junk(Some(&json!([candidate(
+            "not_video_extension",
+            20_000_000,
+            None
+        )]))));
+        // A sample drop or video extension is not junk by this rule.
+        assert!(!provably_junk(Some(&json!([candidate(
+            "sample", 100, None
+        )]))));
+        assert!(!provably_junk(Some(&json!([
+            candidate("not_video_extension", 100, None),
+            candidate("sample", 100, None)
+        ]))));
+        // Empty/missing/non-list snapshots are not proven junk.
+        assert!(!provably_junk(Some(&json!([]))));
+        assert!(!provably_junk(None));
+        assert!(!provably_junk(Some(&json!({"not": "a list"}))));
+    }
 }

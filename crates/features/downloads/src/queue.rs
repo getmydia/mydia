@@ -2,6 +2,7 @@
 //! reject, pause/resume, clear, retry and re-grab.
 
 use mydia_jobs::{NewJob, Unique, UniqueField, UniqueStates};
+use mydia_library::Library;
 use sea_orm::Set;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -9,8 +10,7 @@ use uuid::Uuid;
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::history::NewDownload;
-use crate::model::{AddOptions, ClientConfig, Protocol, RetryKind, TorrentInput};
+use crate::model::{ClientConfig, RetryKind};
 use crate::service::Downloads;
 
 /// The `:event` option of `Queue.reject_release/2`.
@@ -83,16 +83,14 @@ impl Downloads {
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
-        );
+        )
+        .await;
         Ok(download)
     }
 
     /// `Queue.reject_release/2`: blacklists the release, removes it from its
     /// client (best effort), deletes the row, queues a replacement search and
     /// emits `download.cancelled`.
-    /// SIMPLIFIED(queue): replacement search worker selection infers movie vs
-    /// `tv_show` from the download's episode id and season-pack metadata
-    /// instead of looking up `media_items.type` (owned by the library slice).
     pub async fn reject_release(
         &self,
         download: downloads::Model,
@@ -140,7 +138,7 @@ impl Downloads {
                 )
                 .await;
         }
-        let search = Self::replacement_search_job(&download);
+        let search = self.replacement_search_job(&download).await?;
         self.delete_download(download.id.0).await?;
         if let Some(job) = search {
             self.jobs.insert(job).await?;
@@ -153,15 +151,22 @@ impl Downloads {
                 actor_id,
                 mydia_events::activity::Severity::Info,
                 json!({}),
-            );
+            )
+            .await;
         }
         Ok(())
     }
 
-    pub(crate) fn replacement_search_job(download: &downloads::Model) -> Option<NewJob> {
+    /// `Queue.ClientSelection.replacement_search/1`: an episode's specific
+    /// search, else the media item's search by its library type; a deleted
+    /// item yields no search.
+    pub(crate) async fn replacement_search_job(
+        &self,
+        download: &downloads::Model,
+    ) -> Result<Option<NewJob>, DownloadsError> {
         let unique = Unique::new().period(60).fields(&[UniqueField::Args]);
         if let Some(episode_id) = download.episode_id.as_ref() {
-            return Some(
+            return Ok(Some(
                 NewJob::new(
                     "Mydia.Jobs.TVShowSearch",
                     json!({"mode": "specific", "episode_id": episode_id.0}),
@@ -169,28 +174,20 @@ impl Downloads {
                 .queue("search")
                 .max_attempts(3)
                 .unique(unique),
-            );
+            ));
         }
-        let media_item_id = download.media_item_id.as_ref()?;
-        let metadata = crate::blacklist::download_metadata(download);
-        let tv_show = metadata.get("season_pack").and_then(Value::as_bool) == Some(true)
-            || metadata.get("season_number").is_some()
-            || metadata
-                .get("episode_ids")
-                .and_then(Value::as_array)
-                .is_some_and(|ids| !ids.is_empty());
-        if tv_show {
-            Some(
-                NewJob::new(
-                    "Mydia.Jobs.TVShowSearch",
-                    json!({"mode": "show", "media_item_id": media_item_id.0}),
-                )
-                .queue("search")
-                .max_attempts(3)
-                .unique(unique),
-            )
-        } else {
-            Some(
+        let Some(media_item_id) = download.media_item_id.as_ref() else {
+            return Ok(None);
+        };
+        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let item = library
+            .api_items(&[media_item_id.0])
+            .await
+            .map_err(|error| DownloadsError::internal(error.to_string()))?
+            .into_iter()
+            .next();
+        match item.as_ref().map(|item| item.kind.as_str()) {
+            Some("movie") => Ok(Some(
                 NewJob::new(
                     "Mydia.Jobs.MovieSearch",
                     json!({"mode": "specific", "media_item_id": media_item_id.0}),
@@ -198,7 +195,17 @@ impl Downloads {
                 .queue("search")
                 .max_attempts(3)
                 .unique(unique),
-            )
+            )),
+            Some("tv_show") => Ok(Some(
+                NewJob::new(
+                    "Mydia.Jobs.TVShowSearch",
+                    json!({"mode": "show", "media_item_id": media_item_id.0}),
+                )
+                .queue("search")
+                .max_attempts(3)
+                .unique(unique),
+            )),
+            _ => Ok(None),
         }
     }
 
@@ -229,7 +236,8 @@ impl Downloads {
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
-        );
+        )
+        .await;
         Ok(download)
     }
 
@@ -260,7 +268,8 @@ impl Downloads {
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
-        );
+        )
+        .await;
         Ok(download)
     }
 
@@ -294,7 +303,8 @@ impl Downloads {
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
-        );
+        )
+        .await;
         Ok(download)
     }
 
@@ -365,8 +375,11 @@ impl Downloads {
         Ok(updated)
     }
 
-    /// `DownloadsLive.Retry.regrab/1`: deletes the row and re-adds the same
-    /// release to the same client (or the highest-priority compatible one).
+    /// `DownloadsLive.Retry.regrab/1`: deletes the row and re-runs the same
+    /// release through `Queue.initiate_download/2` against the same client
+    /// (no silent fallback), with the duplicate checks and per-content-type
+    /// category resolution the normal grab path applies. An imported
+    /// download is never re-grabbed.
     pub async fn regrab_download(
         &self,
         download: downloads::Model,
@@ -379,83 +392,39 @@ impl Downloads {
             .clone()
             .ok_or_else(|| DownloadsError::invalid("download has no download_url"))?;
         let metadata = crate::blacklist::download_metadata(&download);
-        let protocol = if metadata.get("download_protocol").and_then(Value::as_str) == Some("nzb")
-            || url.to_ascii_lowercase().ends_with(".nzb")
-        {
-            Protocol::Nzb
-        } else {
-            Protocol::Torrent
-        };
-        let client = if let Some(name) = download.download_client.as_deref() {
-            self.enabled_client_by_name(name).await?
-        } else {
-            None
-        };
-        let client = match client {
-            Some(config) => config,
-            None => self
-                .list_client_configs()
-                .await?
-                .into_iter()
-                .filter(|config| config.enabled)
-                .filter(|config| {
-                    let adapter = adapter_for(config.client_type);
-                    adapter.supported_protocols().contains(&protocol)
-                })
-                .min_by(|a, b| {
-                    a.priority
-                        .cmp(&b.priority)
-                        .then_with(|| a.name.cmp(&b.name))
-                })
-                .ok_or_else(|| DownloadsError::unavailable("no_clients_configured"))?,
-        };
-        let adapter = adapter_for(client.client_type);
-        let input = if url.starts_with("magnet:") {
-            TorrentInput::Magnet(url)
-        } else {
-            TorrentInput::Url(url)
-        };
-        let media_item_id = download.media_item_id.as_ref().map(|id| id.0);
-        let episode_id = download.episode_id.as_ref().map(|id| id.0);
-        let library_path_id = download.library_path_id.as_ref().map(|id| id.0);
-        let indexer = download.indexer.clone();
-        let title = download.title.clone();
-        let download_url = download.download_url.clone();
-        let metadata_owned = metadata.clone();
-        self.delete_download(download.id.0).await?;
-        let client_id = adapter
-            .add_torrent(
-                &client.adapter_config(),
-                input,
-                &AddOptions {
-                    category: client.category.clone(),
-                    title: Some(title.clone()),
-                    ..AddOptions::default()
-                },
-            )
-            .await?;
-        let created = self
-            .create_download(NewDownload {
-                media_item_id,
-                episode_id,
-                library_path_id,
-                indexer,
-                title,
-                download_url,
-                download_client: Some(client.name.clone()),
-                download_client_id: Some(client_id),
-                metadata: Some(metadata_owned),
+        let indexer = download
+            .indexer
+            .clone()
+            .or_else(|| {
+                metadata
+                    .get("indexer")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
             })
-            .await?;
-        self.emit_download_event(
-            "download.initiated",
-            &created,
-            "user",
-            "downloads_context",
-            mydia_events::activity::Severity::Info,
-            json!({}),
+            .unwrap_or_default();
+        let size = metadata.get("size").and_then(Value::as_i64).unwrap_or(0);
+        let seeders = metadata.get("seeders").and_then(Value::as_i64);
+        let leechers = metadata.get("leechers").and_then(Value::as_i64);
+        let mut result = mydia_indexers::model::SearchResult::new(
+            download.title.clone(),
+            size,
+            seeders,
+            leechers,
+            url,
+            indexer,
         );
-        Ok(created)
+        result.quality = metadata
+            .get("quality")
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok());
+        let options = crate::grab::InitiateDownloadOptions {
+            media_item_id: download.media_item_id.as_ref().map(|id| id.0),
+            episode_id: download.episode_id.as_ref().map(|id| id.0),
+            client_name: download.download_client.clone(),
+            ..crate::grab::InitiateDownloadOptions::default()
+        };
+        self.delete_download(download.id.0).await?;
+        self.initiate_download(&result, &options).await
     }
 
     /// `POST /downloads/{id}/retry`: import retry or re-grab.

@@ -25,7 +25,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use chrono::Duration;
 use common::{ctx, job_rows, make_job, spawn_router};
-use mydia_db::harness::backends;
+use mydia_db::harness::{backends, execute_all};
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::jobs::{DownloadMonitor, RemoveClientTorrent, RemoveDownload};
 use mydia_downloads::model::{ClientConfigInput, RemovalKind};
@@ -129,7 +129,7 @@ fn torrent(id: &str, name: &str, status: i64, percent: f64) -> Value {
         "doneDate": 0,
         "secondsSeeding": 0,
         "labels": [],
-        "files": [{"name": name}]
+        "files": [{"name": format!("{name}.mkv")}]
     })
 }
 
@@ -543,5 +543,302 @@ async fn remove_download_and_remove_client_torrent_jobs() {
                 .iter()
                 .any(|(id, delete)| id == "tracked" && *delete)
         );
+    }
+}
+
+const TS: &str = "2026-01-01T00:00:00Z";
+
+async fn insert_media_item(db: &mydia_db::Db, id: uuid::Uuid, kind: &str, title: &str) {
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO media_items (id, type, title, year, monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{kind}', '{title}', 2024, true, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+fn torrent_with_files(id: &str, name: &str, status: i64, percent: f64, files: Value) -> Value {
+    let mut value = torrent(id, name, status, percent);
+    value["files"] = files;
+    value
+}
+
+#[tokio::test]
+async fn download_monitor_rejects_bad_content_before_completion_and_records_cap() {
+    for backend in backends() {
+        let (url, mock) = spawn_mock(json!([torrent_with_files(
+            "badcontent",
+            "BadContent",
+            4,
+            0.5,
+            json!([{"name": "BadContent.exe"}]),
+        )]))
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Movie").await;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                title: "BadContent".to_owned(),
+                indexer: Some("idx".to_owned()),
+                metadata: Some(json!({"guid": "bad-content-guid"})),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("badcontent".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        assert!(service.get_download(row.id.0).await.unwrap().is_none());
+        let blacklist = service.list_blacklist(None, 10, 0).await.unwrap();
+        assert_eq!(blacklist.len(), 1, "{backend:?}");
+        assert_eq!(blacklist[0].failure_reason, "no_importable_files");
+        assert_eq!(blacklist[0].guid, "bad-content-guid");
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "badcontent" && *delete)
+        );
+        let jobs = job_rows(&ctx.db).await;
+        assert!(
+            jobs.iter()
+                .any(|(worker, _, _, args)| worker == "Mydia.Jobs.MovieSearch"
+                    && args["media_item_id"] == json!(movie)),
+            "{backend:?}"
+        );
+        let backoff = mydia_indexers::backoff::SearchBackoffs::new(ctx.db.db().clone())
+            .info("auto_reject", movie, None)
+            .await
+            .unwrap()
+            .expect("auto_reject failure recorded");
+        assert_eq!(backoff.failure_count, 1, "{backend:?}");
+        assert_eq!(
+            backoff.last_failure_reason.as_deref(),
+            Some("no_importable_files")
+        );
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_suppresses_auto_reject_at_cap_and_leaves_download_alone() {
+    for backend in backends() {
+        let (url, _mock) = spawn_mock(json!([torrent_with_files(
+            "cap",
+            "Cap",
+            4,
+            0.5,
+            json!([{"name": "Cap.exe"}]),
+        )]))
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Movie").await;
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "INSERT INTO search_backoffs (id, resource_type, resource_id, failure_count, inserted_at, updated_at) \
+                 VALUES ('{}', 'auto_reject', '{movie}', 3, '{TS}', '{TS}')",
+                uuid::Uuid::new_v4()
+            )],
+        )
+        .await;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                title: "Cap".to_owned(),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("cap".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let mut events = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        let kept = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert!(kept.content_checked_at.is_some(), "{backend:?}");
+        let mut kinds = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            kinds.push(event.kind);
+        }
+        assert!(
+            kinds
+                .iter()
+                .any(|kind| kind == "download.auto_reject_suppressed"),
+            "{backend:?} {kinds:?}"
+        );
+        assert!(
+            service
+                .list_blacklist(None, 10, 0)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_sweeps_completed_junk_downloads() {
+    for backend in backends() {
+        let (url, mock) = spawn_mock(json!([torrent_with_files(
+            "junk",
+            "Junk",
+            5,
+            1.0,
+            json!([{"name": "Junk.exe"}]),
+        )]))
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Movie").await;
+        let now = UtcSeconds::new(ctx.clock.now());
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                title: "Junk".to_owned(),
+                indexer: Some("idx".to_owned()),
+                metadata: Some(json!({
+                    "guid": "junk-guid",
+                    "import_candidates": [{
+                        "path": "/downloads/Junk/Junk.exe",
+                        "name": "Junk.exe",
+                        "size": 100,
+                        "skip_reason": "not_video_extension"
+                    }]
+                })),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("junk".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(row.clone(), |active| {
+                active.completed_at = Set(Some(now));
+                active.import_failed_at = Set(Some(now));
+                active.import_failure_reason = Set(Some("no_importable_files".to_owned()));
+            })
+            .await
+            .unwrap();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        assert!(service.get_download(row.id.0).await.unwrap().is_none());
+        let blacklist = service.list_blacklist(None, 10, 0).await.unwrap();
+        assert_eq!(blacklist.len(), 1, "{backend:?}");
+        assert_eq!(blacklist[0].failure_reason, "no_importable_files");
+        assert_eq!(blacklist[0].guid, "junk-guid");
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "junk" && *delete)
+        );
+        let jobs = job_rows(&ctx.db).await;
+        assert!(
+            jobs.iter()
+                .any(|(worker, _, _, args)| worker == "Mydia.Jobs.MovieSearch"
+                    && args["media_item_id"] == json!(movie)),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn download_events_carry_media_context_and_publish_on_the_bus() {
+    for backend in backends() {
+        let (url, _mock) = spawn_mock(json!([
+            torrent("event-done", "EventDone", 6, 1.0),
+            torrent("event-bad", "EventBad", 9, 0.0),
+        ]))
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Dune").await;
+        let bad_movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), bad_movie, "movie", "Other").await;
+
+        let mut started = ctx.events.subscribe::<mydia_downloads::DownloadStarted>();
+        let mut updated = ctx.events.subscribe::<mydia_downloads::DownloadUpdated>();
+        let mut completed = ctx.events.subscribe::<mydia_downloads::DownloadCompleted>();
+        let mut failed = ctx.events.subscribe::<mydia_downloads::DownloadFailed>();
+        let mut activity = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
+
+        let done = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                title: "Dune".to_owned(),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("event-done".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let bad = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(bad_movie),
+                title: "Other".to_owned(),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("event-bad".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(started.try_recv().unwrap().download_id, done.id.0);
+        assert_eq!(updated.try_recv().unwrap().download_id, done.id.0);
+        let _ = started.try_recv();
+        let _ = updated.try_recv();
+
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let completed_event = completed.try_recv().unwrap();
+        assert_eq!(completed_event.download_id, done.id.0);
+        assert_eq!(completed_event.status, "completed");
+        let failed_event = failed.try_recv().unwrap();
+        assert_eq!(failed_event.download_id, bad.id.0);
+        assert_eq!(failed_event.status, "failed");
+        assert!(failed_event.error_message.is_some());
+
+        let mut records = Vec::new();
+        while let Ok(event) = activity.try_recv() {
+            records.push(event);
+        }
+        let completed_record = records
+            .iter()
+            .find(|record| record.kind == "download.completed" && record.resource_id == Some(movie))
+            .expect("completed activity record");
+        assert_eq!(completed_record.metadata["media_title"], json!("Dune"));
+        assert_eq!(completed_record.metadata["media_type"], json!("movie"));
+        let failed_record = records
+            .iter()
+            .find(|record| {
+                record.kind == "download.failed" && record.resource_id == Some(bad_movie)
+            })
+            .expect("failed activity record");
+        assert_eq!(failed_record.metadata["media_title"], json!("Other"));
+        assert!(failed_record.metadata["error_message"].is_string());
     }
 }

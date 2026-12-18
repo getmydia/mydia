@@ -85,6 +85,28 @@ pub struct SettingSpec {
     pub default: Option<Value>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DownloadBefore {
+    pub path: String,
+    pub method: String,
+    pub inputs: BTreeMap<String, Yaml>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DownloadInfohash {
+    pub use_before_response: bool,
+    pub hash: Option<FieldSpec>,
+    pub title: Option<FieldSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DownloadSpec {
+    pub method: String,
+    pub before: Option<DownloadBefore>,
+    pub infohash: Option<DownloadInfohash>,
+    pub selectors: Vec<FieldSpec>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedDefinition {
     pub id: String,
@@ -97,6 +119,8 @@ pub struct ParsedDefinition {
     pub legacylinks: Vec<String>,
     pub caps: Caps,
     pub search: SearchConfig,
+    pub download: Option<DownloadSpec>,
+    pub login_path: Option<String>,
     pub settings: Vec<SettingSpec>,
     pub request_delay_ms: Option<u64>,
     pub follow_redirect: bool,
@@ -424,6 +448,84 @@ fn parse_fields(fields: &Yaml) -> Result<BTreeMap<String, FieldSpec>, String> {
     Ok(out)
 }
 
+fn parse_download_selector(value: &Yaml) -> Option<FieldSpec> {
+    match value {
+        Yaml::Null => None,
+        Yaml::String(selector) => Some(FieldSpec {
+            selector: Some(selector.clone()),
+            ..FieldSpec::default()
+        }),
+        Yaml::Mapping(m) => {
+            let selector = yaml_string(map_get(m, "selector"));
+            let remove = match map_get(m, "remove") {
+                Some(Yaml::Sequence(items)) => items.iter().map(value_to_string).collect(),
+                Some(item) => vec![value_to_string(item)],
+                None => Vec::new(),
+            };
+            let mut case = Vec::new();
+            if let Some(Yaml::Mapping(case_map)) = map_get(m, "case") {
+                for (k, v) in case_map {
+                    case.push((value_to_string(k), value_to_string(v)));
+                }
+            }
+            case.sort_by(|(a, _), (b, _)| (a == "*", a.clone()).cmp(&(b == "*", b.clone())));
+            let default = match map_get(m, "default") {
+                Some(Yaml::Null) | None => None,
+                Some(v) => Some(value_to_string(v)),
+            };
+            Some(FieldSpec {
+                selector,
+                attribute: yaml_string(map_get(m, "attribute")),
+                remove,
+                case,
+                filters: parse_filters(map_get(m, "filters")),
+                text: map_get(m, "text")
+                    .filter(|v| !v.is_null())
+                    .map(value_to_string),
+                optional: yaml_bool(map_get(m, "optional"), false),
+                default,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn parse_download(map: &serde_yaml::Mapping) -> Option<DownloadSpec> {
+    let download = map_get(map, "download")?.as_mapping()?;
+    let method = yaml_string(map_get(download, "method")).unwrap_or_else(|| "get".to_owned());
+    let before = map_get(download, "before")
+        .and_then(Yaml::as_mapping)
+        .map(|before| DownloadBefore {
+            path: yaml_string(map_get(before, "path")).unwrap_or_default(),
+            method: yaml_string(map_get(before, "method")).unwrap_or_else(|| "get".to_owned()),
+            inputs: match map_get(before, "inputs") {
+                Some(Yaml::Mapping(inputs)) => inputs
+                    .iter()
+                    .map(|(k, v)| (value_to_string(k), v.clone()))
+                    .collect(),
+                _ => BTreeMap::new(),
+            },
+        });
+    let infohash = map_get(download, "infohash")
+        .and_then(Yaml::as_mapping)
+        .map(|infohash| DownloadInfohash {
+            use_before_response: yaml_bool(map_get(infohash, "usebeforeresponse"), false),
+            hash: map_get(infohash, "hash").and_then(parse_download_selector),
+            title: map_get(infohash, "title").and_then(parse_download_selector),
+        });
+    let selectors = match map_get(download, "selectors") {
+        Some(Yaml::Sequence(items)) => items.iter().filter_map(parse_download_selector).collect(),
+        Some(other) => parse_download_selector(other).into_iter().collect(),
+        None => Vec::new(),
+    };
+    Some(DownloadSpec {
+        method,
+        before,
+        infohash,
+        selectors,
+    })
+}
+
 fn parse_settings(yaml: &Yaml) -> Vec<SettingSpec> {
     let Some(items) = yaml.as_sequence() else {
         return Vec::new();
@@ -536,6 +638,10 @@ pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerErro
             rows,
             fields,
         },
+        download: parse_download(map),
+        login_path: map_get(map, "login")
+            .and_then(Yaml::as_mapping)
+            .and_then(|login| yaml_string(map_get(login, "path"))),
         settings: parse_settings(map_get(map, "settings").unwrap_or(&Yaml::Null)),
         request_delay_ms,
         follow_redirect,
@@ -573,6 +679,7 @@ pub fn build_context(
         query: BTreeMap::new(),
         categories: categories.to_vec(),
         result: BTreeMap::new(),
+        download_uri: BTreeMap::new(),
     };
     ctx.query.insert("series".to_owned(), query.to_owned());
     ctx.query.insert("keywords".to_owned(), query.to_owned());

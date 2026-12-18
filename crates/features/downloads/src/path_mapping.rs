@@ -387,6 +387,24 @@ impl Downloads {
         paths.dedup();
         Ok(paths)
     }
+
+    /// `DownloadsLive.PathMappingIssues.retry_under_prefix/1`: re-enqueue
+    /// every failed mismatch download whose reported path is under
+    /// `remote_prefix`, clearing its import-failure fields first. Returns how
+    /// many downloads were retried.
+    pub async fn retry_path_mapping_mismatches(
+        &self,
+        remote_prefix: &str,
+    ) -> Result<usize, DownloadsError> {
+        let rows = self
+            .list_path_mapping_mismatches_under_prefix(remote_prefix)
+            .await?;
+        let count = rows.len();
+        for row in rows {
+            let _ = self.requeue_import(row).await;
+        }
+        Ok(count)
+    }
 }
 
 pub fn under_prefix(path: &str, prefix: &str) -> bool {
@@ -417,7 +435,12 @@ fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
         return path.to_owned();
     };
     let candidate = normalized.to_string_lossy().into_owned();
-    if under_prefix(&candidate, local) {
+    let under_local = if local == "/" {
+        candidate.starts_with('/')
+    } else {
+        under_prefix(&candidate, local)
+    };
+    if under_local {
         candidate
     } else {
         path.to_owned()
@@ -689,6 +712,12 @@ mod tests {
                 "/data/torrents"
             ),
             "/downloads/complete/../../etc/passwd"
+        );
+        // A mapping whose local side is `/` applies (the root contains every
+        // absolute rewrite).
+        assert_eq!(
+            apply_mapping("/downloads/complete/Movie.mkv", "/downloads/complete", "/"),
+            "/Movie.mkv"
         );
     }
 

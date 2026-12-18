@@ -55,6 +55,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/path-mappings",
             get(list_path_mappings).post(create_path_mapping),
         )
+        .route("/path-mappings/apply", post(apply_path_mapping))
         .route("/path-mappings/suggestions", get(path_mapping_suggestions))
         .route(
             "/path-mappings/{id}",
@@ -107,6 +108,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         list_path_mappings,
         path_mapping_suggestions,
         create_path_mapping,
+        apply_path_mapping,
         show_path_mapping,
         update_path_mapping,
         delete_path_mapping,
@@ -138,6 +140,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         PathMappingListResponse,
         PathMappingSuggestionsResponse,
         PathMappingResponse,
+        ApplyPathMappingResponse,
         PathMappingView,
         PathMappingInput,
         ReleaseBlacklistInput,
@@ -234,6 +237,14 @@ pub(crate) struct PathMappingSuggestionsResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct PathMappingResponse {
     pub data: PathMappingView,
+}
+
+/// `apply_mapping_and_retry`: the created mapping and how many downloads were
+/// re-queued.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct ApplyPathMappingResponse {
+    pub data: PathMappingView,
+    pub retried: u64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1006,6 +1017,36 @@ pub(crate) async fn create_path_mapping(
         StatusCode::CREATED,
         Json(PathMappingResponse { data: view }),
     ))
+}
+
+/// Creates a path mapping and re-runs every failed import it covers
+/// (`apply_mapping_and_retry` in `DownloadsLive.Index`).
+#[utoipa::path(
+    post,
+    path = "/path-mappings/apply",
+    operation_id = "downloads_apply_path_mapping",
+    tag = "downloads",
+    request_body = PathMappingInput,
+    responses(
+        (status = 200, description = "Mapping applied and affected downloads retried", body = ApplyPathMappingResponse),
+        (status = 409, description = "Remote prefix already taken"),
+        (status = 422, description = "Invalid mapping")
+    )
+)]
+pub(crate) async fn apply_path_mapping(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Json(input): Json<PathMappingInput>,
+) -> Result<Json<ApplyPathMappingResponse>, ApiError> {
+    let downloads = service(&state);
+    let view = downloads.create_path_mapping(input).await?;
+    let retried = downloads
+        .retry_path_mapping_mismatches(&view.remote_prefix)
+        .await?;
+    Ok(Json(ApplyPathMappingResponse {
+        data: view,
+        retried: u64::try_from(retried).unwrap_or(u64::MAX),
+    }))
 }
 
 /// Shows one path mapping.

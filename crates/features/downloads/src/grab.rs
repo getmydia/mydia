@@ -51,6 +51,9 @@ pub struct InitiateDownloadOptions {
     pub category: Option<String>,
     /// Manual grabs skip the existing-media-files check.
     pub manual: bool,
+    /// Refuse a release whose info hash is blacklisted (`TorrentFetch`'s
+    /// `enforce_blacklist` option; automatic search grabs set it).
+    pub enforce_blacklist: bool,
     pub exclude_download_id: Option<Uuid>,
     pub season_pack: Option<SeasonPack>,
     pub actor_type: Option<String>,
@@ -86,6 +89,7 @@ impl DownloadGrab for DownloadsGrab {
             media_item_id: target.media_item_id,
             episode_id: target.episode_id,
             season_pack,
+            enforce_blacklist: true,
             ..InitiateDownloadOptions::default()
         };
         self.downloads
@@ -190,19 +194,6 @@ fn protocol_of(result: &SearchResult) -> Option<Protocol> {
     }
 }
 
-fn torrent_input(download_url: &str) -> TorrentInput {
-    // SIMPLIFIED(downloads): TorrentFetch is not ported. Magnets go straight to
-    // the client and every other URL is handed to the adapter as
-    // `TorrentInput::Url`; Elixir's redirect/cookie/FlareSolverr fetching,
-    // body classification, magnet-from-HTML extraction, tracker enrichment and
-    // banned info-hash refusal are not applied here.
-    if download_url.starts_with("magnet:") {
-        TorrentInput::Magnet(download_url.to_owned())
-    } else {
-        TorrentInput::Url(download_url.to_owned())
-    }
-}
-
 /// Whether the client held the torrent before an add (`created?/2`). Only a
 /// magnet's info hash is known without a fetch, so URL/NZB adds are `Unknown`
 /// and never undone.
@@ -216,14 +207,7 @@ async fn presence(
     config: &ClientConfig,
     input: &TorrentInput,
 ) -> Presence {
-    // SIMPLIFIED(downloads): only a magnet's info hash is known without a
-    // fetch, so URL and NZB adds are `Unknown` and are never undone when the
-    // download row fails to save (Elixir's presence check tries the hash of
-    // every prepared torrent input).
-    let TorrentInput::Magnet(magnet) = input else {
-        return Presence::Unknown;
-    };
-    let Some(hash) = crate::clients::torrent_hash::info_hash_from_url(magnet) else {
+    let Some(hash) = crate::clients::torrent_hash::prepared_info_hash(input) else {
         return Presence::Unknown;
     };
     let adapter_config = config.adapter_config();
@@ -293,14 +277,19 @@ impl Downloads {
             .await?;
         self.ensure_targets_exist(options, &library).await?;
 
-        let download_type = protocol_of(result);
+        let prepared = self
+            .prepare_torrent_input(&result.download_url, Some(result.indexer.as_str()))
+            .await?;
+        self.refuse_banned_info_hash(&prepared.input, result, options.enforce_blacklist)
+            .await?;
+        let download_type = protocol_of(result).or(prepared.detected_type);
         let content_type =
             resolve_content_type(options, item.as_ref().map(|item| item.kind.as_str()));
         let client = self
             .select_download_client(options.client_name.as_deref(), download_type)
             .await?;
         let adapter = adapter_for(client.client_type);
-        let input = torrent_input(&result.download_url);
+        let input = prepared.input;
         // SIMPLIFIED(downloads): WantedFiles file selection, DiskGuard, the
         // initial SeedingLimits push, FilePreview/only_files and the default
         // Priority pass-through are not ported; every file is added and the
@@ -326,7 +315,7 @@ impl Downloads {
         let metadata = self.build_download_metadata(result, options).await?;
         let presence = presence(adapter, &client, &input).await;
         let client_id = adapter
-            .add_torrent(&client.adapter_config(), input, &add_options)
+            .add_torrent(&self.adapter_config(&client), input, &add_options)
             .await
             .map_err(|error| DownloadsError::unavailable(format!("client_error: {error}")))?;
         let created = created(&presence, &client_id);
@@ -380,7 +369,8 @@ impl Downloads {
             &actor_id,
             Severity::Info,
             Value::Object(extra),
-        );
+        )
+        .await;
         Ok(download)
     }
 

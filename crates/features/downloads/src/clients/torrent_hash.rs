@@ -12,11 +12,21 @@ use crate::model::TorrentInput;
 /// Extract the v1 info hash from a torrent input. Hex is uppercase by default
 /// (Elixir's `case: :upper`), lowercase when `lowercase` is set.
 pub async fn extract(input: TorrentInput, lowercase: bool) -> Result<String, ClientError> {
+    extract_with_net(input, lowercase, &Client::direct()).await
+}
+
+/// Like [`extract`], fetching a URL input through `net` (Elixir's
+/// `Egress.get(:indexers, ...)`).
+pub async fn extract_with_net(
+    input: TorrentInput,
+    lowercase: bool,
+    net: &Client,
+) -> Result<String, ClientError> {
     match input {
         TorrentInput::Magnet(magnet) => extract_magnet(&magnet, lowercase),
         TorrentInput::File(bytes) => extract_file(&bytes, lowercase),
         TorrentInput::Url(url) => {
-            let bytes = fetch_torrent(&url).await?;
+            let bytes = fetch_torrent(&url, net).await?;
             extract_file(&bytes, lowercase)
         }
     }
@@ -30,6 +40,18 @@ pub fn extract_file(bytes: &[u8], lowercase: bool) -> Result<String, ClientError
     Ok(format_hash(&hash_from_file(bytes)?, lowercase))
 }
 
+/// Public DHT bootstrapping trackers (`TorrentHash.@public_trackers`).
+pub const PUBLIC_TRACKERS: &[&str] = &[
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.demonii.com:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://exodus.desync.com:6969/announce",
+    "udp://tracker.dler.org:6969/announce",
+    "udp://tracker.qu.ax:6969/announce",
+    "udp://open.demonoid.ch:6969/announce",
+];
+
 /// Lowercase v1 infohash in a magnet link, or `None` for anything else.
 pub fn info_hash_from_url(url: &str) -> Option<String> {
     if !url.starts_with("magnet:") {
@@ -38,6 +60,133 @@ pub fn info_hash_from_url(url: &str) -> Option<String> {
     hash_from_magnet(url)
         .ok()
         .map(|hash| format_hash(&hash, true))
+}
+
+/// `TorrentFetch.prepared_info_hash/1`: a prepared torrent input's lowercase
+/// v1 info hash, or `None` when it has none (an NZB, an unknown URL) or it
+/// cannot be read.
+pub fn prepared_info_hash(input: &TorrentInput) -> Option<String> {
+    match input {
+        TorrentInput::Magnet(magnet) => info_hash_from_url(magnet),
+        TorrentInput::File(bytes) => extract_file(bytes, true).ok(),
+        TorrentInput::Url(_) => None,
+    }
+}
+
+/// `TorrentHash.valid_metainfo?/1`: a top-level bencoded dictionary with an
+/// `info` dictionary.
+pub fn valid_metainfo(body: &[u8]) -> bool {
+    body.first() == Some(&b'd') && hash_from_file(body).is_ok()
+}
+
+fn percent_encode_unreserved(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let ch = byte as char;
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | '~') {
+            out.push(ch);
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+/// `TorrentHash.build_magnet/2`: a magnet for a 40/64-char hex hash and title,
+/// with the public DHT trackers appended; `None` for an invalid hash.
+pub fn build_magnet(info_hash: Option<&str>, title: Option<&str>) -> Option<String> {
+    let hash = info_hash?.trim().to_ascii_lowercase();
+    if (hash.len() != 40 && hash.len() != 64) || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let encoded_title = percent_encode_unreserved(title.unwrap_or("Unknown"));
+    let mut magnet = format!("magnet:?xt=urn:btih:{hash}&dn={encoded_title}");
+    for tracker in PUBLIC_TRACKERS {
+        magnet.push_str("&tr=");
+        magnet.push_str(&percent_encode_unreserved(tracker));
+    }
+    Some(magnet)
+}
+
+fn tracker_param(magnet: &str) -> bool {
+    magnet
+        .split_once('?')
+        .is_some_and(|(_, query)| query.split('&').any(|part| part.starts_with("tr=")))
+}
+
+/// `TorrentHash.ensure_trackers/1`: append the public tracker list to a magnet
+/// that carries no `tr=`.
+pub fn ensure_trackers(magnet: &str) -> String {
+    if !magnet.starts_with("magnet:") || tracker_param(magnet) {
+        return magnet.to_owned();
+    }
+    let mut out = magnet.to_owned();
+    for tracker in PUBLIC_TRACKERS {
+        out.push_str("&tr=");
+        out.push_str(&percent_encode_unreserved(tracker));
+    }
+    out
+}
+
+fn bencode_string(value: &str) -> String {
+    format!("{}:{value}", value.len())
+}
+
+fn announce_entries() -> String {
+    use std::fmt::Write as _;
+    let mut tiers = String::new();
+    for tracker in PUBLIC_TRACKERS {
+        let _ = write!(tiers, "l{}e", bencode_string(tracker));
+    }
+    format!(
+        "8:announce{first}13:announce-listl{tiers}e",
+        first = bencode_string(PUBLIC_TRACKERS[0])
+    )
+}
+
+fn top_level_keys(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    if bytes.first() != Some(&b'd') {
+        return None;
+    }
+    let mut pos = 1usize;
+    let mut keys = Vec::new();
+    while pos < bytes.len() {
+        match bytes[pos] {
+            b'e' => return Some(keys),
+            b'0'..=b'9' => {
+                let (key, next) = parse_bencode_string(bytes, pos)?;
+                let value_end = skip_bencode_value(bytes, next)?;
+                keys.push(key);
+                pos = value_end;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// `TorrentHash.ensure_torrent_trackers/1`: splice `announce` and
+/// `announce-list` into a `.torrent` body that lacks both. The `info`
+/// dictionary (and so the info hash) is untouched.
+pub fn ensure_torrent_trackers(body: &[u8]) -> Vec<u8> {
+    if body.first() != Some(&b'd') {
+        return body.to_vec();
+    }
+    let Some(keys) = top_level_keys(body) else {
+        return body.to_vec();
+    };
+    if keys
+        .iter()
+        .any(|key| key.as_slice() == b"announce" || key.as_slice() == b"announce-list")
+    {
+        return body.to_vec();
+    }
+    let mut out = Vec::with_capacity(body.len() + 256);
+    out.push(b'd');
+    out.extend_from_slice(announce_entries().as_bytes());
+    out.extend_from_slice(&body[1..]);
+    out
 }
 
 fn hash_from_magnet(magnet: &str) -> Result<[u8; 20], ClientError> {
@@ -190,12 +339,9 @@ fn format_hash(bytes: &[u8; 20], lowercase: bool) -> String {
     out
 }
 
-async fn fetch_torrent(url: &str) -> Result<Vec<u8>, ClientError> {
+async fn fetch_torrent(url: &str, net: &Client) -> Result<Vec<u8>, ClientError> {
     let request = RawRequest::get(url, Duration::from_secs(30));
-    // SIMPLIFIED(config:proxy.indexers): adapters do not carry the config
-    // handle, so this fetch uses the direct client instead of the indexers
-    // egress category that Elixir routes it through.
-    let reply = Client::direct()
+    let reply = net
         .raw(request)
         .await
         .map_err(|err| ClientError::api_error(format!("Failed to download torrent: {err}")))?;

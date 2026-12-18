@@ -20,6 +20,9 @@ pub struct TemplateContext {
     pub query: BTreeMap<String, String>,
     pub categories: Vec<i32>,
     pub result: BTreeMap<String, String>,
+    /// `.DownloadUri` parts (`AbsoluteUri`, `AbsolutePath`, ...) for a
+    /// Cardigann `download:` block's `before` request.
+    pub download_uri: BTreeMap<String, String>,
 }
 
 impl TemplateContext {
@@ -57,6 +60,12 @@ fn field_value(path: &str, ctx: &TemplateContext) -> String {
         .or_else(|| path.strip_prefix(".query."))
     {
         return query_value(rest, ctx);
+    }
+    if let Some(rest) = path
+        .strip_prefix(".DownloadUri.")
+        .or_else(|| path.strip_prefix(".downloaduri."))
+    {
+        return ctx.download_uri.get(rest).cloned().unwrap_or_default();
     }
     match lower.as_str() {
         ".keywords" => return ctx.keywords.clone(),

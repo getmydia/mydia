@@ -280,6 +280,38 @@ impl IndexersService {
         crate::admin::flaresolverr_summary(&self.config.current())
     }
 
+    /// `Indexers.get_cardigann_download_config/1`: the definition's stored
+    /// session cookies and FlareSolverr flag.
+    pub async fn cardigann_download_config(
+        &self,
+        indexer_name: &str,
+    ) -> Result<Option<crate::download::CardigannDownloadConfig>, IndexerError> {
+        crate::download::download_config(&self.db, indexer_name, self.now()).await
+    }
+
+    /// `Indexers.cardigann_download_credential_allowed?/2`.
+    pub async fn cardigann_download_credential_allowed(
+        &self,
+        indexer_name: &str,
+        download_url: &str,
+    ) -> Result<bool, IndexerError> {
+        crate::download::credential_allowed_for(&self.db, indexer_name, download_url).await
+    }
+
+    /// `Indexers.resolve_cardigann_download/2`.
+    pub async fn resolve_cardigann_download(
+        &self,
+        indexer_name: &str,
+        download_url: &str,
+    ) -> Result<crate::download::CardigannDownloadResolution, IndexerError> {
+        crate::download::resolve_download(&self.net(), &self.db, indexer_name, download_url).await
+    }
+
+    /// `Mydia.Indexers.FlareSolverr.get/2`, returning the solved body.
+    pub async fn flaresolverr_get(&self, url: &str, cookies: &[String]) -> Result<String, String> {
+        crate::download::flaresolverr_get(&self.net(), &self.config, url, cookies).await
+    }
+
     /// `FlareSolverr.status/0`: the summary with a live probe when FlareSolverr
     /// is enabled and has a URL.
     pub async fn flaresolverr_status(&self) -> crate::admin::FlareSolverrSummary {

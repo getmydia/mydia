@@ -46,8 +46,7 @@ pub const FLARESOLVERR_TIMEOUT: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["FLARESOLVERR_TIMEOUT"])
-.default("60000")
-.unconsumed("no FlareSolverr-solved requests yet: only the status probe and test use FlareSolverr, so its request timeouts and concurrency limit apply to nothing");
+.default("60000");
 
 /// `flaresolverr.max_timeout` (milliseconds).
 pub const FLARESOLVERR_MAX_TIMEOUT: SettingDef = SettingDef::new(
@@ -57,8 +56,7 @@ pub const FLARESOLVERR_MAX_TIMEOUT: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["FLARESOLVERR_MAX_TIMEOUT"])
-.default("120000")
-.unconsumed("no FlareSolverr-solved requests yet: only the status probe and test use FlareSolverr, so its request timeouts and concurrency limit apply to nothing");
+.default("120000");
 
 /// `flaresolverr.max_concurrent_requests`.
 pub const FLARESOLVERR_MAX_CONCURRENT_REQUESTS: SettingDef = SettingDef::new(
@@ -68,8 +66,7 @@ pub const FLARESOLVERR_MAX_CONCURRENT_REQUESTS: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["FLARESOLVERR_MAX_CONCURRENT_REQUESTS"])
-.default("1")
-.unconsumed("no FlareSolverr-solved requests yet: only the status probe and test use FlareSolverr, so its request timeouts and concurrency limit apply to nothing");
+.default("1");
 
 /// `upgrades.sweep_enabled` (`Mydia.Config.Schema` `upgrades` embed).
 pub const UPGRADES_SWEEP_ENABLED: SettingDef = SettingDef::new(

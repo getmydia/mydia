@@ -97,6 +97,69 @@ fn validate_connection_settings(value: &Value) -> Result<(), DownloadsError> {
     Ok(())
 }
 
+/// `DownloadClientConfig.validate_remote_fetch_config/1`.
+fn validate_remote_fetch(config: &ClientConfig) -> Result<(), DownloadsError> {
+    let Some(remote_fetch) = config.connection_settings.get("remote_fetch") else {
+        return Ok(());
+    };
+    let Some(map) = remote_fetch.as_object() else {
+        return Err(DownloadsError::invalid(
+            "remote_fetch.enabled must be a boolean",
+        ));
+    };
+    match map.get("enabled") {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::Bool(false)) => return Ok(()),
+        Some(Value::String(text)) if text == "false" => return Ok(()),
+        Some(Value::Bool(true)) => {}
+        Some(Value::String(text)) if text == "true" => {}
+        _ => {
+            return Err(DownloadsError::invalid(
+                "remote_fetch.enabled must be a boolean",
+            ));
+        }
+    }
+    if !matches!(
+        config.client_type,
+        ClientType::Qbittorrent
+            | ClientType::Transmission
+            | ClientType::Rqbit
+            | ClientType::Rtorrent
+    ) {
+        return Err(DownloadsError::invalid(
+            "remote_fetch is only supported for qbittorrent, transmission, rqbit, rtorrent clients",
+        ));
+    }
+    let required = |field: &str| {
+        map.get(field)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| DownloadsError::invalid(format!("remote_fetch.{field} can't be blank")))
+    };
+    required("host")?;
+    required("username")?;
+    match map.get("auth_method").and_then(Value::as_str) {
+        Some("password") => {
+            required("password")?;
+        }
+        Some("ssh_key") => {
+            required("private_key")?;
+        }
+        Some(other) => {
+            return Err(DownloadsError::invalid(format!(
+                "remote_fetch.auth_method must be one of: password, ssh_key (got {other:?})"
+            )));
+        }
+        None => {
+            return Err(DownloadsError::invalid(
+                "remote_fetch.auth_method must be one of: password, ssh_key (got nil)",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn validate_priority_profile(value: &Value) -> Result<(), DownloadsError> {
     if !value.is_object() {
         return Err(DownloadsError::invalid("priority_profile must be a map"));
@@ -154,6 +217,7 @@ fn validate_config(config: &ClientConfig) -> Result<(), DownloadsError> {
     }
     validate_priority_profile(&config.priority_profile)?;
     validate_connection_settings(&config.connection_settings)?;
+    validate_remote_fetch(config)?;
     validate_web_ui_url_field(config.web_ui_url.as_deref())?;
     if !EXTERNAL_MODES.contains(&config.external_torrents.as_str()) {
         return Err(DownloadsError::invalid(format!(

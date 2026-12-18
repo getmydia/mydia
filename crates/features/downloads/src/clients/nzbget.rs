@@ -225,7 +225,8 @@ impl DownloadClient for Nzbget {
             }
             TorrentInput::File(bytes) => bytes,
             TorrentInput::Url(url) => {
-                let reply = http::send(http::request(Method::Get, url)).await?;
+                let reply =
+                    http::send_with(&config.indexer_net(), http::request(Method::Get, url)).await?;
                 if reply.status != 200 {
                     return Err(ClientError::api_error(format!(
                         "Failed to fetch NZB from URL: HTTP {}",

@@ -462,14 +462,32 @@ impl Downloads {
             path_mapping_local_prefix: Set(None),
             path_mapping_searched_at: Set(None),
         };
-        Ok(active.insert(self.db.conn()).await?)
+        let inserted = active.insert(self.db.conn()).await?;
+        self.events
+            .publish(crate::events::DownloadStarted::from_row(
+                &inserted, "started",
+            ));
+        self.events
+            .publish(crate::events::DownloadUpdated::from_row(
+                &inserted, "created",
+            ));
+        Ok(inserted)
     }
 
     /// Delete a download row, returning whether a row was removed.
     pub async fn delete_download(&self, id: Uuid) -> Result<bool, DownloadsError> {
+        let row = downloads::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?;
         let result = downloads::Entity::delete_by_id(DbUuid(id))
             .exec(self.db.conn())
             .await?;
+        if result.rows_affected > 0
+            && let Some(row) = row
+        {
+            self.events
+                .publish(crate::events::DownloadUpdated::from_row(&row, "removed"));
+        }
         Ok(result.rows_affected > 0)
     }
 
@@ -482,7 +500,12 @@ impl Downloads {
         let mut active = sea_orm::IntoActiveModel::into_active_model(row);
         apply(&mut active);
         active.updated_at = Set(UtcSeconds::new(self.now()));
-        Ok(active.update(self.db.conn()).await?)
+        let updated = active.update(self.db.conn()).await?;
+        self.events
+            .publish(crate::events::DownloadUpdated::from_row(
+                &updated, "updated",
+            ));
+        Ok(updated)
     }
 
     /// `History.mark_download_completed/1`.
@@ -715,7 +738,10 @@ impl Downloads {
         for config in configs.iter().filter(|c| c.enabled) {
             let name = config.name.clone();
             match outcomes.remove(&name) {
-                Some(PollOutcome::Reachable(torrents)) => {
+                Some(PollOutcome::Reachable(mut torrents)) => {
+                    if let Some(config) = configs.iter().find(|config| config.name == name) {
+                        self.apply_remote_fetch(config, &mut torrents, downloads);
+                    }
                     let fetched_at = self.now();
                     self.cache_client_statuses(&name, &torrents, fetched_at);
                     results.insert(name, ClientPoll::Reachable(torrents));
@@ -814,6 +840,37 @@ impl Downloads {
         .ok_or_else(|| DownloadsError::not_found("Download"))
     }
 
+    /// `DownloadsLive.PathMappingIssues.enrich_counts/1`: how many downloads
+    /// a one-click "apply mapping and retry" would re-run, counted once per
+    /// distinct suggested remote prefix.
+    async fn enrich_mapping_counts(
+        &self,
+        views: &mut [DownloadView],
+    ) -> Result<(), DownloadsError> {
+        let mut prefixes: HashSet<String> = views
+            .iter()
+            .filter_map(|view| {
+                view.path_mapping_suggestion
+                    .as_ref()
+                    .map(|suggestion| suggestion.remote_prefix.clone())
+            })
+            .collect();
+        let mut counts = HashMap::new();
+        for prefix in prefixes.drain() {
+            let count = self
+                .list_path_mapping_mismatches_under_prefix(&prefix)
+                .await?
+                .len();
+            counts.insert(prefix, i64::try_from(count).unwrap_or(i64::MAX));
+        }
+        for view in views {
+            if let Some(suggestion) = &view.path_mapping_suggestion {
+                view.path_mapping_affected_count = counts.get(&suggestion.remote_prefix).copied();
+            }
+        }
+        Ok(())
+    }
+
     /// `History.list_downloads_with_status/1`.
     pub async fn list_downloads_with_status(
         &self,
@@ -841,7 +898,7 @@ impl Downloads {
         let now = self.now();
 
         if enabled.is_empty() {
-            let views = rows
+            let mut views: Vec<DownloadView> = rows
                 .iter()
                 .map(|row| {
                     let metadata = parse_metadata(row.metadata.as_deref());
@@ -863,6 +920,7 @@ impl Downloads {
                     }
                 })
                 .collect();
+            self.enrich_mapping_counts(&mut views).await?;
             return Ok(filter_download_views(views, options.filter.as_deref()));
         }
 
@@ -949,6 +1007,7 @@ impl Downloads {
             view.removal_error = row.removal_error.clone();
             views.push(view);
         }
+        self.enrich_mapping_counts(&mut views).await?;
         Ok(filter_download_views(views, options.filter.as_deref()))
     }
 }

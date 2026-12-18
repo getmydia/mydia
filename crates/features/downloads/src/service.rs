@@ -12,11 +12,14 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_jobs::Jobs;
+use mydia_library::Library;
+use mydia_net::{Client, Egress};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::clients::AdapterConfig;
 use crate::history::DEFAULT_CLIENT_STATUS_WAIT;
-use crate::model::{DownloadStatus, HealthResult};
+use crate::model::{ClientConfig, DownloadStatus, HealthResult};
 
 /// How long a health result is cached (Elixir `ClientHealth.@cache_ttl`).
 pub(crate) const HEALTH_TTL_SECONDS: u64 = 300;
@@ -45,6 +48,7 @@ pub struct Downloads {
     pub(crate) jobs: Jobs,
     pub(crate) health: Arc<Mutex<HashMap<String, CachedHealth>>>,
     pub(crate) status_cache: Arc<Mutex<HashMap<String, CachedClientStatuses>>>,
+    pub(crate) seedbox: Arc<crate::seedbox::SeedboxState>,
     pub(crate) status_wait: Duration,
 }
 
@@ -59,6 +63,7 @@ impl Downloads {
             jobs,
             health: Arc::default(),
             status_cache: Arc::default(),
+            seedbox: Arc::default(),
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
         }
     }
@@ -92,6 +97,7 @@ impl Downloads {
                 jobs,
                 health: Arc::default(),
                 status_cache: Arc::default(),
+                seedbox: Arc::default(),
                 status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             },
         }
@@ -105,6 +111,21 @@ impl Downloads {
 
     pub(crate) fn now(&self) -> DateTime<Utc> {
         self.clock.now()
+    }
+
+    /// The `indexers` egress client (`Mydia.Net.Egress`), used for indexer
+    /// downloads (`.torrent`/NZB/magnet resolution) and nothing else.
+    pub(crate) fn indexer_net(&self) -> Client {
+        Client::for_category(Egress::Indexers, &self.config.current())
+    }
+
+    /// A client config's adapter connection details with the indexer egress
+    /// client attached for adapters that may still fetch an indexer URL.
+    #[must_use]
+    pub fn adapter_config(&self, config: &ClientConfig) -> AdapterConfig {
+        let mut adapter = config.adapter_config();
+        adapter.indexer_client = Some(self.indexer_net());
+        adapter
     }
 
     #[allow(
@@ -138,7 +159,7 @@ impl Downloads {
         clippy::needless_pass_by_value,
         reason = "callers build the extra metadata JSON value per event"
     )]
-    pub(crate) fn emit_download_event(
+    pub(crate) async fn emit_download_event(
         &self,
         kind: &str,
         download: &crate::entities::downloads::Model,
@@ -159,13 +180,45 @@ impl Downloads {
             "download_client": download.download_client,
             "download_id": download.id.0,
         });
-        if let (Some(media_id), Some(object)) = (media_item_id, metadata.as_object_mut()) {
-            object.insert("media_item_id".to_owned(), json!(media_id));
+        if let Some(media_id) = media_item_id {
+            if let (Some(media_id), Some(object)) = (Some(media_id), metadata.as_object_mut()) {
+                object.insert("media_item_id".to_owned(), json!(media_id));
+            }
+            // `Events.maybe_add_media_context/2`: the media title and type.
+            let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+            if let Ok(items) = library.api_items(&[media_id]).await
+                && let Some(item) = items.into_iter().next()
+                && let Some(object) = metadata.as_object_mut()
+            {
+                object.insert("media_title".to_owned(), json!(item.title));
+                object.insert("media_type".to_owned(), json!(item.kind));
+            }
         }
         if let (Some(extra_object), Some(object)) = (extra.as_object(), metadata.as_object_mut()) {
             for (key, value) in extra_object {
                 object.insert(key.clone(), value.clone());
             }
+        }
+        match kind {
+            "download.completed" => {
+                self.events
+                    .publish(crate::events::DownloadCompleted::from_row(
+                        download,
+                        "completed",
+                    ));
+            }
+            "download.failed" => {
+                let mut event = crate::events::DownloadFailed::from_row(download, "failed");
+                if let Some(message) = metadata
+                    .get("error_message")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                {
+                    event = event.with_error_message(message);
+                }
+                self.events.publish(event);
+            }
+            _ => {}
         }
         self.emit_activity(
             kind,

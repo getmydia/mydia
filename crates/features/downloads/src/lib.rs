@@ -19,6 +19,7 @@ pub mod client_removal;
 pub mod clients;
 pub mod entities;
 mod error;
+pub mod events;
 pub mod grab;
 mod grab_counts;
 pub mod health;
@@ -30,19 +31,25 @@ pub mod path_mapping;
 pub mod queue;
 pub mod removal;
 pub mod search_hooks;
+pub mod seedbox;
 mod service;
 pub mod settings;
 mod titles;
+mod torrent_fetch;
 mod torrent_removal;
 
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
+pub use events::{
+    DownloadCompleted, DownloadFailed, DownloadImported, DownloadStarted, DownloadUpdated,
+};
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;
 pub use importer::DownloadsImporter;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
 pub use service::Downloads;
+pub use torrent_fetch::PreparedInput;
 pub use torrent_removal::DownloadsTorrentRemoval;
 
 use std::sync::Arc;

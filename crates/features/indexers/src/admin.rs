@@ -94,7 +94,7 @@ pub struct FlareSolverrTestResult {
 
 /// `FlareSolverr.endpoint/1`: `/v1` joined onto the base URL's own path; a
 /// query or fragment is dropped. `None` unless an absolute http(s) URL.
-fn flaresolverr_endpoint(base: &str) -> Option<String> {
+pub(crate) fn flaresolverr_endpoint(base: &str) -> Option<String> {
     let mut url = url::Url::parse(base).ok()?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none_or(str::is_empty) {
         return None;
