@@ -45,7 +45,7 @@ use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_indexers::service::IndexersService;
 use mydia_indexers::{IndexersFeature, stats};
 use mydia_jobs::{CronEntry, Job, JobState, UniqueStates, WorkerDef};
-use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
+use mydia_library::hooks::{EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads};
 use mydia_quality::{
     CustomFormatInput, ProfileFormatScore, QualityDirectory, QualityProfileInput,
     QualityProfileView, QualityService, QualityStandards,
@@ -1341,7 +1341,7 @@ async fn automatic_search_holds_fresh_release_for_grab_delay_and_schedules_reche
             .conn()
             .query_all_raw(sea_orm::Statement::from_string(
                 backend_orm,
-                "SELECT worker, args, state, scheduled_at FROM oban_jobs".to_owned(),
+                "SELECT worker, CAST(args AS TEXT) AS args, CAST(state AS TEXT) AS state, scheduled_at FROM oban_jobs".to_owned(),
             ))
             .await
             .unwrap();
@@ -2384,29 +2384,59 @@ async fn insert_episode_file(db: &mydia_db::Db, show_id: Uuid, episode_id: Uuid)
     .await;
 }
 
-struct FakeDownloadActivity {
-    episodes: HashSet<Uuid>,
+/// `Download.occupying/1` and the active season packs, as the downloads slice
+/// answers them to the TV sweep.
+#[derive(Default)]
+struct FakeDownloads {
+    occupying_episodes: HashSet<Uuid>,
+    active_packs: HashSet<(Uuid, i32)>,
 }
 
 #[async_trait::async_trait]
-impl DownloadActivity for FakeDownloadActivity {
-    async fn active(&self, _media_item_ids: &[Uuid]) -> Result<ActiveDownloads, String> {
-        Ok(ActiveDownloads {
-            items: HashSet::new(),
-            episodes: self.episodes.clone(),
-        })
+impl UpgradeDownloads for FakeDownloads {
+    async fn occupying_media_item_ids(&self) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
     }
 
-    async fn in_flight_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
-        Ok(episode_ids
+    async fn occupying_episode_ids(&self) -> Result<HashSet<Uuid>, String> {
+        Ok(self.occupying_episodes.clone())
+    }
+
+    async fn episodes_in_active_season_packs(
+        &self,
+        episodes: &[EpisodeSeasonKey],
+    ) -> Result<HashSet<Uuid>, String> {
+        Ok(episodes
             .iter()
-            .copied()
-            .filter(|id| self.episodes.contains(id))
+            .filter(|episode| {
+                self.active_packs
+                    .contains(&(episode.media_item_id, episode.season_number))
+            })
+            .map(|episode| episode.episode_id)
             .collect())
     }
 
-    async fn in_flight_items(&self, _media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
-        Ok(HashSet::new())
+    async fn upgrade_download(
+        &self,
+        _download_id: Uuid,
+    ) -> Result<Option<UpgradeDownloadInfo>, String> {
+        Ok(None)
+    }
+
+    async fn blacklist_upgrade_release(
+        &self,
+        _download_id: Uuid,
+        _media_file_id: Option<Uuid>,
+    ) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    async fn blacklist_redundant_upgrade(
+        &self,
+        _download_id: Uuid,
+        _target_media_file_id: Uuid,
+    ) -> Result<bool, String> {
+        Ok(true)
     }
 }
 
@@ -2692,11 +2722,12 @@ async fn tv_sweep_skips_active_downloads_missing_and_future_air_dates() {
         let grab = Arc::new(RecordingGrab {
             calls: Mutex::new(Vec::new()),
         });
-        let active = FakeDownloadActivity {
-            episodes: HashSet::from([downloading]),
+        let active = FakeDownloads {
+            occupying_episodes: HashSet::from([downloading]),
+            ..FakeDownloads::default()
         };
         let state = build_state(&env, |services| {
-            let hook: Arc<dyn DownloadActivity> = Arc::new(active);
+            let hook: Arc<dyn UpgradeDownloads> = Arc::new(active);
             services.insert(hook).unwrap();
             let hook: Arc<dyn DownloadGrab> = grab.clone();
             services.insert(hook).unwrap();
@@ -2768,7 +2799,223 @@ async fn tv_sweep_searches_packs_even_when_the_season_is_in_backoff() {
 }
 
 #[tokio::test]
-async fn user_started_searches_ignore_and_do_not_record_backoff() {
+async fn tv_sweep_skips_episodes_in_active_season_packs_and_awaiting_rechecks() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Pack Show S02E01 1080p WEB-DL x264", "ep", 50, None)]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Pack Show", true).await;
+        let covered = Uuid::new_v4();
+        let delayed = Uuid::new_v4();
+        let delayed_season = Uuid::new_v4();
+        let eligible = Uuid::new_v4();
+        insert_episode_with_air_date(
+            env.db.db(),
+            covered,
+            show_id,
+            1,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        insert_episode_with_air_date(
+            env.db.db(),
+            delayed,
+            show_id,
+            2,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        insert_episode_with_air_date(
+            env.db.db(),
+            delayed_season,
+            show_id,
+            3,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        insert_episode_with_air_date(
+            env.db.db(),
+            eligible,
+            show_id,
+            4,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+
+        let jobs_handle = Arc::new(mydia_jobs::Jobs::new(
+            env.db.db().clone(),
+            env.clock.clone(),
+        ));
+        // A re-check for one episode and one for a whole season, both held
+        // by the grab delay.
+        jobs_handle
+            .insert(
+                TV_SHOW_SEARCH
+                    .new_job(json!({"mode": "specific", "episode_id": delayed, "recheck": true}))
+                    .schedule_in(3600),
+            )
+            .await
+            .unwrap();
+        jobs_handle
+            .insert(
+                TV_SHOW_SEARCH
+                    .new_job(json!({
+                        "mode": "season",
+                        "media_item_id": show_id,
+                        "season_number": 3,
+                        "recheck": true
+                    }))
+                    .schedule_in(3600),
+            )
+            .await
+            .unwrap();
+        // A scheduled job that is not a re-check does not hold anything.
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let downloads = FakeDownloads {
+            active_packs: HashSet::from([(show_id, 1)]),
+            ..FakeDownloads::default()
+        };
+        let state = build_state(&env, |services| {
+            services.insert(jobs_handle.clone()).unwrap();
+            let hook: Arc<dyn UpgradeDownloads> = Arc::new(downloads);
+            services.insert(hook).unwrap();
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(TV_SHOW_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{backend:?} {calls:?}");
+        assert_eq!(calls[0].1.episode_id, Some(eligible));
+    }
+}
+
+#[tokio::test]
+async fn user_started_show_searches_do_not_skip_in_flight_or_backed_off_episodes() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Busy Show S01E01 1080p WEB-DL x264", "ep", 50, None)]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(env.db.db(), show_id, "tv_show", "Busy Show", true).await;
+        let downloading = Uuid::new_v4();
+        let backed_off = Uuid::new_v4();
+        // Both seasons below the 70% pack threshold, so each episode is
+        // searched on its own.
+        insert_episode_with_air_date(
+            env.db.db(),
+            downloading,
+            show_id,
+            1,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        insert_episode_with_air_date(
+            env.db.db(),
+            backed_off,
+            show_id,
+            2,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
+        for number in 2..=3 {
+            insert_episode_with_air_date(
+                env.db.db(),
+                Uuid::new_v4(),
+                show_id,
+                1,
+                number,
+                true,
+                Some("2025-01-01"),
+            )
+            .await;
+        }
+        let backoffs = SearchBackoffs::new(env.db.db().clone());
+        backoffs
+            .record_failure("episode", backed_off, "no_results", None, env.clock.now())
+            .await
+            .unwrap();
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let downloads = FakeDownloads {
+            occupying_episodes: HashSet::from([downloading]),
+            ..FakeDownloads::default()
+        };
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn UpgradeDownloads> = Arc::new(downloads);
+            services.insert(hook).unwrap();
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "show", "media_item_id": show_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let targets: HashSet<Option<Uuid>> = grab
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, target)| target.episode_id)
+            .collect();
+        assert!(
+            targets.contains(&Some(downloading)),
+            "{backend:?} {targets:?}"
+        );
+        assert!(
+            targets.contains(&Some(backed_off)),
+            "{backend:?} {targets:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn user_started_movie_searches_skip_backoff_but_tv_searches_record_and_reset_it() {
     for backend in backends() {
         let server = FakeServer::start(FakeServer::handler(|req| {
             let query = req.query_value("q").unwrap_or("");
@@ -2812,6 +3059,19 @@ async fn user_started_searches_ignore_and_do_not_record_backoff() {
             .record_failure("season", show_id, "no_results", Some(1), env.clock.now())
             .await
             .unwrap();
+        let quiet_show = Uuid::new_v4();
+        insert_media_item(env.db.db(), quiet_show, "tv_show", "Quiet Show", true).await;
+        let quiet_ep = Uuid::new_v4();
+        insert_episode_with_air_date(
+            env.db.db(),
+            quiet_ep,
+            quiet_show,
+            1,
+            1,
+            true,
+            Some("2025-01-01"),
+        )
+        .await;
 
         let grab = Arc::new(RecordingGrab {
             calls: Mutex::new(Vec::new()),
@@ -2874,14 +3134,33 @@ async fn user_started_searches_ignore_and_do_not_record_backoff() {
                 .await,
             mydia_jobs::Outcome::Ok
         );
-        let episode_backoff = backoffs.get("episode", ep1, None).await.unwrap().unwrap();
-        assert_eq!(episode_backoff.failure_count, 1);
-        let season_backoff = backoffs
-            .get("season", show_id, Some(1))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(season_backoff.failure_count, 1);
+        // Elixir's user TV searches are not skipped by backoff, and a grab
+        // resets the episode and season backoff they ran against
+        // (`reset_episode_backoff/2`, `reset_season_backoff/3`); only movie
+        // user searches leave backoff alone.
+        assert!(backoffs.get("episode", ep1, None).await.unwrap().is_none());
+        assert!(
+            backoffs
+                .get("season", show_id, Some(1))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(grab.calls.lock().unwrap().len(), 3);
+
+        // A user-started TV search that finds nothing records the episode
+        // backoff (`record_episode_backoff/3`), unlike a movie one.
+        assert_eq!(
+            tv_worker
+                .perform(&job(
+                    TV_SHOW_SEARCH.name,
+                    json!({"mode": "specific", "episode_id": quiet_ep}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let recorded = backoffs.get("episode", quiet_ep, None).await.unwrap();
+        assert_eq!(recorded.unwrap().failure_count, 1);
         assert_eq!(grab.calls.lock().unwrap().len(), 3);
     }
 }

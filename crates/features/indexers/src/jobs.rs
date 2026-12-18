@@ -13,7 +13,7 @@ use mydia_jobs::{
 use mydia_library::Library;
 use mydia_library::api_items::{ApiEpisode, ApiItem};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery};
-use mydia_library::hooks::DownloadActivity;
+use mydia_library::hooks::{EpisodeSeasonKey, UpgradeDownloads};
 use mydia_library::listing::Status;
 use mydia_library::upgrades::{self, ReasonKind, UpgradeCandidate};
 use mydia_quality::MediaType;
@@ -1384,6 +1384,124 @@ impl TVShowSearchWorker {
         search_and_grab(&self.state, service, &ctx).await
     }
 
+    /// `Download.occupying/1` over `episode_ids` (the sweep's
+    /// `active_episode_download_ids/0`): not the library's `in_flight`, which
+    /// also drops rows queued for removal or gone from their client.
+    async fn occupying_episodes(&self, episode_ids: &[Uuid]) -> std::collections::HashSet<Uuid> {
+        let Some(hook) = self.state.services.get::<dyn UpgradeDownloads>() else {
+            return std::collections::HashSet::new();
+        };
+        match hook.occupying_episode_ids().await {
+            Ok(occupied) => episode_ids
+                .iter()
+                .copied()
+                .filter(|id| occupied.contains(id))
+                .collect(),
+            Err(error) => {
+                tracing::warn!(%error, "Could not read active downloads for TV search");
+                std::collections::HashSet::new()
+            }
+        }
+    }
+
+    /// `Queue.reject_episodes_in_active_season_packs/1`.
+    async fn episodes_in_active_season_packs(
+        &self,
+        show: &ApiItem,
+    ) -> std::collections::HashSet<Uuid> {
+        let Some(hook) = self.state.services.get::<dyn UpgradeDownloads>() else {
+            return std::collections::HashSet::new();
+        };
+        let keys: Vec<EpisodeSeasonKey> = show
+            .episodes
+            .iter()
+            .map(|episode| EpisodeSeasonKey {
+                episode_id: episode.id,
+                media_item_id: show.id,
+                season_number: episode.season_number,
+            })
+            .collect();
+        match hook.episodes_in_active_season_packs(&keys).await {
+            Ok(covered) => covered,
+            Err(error) => {
+                tracing::warn!(%error, "Could not read active season packs for TV search");
+                std::collections::HashSet::new()
+            }
+        }
+    }
+
+    /// `filter_episodes_awaiting_recheck/1`: an episode held by the grab
+    /// delay has a re-check scheduled (on its own or through its season), and
+    /// searching it before then cannot grab anything.
+    async fn episodes_awaiting_recheck(&self, show: &ApiItem) -> std::collections::HashSet<Uuid> {
+        let Some(jobs) = self.state.services.get::<mydia_jobs::Jobs>() else {
+            return std::collections::HashSet::new();
+        };
+        let mut episode_ids = std::collections::HashSet::new();
+        let mut seasons = std::collections::HashSet::new();
+        let mut offset = 0;
+        loop {
+            let page = match jobs
+                .history(&mydia_jobs::HistoryFilter {
+                    worker: Some(TV_SHOW_SEARCH.name.to_owned()),
+                    state: Some(JobState::Scheduled),
+                    limit: 1000,
+                    offset,
+                })
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => {
+                    tracing::warn!(%error, "Could not read pending re-checks for TV search");
+                    break;
+                }
+            };
+            let count = page.len() as u64;
+            for job in page {
+                if job.args.get("recheck").and_then(Value::as_bool) != Some(true) {
+                    continue;
+                }
+                let mode = job.args.get("mode").and_then(Value::as_str);
+                match mode {
+                    Some("specific" | "upgrade_episode") => {
+                        if let Some(id) = job
+                            .args
+                            .get("episode_id")
+                            .and_then(Value::as_str)
+                            .and_then(|id| Uuid::parse_str(id).ok())
+                        {
+                            episode_ids.insert(id);
+                        }
+                    }
+                    Some("season" | "upgrade_season") => {
+                        let id = job
+                            .args
+                            .get("media_item_id")
+                            .and_then(Value::as_str)
+                            .and_then(|id| Uuid::parse_str(id).ok());
+                        let number = job.args.get("season_number").and_then(Value::as_i64);
+                        if let (Some(id), Some(number)) = (id, number) {
+                            seasons.insert((id, number));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if count < 1000 {
+                break;
+            }
+            offset += count;
+        }
+        show.episodes
+            .iter()
+            .filter(|episode| {
+                episode_ids.contains(&episode.id)
+                    || seasons.contains(&(show.id, i64::from(episode.season_number)))
+            })
+            .map(|episode| episode.id)
+            .collect()
+    }
+
     async fn search_show(
         &self,
         show: &ApiItem,
@@ -1409,15 +1527,19 @@ impl TVShowSearchWorker {
                 std::collections::HashSet::new()
             }
         };
-        let active_episodes = match self.state.services.get::<dyn DownloadActivity>() {
-            Some(hook) => match hook.in_flight_episodes(&episode_ids).await {
-                Ok(episodes) => episodes,
-                Err(error) => {
-                    tracing::warn!(%error, "Could not read active downloads for TV search");
-                    std::collections::HashSet::new()
-                }
-            },
-            None => std::collections::HashSet::new(),
+        // Only the cron sweep (`load_monitored_episodes_without_files/0`)
+        // narrows the missing episodes: Elixir's show/season loaders
+        // (`load_episodes_for_show/1`, `load_episodes_for_season/2`) leave
+        // in-flight downloads, season-pack coverage, backoff and pending
+        // re-checks to the search itself.
+        let (active_episodes, pack_covered, awaiting_recheck) = if all_monitored {
+            (
+                self.occupying_episodes(&episode_ids).await,
+                self.episodes_in_active_season_packs(show).await,
+                self.episodes_awaiting_recheck(show).await,
+            )
+        } else {
+            Default::default()
         };
         let in_backoff = if all_monitored {
             let backoffs = SearchBackoffs::new(service.db().clone());
@@ -1440,13 +1562,19 @@ impl TVShowSearchWorker {
             if !episode.monitored || episode.has_file || with_files.contains(&episode.id) {
                 continue;
             }
-            if all_monitored && episode.season_number == 0 {
+            // `filter_special_episodes/1`: the cron and show loaders drop S00
+            // (monitor_special_episodes is off); the season loader does not.
+            if !force_season_pack && episode.season_number == 0 {
                 continue;
             }
             if !episode.air_date.is_some_and(|date| date <= today) {
                 continue;
             }
-            if active_episodes.contains(&episode.id) || in_backoff.contains(&episode.id) {
+            if active_episodes.contains(&episode.id)
+                || pack_covered.contains(&episode.id)
+                || in_backoff.contains(&episode.id)
+                || awaiting_recheck.contains(&episode.id)
+            {
                 continue;
             }
             if let Some(filter) = season_filter
@@ -1471,7 +1599,7 @@ impl TVShowSearchWorker {
             let mut fallback = !prefer_pack;
             if prefer_pack {
                 match self
-                    .search_season_pack(show, season_number, &missing, service, args, all_monitored)
+                    .search_season_pack(show, season_number, &missing, service, args, true)
                     .await
                 {
                     Ok(
@@ -1492,7 +1620,7 @@ impl TVShowSearchWorker {
             if fallback {
                 for episode in missing {
                     match self
-                        .search_episode(show, episode, service, args, true, all_monitored)
+                        .search_episode(show, episode, service, args, true, true)
                         .await
                     {
                         Ok(_) => outcome.searches += 1,
@@ -1957,7 +2085,7 @@ impl Worker for TVShowSearchWorker {
                     return Outcome::Ok;
                 }
                 match self
-                    .search_episode(&show, &episode, &service, &args, true, false)
+                    .search_episode(&show, &episode, &service, &args, true, true)
                     .await
                 {
                     Ok(_) => Outcome::Ok,
