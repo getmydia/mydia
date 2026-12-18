@@ -1,8 +1,11 @@
 //! The library hooks this slice implements: [`CuratedLists`] for the player
-//! GraphQL `trendingInLibrary`.
+//! GraphQL `trendingInLibrary`, and [`MediaNfoWriter`] for `.nfo` sidecars
+//! (`Mydia.Metadata.NfoWriter`).
 
 use async_trait::async_trait;
-use mydia_library::hooks::{CuratedListKind, CuratedLists, CuratedPage};
+use mydia_library::Library;
+use mydia_library::hooks::{CuratedListKind, CuratedLists, CuratedPage, MediaNfoWriter};
+use uuid::Uuid;
 
 use crate::service::Metadata;
 use crate::types::{CuratedList, MediaKind};
@@ -33,5 +36,14 @@ impl CuratedLists for Metadata {
                 .collect(),
             total_pages: Some(fetched.total_pages),
         })
+    }
+}
+
+/// `Mydia.Metadata.NfoWriter`: the XML generation and sidecar writing live in
+/// [`crate::nfo`].
+#[async_trait]
+impl MediaNfoWriter for Metadata {
+    async fn maybe_write_nfos(&self, library: &Library, media_item_id: Uuid) -> Result<(), String> {
+        crate::nfo::maybe_write_nfos(library, media_item_id).await
     }
 }

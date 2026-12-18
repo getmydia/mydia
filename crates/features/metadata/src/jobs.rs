@@ -20,7 +20,7 @@ use mydia_jobs::{
     Unique, UniqueField, UniqueStates, Worker, WorkerDef,
 };
 use mydia_library::Library;
-use mydia_library::add::RefreshedMetadata;
+use mydia_library::add::{EpisodeTitleChange, RefreshedMetadata};
 use mydia_library::entities::{episodes, media_items};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery, ItemSort};
 use mydia_library::hooks::ProviderEpisode;
@@ -120,6 +120,7 @@ const CONTENT_RATING_JITTER_MS: u64 = 250;
 const CONTENT_RATING_DEFAULT_BATCH: usize = 100;
 const AGE_BACKFILL_DEFAULT_BATCH: usize = 500;
 const PASS_FAILURE_SAMPLE_LIMIT: usize = 10;
+const MAX_TITLE_CHANGE_SAMPLES: usize = 10;
 
 const AIRING_DAYS_AFTER: i64 = 14;
 const AIRING_DAYS_BEFORE: i64 = 7;
@@ -198,6 +199,51 @@ pub fn report_pass_failures(
             "succeeded": succeeded,
             "failed": failed,
             "sample_failures": samples,
+        }),
+    });
+}
+
+/// `Mydia.Events.episode_titles_updated/4`: one `media_item.episode_titles_updated`
+/// [`ActivityRecord`] per refresh, only when at least one episode title
+/// really changed. `count` carries the full number of changes and `changes`
+/// keeps the first ten samples.
+fn publish_episode_titles_updated(
+    events: &EventBus,
+    media_item_id: Uuid,
+    title: &str,
+    media_type: &str,
+    changes: &[EpisodeTitleChange],
+    actor_type: &str,
+    actor_id: &str,
+) {
+    if changes.is_empty() {
+        return;
+    }
+    let samples: Vec<Value> = changes
+        .iter()
+        .take(MAX_TITLE_CHANGE_SAMPLES)
+        .map(|change| {
+            json!({
+                "season": change.season,
+                "episode": change.episode,
+                "old": change.old,
+                "new": change.new,
+            })
+        })
+        .collect();
+    events.publish(ActivityRecord {
+        category: "media".to_owned(),
+        kind: "media_item.episode_titles_updated".to_owned(),
+        actor_type: Some(actor_type.to_owned()),
+        actor_id: Some(actor_id.to_owned()),
+        resource_type: Some("media_item".to_owned()),
+        resource_id: Some(media_item_id),
+        severity: Severity::Info,
+        metadata: json!({
+            "title": title,
+            "media_type": media_type,
+            "count": changes.len(),
+            "changes": samples,
         }),
     });
 }
@@ -867,8 +913,21 @@ impl MetadataRefreshWorker {
                     {
                         Ok(episodes) => {
                             episode_count = episodes.len();
-                            match self.library.upsert_episodes(item.id.0, &episodes).await {
-                                Ok(_) => {
+                            match self
+                                .library
+                                .upsert_episodes_with_title_changes(item.id.0, &episodes)
+                                .await
+                            {
+                                Ok((_count, changes)) => {
+                                    publish_episode_titles_updated(
+                                        &self.events,
+                                        item.id.0,
+                                        &refreshed_item.title,
+                                        &refreshed_item.r#type,
+                                        &changes,
+                                        "system",
+                                        "media_context",
+                                    );
                                     if let Err(error) =
                                         self.library.mark_seasons_refreshed(item.id.0).await
                                     {
@@ -895,6 +954,9 @@ impl MetadataRefreshWorker {
                 }
             }
         }
+        // `Refresh.post_update/5` in both branches: rewrite the item's `.nfo`
+        // sidecars after the metadata (and TV episodes) were refreshed.
+        self.library.write_media_nfos(item.id.0).await;
         Ok(episode_count)
     }
 
@@ -949,9 +1011,6 @@ impl MetadataRefreshWorker {
 
 #[mydia_jobs::async_trait]
 impl Worker for MetadataRefreshWorker {
-    // SIMPLIFIED(job:Mydia.Jobs.MetadataRefresh): NfoWriter is not ported,
-    // so a refresh does not rewrite an item's `.nfo` sidecars.
-
     fn def(&self) -> &WorkerDef {
         &METADATA_REFRESH
     }
@@ -1161,19 +1220,34 @@ impl AiringEpisodeRefreshWorker {
             .await
             {
                 Ok(episodes) => {
-                    if let Err(error) = self.library.upsert_episodes(show.id.0, &episodes).await {
-                        failures.push((show.id.0, show.title, error.to_string()));
+                    match self
+                        .library
+                        .upsert_episodes_with_title_changes(show.id.0, &episodes)
+                        .await
+                    {
+                        Ok((_count, changes)) => {
+                            publish_episode_titles_updated(
+                                &self.events,
+                                show.id.0,
+                                &show.title,
+                                &show.r#type,
+                                &changes,
+                                "job",
+                                "airing_episode_refresh",
+                            );
+                            // `EpisodeSync.refresh_seasons/3`: when an episode
+                            // title changed, rewrite exported NFOs.
+                            if !changes.is_empty() {
+                                self.library.write_media_nfos(show.id.0).await;
+                            }
+                        }
+                        Err(error) => failures.push((show.id.0, show.title, error.to_string())),
                     }
                 }
                 Err(reason) => failures.push((show.id.0, show.title, reason)),
             }
         }
 
-        // SIMPLIFIED(job:Mydia.Jobs.AiringEpisodeRefresh): title-change
-        // `media_item.episode_titles_updated` activity records and NFO rewrites
-        // are not emitted; season episodes are persisted through
-        // `Library::upsert_episodes`. Selection, startup jitter, relay fetches
-        // and `PassFailures` reporting run as in Elixir.
         report_pass_failures(
             &self.events,
             "airing_episode_refresh",

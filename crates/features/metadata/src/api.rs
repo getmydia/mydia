@@ -4,9 +4,10 @@
 //! and everything goes through [`Metadata`] and the library's
 //! [`Library::library_status`].
 //!
-//! A principal with any content restriction gets empty results: Elixir's
-//! `RemoteFilter` (which narrows remote titles to the allowed categories and
-//! ratings) is not ported, so the port fails closed.
+//! A principal with any content restriction gets empty results: `RemoteFilter`
+//! is ported (`Metadata::filter_results`, used by plugin catalog search), but
+//! these discover/details REST routes do not wire it in yet, so the port fails
+//! closed.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -360,7 +361,7 @@ pub(crate) async fn discover(
     } else if category != DiscoverCategory::Home && filtered(&opts) {
         category = DiscoverCategory::Discover;
     }
-    // SIMPLIFIED(page:/discover): restricted users get no remote titles; Elixir narrows them with `RemoteFilter` (allowed categories and ratings). Port RemoteFilter.
+    // SIMPLIFIED(page:/discover): restricted users get no remote titles here; `RemoteFilter` is ported (`Metadata::filter_results`, used by plugin catalog search) but not wired into the discover/details REST routes yet. Wire `filter_results` in and return the filtered titles.
     if !p.restrictions.is_unrestricted() {
         return Ok(Json(DiscoverPage {
             category,
@@ -576,7 +577,7 @@ pub(crate) async fn details(
     Query(params): Query<KindParams>,
 ) -> Result<Json<MediaMetadata>, ApiError> {
     let r = parse_ref(&r)?;
-    // SIMPLIFIED(page:/discover): restricted users get no remote titles; Elixir narrows them with `RemoteFilter` (allowed categories and ratings). Port RemoteFilter.
+    // SIMPLIFIED(page:/discover): restricted users get no remote titles here; `RemoteFilter` is ported (`Metadata::filter_results`, used by plugin catalog search) but not wired into the discover/details REST routes yet. Wire `filter_results` in and return the filtered titles.
     if !p.restrictions.is_unrestricted() {
         return Err(ApiError::not_found("Not found"));
     }
