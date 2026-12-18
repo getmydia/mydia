@@ -32,7 +32,8 @@ test("admin_manages_subtitle_providers", async ({ page }) => {
 
   // Editing a built-in stores it as a row, which can then be deleted.
   await relay.getByRole("button", { name: "Edit" }).click();
-  await expect(dialog.getByText("Saving will create a database-managed configuration for this provider")).toBeVisible();
+  // Elixir flashes this (an info flash on the page) as the form opens.
+  await expect(page.getByText("Saving will create a database-managed configuration for this provider")).toBeVisible();
   await dialog.getByLabel("Priority").fill("31");
   await dialog.getByRole("button", { name: "Save Provider" }).click();
   await expect(page.getByText("Subtitle provider saved successfully")).toBeVisible();

@@ -57,6 +57,12 @@ test("subtitle_providers_list_shows_sources_and_disables_actions", async () => {
   expect(yaml.getByRole("checkbox", { name: "Disable Yaml OS" })).toBeDisabled();
   const relay = within(document.getElementById("subtitle-provider-row-relay") as HTMLElement);
   expect(relay.getByRole("button", { name: "Edit" })).toBeEnabled();
+  // Editing a built-in flashes Elixir's notice that saving creates a database row.
+  fireEvent.click(relay.getByRole("button", { name: "Edit" }));
+  expect(
+    await screen.findByText("Saving will create a database-managed configuration for this provider"),
+  ).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
   const del = relay.getByRole("button", { name: "Delete" });
   expect(del).toBeDisabled();
   expect(del.closest("[data-tip]")).toHaveAttribute("data-tip", "Built-in and environment providers cannot be deleted");

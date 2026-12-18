@@ -170,7 +170,13 @@ export function SubtitleProvidersPage() {
               togglePending={toggle.isPending}
               onToggle={() => toggle.mutate(p)}
               onTest={() => test.mutate(p)}
-              onEdit={() => setEditing(p)}
+              onEdit={() => {
+                // `edit_subtitle_provider` for a registry row: the form opens prefilled and saving creates the row.
+                if (p.source === "registry") {
+                  setFlash({ kind: "info", text: t("Saving will create a database-managed configuration for this provider") });
+                }
+                setEditing(p);
+              }}
               onDelete={() => confirmDelete(p)}
             />
           )}
