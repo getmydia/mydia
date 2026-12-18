@@ -76,7 +76,8 @@ impl DownloadGrab for DownloadsGrab {
         let season_pack = if target.episode_id.is_none() {
             target.season_number.map(|season_number| SeasonPack {
                 season_number,
-                ..SeasonPack::default()
+                episode_count: Some(i64::try_from(target.episode_ids.len()).unwrap_or(i64::MAX)),
+                episode_ids: target.episode_ids.clone(),
             })
         } else {
             None

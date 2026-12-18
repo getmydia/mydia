@@ -68,8 +68,8 @@ async fn insert_episode(
     execute_all(
         db,
         &[&format!(
-            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, monitored, inserted_at, updated_at) \
-             VALUES ('{id}', '{media_item_id}', {season}, {episode}, true, '{TS}', '{TS}')"
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, monitored, air_date, inserted_at, updated_at) \
+             VALUES ('{id}', '{media_item_id}', {season}, {episode}, true, '2025-01-01', '{TS}', '{TS}')"
         )],
     )
     .await;
@@ -802,6 +802,93 @@ async fn movie_search_job_grabs_through_the_registered_downloads_hook() {
         );
         assert_eq!(rows[0].download_client.as_deref(), Some("blackhole-main"));
         assert_eq!(rows[0].title, "The Matrix 1999 1080p BluRay x264");
+        assert!(
+            watch
+                .join(format!("{}.magnet", magnet_hash_upper()))
+                .is_file()
+        );
+    }
+}
+
+const TORZNAB_TV_PACK_XML: &str = r#"<?xml version="1.0"?>
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item>
+  <title>Test Show S01 1080p WEB-DL x264</title>
+  <guid>guid-season-1</guid>
+  <enclosure url="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567" length="1000"/>
+  <torznab:attr name="category" value="5040"/>
+  <torznab:attr name="seeders" value="20"/>
+  <torznab:attr name="peers" value="2"/>
+</item></channel></rss>"#;
+
+#[tokio::test]
+async fn tv_season_pack_search_job_persists_the_targeted_episode_list() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = build_state(&ctx);
+        let watch_dir = tempfile::tempdir().unwrap();
+        let watch = watch_dir.path().join("watch");
+        let completed = watch_dir.path().join("completed");
+        std::fs::create_dir_all(&watch).unwrap();
+        std::fs::create_dir_all(&completed).unwrap();
+        let downloads = mydia_downloads::Downloads::from_state(&state);
+        downloads
+            .create_client_config(ClientConfigInput {
+                name: Some("blackhole-main".to_owned()),
+                client_type: Some("blackhole".to_owned()),
+                connection_settings: Some(json!({
+                    "watch_folder": watch.to_string_lossy(),
+                    "completed_folder": completed.to_string_lossy(),
+                })),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        let show_id = Uuid::new_v4();
+        insert_media_item(&state.db, show_id, "tv_show", "Test Show").await;
+        let ep1 = Uuid::new_v4();
+        insert_episode(&state.db, ep1, show_id, 1, 1).await;
+
+        let server = Router::new().fallback(|| async {
+            (
+                [(axum::http::header::CONTENT_TYPE, "application/xml")],
+                TORZNAB_TV_PACK_XML,
+            )
+        });
+        let base = spawn_router(server).await;
+        ConfigStore::new(state.db.clone(), state.config.clone())
+            .create_indexer(IndexerConfigInput {
+                name: Some("Test".to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(base),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        let worker = mydia_indexers::jobs::workers(&state)
+            .into_iter()
+            .find(|worker| worker.def().name == "Mydia.Jobs.TVShowSearch")
+            .unwrap();
+        let outcome = worker
+            .perform(&make_job(
+                "Mydia.Jobs.TVShowSearch",
+                json!({"mode": "all_monitored"}),
+                1,
+                3,
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let rows = downloads.list_downloads().await.unwrap();
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert_eq!(rows[0].media_item_id.as_ref().map(|id| id.0), Some(show_id));
+        let metadata = rows[0].metadata.as_deref().unwrap();
+        let metadata: Value = serde_json::from_str(metadata).unwrap();
+        assert_eq!(metadata["season_pack"], true);
+        assert_eq!(metadata["season_number"], 1);
+        assert_eq!(metadata["episode_count"], 1);
+        assert_eq!(metadata["episode_ids"], json!([ep1]));
         assert!(
             watch
                 .join(format!("{}.magnet", magnet_hash_upper()))
