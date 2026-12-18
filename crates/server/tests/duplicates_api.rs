@@ -25,6 +25,7 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, ProvideCtx};
+use sea_orm::ConnectionTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -202,6 +203,8 @@ async fn duplicates_api_is_admin_only() {
             "/api/v1/library/duplicates/execute",
             "/api/v1/library/duplicates/undo",
             "/api/v1/library/duplicates/misfiled/scan",
+            "/api/v1/library/duplicates/send-to-review",
+            "/api/v1/library/duplicates/misfiled/send-to-review",
         ] {
             let body = json!({"file_ids": [], "keepers": {}});
             let (status, body_out, _) = app.call("POST", path, Some(body), "").await;
@@ -398,5 +401,77 @@ async fn duplicates_api_scans_for_misfiled_files() {
         assert_eq!(findings[0]["nothing_binds"], true);
         assert_eq!(findings[0]["suspects"][0]["file"]["id"], stray.to_string());
         assert_eq!(findings[0]["suspects"][0]["reason"], "unbound");
+    }
+}
+
+#[tokio::test]
+async fn duplicates_api_sends_a_misfiled_file_to_review() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let db = app.state.db.clone();
+        let root = tempfile::tempdir().unwrap();
+        let lib = Uuid::new_v4();
+        execute_all(
+            &db,
+            &[&format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{lib}', '{}', 'movies', '{TS}', '{TS}')",
+                root.path().display()
+            )],
+        )
+        .await;
+        let garden = movie(&db, "Garden", lib).await;
+        let own = file(
+            &db,
+            root.path(),
+            garden,
+            lib,
+            "Garden (2020)/Garden.2020.1080p.mkv",
+            "1080p",
+            2_000,
+        )
+        .await;
+        let stray = file(
+            &db,
+            root.path(),
+            garden,
+            lib,
+            "Totally Different Picture (1999)/Totally.Different.Picture.1999.720p.mkv",
+            "720p",
+            1_000,
+        )
+        .await;
+        let admin = app.session("admin", Role::Admin).await;
+
+        let (status, out, _) = app
+            .call(
+                "POST",
+                "/api/v1/library/duplicates/misfiled/send-to-review",
+                Some(json!({"file_ids": [own, stray]})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?} {out}");
+        assert_eq!(out["returned"][0]["id"], stray.to_string(), "{out}");
+        assert_eq!(out["returned"].as_array().unwrap().len(), 1);
+        assert_eq!(out["aborted"][0]["id"], own.to_string());
+        assert_eq!(out["aborted"][0]["reason"], "not_a_suspect");
+        // The bytes stay where they were.
+        assert!(
+            root.path()
+                .join("Totally Different Picture (1999)/Totally.Different.Picture.1999.720p.mkv")
+                .exists()
+        );
+        let candidates = app
+            .state
+            .db
+            .conn()
+            .query_all_raw(sea_orm::Statement::from_string(
+                app.state.db.conn().get_database_backend(),
+                "SELECT relative_path, queued_op FROM import_candidates",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(candidates.len(), 1, "{backend:?}");
     }
 }

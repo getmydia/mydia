@@ -28,11 +28,23 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/duplicates/execute", post(execute))
         .route("/duplicates/undo", post(undo))
         .route("/duplicates/misfiled/scan", post(scan_misfiled))
+        .route("/duplicates/send-to-review", post(send_to_review))
+        .route(
+            "/duplicates/misfiled/send-to-review",
+            post(send_misfiled_to_review),
+        )
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(plan, execute, undo, scan_misfiled),
+    paths(
+        plan,
+        execute,
+        undo,
+        scan_misfiled,
+        send_to_review,
+        send_misfiled_to_review
+    ),
     components(schemas(
         PlanRequest,
         DuplicatesPlan,
@@ -45,6 +57,8 @@ pub(crate) fn routes() -> Router<AppState> {
         FileProblem,
         UndoRequest,
         UndoOutcome,
+        SendToReviewRequest,
+        SendToReviewOutcome,
         MisfiledScan,
         MisfiledFinding,
         MisfiledFile
@@ -424,4 +438,92 @@ pub(crate) async fn scan_misfiled(
             })
             .collect(),
     }))
+}
+
+/// Files to detach to Review.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct SendToReviewRequest {
+    file_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct SendToReviewOutcome {
+    returned: Vec<DuplicateFile>,
+    failed: Vec<FileProblem>,
+    /// Ids skipped on re-verification: `would_leave_no_file`,
+    /// `not_in_any_group` or `not_a_suspect`.
+    aborted: Vec<FileProblem>,
+}
+
+impl From<super::SendToReviewResult> for SendToReviewOutcome {
+    fn from(result: super::SendToReviewResult) -> Self {
+        Self {
+            returned: result.returned.iter().map(Into::into).collect(),
+            failed: result
+                .failed
+                .into_iter()
+                .map(|(id, reason)| FileProblem { id, reason })
+                .collect(),
+            aborted: result
+                .aborted
+                .into_iter()
+                .map(|(id, a)| FileProblem {
+                    id,
+                    reason: a.as_str().to_owned(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Detaches files of refused duplicate groups to the import review inbox
+/// (`Prune.send_to_review/2`): the row goes, the bytes stay. Each id is
+/// re-verified; partial failure is reported, not rolled back.
+#[utoipa::path(
+    post,
+    path = "/duplicates/send-to-review",
+    operation_id = "library_send_duplicates_to_review",
+    tag = "library",
+    request_body = SendToReviewRequest,
+    responses(
+        (status = 200, description = "What was returned, failed and skipped", body = SendToReviewOutcome),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn send_to_review(
+    State(state): State<AppState>,
+    AtLeast(p): AdminUser,
+    Json(req): Json<SendToReviewRequest>,
+) -> Result<Json<SendToReviewOutcome>, ApiError> {
+    let result = Duplicates::from_state(&state)
+        .send_to_review(&req.file_ids, &p.user_id.to_string())
+        .await?;
+    Ok(Json(result.into()))
+}
+
+/// Detaches suspect files of misfiled items to the import review inbox
+/// (`Misfile.send_to_review/2`), after re-verifying each against a fresh
+/// classification of its item.
+#[utoipa::path(
+    post,
+    path = "/duplicates/misfiled/send-to-review",
+    operation_id = "library_send_misfiled_to_review",
+    tag = "library",
+    request_body = SendToReviewRequest,
+    responses(
+        (status = 200, description = "What was returned, failed and skipped", body = SendToReviewOutcome),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn send_misfiled_to_review(
+    State(state): State<AppState>,
+    AtLeast(p): AdminUser,
+    Json(req): Json<SendToReviewRequest>,
+) -> Result<Json<SendToReviewOutcome>, ApiError> {
+    let result = Duplicates::from_state(&state)
+        .send_misfiled_to_review(&req.file_ids, &p.user_id.to_string())
+        .await?;
+    Ok(Json(result.into()))
 }

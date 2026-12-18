@@ -2729,6 +2729,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/duplicates/misfiled/send-to-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detaches suspect files of misfiled items to the import review inbox
+         *     (`Misfile.send_to_review/2`), after re-verifying each against a fresh
+         *     classification of its item.
+         */
+        post: operations["library_send_misfiled_to_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/duplicates/plan": {
         parameters: {
             query?: never;
@@ -2743,6 +2764,27 @@ export interface paths {
          *     with the reason and suspects, and the trash retention.
          */
         post: operations["library_plan_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/duplicates/send-to-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detaches files of refused duplicate groups to the import review inbox
+         *     (`Prune.send_to_review/2`): the row goes, the bytes stay. Each id is
+         *     re-verified; partial failure is reported, not rolled back.
+         */
+        post: operations["library_send_duplicates_to_review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10936,6 +10978,19 @@ export interface components {
             name: string;
             rules: Record<string, never>;
         };
+        SendToReviewOutcome: {
+            /**
+             * @description Ids skipped on re-verification: `would_leave_no_file`,
+             *     `not_in_any_group` or `not_a_suspect`.
+             */
+            aborted: components["schemas"]["FileProblem"][];
+            failed: components["schemas"]["FileProblem"][];
+            returned: components["schemas"]["DuplicateFile"][];
+        };
+        /** @description Files to detach to Review. */
+        SendToReviewRequest: {
+            file_ids: string[];
+        };
         /** @description Where the viewer is in the title (their saved progress). */
         SessionProgress: {
             /** Format: int32 */
@@ -18455,6 +18510,44 @@ export interface operations {
             };
         };
     };
+    library_send_misfiled_to_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendToReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description What was returned, failed and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendToReviewOutcome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_plan_duplicates: {
         parameters: {
             query?: never;
@@ -18475,6 +18568,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DuplicatesPlan"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_send_duplicates_to_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendToReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description What was returned, failed and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendToReviewOutcome"];
                 };
             };
             /** @description Not signed in */

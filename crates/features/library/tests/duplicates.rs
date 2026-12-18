@@ -30,10 +30,10 @@ use mydia_library::duplicates::{
     Aborted, Duplicates, Group, GroupFile, MisfileReason, ProfileScorer, RankerKind, Refusal,
     RefusalReason, ScoredFile, SubjectType, eligibility, misfile, ranker,
 };
-use mydia_library::entities::media_files;
+use mydia_library::entities::{import_candidates, media_files};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::test_support::FakeS3;
-use sea_orm::EntityTrait as _;
+use sea_orm::{ConnectionTrait as _, EntityTrait as _, Statement};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use uuid::Uuid;
@@ -104,8 +104,9 @@ impl Env {
         let clock = Arc::new(FixedClock::new(
             Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap(),
         ));
-        let mut library = Library::new(db.clone(), clock, events.clone())
-            .with_library_paths(Arc::new(Roots(roots)));
+        let mut library = Library::new(db.clone(), clock.clone(), events.clone())
+            .with_library_paths(Arc::new(Roots(roots)))
+            .with_jobs(Arc::new(mydia_jobs::Jobs::new(db.clone(), clock)));
         if let Some((fake, _)) = s3 {
             library = library.with_storage_backends(vec![fake.backend("media")]);
         }
@@ -1728,5 +1729,296 @@ async fn scan_skips_trashed_files() {
         )
         .await;
         assert!(env.dup.scan_misfiled().await.unwrap().is_empty());
+    }
+}
+
+// ---- Send to Review (Prune.send_to_review/2, Misfile.send_to_review/2,
+// ImportCandidates.Store.return_to_review/2) ----
+
+impl Env {
+    async fn row_exists(&self, id: Uuid) -> bool {
+        media_files::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await
+            .unwrap()
+            .is_some()
+    }
+
+    async fn candidates(&self) -> Vec<import_candidates::Model> {
+        import_candidates::Entity::find()
+            .all(self.db.conn())
+            .await
+            .unwrap()
+    }
+
+    /// `args` of every queued job of `worker`.
+    async fn job_args(&self, worker: &str) -> Vec<Value> {
+        let rows = self
+            .db
+            .conn()
+            .query_all_raw(Statement::from_string(
+                self.db.conn().get_database_backend(),
+                format!(
+                    "SELECT CAST(args AS TEXT) AS args FROM oban_jobs WHERE worker = '{worker}'"
+                ),
+            ))
+            .await
+            .unwrap();
+        rows.iter()
+            .map(|r| serde_json::from_str(&r.try_get::<String>("", "args").unwrap()).unwrap())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn send_to_review_detaches_a_refused_groups_file_and_records_the_activity() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (movie, own, stray) = misfiled_movie(&env).await;
+        let mut rx = env.events.subscribe::<ActivityRecord>();
+
+        let result = env.dup.send_to_review(&[stray], "42").await.unwrap();
+        assert_eq!(
+            result.returned.iter().map(|f| f.id.0).collect::<Vec<_>>(),
+            vec![stray],
+            "{backend:?}"
+        );
+        assert!(result.failed.is_empty() && result.aborted.is_empty());
+        // The row goes; the keeper stays.
+        assert!(!env.row_exists(stray).await);
+        assert!(env.row_exists(own).await);
+
+        // A candidate at the file's path, held out of unattended promotion
+        // and queued for a review-policy rematch.
+        let candidates = env.candidates().await;
+        assert_eq!(candidates.len(), 1, "{backend:?}");
+        let c = &candidates[0];
+        assert_eq!(c.relative_path, "Starveil (2031)/Starveil.2031.1080p.mkv");
+        assert_eq!(c.library_path_id.0, env.lib);
+        assert_eq!(c.media_type.as_deref(), Some("movie"));
+        assert!(c.returned_at.is_some());
+        assert!(c.dismissed_at.is_none());
+        assert_eq!(c.queued_op.as_deref(), Some("rematch"));
+        assert!(c.queued_at.is_some() && c.queue_error.is_none());
+        assert_eq!(
+            env.job_args("Mydia.Jobs.RematchImportCandidates").await,
+            vec![json!({"library_path_id": env.lib.to_string()})]
+        );
+
+        let recs = records(&mut rx);
+        let returned: Vec<_> = recs
+            .iter()
+            .filter(|r| r.kind == "media_file.returned_to_review")
+            .collect();
+        assert_eq!(returned.len(), 1, "{backend:?}");
+        let r = returned[0];
+        assert_eq!(r.category, "media");
+        assert_eq!(r.actor_type.as_deref(), Some("user"));
+        assert_eq!(r.actor_id.as_deref(), Some("42"));
+        assert_eq!(r.resource_type.as_deref(), Some("media_item"));
+        assert_eq!(r.resource_id, Some(movie));
+        assert_eq!(
+            r.metadata,
+            json!({
+                "title": "Zephyr Station",
+                "media_type": "movie",
+                "file_path": "Starveil (2031)/Starveil.2031.1080p.mkv",
+                "file_id": stray.to_string(),
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn send_to_review_records_an_episode_file_against_its_episode() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show = env.show("Harbor Lights").await;
+        let e1 = env.episode(show, 1, 1).await;
+        let e2 = env.episode(show, 1, 2).await;
+        env.file(
+            Owner::Episode(e1),
+            "Harbor Lights/Season 01/Harbor.Lights.S01E01.1080p.mkv",
+            F::new(),
+        )
+        .await;
+        let stray = env
+            .file(
+                Owner::Episode(e2),
+                "Vardo/Season 01/Vardo.S01E02.1080p.mkv",
+                F::new(),
+            )
+            .await;
+        let mut rx = env.events.subscribe::<ActivityRecord>();
+
+        let result = env
+            .dup
+            .send_misfiled_to_review(&[stray], "7")
+            .await
+            .unwrap();
+        assert_eq!(result.returned.len(), 1, "{backend:?}");
+        assert!(result.aborted.is_empty() && result.failed.is_empty());
+        let c = &env.candidates().await[0];
+        // The candidate's type is the owning show's, not a movie default.
+        assert_eq!(c.media_type.as_deref(), Some("tv_show"));
+        let recs = records(&mut rx);
+        let r = recs
+            .iter()
+            .find(|r| r.kind == "media_file.returned_to_review")
+            .unwrap();
+        assert_eq!(r.resource_type.as_deref(), Some("episode"));
+        assert_eq!(r.resource_id, Some(e2));
+        assert_eq!(r.metadata["title"], "Harbor Lights");
+        assert_eq!(r.metadata["media_type"], "tv_show");
+    }
+}
+
+#[tokio::test]
+async fn send_to_review_keeps_an_existing_candidates_match_and_clears_its_dismissal() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (_, _, stray) = misfiled_movie(&env).await;
+        execute_all(
+            &env.db,
+            &[&format!(
+                "INSERT INTO import_candidates (id, library_path_id, relative_path, anchor_key, \
+                 provider_type, provider_id, title, attempts, dismissed_at, discovered_at, \
+                 inserted_at, updated_at) VALUES ('{}', '{}', \
+                 'Starveil (2031)/Starveil.2031.1080p.mkv', 'starveil', 'tmdb', '99', 'Starveil', 2, \
+                 '{TS}', '{TS}', '{TS}', '{TS}')",
+                Uuid::new_v4(),
+                env.lib
+            )],
+        )
+        .await;
+
+        let result = env.dup.send_to_review(&[stray], "1").await.unwrap();
+        assert_eq!(result.returned.len(), 1, "{backend:?}");
+        let candidates = env.candidates().await;
+        assert_eq!(candidates.len(), 1);
+        let c = &candidates[0];
+        assert!(c.dismissed_at.is_none());
+        assert!(c.returned_at.is_some());
+        assert_eq!(c.queued_op.as_deref(), Some("rematch"));
+        // Attributes the return does not supply are kept.
+        assert_eq!(c.provider_id.as_deref(), Some("99"));
+        assert_eq!(c.title.as_deref(), Some("Starveil"));
+        assert_eq!(c.attempts, 2);
+    }
+}
+
+#[tokio::test]
+async fn send_to_review_refuses_ids_it_cannot_verify() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (_, own, stray) = misfiled_movie(&env).await;
+        let show = env.show("Harbor Lights").await;
+        let (_, keeper, _) = same_episode_twice(&env, show, 3).await;
+        let stranger = Uuid::new_v4();
+
+        // Every file of the refused group, a file of an eligible group, and
+        // an unknown id: nothing is detached.
+        let result = env
+            .dup
+            .send_to_review(&[own, stray, keeper, stranger, stranger], "1")
+            .await
+            .unwrap();
+        assert!(result.returned.is_empty(), "{backend:?}");
+        // The group's files keep insertion order (equal timestamps tie by id).
+        let (group, rest) = result.aborted.split_at(2);
+        let mut group = group.to_vec();
+        group.sort_by_key(|(id, _)| *id);
+        let mut expected = vec![
+            (own, Aborted::WouldLeaveNoFile),
+            (stray, Aborted::WouldLeaveNoFile),
+        ];
+        expected.sort_by_key(|(id, _)| *id);
+        assert_eq!(group, expected, "{backend:?}");
+        assert_eq!(
+            rest,
+            [
+                (keeper, Aborted::NotInAnyGroup),
+                (stranger, Aborted::NotInAnyGroup)
+            ]
+        );
+        assert!(env.row_exists(own).await && env.row_exists(stray).await);
+        assert!(env.candidates().await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn send_misfiled_to_review_re_verifies_suspects() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show = env.show("Harbor Lights").await;
+        let e1 = env.episode(show, 1, 1).await;
+        let e2 = env.episode(show, 1, 2).await;
+        let own = env
+            .file(
+                Owner::Episode(e1),
+                "Harbor Lights/Season 01/Harbor.Lights.S01E01.1080p.mkv",
+                F::new(),
+            )
+            .await;
+        let stray = env
+            .file(
+                Owner::Episode(e2),
+                "Vardo/Season 01/Vardo.S01E02.1080p.mkv",
+                F::new(),
+            )
+            .await;
+
+        // The item's own file is no suspect; an unknown id is not either.
+        let stranger = Uuid::new_v4();
+        let result = env
+            .dup
+            .send_misfiled_to_review(&[own, stranger], "1")
+            .await
+            .unwrap();
+        assert!(result.returned.is_empty(), "{backend:?}");
+        assert_eq!(
+            result.aborted,
+            vec![
+                (own, Aborted::NotASuspect),
+                (stranger, Aborted::NotASuspect)
+            ]
+        );
+        assert!(env.candidates().await.is_empty());
+
+        let result = env
+            .dup
+            .send_misfiled_to_review(&[stray], "1")
+            .await
+            .unwrap();
+        assert_eq!(result.returned.len(), 1);
+        assert!(env.row_exists(own).await && !env.row_exists(stray).await);
+        // Once detached it is no longer a suspect.
+        let again = env
+            .dup
+            .send_misfiled_to_review(&[stray], "1")
+            .await
+            .unwrap();
+        assert_eq!(again.aborted, vec![(stray, Aborted::NotASuspect)]);
+    }
+}
+
+#[tokio::test]
+async fn send_misfiled_to_review_never_empties_an_item() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show = env.show("Harbor Lights").await;
+        let e1 = env.episode(show, 1, 1).await;
+        // Nothing binds: every file of the item is a suspect.
+        let a = env
+            .file(
+                Owner::Episode(e1),
+                "Vardo/Season 01/Vardo.S01E01.1080p.mkv",
+                F::new(),
+            )
+            .await;
+        let result = env.dup.send_misfiled_to_review(&[a], "1").await.unwrap();
+        assert!(result.returned.is_empty(), "{backend:?}");
+        assert_eq!(result.aborted, vec![(a, Aborted::WouldLeaveNoFile)]);
+        assert!(env.row_exists(a).await);
     }
 }

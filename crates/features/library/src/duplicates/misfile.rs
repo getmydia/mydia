@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use mydia_db::types::DbUuid;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
@@ -113,6 +114,15 @@ pub struct Finding {
 
 /// `Misfile.scan/0` over every movie and show.
 pub(crate) async fn scan(dup: &Duplicates) -> Result<Vec<Finding>, LibraryError> {
+    findings(dup, None).await
+}
+
+/// `Misfile.findings/1`: the findings of `only` (every movie and show when
+/// `None`), by title.
+pub(crate) async fn findings(
+    dup: &Duplicates,
+    only: Option<&[Uuid]>,
+) -> Result<Vec<Finding>, LibraryError> {
     let lib = dup.library();
     let conn = lib.db.conn();
     let mut files = media_files::Entity::find()
@@ -135,10 +145,13 @@ pub(crate) async fn scan(dup: &Duplicates) -> Result<Vec<Finding>, LibraryError>
     .into_iter()
     .map(|e| (e.id.0, e))
     .collect();
-    let items = media_items::Entity::find()
-        .filter(media_items::Column::Type.is_in(["movie", "tv_show"]))
-        .all(conn)
-        .await?;
+    let mut items_query =
+        media_items::Entity::find().filter(media_items::Column::Type.is_in(["movie", "tv_show"]));
+    if let Some(only) = only {
+        items_query =
+            items_query.filter(media_items::Column::Id.is_in(only.iter().copied().map(DbUuid)));
+    }
+    let items = items_query.all(conn).await?;
     let roots = dup.roots(&files).await?;
 
     // A TV file carries `episode_id` with `media_item_id` NULL: its item

@@ -2850,13 +2850,16 @@ evidence = [
     "mydia-library::duplicates::execute_trashes_the_selected_losers_and_leaves_the_keeper",
     "mydia-library::duplicates::undo_restores_a_trashed_file",
     "mydia-library::duplicates::scan_finds_a_lone_stray_that_collides_with_nothing",
+    "mydia-library::duplicates::send_to_review_detaches_a_refused_groups_file_and_records_the_activity",
+    "mydia-library::duplicates::send_misfiled_to_review_re_verifies_suspects",
+    "mydia-server::duplicates_api::duplicates_api_sends_a_misfiled_file_to_review",
     "mydia-server::duplicates_api::duplicates_api_is_admin_only",
     "mydia-server::duplicates_api::duplicates_api_plans_trashes_and_undoes",
     "mydia-server::duplicates_api::duplicates_api_scans_for_misfiled_files",
     "admin-duplicates.spec.ts::duplicates_trash_and_undo_a_redundant_copy",
     "admin-duplicates.spec.ts::duplicates_scan_finds_a_misfiled_file",
 ]
-notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. Quality-profile ranking uses the quality slice's scorer through `QualityProfileScorer`, falling back to resolution then bitrate when no scorer or profile applies (`ranker_uses_the_quality_profile_when_every_file_scores`). SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only, and its `media_file.returned_to_review` entry) is not ported: import candidates and review exist, but the send-to-review action itself is missing. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
+notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. Quality-profile ranking uses the quality slice's scorer through `QualityProfileScorer`, falling back to resolution then bitrate when no scorer or profile applies (`ranker_uses_the_quality_profile_when_every_file_scores`). Send to Review (`Prune.send_to_review/2`, `Misfile.send_to_review/2`, `ImportCandidates.Store.return_to_review/2`) is ported on the service and REST (`library_send_duplicates_to_review`, `library_send_misfiled_to_review`): each id is re-verified (refused groups only, never `duplicate_registration`; `would_leave_no_file`, `not_in_any_group`, `not_a_suspect`), the file's row is deleted in one transaction with its review candidate (`returned_at`, `queued_op = rematch`, dismissal cleared) and the `RematchImportCandidates` job, and `media_file.returned_to_review` is recorded. The SPA's send-to-review buttons, review modal and \"Mark flagged\" reset are not wired yet, which keeps the entry `ported`. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
 
 [[entry]]
 id = "page:/admin/storage-backends"

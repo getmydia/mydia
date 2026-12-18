@@ -11,20 +11,13 @@
 //! overrides and drops any id that is not a current loser of a currently
 //! eligible group.
 //!
-//! Not ported: `send_to_review` (`Prune.send_to_review/2` and
-//! `Misfile.send_to_review/2`), the action that detaches refused groups and
-//! misfiled files to Review. Import candidates and the review pipeline exist,
-//! but that send-to-review action and its `media_file.returned_to_review`
-//! activity entry do not. The profile ranker scores through the quality
-//! slice's `QualityDirectory` (`quality_hooks::QualityProfileScorer`) when one
-//! is attached, falling back to resolution then bitrate when there is no
-//! scorer, the item has no quality profile, or a file cannot be scored.
-
-// SIMPLIFIED(page:/admin/duplicates): `Prune.send_to_review/2` and
-// `Misfile.send_to_review/2` are not ported (import candidates and review
-// exist; the send-to-review action itself does not), so refused groups and
-// misfiled files can be listed but not detached to Review and the
-// `media_file.returned_to_review` activity entry is not recorded.
+//! `send_to_review` (`Prune.send_to_review/2` and
+//! `Misfile.send_to_review/2`) detaches refused groups' files and misfiled
+//! files to Review through [`Library::return_to_review`], recording
+//! `media_file.returned_to_review`. The profile ranker scores through the
+//! quality slice's `QualityDirectory` (`quality_hooks::QualityProfileScorer`)
+//! when one is attached, falling back to resolution then bitrate when there is
+//! no scorer, the item has no quality profile, or a file cannot be scored.
 
 pub(crate) mod anchor;
 pub(crate) mod api;
@@ -142,6 +135,9 @@ pub enum Aborted {
     WouldLeaveNoFile,
     /// The file is in no group.
     NotInAnyGroup,
+    /// The file is no longer a suspect of a misfiled item
+    /// (`Misfile.send_to_review/2`).
+    NotASuspect,
 }
 
 impl Aborted {
@@ -150,6 +146,7 @@ impl Aborted {
             Aborted::Refused(r) => r.as_str(),
             Aborted::WouldLeaveNoFile => "would_leave_no_file",
             Aborted::NotInAnyGroup => "not_in_any_group",
+            Aborted::NotASuspect => "not_a_suspect",
         }
     }
 }
@@ -158,6 +155,15 @@ impl Aborted {
 #[derive(Debug, Clone, Default)]
 pub struct ExecuteResult {
     pub trashed: Vec<media_files::Model>,
+    pub failed: Vec<(Uuid, String)>,
+    pub aborted: Vec<(Uuid, Aborted)>,
+}
+
+/// The outcome of `send_to_review`: each file is its own transaction, so a
+/// failure is reported while earlier files stay returned.
+#[derive(Debug, Clone, Default)]
+pub struct SendToReviewResult {
+    pub returned: Vec<media_files::Model>,
     pub failed: Vec<(Uuid, String)>,
     pub aborted: Vec<(Uuid, Aborted)>,
 }
@@ -566,6 +572,161 @@ impl Duplicates {
         Ok(())
     }
 
+    /// `Prune.send_to_review/2`: sends files of currently refused groups
+    /// (never `duplicate_registration`) to Review, re-verifying each id
+    /// against a fresh plan. Sending every file of a group is refused
+    /// (`would_leave_no_file`: an item keeps at least one file), and an id in
+    /// no refused group is `not_in_any_group`. Each file is its own
+    /// transaction through [`Library::return_to_review`]; a failure is
+    /// reported, not rolled back.
+    pub async fn send_to_review(
+        &self,
+        file_ids: &[Uuid],
+        actor_id: &str,
+    ) -> Result<SendToReviewResult, LibraryError> {
+        let requested: HashSet<Uuid> = file_ids.iter().copied().collect();
+        let plan = self.plan(&HashMap::new()).await?;
+        let groups: Vec<&Group> = plan
+            .refusals
+            .iter()
+            .filter(|(_, r)| r.reason() != RefusalReason::DuplicateRegistration)
+            .map(|(g, _)| g)
+            .collect();
+
+        let mut sendable: Vec<Uuid> = Vec::new();
+        let mut whole_group: Vec<(Uuid, Aborted)> = Vec::new();
+        for group in &groups {
+            let picked: Vec<Uuid> = group
+                .files
+                .iter()
+                .map(GroupFile::id)
+                .filter(|id| requested.contains(id))
+                .collect();
+            if picked.is_empty() {
+                continue;
+            }
+            if picked.len() == group.files.len() {
+                whole_group.extend(picked.into_iter().map(|id| (id, Aborted::WouldLeaveNoFile)));
+            } else {
+                sendable.extend(picked);
+            }
+        }
+        let known: HashSet<Uuid> = groups
+            .iter()
+            .flat_map(|g| g.files.iter().map(GroupFile::id))
+            .collect();
+        let unknown = unique(file_ids)
+            .into_iter()
+            .filter(|id| !known.contains(id))
+            .map(|id| (id, Aborted::NotInAnyGroup));
+
+        let mut result = self.return_files(&sendable, actor_id, "Prune").await;
+        result.aborted = whole_group.into_iter().chain(unknown).collect();
+        Ok(result)
+    }
+
+    /// `Misfile.send_to_review/2`: sends suspect files to Review after
+    /// re-verifying each against a fresh classification of its owning item.
+    /// An id that is no longer a suspect is `not_a_suspect`; sending every
+    /// file of an item is `would_leave_no_file`. The bytes stay.
+    pub async fn send_misfiled_to_review(
+        &self,
+        file_ids: &[Uuid],
+        actor_id: &str,
+    ) -> Result<SendToReviewResult, LibraryError> {
+        let requested: HashSet<Uuid> = file_ids.iter().copied().collect();
+        let item_ids = self.owning_item_ids(file_ids).await?;
+        let current = if item_ids.is_empty() {
+            Vec::new()
+        } else {
+            misfile::findings(self, Some(&item_ids)).await?
+        };
+
+        let mut sendable: Vec<Uuid> = Vec::new();
+        let mut whole_item: Vec<(Uuid, Aborted)> = Vec::new();
+        for finding in &current {
+            let picked: Vec<Uuid> = finding
+                .suspects
+                .iter()
+                .map(|(f, _)| f.id())
+                .filter(|id| requested.contains(id))
+                .collect();
+            if picked.is_empty() {
+                continue;
+            }
+            if picked.len() >= finding.file_count {
+                whole_item.extend(picked.into_iter().map(|id| (id, Aborted::WouldLeaveNoFile)));
+            } else {
+                sendable.extend(picked);
+            }
+        }
+        let known: HashSet<Uuid> = current
+            .iter()
+            .flat_map(|f| f.suspects.iter().map(|(file, _)| file.id()))
+            .collect();
+        let not_suspect = unique(file_ids)
+            .into_iter()
+            .filter(|id| !known.contains(id))
+            .map(|id| (id, Aborted::NotASuspect));
+
+        let mut result = self.return_files(&sendable, actor_id, "Misfile").await;
+        result.aborted = whole_item.into_iter().chain(not_suspect).collect();
+        Ok(result)
+    }
+
+    async fn return_files(
+        &self,
+        file_ids: &[Uuid],
+        actor_id: &str,
+        source: &str,
+    ) -> SendToReviewResult {
+        let mut result = SendToReviewResult::default();
+        for id in file_ids {
+            match self.lib.return_to_review(*id, actor_id).await {
+                Ok(deleted) => result.returned.push(deleted),
+                Err(e) => {
+                    tracing::error!(media_file_id = %id, reason = %e, "{source} could not send a media file to Review");
+                    result.failed.push((*id, e.to_string()));
+                }
+            }
+        }
+        result
+    }
+
+    /// `Misfile.owning_item_ids/1`: the movies and shows owning the files,
+    /// a TV file through its episode.
+    async fn owning_item_ids(&self, file_ids: &[Uuid]) -> Result<Vec<Uuid>, LibraryError> {
+        let conn = self.lib.db.conn();
+        let files = by_chunks(file_ids, |chunk| {
+            media_files::Entity::find()
+                .filter(media_files::Column::Id.is_in(chunk))
+                .all(conn)
+        })
+        .await?;
+        let episode_ids: Vec<Uuid> = files
+            .iter()
+            .filter_map(|f| f.episode_id.map(|e| e.0))
+            .collect();
+        let episode_items: HashMap<Uuid, Uuid> = by_chunks(&episode_ids, |chunk| {
+            episodes::Entity::find()
+                .filter(episodes::Column::Id.is_in(chunk))
+                .all(conn)
+        })
+        .await?
+        .into_iter()
+        .map(|e| (e.id.0, e.media_item_id.0))
+        .collect();
+        let owners: HashSet<Uuid> = files
+            .iter()
+            .filter_map(|f| match (f.media_item_id, f.episode_id) {
+                (Some(item), _) => Some(item.0),
+                (None, Some(ep)) => episode_items.get(&ep.0).copied(),
+                (None, None) => None,
+            })
+            .collect();
+        Ok(owners.into_iter().collect())
+    }
+
     /// `Misfile.scan/0`: every movie and show with at least one suspect
     /// file, by title. Parses every active file: for an operator-triggered
     /// scan, not a render path.
@@ -576,6 +737,12 @@ impl Duplicates {
     pub(crate) fn library(&self) -> &Library {
         &self.lib
     }
+}
+
+/// `Enum.uniq/1`: first occurrences, in order.
+fn unique(ids: &[Uuid]) -> Vec<Uuid> {
+    let mut seen = HashSet::new();
+    ids.iter().copied().filter(|id| seen.insert(*id)).collect()
 }
 
 /// `Events.upgrade_resource/2`: the episode when the file has one, else the
