@@ -277,6 +277,85 @@ async fn user_commands_match_the_elixir_task() {
     assert!(err.contains("✗ User not found: ghost"), "{err}");
 }
 
+async fn exec(url: &str, statements: &[String]) {
+    let db = connect(&DbConfig {
+        url: url.to_owned(),
+        pool_size: 1,
+    })
+    .await
+    .unwrap();
+    let conn = db.conn();
+    for sql in statements {
+        conn.execute_raw(Statement::from_string(conn.get_database_backend(), sql))
+            .await
+            .unwrap();
+    }
+}
+
+/// `Mix.Tasks.Mydia.User` calls `Accounts.delete_user/1`: no last-admin
+/// refusal, and the plugin KV prefixes of the user's links are swept.
+#[tokio::test]
+async fn user_delete_sweeps_plugin_data_and_allows_the_last_admin() {
+    let dir = TempDir::new().unwrap();
+    let url = db_url(&dir);
+    // Boots the database (migrations) with no users.
+    stdout(cli(&dir, "mydia", &["user", "list"]));
+    let (user, instance, link, config) = (
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000002",
+        "00000000-0000-4000-8000-000000000003",
+        "00000000-0000-4000-8000-000000000004",
+    );
+    let ts = "'2026-01-01T00:00:00Z'";
+    exec(
+        &url,
+        &[
+            insert_user_sql(user, "solo@example.com", "admin", false),
+            format!(
+                "INSERT INTO plugin_configs (id, slug, name, inserted_at, updated_at) \
+                 VALUES ('{config}', 'sweep-plugin', 'Sweep', {ts}, {ts})"
+            ),
+            format!(
+                "INSERT INTO plugin_instances (id, plugin_config_id, plugin_slug, name, \
+                 inserted_at, updated_at) VALUES ('{instance}', '{config}', 'sweep-plugin', \
+                 'default', {ts}, {ts})"
+            ),
+            format!(
+                "INSERT INTO plugin_account_links (id, instance_id, plugin_slug, user_id, \
+                 inserted_at, updated_at) VALUES ('{link}', '{instance}', 'sweep-plugin', \
+                 '{user}', {ts}, {ts})"
+            ),
+            format!(
+                "INSERT INTO plugin_kv (id, plugin_config_id, plugin_slug, key, value, \
+                 instance_id, size_bytes, inserted_at, updated_at) VALUES \
+                 ('00000000-0000-4000-8000-0000000000a1', '{config}', 'sweep-plugin', \
+                 'link/{link}/token', 'v', '{instance}', 1, {ts}, {ts}), \
+                 ('00000000-0000-4000-8000-0000000000a2', '{config}', 'sweep-plugin', \
+                 'conn/{link}/state', 'v', '{instance}', 1, {ts}, {ts}), \
+                 ('00000000-0000-4000-8000-0000000000a3', '{config}', 'sweep-plugin', \
+                 'other/key', 'v', '{instance}', 1, {ts}, {ts})"
+            ),
+        ],
+    )
+    .await;
+
+    let out = stdout(cli(&dir, "mydia", &["user", "delete", "solo@example.com"]));
+    assert!(out.contains("✓ User deleted: solo@example.com"), "{out}");
+    assert_eq!(
+        query_one(&url, "SELECT CAST(COUNT(*) AS TEXT) FROM users")
+            .await
+            .as_deref(),
+        Some("0")
+    );
+    assert_eq!(
+        query_one(&url, "SELECT key FROM plugin_kv")
+            .await
+            .as_deref(),
+        Some("other/key"),
+        "only the link and connection prefixes are swept"
+    );
+}
+
 #[tokio::test]
 async fn plugin_install_and_mydia_cli_alias() {
     let dir = TempDir::new().unwrap();

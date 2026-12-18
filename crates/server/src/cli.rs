@@ -114,8 +114,17 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     Ok((db, ConfigHandle::new(config, opts.clone())))
 }
 
+/// The accounts service with the hooks the server installs: the plugin
+/// user-data hook, so `user delete` sweeps the user's plugin KV prefixes as
+/// `Accounts.delete_user/1` does.
 fn accounts(db: &Db) -> Accounts {
-    Accounts::new(db.clone(), Arc::new(SystemClock), EventBus::new(16))
+    let events = EventBus::new(16);
+    Accounts::new(db.clone(), Arc::new(SystemClock), events.clone()).with_plugin_user_data(
+        Arc::new(mydia_plugins::accounts_hooks::AccountsHooks::new(
+            db.clone(),
+            events,
+        )),
+    )
 }
 
 fn cli_admin() -> Principal {
@@ -316,7 +325,9 @@ async fn delete_user(accounts: &Accounts, identifier: &str) -> Result<(), CliFai
         return Err(CliFailure::Reported);
     };
     let display = display_of(&user);
-    match accounts.delete_user(&cli_admin(), user.id).await {
+    // `Mix.Tasks.Mydia.User` calls `Accounts.delete_user/1`, which has no
+    // last-admin guard (the REST route does).
+    match accounts.delete_user_unguarded(user.id).await {
         Ok(()) => {
             out(format_args!("✓ User deleted: {display}"));
             Ok(())
@@ -446,6 +457,12 @@ fn read_local(path: &Path, what: &str) -> Result<Vec<u8>, CliFailure> {
     })
 }
 
+// SIMPLIFIED(plugin:cli): Elixir's `mydia-cli plugin install` runs over `rpc`
+// on the live node, so the install lands in the running registry and its pool
+// starts without a restart. This installs offline against the database (no
+// running-server channel exists yet), so a running server only picks the
+// plugin up after a restart; a full port needs an authenticated local admin
+// endpoint (or socket) the CLI posts to when a server is up.
 async fn install_plugin(
     opts: &LoadOptions,
     wasm_path: &Path,

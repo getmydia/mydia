@@ -514,6 +514,24 @@ impl Accounts {
         if !actor.is_admin() {
             return Err(AccountsError::Forbidden);
         }
+        self.delete_user_inner(id, true).await
+    }
+
+    /// `Mydia.Accounts.delete_user/1` as the `mix mydia.user delete` task
+    /// calls it: no actor, no own-account refusal and no last-admin guard
+    /// (the task, like Elixir's context function, does not have them). A user
+    /// other rows still reference with `ON DELETE RESTRICT` still gives
+    /// `Conflict("Failed to delete user")`; the plugin data sweep runs after
+    /// a successful delete.
+    pub async fn delete_user_unguarded(&self, id: Uuid) -> Result<(), AccountsError> {
+        self.delete_user_inner(id, false).await
+    }
+
+    async fn delete_user_inner(
+        &self,
+        id: Uuid,
+        guard_last_admin: bool,
+    ) -> Result<(), AccountsError> {
         let cleanup = match self.plugin_user_data() {
             Some(hook) => Some(hook.prepare_user_deletion(id).await),
             None => None,
@@ -524,7 +542,10 @@ impl Accounts {
                     let Some(user) = users::Entity::find_by_id(DbUuid(id)).one(txn).await? else {
                         return Ok(Err(AccountsError::NotFound));
                     };
-                    if role_of(&user) == Role::Admin && is_last_admin(txn, id).await? {
+                    if guard_last_admin
+                        && role_of(&user) == Role::Admin
+                        && is_last_admin(txn, id).await?
+                    {
                         return Ok(Err(AccountsError::invalid("", DELETE_FAILED)));
                     }
                     users::Entity::delete_by_id(DbUuid(id)).exec(txn).await?;
