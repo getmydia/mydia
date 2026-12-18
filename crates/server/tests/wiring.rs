@@ -50,22 +50,6 @@ const OPTIONAL: &[(&str, &str)] = &[
 /// provided (the test fails while a listed hook is provided).
 const NOT_PROVIDED: &[(&str, &str)] = &[
     (
-        "RequestFulfillmentHook",
-        "GAP: approving a request for a title not in the library adds nothing (Elixir's approve_request/4 creates the item)",
-    ),
-    (
-        "SubtitleRemoval",
-        "GAP: deleting a media item with its files leaves external subtitle files on disk",
-    ),
-    (
-        "ProfileScorer",
-        "GAP: duplicate groups are ranked by the resolution/bitrate fallback, never by quality profile",
-    ),
-    (
-        "QualityProfileUsage",
-        "GAP: deleting a quality profile skips the in-use count and force-clear",
-    ),
-    (
         "UpgradeFinalize",
         "GAP: Mydia.Upgrades is not ported; the UpgradeFinalize worker always errors",
     ),
