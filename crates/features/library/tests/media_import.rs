@@ -144,6 +144,15 @@ struct Env {
 }
 
 async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
+    env_at(backend, kind, None).await
+}
+
+/// `s3`: the library path is `s3://wasabi/media` on that fake server.
+async fn env_at(
+    backend: mydia_db::Backend,
+    kind: &str,
+    s3: Option<&mydia_library::test_support::FakeS3>,
+) -> Env {
     let test_db = TestDb::migrated(backend).await;
     let db = test_db.db().clone();
     let root = tempfile::tempdir().unwrap();
@@ -152,7 +161,11 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
     std::fs::create_dir_all(&library_root).unwrap();
     std::fs::create_dir_all(&download_dir).unwrap();
     let lp_id = Uuid::new_v4();
-    let library_path = library_root.display().to_string();
+    let library_path = if s3.is_some() {
+        "s3://wasabi/media".to_owned()
+    } else {
+        library_root.display().to_string()
+    };
     execute_all(
         &db,
         &[&format!(
@@ -175,6 +188,10 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         .with_download_importer(Arc::new(importer.clone()))
         .with_upgrade_downloads(Arc::new(upgrade.clone()))
         .with_media_server_notifier(Arc::new(notifier.clone()));
+    let lib = match s3 {
+        Some(fake) => lib.with_storage_backends(vec![fake.backend("wasabi")]),
+        None => lib,
+    };
     let jobs = Jobs::new(db.clone(), clock);
     Env {
         _test_db: test_db,
@@ -882,5 +899,66 @@ async fn a_partial_import_that_places_nothing_does_not_notify_media_servers() {
         assert_eq!(outcome, Outcome::Ok, "{backend:?}");
         // `if placed != [], do: MediaServerNotifier.notify_all()`.
         assert!(e.notifier.calls().is_empty(), "{backend:?}");
+    }
+}
+
+/// Placement into an `s3://` library: the file is copied to the object
+/// store under the item folder (no local directory is made), the row names
+/// the library path and relative path, and the source stays for a seeding
+/// client.
+#[tokio::test]
+async fn movie_import_places_file_into_an_s3_library() {
+    for backend in backends() {
+        let fake = mydia_library::test_support::FakeS3::start("media").await;
+        let e = env_at(backend, "movies", Some(&fake)).await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "The.Matrix.1999.1080p.x264.mkv", b"video-bytes");
+        e.importer.set_files(vec![source.clone()]);
+
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let rel = "The Matrix (1999)/The.Matrix.1999.1080p.x264.mkv";
+        let key = format!("media/{rel}");
+        assert_eq!(
+            fake.get(&key).as_deref(),
+            Some(&b"video-bytes"[..]),
+            "{backend:?}: object missing, keys {:?}",
+            fake.keys()
+        );
+        assert!(std::path::Path::new(&source.path).exists());
+        assert!(!e.library_root.join(rel).exists());
+        let files = e
+            .query("SELECT relative_path, library_path_id, media_item_id, size FROM media_files")
+            .await;
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert_eq!(files[0]["relative_path"], rel);
+        assert_eq!(files[0]["library_path_id"], e.lp_id.to_string());
+        assert_eq!(files[0]["media_item_id"], movie.to_string());
+        assert_eq!(files[0]["size"], source.size.unwrap().to_string());
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.successes.len(), 1, "{backend:?}");
+        assert!(state.failures.is_empty(), "{:?}", state.failures);
+        // An object copy has no local hardlink/copy summary to report.
+        assert!(
+            state.successes[0]
+                .metadata
+                .as_ref()
+                .is_none_or(|m| m.get("import_placement").is_none()),
+            "{backend:?}"
+        );
     }
 }
