@@ -406,6 +406,14 @@ impl Library {
         self
     }
 
+    /// Uses `hook` to plan and remove subtitle sidecars when an item is
+    /// deleted from disk (`DiskRemoval`).
+    #[must_use]
+    pub fn with_subtitle_removal(mut self, hook: Arc<dyn SubtitleRemoval>) -> Self {
+        self.subtitle_removal = Some(hook);
+        self
+    }
+
     /// Uses `notifier` for native media-server rescans after imports, moves
     /// and re-matches (`MediaServerNotifier.notify_all/1`).
     #[must_use]

@@ -707,14 +707,29 @@ pub trait TorrentRemoval: Send + Sync {
     ) -> Result<(), String>;
 }
 
-/// Subtitle-sidecar cleanup for deleted media files, provided by `subtitles`.
-/// `Mydia.Media.DiskRemoval.run/1` removes subtitle rows' files that sit in
-/// the same directory as a video file that was removed; the library passes
-/// `(media_file_id, video_path)` for each removed file. Without a hook,
+/// A subtitle sidecar planned for removal (`DiskRemoval.plan/1`'s
+/// `subtitle_paths`): the stored subtitle row and the file it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedSidecar {
+    pub media_file_id: Uuid,
+    pub subtitle_id: Uuid,
+    pub path: String,
+}
+
+/// Subtitle-sidecar cleanup for deleted media files, provided by `subtitles`
+/// in `Mydia.Media.DiskRemoval`'s two steps. `plan_sidecars` runs before the
+/// delete transaction, while the subtitle rows still exist: given
+/// `(media_file_id, video_path)` for each planned file it returns the
+/// sidecars sitting in the same directory as their own video. Nothing is
+/// removed. `remove_sidecars` runs after the rows are gone, for the videos
+/// that were actually removed from disk only, and deletes the sidecars'
+/// bytes (and any row or track setting still there). Without a hook,
 /// external subtitle files are left on disk.
 #[async_trait]
 pub trait SubtitleRemoval: Send + Sync {
-    async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String>;
+    async fn plan_sidecars(&self, files: &[(Uuid, String)]) -> Result<Vec<PlannedSidecar>, String>;
+
+    async fn remove_sidecars(&self, planned: &[PlannedSidecar]) -> Result<(), String>;
 }
 
 /// Pending media-request auto-approval when a title is added

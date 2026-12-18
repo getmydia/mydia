@@ -7,7 +7,8 @@ use async_trait::async_trait;
 use mydia_db::types::DbUuid;
 use mydia_library::PlayableFile;
 use mydia_library::hooks::{
-    SidecarReconcileFile, SidecarTally, SubtitleRemoval, SubtitleTrackData, SubtitleTracks,
+    PlannedSidecar, SidecarReconcileFile, SidecarTally, SubtitleRemoval, SubtitleTrackData,
+    SubtitleTracks,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
@@ -131,12 +132,14 @@ fn stored_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-/// `Mydia.Media.DiskRemoval.run/1`'s subtitle removal: only rows whose
-/// sidecar sits in the same directory as the removed video are deleted, with
-/// their stored offsets and their bytes (local or `s3://`).
+/// `Mydia.Media.DiskRemoval`'s subtitle removal: only rows whose sidecar
+/// sits in the same directory as their video are planned (`plan/1`, before
+/// the rows go) and removed with their stored offsets and bytes, local or
+/// `s3://` (`run/1`, after the delete, for the videos that were removed).
 #[async_trait]
 impl SubtitleRemoval for Subtitles {
-    async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String> {
+    async fn plan_sidecars(&self, files: &[(Uuid, String)]) -> Result<Vec<PlannedSidecar>, String> {
+        let mut planned = Vec::new();
         for (media_file_id, video_path) in files {
             let dir = stored_dir(video_path);
             let rows = subtitles::Entity::find()
@@ -144,38 +147,48 @@ impl SubtitleRemoval for Subtitles {
                 .all(self.db.conn())
                 .await
                 .map_err(|error| error.to_string())?;
-            for row in rows {
-                if stored_dir(&row.file_path) != dir {
-                    continue;
-                }
-                if let Err(error) = self
-                    .delete_offset_for_track(*media_file_id, &row.id.0.to_string())
-                    .await
-                {
-                    tracing::debug!(
-                        media_file_id = %media_file_id,
-                        subtitle_id = %row.id.0,
-                        %error,
-                        "Could not delete subtitle track settings for removed sidecar"
-                    );
-                }
-                if let Err(error) = self.delete_stored_path(&row.file_path).await {
-                    tracing::warn!(
-                        path = %row.file_path,
-                        %error,
-                        "Failed to delete subtitle file"
-                    );
-                }
-                if let Err(error) = subtitles::Entity::delete_by_id(row.id)
-                    .exec(self.db.conn())
-                    .await
-                {
-                    tracing::warn!(
-                        subtitle_id = %row.id.0,
-                        %error,
-                        "Could not delete removed subtitle row"
-                    );
-                }
+            planned.extend(
+                rows.into_iter()
+                    .filter(|row| stored_dir(&row.file_path) == dir)
+                    .map(|row| PlannedSidecar {
+                        media_file_id: *media_file_id,
+                        subtitle_id: row.id.0,
+                        path: row.file_path,
+                    }),
+            );
+        }
+        Ok(planned)
+    }
+
+    async fn remove_sidecars(&self, planned: &[PlannedSidecar]) -> Result<(), String> {
+        for sidecar in planned {
+            if let Err(error) = self
+                .delete_offset_for_track(sidecar.media_file_id, &sidecar.subtitle_id.to_string())
+                .await
+            {
+                tracing::debug!(
+                    media_file_id = %sidecar.media_file_id,
+                    subtitle_id = %sidecar.subtitle_id,
+                    %error,
+                    "Could not delete subtitle track settings for removed sidecar"
+                );
+            }
+            if let Err(error) = self.delete_stored_path(&sidecar.path).await {
+                tracing::warn!(
+                    path = %sidecar.path,
+                    %error,
+                    "Failed to delete subtitle file"
+                );
+            }
+            if let Err(error) = subtitles::Entity::delete_by_id(DbUuid(sidecar.subtitle_id))
+                .exec(self.db.conn())
+                .await
+            {
+                tracing::warn!(
+                    subtitle_id = %sidecar.subtitle_id,
+                    %error,
+                    "Could not delete removed subtitle row"
+                );
             }
         }
         Ok(())

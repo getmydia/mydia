@@ -25,7 +25,10 @@ use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::delete::DeleteMediaItemResult;
 use mydia_library::entities::media_items;
-use mydia_library::hooks::{ActiveDownloads, ClientTorrentRef, DownloadActivity, TorrentRemoval};
+use mydia_library::hooks::{
+    ActiveDownloads, ClientTorrentRef, DownloadActivity, PlannedSidecar, SubtitleRemoval,
+    TorrentRemoval,
+};
 use mydia_library::test_support::FakeS3;
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
@@ -521,4 +524,132 @@ async fn s3_delete_of_an_empty_prefix_is_absent_and_candidate_rows_block_prefix_
     assert_eq!(result.files_deleted, 1);
     assert!(result.folders_removed.is_empty());
     assert!(result.folders_kept.is_empty());
+}
+
+type Removal = (bool, Vec<String>);
+
+/// Records when the library plans and removes sidecars, relative to the
+/// delete: a `.srt` beside every planned video.
+#[derive(Clone)]
+struct FakeSubtitles {
+    db: Db,
+    item: Uuid,
+    /// `(item row existed, every planned sidecar still on disk)` at plan time.
+    planned: Arc<Mutex<Vec<(bool, bool)>>>,
+    /// `(item row existed, paths asked for)` at removal time.
+    removed: Arc<Mutex<Vec<Removal>>>,
+}
+
+fn sidecar_of(video: &str) -> String {
+    format!("{}.en.srt", video.trim_end_matches(".mkv"))
+}
+
+async fn item_exists(db: &Db, id: Uuid) -> bool {
+    media_items::Entity::find_by_id(DbUuid(id))
+        .one(db.conn())
+        .await
+        .unwrap()
+        .is_some()
+}
+
+#[async_trait]
+impl SubtitleRemoval for FakeSubtitles {
+    async fn plan_sidecars(&self, files: &[(Uuid, String)]) -> Result<Vec<PlannedSidecar>, String> {
+        let planned: Vec<PlannedSidecar> = files
+            .iter()
+            .map(|(id, video)| PlannedSidecar {
+                media_file_id: *id,
+                subtitle_id: Uuid::new_v4(),
+                path: sidecar_of(video),
+            })
+            .collect();
+        let on_disk = planned
+            .iter()
+            .all(|s| std::path::Path::new(&s.path).exists());
+        let existed = item_exists(&self.db, self.item).await;
+        self.planned.lock().unwrap().push((existed, on_disk));
+        Ok(planned)
+    }
+
+    async fn remove_sidecars(&self, planned: &[PlannedSidecar]) -> Result<(), String> {
+        let existed = item_exists(&self.db, self.item).await;
+        self.removed
+            .lock()
+            .unwrap()
+            .push((existed, planned.iter().map(|s| s.path.clone()).collect()));
+        for sidecar in planned {
+            std::fs::remove_file(&sidecar.path).unwrap();
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn delete_plans_sidecars_before_and_removes_them_after_only_for_removed_videos() {
+    use std::os::unix::fs::PermissionsExt as _;
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db().clone();
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().display().to_string();
+        let fx = Fixture::new(&db);
+        let lp_id = fx.insert_library_path(&root_path).await;
+        let movie = fx.insert_movie(Item::new("Film").library(lp_id)).await;
+        let folder = root.path().join("Film (2020)");
+        let locked = folder.join("Locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        let removable = folder.join("film.mkv");
+        let stuck = locked.join("film-b.mkv");
+        for video in [&removable, &stuck] {
+            std::fs::write(video, b"video").unwrap();
+            std::fs::write(sidecar_of(&video.display().to_string()), b"1").unwrap();
+        }
+        // A video whose directory cannot be written cannot be deleted.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+        if std::fs::write(locked.join("probe"), b"").is_ok() {
+            // Running as root: permissions do not stop the delete.
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        for rel in ["Film (2020)/film.mkv", "Film (2020)/Locked/film-b.mkv"] {
+            insert_file_row(&db, lp_id, movie, rel, None, 5).await;
+        }
+        let hook = FakeSubtitles {
+            db: db.clone(),
+            item: movie,
+            planned: Arc::default(),
+            removed: Arc::default(),
+        };
+        let lib = Library::new(db.clone(), format_clock(), EventBus::new(16))
+            .with_library_paths(Arc::new(TestPaths::new(vec![TestPaths::lp(
+                lp_id, &root_path, "movies",
+            )])))
+            .with_subtitle_removal(Arc::new(hook.clone()));
+
+        let result = lib
+            .delete_media_item(movie, true, "user", "u")
+            .await
+            .unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(result.files_deleted, 1, "{backend:?}");
+        assert_eq!(result.files_failed, 1, "{backend:?}");
+        // Planned while the rows (and sidecars) still existed, nothing removed yet.
+        assert_eq!(
+            *hook.planned.lock().unwrap(),
+            vec![(true, true)],
+            "{backend:?}"
+        );
+        // Removed after the rows went, for the removed video only.
+        assert_eq!(
+            *hook.removed.lock().unwrap(),
+            vec![(false, vec![sidecar_of(&removable.display().to_string())])],
+            "{backend:?}"
+        );
+        assert!(!std::path::Path::new(&sidecar_of(&removable.display().to_string())).exists());
+        assert!(
+            std::path::Path::new(&sidecar_of(&stuck.display().to_string())).exists(),
+            "{backend:?}: a video that stayed keeps its subtitle"
+        );
+    }
 }

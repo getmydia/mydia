@@ -7,7 +7,8 @@
 //! provenance plus the downloads rows via `DownloadActivity::client_torrents`);
 //! the `downloads` slice's implementation enqueues `RemoveClientTorrent` jobs.
 //! External subtitle sidecars go through
-//! [`crate::hooks::SubtitleRemoval`], implemented by `subtitles`; without a
+//! [`crate::hooks::SubtitleRemoval`], implemented by `subtitles`: planned before
+//! the delete transaction, removed after it for the videos that went; without a
 //! hook nothing is enqueued or deleted on the other slice's behalf.
 
 use std::collections::{HashMap, HashSet};
@@ -22,7 +23,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
-use crate::hooks::ClientTorrentRef;
+use crate::hooks::{ClientTorrentRef, PlannedSidecar};
 use crate::maintenance::dirs;
 use crate::maintenance::move_item;
 use crate::scan::anchor::anchor_for;
@@ -300,17 +301,21 @@ impl Library {
 
         let now = UtcSeconds::new(self.clock.now());
         // Elixir's `DiskRemoval.plan/1` reads the subtitle sidecars before the
-        // deleting transaction; rows cascade with the media files, so capture
-        // them here and remove them before that cascade.
-        if delete_files && let Some(hook) = &self.subtitle_removal {
-            let planned_paths: Vec<(Uuid, String)> = planned_files
-                .iter()
-                .filter_map(|file| Some((file.id.0, storage_path(file, &roots)?)))
-                .collect();
-            if !planned_paths.is_empty()
-                && let Err(error) = hook.remove_sidecars(&planned_paths).await
-            {
-                tracing::warn!(%error, "Failed to remove subtitle sidecars");
+        // deleting transaction (the rows cascade with the media files) but
+        // removes nothing yet: `run/1` deletes them after the rows are gone,
+        // and only for the videos that were removed from disk.
+        let planned_paths: Vec<(Uuid, String)> = planned_files
+            .iter()
+            .filter_map(|file| Some((file.id.0, storage_path(file, &roots)?)))
+            .collect();
+        let mut planned_sidecars: Vec<PlannedSidecar> = Vec::new();
+        if delete_files
+            && !planned_paths.is_empty()
+            && let Some(hook) = &self.subtitle_removal
+        {
+            match hook.plan_sidecars(&planned_paths).await {
+                Ok(planned) => planned_sidecars = planned,
+                Err(error) => tracing::warn!(%error, "Failed to plan subtitle sidecars"),
             }
         }
         let item_owned = item.clone();
@@ -484,6 +489,21 @@ impl Library {
                     tracing::warn!(path = %path, %error, "Failed to resolve media file for delete");
                     result.files_failed += 1;
                 }
+            }
+        }
+
+        // `DiskRemoval.run/1`: subtitles go with the videos that were removed,
+        // after the rows are gone; a video that stays keeps its subtitles.
+        if let Some(hook) = &self.subtitle_removal {
+            let removed: HashSet<Uuid> = removed_paths.iter().map(|(id, _)| *id).collect();
+            let sidecars: Vec<PlannedSidecar> = planned_sidecars
+                .into_iter()
+                .filter(|sidecar| removed.contains(&sidecar.media_file_id))
+                .collect();
+            if !sidecars.is_empty()
+                && let Err(error) = hook.remove_sidecars(&sidecars).await
+            {
+                tracing::warn!(%error, "Failed to remove subtitle sidecars");
             }
         }
 
