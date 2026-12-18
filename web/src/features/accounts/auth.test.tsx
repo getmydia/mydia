@@ -4,6 +4,7 @@ import { BOOTSTRAP, UNAUTHORIZED, renderApp, stubApi, user } from "../../test/ap
 
 afterEach(() => vi.unstubAllGlobals());
 
+const PASSKEY_BOOTSTRAP = { ...BOOTSTRAP, passkeys_available: true };
 const HEALTH = { body: { status: "ok", version: "0.1.0" } };
 
 function fillLogin(username: string, password: string) {
@@ -76,6 +77,7 @@ test("totp_page_shows_error_from_form_redirect", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/session/pending": { body: { totp_enabled: true, passkey_available: false } },
   });
   renderApp("/auth/login/totp?error=invalid_code");
   expect(await screen.findByRole("alert")).toHaveTextContent("Invalid code");
@@ -86,6 +88,7 @@ test("login_goes_to_totp_step", async () => {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": [UNAUTHORIZED, UNAUTHORIZED, { body: user() }],
     "POST /api/v1/accounts/session": { body: { totp_required: true, user: null } },
+    "GET /api/v1/accounts/session/pending": { body: { totp_enabled: true, passkey_available: false } },
     "POST /api/v1/accounts/session/totp": [
       { status: 401, body: { error: { code: "invalid_code", message: "Invalid code" } } },
       { body: { user: user() } },
@@ -137,7 +140,7 @@ test("login_with_a_passkey_signs_in", async () => {
   const restore = enablePasskeyBrowser(get);
   try {
     const calls = stubApi({
-      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/bootstrap": { body: PASSKEY_BOOTSTRAP },
       "GET /api/v1/accounts/me": { body: user() },
       "POST /auth/passkey/options": {
         body: {
@@ -180,7 +183,7 @@ test("login_with_a_passkey_shows_the_server_error", async () => {
   const restore = enablePasskeyBrowser(async () => ASSERTION);
   try {
     stubApi({
-      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/bootstrap": { body: PASSKEY_BOOTSTRAP },
       "GET /api/v1/accounts/me": UNAUTHORIZED,
       "POST /auth/passkey/options": {
         body: { publicKey: { challenge: "AAAA", rpId: "localhost", allowCredentials: [] } },
@@ -206,7 +209,7 @@ test("login_with_a_passkey_reports_a_cancelled_ceremony", async () => {
   });
   try {
     stubApi({
-      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/bootstrap": { body: PASSKEY_BOOTSTRAP },
       "GET /api/v1/accounts/me": UNAUTHORIZED,
       "POST /auth/passkey/options": {
         body: { publicKey: { challenge: "AAAA", rpId: "localhost", allowCredentials: [] } },
@@ -230,6 +233,9 @@ test("totp_page_completes_a_pending_sign_in_with_a_passkey", async () => {
     const calls = stubApi({
       "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
       "GET /api/v1/accounts/me": { body: user() },
+      "GET /api/v1/accounts/session/pending": {
+        body: { totp_enabled: true, passkey_available: true },
+      },
       "POST /auth/login/totp/passkey-options": {
         body: {
           publicKey: {
@@ -264,6 +270,9 @@ test("totp_page_passkey_failure_shows_the_server_error", async () => {
     stubApi({
       "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
       "GET /api/v1/accounts/me": UNAUTHORIZED,
+      "GET /api/v1/accounts/session/pending": {
+        body: { totp_enabled: true, passkey_available: true },
+      },
       "POST /auth/login/totp/passkey-options": {
         body: { publicKey: { challenge: "AAAA", allowCredentials: [], userVerification: "preferred" } },
       },
@@ -280,6 +289,111 @@ test("totp_page_passkey_failure_shows_the_server_error", async () => {
   } finally {
     restore();
   }
+});
+
+test("login_shows_the_passkey_button_only_when_the_server_says_passkeys_are_available", async () => {
+  const restore = enablePasskeyBrowser(async () => ASSERTION);
+  try {
+    // Available, even with password sign-in off (Elixir's @passkeys_available).
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": {
+        body: { ...PASSKEY_BOOTSTRAP, local_enabled: false, oidc_enabled: true },
+      },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+    });
+    renderApp("/auth/login");
+    expect(await screen.findByRole("button", { name: "Sign in with a passkey" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+  } finally {
+    restore();
+  }
+});
+
+test("login_hides_the_passkey_button_when_the_host_cannot_use_passkeys", async () => {
+  const restore = enablePasskeyBrowser(async () => ASSERTION);
+  try {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+    });
+    renderApp("/auth/login");
+    await screen.findByRole("heading", { name: "Sign In" });
+    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).not.toBeInTheDocument();
+  } finally {
+    restore();
+  }
+});
+
+test("totp_page_shows_the_passkey_button_only_to_a_user_with_a_passkey", async () => {
+  const restore = enablePasskeyBrowser(async () => ASSERTION);
+  try {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": UNAUTHORIZED,
+      "GET /api/v1/accounts/session/pending": {
+        body: { totp_enabled: true, passkey_available: false },
+      },
+    });
+    renderApp("/auth/login/totp");
+    expect(await screen.findByLabelText("Authentication code")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use a passkey" })).not.toBeInTheDocument();
+  } finally {
+    restore();
+  }
+});
+
+test("totp_page_hides_the_code_form_for_a_passkey_only_account", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/session/pending": {
+      body: { totp_enabled: false, passkey_available: true },
+    },
+  });
+  renderApp("/auth/login/totp");
+  expect(await screen.findByRole("button", { name: "Use a passkey" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Authentication code")).not.toBeInTheDocument();
+});
+
+test("totp_page_explains_a_passkey_that_cannot_be_used_at_this_address", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/session/pending": {
+      body: { totp_enabled: false, passkey_available: false },
+    },
+  });
+  renderApp("/auth/login/totp");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your passkey can't be used at this address.",
+  );
+});
+
+test("totp_page_without_a_pending_sign_in_goes_back_to_login", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/session/pending": {
+      status: 401,
+      body: { error: { code: "no_pending_sign_in", message: "No sign-in in progress" } },
+    },
+  });
+  const { router } = renderApp("/auth/login/totp");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/auth/login"));
+  expect(router.state.location.search).toEqual({});
+});
+
+test("totp_page_with_an_expired_sign_in_returns_to_login_with_the_flash", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/session/pending": {
+      status: 401,
+      body: { error: { code: "sign_in_expired", message: "Sign-in expired, please try again" } },
+    },
+  });
+  renderApp("/auth/login/totp");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in expired, please try again");
 });
 
 test("anonymous_is_sent_to_login", async () => {

@@ -588,9 +588,10 @@ status = "verified"
 evidence = [
     "setup.spec.ts::first_admin_setup_and_login",
     "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
+    "mydia-accounts::passkeys::bootstrap_reports_whether_passkeys_are_available_on_this_host",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC provider button and the passkey sign-in button (with the WebAuthn helper in web/src/features/accounts/passkey.ts) are wired."
+notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC provider button and the passkey sign-in button (with the WebAuthn helper in web/src/features/accounts/passkey.ts) are wired; the passkey button shows only when bootstrap's passkeys_available (Elixir's @passkeys_available: PasskeySession.relying_party for the request host, independent of auth.local_enabled) and the browser supports WebAuthn. The passkey routes stay browser fetches (non-API paths, string error bodies), explained in passkey.ts."
 
 [[entry]]
 id = "route:GET /auth/login/totp"
@@ -598,9 +599,11 @@ status = "verified"
 evidence = [
     "mydia-accounts::session::form_login_redirects_and_sets_cookie",
     "mydia-accounts::session::login_with_totp_requires_second_step",
+    "mydia-accounts::passkeys::pending_sign_in_offers_a_passkey_only_to_users_who_have_one",
+    "mydia-accounts::two_factor::pending_sign_in_reports_totp_without_a_passkey",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route and wires the passkey second-factor routes (/auth/login/totp/passkey-options and /auth/login/totp/passkey) for accounts with passkeys. A TOTP-shaped code on a passkey-only account is invalid_code like Elixir."
+notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route and wires the passkey second-factor routes (/auth/login/totp/passkey-options and /auth/login/totp/passkey). GET /api/v1/accounts/session/pending reports totp_enabled and passkey_available (a passkey for the request's rp_id) for the pending account, so the page shows the passkey button only to a user with a passkey, the code form only with TOTP, the passkey-can't-be-used alert for neither, and returns to /auth/login when there is no pending sign-in (with the expiry flash). A TOTP-shaped code on a passkey-only account is invalid_code like Elixir."
 
 [[entry]]
 id = "route:GET /auth/logout"

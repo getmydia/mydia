@@ -49,6 +49,7 @@ export const BOOTSTRAP = {
   needs_setup: false,
   local_enabled: true,
   oidc_enabled: false,
+  passkeys_available: false,
   default_locale: "en",
   locales: ["en", "es", "pt_BR", "sr", "cnr"],
 };

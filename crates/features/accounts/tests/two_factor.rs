@@ -401,6 +401,26 @@ async fn confirm_uses_the_servers_pending_secret_and_ignores_a_client_one() {
 }
 
 #[tokio::test]
+async fn pending_sign_in_reports_totp_without_a_passkey() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        enable_totp(&app, &cookie).await;
+        let login = app.login("alice", "password1").await;
+        let pending = login.cookie("mydia_pending_2fa").unwrap();
+        let res = app
+            .get("/api/v1/accounts/session/pending", Some(&pending))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            res.body,
+            json!({"totp_enabled": true, "passkey_available": false})
+        );
+    }
+}
+
+#[tokio::test]
 async fn passwordless_sso_accounts_follow_elixir_rules() {
     for backend in backends_or_sqlite() {
         let app = App::new(backend).await;

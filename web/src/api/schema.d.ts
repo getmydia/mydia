@@ -135,7 +135,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirms a TOTP code against the enrolment's secret, turns the second
+         * Confirms a TOTP code against the secret `setup` issued to this user (held
+         *     server-side; a client-supplied secret is never read), turns the second
          *     factor on and returns the new recovery codes once.
          */
         post: operations["accounts_confirm_two_factor"];
@@ -339,6 +340,29 @@ export interface paths {
         post: operations["accounts_create_session"];
         /** Signs out: expires both cookies. */
         delete: operations["accounts_delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/session/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the second sign-in step offers for the pending password sign-in held
+         *     in the `mydia_pending_2fa` cookie (`SessionController.render_totp/3`'s
+         *     `totp_enabled` and `passkey_available`). 401 `no_pending_sign_in` without
+         *     the cookie (Elixir redirects silently), `sign_in_expired` when it is
+         *     invalid or expired.
+         */
+        get: operations["accounts_get_pending_sign_in"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6535,6 +6559,12 @@ export interface components {
             /** @description No user exists yet: first-time setup is open. */
             needs_setup: boolean;
             oidc_enabled: boolean;
+            /**
+             * @description Passkeys can be used on this host (`PasskeySession.relying_party/1`
+             *     answers `{:ok, _}` for the request: a host name, https unless
+             *     localhost), the login page's `@passkeys_available`.
+             */
+            passkeys_available: boolean;
         };
         /** @description The panel's state. */
         BuiltInPanel: {
@@ -6921,8 +6951,6 @@ export interface components {
         };
         ConfirmTotpRequest: {
             code: string;
-            /** @description The base32 secret `POST /me/2fa/setup` returned. */
-            secret?: string;
         };
         /**
          * @description A connection test's outcome. `error` is the storage error's message
@@ -9787,6 +9815,12 @@ export interface components {
         PatternTestResult: components["schemas"]["PatternMatchStatus"] & {
             pattern: string;
         };
+        PendingSignIn: {
+            /** @description The account has a passkey for this host (the passkey button is shown). */
+            passkey_available: boolean;
+            /** @description The account has an authenticator app (the code form is shown). */
+            totp_enabled: boolean;
+        };
         /** @description One page of TMDB people (`PersonPage`). */
         PersonPage: {
             /** Format: int32 */
@@ -12560,6 +12594,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    accounts_get_pending_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The second factors the pending account can use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingSignIn"];
+                };
+            };
+            /** @description `no_pending_sign_in` without the cookie, `sign_in_expired` when it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

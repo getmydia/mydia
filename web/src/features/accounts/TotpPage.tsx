@@ -1,15 +1,21 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { safeNext, signedIn } from "../../app/auth";
 import { useT } from "../../i18n";
 import { AuthCard } from "./AuthCard";
 import { HeroIcon } from "./kit";
 import { authErrorMessage, errorCode } from "./messages";
-import { passkeyErrorMessage, passkeysSupported, runPasskeyAssertion } from "./passkey";
+import { passkeyErrorMessage, runPasskeyAssertion } from "./passkey";
 
 const route = getRouteApi("/auth/login/totp");
+
+class PendingSignInError extends Error {
+  constructor(readonly code: string | undefined) {
+    super("no pending sign-in");
+  }
+}
 
 /**
  * The second sign-in step: a TOTP or recovery code for the pending sign-in
@@ -27,6 +33,36 @@ export function TotpPage() {
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const shown = error ?? authErrorMessage(t, errorParam);
+
+  // What the pending account can use (`SessionController.render_totp/3`):
+  // the code form only with an authenticator app, the passkey button only
+  // with a passkey for this host. Without a valid pending sign-in Elixir
+  // redirects to the login page (with a flash once it expired).
+  const pending = useQuery({
+    queryKey: ["pending-sign-in"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/accounts/session/pending");
+      if (!data) throw new PendingSignInError(errorCode(error));
+      return data;
+    },
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const abandoned = pending.error instanceof PendingSignInError ? pending.error : null;
+  useEffect(() => {
+    if (!abandoned) return;
+    void router.navigate({
+      to: "/auth/login",
+      search: {
+        ...(next ? { next } : {}),
+        ...(abandoned.code === "sign_in_expired" ? { error: "sign_in_expired" } : {}),
+      },
+      replace: true,
+    });
+  }, [abandoned, next, router]);
+  const totpEnabled = pending.data?.totp_enabled ?? false;
+  const passkeyAvailable = pending.data?.passkey_available ?? false;
 
   async function passkeySecondFactor() {
     setPasskeyBusy(true);
@@ -79,7 +115,7 @@ export function TotpPage() {
         </div>
       )}
 
-      {passkeysSupported() && (
+      {passkeyAvailable && (
         <>
           <div id="passkey-second-factor-section" className="mb-2">
             <p className="mb-4 text-sm text-base-content/70">{t("Use one of your passkeys.")}</p>
@@ -98,44 +134,59 @@ export function TotpPage() {
               </p>
             )}
           </div>
-          <div className="divider text-xs text-base-content/60">{t("or")}</div>
+          {totpEnabled && <div className="divider text-xs text-base-content/60">{t("or")}</div>}
         </>
       )}
 
-      <p className="mb-4 text-sm text-base-content/70">
-        {t("Enter the 6-digit code from your authenticator app, or one of your recovery codes.")}
-      </p>
+      {totpEnabled && (
+        <>
+          <p className="mb-4 text-sm text-base-content/70">
+            {t("Enter the 6-digit code from your authenticator app, or one of your recovery codes.")}
+          </p>
 
-      <form id="totp-form" onSubmit={submit}>
-        <div className="form-control">
-          <label className="label" htmlFor="totp-code">
-            <span className="label-text">{t("Authentication code")}</span>
-          </label>
-          <input
-            type="text"
-            id="totp-code"
-            name="code"
-            className="input input-bordered w-full text-center font-mono text-lg tracking-widest"
-            autoComplete="one-time-code"
-            autoCapitalize="off"
-            spellCheck={false}
-            maxLength={24}
-            required
-            autoFocus
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </div>
-        <div className="form-control mt-6">
-          <button type="submit" id="totp-submit" className="btn btn-primary w-full" disabled={busy}>
-            {t("Verify")}
-          </button>
-        </div>
-      </form>
+          <form id="totp-form" onSubmit={submit}>
+            <div className="form-control">
+              <label className="label" htmlFor="totp-code">
+                <span className="label-text">{t("Authentication code")}</span>
+              </label>
+              <input
+                type="text"
+                id="totp-code"
+                name="code"
+                className="input input-bordered w-full text-center font-mono text-lg tracking-widest"
+                autoComplete="one-time-code"
+                autoCapitalize="off"
+                spellCheck={false}
+                maxLength={24}
+                required
+                autoFocus
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+            <div className="form-control mt-6">
+              <button type="submit" id="totp-submit" className="btn btn-primary w-full" disabled={busy}>
+                {t("Verify")}
+              </button>
+            </div>
+          </form>
 
-      <p className="mt-4 text-xs text-base-content/60">
-        {t("Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication.")}
-      </p>
+          <p className="mt-4 text-xs text-base-content/60">
+            {t("Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication.")}
+          </p>
+        </>
+      )}
+
+      {pending.data && !passkeyAvailable && !totpEnabled && (
+        <div role="alert" id="second-factor-unavailable" className="alert alert-warning">
+          <HeroIcon name="exclamation-triangle" className="w-5 h-5 shrink-0" />
+          <span>
+            {t(
+              "Your passkey can't be used at this address. Sign in from the address where you added it, or ask an admin to reset two-factor authentication.",
+            )}
+          </span>
+        </div>
+      )}
 
       <div className="mt-2 text-center">
         <Link to="/auth/login" search={next ? { next } : {}} id="totp-back" className="link link-hover text-sm">

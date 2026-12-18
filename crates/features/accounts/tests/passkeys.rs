@@ -730,6 +730,104 @@ async fn second_factor_passkey_routes_complete_a_pending_sign_in() {
     }
 }
 
+async fn get_with(
+    app: &App,
+    uri: &str,
+    cookie: Option<&str>,
+    headers: &[(&str, &str)],
+) -> common::Resp {
+    let mut builder = Request::get(uri);
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    for (name, value) in headers {
+        builder = builder.header(*name, *value);
+    }
+    app.send(builder.body(Body::empty()).unwrap()).await
+}
+
+#[tokio::test]
+async fn bootstrap_reports_whether_passkeys_are_available_on_this_host() {
+    // `@passkeys_available` is `PasskeySession.relying_party(conn)` and does
+    // not depend on `auth.local_enabled`.
+    let app = App::new(mydia_db::Backend::Sqlite).await;
+    let bootstrap = "/api/v1/accounts/bootstrap";
+    for (headers, expected) in [
+        (
+            vec![("host", "mydia.test"), ("x-forwarded-proto", "https")],
+            true,
+        ),
+        (vec![("host", "localhost:4000")], true),
+        (
+            vec![("host", "192.168.1.5"), ("x-forwarded-proto", "https")],
+            false,
+        ),
+        (vec![("host", "mydia.test")], false),
+    ] {
+        let res = get_with(&app, bootstrap, None, &headers).await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert_eq!(res.body["passkeys_available"], expected, "{headers:?}");
+    }
+}
+
+#[tokio::test]
+async fn pending_sign_in_offers_a_passkey_only_to_users_who_have_one() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let pending_url = "/api/v1/accounts/session/pending";
+        let headers = passkey_headers();
+
+        // No pending cookie: 401 no_pending_sign_in; a bad one: sign_in_expired.
+        let res = get_with(&app, pending_url, None, &headers).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.body);
+        assert_eq!(res.body["error"]["code"], "no_pending_sign_in");
+        let res = get_with(
+            &app,
+            pending_url,
+            Some("mydia_pending_2fa=garbage"),
+            &headers,
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.body);
+        assert_eq!(res.body["error"]["code"], "sign_in_expired");
+
+        let user_id = app.create_user("alice", Role::User, "password1").await;
+        let accounts = app.accounts();
+        let authn = SoftAuthenticator::new().for_user(user_id);
+        let (challenge, options) = accounts
+            .begin_passkey_registration(user_id, "password1", "mydia.test", "https://mydia.test")
+            .await
+            .unwrap();
+        let payload = authn.attest(&options, "https://mydia.test");
+        accounts
+            .register_passkey(user_id, &challenge, &payload, Some("Laptop"))
+            .await
+            .unwrap();
+        let login = app.login("alice", "password1").await;
+        let pending = login.cookie("mydia_pending_2fa").unwrap();
+
+        // A passkey for this host (and no authenticator app).
+        let res = get_with(&app, pending_url, Some(&pending), &headers).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            res.body,
+            json!({"totp_enabled": false, "passkey_available": true})
+        );
+
+        // The same account on another host has no passkey there.
+        let other = [
+            ("host", "other.test"),
+            ("x-forwarded-proto", "https"),
+            ("sec-fetch-site", "same-origin"),
+        ];
+        let res = get_with(&app, pending_url, Some(&pending), &other).await;
+        assert_eq!(
+            res.body,
+            json!({"totp_enabled": false, "passkey_available": false})
+        );
+    }
+}
+
 #[tokio::test]
 async fn profile_passkey_endpoints_list_add_rename_and_delete() {
     for backend in backends_or_sqlite() {

@@ -123,7 +123,7 @@ export function LoginPage() {
         </form>
       )}
 
-      {localEnabled && passkeysSupported() && (
+      {bootstrap.data?.passkeys_available && passkeysSupported() && (
         <div id="passkey-login-section" className="mt-4">
           <div className="divider text-xs text-base-content/60">{t("or")}</div>
           <button

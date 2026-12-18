@@ -3,11 +3,13 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
 use mydia_core::auth::Role;
+use mydia_core::error::ErrorKind;
 use mydia_http::auth::SESSION_COOKIE;
 use mydia_http::{ApiError, AppState};
 use rand::RngCore as _;
@@ -16,18 +18,26 @@ use utoipa::ToSchema;
 
 use super::{
     Auth, ClientIp, ErrorBody, PENDING_COOKIE, UserBody, expired_cookie, pending_cookie,
-    secure_cookies, session_cookie,
+    relying_party, secure_cookies, session_cookie,
 };
 use crate::authn::{LoginError, LoginOutcome};
 use crate::{AccountsError, LOCALES, NewUser};
 
 /// What the SPA needs before anyone signs in.
 #[derive(Serialize, ToSchema)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "a JSON flags object the SPA reads"
+)]
 pub(crate) struct Bootstrap {
     /// No user exists yet: first-time setup is open.
     needs_setup: bool,
     local_enabled: bool,
     oidc_enabled: bool,
+    /// Passkeys can be used on this host (`PasskeySession.relying_party/1`
+    /// answers `{:ok, _}` for the request: a host name, https unless
+    /// localhost), the login page's `@passkeys_available`.
+    passkeys_available: bool,
     default_locale: String,
     locales: Vec<&'static str>,
     /// The instance time zone from `TZ`, or `Etc/UTC` (always present). The
@@ -57,11 +67,14 @@ fn default_locale(state: &AppState) -> String {
 pub(crate) async fn bootstrap(
     State(state): State<AppState>,
     Auth(auth): Auth,
+    uri: Uri,
+    headers: HeaderMap,
 ) -> Result<Json<Bootstrap>, ApiError> {
     Ok(Json(Bootstrap {
         needs_setup: auth.accounts().user_count().await? == 0,
         local_enabled: auth.local_enabled(),
         oidc_enabled: auth.oidc().config().configured(),
+        passkeys_available: relying_party(&uri, &headers, &state).is_some(),
         default_locale: default_locale(&state),
         locales: LOCALES.to_vec(),
         instance_time_zone: Some(state.config.current().instance_time_zone()),
@@ -125,7 +138,7 @@ pub(crate) async fn setup(
     Auth(auth): Auth,
     jar: CookieJar,
     Json(body): Json<SetupRequest>,
-) -> Result<(StatusCode, CookieJar, Json<SetupResponse>), axum::response::Response> {
+) -> Result<(StatusCode, CookieJar, Json<SetupResponse>), Response> {
     use axum::response::IntoResponse as _;
     let accounts = auth.accounts();
     let api = |e: AccountsError| ApiError::from(e).into_response();
@@ -252,6 +265,69 @@ pub(crate) struct CodeRequest {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct SecondFactorResponse {
     user: UserBody,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PendingSignIn {
+    /// The account has an authenticator app (the code form is shown).
+    totp_enabled: bool,
+    /// The account has a passkey for this host (the passkey button is shown).
+    passkey_available: bool,
+}
+
+/// What the second sign-in step offers for the pending password sign-in held
+/// in the `mydia_pending_2fa` cookie (`SessionController.render_totp/3`'s
+/// `totp_enabled` and `passkey_available`). 401 `no_pending_sign_in` without
+/// the cookie (Elixir redirects silently), `sign_in_expired` when it is
+/// invalid or expired.
+#[utoipa::path(
+    get,
+    path = "/session/pending",
+    operation_id = "accounts_get_pending_sign_in",
+    tag = "accounts",
+    responses(
+        (status = 200, description = "The second factors the pending account can use", body = PendingSignIn),
+        (status = 401, description = "`no_pending_sign_in` without the cookie, `sign_in_expired` when it is invalid or expired", body = ErrorBody),
+    )
+)]
+pub(crate) async fn pending_sign_in(
+    State(state): State<AppState>,
+    Auth(auth): Auth,
+    uri: Uri,
+    headers: HeaderMap,
+    jar: CookieJar,
+) -> Response {
+    let Some(pending) = jar.get(PENDING_COOKIE).map(|c| c.value().to_owned()) else {
+        // `abandon_totp(conn, :missing)` redirects without a message.
+        return ApiError::new(
+            ErrorKind::Unauthorized,
+            "no_pending_sign_in",
+            "No sign-in in progress",
+        )
+        .into_response();
+    };
+    let user = match auth.pending_second_factor_user(Some(&pending)).await {
+        Ok(user) => user,
+        Err(error) => return error.into_response(),
+    };
+    let passkey_available = match relying_party(&uri, &headers, &state) {
+        Some(rp) => {
+            match auth
+                .accounts()
+                .has_passkeys_for_rp(user.id.0, &rp.rp_id)
+                .await
+            {
+                Ok(has) => has,
+                Err(error) => return ApiError::from(error).into_response(),
+            }
+        }
+        None => false,
+    };
+    Json(PendingSignIn {
+        totp_enabled: user.totp_enabled_at.is_some(),
+        passkey_available,
+    })
+    .into_response()
 }
 
 /// Completes a pending sign-in with a TOTP or recovery code.

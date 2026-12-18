@@ -69,6 +69,7 @@ pub(crate) fn routes() -> Router<AppState> {
             post(session::create_session).delete(session::delete_session),
         )
         .route("/session/totp", post(session::second_factor))
+        .route("/session/pending", get(session::pending_sign_in))
         .route("/me", get(me::show).patch(me::update))
         .route("/me/password", post(me::change_password))
         .route("/me/preferences", patch(me::update_preferences))
@@ -115,6 +116,7 @@ pub(crate) fn routes() -> Router<AppState> {
         session::create_session,
         session::delete_session,
         session::second_factor,
+        session::pending_sign_in,
         me::show,
         me::update,
         me::change_password,
@@ -162,6 +164,7 @@ pub(crate) fn routes() -> Router<AppState> {
         session::SessionResponse,
         session::CodeRequest,
         session::SecondFactorResponse,
+        session::PendingSignIn,
         me::ProfileRequest,
         me::PasswordRequest,
         me::FeedStatus,

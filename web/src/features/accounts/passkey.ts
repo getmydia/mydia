@@ -169,6 +169,12 @@ export function passkeyErrorMessage(t: (msgid: string) => string, error: unknown
   }
 }
 
+// Deliberately not the generated `api` client: these are Elixir's browser
+// routes (`/auth/passkey/*`, `/auth/login/totp/passkey*`), outside the slice's
+// `/api/v1/accounts` OpenAPI prefix, answering `{error: "<message>"}` strings
+// (`PasskeySession.json_error/3`) rather than the API error shape, and
+// authenticated by cookies plus the login-CSRF origin guard (they never take
+// `x-mydia-csrf`). The profile passkey endpoints under `/api/v1` do use `api`.
 async function postJson<T>(path: string, body?: unknown): Promise<T> {
   const request = new Request(new URL(path, window.location.origin).toString(), {
     method: "POST",

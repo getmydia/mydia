@@ -289,6 +289,7 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
                 "needs_setup": true,
                 "local_enabled": true,
                 "oidc_enabled": false,
+                "passkeys_available": true,
                 "default_locale": "en",
                 "locales": ["en", "es", "pt_BR", "sr", "cnr"],
                 "instance_time_zone": "Etc/UTC",
