@@ -362,6 +362,71 @@ async fn upgrade_import_resolves_supersedes_and_blacklists_redundant_target() {
     }
 }
 
+/// `Paths.build_destination_path/2` with `prefer_file_id: upgrade_target_id/1`:
+/// a movie upgrade lands in the folder the replaced file occupies, while any
+/// other import of the movie goes to the item's fullest folder.
+#[tokio::test]
+async fn upgrade_import_chooses_the_replaced_files_folder_over_the_fullest_one() {
+    const FULL: &str = "The Matrix (1999)";
+    const OLD: &str = "The Matrix (1999) [tmdbid-603]";
+    for backend in backends() {
+        for (upgrade, expected) in [(false, FULL), (true, OLD)] {
+            let e = env(backend, "movies").await;
+            let fx = Fixture::new(&e.db);
+            let movie = fx
+                .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+                .await;
+            let target_id = Uuid::new_v4();
+            // Two files in the fullest folder, the file to replace alone in the other.
+            for (id, rel) in [
+                (Uuid::new_v4(), format!("{FULL}/The.Matrix.1999.720p.mkv")),
+                (Uuid::new_v4(), format!("{FULL}/The.Matrix.1999.480p.mkv")),
+                (target_id, format!("{OLD}/The.Matrix.1999.1080p.mkv")),
+            ] {
+                execute_all(
+                    &e.db,
+                    &[&format!(
+                        "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at) \
+                         VALUES ('{id}', '{movie}', '{}', '{rel}', 5, '{TS}', '{TS}')",
+                        e.lp_id
+                    )],
+                )
+                .await;
+            }
+            let download_id = Uuid::new_v4();
+            let mut rec = record(download_id, Some(movie), None);
+            rec.title = "The.Matrix.1999.2160p.BluRay".into();
+            rec.metadata = Some(if upgrade {
+                json!({"upgrade_target_media_file_id": target_id.to_string()})
+            } else {
+                json!({})
+            });
+            e.importer.state.lock().unwrap().record = Some(rec);
+            let source = write_source(&e, "The.Matrix.1999.2160p.x265.mkv", b"fresh-encode");
+            e.importer.set_files(vec![source]);
+            let outcome = e
+                .perform(
+                    json!({"download_id": download_id, "partial": false}),
+                    1,
+                    1000,
+                )
+                .await;
+            assert_eq!(outcome, Outcome::Ok, "{backend:?} upgrade={upgrade}");
+            let rows = e
+                .query("SELECT relative_path FROM media_files WHERE relative_path LIKE '%2160p%'")
+                .await;
+            assert_eq!(rows.len(), 1, "{backend:?} upgrade={upgrade}: {rows:?}");
+            assert_eq!(
+                rows[0]["relative_path"]
+                    .rsplit_once('/')
+                    .map(|(dir, _)| dir),
+                Some(expected),
+                "{backend:?} upgrade={upgrade}"
+            );
+        }
+    }
+}
+
 #[test]
 fn worker_defs_match_elixir() {
     assert_eq!(MEDIA_IMPORT.name, "Mydia.Jobs.MediaImport");
