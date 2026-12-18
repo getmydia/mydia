@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Timelike, Utc};
+use mydia_core::error_report::{ErrorReport, ErrorReporter, PANIC_KIND, StackFrame};
 use mydia_db::{Backend, DbError};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
@@ -60,6 +61,7 @@ pub struct EngineBuilder {
     jobs: Jobs,
     config: JobsConfig,
     events: Option<EventBus>,
+    reporter: Option<Arc<dyn ErrorReporter>>,
     workers: Vec<Arc<dyn Worker>>,
     cron: Vec<CronEntry>,
     queues: Vec<(String, usize)>,
@@ -79,6 +81,14 @@ impl EngineBuilder {
     #[must_use]
     pub fn events(mut self, events: EventBus) -> Self {
         self.events = Some(events);
+        self
+    }
+
+    /// Reports every failed attempt to the error tracker, as
+    /// `ErrorTracker.Integrations.Oban` does on `[:oban, :job, :exception]`.
+    #[must_use]
+    pub fn error_reporter(mut self, reporter: Arc<dyn ErrorReporter>) -> Self {
+        self.reporter = Some(reporter);
         self
     }
 
@@ -155,6 +165,7 @@ impl EngineBuilder {
                 jobs: self.jobs,
                 config: self.config,
                 events: self.events,
+                reporter: self.reporter,
                 workers,
                 worker_names,
                 cron,
@@ -177,6 +188,7 @@ struct Inner {
     jobs: Jobs,
     config: JobsConfig,
     events: Option<EventBus>,
+    reporter: Option<Arc<dyn ErrorReporter>>,
     workers: HashMap<String, Arc<dyn Worker>>,
     /// The registered worker names: the only rows a fetch claims.
     worker_names: Vec<String>,
@@ -209,6 +221,7 @@ impl Engine {
             jobs,
             config: JobsConfig::default(),
             events: None,
+            reporter: None,
             workers: Vec::new(),
             cron: Vec::new(),
             queues: QUEUES.iter().map(|(q, n)| ((*q).to_owned(), *n)).collect(),
@@ -462,6 +475,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     let now = inner.jobs.now();
     let backend = inner.jobs.db().backend();
     let failed_attempt = matches!(&ran, Ran::Outcome(Outcome::Error(_)) | Ran::Crashed(_));
+    let tracked = failed_attempt.then(|| tracker_report(&job, &ran));
     let (ack, error) = decide(&job, &*worker, ran, backend, now)?;
     if let Some(text) = &error {
         tracing::error!(
@@ -483,6 +497,16 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
             tracing::error!(job_id = job.id, error = %err, "cannot record a job's outcome");
             return None;
         }
+    }
+    if let (Some(reporter), Some(mut report)) = (&inner.reporter, tracked) {
+        // Oban's exception event reports `:discard` for the last attempt.
+        let state = if state == JobState::Discarded {
+            "discard"
+        } else {
+            "failure"
+        };
+        report.context.insert("state".to_owned(), state.into());
+        reporter.report(report);
     }
     let event_error = if failed_attempt { error.clone() } else { None };
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -512,10 +536,37 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
                 "attempt": job.attempt,
                 "max_attempts": job.max_attempts,
                 "args": job.args,
+                // `Exception.format_stacktrace/1` of the event's stacktrace:
+                // empty for a `{:error, _}` result, which has none; a panic's
+                // frames are not kept.
+                "stacktrace": "",
             }),
         });
     }
     Some(state)
+}
+
+/// What `ErrorTracker.Integrations.Oban` reports for a failed attempt: an
+/// `{:error, reason}` result is an `Oban.PerformError` and a panic a
+/// `RuntimeError`, both at the worker's synthesized `perform/2` frame (no
+/// stack, as for a performed error), with the job's context.
+fn tracker_report(job: &Job, ran: &Ran) -> ErrorReport {
+    let (kind, reason) = match ran {
+        Ran::Outcome(Outcome::Error(reason)) => (
+            "Oban.PerformError",
+            format!("{} failed with {{:error, {}}}", job.worker, inspect(reason)),
+        ),
+        Ran::Crashed(message) => (PANIC_KIND, message.clone()),
+        _ => ("Oban.PerformError", job.worker.clone()),
+    };
+    ErrorReport::new(kind, reason)
+        .frame(StackFrame::new(job.worker.clone(), "perform", 2))
+        .context("job.args", job.args.clone())
+        .context("job.attempt", job.attempt)
+        .context("job.id", job.id)
+        .context("job.priority", job.priority)
+        .context("job.queue", job.queue.clone())
+        .context("job.worker", job.worker.clone())
 }
 
 /// The row update and recorded error for how an attempt ended; `None` when

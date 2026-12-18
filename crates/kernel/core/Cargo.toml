@@ -10,12 +10,13 @@ chrono.workspace = true
 chrono-tz.workspace = true
 hmac.workspace = true
 pbkdf2.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

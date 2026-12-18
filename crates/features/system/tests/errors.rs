@@ -350,3 +350,142 @@ async fn error_tracker_lifecycle_on_both_backends() {
         assert_eq!(st, StatusCode::NOT_FOUND);
     }
 }
+
+fn worker_report(kind: &str, reason: &str, worker: &str) -> mydia_core::error_report::ErrorReport {
+    mydia_core::error_report::ErrorReport::new(kind, reason)
+        .frame(mydia_core::error_report::StackFrame::new(
+            worker, "perform", 2,
+        ))
+        .context("job.id", 7)
+}
+
+#[test]
+fn a_report_becomes_an_occurrence_like_error_trackers_error_new() {
+    // `Worker.perform/2` without a file: `(nofile)` and `Module.function/arity`.
+    let occurrence = NewErrorOccurrence::from_report(worker_report(
+        "Oban.PerformError",
+        "Mydia.Jobs.X failed with {:error, \"no\"}",
+        "Mydia.Jobs.X",
+    ));
+    assert_eq!(occurrence.kind, "Oban.PerformError");
+    assert_eq!(occurrence.source_line, "(nofile)");
+    assert_eq!(occurrence.source_function, "Mydia.Jobs.X.perform/2");
+    assert_eq!(occurrence.context, json!({"job.id": 7}));
+    assert_eq!(
+        occurrence.stacktrace["lines"][0],
+        json!({
+            "application": "mydia",
+            "module": "Mydia.Jobs.X",
+            "function": "perform",
+            "arity": 2,
+            "file": "",
+            "line": null,
+        })
+    );
+    // The fingerprint is the sha256 of kind, line and function, so the
+    // reason does not split a group but the kind does.
+    let same_group = NewErrorOccurrence::from_report(worker_report(
+        "Oban.PerformError",
+        "another reason",
+        "Mydia.Jobs.X",
+    ));
+    assert_eq!(same_group.fingerprint, occurrence.fingerprint);
+    let other_kind =
+        NewErrorOccurrence::from_report(worker_report("RuntimeError", "x", "Mydia.Jobs.X"));
+    assert_ne!(other_kind.fingerprint, occurrence.fingerprint);
+    assert_eq!(
+        occurrence.fingerprint,
+        mydia_system::errors::fingerprint(
+            "Oban.PerformError",
+            "(nofile)",
+            "Mydia.Jobs.X.perform/2"
+        )
+    );
+    assert_eq!(occurrence.fingerprint.len(), 64);
+
+    // A frame with a line is `file:line`; the first frame of this program wins.
+    let mut deep = mydia_core::error_report::ErrorReport::new("RuntimeError", "x");
+    deep.stacktrace = vec![
+        mydia_core::error_report::StackFrame {
+            application: "ecto".to_owned(),
+            module: "Ecto.Repo".to_owned(),
+            function: "one".to_owned(),
+            arity: 2,
+            file: "lib/ecto/repo.ex".to_owned(),
+            line: Some(3),
+        },
+        mydia_core::error_report::StackFrame {
+            application: "mydia".to_owned(),
+            module: "Mydia.Foo".to_owned(),
+            function: "bar".to_owned(),
+            arity: 1,
+            file: "lib/mydia/foo.ex".to_owned(),
+            line: Some(12),
+        },
+    ];
+    let deep = NewErrorOccurrence::from_report(deep);
+    assert_eq!(deep.source_line, "lib/mydia/foo.ex:12");
+    assert_eq!(deep.source_function, "Mydia.Foo.bar/1");
+
+    // No stack and no explicit source: `-` for both.
+    let bare = NewErrorOccurrence::from_report(mydia_core::error_report::ErrorReport::new(
+        "RuntimeError",
+        "x",
+    ));
+    assert_eq!(
+        (bare.source_line.as_str(), bare.source_function.as_str()),
+        ("-", "-")
+    );
+}
+
+#[tokio::test]
+async fn the_reporter_stores_reports_grouped_by_kind_and_failure_site() {
+    use mydia_core::error_report::ErrorReporter as _;
+
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let clock = Arc::new(MutableClock::new(
+            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
+        ));
+        let system = System::new(test_db.db().clone(), clock);
+        let reporter = mydia_system::errors::SystemErrorReporter::new(system.clone());
+        reporter.report(worker_report("Oban.PerformError", "first", "Mydia.Jobs.A"));
+        reporter.report(worker_report("Oban.PerformError", "second", "Mydia.Jobs.A"));
+        reporter.report(worker_report("Oban.PerformError", "other", "Mydia.Jobs.B"));
+        reporter.report(worker_report("RuntimeError", "panic", "Mydia.Jobs.A"));
+
+        let mut page = system
+            .list_errors(&mydia_system::errors::ErrorFilter::default())
+            .await
+            .unwrap();
+        for _ in 0..100 {
+            if page.items.iter().map(|e| e.occurrences_count).sum::<u64>() == 4 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            page = system
+                .list_errors(&mydia_system::errors::ErrorFilter::default())
+                .await
+                .unwrap();
+        }
+        assert_eq!(page.total, 3, "{backend:?}: {:?}", page.items);
+        let group = |kind: &str, function: &str| {
+            page.items
+                .iter()
+                .find(|e| e.kind == kind && e.source_function == function)
+                .unwrap_or_else(|| panic!("no group {kind} {function}"))
+        };
+        assert_eq!(
+            group("Oban.PerformError", "Mydia.Jobs.A.perform/2").occurrences_count,
+            2
+        );
+        assert_eq!(
+            group("Oban.PerformError", "Mydia.Jobs.B.perform/2").occurrences_count,
+            1
+        );
+        assert_eq!(
+            group("RuntimeError", "Mydia.Jobs.A.perform/2").occurrences_count,
+            1
+        );
+    }
+}

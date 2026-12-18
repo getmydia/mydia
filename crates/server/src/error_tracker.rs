@@ -9,7 +9,6 @@
 //! `set-cookie` and `x-api-key` headers are replaced with `[REDACTED]`.
 
 use std::any::Any;
-use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::Json;
@@ -17,14 +16,15 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use mydia_core::error_report::{ErrorReport, PANIC_KIND};
 use mydia_http::{AppState, InternalErrorDetail};
 use mydia_system::System;
 use mydia_system::errors::NewErrorOccurrence;
 use serde_json::{Map, Value, json};
-use sha2::{Digest as _, Sha256};
 
 const REDACTED: &str = "[REDACTED]";
-const KIND: &str = "HTTPInternalError";
+/// The kind of a `500` that did not come from a typed error or a panic.
+const FALLBACK_KIND: &str = "HTTPInternalError";
 
 fn sensitive_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
@@ -139,22 +139,6 @@ fn context(
     Value::Object(map)
 }
 
-/// `ErrorTracker`'s fingerprint: uppercase SHA-256 of kind, source line and
-/// source function concatenated (`ErrorTracker.Error.new/3`).
-fn fingerprint(kind: &str, source_line: &str, source_function: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(kind.as_bytes());
-    hasher.update(source_line.as_bytes());
-    hasher.update(source_function.as_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            let _ = write!(out, "{byte:02X}");
-            out
-        })
-}
-
 /// The response `CatchPanicLayer` returns for a panicking handler: a 500 in
 /// the API error shape, carrying the panic message for the error tracker.
 #[allow(
@@ -173,9 +157,10 @@ pub fn panic_response(payload: Box<dyn Any + Send + 'static>) -> Response {
         Json(json!({ "error": { "code": "internal", "message": "internal error" } })),
     )
         .into_response();
-    response
-        .extensions_mut()
-        .insert(InternalErrorDetail(format!("panic: {message}")));
+    response.extensions_mut().insert(InternalErrorDetail {
+        message: format!("panic: {message}"),
+        exception: Some(PANIC_KIND.to_owned()),
+    });
     response
 }
 
@@ -195,26 +180,36 @@ pub async fn track(State(state): State<AppState>, request: Request, next: Next) 
     if response.status() != StatusCode::INTERNAL_SERVER_ERROR {
         return response;
     }
-    let detail = response
+    let (detail, kind) = response
         .extensions()
         .get::<InternalErrorDetail>()
         .map_or_else(
-            || "unhandled internal error".to_owned(),
-            |detail| detail.0.clone(),
+            || {
+                (
+                    "unhandled internal error".to_owned(),
+                    FALLBACK_KIND.to_owned(),
+                )
+            },
+            |detail| {
+                (
+                    detail.message.clone(),
+                    detail
+                        .exception
+                        .clone()
+                        .unwrap_or_else(|| FALLBACK_KIND.to_owned()),
+                )
+            },
         );
     let sanitized_path = redact_path(&path);
-    let source_line = format!("HTTP {}", response.status().as_u16());
-    let source_function = format!("{method} {sanitized_path}");
-    let occurrence = NewErrorOccurrence {
-        kind: KIND.to_owned(),
-        reason: detail.clone(),
-        source_line: source_line.clone(),
-        source_function: source_function.clone(),
-        fingerprint: fingerprint(KIND, &source_line, &source_function),
-        context: context(&method, &path, &query, host.as_deref(), &headers, &ip),
-        stacktrace: json!({ "lines": [] }),
-        breadcrumbs: Vec::new(),
+    let mut report = ErrorReport::new(kind, detail).source(
+        format!("HTTP {}", response.status().as_u16()),
+        format!("{method} {sanitized_path}"),
+    );
+    report.context = match context(&method, &path, &query, host.as_deref(), &headers, &ip) {
+        Value::Object(map) => map,
+        _ => Map::new(),
     };
+    let occurrence = NewErrorOccurrence::from_report(report);
     let system = System::new(state.db.clone(), state.clock.clone());
     if let Err(error) = system.record_error(occurrence).await {
         tracing::warn!(%error, "could not record a tracked error");
@@ -264,39 +259,12 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_is_uppercase_sha256_of_kind_source_line_and_function() {
-        // Matches Elixir's `Error.new/3` concatenation order.
-        let expected = {
-            let mut hasher = Sha256::new();
-            hasher.update(b"HTTPInternalError");
-            hasher.update(b"HTTP 500");
-            hasher.update(b"GET /api/v1/x");
-            hasher
-                .finalize()
-                .iter()
-                .fold(String::with_capacity(64), |mut out, b| {
-                    let _ = write!(out, "{b:02X}");
-                    out
-                })
-        };
-        assert_eq!(
-            fingerprint("HTTPInternalError", "HTTP 500", "GET /api/v1/x"),
-            expected
-        );
-        assert_eq!(expected.len(), 64);
-    }
-
-    #[test]
     fn panic_response_is_a_500_with_the_panic_message() {
         let response = panic_response(Box::new("boom".to_owned()));
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(
-            response
-                .extensions()
-                .get::<InternalErrorDetail>()
-                .map(|d| d.0.as_str()),
-            Some("panic: boom")
-        );
+        let detail = response.extensions().get::<InternalErrorDetail>().unwrap();
+        assert_eq!(detail.message, "panic: boom");
+        assert_eq!(detail.exception.as_deref(), Some("RuntimeError"));
     }
 
     #[test]

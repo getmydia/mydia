@@ -477,13 +477,19 @@ async fn start_jobs(
         feature: "jobs",
         message: err.to_string(),
     };
-    let engine = mydia_jobs::Engine::builder(jobs)
+    let mut builder = mydia_jobs::Engine::builder(jobs)
         .config(mydia_jobs::JobsConfig::from_config(&state.config.current()))
         .events(state.events.clone())
         .workers(features.iter().flat_map(|f| f.workers(state)))
-        .cron(features.iter().flat_map(|f| f.cron()))
-        .build()
-        .map_err(fail)?;
+        .cron(features.iter().flat_map(|f| f.cron()));
+    // Failed attempts reach the system slice's error tracker.
+    if let Some(reporter) = state
+        .services
+        .get::<dyn mydia_core::error_report::ErrorReporter>()
+    {
+        builder = builder.error_reporter(reporter);
+    }
+    let engine = builder.build().map_err(fail)?;
     engine.start().await.map_err(fail)?;
     Ok(engine)
 }

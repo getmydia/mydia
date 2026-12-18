@@ -4,5 +4,6 @@
 pub mod auth;
 pub mod clock;
 pub mod error;
+pub mod error_report;
 pub mod plug_crypto;
 pub mod time_zone;

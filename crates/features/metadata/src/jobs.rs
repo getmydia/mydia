@@ -7,11 +7,13 @@
 //! - `Mydia.Jobs.EpisodeFetch`
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
 use chrono::{Duration, NaiveDate};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::Clock;
+use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, catch_panic};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
@@ -152,6 +154,38 @@ pub fn startup_jitter(job: &Job, max_seconds: u64) -> Option<u64> {
         None
     } else {
         Some(rand::rng().random_range(1..=max_seconds))
+    }
+}
+
+/// The per-item `rescue` of `MetadataRefresh.safe_refresh/2` and
+/// `AiringEpisodeRefresh.safe_refresh/3`: runs one item's refresh so that a
+/// panic fails only that item. The panic is reported to the error tracker
+/// (`ErrorTracker.report/3` with `media_item_id`; that report is what keeps
+/// the crash visible while the pass carries on) and becomes the item's
+/// `{:exception, message}` failure.
+async fn isolated<T>(
+    reporter: Option<&Arc<dyn ErrorReporter>>,
+    worker: &str,
+    media_item_id: Uuid,
+    refresh: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    match catch_panic(refresh).await {
+        Ok(result) => result,
+        Err(message) => {
+            tracing::warn!(
+                %media_item_id,
+                error = %message,
+                "Exception refreshing, continuing pass"
+            );
+            if let Some(reporter) = reporter {
+                reporter.report(
+                    ErrorReport::panic(message.clone())
+                        .frame(StackFrame::new(worker, "safe_refresh", 2))
+                        .context("media_item_id", media_item_id.to_string()),
+                );
+            }
+            Err(format!("{{:exception, {message:?}}}"))
+        }
     }
 }
 
@@ -737,6 +771,7 @@ pub struct MetadataRefreshWorker {
     metadata: Metadata,
     library: Library,
     events: EventBus,
+    reporter: Option<Arc<dyn ErrorReporter>>,
 }
 
 impl MetadataRefreshWorker {
@@ -745,7 +780,15 @@ impl MetadataRefreshWorker {
             metadata,
             library,
             events,
+            reporter: None,
         }
+    }
+
+    /// Reports a panic while refreshing one item to the error tracker.
+    #[must_use]
+    pub fn with_error_reporter(mut self, reporter: Option<Arc<dyn ErrorReporter>>) -> Self {
+        self.reporter = reporter;
+        self
     }
 
     #[allow(
@@ -994,7 +1037,14 @@ impl MetadataRefreshWorker {
         let total = items.len();
         let mut failures = Vec::new();
         for item in &items {
-            if let Err(reason) = self.refresh_one(item, true, true).await {
+            if let Err(reason) = isolated(
+                self.reporter.as_ref(),
+                METADATA_REFRESH.name,
+                item.id.0,
+                self.refresh_one(item, true, true),
+            )
+            .await
+            {
                 failures.push((item.id.0, item.title.clone(), reason));
             }
         }
@@ -1172,6 +1222,7 @@ pub struct AiringEpisodeRefreshWorker {
     library: Library,
     events: EventBus,
     clock: Arc<dyn Clock>,
+    reporter: Option<Arc<dyn ErrorReporter>>,
 }
 
 impl AiringEpisodeRefreshWorker {
@@ -1186,7 +1237,60 @@ impl AiringEpisodeRefreshWorker {
             library,
             events,
             clock,
+            reporter: None,
         }
+    }
+
+    /// Reports a panic while refreshing one show to the error tracker.
+    #[must_use]
+    pub fn with_error_reporter(mut self, reporter: Option<Arc<dyn ErrorReporter>>) -> Self {
+        self.reporter = reporter;
+        self
+    }
+
+    /// One show's season fetch and episode upsert (`safe_refresh/3`'s
+    /// `refresh_fun`).
+    async fn refresh_show(&self, show: &media_items::Model, seasons: &[i32]) -> Result<(), String> {
+        let Some((provider_id, provider)) = resolve_provider(show) else {
+            return Err("missing_provider_id".to_owned());
+        };
+        let stored_meta = show
+            .metadata
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<crate::types::MediaMetadata>(s).ok());
+        let season_order = show.season_order.as_deref().and_then(SeasonOrder::parse);
+        let episodes = fetch_show_episodes(
+            &self.metadata,
+            provider,
+            provider_id,
+            seasons,
+            season_order,
+            stored_meta.as_ref().and_then(|m| m.seasons.as_deref()),
+            stored_meta
+                .as_ref()
+                .and_then(|m| m.original_language.as_deref()),
+        )
+        .await?;
+        let (_count, changes) = self
+            .library
+            .upsert_episodes_with_title_changes(show.id.0, &episodes)
+            .await
+            .map_err(|error| error.to_string())?;
+        publish_episode_titles_updated(
+            &self.events,
+            show.id.0,
+            &show.title,
+            &show.r#type,
+            &changes,
+            "job",
+            "airing_episode_refresh",
+        );
+        // `EpisodeSync.refresh_seasons/3`: when an episode title changed,
+        // rewrite exported NFOs.
+        if !changes.is_empty() {
+            self.library.write_media_nfos(show.id.0).await;
+        }
+        Ok(())
     }
 
     pub async fn run_scope(&self, scope: AiringScope, today: NaiveDate) -> Outcome {
@@ -1197,54 +1301,15 @@ impl AiringEpisodeRefreshWorker {
         let total = due.len();
         let mut failures = Vec::new();
         for (show, seasons) in due {
-            let Some((provider_id, provider)) = resolve_provider(&show) else {
-                failures.push((show.id.0, show.title, "missing_provider_id".to_owned()));
-                continue;
-            };
-            let stored_meta = show
-                .metadata
-                .as_deref()
-                .and_then(|s| serde_json::from_str::<crate::types::MediaMetadata>(s).ok());
-            let season_order = show.season_order.as_deref().and_then(SeasonOrder::parse);
-            match fetch_show_episodes(
-                &self.metadata,
-                provider,
-                provider_id,
-                &seasons,
-                season_order,
-                stored_meta.as_ref().and_then(|m| m.seasons.as_deref()),
-                stored_meta
-                    .as_ref()
-                    .and_then(|m| m.original_language.as_deref()),
+            if let Err(reason) = isolated(
+                self.reporter.as_ref(),
+                AIRING_EPISODE_REFRESH.name,
+                show.id.0,
+                self.refresh_show(&show, &seasons),
             )
             .await
             {
-                Ok(episodes) => {
-                    match self
-                        .library
-                        .upsert_episodes_with_title_changes(show.id.0, &episodes)
-                        .await
-                    {
-                        Ok((_count, changes)) => {
-                            publish_episode_titles_updated(
-                                &self.events,
-                                show.id.0,
-                                &show.title,
-                                &show.r#type,
-                                &changes,
-                                "job",
-                                "airing_episode_refresh",
-                            );
-                            // `EpisodeSync.refresh_seasons/3`: when an episode
-                            // title changed, rewrite exported NFOs.
-                            if !changes.is_empty() {
-                                self.library.write_media_nfos(show.id.0).await;
-                            }
-                        }
-                        Err(error) => failures.push((show.id.0, show.title, error.to_string())),
-                    }
-                }
-                Err(reason) => failures.push((show.id.0, show.title, reason)),
+                failures.push((show.id.0, show.title, reason));
             }
         }
 
@@ -1800,23 +1865,26 @@ pub fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
     let library = Library::from_state(state);
     let events = state.events.clone();
     let clock = state.clock.clone();
+    let reporter = state.services.get::<dyn ErrorReporter>();
 
     vec![
-        Arc::new(MetadataRefreshWorker::new(
-            metadata.clone(),
-            library.clone(),
-            events.clone(),
-        )),
+        Arc::new(
+            MetadataRefreshWorker::new(metadata.clone(), library.clone(), events.clone())
+                .with_error_reporter(reporter.clone()),
+        ),
         Arc::new(MetadataBackfillWorker::new(
             library.clone(),
             state.services.get::<Jobs>(),
         )),
-        Arc::new(AiringEpisodeRefreshWorker::new(
-            metadata.clone(),
-            library.clone(),
-            events.clone(),
-            clock,
-        )),
+        Arc::new(
+            AiringEpisodeRefreshWorker::new(
+                metadata.clone(),
+                library.clone(),
+                events.clone(),
+                clock,
+            )
+            .with_error_reporter(reporter),
+        ),
         Arc::new(ContentRatingFetchWorker::new(
             metadata.clone(),
             library.clone(),
@@ -1926,4 +1994,73 @@ pub async fn fetch_episodes_inline(
         .await
         .map_err(|e| e.to_string())?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic, reason = "test code")]
+
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<ErrorReport>>);
+
+    impl ErrorReporter for Recorder {
+        fn report(&self, report: ErrorReport) {
+            self.0.lock().unwrap().push(report);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_panicking_item_is_reported_with_its_id_and_fails_only_that_item() {
+        let recorder = Arc::new(Recorder::default());
+        let reporter: Arc<dyn ErrorReporter> = recorder.clone();
+        let id = Uuid::new_v4();
+
+        let ok = isolated(Some(&reporter), METADATA_REFRESH.name, id, async {
+            Ok::<_, String>(3)
+        })
+        .await;
+        assert_eq!(ok, Ok(3));
+        let returned = isolated(Some(&reporter), METADATA_REFRESH.name, id, async {
+            Err::<usize, _>("missing_provider_id".to_owned())
+        })
+        .await;
+        assert_eq!(returned, Err("missing_provider_id".to_owned()));
+        assert!(
+            recorder.0.lock().unwrap().is_empty(),
+            "returned errors are not reported"
+        );
+
+        let crashed = isolated(Some(&reporter), METADATA_REFRESH.name, id, async {
+            if id.is_nil() {
+                return Ok(0);
+            }
+            panic!("bad row");
+        })
+        .await;
+        // `{:error, {:exception, Exception.message(error)}}`, inspected.
+        assert_eq!(crashed, Err("{:exception, \"bad row\"}".to_owned()));
+        let reports = recorder.0.lock().unwrap().clone();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].kind, "RuntimeError");
+        assert_eq!(reports[0].reason, "bad row");
+        assert_eq!(reports[0].context["media_item_id"], id.to_string());
+        assert_eq!(
+            reports[0].stacktrace[0].module,
+            "Mydia.Jobs.MetadataRefresh"
+        );
+
+        // Without a reporter the pass still carries on.
+        let silent = isolated(None, AIRING_EPISODE_REFRESH.name, id, async {
+            if id.is_nil() {
+                return Ok(0);
+            }
+            panic!("again");
+        })
+        .await;
+        assert_eq!(silent, Err("{:exception, \"again\"}".to_owned()));
+    }
 }

@@ -69,6 +69,10 @@ impl Feature for SystemFeature {
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert(Arc::new(RecorderSlot::default()))?;
         services.insert(Arc::new(update_check::UpdateCheckSlot::default()))?;
+        // `ErrorTracker.report/3` for every crate (jobs, workers, HTTP).
+        services.insert::<dyn mydia_core::error_report::ErrorReporter>(Arc::new(
+            errors::SystemErrorReporter::new(System::new(ctx.db.clone(), ctx.clock.clone())),
+        ))?;
         services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))
     }
 

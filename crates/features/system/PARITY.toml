@@ -145,9 +145,10 @@ status = "verified"
 evidence = [
     "mydia-system::errors::errors_require_admin_auth",
     "mydia-system::errors::error_tracker_lifecycle_on_both_backends",
+    "mydia-system::errors::the_reporter_stores_reports_grouped_by_kind_and_failure_site",
     "system.spec.ts::admin_errors_page_renders",
 ]
-notes = "Served as an SPA page at /admin/errors (admin guard in the router) with list/filter/detail/resolve/unresolve/mute/unmute/delete backed by /api/v1/system/errors; the system browser routes no longer intercept /admin/errors so the SPA fallback serves it."
+notes = "Served as an SPA page at /admin/errors (admin guard in the router) with list/filter/detail/resolve/unresolve/mute/unmute/delete backed by /api/v1/system/errors; the system browser routes no longer intercept /admin/errors so the SPA fallback serves it. The tracker is fed through the kernel `mydia_core::error_report::ErrorReporter` hook (registered by the system slice): failed job attempts as `ErrorTracker.Integrations.Oban` reports them (`Oban.PerformError` or `RuntimeError` at the worker's `perform/2` frame, with the `job.*` context), the per-item rescues of MetadataRefresh and AiringEpisodeRefresh, and HTTP 500s grouped under the error type's name. Deliberate deviations: Rust has no stack traces or exception module names, so panics are `RuntimeError` at the synthesized worker frame and typed HTTP errors are named `<crate>.<Type>`; Elixir's UntrackedMatcher report waits for untracked-torrent matching, which the downloads slice has not ported."
 
 [[entry]]
 id = "route:GET /admin"

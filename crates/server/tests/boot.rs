@@ -467,7 +467,28 @@ impl rustls::client::danger::ServerCertVerifier for NoVerifier {
 /// A feature whose routes fail with an internal error, for the error tracker.
 struct FailingFeature;
 
+/// A typed slice error, as `ApiError::from` names it for the tracker.
+#[derive(Debug)]
+struct ProbeError;
+
+impl std::fmt::Display for ProbeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("database exploded")
+    }
+}
+
+impl mydia_core::error::Classify for ProbeError {
+    fn kind(&self) -> mydia_core::error::ErrorKind {
+        mydia_core::error::ErrorKind::Internal
+    }
+}
+
 async fn boom() -> mydia_http::ApiError {
+    mydia_http::ApiError::from(ProbeError)
+}
+
+/// An internal error with no type behind it.
+async fn untyped_boom() -> mydia_http::ApiError {
     mydia_http::ApiError::new(
         mydia_core::error::ErrorKind::Internal,
         "internal",
@@ -485,7 +506,7 @@ impl Feature for FailingFeature {
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
-        Router::new().route("/calendar/feed/{token}", get(boom))
+        Router::new().route("/calendar/feed/{token}", get(untyped_boom))
     }
 }
 
@@ -556,7 +577,7 @@ async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
     let source_line: String = first.try_get_by_index(2).unwrap();
     let source_function: String = first.try_get_by_index(3).unwrap();
     let context_raw: String = first.try_get_by_index(4).unwrap();
-    assert_eq!(kind, "HTTPInternalError");
+    assert_eq!(kind, "boot.ProbeError", "kind is the error type's name");
     assert_eq!(reason, "database exploded");
     assert_eq!(source_line, "HTTP 500");
     assert_eq!(source_function, "GET /api/v1/errprobe/boom");
@@ -568,6 +589,8 @@ async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
     assert_eq!(context["request.headers"]["cookie"], "[REDACTED]");
     assert_eq!(context["request.headers"]["x-api-key"], "[REDACTED]");
 
+    let second_kind: String = rows[1].try_get_by_index(0).unwrap();
+    assert_eq!(second_kind, "HTTPInternalError", "no type behind the error");
     let second_context_raw: String = rows[1].try_get_by_index(4).unwrap();
     let second_context: serde_json::Value = serde_json::from_str(&second_context_raw).unwrap();
     assert_eq!(second_context["request.path"], "/calendar/feed/[REDACTED]");

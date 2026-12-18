@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
+use mydia_core::error_report::{ErrorReport, ErrorReporter};
 use mydia_db::DbError;
 use mydia_db::types::{JsonMap, TextArray, UtcMicros};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait as _, Func, Query};
@@ -105,6 +106,27 @@ pub struct ErrorFilter {
     pub offset: u64,
 }
 
+/// `ErrorTracker.Error.new/3`'s fingerprint: uppercase SHA-256 of kind,
+/// source line and source function concatenated.
+#[must_use]
+pub fn fingerprint(kind: &str, source_line: &str, source_function: &str) -> String {
+    use std::fmt::Write as _;
+
+    use sha2::{Digest as _, Sha256};
+
+    let mut hasher = Sha256::new();
+    hasher.update(kind.as_bytes());
+    hasher.update(source_line.as_bytes());
+    hasher.update(source_function.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            let _ = write!(out, "{byte:02X}");
+            out
+        })
+}
+
 /// Input to [`System::record_error`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewErrorOccurrence {
@@ -116,6 +138,87 @@ pub struct NewErrorOccurrence {
     pub context: Value,
     pub stacktrace: Value,
     pub breadcrumbs: Vec<String>,
+}
+
+impl NewErrorOccurrence {
+    /// The occurrence `ErrorTracker.report/3` would store for `report`: the
+    /// source is the first stack frame of this program (else the first
+    /// frame), `file:line` or `(nofile)` and `Module.function/arity`, or `-`
+    /// for both without a frame (`ErrorTracker.Error.new/3`); an explicit
+    /// [`ErrorReport::source`] wins.
+    #[must_use]
+    pub fn from_report(report: ErrorReport) -> Self {
+        let frame = report
+            .stacktrace
+            .iter()
+            .find(|frame| frame.application == "mydia")
+            .or_else(|| report.stacktrace.first());
+        let (source_line, source_function) = match (&report.source, frame) {
+            (Some(source), _) => (source.line.clone(), source.function.clone()),
+            (None, Some(frame)) => (
+                frame.line.map_or_else(
+                    || "(nofile)".to_owned(),
+                    |line| format!("{}:{line}", frame.file),
+                ),
+                format!("{}.{}/{}", frame.module, frame.function, frame.arity),
+            ),
+            (None, None) => ("-".to_owned(), "-".to_owned()),
+        };
+        let lines: Vec<Value> = report
+            .stacktrace
+            .iter()
+            .map(|frame| {
+                serde_json::json!({
+                    "application": frame.application,
+                    "module": frame.module,
+                    "function": frame.function,
+                    "arity": frame.arity,
+                    "file": frame.file,
+                    "line": frame.line,
+                })
+            })
+            .collect();
+        Self {
+            fingerprint: fingerprint(&report.kind, &source_line, &source_function),
+            kind: report.kind,
+            reason: report.reason,
+            source_line,
+            source_function,
+            context: Value::Object(report.context),
+            stacktrace: serde_json::json!({ "lines": lines }),
+            breadcrumbs: report.breadcrumbs,
+        }
+    }
+}
+
+/// The system slice's [`ErrorReporter`]: stores each report through
+/// [`System::record_error`] on a background task.
+#[derive(Clone)]
+pub struct SystemErrorReporter {
+    system: System,
+}
+
+impl SystemErrorReporter {
+    #[must_use]
+    pub fn new(system: System) -> Self {
+        Self { system }
+    }
+}
+
+impl ErrorReporter for SystemErrorReporter {
+    fn report(&self, report: ErrorReport) {
+        let occurrence = NewErrorOccurrence::from_report(report);
+        let system = self.system.clone();
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!(kind = %occurrence.kind, "could not record a tracked error: no runtime");
+            return;
+        };
+        runtime.spawn(async move {
+            if let Err(error) = system.record_error(occurrence).await {
+                tracing::warn!(%error, "could not record a tracked error");
+            }
+        });
+    }
 }
 
 fn to_summary(m: error_tracker_errors::Model, occurrences_count: u64) -> ErrorSummary {

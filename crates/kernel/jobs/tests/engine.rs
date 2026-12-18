@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use chrono::TimeDelta;
 use common::{TestWorker, env, t0};
+use mydia_core::error_report::{ErrorReport, ErrorReporter};
 use mydia_db::harness::backends;
 use mydia_db::{Backend, harness::execute_all};
 use mydia_events::EventBus;
@@ -686,6 +687,10 @@ async fn failed_attempts_publish_job_failed_activity_like_the_broadcaster() {
             crashed.metadata["error_message"],
             json!("** (RuntimeError) kaboom")
         );
+        // `Broadcaster.maybe_add_stacktrace/2`: the formatted stack, empty
+        // for a performed error, is always a string key.
+        assert_eq!(error.metadata["stacktrace"], json!(""));
+        assert_eq!(crashed.metadata["stacktrace"], json!(""));
 
         // A retryable failure emits again on the next failed attempt; a
         // successful attempt emits nothing.
@@ -698,6 +703,93 @@ async fn failed_attempts_publish_job_failed_activity_like_the_broadcaster() {
         assert!(retry.metadata["error_message"].is_string());
         assert!(failed.try_recv().is_err());
         let _ = error_id;
+    }
+}
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<ErrorReport>>);
+
+impl ErrorReporter for Recorder {
+    fn report(&self, report: ErrorReport) {
+        self.0.lock().unwrap().push(report);
+    }
+}
+
+#[tokio::test]
+async fn failed_attempts_reach_the_error_tracker_like_the_oban_integration() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let recorder = Arc::new(Recorder::default());
+        let crash = WorkerDef::new("Mydia.Jobs.FixtureCrashTracked").max_attempts(1);
+        let cancel = WorkerDef::new("Mydia.Jobs.FixtureCancelTracked");
+        let discard = WorkerDef::new("Mydia.Jobs.FixtureDiscardTracked");
+        let ok = WorkerDef::new("Mydia.Jobs.FixtureOkTracked");
+        let engine = Engine::builder(e.jobs.clone())
+            .workers([
+                TestWorker::with_backoff(FAIL, 300, |_| Outcome::Error("boom".into()))
+                    as Arc<dyn Worker>,
+                TestWorker::new(crash, |_| panic!("kaboom")),
+                TestWorker::new(cancel, |_| Outcome::Cancel("nope".into())),
+                TestWorker::new(discard, |_| Outcome::Discard("gone".into())),
+                TestWorker::new(ok, |_| Outcome::Ok),
+            ])
+            .error_reporter(recorder.clone())
+            .manual()
+            .build()
+            .unwrap();
+        let failing = e
+            .jobs
+            .insert(FAIL.new_job(json!({"x": 1})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        for def in [crash, cancel, discard, ok] {
+            e.jobs.insert(def.new_job(json!({}))).await.unwrap();
+        }
+        engine.drain("default").await.unwrap();
+
+        // Only the error and the panic; cancel, discard and ok are not
+        // `[:oban, :job, :exception]` events.
+        let reports = recorder.0.lock().unwrap().clone();
+        assert_eq!(reports.len(), 2, "{backend:?}: {reports:?}");
+        let error = reports
+            .iter()
+            .find(|r| r.kind == "Oban.PerformError")
+            .expect("error report");
+        assert_eq!(
+            error.reason,
+            "Mydia.Jobs.FixtureFail failed with {:error, \"boom\"}"
+        );
+        // The synthesized `Worker.perform/2` frame: one group per worker.
+        assert_eq!(error.stacktrace.len(), 1);
+        assert_eq!(error.stacktrace[0].module, "Mydia.Jobs.FixtureFail");
+        assert_eq!(error.stacktrace[0].function, "perform");
+        assert_eq!(error.stacktrace[0].arity, 2);
+        assert_eq!(error.stacktrace[0].application, "mydia");
+        assert_eq!(error.context["job.id"], json!(failing));
+        assert_eq!(error.context["job.worker"], json!(FAIL.name));
+        assert_eq!(error.context["job.queue"], json!("default"));
+        assert_eq!(error.context["job.args"], json!({"x": 1}));
+        assert_eq!(error.context["job.attempt"], json!(1));
+        assert_eq!(error.context["job.priority"], json!(0));
+        assert_eq!(error.context["state"], json!("failure"), "a retry follows");
+        let panic = reports
+            .iter()
+            .find(|r| r.kind == "RuntimeError")
+            .expect("panic report");
+        assert_eq!(panic.reason, "kaboom");
+        assert_eq!(panic.stacktrace[0].module, crash.name);
+        assert_eq!(panic.context["state"], json!("discard"), "last attempt");
+
+        // The next attempt of the same worker reports again, same group.
+        e.clock.advance(TimeDelta::seconds(300));
+        engine.stage().await.unwrap();
+        engine.drain("default").await.unwrap();
+        let reports = recorder.0.lock().unwrap().clone();
+        assert_eq!(reports.len(), 3);
+        assert_eq!(reports[2].context["job.attempt"], json!(2));
+        assert_eq!(reports[2].stacktrace, error.stacktrace);
     }
 }
 
