@@ -761,6 +761,64 @@ async fn download_monitor_sweeps_completed_junk_downloads() {
     }
 }
 
+/// Elixir's `sweepable_junk?` only needs `in_client?` non-nil: a torrent the
+/// client already dropped (`Some(false)`) is still rejected, not left forever.
+#[tokio::test]
+async fn download_monitor_sweeps_junk_already_removed_from_the_client() {
+    for backend in backends() {
+        let (url, _mock) = spawn_mock(json!([])).await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let movie = uuid::Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Movie").await;
+        let now = UtcSeconds::new(ctx.clock.now());
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(movie),
+                title: "Junk".to_owned(),
+                indexer: Some("idx".to_owned()),
+                metadata: Some(json!({
+                    "guid": "junk-guid",
+                    "import_candidates": [{
+                        "path": "/downloads/Junk/Junk.exe",
+                        "name": "Junk.exe",
+                        "size": 100,
+                        "skip_reason": "not_video_extension"
+                    }]
+                })),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("junk".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(row.clone(), |active| {
+                active.completed_at = Set(Some(now));
+                active.import_failed_at = Set(Some(now));
+                active.import_failure_reason = Set(Some("no_importable_files".to_owned()));
+            })
+            .await
+            .unwrap();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        assert!(service.get_download(row.id.0).await.unwrap().is_none());
+        let blacklist = service.list_blacklist(None, 10, 0).await.unwrap();
+        assert_eq!(blacklist.len(), 1, "{backend:?}");
+        assert_eq!(blacklist[0].failure_reason, "no_importable_files");
+        assert_eq!(blacklist[0].guid, "junk-guid");
+        let jobs = job_rows(&ctx.db).await;
+        assert!(
+            jobs.iter()
+                .any(|(worker, _, _, args)| worker == "Mydia.Jobs.MovieSearch"
+                    && args["media_item_id"] == json!(movie)),
+            "{backend:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn download_events_carry_media_context_and_publish_on_the_bus() {
     for backend in backends() {

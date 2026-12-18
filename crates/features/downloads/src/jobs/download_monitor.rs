@@ -929,7 +929,7 @@ fn importable_path(path: &str) -> bool {
 
 fn sweepable_junk(view: &DownloadView) -> bool {
     view.client_config_state.as_deref() == Some("present")
-        && view.in_client == Some(true)
+        && view.in_client.is_some()
         && view.imported_at.is_none()
         && view.import_failed_at.is_some()
         && view.import_next_retry_at.is_none()
