@@ -24,7 +24,10 @@ test("first_admin_setup_and_login", async ({ page }) => {
   await page.getByRole("button", { name: "Log In" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(sidebar.getByText("Admin", { exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/admin/users");
+  await expect(sidebar.getByRole("link", { name: "Administration" })).toHaveAttribute(
+    "href",
+    "/admin/requests",
+  );
 
   await page.context().storageState({ path: "e2e/.auth/admin.json" });
 });
