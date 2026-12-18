@@ -1,0 +1,735 @@
+//! The add flow: the Library GraphQL `addMovie`/`addTvShow` inputs flow
+//! omitted fields through `Media.AddDefaults.resolve/3`, and the REST
+//! cookie-authenticated add routes on `/api/v1/library/add/*` behave the
+//! same way through `EditorUser`.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "test: a setup or assertion failure must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_graphql::{Request, Variables};
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request as HttpRequest, Response as HttpResponse, StatusCode, header};
+use chrono::{TimeZone as _, Utc};
+use mydia_accounts::{Accounts, AccountsFeature, NewUser};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::auth::Authenticator;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, ProvideCtx, api_router};
+use mydia_jobs::{HistoryFilter, Jobs};
+use mydia_library::LibraryFeature;
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library_api::LibraryApiFeature;
+use mydia_library_api::schema::{self, LibCtx, execute, to_json};
+use sea_orm::ConnectionTrait as _;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
+const PATH_ID: &str = "11111111-1111-4111-8111-111111111111";
+
+struct FakePaths {
+    path: LibraryPathData,
+}
+
+#[async_trait]
+impl LibraryPathDirectory for FakePaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(vec![self.path.clone()])
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok((id == self.path.id).then(|| self.path.clone()))
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(ids
+            .iter()
+            .filter(|id| id.to_string() == self.path.id)
+            .map(|id| (*id, self.path.path.clone()))
+            .collect())
+    }
+
+    async fn default_path(&self, kind: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(matches!(kind, "movies" | "series").then(|| self.path.clone()))
+    }
+}
+
+fn fake_path(id: Uuid, path: &str, kind: &str) -> LibraryPathData {
+    LibraryPathData {
+        id: id.to_string(),
+        path: path.to_owned(),
+        r#type: kind.to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: false,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: None,
+    }
+}
+
+struct App {
+    router: Router,
+    state: AppState,
+    _db: TestDb,
+}
+
+impl App {
+    async fn with_env(backend: mydia_db::Backend, extra: &[(&str, &str)]) -> App {
+        let test_db = TestDb::migrated(backend).await;
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                 VALUES ('{PATH_ID}', '/library', 'mixed', true, \
+                 '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+            )],
+        )
+        .await;
+        let mut env = HashMap::from([
+            ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
+            ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
+        ]);
+        for (key, value) in extra {
+            env.insert((*key).to_owned(), (*value).to_owned());
+        }
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env,
+        };
+        let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+        let clock = Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2027, 1, 15, 8, 0, 0).unwrap(),
+        ));
+        let features: Vec<Arc<dyn mydia_http::Feature>> = vec![
+            Arc::new(AccountsFeature),
+            Arc::new(LibraryFeature),
+            Arc::new(LibraryApiFeature),
+        ];
+        let ctx = ProvideCtx {
+            db: test_db.db().clone(),
+            events: EventBus::new(16),
+            clock: clock.clone(),
+            config,
+        };
+        let mut services = ServicesBuilder::default();
+        for feature in &features {
+            feature.provide(&ctx, &mut services).unwrap();
+        }
+        services
+            .insert::<dyn LibraryPathDirectory>(Arc::new(FakePaths {
+                path: fake_path(Uuid::parse_str(PATH_ID).unwrap(), "/library", "mixed"),
+            }))
+            .unwrap();
+        let state = AppState {
+            db: ctx.db,
+            events: ctx.events,
+            config: ctx.config,
+            clock: ctx.clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        assert!(state.services.get::<dyn Authenticator>().is_some());
+        let router = api_router(state.clone(), &features);
+        App {
+            router,
+            state,
+            _db: test_db,
+        }
+    }
+
+    async fn send(&self, req: HttpRequest<Body>) -> (StatusCode, Value, Option<String>) {
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let cookie = res
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find(|value| value.starts_with("mydia_session="))
+            .and_then(|value| value.split(';').next())
+            .map(str::to_owned);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, body, cookie)
+    }
+
+    async fn json(
+        &self,
+        path: &str,
+        body: Value,
+        cookie: Option<&str>,
+    ) -> (StatusCode, Value, Option<String>) {
+        let mut req = HttpRequest::builder()
+            .method("POST")
+            .uri(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-mydia-csrf", "1");
+        if let Some(cookie) = cookie {
+            req = req.header(header::COOKIE, cookie);
+        }
+        self.send(req.body(Body::from(body.to_string())).unwrap())
+            .await
+    }
+
+    fn accounts(&self) -> Accounts {
+        Accounts::new(
+            self.state.db.clone(),
+            self.state.clock.clone(),
+            self.state.events.clone(),
+        )
+    }
+
+    async fn create_user(&self, username: &str, role: Role) -> Uuid {
+        self.accounts()
+            .create_user(NewUser {
+                username: username.to_owned(),
+                email: format!("{username}@example.com"),
+                display_name: None,
+                role,
+                password: Some("password1".to_owned()),
+            })
+            .await
+            .unwrap()
+            .id
+    }
+
+    async fn login(&self, username: &str) -> String {
+        let (status, body, cookie) = self
+            .json(
+                "/api/v1/accounts/session",
+                json!({"username": username, "password": "password1"}),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        cookie.expect("session cookie")
+    }
+
+    async fn jobs(&self) -> Vec<mydia_jobs::Job> {
+        Jobs::new(self.state.db.clone(), self.state.clock.clone())
+            .history(&HistoryFilter {
+                limit: 200,
+                ..HistoryFilter::default()
+            })
+            .await
+            .unwrap()
+    }
+}
+
+/// An in-process fake metadata relay; returns its URL.
+async fn mock_relay(
+    respond: impl Fn(&str, &str) -> (u16, Value) + Send + Sync + 'static,
+) -> String {
+    let respond = Arc::new(respond);
+    let router = Router::new().fallback(move |req: HttpRequest<Body>| {
+        let respond = respond.clone();
+        async move {
+            let path = req.uri().path().to_owned();
+            let query = req.uri().query().unwrap_or("").to_owned();
+            let (status, body) = respond(&path, &query);
+            HttpResponse::builder()
+                .status(status)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    format!("http://{addr}")
+}
+
+fn tmdb_movie_body(id: i32, title: &str) -> Value {
+    json!({
+        "id": id,
+        "title": title,
+        "release_date": "2021-03-04",
+        "poster_path": "/poster.jpg",
+        "overview": "x",
+        "credits": {"cast": [], "crew": []},
+        "genres": []
+    })
+}
+
+fn tvdb_series_body(id: i32, title: &str) -> Value {
+    json!({
+        "status": "success",
+        "data": {
+            "id": id,
+            "name": title,
+            "firstAired": "2011-04-17",
+            "seasons": [],
+            "remoteIds": []
+        }
+    })
+}
+
+fn env_principal() -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::LibraryEnvKey,
+    )
+}
+
+async fn run_gql(state: &AppState, principal: Principal, query: &str, variables: Value) -> Value {
+    let resp = execute(
+        &schema::schema(),
+        Request::new(query).variables(Variables::from_json(variables)),
+        LibCtx {
+            state: state.clone(),
+            principal,
+        },
+    )
+    .await;
+    to_json(&resp)
+}
+
+#[tokio::test]
+async fn graphql_add_inputs_flow_omitted_fields_through_instance_defaults() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/920" => (200, tmdb_movie_body(920, "Default Movie")),
+        "/tmdb/movies/921" => (200, tmdb_movie_body(921, "Explicit Movie")),
+        "/tvdb/series/930/extended" => (200, tvdb_series_body(930, "Default Show")),
+        "/tvdb/series/931/extended" => (200, tvdb_series_body(931, "Explicit Show")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(
+            backend,
+            &[
+                ("METADATA_RELAY_URL", relay.as_str()),
+                ("MONITOR_BY_DEFAULT", "false"),
+                ("DEFAULT_SEASON_MONITORING", "first"),
+                ("AUTO_SEARCH_ON_ADD", "false"),
+            ],
+        )
+        .await;
+        let add_movie = "mutation($input: AddMovieInput!) { addMovie(input: $input) { mediaItem { id title tmdbId monitored type } userErrors { field code message } } }";
+
+        // Omitted monitored/searchNow use the instance settings: unmonitored
+        // and no automatic search.
+        let body = run_gql(
+            &app.state,
+            env_principal(),
+            add_movie,
+            json!({"input": {"tmdbId": 920}}),
+        )
+        .await;
+        assert_eq!(body["data"]["addMovie"]["userErrors"], json!([]), "{body}");
+        assert_eq!(body["data"]["addMovie"]["mediaItem"]["monitored"], false);
+        let default_movie = body["data"]["addMovie"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            app.jobs()
+                .await
+                .iter()
+                .all(|job| job.worker != "Mydia.Jobs.MovieSearch")
+        );
+
+        // Explicit values win over the instance defaults.
+        let body = run_gql(
+            &app.state,
+            env_principal(),
+            add_movie,
+            json!({"input": {"tmdbId": 921, "monitored": true, "searchNow": true}}),
+        )
+        .await;
+        assert_eq!(body["data"]["addMovie"]["userErrors"], json!([]), "{body}");
+        assert_eq!(body["data"]["addMovie"]["mediaItem"]["monitored"], true);
+        let explicit_movie = body["data"]["addMovie"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.MovieSearch"
+                && job.args["media_item_id"] == json!(explicit_movie)
+        }));
+
+        let add_show = "mutation($input: AddTvShowInput!) { addTvShow(input: $input) { mediaItem { id title monitored type } userErrors { field code message } } }";
+
+        // Omitted monitored/seasonMonitoring/searchNow use the instance
+        // settings: unmonitored, season monitoring `first` and no search.
+        let body = run_gql(
+            &app.state,
+            env_principal(),
+            add_show,
+            json!({"input": {"tvdbId": 930}}),
+        )
+        .await;
+        assert_eq!(body["data"]["addTvShow"]["userErrors"], json!([]), "{body}");
+        assert_eq!(body["data"]["addTvShow"]["mediaItem"]["monitored"], false);
+        let default_show = body["data"]["addTvShow"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let jobs = app.jobs().await;
+        assert!(jobs.iter().any(|job| {
+            job.worker == "Mydia.Jobs.EpisodeFetch"
+                && job.args
+                    == json!({
+                        "media_item_id": default_show,
+                        "season_monitoring": "first",
+                    })
+        }));
+        assert!(
+            jobs.iter()
+                .all(|job| job.worker != "Mydia.Jobs.TVShowSearch")
+        );
+
+        // Explicit values win.
+        let body = run_gql(
+            &app.state,
+            env_principal(),
+            add_show,
+            json!({"input": {"tvdbId": 931, "monitored": true, "seasonMonitoring": "ALL", "searchNow": true}}),
+        )
+        .await;
+        assert_eq!(body["data"]["addTvShow"]["userErrors"], json!([]), "{body}");
+        assert_eq!(body["data"]["addTvShow"]["mediaItem"]["monitored"], true);
+        let explicit_show = body["data"]["addTvShow"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let jobs = app.jobs().await;
+        assert!(jobs.iter().any(|job| {
+            job.worker == "Mydia.Jobs.EpisodeFetch"
+                && job.args
+                    == json!({
+                        "media_item_id": explicit_show,
+                        "season_monitoring": "all",
+                        "search_on_add": true,
+                    })
+        }));
+        let _ = default_movie;
+    }
+}
+
+#[tokio::test]
+async fn rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/900" => (200, tmdb_movie_body(900, "Harbor Lights")),
+        "/tmdb/movies/901" => (200, tmdb_movie_body(901, "Explicit Lights")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(
+            backend,
+            &[
+                ("METADATA_RELAY_URL", relay.as_str()),
+                ("MONITOR_BY_DEFAULT", "false"),
+                ("AUTO_SEARCH_ON_ADD", "false"),
+            ],
+        )
+        .await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+
+        // Omitted fields use the instance defaults: unmonitored, no search,
+        // and AddDefaults' default library.
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 900}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["created"], true);
+        assert_eq!(body["user_errors"], json!([]));
+        assert_eq!(body["media_item"]["title"], "Harbor Lights");
+        assert_eq!(body["media_item"]["type"], "movie");
+        assert_eq!(body["media_item"]["monitored"], false);
+        let item_id = Uuid::parse_str(body["media_item"]["id"].as_str().unwrap()).unwrap();
+        let backend = match app.state.db.backend() {
+            mydia_db::Backend::Sqlite => sea_orm::DatabaseBackend::Sqlite,
+            mydia_db::Backend::Postgres => sea_orm::DatabaseBackend::Postgres,
+        };
+        let row = app
+            .state
+            .db
+            .conn()
+            .query_one_raw(sea_orm::Statement::from_string(
+                backend,
+                format!("SELECT library_path_id FROM media_items WHERE id = '{item_id}'"),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            row.try_get_by_index::<Option<String>>(0)
+                .unwrap()
+                .as_deref(),
+            Some(PATH_ID),
+            "{backend:?}"
+        );
+        assert!(
+            app.jobs()
+                .await
+                .iter()
+                .all(|job| job.worker != "Mydia.Jobs.MovieSearch")
+        );
+
+        // Explicit values win over the instance defaults.
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 901, "monitored": true, "search_now": true}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["media_item"]["monitored"], true);
+        let explicit_id = body["media_item"]["id"].as_str().unwrap().to_owned();
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.MovieSearch"
+                && job.args["media_item_id"] == json!(explicit_id)
+        }));
+    }
+}
+
+#[tokio::test]
+async fn rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win() {
+    let relay = mock_relay(|path, _| match path {
+        "/tvdb/series/930/extended" => (200, tvdb_series_body(930, "Quiet Harbor")),
+        "/tvdb/series/931/extended" => (200, tvdb_series_body(931, "Loud Harbor")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(
+            backend,
+            &[
+                ("METADATA_RELAY_URL", relay.as_str()),
+                ("MONITOR_BY_DEFAULT", "false"),
+                ("DEFAULT_SEASON_MONITORING", "first"),
+                ("AUTO_SEARCH_ON_ADD", "false"),
+            ],
+        )
+        .await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/tv-show",
+                json!({"tvdb_id": 930}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["created"], true);
+        assert_eq!(body["user_errors"], json!([]));
+        assert_eq!(body["media_item"]["type"], "tv_show");
+        assert_eq!(body["media_item"]["monitored"], false);
+        let item_id = body["media_item"]["id"].as_str().unwrap().to_owned();
+        let jobs = app.jobs().await;
+        assert!(jobs.iter().any(|job| {
+            job.worker == "Mydia.Jobs.EpisodeFetch"
+                && job.args
+                    == json!({
+                        "media_item_id": item_id,
+                        "season_monitoring": "first",
+                    })
+        }));
+        assert!(
+            jobs.iter()
+                .all(|job| job.worker != "Mydia.Jobs.TVShowSearch")
+        );
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/tv-show",
+                json!({"tvdb_id": 931, "monitored": true, "season_monitoring": "ALL", "search_now": true}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["media_item"]["monitored"], true);
+        let explicit_id = body["media_item"]["id"].as_str().unwrap().to_owned();
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.EpisodeFetch"
+                && job.args
+                    == json!({
+                        "media_item_id": explicit_id,
+                        "season_monitoring": "all",
+                        "search_on_add": true,
+                    })
+        }));
+    }
+}
+
+#[tokio::test]
+async fn rest_add_reports_duplicates_as_conflict_with_the_existing_item() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/900" => (200, tmdb_movie_body(900, "Harbor Lights")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+
+        let (status, first, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 900}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{first}");
+        let id = first["media_item"]["id"].as_str().unwrap().to_owned();
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 900}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["created"], false);
+        assert_eq!(body["media_item"]["id"], id);
+        assert_eq!(
+            body["user_errors"],
+            json!([{
+                "field": null,
+                "code": "ALREADY_IN_LIBRARY",
+                "message": "Harbor Lights is already in the library"
+            }])
+        );
+    }
+}
+
+#[tokio::test]
+async fn rest_add_auth_gates_guests_readonly_and_anonymous() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/900" => (200, tmdb_movie_body(900, "Harbor Lights")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        app.create_user("guest", Role::Guest).await;
+        app.create_user("readonly", Role::Readonly).await;
+        let guest = app.login("guest").await;
+        let readonly = app.login("readonly").await;
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 900}),
+                Some(&guest),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"], "Forbidden");
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/tv-show",
+                json!({"tvdb_id": 1}),
+                Some(&readonly),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"], "Forbidden");
+
+        let (status, body, _) = app
+            .json("/api/v1/library/add/movie", json!({"tmdb_id": 900}), None)
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes() {
+    let relay = mock_relay(|_, _| (503, json!({"error": "down"}))).await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 42}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["media_item"], Value::Null);
+        assert_eq!(body["created"], false);
+        assert_eq!(
+            body["user_errors"],
+            json!([{
+                "field": null,
+                "code": "METADATA_UNAVAILABLE",
+                "message": "The metadata relay could not provide this title"
+            }])
+        );
+
+        let (status, body, _) = app
+            .json("/api/v1/library/add/tv-show", json!({}), Some(&cookie))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["media_item"], Value::Null);
+        assert_eq!(body["created"], false);
+        assert_eq!(
+            body["user_errors"],
+            json!([{
+                "field": ["input"],
+                "code": "INVALID_INPUT",
+                "message": "Give tvdbId or tmdbId"
+            }])
+        );
+
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 42, "quality_profile_id": "nope"}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(
+            body["user_errors"],
+            json!([{
+                "field": ["input", "quality_profile_id"],
+                "code": "INVALID_INPUT",
+                "message": "Not a valid id"
+            }])
+        );
+    }
+}

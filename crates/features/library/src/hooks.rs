@@ -717,6 +717,45 @@ pub trait SubtitleRemoval: Send + Sync {
     async fn remove_sidecars(&self, files: &[(Uuid, String)]) -> Result<(), String>;
 }
 
+/// Pending media-request auto-approval when a title is added
+/// (`MediaRequests.auto_approve_matching_requests/2`), provided by
+/// `requests`. It approves every pending request matching the added item's
+/// type and provider ids and links it to the new item. `approved_by` is the
+/// adding user (`MediaRequests.resolve_approved_by_id/1`: the actor when it
+/// is a user account), else `None`. Without a hook, adding an item approves
+/// no pending requests.
+#[async_trait]
+pub trait RequestAutoApprover: Send + Sync {
+    /// Returns how many requests were approved.
+    async fn auto_approve(
+        &self,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String>;
+}
+
+/// `.nfo` sidecar writing for a media item (`Mydia.Metadata.NfoWriter`),
+/// provided by `metadata`. The library's import, promotion and refresh paths
+/// call it after the database work commits. Without a hook, no `.nfo` file is
+/// written. `.nfo` removal (`NfoWriter.delete_nfo_for_file/1`) lives in the
+/// library itself (`trash::store::delete_nfo_for_file`), since it needs no
+/// XML.
+#[async_trait]
+pub trait MediaNfoWriter: Send + Sync {
+    /// `NfoWriter.maybe_write_nfos/1`: writes the item's `.nfo` files for
+    /// every active file in a library path with `write_nfo` enabled
+    /// (`tvshow.nfo`, `season.nfo`, episode/movie `<filename>.nfo`). A
+    /// failure is logged, never returned to the caller.
+    async fn maybe_write_nfos(
+        &self,
+        library: &crate::Library,
+        media_item_id: Uuid,
+    ) -> Result<(), String>;
+}
+
 /// Account add preferences (`UserPreference.add_*` keys), provided by
 /// `accounts` (through the `AddPreferences` hook).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -746,4 +785,129 @@ pub trait AddPreferences: Send + Sync {
 #[async_trait]
 pub trait MediaServerNotifier: Send + Sync {
     async fn notify_all(&self, path: Option<&str>) -> Result<(), String>;
+}
+
+/// One `search_backoffs` row as the upgrade domain needs it
+/// (`Mydia.Search.SearchBackoff`): its next eligible time and when its first
+/// failure landed (the 90-day language give-up clock).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpgradeBackoff {
+    pub next_eligible_at: Option<DateTime<Utc>>,
+    pub first_failed_at: Option<DateTime<Utc>>,
+}
+
+/// Search-backoff reads and deletes for upgrades, provided by `indexers`
+/// (which owns `search_backoffs`). Without a hook no bucket is backing off
+/// and none is given up, so every search is eligible.
+#[async_trait]
+pub trait UpgradeBackoffs: Send + Sync {
+    /// The backoff row for `(resource_type, resource_id)` (with
+    /// `season_number` for a season bucket), if any.
+    async fn backoff(
+        &self,
+        resource_type: &str,
+        resource_id: Uuid,
+        season_number: Option<i32>,
+    ) -> Result<Option<UpgradeBackoff>, String>;
+
+    /// `resource_id`s whose `next_eligible_at` is set and after `now`
+    /// (`Upgrades.backed_off_ids/1`), distinct.
+    async fn backing_off_ids(
+        &self,
+        resource_type: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Uuid>, String>;
+
+    /// `resource_id`s whose `first_failed_at` is set and before `cutoff`
+    /// (`Upgrades.given_up_ids/1`), distinct.
+    async fn given_up_ids(
+        &self,
+        resource_type: &str,
+        cutoff: DateTime<Utc>,
+    ) -> Result<Vec<Uuid>, String>;
+
+    /// Deletes the item's and its episodes' language backoff rows
+    /// (`Upgrades.audio_preference_changed/1`): the `movie_language_upgrade`
+    /// and `season_language_upgrade` rows for the item, and every
+    /// `episode_language_upgrade` row for its episodes. Quality buckets stay.
+    async fn clear_language_backoffs(
+        &self,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<(), String>;
+}
+
+/// An episode's `(media_item_id, season_number)` identity for active season
+/// pack filtering (`Queue.reject_episodes_in_active_season_packs/1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EpisodeSeasonKey {
+    pub episode_id: Uuid,
+    pub media_item_id: Uuid,
+    pub season_number: i32,
+}
+
+/// What the upgrade domain needs from a download row: its title (the last
+/// audio-language evidence for an untagged file) and whether it came from a
+/// season pack (rejected pack copies are never blacklisted).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpgradeDownloadInfo {
+    pub title: Option<String>,
+    pub season_pack: bool,
+}
+
+/// Download state and release-blacklist actions for upgrades, provided by
+/// `downloads` (which owns `downloads` and `release_blacklist`). Without a
+/// hook no download occupies an item, no active season pack hides episodes,
+/// and no rejected upgrade release is blacklisted.
+#[async_trait]
+pub trait UpgradeDownloads: Send + Sync {
+    /// `Download.occupying/1` media item ids (`occupying_media_item_ids/0`).
+    async fn occupying_media_item_ids(&self) -> Result<HashSet<Uuid>, String>;
+
+    /// `Download.occupying/1` episode ids (`occupying_episode_ids/0`).
+    async fn occupying_episode_ids(&self) -> Result<HashSet<Uuid>, String>;
+
+    /// Of `episodes`, the ids covered by an active season-pack download's
+    /// `(media_item_id, season_number)`
+    /// (`Queue.reject_episodes_in_active_season_packs/1`).
+    async fn episodes_in_active_season_packs(
+        &self,
+        episodes: &[EpisodeSeasonKey],
+    ) -> Result<HashSet<Uuid>, String>;
+
+    /// The download row `download_id` as [`UpgradeDownloadInfo`], or `None`
+    /// when it is gone.
+    async fn upgrade_download(
+        &self,
+        download_id: Uuid,
+    ) -> Result<Option<UpgradeDownloadInfo>, String>;
+
+    /// Blacklists a rejected upgrade release (`Upgrades.maybe_blacklist_download/2`):
+    /// no-op (`false`) for a season pack, else inserts an `upgrade_rejected`
+    /// blacklist row for the download's `(indexer, guid)` with its ban
+    /// options. Failures are logged and answered `false`. `media_file_id` is
+    /// the rejected copy, for the log line.
+    async fn blacklist_upgrade_release(
+        &self,
+        download_id: Uuid,
+        media_file_id: Option<Uuid>,
+    ) -> Result<bool, String>;
+
+    /// Blacklists a release an upgrade grab imported onto the very file it
+    /// was meant to replace (`Upgrades.blacklist_redundant_upgrade/2`).
+    /// Logs the warning; season packs are skipped as above.
+    async fn blacklist_redundant_upgrade(
+        &self,
+        download_id: Uuid,
+        target_media_file_id: Uuid,
+    ) -> Result<bool, String>;
+}
+
+/// Job-construction hooks for the upgrade workers, provided by `indexers`
+/// (which owns the `Mydia.Jobs.UpgradeSweep` and `Mydia.Jobs.UpgradeFinalize`
+/// worker definitions). `library` pairs these with the kernel `Jobs` handle
+/// to enqueue them from analysis and audio-preference changes.
+pub trait UpgradeJobFactory: Send + Sync {
+    fn sweep_job(&self, args: Value) -> mydia_jobs::NewJob;
+    fn finalize_job(&self, args: Value) -> mydia_jobs::NewJob;
 }

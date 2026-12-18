@@ -48,10 +48,7 @@ const OPTIONAL: &[(&str, &str)] = &[
 
 /// Hooks no slice provides yet: known gaps. Remove a line when the hook is
 /// provided (the test fails while a listed hook is provided).
-const NOT_PROVIDED: &[(&str, &str)] = &[(
-    "UpgradeFinalize",
-    "GAP: Mydia.Upgrades is not ported; the UpgradeFinalize worker always errors",
-)];
+const NOT_PROVIDED: &[(&str, &str)] = &[];
 
 fn options(db: &TestDb) -> LoadOptions {
     let dir = tempfile::tempdir().unwrap();

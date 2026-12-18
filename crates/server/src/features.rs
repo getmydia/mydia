@@ -49,9 +49,8 @@ mod tests {
         assert_eq!(names.len(), 18);
     }
 
-    /// The Phase 1 settings table: key, owning crate's variables, kind,
+    /// The full settings table: key, owning crate's variables, kind,
     /// Elixir default, stored category.
-    /// Key, variables, kind, default, stored category.
     type Expected = (
         &'static str,
         &'static [&'static str],

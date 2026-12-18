@@ -1153,12 +1153,18 @@ async fn library_api_add_movie_creates_items_reports_errors_and_queues_search() 
                 .unwrap(),
             Some(id)
         );
-        assert!(
-            app.jobs()
-                .await
-                .iter()
-                .all(|job| job.worker != "Mydia.Jobs.MovieSearch")
-        );
+        // An omitted searchNow flows through AddDefaults: the instance
+        // default `media.auto_search_on_add` is true, so MovieSearch is
+        // queued for the new item.
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.MovieSearch"
+                && job.args
+                    == json!({
+                        "mode": "specific",
+                        "media_item_id": id.to_string(),
+                        "bypass_delay": true,
+                    })
+        }));
 
         // Already in the library comes back with the existing item.
         let body = app.gql(add_movie, json!({"input": {"tmdbId": 603}})).await;
@@ -1308,11 +1314,15 @@ async fn library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetc
             .iter()
             .find(|job| job.worker == "Mydia.Jobs.EpisodeFetch")
             .expect("EpisodeFetch job");
+        // An omitted searchNow flows through AddDefaults (default true), so
+        // the show search is deferred to EpisodeFetch with the explicit
+        // season monitoring.
         assert_eq!(
             episode_fetch.args,
             json!({
                 "media_item_id": id.to_string(),
                 "season_monitoring": "none",
+                "search_on_add": true,
             })
         );
         assert!(

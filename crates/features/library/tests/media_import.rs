@@ -23,7 +23,9 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
 use mydia_jobs::{Job, JobState, JobState as State, Jobs, Outcome, UniqueStates, Worker as _};
 use mydia_library::Library;
-use mydia_library::hooks::{DownloadRecord, DownloadSourceFile};
+use mydia_library::hooks::{
+    DownloadRecord, DownloadSourceFile, EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads,
+};
 use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH, MediaImportWorker};
 use sea_orm::{ConnectionTrait as _, Statement};
 use serde_json::{Value, json};
@@ -77,6 +79,56 @@ fn record(id: Uuid, media_item_id: Option<Uuid>, episode_id: Option<Uuid>) -> Do
     }
 }
 
+#[derive(Clone, Default)]
+struct UpgradeDownloadsFixture {
+    redundant_calls: Arc<std::sync::Mutex<Vec<(Uuid, Uuid)>>>,
+}
+
+#[async_trait::async_trait]
+impl UpgradeDownloads for UpgradeDownloadsFixture {
+    async fn occupying_media_item_ids(&self) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn occupying_episode_ids(&self) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn episodes_in_active_season_packs(
+        &self,
+        _episodes: &[EpisodeSeasonKey],
+    ) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn upgrade_download(
+        &self,
+        _download_id: Uuid,
+    ) -> Result<Option<UpgradeDownloadInfo>, String> {
+        Ok(None)
+    }
+
+    async fn blacklist_upgrade_release(
+        &self,
+        _download_id: Uuid,
+        _media_file_id: Option<Uuid>,
+    ) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    async fn blacklist_redundant_upgrade(
+        &self,
+        download_id: Uuid,
+        target_media_file_id: Uuid,
+    ) -> Result<bool, String> {
+        self.redundant_calls
+            .lock()
+            .unwrap()
+            .push((download_id, target_media_file_id));
+        Ok(true)
+    }
+}
+
 struct Env {
     _test_db: TestDb,
     db: Db,
@@ -85,6 +137,7 @@ struct Env {
     library_root: PathBuf,
     download_dir: PathBuf,
     importer: FakeImporter,
+    upgrade: UpgradeDownloadsFixture,
     lib: Library,
     jobs: Jobs,
 }
@@ -113,10 +166,12 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         kind,
     )]));
     let importer = FakeImporter::default();
+    let upgrade = UpgradeDownloadsFixture::default();
     let clock = Arc::new(FixedClock::new(now()));
     let lib = Library::new(db.clone(), clock.clone(), EventBus::new(16))
         .with_library_paths(paths)
-        .with_download_importer(Arc::new(importer.clone()));
+        .with_download_importer(Arc::new(importer.clone()))
+        .with_upgrade_downloads(Arc::new(upgrade.clone()));
     let jobs = Jobs::new(db.clone(), clock);
     Env {
         _test_db: test_db,
@@ -126,6 +181,7 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         library_root,
         download_dir,
         importer,
+        upgrade,
         lib,
         jobs,
     }
@@ -186,6 +242,123 @@ fn write_source(env: &Env, relative: &str, bytes: &[u8]) -> DownloadSourceFile {
     DownloadSourceFile {
         path: path.display().to_string(),
         size: Some(i64::try_from(bytes.len()).unwrap()),
+    }
+}
+
+#[tokio::test]
+async fn upgrade_import_resolves_supersedes_and_blacklists_redundant_target() {
+    for backend in backends() {
+        // Movie upgrade: no scorable current file, so the download's
+        // upgrade_target_media_file_id is the fallback superseded pointer.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+            .await;
+        let old_id = Uuid::new_v4();
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at)                  VALUES ('{old_id}', '{movie}', '{}', 'f/old.mkv', 5, '{TS}', '{TS}')",
+                e.lp_id
+            )],
+        )
+        .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": old_id.to_string()}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "The.Matrix.1999.1080p.x264.mkv", b"fresh-encode");
+        e.importer.set_files(vec![source]);
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let rows = e
+            .query("SELECT id, supersedes_media_file_id FROM media_files")
+            .await;
+        assert_eq!(rows.len(), 2, "{backend:?}");
+        assert!(
+            rows.iter().any(|row| row["id"] != old_id.to_string()
+                && row["supersedes_media_file_id"] == old_id.to_string()),
+            "{rows:?}"
+        );
+
+        // Episode upgrade: per-file lookup only, never the shared target.
+        let e2 = env(backend, "series").await;
+        let fx2 = Fixture::new(&e2.db);
+        let show = fx2.insert_show(Item::new("Silo").library(e2.lp_id)).await;
+        let episode = fx2
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), Some(episode));
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": old_id.to_string()}));
+        e2.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e2, "Silo.S01E01.Pilot.1080p.mkv", b"episode-one-payload");
+        e2.importer.set_files(vec![source]);
+        let outcome = e2
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let rows = e2
+            .query("SELECT id, supersedes_media_file_id FROM media_files")
+            .await;
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert_eq!(rows[0]["supersedes_media_file_id"], "", "{rows:?}");
+
+        // Redundant upgrade import onto the target at the same size:
+        // blacklists the release and reuses the existing row.
+        let e3 = env(backend, "movies").await;
+        let fx3 = Fixture::new(&e3.db);
+        let movie = fx3
+            .insert_movie(Item::new("The Matrix").year(1999).library(e3.lp_id))
+            .await;
+        let target_id = Uuid::new_v4();
+        let rel = "The Matrix (1999)/The.Matrix.1999.1080p.x264.mkv";
+        let target_path = e3.library_root.join(rel);
+        std::fs::create_dir_all(target_path.parent().unwrap()).unwrap();
+        std::fs::write(&target_path, b"same-bytes").unwrap();
+        execute_all(
+            &e3.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at)                  VALUES ('{target_id}', '{movie}', '{}', '{rel}', 10, '{TS}', '{TS}')",
+                e3.lp_id
+            )],
+        )
+        .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": target_id.to_string()}));
+        e3.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e3, "The.Matrix.1999.1080p.x264.mkv", b"same-bytes");
+        e3.importer.set_files(vec![source]);
+        let outcome = e3
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        assert_eq!(
+            e3.upgrade.redundant_calls.lock().unwrap().as_slice(),
+            &[(download_id, target_id)],
+            "{backend:?}"
+        );
+        let rows = e3.query("SELECT id FROM media_files").await;
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert_eq!(rows[0]["id"], target_id.to_string());
     }
 }
 

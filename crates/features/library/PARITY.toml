@@ -6,21 +6,31 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:media.auto_search_on_add"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (`AUTO_SEARCH_ON_ADD`, bool, default true); consumer belongs to downstream discover/downloads slices."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-library::add_defaults::explicit_franchise_preference_default_and_candidate_layers_win_in_order",
+    "mydia-library::add_defaults::instance_settings_supply_monitoring_and_search_defaults",
+    "mydia-plugins::hooks::default_hooks_media_add_uses_instance_and_user_add_defaults",
+]
+notes = "SettingDef registered (`AUTO_SEARCH_ON_ADD`, bool, default true); read by `Library::resolve_add_defaults` (`Media.AddDefaults.resolve/3`) as the instance layer for an add's search-on-add flag (explicit option, then user preference, then this setting, then true). Consumed by the plugin `media_add` prepare/execute path (a true flag queues `MovieSearch` immediately for a movie and forwards to `EpisodeFetch` for a show) and library_api `addMovie`/`addTvShow`."
 
 [[entry]]
 id = "config:media.completed_show_refresh_threshold_hours"
 status = "ported"
 evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (int, default 168); consumer belongs to downstream metadata refresh."
+notes = "SettingDef registered (int, default 168); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an ended show (status ended/canceled/cancelled) before its episodes are re-read. The threshold behaviour has no dedicated test yet, so the entry stays `ported`."
 
 [[entry]]
 id = "config:media.default_season_monitoring"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/future/none, default all); consumer belongs to downstream add-show/discover."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-library::add_defaults::explicit_franchise_preference_default_and_candidate_layers_win_in_order",
+    "mydia-library::add_defaults::instance_settings_supply_monitoring_and_search_defaults",
+    "mydia-plugins::hooks::default_hooks_media_add_uses_instance_and_user_add_defaults",
+]
+notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/future/none, default all); read by `Library::resolve_add_defaults` (`Media.AddDefaults.resolve/3`) as the instance layer for an add's season monitoring (explicit option, then user preference, then this setting, then `all`); `AddDefaults::monitor_new_seasons` maps `first`/`none` to `none` and the rest to `all` for a show's `monitor_new_seasons`. Consumed by the plugin `media_add` path and library_api `addTvShow`."
 
 [[entry]]
 id = "config:media.minimum_availability"
@@ -34,9 +44,14 @@ notes = "Overlay key in the media section (not direct lookup): default `released
 
 [[entry]]
 id = "config:media.monitor_by_default"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (`MONITOR_BY_DEFAULT`, bool, default true); consumer belongs to downstream add-item/discover."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-library::add_defaults::explicit_franchise_preference_default_and_candidate_layers_win_in_order",
+    "mydia-library::add_defaults::instance_settings_supply_monitoring_and_search_defaults",
+    "mydia-plugins::hooks::default_hooks_media_add_uses_instance_and_user_add_defaults",
+]
+notes = "SettingDef registered (`MONITOR_BY_DEFAULT`, bool, default true); read by `Library::resolve_add_defaults` (`Media.AddDefaults.resolve/3`) as the instance layer for an add's monitored flag (explicit option, then user preference, then this setting, then true). Consumed by the plugin `media_add` path and library_api `addMovie`/`addTvShow`."
 
 [[entry]]
 id = "config:media.movies_auto_organize"
@@ -63,7 +78,7 @@ notes = "Overlay key in the media section (not direct lookup): no default, env `
 id = "config:media.season_refresh_threshold_hours"
 status = "ported"
 evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (int, default 24); consumer belongs to downstream metadata refresh."
+notes = "SettingDef registered (int, default 24); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an airing show before its episodes are re-read. The threshold behaviour has no dedicated test yet, so the entry stays `ported`."
 
 [[entry]]
 id = "config:media.trash_retention_days"
@@ -2605,7 +2620,7 @@ evidence = [
     "mydia-library::imports::apply_drain_clears_terminal_errors_and_retries_nonterminal_ones_until_final",
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
 ]
-notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain sweeps queued accept anchors in pages of 25, promotes each group through CandidatePromotion (including sidecar subtitle reconciliation after the promotion transaction commits), clears terminal refusals with queue_error (per-file reasons for no_file_imported), retries nonterminal failures, and on the final attempt returns stuck groups to review with the retry-exhausted message. SIMPLIFIED: promotion NFO finalize is not ported (see job:Mydia.Jobs.ImportRun)."
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain sweeps queued accept anchors in pages of 25, promotes each group through CandidatePromotion (writes the item's NFO sidecars through the `MediaNfoWriter` hook and reconciles sidecar subtitles after the promotion transaction commits), clears terminal refusals with queue_error (per-file reasons for no_file_imported), retries nonterminal failures, and on the final attempt returns stuck groups to review with the retry-exhausted message."
 [[entry]]
 id = "job:Mydia.Jobs.DeleteImportCandidates"
 status = "ported"
@@ -2631,8 +2646,9 @@ evidence = [
     "mydia-library::analysis_jobs::file_analysis_records_hdr10_as_the_stored_base",
     "mydia-library::analysis_jobs::apply_analysis_writes_once_and_never_charges_an_analyzed_row",
     "mydia-library::analysis_jobs::ensure_codec_info_analyzes_a_never_analyzed_file_on_play",
+    "mydia-library::upgrades::apply_analysis_enqueues_upgrade_finalize_only_for_superseding_files",
 ]
-notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported. SIMPLIFIED: files on s3:// roots are skipped (left un-analyzed, no attempt charged) until storage backends land (Phase 3). SIMPLIFIED: the UpgradeFinalize enqueue after a successful analysis is skipped (Phase 4, upgrades). SIMPLIFIED: non-UTF-8 ffprobe output is decoded lossily where Elixir reinterprets it as latin1. SIMPLIFIED: the on-play fallback (`Library::ensure_codec_info`) runs from streaming's candidates only, not also from the raw stream route as in Elixir."
+notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported; a successful analysis of a file with a non-null supersedes_media_file_id enqueues Mydia.Jobs.UpgradeFinalize. Files on s3:// roots are analyzed through the storage backend's presigned URL (`Storage.input/1`). SIMPLIFIED: non-UTF-8 ffprobe output is decoded lossily where Elixir reinterprets it as latin1. SIMPLIFIED: the on-play fallback (`Library::ensure_codec_info`) runs from streaming's candidates only, not also from the raw stream route as in Elixir."
 
 [[entry]]
 id = "job:Mydia.Jobs.HdrBackfill"
@@ -2641,7 +2657,7 @@ evidence = [
     "mydia-library::analysis_jobs::hdr_backfill_reprobes_legacy_rows_stamps_them_and_reschedules",
     "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
 ]
-notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across suspended/available/scheduled/retryable for 300 s) are ported; the boot enqueue is mydia_library::analysis::enqueue_hdr_backfill, called from the library Feature's after_start. SIMPLIFIED: rows on s3:// roots are skipped until storage backends land (Phase 3)."
+notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across suspended/available/scheduled/retryable for 300 s) are ported; the boot enqueue is mydia_library::analysis::enqueue_hdr_backfill, called from the library Feature's after_start. Files on s3:// roots are re-probed through the storage backend's presigned URL."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportRun"
@@ -2657,7 +2673,7 @@ evidence = [
     "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
     "mydia-metadata::matcher::metadata_lookup_fetches_provider_metadata_and_matches_candidates",
 ]
-notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy (promotion reconciles sidecar subtitles), updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize after promotion is skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
+notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local or S3 roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy (promotion writes the item's `.nfo` sidecars through the `MediaNfoWriter` hook and reconciles sidecar subtitles), updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
@@ -2667,7 +2683,7 @@ evidence = [
     "mydia-library::maintenance::sidecars_tie_break_by_file_ranking",
     "mydia-subtitles::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. Sidecars of every form (subtitles, `.nfo`, `.edl`, `-thumb` images) are chosen through `Subtitles.Sidecars.owned_by/2` (`LibraryMove.Sidecars.for/1`): the sibling of the same directory and library path with the longest basename prefix owns each entry, ties broken by `FileRanking.best/1`; moved sidecars repoint their `subtitles.file_path` rows via `SubtitleTracks::repoint_paths` (and leftovers do too). SIMPLIFIED: media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
+notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. Sidecars of every form (subtitles, `.nfo`, `.edl`, `-thumb` images) are chosen through `Subtitles.Sidecars.owned_by/2` (`LibraryMove.Sidecars.for/1`): the sibling of the same directory and library path with the longest basename prefix owns each entry, ties broken by `FileRanking.best/1`; moved sidecars repoint their `subtitles.file_path` rows via `SubtitleTracks::repoint_paths` (and leftovers do too). Notifies media servers through the `MediaServerNotifier` hook after the move."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRename"
@@ -2709,7 +2725,7 @@ evidence = [
     "mydia-library::scan::scan_reconciles_sidecar_subtitles_through_the_library_service",
     "mydia-settings::library_paths::record_scan_writes_the_scan_columns",
 ]
-notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. A successful scan reconciles sidecar subtitles through the `subtitles` hook (`Subtitles.Sidecars.reconcile_all/1`: owned sidecars adopted, vanished rows reaped, unreadable directories logged without reaping). With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max; the metadata slice registers `MetadataCandidateMatcher`). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: EDL commercial segment reconciliation after a scan (`EdlSidecars`) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
+notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. A successful scan reconciles sidecar subtitles through the `subtitles` hook (`Subtitles.Sidecars.reconcile_all/1`: owned sidecars adopted, vanished rows reaped, unreadable directories logged without reaping). With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max; the metadata slice registers `MetadataCandidateMatcher`). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. Scans `s3://` library paths through `walk::scan_s3` (one prefix listing, skipping trash). SIMPLIFIED: EDL commercial segment reconciliation after a scan (`EdlSidecars`) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
@@ -2720,10 +2736,11 @@ evidence = [
     "mydia-library::media_import::tv_episode_resolves_and_unresolved_files_are_flagged",
     "mydia-library::media_import::failures_classify_terminal_and_record_reason",
     "mydia-library::media_import::targeted_and_early_imports_use_target_files",
+    "mydia-library::media_import::upgrade_import_resolves_supersedes_and_blacklists_redundant_target",
     "mydia-downloads::importer::lists_files_maps_paths_and_reads_record_fields",
     "mydia-downloads::importer::records_success_failure_and_metadata_updates",
 ]
-notes = "Queue default, max_attempts 1000, unique 600 s on download_id+partial over incomplete states; Args parse (download_id, target_files, save_path, snooze_count, use_hardlinks, rename_files, partial; move_source never read), backoff schedule 60..86400 s, 300 s snooze retries capped at 12, partial-mode waiting, cancellation on terminal failures and error on transient ones, targeted import bypassing the extension filter, early (partial) import recording early_imported_paths/episode_ids/failed_paths, file placement (hardlink/copy, conflict suffixes 1..10, reuse by size), destination confinement, media_files rows with filename quality metadata and download provenance, media_file_episodes links, unresolved-file flagging with match_status, candidate snapshots on failure, placement hardlink/copy summary, source consumption for non-seeding clients, job-folder cleanup, directory creation error handling, path-mapping mismatch suggestion search, client removal after success, and download row updates through the downloads slice's DownloadImporter hook. TESTS cover the worker logic with a fake hook; the real downloads hook is tested in mydia-downloads::importer. SIMPLIFIED: release-name parsing uses duplicates::names instead of the V3 ReleaseParser with a target context; sample/extra detection has folder and filename layers only (no duration/ffprobe layer) and candidate snapshots omit ContentProbe verdicts; upgrades (supersede_media_file_id/blacklist_redundant_upgrade/UpgradeFinalize), NFO writing, media-server notify and the auto_reject search backoff reset are not ported; episode minting/refresh uses MetadataLookup without title recovery; partial executing check treats any executing row as live (no Oban queue introspection)."
+notes = "Queue default, max_attempts 1000, unique 600 s on download_id+partial over incomplete states; an upgrade import sets supersedes_media_file_id through Upgrades.current_best_file_id/2 (episodes per file, movies with the sweep's target fallback) and blacklists a redundant same-size import onto its upgrade target through Upgrades.blacklist_redundant_upgrade/2; Args parse (download_id, target_files, save_path, snooze_count, use_hardlinks, rename_files, partial; move_source never read), backoff schedule 60..86400 s, 300 s snooze retries capped at 12, partial-mode waiting, cancellation on terminal failures and error on transient ones, targeted import bypassing the extension filter, early (partial) import recording early_imported_paths/episode_ids/failed_paths, file placement (hardlink/copy, conflict suffixes 1..10, reuse by size), destination confinement, media_files rows with filename quality metadata and download provenance, media_file_episodes links, unresolved-file flagging with match_status, candidate snapshots on failure, placement hardlink/copy summary, source consumption for non-seeding clients, job-folder cleanup, directory creation error handling, path-mapping mismatch suggestion search, client removal after success, NFO sidecar writing for a download with `media_item_id` through the `MediaNfoWriter` hook after success (targeted imports skip it, as Elixir does) and download row updates through the downloads slice's DownloadImporter hook. TESTS cover the worker logic with a fake hook; the real downloads hook is tested in mydia-downloads::importer. SIMPLIFIED: release-name parsing uses duplicates::names instead of the V3 ReleaseParser with a target context; sample/extra detection has folder and filename layers only (no duration/ffprobe layer) and candidate snapshots omit ContentProbe verdicts; the auto_reject search backoff reset is not ported (media-server notify runs through the `MediaServerNotifier` hook); episode minting/refresh uses MetadataLookup without title recovery; partial executing check treats any executing row as live (no Oban queue introspection)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaReclassify"
@@ -2739,8 +2756,11 @@ evidence = [
     "mydia-library::media_rematch::episode_rematch_flips_parent_and_moves_to_season_folder",
     "mydia-library::media_rematch::rematch_failures_and_deleted_stamp_edge_cases",
     "mydia-downloads::importer::records_success_failure_and_metadata_updates",
+    "mydia-downloads::rematch::rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility",
+    "mydia-downloads::rematch::rematch_imported_download_refuses_unimported_and_multi_target_rows",
+    "mydia-downloads::rematch::rematch_imported_download_refuses_bad_files_destinations_and_types",
 ]
-notes = "Queue default, max_attempts 10, infinite unique on download_id over suspended/available/scheduled/retryable/executing; validates imported_at and match_status, locates the single imported file by metadata.imported_from_download_id, resolves the destination library through TargetResolver, computes the destination folder and auto-rename filename, places without rename (hardlink/copy, conflict detection, S3 object copy), relinks the media_files row in one transaction with parent flip and duplicate adoption (replacing stale media_file_episodes links with the corrected parent episode so episode-facing queries see the file), stamps provenance metadata on the download, deletes the source after the relink (recording pending source deletes on failure) and records re-match failures on the row. SIMPLIFIED: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); media-server notify_all and download broadcast are not ported."
+notes = "Queue default, max_attempts 10, infinite unique on download_id over suspended/available/scheduled/retryable/executing; validates imported_at and match_status, locates the single imported file by metadata.imported_from_download_id, resolves the destination library through TargetResolver, computes the destination folder and auto-rename filename, places without rename (hardlink/copy, conflict detection, S3 object copy), relinks the media_files row in one transaction with parent flip and duplicate adoption (replacing stale media_file_episodes links with the corrected parent episode so episode-facing queries see the file), stamps provenance metadata on the download, deletes the source after the relink (recording pending source deletes on failure), notifies media servers through the `MediaServerNotifier` hook and records re-match failures on the row. The download-facing caller is `POST /api/v1/downloads/{id}/rematch` (`downloads_rematch_download`, owned by the downloads ledger): it validates the imported single-target download and destination, updates the target and enqueues this worker (or answers `unchanged`); list/detail downloads views annotate `rematch_eligible` (true only when the imported row has exactly one non-trashed imported file), covered by `crates/features/downloads/tests/rematch.rs`. SIMPLIFIED: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); `Downloads.broadcast_download_update/1` is not sent."
 
 [[entry]]
 id = "job:Mydia.Jobs.MonitoringRepair"
@@ -2762,7 +2782,7 @@ notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over ava
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetection"
 status = "ported"
-notes = "Chapters, fingerprint consensus (with a stub fingerprinter), the fingerprint cache, black-frame refinement, attempts and states are tested on both backends; `fpcalc` (Chromaprint) is not in the dev shell, so the real fingerprint decode and `fpcalc -raw` run are untested, which keeps the entry `ported`. Deviation (unobservable): black starts are read from a `metadata` filter file instead of ffmpeg's stderr. SIMPLIFIED: a failed ffmpeg run is stored as `{:ffmpeg_error, \"<stderr tail>\"}` (no exit code). SIMPLIFIED: files on S3 storage backends do not resolve (`:path_not_resolved`) until storage backends land. SIMPLIFIED: `fpcalc` is found on PATH only (no `:fpcalc_path` override)."
+notes = "Chapters, fingerprint consensus (with a stub fingerprinter), the fingerprint cache, black-frame refinement, attempts and states are tested on both backends; `fpcalc` (Chromaprint) is not in the dev shell, so the real fingerprint decode and `fpcalc -raw` run are untested, which keeps the entry `ported`. Deviation (unobservable): black starts are read from a `metadata` filter file instead of ffmpeg's stderr. SIMPLIFIED: a failed ffmpeg run is stored as `{:ffmpeg_error, \"<stderr tail>\"}` (no exit code). SIMPLIFIED: files on S3 storage backends do not resolve (`:path_not_resolved`): the detector resolves local paths under the library root only, while Elixir reads S3 objects through `Mydia.Storage.media_input/1`. SIMPLIFIED: `fpcalc` is found on PATH only (no `:fpcalc_path` override)."
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetectionScheduler"
@@ -2796,7 +2816,7 @@ evidence = [
     "mydia-library::trash::trash_workers_and_cron_are_registered",
     "mydia-library::trash::trash_cleanup_and_trash_action_jobs_run_on_engine",
 ]
-notes = "Queue media, max_attempts 1; executes `Library::bulk_trash_action_with_progress` and emits `library.trash_action_progress` and `library.trash_action_done`. SIMPLIFIED: `POST /api/v1/library/trash/bulk` falls back to an unpersisted `tokio::spawn` when `Jobs` is absent from `Services`."
+notes = "Queue maintenance, max_attempts 1; executes `Library::bulk_trash_action_with_progress` and emits `library.trash_action_progress` and `library.trash_action_done`. SIMPLIFIED: `POST /api/v1/library/trash/bulk` falls back to an unpersisted `tokio::spawn` when `Jobs` is absent from `Services` (the full server enqueues this worker)."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashCleanup"
@@ -2806,7 +2826,7 @@ evidence = [
     "mydia-library::trash::trash_cleanup_and_trash_action_jobs_run_on_engine",
     "mydia-library::trash::retention_empty_and_bulk_actions",
 ]
-notes = "Queue maintenance, max_attempts 1, unique 300s; calls `Library::trash_cleanup` using `media.trash_retention_days` and scheduled daily at `0 5 * * *`."
+notes = "Queue maintenance, max_attempts 3, no unique option; calls `Library::trash_cleanup` using `media.trash_retention_days` and scheduled daily at `0 5 * * *`."
 
 [[entry]]
 id = "page:/"
@@ -2817,7 +2837,7 @@ evidence = [
     "mydia-library::home::home_recently_added_groups_episodes_by_show",
     "mydia-library::home::restricted_user_home_hides_items",
 ]
-notes = "Only the library-backed widgets: recently_added, recently_added_movies, recently_added_tv, library_stats counts and episodes. Hero, trending, regional and shelves and the storage breakdown come in Phase 3, system_health in Phase 5. Edit Home (choosing widgets) is not ported yet."
+notes = "SPA home page ported with the widget catalog, role availability, the user's `home_widgets` preference and the Edit Home modal: recently_added, recently_added_movies, recently_added_tv, library_stats (counts, downloads activity, storage breakdown/capacity), episodes, system_health (clients, indexers, media servers, duplicates, trash), quick_actions, hero and trending movies/TV rails; component tests in web/src/features/library/HomePage.test.tsx. Backend `GET /api/v1/library/home` supplies the recently added rails, stats (excluding exclusive sections through SectionExclusions) and episode widgets, and `GET /api/v1/library/storage` the storage breakdown/capacity. SIMPLIFIED: the downloads activity summary counts from the live-enriched list rather than Elixir's stored `error_message` summary; the System Health Indexers tile counts configured indexers only (no Cardigann library trackers/sublines) and the fatal health alerts card is not ported; the hero and trending cards link to Discover without Add/Request buttons, detail/person modals or hero rotation/trailers; the plugin shelves and regional rails are not ported (their widgets render nothing)."
 
 [[entry]]
 id = "page:/admin/duplicates"
@@ -2833,7 +2853,7 @@ evidence = [
     "admin-duplicates.spec.ts::duplicates_trash_and_undo_a_redundant_copy",
     "admin-duplicates.spec.ts::duplicates_scan_finds_a_misfiled_file",
 ]
-notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only, and its `media_file.returned_to_review` entry) is missing until import candidates are ported. SIMPLIFIED: quality-profile ranking needs a ProfileScorer from the quality slice, so the resolution/bitrate fallback ranker is used. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
+notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. Quality-profile ranking uses the quality slice's scorer through `QualityProfileScorer`, falling back to resolution then bitrate when no scorer or profile applies (`ranker_uses_the_quality_profile_when_every_file_scores`). SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only, and its `media_file.returned_to_review` entry) is not ported: import candidates and review exist, but the send-to-review action itself is missing. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
 
 [[entry]]
 id = "page:/admin/storage-backends"
@@ -2855,7 +2875,7 @@ evidence = [
     "mydia-library::trash::missing_files_and_occupied_restores",
     "mydia-library::trash::s3_trash_restore_and_purge",
 ]
-notes = "REST under `/api/v1/library/trash`. SIMPLIFIED: bulk restore and purge run as an unpersisted background task reporting `library.trash_action_done` (admins) until the jobs kernel brings `TrashAction`. SIMPLIFIED: the sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports, not the audit the page showed."
+notes = "REST under `/api/v1/library/trash`. Bulk restore and purge enqueue `Mydia.Jobs.TrashAction`, which reports `library.trash_action_progress` and `library.trash_action_done` (admins); SIMPLIFIED: when `Jobs` is absent from `Services` (lightweight router tests) the route falls back to an unpersisted background task. SIMPLIFIED: the sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports, not the audit the page showed."
 
 [[entry]]
 id = "page:/calendar"
@@ -2867,7 +2887,7 @@ evidence = [
     "mydia-library::calendar::restricted_user_calendar_hides_items",
     "mydia-server::calendar_api::restricted_user_calendar_and_feed_hide_items",
 ]
-notes = "The missing panel has no Search and Search all buttons (and so no queued badge) until indexers and downloads (Phase 4)."
+notes = "The missing panel's Search and Search all actions call library_api (`POST /api/v1/library/calendar/missing/search` and `/search-all`, queuing TVShowSearch/MovieSearch with Elixir's Calendar.Search args; tested in mydia-library-api::search); the SPA renders both buttons and the queued/Search again badge (CalendarPage.test.tsx `missing_row_search_*`, `missing_search_all_*`)."
 
 [[entry]]
 id = "page:/import"
@@ -2886,7 +2906,7 @@ evidence = [
     "mydia-library::detail::detail_groups_seasons_desc_and_episode_status",
     "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
 ]
-notes = "SIMPLIFIED: no Smart Space card on a TV show (its API is `/api/v1/collections/smart-space/shows/{id}`). Success flashes after edits, per-action failure messages, and the Lock category checkbox starting from the item's current override are ported, with DetailPage tests. A preset's \"today\" uses the user's stored time zone when set, else the browser's date (Elixir uses the principal's resolved instance zone). The timeline is not ported (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
+notes = "Detail page (media, movies and tv aliases). Ported: item/seasons/episodes, monitoring and new-season edits, category edit/reset with the Lock checkbox starting from the current override, success flashes, per-action failure messages, and delete controls for items, files and seasons (keep/delete modes; `DetailPage.test.tsx`), automatic searches (movie/show, season, episode, calendar entry), the manual search/grab dialog, subtitle season fetch and restricted visibility (`mydia-library-api::search`, `mydia-library::detail` tests). SIMPLIFIED: no Smart Space card on a TV show (its API is `/api/v1/collections/smart-space/shows/{id}`); a preset's \"today\" uses the user's stored time zone when set, else the browser's date (Elixir uses the principal's resolved instance zone); the timeline is not ported (Elixir reads it from the events table, which `system` stores); refresh metadata, rescan, the fix-match UI, rename, season order, target library, quality profile and the poster picker are not ported, nor are favorite/add-to-collection on the detail page."
 
 [[entry]]
 id = "page:/movies"
@@ -2898,7 +2918,7 @@ evidence = [
     "mydia-library::listing::filters_by_type_and_monitored",
     "mydia-library::listing::restricted_user_counts_match_listing",
 ]
-notes = "Grid density (persisted per browser), the category override marker on rows, and the reclassify and edit batch actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
+notes = "Grid density (persisted per browser), the category override marker on rows, re-scan, Add/Import links, and the batch auto search (with the >50 confirm modal), monitored, edit, reclassify, delete (remove files or library only) and Add to Collection actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Batch auto search is served by library_api (`POST /api/v1/library/items/batch/search` with `Media.partition_for_auto_search/1` + `Search.queue_auto_searches/2(ignore_availability: true)`, tested in mydia-library::auto_search and mydia-library-api::search). SIMPLIFIED: the anime nudge and the batch move action are not ported."
 
 [[entry]]
 id = "page:/movies/:id"
@@ -2944,7 +2964,7 @@ evidence = [
     "mydia-library::listing::series_status_counts_monitored_episodes_only_when_any",
     "mydia-library::listing::episode_restriction_follows_the_show",
 ]
-notes = "Grid density (persisted per browser), the category override marker on rows, and the reclassify and edit batch actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
+notes = "Grid density (persisted per browser), the category override marker on rows, re-scan, Add/Import links, and the batch auto search (with the >50 confirm modal), monitored, edit, reclassify, delete (remove files or library only) and Add to Collection actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Batch auto search is served by library_api (`POST /api/v1/library/items/batch/search` with `Media.partition_for_auto_search/1` + `Search.queue_auto_searches/2(ignore_availability: true)`, tested in mydia-library::auto_search and mydia-library-api::search). SIMPLIFIED: the anime nudge and the batch move action are not ported."
 
 [[entry]]
 id = "page:/tv/:id"
@@ -3007,7 +3027,7 @@ evidence = [
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
 ]
-notes = "Read, and written only by monitoring edits in Phase 1; scanning and metadata refresh in Phase 3."
+notes = "Read by detail/listing/calendar/player; written by monitoring edits and presets, scan relinks, file-ingest promotion and local-show creation, and metadata refresh upserts (`EpisodeFetch`/`AiringEpisodeRefresh`, title changes reported through `upsert_episodes_with_title_changes`)."
 
 [[entry]]
 id = "table:import_candidates"

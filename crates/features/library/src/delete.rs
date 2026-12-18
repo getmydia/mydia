@@ -2,13 +2,13 @@
 //! import-candidate parking of `ImportCandidates.Store`).
 //!
 //! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing an item calls
-//! the [`crate::hooks::TorrentRemoval`] hook with the torrent provenance read
-//! before deletion (the flattened media-file provenance plus the downloads
-//! rows via `DownloadActivity::client_torrents`); the `downloads` slice's
-//! implementation enqueues `RemoveClientTorrent` jobs. External subtitle
-//! sidecars go through [`crate::hooks::SubtitleRemoval`], which `subtitles`
-//! must implement; without either hook nothing is enqueued or deleted on the
-//! other slice's behalf.
+//! the [`crate::hooks::TorrentRemoval`] hook after the delete commits with
+//! the torrent provenance read before deletion (the flattened media-file
+//! provenance plus the downloads rows via `DownloadActivity::client_torrents`);
+//! the `downloads` slice's implementation enqueues `RemoveClientTorrent` jobs.
+//! External subtitle sidecars go through
+//! [`crate::hooks::SubtitleRemoval`], implemented by `subtitles`; without a
+//! hook nothing is enqueued or deleted on the other slice's behalf.
 
 use std::collections::{HashMap, HashSet};
 

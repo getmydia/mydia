@@ -450,6 +450,26 @@ impl Library {
                 .into_iter()
                 .find(|p| p.r#type == "mixed" && p.monitored));
         };
+        self.resolve_item_library_path(item).await
+    }
+
+    /// `TargetResolver.resolve/2`'s steps 2-5 for `item` with no download
+    /// override: the item's explicit `library_path_id`, where its files
+    /// already live, the kind's default library, then the first compatible
+    /// monitored library. Shared by imports and
+    /// `download_imports::rematch_destination`.
+    pub async fn resolve_target_library_path(
+        &self,
+        item: &media_items::Model,
+    ) -> Result<Option<LibraryPathData>, LibraryError> {
+        self.resolve_item_library_path(item).await
+    }
+
+    async fn resolve_item_library_path(
+        &self,
+        item: &media_items::Model,
+    ) -> Result<Option<LibraryPathData>, LibraryError> {
+        let list = self.path_list().await?;
         let (kind, allowed): (&str, &[&str]) = if item.r#type == "movie" {
             ("movies", &["movies", "mixed"])
         } else {

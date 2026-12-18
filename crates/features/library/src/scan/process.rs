@@ -453,7 +453,7 @@ impl Scanner {
             model.updated_at = Set(now);
             // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir's restore also
             // keeps a restored Smart Space episode (`Rules.keep/2`, collections'
-            // smart spaces); not done until smart spaces are ported.
+            // smart spaces); the restore path does not carry the keep yet.
             match model.update(self.db.conn()).await {
                 Ok(_) => {
                     if copy_kept {

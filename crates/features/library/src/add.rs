@@ -268,6 +268,23 @@ impl Library {
                 "tmdb_id": inserted.tmdb_id,
             }),
         });
+        // `Media.Items.create_media_item/3`: auto-approve pending requests
+        // matching the new item (`MediaRequests.auto_approve_matching_requests/2`),
+        // with `approved_by` the adding user when the actor is one
+        // (`resolve_approved_by_id/1`).
+        let approved_by = if input.actor_type == "user" {
+            Uuid::parse_str(&input.actor_id).ok()
+        } else {
+            None
+        };
+        self.auto_approve_matching_requests(
+            &media_type,
+            tmdb_id,
+            tvdb_id,
+            inserted.id.0,
+            approved_by,
+        )
+        .await;
         Ok(AddMediaOutcome::Created(inserted.id.0))
     }
 
@@ -489,9 +506,25 @@ impl Library {
         show_id: Uuid,
         episodes_data: &[ProviderEpisode],
     ) -> Result<usize, LibraryError> {
+        let (count, _changes) = self
+            .upsert_episodes_with_title_changes(show_id, episodes_data)
+            .await?;
+        Ok(count)
+    }
+
+    /// `EpisodeSync.upsert_season_episodes/3` (`EpisodeSync.refresh_episodes_for_tv_show/2`
+    /// and `refresh_seasons/3`): the episode upsert plus the title changes it
+    /// wrote, so a refresh can report `media_item.episode_titles_updated` and
+    /// rewrite `.nfo` sidecars. The public [`upsert_episodes`](Self::upsert_episodes)
+    /// keeps the `{:ok, count}` contract for callers that do not report titles.
+    pub async fn upsert_episodes_with_title_changes(
+        &self,
+        show_id: Uuid,
+        episodes_data: &[ProviderEpisode],
+    ) -> Result<(usize, Vec<EpisodeTitleChange>), LibraryError> {
         let now = UtcSeconds::new(self.clock.now());
         let episodes_owned = episodes_data.to_vec();
-        let count = self
+        let result = self
             .db
             .write_txn(move |txn| {
                 Box::pin(async move {
@@ -499,13 +532,13 @@ impl Library {
                         .one(txn)
                         .await?
                     else {
-                        return Ok(0);
+                        return Ok((0, Vec::new()));
                     };
                     upsert_episodes_txn(txn, &show, &episodes_owned, now).await
                 })
             })
             .await?;
-        Ok(count)
+        Ok(result)
     }
 
     /// `Media.create_media_item/3`'s `apply_initial_season_monitoring/2`.
@@ -625,8 +658,9 @@ async fn upsert_episodes_txn(
     show: &media_items::Model,
     episodes_data: &[ProviderEpisode],
     now: UtcSeconds,
-) -> Result<usize, mydia_db::DbError> {
+) -> Result<(usize, Vec<EpisodeTitleChange>), mydia_db::DbError> {
     let mut written = 0usize;
+    let mut changes = Vec::new();
     for ep in episodes_data {
         let existing = find_existing_episode(txn, show.id, ep).await?;
         match existing {
@@ -653,6 +687,7 @@ async fn upsert_episodes_txn(
                 }
             }
             Some(row) => {
+                let old_title = row.title.clone();
                 let mut am = row.into_active_model();
                 am.season_number = Set(ep.season_number);
                 am.episode_number = Set(ep.episode_number);
@@ -664,11 +699,40 @@ async fn upsert_episodes_txn(
                 am.updated_at = Set(now);
                 if am.update(txn).await.is_ok() {
                     written += 1;
+                    if episode_title_change(old_title.as_deref(), ep.title.as_deref()) {
+                        changes.push(EpisodeTitleChange {
+                            season: ep.season_number,
+                            episode: ep.episode_number,
+                            old: old_title,
+                            new: ep.title.clone(),
+                        });
+                    }
                 }
             }
         }
     }
-    Ok(written)
+    Ok((written, changes))
+}
+
+/// `Mydia.Media.EpisodePlaceholder.title_change?/2`: true when replacing
+/// `old` with `new` is worth reporting (the new title is real and differs
+/// from the old one ignoring surrounding whitespace).
+fn episode_title_change(old: Option<&str>, new: Option<&str>) -> bool {
+    use std::sync::LazyLock;
+    #[expect(clippy::expect_used, reason = "literal pattern is valid")]
+    static NUMBERED: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^episode\s*#?\d+$").expect("numbered episode title regex")
+    });
+    let placeholder = |title: Option<&str>| match title {
+        None => true,
+        Some(raw) => {
+            let normalized = raw.trim().to_ascii_lowercase();
+            normalized.is_empty()
+                || matches!(normalized.as_str(), "tba" | "tbd" | "tbc")
+                || NUMBERED.is_match(&normalized)
+        }
+    };
+    !placeholder(new) && old.map_or("", str::trim) != new.map_or("", str::trim)
 }
 
 async fn find_existing_episode(
@@ -720,6 +784,16 @@ async fn should_monitor_new_episode(
     } else {
         Ok(flags.into_iter().any(|flag| flag == Some(true)))
     }
+}
+
+/// One episode title change an upsert wrote (`EpisodeSync.maybe_add_title_change/3`):
+/// the old title (could be nil), the new real title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodeTitleChange {
+    pub season: i32,
+    pub episode: i32,
+    pub old: Option<String>,
+    pub new: Option<String>,
 }
 
 /// The provider metadata written onto an item by a refresh

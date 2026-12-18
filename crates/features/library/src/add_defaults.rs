@@ -11,7 +11,7 @@ use crate::hooks::UserAddPreferences;
 use crate::settings::{AUTO_SEARCH_ON_ADD, DEFAULT_SEASON_MONITORING, MONITOR_BY_DEFAULT};
 
 /// The resolved add settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AddDefaults {
     pub library_path_id: Option<String>,
     pub quality_profile_id: Option<Uuid>,

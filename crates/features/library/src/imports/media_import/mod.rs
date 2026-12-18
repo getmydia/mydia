@@ -643,6 +643,12 @@ impl Library {
         if has_unresolved {
             tracing::info!(download_id = %ctx.download.id, "Partial import complete, unresolved files flagged");
         }
+        // Write NFO metadata files when enabled for this library path
+        // (`MediaImport.finish_import/6`): after the download row and source
+        // cleanup, before notifying native media servers.
+        if let Some(media_item_id) = ctx.download.media_item_id {
+            self.write_media_nfos(media_item_id).await;
+        }
         self.notify_media_servers(None).await;
         Ok(())
     }

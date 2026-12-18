@@ -42,8 +42,7 @@ pub const MEDIA_REMATCH: WorkerDef = WorkerDef::new("Mydia.Jobs.MediaRematch")
                 mydia_jobs::JobState::Retryable,
                 mydia_jobs::JobState::Executing,
             ])),
-    )
-    .not_enqueued("the downloads Issues tab (manual match, adopt, rematch imported) that enqueues it is not ported");
+    );
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RematchError {

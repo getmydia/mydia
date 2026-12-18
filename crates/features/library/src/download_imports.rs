@@ -1,0 +1,160 @@
+//! `Mydia.Library.DownloadImports`: the media files a download imported and
+//! the re-match destination rules (`Mydia.Library.TargetResolver` +
+//! `MediaFile.library_type_compatible?/3`).
+
+use std::collections::HashMap;
+
+use mydia_db::dialect::json_text;
+use mydia_db::types::DbUuid;
+use sea_orm::sea_query::{Expr, ExprTrait as _};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use uuid::Uuid;
+
+use crate::entities::{media_files, media_items};
+use crate::hooks::LibraryPathData;
+use crate::{Library, LibraryError};
+
+/// `MediaFile.library_type_compatible?/3`: whether a library path type can
+/// hold a media item of `media_item_type` with (or without) an episode.
+/// `has_episode` true means the file belongs to an episode, so a movies-only
+/// library refuses it; a `series` library refuses a movie item; `mixed`
+/// holds anything.
+#[must_use]
+pub fn library_type_compatible(
+    library_type: &str,
+    media_item_type: Option<&str>,
+    has_episode: bool,
+) -> bool {
+    match library_type {
+        "movies" => !has_episode,
+        "series" => media_item_type != Some("movie"),
+        // `mixed` (and unknown) library types hold anything.
+        _ => true,
+    }
+}
+
+/// Where a re-match destination resolution ended (`TargetResolver.resolve/2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RematchDestination {
+    /// A compatible library path for the new target.
+    Found(LibraryPathData),
+    /// The media item is missing and no destination resolves.
+    NoLibraryPath,
+    /// The resolved library's type cannot hold the target
+    /// (`MediaFile.library_type_compatible?/3`).
+    LibraryTypeMismatch,
+}
+
+async fn imported_file_download_ids(
+    lib: &Library,
+    download_ids: &[Uuid],
+) -> Result<Vec<Option<Uuid>>, LibraryError> {
+    if download_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let values: Vec<String> = download_ids.iter().map(Uuid::to_string).collect();
+    let expr = json_text(
+        lib.db.backend(),
+        Expr::col((media_files::Entity, media_files::Column::Metadata)),
+        &["imported_from_download_id"],
+    )
+    .is_in(values);
+    let rows: Vec<(DbUuid, Option<String>)> = media_files::Entity::find()
+        .select_only()
+        .column(media_files::Column::Id)
+        .column(media_files::Column::Metadata)
+        .filter(media_files::Column::TrashedAt.is_null())
+        .filter(expr)
+        .into_tuple()
+        .all(lib.db.conn())
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(_, metadata)| {
+            metadata
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                .and_then(|value| {
+                    value
+                        .get("imported_from_download_id")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(|id| Uuid::parse_str(id).ok())
+                })
+        })
+        .collect())
+}
+
+impl Library {
+    /// `DownloadImports.list_media_files_for_download/1`: the untrashed
+    /// `media_files` ids whose `metadata.imported_from_download_id` is
+    /// `download_id`.
+    pub async fn list_media_files_for_download(
+        &self,
+        download_id: Uuid,
+    ) -> Result<Vec<Uuid>, LibraryError> {
+        let expr = json_text(
+            self.db.backend(),
+            Expr::col((media_files::Entity, media_files::Column::Metadata)),
+            &["imported_from_download_id"],
+        )
+        .eq(download_id.to_string());
+        let rows: Vec<DbUuid> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::Id)
+            .filter(media_files::Column::TrashedAt.is_null())
+            .filter(expr)
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        Ok(rows.into_iter().map(|id| id.0).collect())
+    }
+
+    /// `DownloadImports.count_imported_files_by_download/1`: untrashed
+    /// imported files per download id. Downloads with no imported files are
+    /// absent from the map.
+    pub async fn count_imported_files_by_download(
+        &self,
+        download_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, usize>, LibraryError> {
+        let mut counts = HashMap::new();
+        for id in imported_file_download_ids(self, download_ids)
+            .await?
+            .into_iter()
+            .flatten()
+        {
+            *counts.entry(id).or_insert(0) += 1;
+        }
+        Ok(counts)
+    }
+
+    /// `Queue.Rematch.rematch_imported_download/3`'s destination check:
+    /// `Mydia.Library.TargetResolver.resolve(media_item)` (no download
+    /// override) then `MediaFile.library_type_compatible?/3` against the new
+    /// target's type and whether an episode was named.
+    pub async fn rematch_destination(
+        &self,
+        media_item_id: Option<Uuid>,
+        episode_id: Option<Uuid>,
+    ) -> Result<RematchDestination, LibraryError> {
+        let Some(media_item_id) = media_item_id else {
+            return Ok(RematchDestination::NoLibraryPath);
+        };
+        let Some(item) = media_items::Entity::find_by_id(DbUuid(media_item_id))
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(RematchDestination::NoLibraryPath);
+        };
+        let Some(library_path) = self.resolve_target_library_path(&item).await? else {
+            return Ok(RematchDestination::NoLibraryPath);
+        };
+        if !library_type_compatible(
+            &library_path.r#type,
+            Some(item.r#type.as_str()),
+            episode_id.is_some(),
+        ) {
+            return Ok(RematchDestination::LibraryTypeMismatch);
+        }
+        Ok(RematchDestination::Found(library_path))
+    }
+}

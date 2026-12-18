@@ -17,8 +17,10 @@ use uuid::Uuid;
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
-    AddPreferences, DownloadActivity, DownloadImporter, LibraryPathDirectory, MediaServerNotifier,
-    MetadataLookup, SectionExclusions, SubtitleRemoval, SubtitleTracks, TorrentRemoval, WatchState,
+    AddPreferences, DownloadActivity, DownloadImporter, LibraryPathDirectory, MediaNfoWriter,
+    MediaServerNotifier, MetadataLookup, RequestAutoApprover, SectionExclusions, SubtitleRemoval,
+    SubtitleTracks, TorrentRemoval, UpgradeBackoffs, UpgradeDownloads, UpgradeJobFactory,
+    WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -61,6 +63,9 @@ pub enum LibraryError {
     /// An external dependency or provider is unavailable.
     #[error("{0}")]
     Unavailable(String),
+    /// The upgrade domain's own failure (a trash move, a hook, a DB step).
+    #[error("upgrade: {0}")]
+    Upgrades(String),
 }
 
 impl From<sea_orm::DbErr> for LibraryError {
@@ -76,7 +81,8 @@ impl Classify for LibraryError {
             LibraryError::DownloadActivity(_)
             | LibraryError::LibraryPaths(_)
             | LibraryError::WatchState(_)
-            | LibraryError::Sections(_) => ErrorKind::Internal,
+            | LibraryError::Sections(_)
+            | LibraryError::Upgrades(_) => ErrorKind::Internal,
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
             LibraryError::Invalid(_) => ErrorKind::Invalid,
@@ -109,6 +115,8 @@ pub struct Library {
     pub(crate) download_importer: Option<Arc<dyn DownloadImporter>>,
     pub(crate) media_server_notifier: Option<Arc<dyn MediaServerNotifier>>,
     pub(crate) add_preferences: Option<Arc<dyn AddPreferences>>,
+    pub(crate) request_auto_approver: Option<Arc<dyn RequestAutoApprover>>,
+    pub(crate) nfo_writer: Option<Arc<dyn MediaNfoWriter>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
@@ -120,6 +128,16 @@ pub struct Library {
     pub(crate) default_tv_path: Option<String>,
     /// The live configuration, for settings an add resolves per request.
     pub(crate) config: Option<ConfigHandle>,
+    /// Search-backoff hook for upgrade eligibility (`indexers`).
+    pub(crate) upgrade_backoffs: Option<Arc<dyn UpgradeBackoffs>>,
+    /// Download/blacklist hook for upgrade eligibility and finalize
+    /// (`downloads`).
+    pub(crate) upgrade_downloads: Option<Arc<dyn UpgradeDownloads>>,
+    /// Upgrade worker job builders (`indexers`).
+    pub(crate) upgrade_jobs: Option<Arc<dyn UpgradeJobFactory>>,
+    /// The kernel jobs handle, for enqueueing `UpgradeFinalize` and
+    /// `UpgradeSweep` from analysis and audio-preference changes.
+    pub(crate) jobs: Option<Arc<mydia_jobs::Jobs>>,
 }
 
 impl Library {
@@ -141,6 +159,8 @@ impl Library {
             download_importer: None,
             media_server_notifier: None,
             add_preferences: None,
+            request_auto_approver: None,
+            nfo_writer: None,
             events,
             generated_base: generated_media_base(),
             runtime_backends: Arc::new(Vec::new()),
@@ -148,6 +168,10 @@ impl Library {
             default_movies_path: None,
             default_tv_path: None,
             config: None,
+            upgrade_backoffs: None,
+            upgrade_downloads: None,
+            upgrade_jobs: None,
+            jobs: None,
         }
     }
 
@@ -210,6 +234,12 @@ impl Library {
         lib.download_importer = state.services.get::<dyn DownloadImporter>();
         lib.media_server_notifier = state.services.get::<dyn MediaServerNotifier>();
         lib.add_preferences = state.services.get::<dyn AddPreferences>();
+        lib.request_auto_approver = state.services.get::<dyn RequestAutoApprover>();
+        lib.nfo_writer = state.services.get::<dyn MediaNfoWriter>();
+        lib.upgrade_backoffs = state.services.get::<dyn UpgradeBackoffs>();
+        lib.upgrade_downloads = state.services.get::<dyn UpgradeDownloads>();
+        lib.upgrade_jobs = state.services.get::<dyn UpgradeJobFactory>();
+        lib.jobs = state.services.get::<mydia_jobs::Jobs>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
@@ -290,10 +320,65 @@ impl Library {
         self
     }
 
+    /// Uses `prefs` for a user's per-field add preferences
+    /// (`Media.AddDefaults.resolve/3`'s user layer). Without one, adds skip
+    /// that layer.
+    #[must_use]
+    pub fn with_add_preferences(mut self, prefs: Arc<dyn AddPreferences>) -> Self {
+        self.add_preferences = Some(prefs);
+        self
+    }
+
+    /// Uses `approver` to approve pending media requests matching a newly
+    /// added item (`MediaRequests.auto_approve_matching_requests/2`).
+    /// Without one, adds approve no requests.
+    #[must_use]
+    pub fn with_request_auto_approver(mut self, approver: Arc<dyn RequestAutoApprover>) -> Self {
+        self.request_auto_approver = Some(approver);
+        self
+    }
+
+    /// Uses `writer` for `.nfo` sidecars (`Mydia.Metadata.NfoWriter`).
+    /// Without one, no NFO is written.
+    #[must_use]
+    pub fn with_media_nfo_writer(mut self, writer: Arc<dyn MediaNfoWriter>) -> Self {
+        self.nfo_writer = Some(writer);
+        self
+    }
+
     /// Uses `quality` for quality profile names in catalog exports.
     #[must_use]
     pub fn with_quality_directory(mut self, quality: Arc<dyn QualityDirectory>) -> Self {
         self.quality = Some(quality);
+        self
+    }
+
+    /// Uses `backoffs` for upgrade candidate eligibility
+    /// (`Mydia.Upgrades.backed_off_ids/1` etc).
+    #[must_use]
+    pub fn with_upgrade_backoffs(mut self, backoffs: Arc<dyn UpgradeBackoffs>) -> Self {
+        self.upgrade_backoffs = Some(backoffs);
+        self
+    }
+
+    /// Uses `downloads` for upgrade candidate eligibility and finalize.
+    #[must_use]
+    pub fn with_upgrade_downloads(mut self, downloads: Arc<dyn UpgradeDownloads>) -> Self {
+        self.upgrade_downloads = Some(downloads);
+        self
+    }
+
+    /// Uses `factory` to build the upgrade worker jobs.
+    #[must_use]
+    pub fn with_upgrade_jobs(mut self, factory: Arc<dyn UpgradeJobFactory>) -> Self {
+        self.upgrade_jobs = Some(factory);
+        self
+    }
+
+    /// Uses `jobs` to enqueue `UpgradeFinalize` and `UpgradeSweep`.
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: Arc<mydia_jobs::Jobs>) -> Self {
+        self.jobs = Some(jobs);
         self
     }
 
@@ -383,6 +468,53 @@ impl Library {
         };
         if let Err(error) = hook.notify_all(path).await {
             tracing::warn!(%error, "Failed to notify media servers");
+        }
+    }
+
+    /// Approves pending media requests matching a newly added item
+    /// (`MediaRequests.auto_approve_matching_requests/2`); a failure is
+    /// logged and never affects the caller.
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    pub(crate) async fn auto_approve_matching_requests(
+        &self,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) {
+        let Some(hook) = &self.request_auto_approver else {
+            return;
+        };
+        match hook
+            .auto_approve(media_type, tmdb_id, tvdb_id, media_item_id, approved_by)
+            .await
+        {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(
+                media_item_id = %media_item_id,
+                count,
+                "Auto-approved pending media requests for a new library item"
+            ),
+            Err(error) => tracing::warn!(
+                media_item_id = %media_item_id,
+                %error,
+                "Failed to auto-approve pending media requests"
+            ),
+        }
+    }
+
+    /// Writes `.nfo` sidecars for `media_item_id` (`NfoWriter.maybe_write_nfos/1`);
+    /// a failure is logged and never affects the caller.
+    pub async fn write_media_nfos(&self, media_item_id: Uuid) {
+        let Some(hook) = &self.nfo_writer else {
+            return;
+        };
+        if let Err(error) = hook.maybe_write_nfos(self, media_item_id).await {
+            tracing::warn!(media_item_id = %media_item_id, %error, "NFO export failed");
         }
     }
 

@@ -2,9 +2,11 @@
 //! (`MydiaWeb.LibrarySchema.*Types`). Doc comments are the Elixir
 //! descriptions verbatim; the SDL gate compares them.
 
+use std::borrow::Cow;
+
 use async_graphql::{
-    ComplexObject, Enum, ID, InputObject, InputValueError, InputValueResult, Scalar, ScalarType,
-    SimpleObject, Value,
+    ComplexObject, Enum, ID, InputObject, InputType, InputValueError, InputValueResult, Scalar,
+    ScalarType, SimpleObject, Value, registry,
 };
 use chrono::{DateTime, Utc};
 use mydia_graphql::{GqlDate, GqlDateTime};
@@ -544,16 +546,102 @@ pub struct EventConnection {
 // Mutation inputs and payloads
 // ---------------------------------------------------------------------------
 
+/// An input field whose Elixir SDL declares a default value while an
+/// omitted field must still flow through `Media.AddDefaults.resolve/3`.
+///
+/// async-graphql's `#[graphql(default_with = "...")]` substitutes the
+/// default at parse time, which would mask `AddDefaults`: every omitted field
+/// would look explicitly set to the SDL default (`monitored: true`,
+/// `searchNow: false`, `seasonMonitoring: ALL`). Elixir's Absinthe applies
+/// those defaults too, but the add path resolves defaults per field; keeping
+/// the SDL contract while mapping an omitted field to `None` needs a wrapper
+/// whose `parse` records omission and whose synthetic default still renders
+/// as the SDL default value.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Omittable<T> {
+    /// The field was omitted (async-graphql also assigns the synthetic
+    /// [`schema_default`](Self::schema_default) here).
+    #[default]
+    Omitted,
+    /// A schema default value, only used so SDL export prints the default;
+    /// [`explicit`](Self::explicit) treats it as omitted.
+    SchemaDefault(T),
+    /// The caller sent an explicit `null`.
+    Null,
+    /// The caller sent a value.
+    Value(T),
+}
+
+impl<T> Omittable<T> {
+    /// A synthetic default that renders as `value` in the exported SDL but
+    /// leaves the resolver seeing an omitted field.
+    #[must_use]
+    pub fn schema_default(value: T) -> Self {
+        Self::SchemaDefault(value)
+    }
+
+    /// The explicit value the caller sent, if any. Both an omitted field and
+    /// an explicit `null` return `None` so defaults resolution runs.
+    #[must_use]
+    pub fn explicit(self) -> Option<T> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Omitted | Self::SchemaDefault(_) | Self::Null => None,
+        }
+    }
+}
+
+impl<T: InputType> InputType for Omittable<T> {
+    type RawValueType = T::RawValueType;
+
+    fn type_name() -> Cow<'static, str> {
+        T::type_name()
+    }
+
+    fn qualified_type_name() -> String {
+        T::type_name().to_string()
+    }
+
+    fn create_type_info(registry: &mut registry::Registry) -> String {
+        T::create_type_info(registry);
+        T::type_name().to_string()
+    }
+
+    fn parse(value: Option<Value>) -> InputValueResult<Self> {
+        match value {
+            None => Ok(Self::Omitted),
+            Some(Value::Null) => Ok(Self::Null),
+            Some(value) => T::parse(Some(value))
+                .map(Self::Value)
+                .map_err(InputValueError::propagate),
+        }
+    }
+
+    fn to_value(&self) -> Value {
+        match self {
+            Self::SchemaDefault(value) | Self::Value(value) => value.to_value(),
+            Self::Omitted | Self::Null => Value::Null,
+        }
+    }
+
+    fn as_raw_value(&self) -> Option<&Self::RawValueType> {
+        match self {
+            Self::SchemaDefault(value) | Self::Value(value) => value.as_raw_value(),
+            Self::Omitted | Self::Null => None,
+        }
+    }
+}
+
 /// A movie to add
 #[derive(InputObject, Clone, Debug)]
 pub struct AddMovieInput {
     pub tmdb_id: i32,
     pub quality_profile_id: Option<ID>,
     pub library_path_id: Option<ID>,
-    #[graphql(default_with = "Some(true)")]
-    pub monitored: Option<bool>,
-    #[graphql(default_with = "Some(false)")]
-    pub search_now: Option<bool>,
+    #[graphql(default_with = "Omittable::schema_default(true)")]
+    pub monitored: Omittable<bool>,
+    #[graphql(default_with = "Omittable::schema_default(false)")]
+    pub search_now: Omittable<bool>,
 }
 
 /// A TV show to add. Give tvdbId or tmdbId; tvdbId wins when both are set.
@@ -563,12 +651,12 @@ pub struct AddTvShowInput {
     pub tmdb_id: Option<i32>,
     pub quality_profile_id: Option<ID>,
     pub library_path_id: Option<ID>,
-    #[graphql(default_with = "Some(true)")]
-    pub monitored: Option<bool>,
-    #[graphql(default_with = "Some(SeasonMonitoring::All)")]
-    pub season_monitoring: Option<SeasonMonitoring>,
-    #[graphql(default_with = "Some(false)")]
-    pub search_now: Option<bool>,
+    #[graphql(default_with = "Omittable::schema_default(true)")]
+    pub monitored: Omittable<bool>,
+    #[graphql(default_with = "Omittable::schema_default(SeasonMonitoring::All)")]
+    pub season_monitoring: Omittable<SeasonMonitoring>,
+    #[graphql(default_with = "Omittable::schema_default(false)")]
+    pub search_now: Omittable<bool>,
 }
 
 /// A media item to remove

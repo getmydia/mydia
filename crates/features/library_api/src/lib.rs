@@ -2,11 +2,14 @@
 //! schema served at `/api/library/graphql`. See `AGENTS.md` for what it
 //! owns.
 
+pub mod add;
+pub mod api;
 pub mod entities;
 pub mod event_feed;
 pub mod http;
 pub mod revisions;
 pub mod schema;
+pub mod search;
 mod writes;
 
 use std::sync::Arc;
@@ -18,6 +21,7 @@ use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Job, Outcome, Worker, WorkerDef};
 use mydia_library::Library;
 use mydia_library::hooks::{AddPreferences, UserAddPreferences};
+use utoipa::OpenApi as _;
 use uuid::Uuid;
 
 use crate::http::EnvKey;
@@ -99,6 +103,35 @@ impl AddPreferences for AccountsAddPreferences {
     }
 }
 
+/// The `indexers` `UpgradeFinalize` hook provider: delegates the worker's
+/// call to the library slice's `Mydia.Upgrades.finalize_upgrade/1`.
+/// `provide` registers it; `start` fills it with `Library::from_state` once
+/// every slice's hooks are available.
+#[derive(Default)]
+pub struct LibraryUpgradeFinalizeProvider {
+    library: std::sync::OnceLock<Library>,
+}
+
+impl LibraryUpgradeFinalizeProvider {
+    pub fn configure(&self, library: Library) {
+        let _ = self.library.set(library);
+    }
+}
+
+#[async_trait::async_trait]
+impl mydia_indexers::hooks::UpgradeFinalize for LibraryUpgradeFinalizeProvider {
+    async fn finalize(&self, media_file_id: Uuid) -> Result<(), String> {
+        let Some(library) = self.library.get() else {
+            return Err("UpgradeFinalize provider is not configured".to_owned());
+        };
+        library
+            .finalize_upgrade(media_file_id)
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
+
 /// The `library_api` slice: `/api/library/graphql` and the revision clock.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LibraryApiFeature;
@@ -143,7 +176,11 @@ impl Feature for LibraryApiFeature {
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
-        http::routes(schema::schema())
+        http::routes(schema::schema()).merge(api::routes())
+    }
+
+    fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
@@ -151,7 +188,18 @@ impl Feature for LibraryApiFeature {
         let accounts =
             mydia_accounts::Accounts::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone());
         services.insert::<dyn AddPreferences>(Arc::new(AccountsAddPreferences { accounts }))?;
+        let finalize = Arc::new(LibraryUpgradeFinalizeProvider::default());
+        services.insert::<dyn mydia_indexers::hooks::UpgradeFinalize>(finalize.clone())?;
+        services.insert(finalize)?;
         Ok(())
+    }
+
+    /// Fills the `UpgradeFinalize` provider with the library service over the
+    /// finished `Services` registry (all cross-slice hooks resolve here).
+    fn start(&self, state: &AppState) {
+        if let Some(provider) = state.services.get::<LibraryUpgradeFinalizeProvider>() {
+            provider.configure(Library::from_state(state));
+        }
     }
 
     /// `RevisionClockBootstrap`: the sweep runs once before the server

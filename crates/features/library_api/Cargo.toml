@@ -26,10 +26,12 @@ mydia-metadata = { path = "../metadata" }
 mydia-quality = { path = "../quality" }
 mydia-system = { path = "../system" }
 sea-orm.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
 tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
+utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
@@ -40,6 +42,7 @@ mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tower.workspace = true
 uuid.workspace = true
 
 [lints]

@@ -499,6 +499,7 @@ async fn create_media_file_record(
     let now = UtcSeconds::new(lib.clock.now());
     let relative_path = relative_to_library(path, &library_path.path);
     let (quality, release_group) = filename_quality(path);
+    let supersedes_media_file_id = supersede_target(lib, ctx, media_item_id, episode_id).await?;
     let metadata = json!({
         "imported_from_download_id": ctx.download.id,
         "imported_at": lib.clock.now().to_rfc3339_opts(SecondsFormat::Secs, true),
@@ -537,7 +538,7 @@ async fn create_media_file_record(
         analyzed_at: Set(None),
         analysis_attempts: Set(0),
         last_analysis_error: Set(None),
-        supersedes_media_file_id: Set(None),
+        supersedes_media_file_id: Set(supersedes_media_file_id.map(DbUuid)),
         segment_analysis_state: Set("pending".to_owned()),
         segments_analyzed_at: Set(None),
         segment_analysis_attempts: Set(0),
@@ -676,8 +677,14 @@ async fn import_onto_upgrade_target(
     let size = file.size.or(file_size(lib, &file.path).await?).unwrap_or(0);
     match file_size(lib, dest_path).await? {
         Some(existing_size) if existing_size == size => {
-            // SIMPLIFIED(job:Mydia.Jobs.MediaImport): `Upgrades.blacklist_redundant_upgrade/2`
-            // is not ported (upgrades are Phase 4); the existing target is reused.
+            // `Upgrades.blacklist_redundant_upgrade/2`: the release imported
+            // onto the very file it targeted at the same size, so no new row
+            // exists for UpgradeFinalize to reject. Blacklist it (season
+            // packs are skipped inside the hook) or the sweep re-grabs it
+            // every night.
+            let _ = lib
+                .blacklist_redundant_upgrade(ctx.download.id, existing.id.0)
+                .await;
             tracing::info!(path = %dest_path, "Reusing existing upgrade target of the same size");
             tracing::info!(path = %dest_path, "Reusing existing media file");
             Ok(existing.clone())
@@ -891,6 +898,42 @@ fn upgrade_download(ctx: &super::ImportContext) -> bool {
         .and_then(|v| v.get("upgrade_target_media_file_id"))
         .and_then(Value::as_str)
         .is_some()
+}
+
+/// `Records.supersede_target/3`: what a newly imported file supersedes.
+/// Episodes resolve their own current best file and deliberately never fall
+/// back to the download's single target id (a season pack shares one target
+/// across many episodes); movies fall back to the target the sweep picked.
+async fn supersede_target(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    media_item_id: Option<Uuid>,
+    episode_id: Option<Uuid>,
+) -> Result<Option<Uuid>, ImportError> {
+    let Some(target_id) = ctx
+        .download
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("upgrade_target_media_file_id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+    else {
+        return Ok(None);
+    };
+    if episode_id.is_some() {
+        return lib
+            .current_best_file_id(None, episode_id)
+            .await
+            .map_err(ImportError::from_library);
+    }
+    match lib
+        .current_best_file_id(media_item_id, None)
+        .await
+        .map_err(ImportError::from_library)?
+    {
+        Some(id) => Ok(Some(id)),
+        None => Ok(Uuid::parse_str(&target_id).ok()),
+    }
 }
 
 async fn episode_has_media_file(lib: &Library, episode_id: Uuid) -> bool {

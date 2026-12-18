@@ -150,8 +150,8 @@ impl Query {
             return Err(invalid_input("Provide exactly one identifier"));
         }
         let found = if let Some(id) = id {
-            let id = super::mutation::cast_uuid(&id)
-                .ok_or_else(|| invalid_input("Invalid media item id"))?;
+            let id =
+                crate::add::cast_uuid(&id).ok_or_else(|| invalid_input("Invalid media item id"))?;
             Some(id)
         } else {
             let external = match (tmdb_id, tvdb_id, imdb_id) {

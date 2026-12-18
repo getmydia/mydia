@@ -4,17 +4,9 @@
 //! the library, metadata, indexers and downloads service APIs.
 
 use async_graphql::{Context, Error, ID, Object, Result};
-use mydia_core::auth::AuthMethod;
 use mydia_downloads::Downloads;
-use mydia_http::AppState;
-use mydia_indexers::jobs::{MOVIE_SEARCH, TV_SHOW_SEARCH};
-use mydia_jobs::{Inserted, Jobs, JobsError};
 use mydia_library::LibraryError;
-use mydia_library::add::{AddFieldError, AddMediaError, AddMediaInput, AddMediaOutcome};
-use mydia_library::add_defaults::AddDefaultsOptions;
 use mydia_library::edits::MonitoringPreset;
-use mydia_metadata::content_rating::min_age;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::types::{
@@ -23,88 +15,34 @@ use super::types::{
     RemoveMediaItemPayload, SearchPayload, UserError, UserErrorCode,
 };
 use super::{Action, LibCtx, internal, non_null};
-use crate::writes::{self, AddBase};
-
-/// `Ecto.UUID.cast/1` on a string: the 36-character hyphenated form, any
-/// case.
-pub(crate) fn cast_uuid(s: &str) -> Option<Uuid> {
-    if s.len() != 36 {
-        return None;
-    }
-    Uuid::try_parse(s).ok()
-}
+use crate::add::{
+    AddErrorCode, AddMovieRequest, AddOutcome, AddTvShowRequest, AddUserError, cast_uuid,
+};
+use crate::search::{queue_episode_search, queue_media_search, queue_season_search};
 
 /// `Mydia.LibraryApi.Principal.actor_opts/1`: a database key acts as its
 /// owner; the environment key acts as `system`/`library_api_key`.
 fn actor_opts(lib: &LibCtx) -> (&'static str, String) {
-    if lib.principal.method == AuthMethod::LibraryEnvKey {
-        ("system", "library_api_key".to_owned())
-    } else {
-        ("user", lib.principal.user_id.to_string())
-    }
+    crate::add::actor_for(&lib.principal)
 }
 
-fn jobs(state: &AppState) -> Jobs {
-    state.services.get::<Jobs>().map_or_else(
-        || Jobs::new(state.db.clone(), state.clock.clone()),
-        |jobs| (*jobs).clone(),
-    )
-}
-
-/// `Search.queue_auto_searches/2` for one media item: movie queues
-/// `MovieSearch` in `specific` mode, show `TVShowSearch` in `show` mode,
-/// both with `bypass_delay`. `ignore_availability` (the GraphQL Search
-/// action) is only added for movies, as Elixir's `auto_search_job/2` does.
-async fn queue_media_search(
-    state: &AppState,
-    media_item_id: Uuid,
-    is_show: bool,
-    ignore_availability: bool,
-) -> Result<Inserted, JobsError> {
-    let id = media_item_id.to_string();
-    let job = if is_show {
-        TV_SHOW_SEARCH.new_job(json!({
-            "mode": "show",
-            "media_item_id": id,
-            "bypass_delay": true,
-        }))
-    } else {
-        let mut args = json!({
-            "mode": "specific",
-            "media_item_id": id,
-            "bypass_delay": true,
-        });
-        if ignore_availability {
-            args["ignore_availability"] = Value::Bool(true);
-        }
-        MOVIE_SEARCH.new_job(args)
-    };
-    jobs(state).insert(job).await
-}
-
-/// `searchSeason`: `TVShowSearch` in `season` mode.
-async fn queue_season_search(
-    state: &AppState,
-    media_item_id: Uuid,
-    season: i32,
-) -> Result<Inserted, JobsError> {
-    let job = TV_SHOW_SEARCH.new_job(json!({
-        "mode": "season",
-        "media_item_id": media_item_id.to_string(),
-        "season_number": season,
-        "bypass_delay": true,
-    }));
-    jobs(state).insert(job).await
-}
-
-/// `searchEpisode`: `TVShowSearch` in `specific` mode.
-async fn queue_episode_search(state: &AppState, episode_id: Uuid) -> Result<Inserted, JobsError> {
-    let job = TV_SHOW_SEARCH.new_job(json!({
-        "mode": "specific",
-        "episode_id": episode_id.to_string(),
-        "bypass_delay": true,
-    }));
-    jobs(state).insert(job).await
+/// `UserError` from the shared add flow: camelize the argument path to the
+/// GraphQL schema's spelling and map the code enum.
+fn graphql_user_errors(errors: Vec<AddUserError>) -> Vec<UserError> {
+    errors
+        .into_iter()
+        .map(|error| {
+            let path: Vec<String> = error.field.iter().map(|f| camelize(f)).collect();
+            let fields: Vec<&str> = path.iter().map(String::as_str).collect();
+            let code = match error.code {
+                AddErrorCode::AlreadyInLibrary => UserErrorCode::AlreadyInLibrary,
+                AddErrorCode::MetadataUnavailable => UserErrorCode::MetadataUnavailable,
+                AddErrorCode::InvalidInput => UserErrorCode::InvalidInput,
+                AddErrorCode::NotFound => UserErrorCode::NotFound,
+            };
+            UserError::new(code, error.message, &fields)
+        })
+        .collect()
 }
 
 /// `UserError.from_changeset/2`'s field spelling: `snake_case` -> `camelCase`.
@@ -122,21 +60,6 @@ fn camelize(field: &str) -> String {
         }
     }
     out
-}
-
-fn add_field_errors(errors: Vec<AddFieldError>) -> Vec<UserError> {
-    errors
-        .into_iter()
-        .map(|error| {
-            let path = ["input".to_owned(), camelize(&error.field)];
-            let fields: Vec<&str> = path.iter().map(String::as_str).collect();
-            UserError::new(
-                UserErrorCode::InvalidInput,
-                format!("{} {}", error.field, error.message),
-                &fields,
-            )
-        })
-        .collect()
 }
 
 /// An item id argument: malformed, naming nothing, or the item's type.
@@ -188,43 +111,6 @@ fn add_failure(errors: Vec<UserError>) -> AddMediaPayload {
         media_item: None,
         user_errors: errors,
     }
-}
-
-fn metadata_unavailable() -> UserError {
-    UserError::new(
-        UserErrorCode::MetadataUnavailable,
-        "The metadata relay could not provide this title",
-        &[],
-    )
-}
-
-fn optional_id(value: Option<ID>, field: &[&str]) -> Result<Option<Uuid>, UserError> {
-    match value {
-        None => Ok(None),
-        Some(id) => cast_uuid(&id)
-            .map(Some)
-            .ok_or_else(|| UserError::invalid_id(field)),
-    }
-}
-
-fn add_base(
-    lib: &LibCtx,
-    quality_profile_id: Option<ID>,
-    library_path_id: Option<ID>,
-    monitored: bool,
-    monitor_new_seasons: Option<String>,
-) -> Result<AddBase, UserError> {
-    let quality_profile_id = optional_id(quality_profile_id, &["input", "qualityProfileId"])?;
-    let library_path_id = optional_id(library_path_id, &["input", "libraryPathId"])?;
-    let (actor_type, actor_id) = actor_opts(lib);
-    Ok(AddBase {
-        quality_profile_id,
-        library_path_id,
-        monitored,
-        monitor_new_seasons,
-        actor_type: actor_type.to_owned(),
-        actor_id,
-    })
 }
 
 async fn created_payload(lib: &LibCtx, id: Uuid) -> Result<AddMediaPayload> {
@@ -434,64 +320,18 @@ impl Mutation {
         let lib = LibCtx::of(ctx);
         let run = async {
             lib.authorize(Action::ManageLibrary)?;
-            let search_now = input.search_now.unwrap_or(false);
-            let user_id = (lib.principal.method != AuthMethod::LibraryEnvKey)
-                .then_some(lib.principal.user_id);
-            let defaults = lib
-                .library()
-                .resolve_add_defaults(user_id, "movie", AddDefaultsOptions::default())
-                .await;
-            let monitored = input.monitored.unwrap_or(defaults.monitored);
-            let mut base = match add_base(
-                lib,
-                input.quality_profile_id.clone(),
-                input.library_path_id.clone(),
-                monitored,
-                None,
-            ) {
-                Ok(base) => base,
-                Err(error) => return Ok(add_failure(vec![error])),
+            let request = AddMovieRequest {
+                tmdb_id: input.tmdb_id,
+                quality_profile_id: input.quality_profile_id.map(|id| id.0),
+                library_path_id: input.library_path_id.map(|id| id.0),
+                monitored: input.monitored.explicit(),
+                search_now: input.search_now.explicit(),
             };
-            base.quality_profile_id = base.quality_profile_id.or(defaults.quality_profile_id);
-            let Ok(mut resolved) = writes::resolve_movie(&lib.state, input.tmdb_id, &base).await
-            else {
-                return Ok(add_failure(vec![metadata_unavailable()]));
-            };
-            if resolved.library_path_id.is_none() {
-                resolved.library_path_id = defaults
-                    .library_path_id
-                    .as_deref()
-                    .and_then(|id| Uuid::parse_str(id).ok());
-            }
-            let rating = content_rating_for(&resolved);
-            match lib.library().add_media(resolved).await {
-                Ok(AddMediaOutcome::Created(id)) => {
-                    if let Some(rating) = rating.as_deref()
-                        && let Err(error) = lib
-                            .library()
-                            .set_content_rating(id, rating, min_age(Some(rating)))
-                            .await
-                    {
-                        tracing::warn!(
-                            media_item_id = %id,
-                            %error,
-                            "addMovie could not store the content rating"
-                        );
-                    }
-                    if search_now
-                        && let Err(error) = queue_media_search(&lib.state, id, false, false).await
-                    {
-                        tracing::warn!(
-                            media_item_id = %id,
-                            %error,
-                            "addMovie failed to queue the search on add"
-                        );
-                    }
-                    created_payload(lib, id).await
-                }
-                Ok(AddMediaOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
-                Err(AddMediaError::Validation(errors)) => Ok(add_failure(add_field_errors(errors))),
-                Err(AddMediaError::Library(error)) => Err(internal(error)),
+            match crate::add::add_movie(&lib.state, &lib.principal, request).await {
+                Err(error) => Err(internal(error)),
+                Ok(AddOutcome::Created(id)) => created_payload(lib, id).await,
+                Ok(AddOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
+                Ok(AddOutcome::Failed(errors)) => Ok(add_failure(graphql_user_errors(errors))),
             }
         };
         run.await.map_err(non_null)
@@ -506,118 +346,23 @@ impl Mutation {
         let lib = LibCtx::of(ctx);
         let run = async {
             lib.authorize(Action::ManageLibrary)?;
-            if input.tvdb_id.is_none() && input.tmdb_id.is_none() {
-                return Ok(add_failure(vec![UserError::new(
-                    UserErrorCode::InvalidInput,
-                    "Give tvdbId or tmdbId",
-                    &["input"],
-                )]));
-            }
-            let season_monitoring = input.season_monitoring;
-            let search_now = input.search_now.unwrap_or(false);
-            let user_id = (lib.principal.method != AuthMethod::LibraryEnvKey)
-                .then_some(lib.principal.user_id);
-            let defaults = lib
-                .library()
-                .resolve_add_defaults(
-                    user_id,
-                    "tv_show",
-                    AddDefaultsOptions {
-                        season_monitoring: season_monitoring
-                            .map(|preset| preset.as_str().to_owned()),
-                        ..AddDefaultsOptions::default()
-                    },
-                )
-                .await;
-            let monitored = input.monitored.unwrap_or(defaults.monitored);
-            let mut base = match add_base(
-                lib,
-                input.quality_profile_id.clone(),
-                input.library_path_id.clone(),
-                monitored,
-                Some(defaults.monitor_new_seasons().to_owned()),
-            ) {
-                Ok(base) => base,
-                Err(error) => return Ok(add_failure(vec![error])),
+            let request = AddTvShowRequest {
+                tvdb_id: input.tvdb_id,
+                tmdb_id: input.tmdb_id,
+                quality_profile_id: input.quality_profile_id.map(|id| id.0),
+                library_path_id: input.library_path_id.map(|id| id.0),
+                monitored: input.monitored.explicit(),
+                season_monitoring: input
+                    .season_monitoring
+                    .explicit()
+                    .map(|preset| preset.as_str().to_owned()),
+                search_now: input.search_now.explicit(),
             };
-            base.quality_profile_id = base.quality_profile_id.or(defaults.quality_profile_id);
-            base.library_path_id = base.library_path_id.or_else(|| {
-                defaults
-                    .library_path_id
-                    .as_deref()
-                    .and_then(|id| Uuid::parse_str(id).ok())
-            });
-            let Ok(mut resolved) =
-                writes::resolve_tv_show(&lib.state, input.tvdb_id, input.tmdb_id, &base).await
-            else {
-                return Ok(add_failure(vec![metadata_unavailable()]));
-            };
-            if resolved.library_path_id.is_none() {
-                resolved.library_path_id = defaults
-                    .library_path_id
-                    .as_deref()
-                    .and_then(|id| Uuid::parse_str(id).ok());
-            }
-            let rating = content_rating_for(&resolved);
-            match lib.library().add_media(resolved).await {
-                Ok(AddMediaOutcome::Created(id)) => {
-                    if let Some(rating) = rating.as_deref()
-                        && let Err(error) = lib
-                            .library()
-                            .set_content_rating(id, rating, min_age(Some(rating)))
-                            .await
-                    {
-                        tracing::warn!(
-                            media_item_id = %id,
-                            %error,
-                            "addTvShow could not store the content rating"
-                        );
-                    }
-                    let jobs = jobs(&lib.state);
-                    if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
-                        &jobs,
-                        id,
-                        Some(defaults.season_monitoring.as_str()),
-                        search_now,
-                    )
-                    .await
-                    {
-                        tracing::warn!(
-                            media_item_id = %id,
-                            %error,
-                            "addTvShow failed to enqueue EpisodeFetch; fetching episodes inline"
-                        );
-                        let metadata = mydia_metadata::Metadata::from_state(&lib.state);
-                        if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
-                            &metadata,
-                            &lib.library(),
-                            id,
-                            defaults.season_monitoring.as_str(),
-                        )
-                        .await
-                        {
-                            tracing::warn!(
-                                media_item_id = %id,
-                                error = %fetch_error,
-                                "addTvShow inline episode fetch failed"
-                            );
-                        }
-                        if search_now
-                            && let Err(error) =
-                                queue_media_search(&lib.state, id, true, false).await
-                        {
-                            tracing::warn!(
-                                media_item_id = %id,
-                                %error,
-                                "addTvShow failed to queue the search on add"
-                            );
-                        }
-                    }
-                    created_payload(lib, id).await
-                }
-                Ok(AddMediaOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
-                Err(AddMediaError::Validation(errors)) => Ok(add_failure(add_field_errors(errors))),
-                Err(AddMediaError::Library(error)) => Err(internal(error)),
+            match crate::add::add_tv_show(&lib.state, &lib.principal, request).await {
+                Err(error) => Err(internal(error)),
+                Ok(AddOutcome::Created(id)) => created_payload(lib, id).await,
+                Ok(AddOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
+                Ok(AddOutcome::Failed(errors)) => Ok(add_failure(graphql_user_errors(errors))),
             }
         };
         run.await.map_err(non_null)
@@ -831,16 +576,6 @@ impl Mutation {
         };
         run.await.map_err(non_null)
     }
-}
-
-fn content_rating_for(input: &AddMediaInput) -> Option<String> {
-    let raw = input.metadata_json.as_deref()?;
-    let value: Value = serde_json::from_str(raw).ok()?;
-    value
-        .get("content_rating")
-        .and_then(Value::as_str)
-        .filter(|rating| !rating.trim().is_empty())
-        .map(str::to_owned)
 }
 
 fn not_a_show(field: &[&str]) -> UserError {

@@ -201,13 +201,12 @@ impl Library {
         }
     }
 
-    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): Elixir enqueues
-    // `Mydia.Jobs.UpgradeFinalize` when a superseding file (`supersedes_media_file_id`)
-    // is first analyzed; not done until upgrades are ported (Phase 4).
     /// `Library.apply_analysis/2`. A success is a guarded write (the row
     /// still un-analyzed and unchanged since read, retried when another
     /// writer touched it); a failure charges an attempt on a row that is
-    /// still un-analyzed. `UpgradeFinalize` is not enqueued (Phase 4).
+    /// still un-analyzed. A successful analysis of a file that supersedes
+    /// another (`supersedes_media_file_id`) enqueues
+    /// `Mydia.Jobs.UpgradeFinalize` (`maybe_enqueue_upgrade_finalize/1`).
     pub async fn apply_analysis(
         &self,
         file_id: Uuid,
@@ -252,6 +251,11 @@ impl Library {
                 .exec(self.db.conn())
                 .await?;
             if written.rows_affected == 1 {
+                self.maybe_enqueue_upgrade_finalize(
+                    file_id,
+                    current.supersedes_media_file_id.map(|id| id.0),
+                )
+                .await;
                 return Ok(ApplyOutcome::Applied);
             }
         }

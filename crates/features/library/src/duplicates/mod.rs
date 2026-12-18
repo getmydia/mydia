@@ -12,14 +12,19 @@
 //! eligible group.
 //!
 //! Not ported: `send_to_review` (`Prune.send_to_review/2` and
-//! `Misfile.send_to_review/2`), which needs the import candidates. The
-//! profile ranker needs a [`ranker::ProfileScorer`] (the quality slice);
-//! without one every group is ranked by the fallback.
+//! `Misfile.send_to_review/2`), the action that detaches refused groups and
+//! misfiled files to Review. Import candidates and the review pipeline exist,
+//! but that send-to-review action and its `media_file.returned_to_review`
+//! activity entry do not. The profile ranker scores through the quality
+//! slice's `QualityDirectory` (`quality_hooks::QualityProfileScorer`) when one
+//! is attached, falling back to resolution then bitrate when there is no
+//! scorer, the item has no quality profile, or a file cannot be scored.
 
 // SIMPLIFIED(page:/admin/duplicates): `Prune.send_to_review/2` and
-// `Misfile.send_to_review/2` are not ported (they need import candidates), so
-// refused groups and misfiled files can be listed but not detached to Review
-// and the `media_file.returned_to_review` activity entry is not recorded.
+// `Misfile.send_to_review/2` are not ported (import candidates and review
+// exist; the send-to-review action itself does not), so refused groups and
+// misfiled files can be listed but not detached to Review and the
+// `media_file.returned_to_review` activity entry is not recorded.
 
 pub(crate) mod anchor;
 pub(crate) mod api;
@@ -28,6 +33,11 @@ pub mod misfile;
 pub mod names;
 pub mod ranker;
 pub(crate) mod text;
+
+/// `PathParser.parse_season_folder/1`'s segment test, shared with the
+/// metadata slice's `.nfo` writer (`NfoWriter.derive_show_root` /
+/// `detect_season_folders`).
+pub use anchor::season_from_segment;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

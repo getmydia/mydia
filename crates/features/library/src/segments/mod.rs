@@ -455,8 +455,8 @@ impl SegmentDetector {
 
     // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): files resolve only to local
     // paths under their library root; a file on an `s3://` root has no path, so
-    // its chapter read and fingerprint fail as `:path_not_resolved`. Elixir reads
-    // S3 objects through `Mydia.Storage.media_input/1`.
+    // its chapter read and fingerprint fail as `:path_not_resolved`. Elixir
+    // reads S3 objects through `Mydia.Storage.media_input/1`.
     async fn resolve(&self, rows: Vec<media_files::Model>) -> Vec<SeasonFile> {
         let ids: Vec<Uuid> = rows
             .iter()
