@@ -125,7 +125,7 @@ impl Env {
             &[&format!(
                 "INSERT INTO media_items (id, type, title, tmdb_id, tvdb_id, imdb_id, monitored, \
                  category_override, inserted_at, updated_at) \
-                 VALUES ('{id}', '{kind}', 'Title', {}, {}, {}, 1, 0, '{TS}', '{TS}')",
+                 VALUES ('{id}', '{kind}', 'Title', {}, {}, {}, TRUE, FALSE, '{TS}', '{TS}')",
                 num(tmdb_id),
                 num(tvdb_id),
                 text(imdb_id),
