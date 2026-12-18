@@ -304,7 +304,7 @@ test("delete_movie_item_deletes_everything_and_redirects", async () => {
       [`GET /api/v1/library/items/${movieId}`]: {
         body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, seasons: [], files: [] }),
       },
-      [`DELETE /api/v1/library/items/${movieId}`]: { status: 204 },
+      [`DELETE /api/v1/library/items/${movieId}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
     } as Parameters<typeof stubApi>[0],
   );
   const { router } = renderApp(`/movies/${movieId}`);
@@ -334,7 +334,7 @@ test("delete_movie_item_can_keep_files_and_flashes_preserved", async () => {
       [`GET /api/v1/library/items/${movieId}`]: {
         body: detail({ id: movieId, type: "movie", title: "Akira", original_title: null, seasons: [], files: [] }),
       },
-      [`DELETE /api/v1/library/items/${movieId}`]: { status: 204 },
+      [`DELETE /api/v1/library/items/${movieId}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
     } as Parameters<typeof stubApi>[0],
   );
   const { router } = renderApp(`/media/${movieId}`);
@@ -357,8 +357,8 @@ test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => 
   const fileB = mediaFile("00000000-0000-4000-8000-00000000f002");
   const calls = stubApi(
     routes("admin", detail({ files: [fileA, fileB] }), {
-      [`DELETE /api/v1/library/files/${fileA.id}`]: { status: 204 },
-      [`DELETE /api/v1/library/files/${fileB.id}`]: { status: 204 },
+      [`DELETE /api/v1/library/files/${fileA.id}`]: { status: 200, body: { file_delete_failed: false } },
+      [`DELETE /api/v1/library/files/${fileB.id}`]: { status: 200, body: { file_delete_failed: false } },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -384,6 +384,65 @@ test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => 
   expect(
     await screen.findByText("Moved to trash. Restore it from Configuration > Trash until it's purged."),
   ).toBeInTheDocument();
+});
+
+test("delete_item_flashes_files_that_could_not_be_removed_and_kept_folders", async () => {
+  const movieId = "00000000-0000-4000-8000-00000000c003";
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+    "GET /api/v1/library/items": { body: listing },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    [`GET /api/v1/library/items/${movieId}`]: {
+      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, seasons: [], files: [] }),
+    },
+    [`DELETE /api/v1/library/items/${movieId}`]: {
+      status: 200,
+      body: {
+        files_deleted: 1,
+        files_failed: 2,
+        folders_removed: [],
+        folders_kept: [
+          { path: "/movies/The Matrix (1999)", reason: "blocked" },
+          { path: "/movies/Locked", reason: "error", error: "eacces" },
+        ],
+      },
+    },
+  } as Parameters<typeof stubApi>[0]);
+  const { router } = renderApp(`/movies/${movieId}`);
+  await screen.findByRole("heading", { level: 1, name: "The Matrix" });
+  fireEvent.click(document.getElementById("delete-media-button")!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete The Matrix?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/movies"));
+  expect(
+    await screen.findByText(
+      "The Matrix removed, but 2 files could not be deleted from disk. Check permissions and remove them manually. Kept /movies/The Matrix (1999) because it holds other media. Couldn't remove /movies/Locked (eacces).",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("The Matrix deleted from disk.")).toBeNull();
+});
+
+test("delete_file_permanent_flashes_when_the_file_stayed_on_disk", async () => {
+  const file = mediaFile("00000000-0000-4000-8000-00000000f301");
+  stubApi(
+    routes("admin", detail({ files: [file] }), {
+      [`DELETE /api/v1/library/files/${file.id}`]: { status: 200, body: { file_delete_failed: true } },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById(`file-delete-${file.id}`)!);
+  const dialog = await screen.findByRole("dialog", { name: "Delete Media File?" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Delete permanently/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+  expect(
+    await screen.findByText(
+      "Removed the file record, but the file on disk could not be deleted. Check the file permissions and remove it manually if needed.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Media file deleted, including the file on disk")).toBeNull();
 });
 
 test("delete_file_failure_flashes_the_server_message", async () => {

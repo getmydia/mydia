@@ -133,6 +133,9 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         BatchEditBody,
         BatchReclassifyBody,
         ReclassifySummary,
+        DeleteItemResponse,
+        KeptFolder,
+        DeleteFileResponse,
         Updated,
         ListingPage,
         LibraryRow,
@@ -392,8 +395,63 @@ pub(crate) struct DeleteItemParams {
     delete_files: Option<bool>,
 }
 
+/// What deleting an item did on disk (`Mydia.Media.DiskRemoval`), the input of
+/// the SPA's `DiskRemovalFlash` texts.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryDeleteItemResponse)]
+pub(crate) struct DeleteItemResponse {
+    /// Files removed from disk.
+    files_deleted: u64,
+    /// Files that could not be removed from disk (`files_failed`).
+    files_failed: u64,
+    /// Folders removed with the item.
+    folders_removed: Vec<String>,
+    /// Folders left in place (`folders_kept`).
+    folders_kept: Vec<KeptFolder>,
+}
+
+/// A folder `DiskRemoval` kept, and why.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryKeptFolder)]
+pub(crate) struct KeptFolder {
+    path: String,
+    /// `blocked` (it holds other media) or `error` (removing it failed).
+    reason: String,
+    /// The POSIX reason when `reason` is `error` (`eacces`, ...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl From<crate::delete::DeleteMediaItemResult> for DeleteItemResponse {
+    fn from(result: crate::delete::DeleteMediaItemResult) -> Self {
+        let folders_kept = result
+            .folders_kept
+            .into_iter()
+            .map(|path| {
+                let error = result
+                    .folder_errors
+                    .iter()
+                    .find(|(failed, _)| *failed == path)
+                    .map(|(_, reason)| reason.clone());
+                KeptFolder {
+                    path,
+                    reason: if error.is_some() { "error" } else { "blocked" }.to_owned(),
+                    error,
+                }
+            })
+            .collect();
+        Self {
+            files_deleted: result.files_deleted as u64,
+            files_failed: u64::try_from(result.files_failed).unwrap_or(0),
+            folders_removed: result.folders_removed,
+            folders_kept,
+        }
+    }
+}
+
 /// Deletes a media item and, with `delete_files`, its files and empty folders
 /// (`Mydia.Media.delete_media_item/3` from `MediaLive.Show`/`MediaLive.Index`).
+/// The body is the disk-removal outcome the SPA words its flash from.
 #[utoipa::path(
     delete,
     path = "/items/{id}",
@@ -404,7 +462,7 @@ pub(crate) struct DeleteItemParams {
         DeleteItemParams
     ),
     responses(
-        (status = 204, description = "Deleted"),
+        (status = 200, description = "Deleted; what was removed from disk", body = DeleteItemResponse),
         (status = 403, description = "May not delete media"),
         (status = 404, description = "No such item, or hidden from the caller")
     )
@@ -414,14 +472,15 @@ pub(crate) async fn delete_item(
     AtLeast(p): EditorUser,
     Path(id): Path<String>,
     Query(params): Query<DeleteItemParams>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<DeleteItemResponse>, ApiError> {
     let id = parse_id(&id)?;
     let lib = library(&state);
     lib.visible_item(&p, id).await?;
     let delete_files = params.delete_files.unwrap_or(false);
-    lib.delete_media_item(id, delete_files, "system", "media_context")
+    let removal = lib
+        .delete_media_item(id, delete_files, "system", "media_context")
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(removal.into()))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -430,6 +489,15 @@ pub(crate) struct DeleteFileParams {
     /// `trash` (default), `permanent` or `library_only`
     /// (`media_live/show/file_events.ex`'s `file_delete_mode`).
     mode: Option<String>,
+}
+
+/// The outcome of a file delete.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryDeleteFileResponse)]
+pub(crate) struct DeleteFileResponse {
+    /// `{:ok, _, :file_delete_failed}`: the row went but the file on disk
+    /// could not be deleted (permanent mode only).
+    file_delete_failed: bool,
 }
 
 /// Deletes one media file: moves it to the trash, removes the row and its
@@ -444,7 +512,7 @@ pub(crate) struct DeleteFileParams {
         DeleteFileParams
     ),
     responses(
-        (status = 204, description = "Deleted"),
+        (status = 200, description = "Deleted; whether the bytes could not be removed", body = DeleteFileResponse),
         (status = 403, description = "May not delete media"),
         (status = 404, description = "No such file, or hidden from the caller"),
         (status = 409, description = "The bytes could not be moved to the trash")
@@ -455,7 +523,7 @@ pub(crate) async fn delete_file(
     AtLeast(p): EditorUser,
     Path(id): Path<String>,
     Query(params): Query<DeleteFileParams>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<DeleteFileResponse>, ApiError> {
     let id = parse_id(&id)?;
     let lib = library(&state);
     let row = media_files::Entity::find_by_id(DbUuid(id))
@@ -478,21 +546,18 @@ pub(crate) async fn delete_file(
         return Err(ApiError::not_found("Media file not found"));
     };
     lib.visible_item(&p, owner).await?;
-    match params.mode.as_deref() {
-        Some("permanent") => {
-            lib.delete_media_file(id, true).await?;
-        }
-        Some("library_only") => {
-            lib.delete_media_file(id, false).await?;
-        }
+    let file_delete_failed = match params.mode.as_deref() {
+        Some("permanent") => lib.delete_media_file(id, true).await?.file_delete_failed,
+        Some("library_only") => lib.delete_media_file(id, false).await?.file_delete_failed,
         // Elixir's `toggle_file_delete_mode` falls back to trash for a
         // missing or unrecognised mode.
         _ => {
             lib.trash_media_file(id, Some(crate::trash::TrashReason::Manual), true)
                 .await?;
+            false
         }
-    }
-    Ok(StatusCode::NO_CONTENT)
+    };
+    Ok(Json(DeleteFileResponse { file_delete_failed }))
 }
 
 /// Hands the category back to automatic classification; returns the item.

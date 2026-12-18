@@ -567,12 +567,29 @@ fn foreign_video(path: &str, name: &str) -> bool {
 }
 
 /// Result of [`finish_folder`] (`ItemFolders.finish/1`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FolderFinish {
     Removed,
     KeptBlocked,
-    KeptError,
+    /// Kept because removing it failed; the reason is the POSIX name Elixir's
+    /// `{:error, reason}` carries (`eacces`, ...), or the storage message.
+    KeptError(String),
     Absent,
+}
+
+/// `File.posix()` as Elixir names it, for the errors a folder removal can hit.
+fn posix_name(error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::PermissionDenied => "eacces".to_owned(),
+        ErrorKind::NotFound => "enoent".to_owned(),
+        ErrorKind::DirectoryNotEmpty => "enotempty".to_owned(),
+        ErrorKind::ReadOnlyFilesystem => "erofs".to_owned(),
+        ErrorKind::NotADirectory => "enotdir".to_owned(),
+        _ => error
+            .raw_os_error()
+            .map_or_else(|| error.to_string(), |code| format!("os error {code}")),
+    }
 }
 
 /// `ItemFolders.finish/1`: removes `folder` when nothing media-like beyond
@@ -615,7 +632,7 @@ pub(crate) async fn finish_folder(lib: &Library, folder: &Folder) -> FolderFinis
                 %error,
                 "Failed to remove item folder"
             );
-            FolderFinish::KeptError
+            FolderFinish::KeptError(posix_name(&error))
         }
     }
 }
@@ -663,7 +680,7 @@ async fn finish_s3_folder(lib: &Library, folder: &Folder) -> FolderFinish {
                 reason = %error.message,
                 "Could not remove item folder"
             );
-            FolderFinish::KeptError
+            FolderFinish::KeptError(error.message.clone())
         }
     }
 }

@@ -484,3 +484,175 @@ async fn library_detail_and_edit_routes() {
         assert_eq!(body["category"], "anime_series");
     }
 }
+
+/// A library path rooted at `root` and a movie in it, for the delete routes.
+async fn movie_in_library(db: &mydia_db::Db, root: &str) -> (Uuid, Uuid) {
+    let lp = Uuid::new_v4();
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{lp}', '{root}', 'movies', '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+    (movie(db, "Film", None).await, lp)
+}
+
+async fn file_row(db: &mydia_db::Db, lp: Uuid, item: Uuid, relative_path: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, \
+             inserted_at, updated_at) \
+             VALUES ('{id}', '{item}', '{lp}', '{relative_path}', 5, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+    id
+}
+
+fn read_only(path: &std::path::Path, locked: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if locked { 0o555 } else { 0o755 };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// Whether a read-only directory still lets this process delete (root).
+fn permissions_are_ignored(dir: &std::path::Path) -> bool {
+    let probe = dir.join("probe");
+    let ignored = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(probe);
+    ignored
+}
+
+#[tokio::test]
+async fn delete_item_route_reports_the_disk_removal_outcome() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().display().to_string();
+        let (item, lp) = movie_in_library(&db, &root_path).await;
+        let folder = root.path().join("Film (2020)");
+        let locked = folder.join("Locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        for name in ["film.mkv", "Other Movie.mkv", "Locked/film-b.mkv"] {
+            std::fs::write(folder.join(name), b"video").unwrap();
+        }
+        read_only(&locked, true);
+        if permissions_are_ignored(&locked) {
+            read_only(&locked, false);
+            return;
+        }
+        file_row(&db, lp, item, "Film (2020)/film.mkv").await;
+        file_row(&db, lp, item, "Film (2020)/Locked/film-b.mkv").await;
+        let admin = app.session("admin", Role::Admin).await;
+
+        let (status, body, _) = app
+            .call(
+                "DELETE",
+                &format!("/api/v1/library/items/{item}?delete_files=true"),
+                None,
+                &admin,
+            )
+            .await;
+        read_only(&locked, false);
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body["files_deleted"], json!(1), "{backend:?}");
+        assert_eq!(body["files_failed"], json!(1), "{backend:?}");
+        assert_eq!(body["folders_removed"], json!([]), "{backend:?}");
+        assert_eq!(
+            body["folders_kept"],
+            json!([{"path": folder.display().to_string(), "reason": "blocked"}]),
+            "{backend:?}"
+        );
+        assert!(!folder.join("film.mkv").exists());
+        assert!(folder.join("Other Movie.mkv").exists());
+    }
+}
+
+#[tokio::test]
+async fn delete_item_route_without_files_has_an_empty_outcome() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let item = movie(&db, "Kept", None).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let (status, body, _) = app
+            .call(
+                "DELETE",
+                &format!("/api/v1/library/items/{item}"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(
+            body,
+            json!({"files_deleted": 0, "files_failed": 0, "folders_removed": [], "folders_kept": []}),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn delete_file_route_reports_a_file_that_stayed_on_disk() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().display().to_string();
+        let (item, lp) = movie_in_library(&db, &root_path).await;
+        let folder = root.path().join("Film (2020)");
+        let locked = folder.join("Locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        for name in ["a.mkv", "b.mkv", "c.mkv", "Locked/d.mkv"] {
+            std::fs::write(folder.join(name), b"video").unwrap();
+        }
+        let admin = app.session("admin", Role::Admin).await;
+        let delete = async |id: Uuid, mode: &str| {
+            app.call(
+                "DELETE",
+                &format!("/api/v1/library/files/{id}?mode={mode}"),
+                None,
+                &admin,
+            )
+            .await
+        };
+
+        // Permanent: the row and the file go.
+        let a = file_row(&db, lp, item, "Film (2020)/a.mkv").await;
+        let (status, body, _) = delete(a, "permanent").await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body, json!({"file_delete_failed": false}), "{backend:?}");
+        assert!(!folder.join("a.mkv").exists());
+
+        // Library only: the row goes, the file stays, and that is not a failure.
+        let b = file_row(&db, lp, item, "Film (2020)/b.mkv").await;
+        let (status, body, _) = delete(b, "library_only").await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body, json!({"file_delete_failed": false}), "{backend:?}");
+        assert!(folder.join("b.mkv").exists());
+
+        // Trash (the default mode): moved, not failed.
+        let c = file_row(&db, lp, item, "Film (2020)/c.mkv").await;
+        let (status, body, _) = delete(c, "trash").await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body, json!({"file_delete_failed": false}), "{backend:?}");
+
+        // Permanent with a file that cannot be removed: the row went anyway.
+        read_only(&locked, true);
+        if permissions_are_ignored(&locked) {
+            read_only(&locked, false);
+            continue;
+        }
+        let d = file_row(&db, lp, item, "Film (2020)/Locked/d.mkv").await;
+        let (status, body, _) = delete(d, "permanent").await;
+        read_only(&locked, false);
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
+        assert_eq!(body, json!({"file_delete_failed": true}), "{backend:?}");
+        assert!(locked.join("d.mkv").exists());
+    }
+}

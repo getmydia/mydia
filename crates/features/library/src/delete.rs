@@ -37,7 +37,13 @@ pub struct DeleteMediaItemResult {
     pub files_failed: i64,
     pub files_deleted: usize,
     pub folders_removed: Vec<String>,
+    /// Every folder kept, whether it holds other media or could not be
+    /// removed (Elixir's `folders_kept`).
     pub folders_kept: Vec<String>,
+    /// The kept folders whose removal failed, with the reason (Elixir's
+    /// `{path, {:error, reason}}`); the rest of `folders_kept` hold other media
+    /// (`{path, {:blocked, _}}`).
+    pub folder_errors: Vec<(String, String)>,
 }
 
 /// `Path.rootname(path) <> ".nfo"` (`NfoWriter.delete_nfo_for_file/1`).
@@ -512,7 +518,11 @@ impl Library {
                 move_item::FolderFinish::Removed => {
                     result.folders_removed.push(folder.absolute);
                 }
-                move_item::FolderFinish::KeptBlocked | move_item::FolderFinish::KeptError => {
+                move_item::FolderFinish::KeptBlocked => {
+                    result.folders_kept.push(folder.absolute);
+                }
+                move_item::FolderFinish::KeptError(reason) => {
+                    result.folder_errors.push((folder.absolute.clone(), reason));
                     result.folders_kept.push(folder.absolute);
                 }
                 move_item::FolderFinish::Absent => {}

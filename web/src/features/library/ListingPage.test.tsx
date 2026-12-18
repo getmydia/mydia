@@ -348,8 +348,8 @@ test("rescan_works_for_editors_and_handles_already_queued_conflict", async () =>
 test("batch_delete_removes_selected_items_and_flashes", async () => {
   const calls = stubApi(
     base({}, "admin", {
-      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 204 },
-      [`DELETE /api/v1/library/items/${MATRIX}`]: { status: 204 },
+      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
     }),
   );
   renderApp("/movies");
@@ -375,10 +375,43 @@ test("batch_delete_removes_selected_items_and_flashes", async () => {
   expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
 });
 
+test("batch_delete_flashes_files_that_could_not_be_removed", async () => {
+  stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: {
+        status: 200,
+        body: { files_deleted: 0, files_failed: 1, folders_removed: [], folders_kept: [] },
+      },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: {
+        status: 200,
+        body: {
+          files_deleted: 1,
+          files_failed: 0,
+          folders_removed: [],
+          folders_kept: [{ path: "/movies/Shared", reason: "blocked" }],
+        },
+      },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete 2 Items?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete Everything" }));
+  expect(
+    await screen.findByText(
+      "2 items deleted, but 1 file could not be removed from disk. Check permissions and remove them manually. Kept /movies/Shared because it holds other media.",
+    ),
+  ).toBeInTheDocument();
+});
+
 test("batch_delete_can_choose_remove_from_library_only", async () => {
   const calls = stubApi(
     base({}, "admin", {
-      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 204 },
+      [`DELETE /api/v1/library/items/${AKIRA}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
     }),
   );
   renderApp("/movies");

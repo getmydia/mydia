@@ -455,21 +455,99 @@ export function BatchDeleteModal({
   );
 }
 
-/** `DiskRemovalFlash.for_item/3`, using the `204` the REST delete returns. */
-export function itemDeletedMessage(t: T, title: string, deleteFiles: boolean): string {
-  return deleteFiles
-    ? t("%{title} deleted from disk.", { title })
-    : t("%{title} removed from library (files preserved)", { title });
+/**
+ * What a delete removed from disk, as the REST delete answers it
+ * (`Mydia.Media.DiskRemoval`).
+ */
+export type DiskRemoval = components["schemas"]["LibraryDeleteItemResponse"];
+
+/** A flash for the layout: `DiskRemovalFlash` answers `{:info | :error, message}`. */
+export type RemovalFlash = { kind: "info" | "error"; text: string };
+
+/** A removal that removed nothing and kept nothing (a delete without `delete_files`). */
+export const NO_REMOVAL: DiskRemoval = { files_deleted: 0, files_failed: 0, folders_removed: [], folders_kept: [] };
+
+/** Several items' removals as one, like `Media.delete_media_items/2`'s. */
+export function mergeRemovals(removals: DiskRemoval[]): DiskRemoval {
+  return removals.reduce<DiskRemoval>(
+    (all, r) => ({
+      files_deleted: all.files_deleted + r.files_deleted,
+      files_failed: all.files_failed + r.files_failed,
+      folders_removed: [...all.folders_removed, ...r.folders_removed],
+      folders_kept: [...all.folders_kept, ...r.folders_kept],
+    }),
+    NO_REMOVAL,
+  );
+}
+
+const NAMED_FOLDERS = 3;
+
+function filesText(t: T, n: number): string {
+  return t.nt("%{count} file", "%{count} files", n, { count: n });
+}
+
+function itemsText(t: T, n: number): string {
+  return t.nt("%{count} item", "%{count} items", n, { count: n });
+}
+
+/** `DiskRemovalFlash.kind/1`: a failed file or folder is an error; a blocked folder only informs. */
+function removalKind(removal: DiskRemoval): "info" | "error" {
+  if (removal.files_failed > 0) return "error";
+  return removal.folders_kept.some((k) => k.reason === "error") ? "error" : "info";
+}
+
+/** `DiskRemovalFlash.folder_sentences/1`. */
+function folderSentences(t: T, removal: DiskRemoval): string[] {
+  const blocked = removal.folders_kept.filter((k) => k.reason === "blocked").map((k) => k.path);
+  const failed = removal.folders_kept
+    .filter((k) => k.reason === "error")
+    .map((k) => t("Couldn't remove %{path} (%{reason}).", { path: k.path, reason: k.error ?? "" }));
+  let blockedSentence: string[] = [];
+  if (blocked.length === 1) {
+    blockedSentence = [t("Kept %{path} because it holds other media.", { path: blocked[0]! })];
+  } else if (blocked.length > 1) {
+    const folders = blocked.slice(0, NAMED_FOLDERS).join(", ");
+    const more = blocked.length - NAMED_FOLDERS;
+    blockedSentence = [
+      more > 0
+        ? t("Kept %{count} folders that hold other media: %{folders} and %{more} more.", {
+            count: blocked.length,
+            folders,
+            more,
+          })
+        : t("Kept %{count} folders that hold other media: %{folders}.", { count: blocked.length, folders }),
+    ];
+  }
+  return [...blockedSentence, ...failed];
+}
+
+/** `DiskRemovalFlash.for_item/3`. */
+export function itemDeletedFlash(t: T, title: string, deleteFiles: boolean, removal: DiskRemoval): RemovalFlash {
+  if (!deleteFiles) {
+    return { kind: "info", text: t("%{title} removed from library (files preserved)", { title }) };
+  }
+  const headline =
+    removal.files_failed > 0
+      ? t(
+          "%{title} removed, but %{files} could not be deleted from disk. Check permissions and remove them manually.",
+          { title, files: filesText(t, removal.files_failed) },
+        )
+      : t("%{title} deleted from disk.", { title });
+  return { kind: removalKind(removal), text: [headline, ...folderSentences(t, removal)].join(" ") };
 }
 
 /** `DiskRemovalFlash.for_items/3`. */
-export function itemsDeletedMessage(t: T, count: number, deleteFiles: boolean): string {
-  return deleteFiles
-    ? t.nt("%{count} item deleted from disk.", "%{count} items deleted from disk.", count, { count })
-    : t.nt(
-        "%{count} item removed from library (files preserved)",
-        "%{count} items removed from library (files preserved)",
-        count,
-        { count },
-      );
+export function itemsDeletedFlash(t: T, count: number, deleteFiles: boolean, removal: DiskRemoval): RemovalFlash {
+  const items = itemsText(t, count);
+  if (!deleteFiles) {
+    return { kind: "info", text: t("%{items} removed from library (files preserved)", { items }) };
+  }
+  const headline =
+    removal.files_failed > 0
+      ? t(
+          "%{items} deleted, but %{files} could not be removed from disk. Check permissions and remove them manually.",
+          { items, files: filesText(t, removal.files_failed) },
+        )
+      : t("%{items} deleted from disk.", { items });
+  return { kind: removalKind(removal), text: [headline, ...folderSentences(t, removal)].join(" ") };
 }

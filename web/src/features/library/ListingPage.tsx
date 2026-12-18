@@ -18,7 +18,7 @@ import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useFlash } from "../collections/flash";
 import { HeroIcon } from "../collections/heroIcons";
 import { batchAutoSearchFlash } from "./autoSearch";
-import { BatchDeleteModal, itemsDeletedMessage } from "./deleteUi";
+import { BatchDeleteModal, itemsDeletedFlash, mergeRemovals, NO_REMOVAL, type DiskRemoval } from "./deleteUi";
 import { HeroIcon as MaskIcon } from "./HeroIcon";
 import { usePageTitle } from "./usePageTitle";
 import { Icon } from "./icons";
@@ -486,18 +486,19 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const results = await Promise.all(
         ids.map(async (id) => {
           try {
-            const { error, response } = await api.DELETE("/api/v1/library/items/{id}", {
+            const { data, error, response } = await api.DELETE("/api/v1/library/items/{id}", {
               params: { path: { id }, query: { delete_files: deleteFiles } },
             });
-            return response.ok && !error;
+            return response.ok && !error ? (data ?? NO_REMOVAL) : null;
           } catch {
-            return false;
+            return null;
           }
         }),
       );
-      return { count: results.filter(Boolean).length, failed: results.filter((ok) => !ok).length, deleteFiles };
+      const removed = results.filter((r): r is DiskRemoval => r !== null);
+      return { count: removed.length, failed: results.length - removed.length, deleteFiles, removal: mergeRemovals(removed) };
     },
-    onSuccess: ({ count, failed, deleteFiles }) => {
+    onSuccess: ({ count, failed, deleteFiles, removal }) => {
       setBatchDeleteOpen(false);
       setBatchDeleteFiles(true);
       setSelecting(false);
@@ -505,7 +506,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       if (failed > 0) {
         setFlash({ kind: "error", text: t("Failed to delete items") });
       } else {
-        setFlash({ kind: "info", text: itemsDeletedMessage(t, count, deleteFiles) });
+        setFlash(itemsDeletedFlash(t, count, deleteFiles, removal));
       }
       void refresh();
     },

@@ -3393,6 +3393,7 @@ export interface paths {
         /**
          * Deletes a media item and, with `delete_files`, its files and empty folders
          *     (`Mydia.Media.delete_media_item/3` from `MediaLive.Show`/`MediaLive.Index`).
+         *     The body is the disk-removal outcome the SPA words its flash from.
          */
         delete: operations["library_delete_item"];
         options?: never;
@@ -8710,6 +8711,34 @@ export interface components {
             job: string;
             name: string;
         };
+        /** @description The outcome of a file delete. */
+        LibraryDeleteFileResponse: {
+            /**
+             * @description `{:ok, _, :file_delete_failed}`: the row went but the file on disk
+             *     could not be deleted (permanent mode only).
+             */
+            file_delete_failed: boolean;
+        };
+        /**
+         * @description What deleting an item did on disk (`Mydia.Media.DiskRemoval`), the input of
+         *     the SPA's `DiskRemovalFlash` texts.
+         */
+        LibraryDeleteItemResponse: {
+            /**
+             * Format: int64
+             * @description Files removed from disk.
+             */
+            files_deleted: number;
+            /**
+             * Format: int64
+             * @description Files that could not be removed from disk (`files_failed`).
+             */
+            files_failed: number;
+            /** @description Folders left in place (`folders_kept`). */
+            folders_kept: components["schemas"]["LibraryKeptFolder"][];
+            /** @description Folders removed with the item. */
+            folders_removed: string[];
+        };
         LibraryEpisode: {
             /** Format: date */
             air_date?: string | null;
@@ -8979,6 +9008,14 @@ export interface components {
             conflict: boolean;
             /** Format: int64 */
             job_id: number;
+        };
+        /** @description A folder `DiskRemoval` kept, and why. */
+        LibraryKeptFolder: {
+            /** @description The POSIX reason when `reason` is `error` (`eacces`, ...). */
+            error?: string | null;
+            path: string;
+            /** @description `blocked` (it holds other media) or `error` (removing it failed). */
+            reason: string;
         };
         LibraryLatestEpisode: {
             /** Format: int32 */
@@ -18637,12 +18674,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deleted */
-            204: {
+            /** @description Deleted; whether the bytes could not be removed */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LibraryDeleteFileResponse"];
+                };
             };
             /** @description May not delete media */
             403: {
@@ -20097,12 +20136,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deleted */
-            204: {
+            /** @description Deleted; what was removed from disk */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LibraryDeleteItemResponse"];
+                };
             };
             /** @description May not delete media */
             403: {

@@ -29,7 +29,8 @@ import { FileDeleteModal,
   type DeleteMode,
   type SeasonFilePlan,
   heldSeasonEpisodeIds,
-  itemDeletedMessage,
+  itemDeletedFlash,
+  NO_REMOVAL,
   seasonFilePlan,
 } from "./deleteUi";
 import { HeroIcon } from "./HeroIcon";
@@ -412,14 +413,15 @@ function useDeletes(item: Detail) {
 
   const removeItem = useMutation({
     mutationFn: async (deleteFiles: boolean) => {
-      const { error, response } = await api.DELETE("/api/v1/library/items/{id}", {
+      const { data, error, response } = await api.DELETE("/api/v1/library/items/{id}", {
         params: { path: { id: item.id }, query: { delete_files: deleteFiles } },
       });
       if (error || !response.ok) throw new Error("delete failed", { cause: error });
+      return data ?? NO_REMOVAL;
     },
-    onSuccess: (_data, deleteFiles) => {
+    onSuccess: (removal, deleteFiles) => {
       setItemDeleteOpen(false);
-      flashNext({ kind: "info", text: itemDeletedMessage(t, item.title, deleteFiles) });
+      flashNext(itemDeletedFlash(t, item.title, deleteFiles, removal));
       void refresh(queryClient);
       void navigate({ to: item.type === "tv_show" ? "/tv" : "/movies" });
     },
@@ -432,7 +434,7 @@ function useDeletes(item: Detail) {
   const deleteFile = useMutation({
     mutationFn: async ({ file, mode }: { file: MediaFile; mode: DeleteMode }) => {
       try {
-        const { error, response } = await api.DELETE("/api/v1/library/files/{id}", {
+        const { data, error, response } = await api.DELETE("/api/v1/library/files/{id}", {
           params: { path: { id: file.id }, query: { mode } },
         });
         if (error || !response.ok) {
@@ -447,14 +449,22 @@ function useDeletes(item: Detail) {
           }
           return { ok: false, message };
         }
-        return { ok: true };
+        return { ok: true, fileDeleteFailed: data?.file_delete_failed ?? false };
       } catch {
         return { ok: false };
       }
     },
     onSuccess: (result, { mode }) => {
       setFileToDelete(null);
-      if (result.ok) {
+      if (result.ok && result.fileDeleteFailed) {
+        // `{:ok, _, :file_delete_failed}`: the row went, the file on disk stayed.
+        toastFlash(
+          "error",
+          t(
+            "Removed the file record, but the file on disk could not be deleted. Check the file permissions and remove it manually if needed.",
+          ),
+        );
+      } else if (result.ok) {
         toastFlash("info", fileDeleteSuccessMessage(t, mode));
       } else {
         toastFlash("error", result.message ?? t("Failed to delete media file"));
