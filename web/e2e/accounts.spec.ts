@@ -11,8 +11,9 @@ test("profile_updates_display_name_and_theme", async ({ page }) => {
   await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText("Profile updated successfully")).toBeVisible();
 
-  const mode = page.getByRole("radiogroup", { name: "Theme" });
-  await mode.locator("label", { hasText: /^Dark$/ }).click();
+  // Elixir's SegmentedControl: a group of buttons, one aria-pressed.
+  const mode = page.getByRole("group", { name: "Theme", exact: true });
+  await mode.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "mydia-dark");
 
@@ -22,7 +23,7 @@ test("profile_updates_display_name_and_theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
 
   // Leave the shared e2e user as found.
-  await mode.locator("label", { hasText: /^System$/ }).click();
+  await mode.getByRole("button", { name: "System", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "system");
 });
 
