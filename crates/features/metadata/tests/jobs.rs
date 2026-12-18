@@ -512,6 +512,88 @@ async fn metadata_refresh_fills_the_tvdb_id_from_tmdb_external_ids() {
     }
 }
 
+async fn refresh_show(env: &Env, show_id: Uuid) -> mydia_library::entities::media_items::Model {
+    let worker =
+        MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+    let outcome = worker
+        .perform(&dummy_job(
+            METADATA_REFRESH.name,
+            json!({"media_item_id": show_id.to_string()}),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(outcome, Outcome::Ok);
+    env.library()
+        .item_for(&system_principal(), show_id)
+        .await
+        .unwrap()
+}
+
+/// `Refresh.write_metadata/5`: the fetched provider id goes into the attrs and
+/// `ExternalIds.put_free_ids/3` fills the other provider from the metadata's
+/// cross-reference whenever the attrs lack it, so a free cross-reference
+/// replaces a stored id of the other provider. An id another item owns is
+/// reported and the stored id stays.
+#[tokio::test]
+async fn metadata_refresh_replaces_a_stored_other_provider_id_with_a_free_cross_reference() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        let rival_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 2008, 1396, 999, 'tmdb', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        let refreshed = refresh_show(&env, show_id).await;
+        assert_eq!(
+            refreshed.tvdb_id,
+            Some(81189),
+            "{backend:?}: free xref wins"
+        );
+        assert_eq!(refreshed.tmdb_id, Some(1396), "{backend:?}");
+
+        // Another show owns the cross-reference: the stored id stays.
+        env.sql(&[
+            format!("UPDATE media_items SET tvdb_id = 999 WHERE id = '{show_id}'"),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, monitored, inserted_at, updated_at) \
+                 VALUES ('{rival_id}', 'tv_show', 'Rival', 81189, TRUE, '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+        let refreshed = refresh_show(&env, show_id).await;
+        assert_eq!(
+            refreshed.tvdb_id,
+            Some(999),
+            "{backend:?}: owned xref is left out"
+        );
+    }
+}
+
+/// `Refresh.identity_attrs/1` writes `metadata.imdb_id` as is, a nil
+/// included: a refresh whose metadata has no `IMDb` id clears the stored one.
+#[tokio::test]
+async fn metadata_refresh_writes_the_fetched_imdb_id_even_when_nil() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, imdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 2008, 1396, 'tt0000001', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        let mut tmdb_show: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/relay/tmdb/tv/shows/1396.json")).unwrap();
+        tmdb_show["external_ids"] = json!({"tvdb_id": 81189});
+        env.relay.answer("/tmdb/tv/shows/1396", tmdb_show);
+
+        let refreshed = refresh_show(&env, show_id).await;
+        assert_eq!(refreshed.imdb_id, None, "{backend:?}");
+        assert_eq!(refreshed.tvdb_id, Some(81189), "{backend:?}");
+    }
+}
+
 #[tokio::test]
 async fn episode_fetch_discovers_the_tvdb_id_for_a_tmdb_only_show() {
     for backend in backends() {

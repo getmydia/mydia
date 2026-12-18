@@ -85,16 +85,6 @@ fn metadata_xrefs(metadata_json: Option<&str>) -> (Option<i32>, Option<i32>) {
     (pick("tmdb"), pick("tvdb"))
 }
 
-fn metadata_xref_imdb(metadata_json: Option<&str>) -> Option<String> {
-    let value = metadata_json.and_then(|raw| serde_json::from_str::<Value>(raw).ok())?;
-    value
-        .get("external_ids")?
-        .get("imdb")?
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-}
-
 fn metadata_xrefs_in(metadata_json: Option<&str>) -> (Option<i32>, Option<i32>) {
     metadata_xrefs(metadata_json)
 }
@@ -833,7 +823,6 @@ impl Library {
         let now = UtcSeconds::new(self.clock.now());
         let update_for_txn = update.clone();
         let xrefs = metadata_xrefs_in(update.metadata_json.as_deref());
-        let xref_imdb = metadata_xref_imdb(update.metadata_json.as_deref());
         let outcome = self
             .db
             .write_txn(move |txn| {
@@ -853,11 +842,15 @@ impl Library {
                                 .to_owned(),
                         )
                     };
-                    // `Refresh.write_metadata/4`: the fetched provider id wins,
-                    // then every missing provider id takes a free cross-reference
-                    // (`ExternalIds.put_free_ids/3`), never overwriting a stored one.
-                    let mut new_tmdb = update_for_txn.tmdb_id.or(old.tmdb_id);
-                    let mut new_tvdb = update_for_txn.tvdb_id.or(old.tvdb_id);
+                    // `Refresh.write_metadata/4`: the attrs carry the fetched
+                    // provider id, then `ExternalIds.put_free_ids/3` fills every
+                    // *absent* provider id with the metadata's free
+                    // cross-reference, so a free cross-reference replaces a
+                    // stored id of the other provider (an id another item owns
+                    // is reported and left out). An attr that stays absent
+                    // leaves the stored column untouched.
+                    let mut new_tmdb = update_for_txn.tmdb_id;
+                    let mut new_tvdb = update_for_txn.tvdb_id;
                     let mut conflicts: Vec<(String, i32, Uuid, String)> = Vec::new();
                     for (provider, slot, xref) in [
                         ("tmdb", &mut new_tmdb, xrefs.0),
@@ -892,11 +885,11 @@ impl Library {
                             }
                         }
                     }
-                    let new_imdb = update_for_txn
-                        .imdb_id
-                        .clone()
-                        .or_else(|| old.imdb_id.clone())
-                        .or(xref_imdb.clone());
+                    let new_tmdb = new_tmdb.or(old.tmdb_id);
+                    let new_tvdb = new_tvdb.or(old.tvdb_id);
+                    // `Refresh.identity_attrs/1` writes `metadata.imdb_id` as
+                    // is, a nil included.
+                    let new_imdb = update_for_txn.imdb_id.clone();
                     let mut am = row.into_active_model();
                     am.title = Set(update_for_txn.title.clone());
                     am.original_title = Set(update_for_txn.original_title.clone());
