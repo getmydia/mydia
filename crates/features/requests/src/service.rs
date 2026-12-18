@@ -15,6 +15,7 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
+use mydia_library::add_defaults::AddDefaultsOptions;
 use mydia_library::entities::media_items;
 use mydia_library::hooks::{LibraryPathDirectory, MetadataLookup, ProviderMetadata};
 use mydia_library::maintenance::reclassify::classify;
@@ -185,6 +186,16 @@ pub struct ApproveRequestInput {
     pub library_path_id: Option<Uuid>,
     #[serde(default)]
     pub monitored: Option<bool>,
+    /// `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first` or
+    /// `none`); unset falls back to the admin's preference, then the instance
+    /// setting.
+    #[serde(default)]
+    pub season_monitoring: Option<String>,
+    /// `AddDefaults.search_on_add`: queue an indexer search for a newly added
+    /// item; unset falls back to the admin's preference, then the instance
+    /// setting.
+    #[serde(default)]
+    pub search_on_add: Option<bool>,
     #[serde(default)]
     pub media_item_id: Option<Uuid>,
 }
@@ -226,6 +237,11 @@ pub struct FulfillmentContext {
     pub quality_profile_id: Option<Uuid>,
     pub library_path_id: Option<Uuid>,
     pub monitored: bool,
+    /// Resolved `AddDefaults.season_monitoring`.
+    pub season_monitoring: String,
+    /// Resolved `AddDefaults.search_on_add`: a newly created item queues its
+    /// search (a TV show's after its episodes land).
+    pub search_on_add: bool,
     /// The server's metadata lookup hook, used to resolve the title.
     pub metadata: Option<Arc<dyn MetadataLookup>>,
     /// The server's library path directory hook (for provider selection and
@@ -243,6 +259,8 @@ impl fmt::Debug for FulfillmentContext {
             .field("quality_profile_id", &self.quality_profile_id)
             .field("library_path_id", &self.library_path_id)
             .field("monitored", &self.monitored)
+            .field("season_monitoring", &self.season_monitoring)
+            .field("search_on_add", &self.search_on_add)
             .field("has_metadata", &self.metadata.is_some())
             .field("has_library_paths", &self.library_paths.is_some())
             .field("has_jobs", &self.jobs.is_some())
@@ -277,6 +295,9 @@ pub struct RequestsService {
     metadata: Option<Arc<dyn MetadataLookup>>,
     library_paths: Option<Arc<dyn LibraryPathDirectory>>,
     jobs: Option<mydia_jobs::Jobs>,
+    /// The library service wired with the server's config, add-preference
+    /// and path hooks: resolves `AddDefaults` for an approval.
+    add_defaults: Option<Library>,
 }
 
 impl fmt::Debug for RequestsService {
@@ -298,6 +319,7 @@ impl RequestsService {
             metadata: None,
             library_paths: None,
             jobs: None,
+            add_defaults: None,
         }
     }
 
@@ -331,6 +353,14 @@ impl RequestsService {
         self
     }
 
+    /// Attaches the library service that resolves `AddDefaults` for approvals
+    /// (the admin's add preferences and the instance's `media.*` settings).
+    #[must_use]
+    pub fn with_add_defaults(mut self, library: Library) -> Self {
+        self.add_defaults = Some(library);
+        self
+    }
+
     /// Builds a `RequestsService` from [`AppState`], picking up any registered
     /// [`RequestFulfillmentHook`] in `state.services`.
     pub fn from_state(state: &AppState) -> Self {
@@ -352,6 +382,9 @@ impl RequestsService {
                 .services
                 .get::<mydia_jobs::Jobs>()
                 .map(|jobs| (*jobs).clone());
+        }
+        if svc.add_defaults.is_none() {
+            svc.add_defaults = Some(Library::from_state(state));
         }
         svc
     }
@@ -716,12 +749,45 @@ impl RequestsService {
         // title's metadata and creates or links the library item; this
         // service-only fallback covers callers built without the hook.
         if let Some(hook) = &self.fulfillment {
+            // `AddDefaults.resolve/3`: the admin's explicit choice, their
+            // preference, the instance setting, then the hard fallback.
+            let (monitored, season_monitoring, search_on_add) = match &self.add_defaults {
+                Some(library) => {
+                    let defaults = library
+                        .resolve_add_defaults(
+                            Some(admin.user_id),
+                            pre_view.media_type.as_str(),
+                            AddDefaultsOptions {
+                                monitored: input.monitored,
+                                season_monitoring: input.season_monitoring.clone(),
+                                search_on_add: input.search_on_add,
+                                ..AddDefaultsOptions::default()
+                            },
+                        )
+                        .await;
+                    (
+                        defaults.monitored,
+                        defaults.season_monitoring,
+                        defaults.search_on_add,
+                    )
+                }
+                None => (
+                    input.monitored.unwrap_or(true),
+                    input
+                        .season_monitoring
+                        .clone()
+                        .unwrap_or_else(|| "all".to_owned()),
+                    input.search_on_add.unwrap_or(true),
+                ),
+            };
             let ctx = FulfillmentContext {
                 request: pre_view,
                 approved_by_id: admin.user_id,
                 quality_profile_id: input.quality_profile_id,
                 library_path_id: input.library_path_id,
-                monitored: input.monitored.unwrap_or(true),
+                monitored,
+                season_monitoring,
+                search_on_add,
                 metadata: self.metadata.clone(),
                 library_paths: self.library_paths.clone(),
                 jobs: self.jobs.clone(),

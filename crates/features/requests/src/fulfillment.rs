@@ -13,13 +13,14 @@ use async_trait::async_trait;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_events::EventBus;
+use mydia_indexers::jobs::{MOVIE_SEARCH, TV_SHOW_SEARCH};
 use mydia_library::Library;
 use mydia_library::add::{AddMediaError, AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::{
     LibraryPathDirectory, MetadataLookup, ProviderEpisode, ProviderMetadata,
 };
 use mydia_metadata::content_rating::min_age;
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::service::{
@@ -49,6 +50,15 @@ pub(crate) async fn derive_tv_metadata_source(
         0 => Some("tvdb".to_owned()),
         1 => sources.into_iter().next(),
         _ => None,
+    }
+}
+
+/// `Add.build_media_item_attrs/3`'s season-monitoring mapping: `first` and
+/// `none` mean new seasons arrive unmonitored.
+fn monitor_new_seasons(season_monitoring: &str) -> &'static str {
+    match season_monitoring {
+        "first" | "none" => "none",
+        _ => "all",
     }
 }
 
@@ -137,7 +147,9 @@ impl ResolvedMetadata {
     fn into_input(self, ctx: &FulfillmentContext) -> AddMediaInput {
         let monitor_new_seasons = match self.media_type {
             RequestMediaType::Movie => None,
-            RequestMediaType::TvShow => Some("all".to_owned()),
+            RequestMediaType::TvShow => {
+                Some(monitor_new_seasons(&ctx.season_monitoring).to_owned())
+            }
         };
         AddMediaInput {
             media_type: self.media_type.as_str().to_owned(),
@@ -408,6 +420,41 @@ impl LibraryRequestFulfillment {
         }
     }
 
+    /// `Search.maybe_queue_search/2` for a newly created item: `MovieSearch`
+    /// in `specific` mode or `TVShowSearch` in `show` mode, both with
+    /// `bypass_delay`. A failure leaves the approval standing (Elixir logs
+    /// and returns `:ok`).
+    async fn queue_search(&self, ctx: &FulfillmentContext, media_item_id: Uuid, is_show: bool) {
+        let Some(jobs) = &ctx.jobs else {
+            tracing::warn!(
+                media_item_id = %media_item_id,
+                "Approved request could not queue the search on add: no job queue"
+            );
+            return;
+        };
+        let id = media_item_id.to_string();
+        let job = if is_show {
+            TV_SHOW_SEARCH.new_job(json!({
+                "mode": "show",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        } else {
+            MOVIE_SEARCH.new_job(json!({
+                "mode": "specific",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        };
+        if let Err(error) = jobs.insert(job).await {
+            tracing::warn!(
+                media_item_id = %media_item_id,
+                %error,
+                "Approved request failed to queue the search on add"
+            );
+        }
+    }
+
     async fn fetch_episodes_inline(
         &self,
         metadata: &dyn MetadataLookup,
@@ -415,6 +462,7 @@ impl LibraryRequestFulfillment {
         provider_type: &str,
         provider_id: i64,
         media_item_id: Uuid,
+        season_monitoring: &str,
     ) {
         let fetched = match fetch_metadata(
             metadata,
@@ -447,7 +495,7 @@ impl LibraryRequestFulfillment {
             return;
         }
         if let Err(error) = library
-            .apply_initial_season_monitoring(media_item_id, "all")
+            .apply_initial_season_monitoring(media_item_id, season_monitoring)
             .await
         {
             tracing::warn!(
@@ -524,8 +572,8 @@ impl RequestFulfillmentHook for LibraryRequestFulfillment {
                     && let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
                         jobs,
                         media_item_id,
-                        Some("all"),
-                        false,
+                        Some(ctx.season_monitoring.as_str()),
+                        ctx.search_on_add,
                     )
                     .await
                 {
@@ -540,9 +588,15 @@ impl RequestFulfillmentHook for LibraryRequestFulfillment {
                         &provider_type,
                         provider_id,
                         media_item_id,
+                        &ctx.season_monitoring,
                     )
                     .await;
+                    if ctx.search_on_add {
+                        self.queue_search(ctx, media_item_id, true).await;
+                    }
                 }
+            } else if ctx.search_on_add {
+                self.queue_search(ctx, media_item_id, false).await;
             }
         }
 

@@ -4444,6 +4444,7 @@ dependencies = [
  "mydia-db",
  "mydia-events",
  "mydia-http",
+ "mydia-indexers",
  "mydia-jobs",
  "mydia-library",
  "mydia-metadata",

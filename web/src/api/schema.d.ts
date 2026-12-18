@@ -6409,6 +6409,18 @@ export interface components {
             monitored?: boolean | null;
             /** Format: uuid */
             quality_profile_id?: string | null;
+            /**
+             * @description `AddDefaults.search_on_add`: queue an indexer search for a newly added
+             *     item; unset falls back to the admin's preference, then the instance
+             *     setting.
+             */
+            search_on_add?: boolean | null;
+            /**
+             * @description `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first` or
+             *     `none`); unset falls back to the admin's preference, then the instance
+             *     setting.
+             */
+            season_monitoring?: string | null;
         };
         /** @description `TrashStore.audit/0`'s result. */
         Audit: {

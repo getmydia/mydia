@@ -317,6 +317,21 @@ impl TestApp {
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
     ) -> Self {
+        Self::build(backend, hook, entries, false).await
+    }
+
+    /// As [`Self::new_with_metadata`], with the job queue registered so an
+    /// approval can enqueue `EpisodeFetch` and the search jobs.
+    async fn new_with_jobs(backend: mydia_db::Backend, entries: HashMap<i64, String>) -> Self {
+        Self::build(backend, None, entries, true).await
+    }
+
+    async fn build(
+        backend: mydia_db::Backend,
+        hook: Option<Arc<dyn RequestFulfillmentHook>>,
+        entries: HashMap<i64, String>,
+        with_jobs: bool,
+    ) -> Self {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db().clone();
         execute_all(&db, SEED_USERS).await;
@@ -346,6 +361,14 @@ impl TestApp {
             .unwrap();
         if let Some(hook) = hook {
             services.insert::<dyn RequestFulfillmentHook>(hook).unwrap();
+        }
+        if with_jobs {
+            services
+                .insert::<mydia_jobs::Jobs>(Arc::new(mydia_jobs::Jobs::new(
+                    ctx.db.clone(),
+                    ctx.clock.clone(),
+                )))
+                .unwrap();
         }
         feature.provide(&ctx, &mut services).unwrap();
         let state = AppState {
@@ -1261,7 +1284,7 @@ async fn approval_adds_a_movie_to_the_library_with_options_and_activity() {
                 ),
                 format!(
                     "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
-                     VALUES ('{lp_id}', '/movies', 'movies', 1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+                     VALUES ('{lp_id}', '/movies', 'movies', true, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
                 ),
             ],
         )
@@ -1405,6 +1428,126 @@ async fn approval_adds_a_tv_show_with_tvdb_metadata_and_episodes() {
             .unwrap();
         assert_eq!(eps.len(), 2, "{backend:?}");
         assert!(eps.iter().all(|ep| ep.monitored == Some(true)));
+    }
+}
+
+async fn jobs_for(app: &TestApp, worker: &str) -> Vec<mydia_jobs::Job> {
+    let jobs = mydia_jobs::Jobs::new(
+        app.test_db.db().clone(),
+        Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap(),
+        )),
+    );
+    jobs.history(&mydia_jobs::HistoryFilter {
+        worker: Some(worker.to_owned()),
+        ..mydia_jobs::HistoryFilter::default()
+    })
+    .await
+    .unwrap()
+}
+
+async fn submit_and_approve(
+    app: &TestApp,
+    media_type: &str,
+    tmdb_id: i64,
+    approve_body: Value,
+) -> Uuid {
+    let (status, created) = app
+        .call(
+            "POST",
+            "/api/v1/requests",
+            Some("carol-token"),
+            Some(json!({ "media_type": media_type, "title": "Req", "tmdb_id": tmdb_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let req_id = created["id"].as_str().unwrap().to_owned();
+    let (status, approved) = app
+        .call(
+            "POST",
+            &format!("/api/v1/requests/{req_id}/approve"),
+            Some("admin-token"),
+            Some(approve_body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    Uuid::parse_str(approved["media_item_id"].as_str().unwrap()).unwrap()
+}
+
+/// `MediaRequests.approve_request/4` takes `search_on_add` from `AddDefaults`:
+/// approving a movie queues `MovieSearch` when the setting says so, and
+/// nothing when it does not.
+#[tokio::test]
+async fn approval_queues_a_movie_search_only_when_search_on_add_is_set() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            424_242_i64,
+            json!({ "title": "Searched", "year": 2021 }).to_string(),
+        );
+        entries.insert(
+            424_243_i64,
+            json!({ "title": "Quiet", "year": 2021 }).to_string(),
+        );
+        let app = TestApp::new_with_jobs(backend, entries).await;
+
+        let quiet =
+            submit_and_approve(&app, "movie", 424_243, json!({ "search_on_add": false })).await;
+        assert!(
+            jobs_for(&app, "Mydia.Jobs.MovieSearch").await.is_empty(),
+            "{backend:?}: search_on_add=false queues nothing"
+        );
+
+        let searched =
+            submit_and_approve(&app, "movie", 424_242, json!({ "search_on_add": true })).await;
+        let searches = jobs_for(&app, "Mydia.Jobs.MovieSearch").await;
+        assert_eq!(searches.len(), 1, "{backend:?}");
+        assert_eq!(
+            searches[0].args["media_item_id"],
+            json!(searched.to_string()),
+            "{backend:?}"
+        );
+        assert_eq!(searches[0].args["mode"], "specific", "{backend:?}");
+        assert_eq!(searches[0].args["bypass_delay"], true, "{backend:?}");
+        assert_ne!(searched, quiet);
+    }
+}
+
+/// A TV approval hands `season_monitoring` and `search_on_add` to
+/// `EpisodeFetch` (which searches once episodes exist) and stores the
+/// `monitor_new_seasons` the season mode maps to.
+#[tokio::test]
+async fn approval_applies_season_monitoring_and_search_on_add_to_a_tv_show() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            7_777_i64,
+            json!({ "title": "Show", "year": 2020 }).to_string(),
+        );
+        let app = TestApp::new_with_jobs(backend, entries).await;
+
+        let item_id = submit_and_approve(
+            &app,
+            "tv_show",
+            7_777,
+            json!({ "season_monitoring": "first", "search_on_add": true }),
+        )
+        .await;
+
+        let row = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .expect("fulfilled show");
+        assert_eq!(
+            row.monitor_new_seasons.as_deref(),
+            Some("none"),
+            "{backend:?}"
+        );
+        let fetches = jobs_for(&app, "Mydia.Jobs.EpisodeFetch").await;
+        assert_eq!(fetches.len(), 1, "{backend:?}");
+        assert_eq!(fetches[0].args["season_monitoring"], "first", "{backend:?}");
+        assert_eq!(fetches[0].args["search_on_add"], true, "{backend:?}");
     }
 }
 
