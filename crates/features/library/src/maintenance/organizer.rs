@@ -587,3 +587,49 @@ fn error_detail(
         reason: Some(reason.to_owned()),
     }
 }
+
+#[cfg(test)]
+mod partial_name_tests {
+    use super::{partial_path, phash2};
+
+    /// `:erlang.phash2/1` of each binary, from the Erlang runtime
+    /// (`elixir -e 'IO.puts(:erlang.phash2("..."))'`). The lengths cover every
+    /// remainder of the 12-byte blocks and non-ASCII bytes (a destination is
+    /// never empty, and the empty binary is hashed differently by Erlang).
+    #[test]
+    fn phash2_matches_the_erlang_runtime() {
+        for (input, want) in [
+            ("a", 112_802_447),
+            ("abcd", 132_321_803),
+            ("abcde", 101_564_595),
+            ("abcdefgh", 72_227_102),
+            ("abcdefghi", 74_573_224),
+            ("abcdefghijk", 96_993_671),
+            ("abcdefghijkl", 15_432_855),
+            ("abcdefghijklm", 11_441_572),
+            ("/lib/a.mkv", 21_651_767),
+            ("/m/Film (2020)/film.mkv", 122_430_637),
+            (
+                "/media/movies/The Matrix (1999)/The Matrix (1999) - 1080p.mkv",
+                108_124_941,
+            ),
+            ("/tmp/émilie/Ünicode ✓.mkv", 72_506_752),
+        ] {
+            assert_eq!(phash2(input.as_bytes()), want, "{input:?}");
+        }
+    }
+
+    /// `FileOrganizer.partial_path/1`:
+    /// `Path.join(Path.dirname(dest), ".mydia-partial-#{:erlang.phash2(dest)}")`.
+    #[test]
+    fn partial_path_is_a_hidden_sibling_named_by_the_destination_hash() {
+        assert_eq!(
+            partial_path("/m/Film (2020)/film.mkv"),
+            std::path::PathBuf::from("/m/Film (2020)/.mydia-partial-122430637")
+        );
+        assert_eq!(
+            partial_path("/lib/a.mkv"),
+            std::path::PathBuf::from("/lib/.mydia-partial-21651767")
+        );
+    }
+}

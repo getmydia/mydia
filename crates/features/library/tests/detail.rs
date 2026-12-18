@@ -752,6 +752,102 @@ async fn apply_episode_monitoring_presets_match_elixir() {
     }
 }
 
+/// `Media.create_media_item/3`'s `apply_initial_season_monitoring/2`: "future"
+/// and "none" go through `Monitoring.apply_episode_monitoring/2`, which writes
+/// its `media_item.updated` audit record (as `user`/`media_context`) even when
+/// the show has no episodes yet; "all", "first" and "latest" write none, and an
+/// unmonitored show is left alone.
+#[tokio::test]
+async fn initial_season_monitoring_records_activity_for_future_and_none_only() {
+    let audit = |show: Uuid, mode: &str| ActivityRecord {
+        category: "media".into(),
+        kind: "media_item.updated".into(),
+        actor_type: Some("user".into()),
+        actor_id: Some("media_context".into()),
+        resource_type: Some("media_item".into()),
+        resource_id: Some(show),
+        severity: Severity::Info,
+        metadata: json!({
+            "title": "Show",
+            "media_type": "tv_show",
+            "reason": format!("Applied '{mode}' monitoring to episodes"),
+        }),
+    };
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let bus = EventBus::new(32);
+        let mut records = bus.subscribe::<ActivityRecord>();
+        let l = lib_on(db, bus.clone());
+
+        let show = fx.insert_show(Item::new("Show")).await;
+        for (season, episode, aired) in [(1, 1, "2026-01-01"), (2, 1, "2026-07-01")] {
+            fx.insert_episode_with(show, &Episode::new(season, episode).aired(aired))
+                .await;
+        }
+
+        // "all" never touches episodes; "first" and "latest" rewrite them
+        // without an audit record.
+        for mode in ["all", "first", "latest"] {
+            l.apply_initial_season_monitoring(show, mode).await.unwrap();
+            assert!(
+                matches!(records.try_recv(), Err(TryRecvError::Empty)),
+                "{backend:?} {mode}: no audit record"
+            );
+        }
+
+        // "future": only the episode that has not aired is monitored.
+        assert_eq!(
+            l.apply_initial_season_monitoring(show, "future")
+                .await
+                .unwrap(),
+            2,
+            "{backend:?}"
+        );
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([((1, 1), false), ((2, 1), true)]),
+            "{backend:?}"
+        );
+        assert_eq!(record(&mut records), audit(show, "future"), "{backend:?}");
+
+        // "none": nothing is monitored.
+        l.apply_initial_season_monitoring(show, "none")
+            .await
+            .unwrap();
+        assert!(
+            monitored_flags(db, show).await.values().all(|m| !m),
+            "{backend:?}"
+        );
+        assert_eq!(record(&mut records), audit(show, "none"), "{backend:?}");
+
+        // A show with no episodes yet still gets the record, and writes nothing.
+        let empty = fx.insert_show(Item::new("Show")).await;
+        for mode in ["future", "none"] {
+            assert_eq!(
+                l.apply_initial_season_monitoring(empty, mode)
+                    .await
+                    .unwrap(),
+                0
+            );
+            assert_eq!(record(&mut records), audit(empty, mode), "{backend:?}");
+        }
+
+        // An unmonitored show is left alone.
+        let off = fx.insert_show(Item::new("Show").monitored(false)).await;
+        fx.insert_episode_with(off, &Episode::new(1, 1).aired("2026-07-01"))
+            .await;
+        l.apply_initial_season_monitoring(off, "future")
+            .await
+            .unwrap();
+        assert!(
+            matches!(records.try_recv(), Err(TryRecvError::Empty)),
+            "{backend:?}"
+        );
+    }
+}
+
 /// Sorts object keys recursively, so two values compare regardless of key
 /// order.
 fn sorted(v: Value) -> Value {
