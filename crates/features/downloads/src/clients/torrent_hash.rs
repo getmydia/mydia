@@ -9,13 +9,9 @@ use sha1::{Digest, Sha1};
 use crate::clients::{ClientError, http};
 use crate::model::TorrentInput;
 
-/// Extract the v1 info hash from a torrent input. Hex is uppercase by default
-/// (Elixir's `case: :upper`), lowercase when `lowercase` is set.
-pub async fn extract(input: TorrentInput, lowercase: bool) -> Result<String, ClientError> {
-    extract_with_net(input, lowercase, &Client::direct()).await
-}
-
-/// Like [`extract`], fetching a URL input through `net` (Elixir's
+/// Extract the v1 info hash from a torrent input (hex uppercase by default,
+/// Elixir's `case: :upper`, lowercase when `lowercase` is set), fetching a URL
+/// input through `net` (Elixir's
 /// `Egress.get(:indexers, ...)`).
 pub async fn extract_with_net(
     input: TorrentInput,

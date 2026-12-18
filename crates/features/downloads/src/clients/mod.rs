@@ -137,14 +137,21 @@ pub struct AdapterConfig {
 }
 
 impl AdapterConfig {
-    /// The client to fetch an indexer URL with: the indexer egress category
-    /// when the service attached one, else the never-proxied client used by
-    /// direct adapter calls and tests.
-    #[must_use]
-    pub fn indexer_net(&self) -> mydia_net::Client {
-        self.indexer_client
-            .clone()
-            .unwrap_or_else(mydia_net::Client::direct)
+    /// The client to fetch an indexer URL with: the indexers egress category
+    /// client the download service attached (`Downloads::adapter_config`).
+    /// Without one the fetch is refused rather than sent direct, so an
+    /// unattached config can never bypass the indexers proxy or VPN gate
+    /// (Elixir's `Egress.get(:indexers, ..)` always applies it).
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::InvalidConfig`] when no indexers client was attached.
+    pub fn indexer_net(&self) -> Result<mydia_net::Client, ClientError> {
+        self.indexer_client.clone().ok_or_else(|| {
+            ClientError::invalid_config(
+                "no indexers egress client attached to this adapter config; refusing a direct fetch",
+            )
+        })
     }
 
     /// A string under `connection_settings`.

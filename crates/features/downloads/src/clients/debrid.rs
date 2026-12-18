@@ -1064,7 +1064,12 @@ impl DownloadClient for Debrid {
         api_key(config)?;
         let input = match input {
             TorrentInput::Url(url) if !url.starts_with("magnet:") => {
-                let reply = http::send(http::request(Method::Get, url)).await?;
+                // A release's .torrent link is indexer traffic (Elixir
+                // `Egress.get(:indexers, ..)`); the provider API calls stay
+                // on the direct client.
+                let reply =
+                    http::send_with(&config.indexer_net()?, http::request(Method::Get, url))
+                        .await?;
                 if !(200..300).contains(&reply.status) {
                     return Err(ClientError::api_error(format!(
                         "Failed to download torrent: HTTP {}",

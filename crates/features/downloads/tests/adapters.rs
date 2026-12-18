@@ -46,7 +46,9 @@ fn config(client_type: ClientType, base_url: &str) -> AdapterConfig {
         priority_profile: json!({}),
         download_directory: None,
         incomplete_grace_minutes: None,
-        indexer_client: None,
+        // The tests' fake servers are loopback; the production service
+        // attaches the indexers egress client instead.
+        indexer_client: Some(mydia_net::Client::direct()),
     }
 }
 
@@ -1231,4 +1233,53 @@ async fn debrid_adapter_supports_all_four_providers() {
         adapter.test_connection(&bad).await,
         Err(ClientError::InvalidConfig(_))
     ));
+}
+
+/// Elixir's `Debrid.fetch_torrent_bytes/1` is `Egress.get(:indexers, url)`:
+/// a release's `.torrent` link goes through the indexers client, and an
+/// adapter config without one refuses instead of fetching direct.
+#[tokio::test]
+async fn debrid_torrent_url_uses_the_indexers_client_and_never_goes_direct() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    let proxy = Router::new().fallback(move |uri: axum::http::Uri| {
+        let log = Arc::clone(&log);
+        async move {
+            log.lock().unwrap().push(uri.to_string());
+            StatusCode::NOT_FOUND
+        }
+    });
+    let proxy_url = spawn_router(proxy).await;
+    let adapter = adapter_for(ClientType::Debrid);
+    let torrent_url = "http://torrents.example.test/release.torrent".to_owned();
+
+    let mut cfg = config(ClientType::Debrid, "http://127.0.0.1:9");
+    cfg.api_key = Some("secret".to_owned());
+    cfg.connection_settings = json!({"provider": "real_debrid", "base_url": "http://127.0.0.1:9"});
+    cfg.indexer_client = Some(mydia_net::Client::for_proxy(
+        &url::Url::parse(&proxy_url).unwrap(),
+        &[],
+    ));
+    let err = adapter
+        .add_torrent(
+            &cfg,
+            TorrentInput::Url(torrent_url.clone()),
+            &AddOptions::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("HTTP 404"), "{err}");
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        ["http://torrents.example.test/release.torrent"],
+        "the fetch went through the proxy"
+    );
+
+    cfg.indexer_client = None;
+    let err = adapter
+        .add_torrent(&cfg, TorrentInput::Url(torrent_url), &AddOptions::default())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ClientError::InvalidConfig(_)), "{err}");
+    assert_eq!(seen.lock().unwrap().len(), 1, "no second (direct) fetch");
 }

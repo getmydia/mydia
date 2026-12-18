@@ -202,7 +202,7 @@ impl DownloadClient for Blackhole {
             }
             TorrentInput::Url(url) => {
                 let reply = http::send_with(
-                    &config.indexer_net(),
+                    &config.indexer_net()?,
                     http::request(mydia_net::Method::Get, url),
                 )
                 .await?;

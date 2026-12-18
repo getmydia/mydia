@@ -454,7 +454,7 @@ impl DownloadClient for Rtorrent {
         opts: &AddOptions,
     ) -> Result<String, ClientError> {
         let hash =
-            torrent_hash::extract_with_net(input.clone(), false, &config.indexer_net()).await?;
+            torrent_hash::extract_with_net(input.clone(), false, &config.indexer_net()?).await?;
         let mut params = vec![XmlValue::String(String::new())];
         let method = match input {
             TorrentInput::Magnet(magnet) | TorrentInput::Url(magnet) => {
