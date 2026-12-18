@@ -40,9 +40,13 @@ notes = "SettingDef registered (`MONITOR_BY_DEFAULT`, bool, default true); consu
 
 [[entry]]
 id = "config:media.movies_auto_organize"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); consumer belongs to downstream media ingest/library path creation."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+]
+notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `MOVIES_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`), and carried onto a startup-synced row when enabled."
 
 [[entry]]
 id = "config:media.movies_path"
@@ -50,9 +54,10 @@ status = "verified"
 evidence = [
     "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
     "mydia-settings::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
     "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
 ]
-notes = "Overlay key in the media section (not direct lookup): no default, env `MOVIES_PATH`; consumed by the settings slice as a read-only runtime library path of type movies (behind `LIBRARY_PATH_<N>` entries on the same path). Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
+notes = "Overlay key in the media section (not direct lookup): no default, env `MOVIES_PATH`; consumed by the settings slice as a read-only runtime library path of type movies (behind `LIBRARY_PATH_<N>` entries on the same path), synced into a `from_env` `library_paths` row at startup by `LibraryPathSync` (settings' after_start) so scans and imports use it. Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:media.season_refresh_threshold_hours"
@@ -71,9 +76,13 @@ notes = "Read by the trash cleanup (`Library::trash_cleanup`) and the trash page
 
 [[entry]]
 id = "config:media.tv_auto_organize"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); consumer belongs to downstream media ingest/library path creation."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-settings::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+]
+notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); read by the settings slice as the `auto_organize` flag of the runtime `TV_PATH` library path (`RuntimeConfig.get_runtime_library_paths/0`), and carried onto a startup-synced row when enabled."
 
 [[entry]]
 id = "config:media.tv_path"
@@ -81,9 +90,10 @@ status = "verified"
 evidence = [
     "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
     "mydia-settings::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
     "mydia-settings::library_paths::options_are_slim_and_disambiguated",
 ]
-notes = "Overlay key in the media section (not direct lookup): no default, env `TV_PATH`; consumed by the settings slice as a read-only runtime library path of type series (behind `LIBRARY_PATH_<N>` entries on the same path). Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
+notes = "Overlay key in the media section (not direct lookup): no default, env `TV_PATH`; consumed by the settings slice as a read-only runtime library path of type series (behind `LIBRARY_PATH_<N>` entries on the same path), synced into a `from_env` `library_paths` row at startup by `LibraryPathSync` (settings' after_start) so scans and imports use it. Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:storage_backends.access_key_id"
@@ -2595,7 +2605,7 @@ evidence = [
     "mydia-library::imports::apply_drain_clears_terminal_errors_and_retries_nonterminal_ones_until_final",
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
 ]
-notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain sweeps queued accept anchors in pages of 25, promotes each group through CandidatePromotion, clears terminal refusals with queue_error (per-file reasons for no_file_imported), retries nonterminal failures, and on the final attempt returns stuck groups to review with the retry-exhausted message. SIMPLIFIED: promotion NFO finalize and subtitle sidecar reconciliation are not ported (see job:Mydia.Jobs.ImportRun)."
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain sweeps queued accept anchors in pages of 25, promotes each group through CandidatePromotion (including sidecar subtitle reconciliation after the promotion transaction commits), clears terminal refusals with queue_error (per-file reasons for no_file_imported), retries nonterminal failures, and on the final attempt returns stuck groups to review with the retry-exhausted message. SIMPLIFIED: promotion NFO finalize is not ported (see job:Mydia.Jobs.ImportRun)."
 [[entry]]
 id = "job:Mydia.Jobs.DeleteImportCandidates"
 status = "ported"
@@ -2647,7 +2657,7 @@ evidence = [
     "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
     "mydia-metadata::matcher::metadata_lookup_fetches_provider_metadata_and_matches_candidates",
 ]
-notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy, updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize and subtitle sidecar reconciliation after promotion are skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
+notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy (promotion reconciles sidecar subtitles), updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize after promotion is skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
@@ -2655,8 +2665,9 @@ evidence = [
     "mydia-library::maintenance::library_move_plans_previews_executes_and_handles_cancel",
     "mydia-library::maintenance::sidecars_follow_longest_prefix_ownership_in_multi_version_folders",
     "mydia-library::maintenance::sidecars_tie_break_by_file_ranking",
+    "mydia-subtitles::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. Sidecars of every form (subtitles, `.nfo`, `.edl`, `-thumb` images) are chosen through `Subtitles.Sidecars.owned_by/2` (`LibraryMove.Sidecars.for/1`): the sibling of the same directory and library path with the longest basename prefix owns each entry, ties broken by `FileRanking.best/1`. SIMPLIFIED: subtitle rows' `file_path` is repointed via `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it, and media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
+notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. Sidecars of every form (subtitles, `.nfo`, `.edl`, `-thumb` images) are chosen through `Subtitles.Sidecars.owned_by/2` (`LibraryMove.Sidecars.for/1`): the sibling of the same directory and library path with the longest basename prefix owns each entry, ties broken by `FileRanking.best/1`; moved sidecars repoint their `subtitles.file_path` rows via `SubtitleTracks::repoint_paths` (and leftovers do too). SIMPLIFIED: media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRename"
@@ -2666,8 +2677,9 @@ evidence = [
     "mydia-library::maintenance::sidecars_follow_longest_prefix_ownership_in_multi_version_folders",
     "mydia-library::maintenance::sidecars_tie_break_by_file_ranking",
     "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
+    "mydia-subtitles::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. Sidecars use the same longest-prefix ownership rule as `LibraryMove`. SIMPLIFIED: subtitle rows' `file_path` repointing uses `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it."
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. Sidecars use the same longest-prefix ownership rule as `LibraryMove`, and their `subtitles.file_path` rows are repointed through `SubtitleTracks::repoint_paths`."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryReorganize"
@@ -2676,7 +2688,7 @@ evidence = [
     "mydia-library::maintenance::library_reorganize_moves_category_paths_and_prunes_empty_dirs",
     "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
 ]
-notes = "Queue media, max_attempts 1; reorganizes files by category paths, prunes empty dirs, emits `library.reorganize_*`, triggered by `POST /api/v1/library/paths/{id}/reorganize`. SIMPLIFIED: `LibraryPathDirectory::category_paths` defaults to an empty map until `settings` overrides it with stored `category_paths`."
+notes = "Queue media, max_attempts 1; reorganizes files by category paths (stored `library_paths.category_paths` through `LibraryPathDirectory::category_paths`), prunes empty dirs, emits `library.reorganize_*`, triggered by `POST /api/v1/library/paths/{id}/reorganize`."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryScanScheduler"
@@ -2694,9 +2706,10 @@ evidence = [
     "mydia-library::scan::an_empty_or_missing_library_marks_nothing_missing",
     "mydia-library::scan::the_scanner_job_scans_by_id_by_type_and_all_monitored",
     "mydia-library::scan::parse::tests::parsed_sample_trailer_and_extra_flags_follow_sample_detector",
+    "mydia-library::scan::scan_reconciles_sidecar_subtitles_through_the_library_service",
     "mydia-settings::library_paths::record_scan_writes_the_scan_columns",
 ]
-notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max). SIMPLIFIED: the metadata matching seam: no `CandidateMatcher` is registered until the metadata client and `FileIngest` are ported, so discovered candidates stay outstanding (Elixir's BatchMatcher/MetadataMatcher auto-promote confident matches). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: sidecar reconciliation after a scan (EDL commercial segments, subtitle sidecars) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
+notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. A successful scan reconciles sidecar subtitles through the `subtitles` hook (`Subtitles.Sidecars.reconcile_all/1`: owned sidecars adopted, vanished rows reaped, unreadable directories logged without reaping). With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max; the metadata slice registers `MetadataCandidateMatcher`). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: EDL commercial segment reconciliation after a scan (`EdlSidecars`) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
@@ -2771,8 +2784,10 @@ status = "ported"
 evidence = [
     "mydia-library::maintenance::sidecar_cleanup_previews_and_moves_only_orphans",
     "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
+    "mydia-subtitles::sidecars::sidecar_cleanup_excludes_tracked_subtitles",
+    "mydia-subtitles::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Queue media, max_attempts 1, unique on `library_path_id`; previews/moves orphaned sidecars to timestamped trash containers with denylist/symlink/busy guards, triggered by `POST /api/v1/library/paths/{id}/sidecar-cleanup`. SIMPLIFIED: tracked subtitles check uses `SubtitleTracks::tracked_paths` which defaults to empty until `subtitles` overrides it."
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; previews/moves orphaned sidecars to timestamped trash containers with denylist/symlink/busy guards, triggered by `POST /api/v1/library/paths/{id}/sidecar-cleanup`. Tracked subtitle rows are excluded through `SubtitleTracks::tracked_paths`."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashAction"

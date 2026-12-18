@@ -464,5 +464,8 @@ evidence = [
     "mydia-subtitles::delivery::hook_lists_tracks_and_reads_content",
     "mydia-subtitles::api::sidecar_is_converted_and_shifted",
     "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::sidecars::reconcile_adopts_owned_sidecars_and_reaps_vanished_rows",
+    "mydia-subtitles::sidecars::reconcile_keeps_provider_rows_skips_bad_and_duplicate_sidecars",
+    "mydia-subtitles::sidecars::reconcile_uses_longest_prefix_ownership_and_file_ranking",
 ]
-notes = "Rows are written by the provider download (origin `provider`); uploads and sidecar reconciliation belong to the library detail page."
+notes = "Rows are written by the provider download (origin `provider`), by sidecar reconciliation at library scan and after candidate promotion (origin `sidecar`, language and forced/SDH flags parsed from the filename), and by uploads in Elixir (`origin` `upload`). Sidecar reconciliation adopts owned sidecar files and reaps rows whose file is gone (with the stored track offset); the detail-page subtitle upload and single-file rescan controls are not ported."
