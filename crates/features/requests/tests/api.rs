@@ -1,9 +1,10 @@
 //! REST endpoint and service integration tests for `/api/v1/requests/*` on
 //! both SQLite and Postgres.
 #![allow(
+    clippy::similar_names,
     clippy::unwrap_used,
     clippy::too_many_lines,
-    reason = "test: a setup failure or an unexpected result must fail the test"
+    reason = "test: TMDB/TVDB ids, a setup failure or an unexpected result must fail the test"
 )]
 
 use std::collections::{HashMap, HashSet};
@@ -20,19 +21,24 @@ use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::types::DbUuid;
 use mydia_events::EventBus;
 use mydia_events::activity::ActivityRecord;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_library::entities::{episodes, media_items};
 use mydia_library::hooks::{
-    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderMetadata,
+    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderEpisode,
+    ProviderMetadata,
 };
 use mydia_library::scan::OutstandingCandidate;
+use mydia_requests::entities::media_requests;
 use mydia_requests::{
     FulfillmentContext, FulfillmentOutcome, RequestFulfillmentHook, RequestsFeature,
 };
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -41,6 +47,7 @@ const ADMIN_ID: Uuid = Uuid::from_u128(0xA001);
 const ALICE_ID: Uuid = Uuid::from_u128(0xB001);
 const BOB_ID: Uuid = Uuid::from_u128(0xB002);
 const RESTRICTED_ID: Uuid = Uuid::from_u128(0xB003);
+const CAROL_ID: Uuid = Uuid::from_u128(0xB004);
 
 const SEED_USERS: &[&str] = &[
     "INSERT INTO users (id, username, display_name, email, role, inserted_at, updated_at) \
@@ -51,6 +58,8 @@ const SEED_USERS: &[&str] = &[
      VALUES ('00000000-0000-0000-0000-00000000b002', 'bob', 'Bob', 'bob@example.test', 'user', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
     "INSERT INTO users (id, username, display_name, email, role, inserted_at, updated_at) \
      VALUES ('00000000-0000-0000-0000-00000000b003', 'kid', 'Kid', 'kid@example.test', 'guest', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+    "INSERT INTO users (id, username, display_name, email, role, inserted_at, updated_at) \
+     VALUES ('00000000-0000-0000-0000-00000000b004', 'carol', 'Carol', 'carol@example.test', 'guest', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
 ];
 
 struct StubAuth;
@@ -74,6 +83,12 @@ impl Authenticator for StubAuth {
             Some("bob-token") => (
                 BOB_ID,
                 Role::User,
+                Restrictions::default(),
+                AuthMethod::Bearer,
+            ),
+            Some("carol-token") => (
+                CAROL_ID,
+                Role::Guest,
                 Restrictions::default(),
                 AuthMethod::Bearer,
             ),
@@ -160,6 +175,91 @@ struct StubMetadata {
     entries: HashMap<i64, String>,
 }
 
+fn entry_i32(value: &Value, key: &str) -> Option<i32> {
+    value
+        .get(key)
+        .and_then(Value::as_i64)
+        .and_then(|n| i32::try_from(n).ok())
+}
+
+fn stub_metadata(
+    entries: &HashMap<i64, String>,
+    provider_type: &str,
+    provider_id: i64,
+    media_type: &str,
+) -> Result<ProviderMetadata, MetadataFetchError> {
+    let metadata_json = entries
+        .get(&provider_id)
+        .cloned()
+        .ok_or(MetadataFetchError::NotFound)?;
+    let value: Value = serde_json::from_str(&metadata_json).unwrap_or(Value::Null);
+    let title = value
+        .get("title")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| "Stub Title".to_owned(), str::to_owned);
+    let year = entry_i32(&value, "year").or(Some(2024));
+    let external = value.get("external_ids");
+    let external_i32 = |key: &str| {
+        external
+            .and_then(|ids| ids.get(key))
+            .and_then(Value::as_i64)
+            .and_then(|n| i32::try_from(n).ok())
+    };
+    let (tmdb_id, tvdb_id) = if provider_type == "tmdb" {
+        (
+            i32::try_from(provider_id).ok(),
+            entry_i32(&value, "tvdb_id").or_else(|| external_i32("tvdb")),
+        )
+    } else {
+        (
+            entry_i32(&value, "tmdb_id").or_else(|| external_i32("tmdb")),
+            i32::try_from(provider_id).ok(),
+        )
+    };
+    let episodes = value
+        .get("episodes")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|episode| {
+                    Some(ProviderEpisode {
+                        season_number: entry_i32(episode, "season_number")?,
+                        episode_number: entry_i32(episode, "episode_number")?,
+                        title: episode
+                            .get("title")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned),
+                        air_date: None,
+                        absolute_number: None,
+                        provider_episode_id: None,
+                        metadata_json: Some(episode.to_string()),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(ProviderMetadata {
+        provider_type: provider_type.to_owned(),
+        provider_id,
+        media_type: media_type.to_owned(),
+        title,
+        original_title: value
+            .get("original_title")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        year,
+        tmdb_id,
+        tvdb_id,
+        imdb_id: value
+            .get("imdb_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        metadata_json: Some(metadata_json),
+        episodes,
+    })
+}
+
 #[async_trait]
 impl MetadataLookup for StubMetadata {
     async fn fetch_by_ref(
@@ -170,28 +270,7 @@ impl MetadataLookup for StubMetadata {
         _fetch_episodes: bool,
         _season_order: Option<&str>,
     ) -> Result<ProviderMetadata, MetadataFetchError> {
-        let metadata_json = self
-            .entries
-            .get(&provider_id)
-            .cloned()
-            .ok_or(MetadataFetchError::NotFound)?;
-        Ok(ProviderMetadata {
-            provider_type: provider_type.to_owned(),
-            provider_id,
-            media_type: media_type.to_owned(),
-            title: "Stub Title".to_owned(),
-            original_title: None,
-            year: Some(2024),
-            tmdb_id: (provider_type == "tmdb")
-                .then(|| i32::try_from(provider_id).ok())
-                .flatten(),
-            tvdb_id: (provider_type == "tvdb")
-                .then(|| i32::try_from(provider_id).ok())
-                .flatten(),
-            imdb_id: None,
-            metadata_json: Some(metadata_json),
-            episodes: Vec::new(),
-        })
+        stub_metadata(&self.entries, provider_type, provider_id, media_type)
     }
 
     async fn match_candidates(
@@ -203,6 +282,11 @@ impl MetadataLookup for StubMetadata {
     }
 }
 
+async fn exec_sql(db: &mydia_db::Db, statements: &[String]) {
+    let refs: Vec<&str> = statements.iter().map(String::as_str).collect();
+    execute_all(db, &refs).await;
+}
+
 struct TestApp {
     router: Router,
     events: EventBus,
@@ -210,16 +294,25 @@ struct TestApp {
 }
 
 impl TestApp {
-    async fn new(
-        backend: mydia_db::Backend,
-        hook: Option<Arc<dyn RequestFulfillmentHook>>,
-    ) -> Self {
+    async fn new(backend: mydia_db::Backend) -> Self {
         let mut entries = HashMap::new();
         entries.insert(70002_i64, json!({ "content_rating": "PG" }).to_string());
-        Self::new_with_metadata(backend, hook, entries).await
+        entries.insert(
+            438_631_i64,
+            json!({ "title": "Dune", "year": 2021, "content_rating": "PG-13" }).to_string(),
+        );
+        entries.insert(
+            555_777_i64,
+            json!({ "title": "Transition Film", "year": 2021 }).to_string(),
+        );
+        Self::new_with_metadata(backend, entries).await
     }
 
-    async fn new_with_metadata(
+    async fn new_with_metadata(backend: mydia_db::Backend, entries: HashMap<i64, String>) -> Self {
+        Self::new_with_optional_hook(backend, None, entries).await
+    }
+
+    async fn new_with_optional_hook(
         backend: mydia_db::Backend,
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
@@ -311,7 +404,7 @@ impl TestApp {
 
 #[tokio::test]
 async fn auth_and_csrf_enforced_on_requests_routes() {
-    let app = TestApp::new(mydia_db::Backend::Sqlite, None).await;
+    let app = TestApp::new(mydia_db::Backend::Sqlite).await;
     let fake_id = Uuid::new_v4();
 
     // Anonymous -> 401 on every endpoint
@@ -370,12 +463,29 @@ async fn auth_and_csrf_enforced_on_requests_routes() {
         .unwrap();
     let res = app.router.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::CREATED);
+
+    // Only guest accounts may submit requests (Authorization.can_submit_request?/1).
+    for token in ["bob-token", "admin-token"] {
+        let (status, err) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some(token),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "Role Check",
+                    "tmdb_id": 555_000
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{token}: {err}");
+    }
 }
 
 #[tokio::test]
 async fn requests_rest_lifecycle_and_filters_on_all_backends() {
     for backend in backends() {
-        let app = TestApp::new(backend, None).await;
+        let app = TestApp::new(backend).await;
         let mut rx = app.events.subscribe::<ActivityRecord>();
 
         // 1. Validation rejections (blank title, missing external IDs)
@@ -437,7 +547,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
             .call(
                 "POST",
                 "/api/v1/requests",
-                Some("bob-token"),
+                Some("carol-token"),
                 Some(json!({
                     "media_type": "movie",
                     "title": "Dune",
@@ -452,7 +562,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
             .call(
                 "POST",
                 "/api/v1/requests",
-                Some("bob-token"),
+                Some("carol-token"),
                 Some(json!({
                     "media_type": "tv_show",
                     "title": "Dune Prophecy",
@@ -552,7 +662,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
         let (status, admin_bob) = app
             .call(
                 "GET",
-                &format!("/api/v1/requests?requester_id={BOB_ID}"),
+                &format!("/api/v1/requests?requester_id={CAROL_ID}"),
                 Some("admin-token"),
                 None,
             )
@@ -594,7 +704,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
             .call(
                 "DELETE",
                 &format!("/api/v1/requests/{show_id}"),
-                Some("bob-token"),
+                Some("carol-token"),
                 None,
             )
             .await;
@@ -605,7 +715,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
             .call(
                 "POST",
                 "/api/v1/requests",
-                Some("bob-token"),
+                Some("carol-token"),
                 Some(json!({
                     "media_type": "tv_show",
                     "title": "Dune Prophecy",
@@ -640,6 +750,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
         assert_eq!(status, StatusCode::OK, "{approved}");
         assert_eq!(approved["status"], "approved");
         assert_eq!(approved["approved_by_id"], ADMIN_ID.to_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_item.added");
         assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
 
         // Approving again is allowed (Elixir has no pending-status guard):
@@ -686,7 +797,7 @@ async fn requests_rest_lifecycle_and_filters_on_all_backends() {
 #[tokio::test]
 async fn request_transitions_revoke_approval_and_relink_on_all_backends() {
     for backend in backends() {
-        let app = TestApp::new(backend, None).await;
+        let app = TestApp::new(backend).await;
         let mut rx = app.events.subscribe::<ActivityRecord>();
 
         // Alice submits a movie request.
@@ -706,7 +817,7 @@ async fn request_transitions_revoke_approval_and_relink_on_all_backends() {
         let req_id = created["id"].as_str().unwrap().to_owned();
         assert_eq!(rx.recv().await.unwrap().kind, "media_request.created");
 
-        // Approve before the title is in the library: approved, with no link yet.
+        // Approving before the title is in the library creates it.
         let (status, approved) = app
             .call(
                 "POST",
@@ -717,17 +828,12 @@ async fn request_transitions_revoke_approval_and_relink_on_all_backends() {
             .await;
         assert_eq!(status, StatusCode::OK, "{approved}");
         assert_eq!(approved["status"], "approved");
-        assert_eq!(approved["media_item_id"], Value::Null);
+        let item_id = Uuid::parse_str(approved["media_item_id"].as_str().unwrap()).unwrap();
         assert!(approved["approved_at"].is_string());
+        assert_eq!(rx.recv().await.unwrap().kind, "media_item.added");
         assert_eq!(rx.recv().await.unwrap().kind, "media_request.approved");
 
-        // Once the item exists in the library, re-approving links it.
-        let item_id = Uuid::new_v4();
-        let item_sql = format!(
-            "INSERT INTO media_items (id, type, title, category, tmdb_id, inserted_at, updated_at) \
-             VALUES ('{item_id}', 'movie', 'Transition Film', 'movies', 555777, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
-        );
-        execute_all(app.test_db.db(), &[item_sql.as_str()]).await;
+        // Re-approving links the same existing item without duplicating it.
         let (status, relinked) = app
             .call(
                 "POST",
@@ -808,7 +914,9 @@ async fn fulfillment_hook_duplicate_media_and_restriction_masking_on_all_backend
         let item_id = Uuid::new_v4();
         let existing_id = Uuid::new_v4();
         let hook = Arc::new(StubFulfillment::fail("relay unreachable"));
-        let app = TestApp::new(backend, Some(hook.clone())).await;
+        let mut entries = HashMap::new();
+        entries.insert(70002_i64, json!({ "content_rating": "PG" }).to_string());
+        let app = TestApp::new_with_optional_hook(backend, Some(hook.clone()), entries).await;
 
         // Seed an adult-rated library item that will be hidden from the restricted user
         let item_sql = format!(
@@ -945,7 +1053,7 @@ async fn restricted_principal_request_checks_provider_metadata() {
             .to_string(),
         );
         entries.insert(90003_i64, json!({ "content_rating": "PG" }).to_string());
-        let app = TestApp::new_with_metadata(backend, None, entries).await;
+        let app = TestApp::new_with_metadata(backend, entries).await;
 
         // Rated R (age 17) is beyond the restricted user's max age 12.
         let (status, err) = app
@@ -999,7 +1107,7 @@ async fn restricted_principal_request_checks_provider_metadata() {
 
 #[tokio::test]
 async fn openapi_document_exposes_unique_requests_operation_ids() {
-    let app = TestApp::new(mydia_db::Backend::Sqlite, None).await;
+    let app = TestApp::new(mydia_db::Backend::Sqlite).await;
     let (status, doc) = app.call("GET", "/api/v1/openapi.json", None, None).await;
     assert_eq!(status, StatusCode::OK);
 
@@ -1037,7 +1145,7 @@ async fn auto_approve_matching_requests_links_pending_requests_on_all_backends()
     use mydia_requests::{RequestMediaType, RequestStatus, RequestsService};
 
     for backend in backends() {
-        let app = TestApp::new(backend, None).await;
+        let app = TestApp::new(backend).await;
         let mut rx = app.events.subscribe::<ActivityRecord>();
 
         let (status, movie_req) = app
@@ -1060,7 +1168,7 @@ async fn auto_approve_matching_requests_links_pending_requests_on_all_backends()
             .call(
                 "POST",
                 "/api/v1/requests",
-                Some("bob-token"),
+                Some("carol-token"),
                 Some(json!({
                     "media_type": "tv_show",
                     "title": "Same TMDB Show",
@@ -1116,11 +1224,435 @@ async fn auto_approve_matching_requests_links_pending_requests_on_all_backends()
             .call(
                 "GET",
                 &format!("/api/v1/requests/{show_req_id}"),
-                Some("bob-token"),
+                Some("carol-token"),
                 None,
             )
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(show_after["status"], "pending");
+    }
+}
+
+#[tokio::test]
+async fn approval_adds_a_movie_to_the_library_with_options_and_activity() {
+    for backend in backends() {
+        let qp_id = Uuid::new_v4();
+        let lp_id = Uuid::new_v4();
+        let mut entries = HashMap::new();
+        entries.insert(
+            424_242_i64,
+            json!({
+                "title": "Req Film",
+                "original_title": "Original Req",
+                "year": 2021,
+                "imdb_id": "tt424242",
+                "content_rating": "PG-13",
+                "poster_path": "/backfill424242.jpg"
+            })
+            .to_string(),
+        );
+        let app = TestApp::new_with_metadata(backend, entries).await;
+        exec_sql(
+            app.test_db.db(),
+            &[
+                format!(
+                    "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                     VALUES ('{qp_id}', 'HD-1080p', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+                ),
+                format!(
+                    "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                     VALUES ('{lp_id}', '/movies', 'movies', 1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+                ),
+            ],
+        )
+        .await;
+
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "Req Film",
+                    "tmdb_id": 424_242
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        let req_id = created["id"].as_str().unwrap().to_owned();
+        let mut rx = app.events.subscribe::<ActivityRecord>();
+
+        let (status, approved) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                Some(json!({
+                    "admin_notes": "approved with profile",
+                    "quality_profile_id": qp_id,
+                    "library_path_id": lp_id,
+                    "monitored": false
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {approved}");
+        assert_eq!(approved["status"], "approved");
+        let item_id = Uuid::parse_str(approved["media_item_id"].as_str().unwrap()).unwrap();
+
+        let row = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .expect("fulfilled media item");
+        assert_eq!(row.r#type, "movie", "{backend:?}");
+        assert_eq!(row.title, "Req Film", "{backend:?}");
+        assert_eq!(row.original_title.as_deref(), Some("Original Req"));
+        assert_eq!(row.year, Some(2021), "{backend:?}");
+        assert_eq!(row.tmdb_id, Some(424_242), "{backend:?}");
+        assert_eq!(row.tvdb_id, None, "{backend:?}");
+        assert_eq!(row.imdb_id.as_deref(), Some("tt424242"));
+        assert_eq!(row.metadata_source, None, "{backend:?}");
+        assert_eq!(row.monitored, Some(false), "{backend:?}");
+        assert_eq!(row.quality_profile_id, Some(DbUuid(qp_id)));
+        assert_eq!(row.library_path_id, Some(DbUuid(lp_id)));
+        assert_eq!(row.category.as_deref(), Some("movie"));
+        assert_eq!(row.content_rating_age, Some(13), "{backend:?}");
+
+        let added = rx.recv().await.unwrap();
+        assert_eq!(added.kind, "media_item.added", "{backend:?}");
+        assert_eq!(added.actor_type.as_deref(), Some("user"));
+        assert_eq!(
+            added.actor_id.as_deref(),
+            Some(ADMIN_ID.to_string().as_str())
+        );
+        assert_eq!(added.resource_id, Some(item_id));
+        assert_eq!(added.metadata["title"], "Req Film");
+        let approved_ev = rx.recv().await.unwrap();
+        assert_eq!(approved_ev.kind, "media_request.approved");
+        assert_eq!(approved_ev.metadata["auto"], json!(false));
+    }
+}
+
+#[tokio::test]
+async fn approval_adds_a_tv_show_with_tvdb_metadata_and_episodes() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            7_777_i64,
+            json!({ "title": "TMDB Show", "year": 2020, "tvdb_id": 8_888 }).to_string(),
+        );
+        entries.insert(
+            8_888_i64,
+            json!({
+                "title": "TVDB Show",
+                "year": 2020,
+                "content_rating": "TV-14",
+                "poster_path": "/tvdb-show.jpg",
+                "episodes": [
+                    { "season_number": 1, "episode_number": 1, "title": "Pilot" },
+                    { "season_number": 1, "episode_number": 2, "title": "Second" }
+                ]
+            })
+            .to_string(),
+        );
+        let app = TestApp::new_with_metadata(backend, entries).await;
+
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "tv_show",
+                    "title": "Req Show",
+                    "tmdb_id": 7_777
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        let req_id = created["id"].as_str().unwrap().to_owned();
+
+        let (status, approved) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {approved}");
+        let item_id = Uuid::parse_str(approved["media_item_id"].as_str().unwrap()).unwrap();
+
+        let row = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .expect("fulfilled show");
+        assert_eq!(row.r#type, "tv_show", "{backend:?}");
+        assert_eq!(row.title, "TVDB Show", "{backend:?}");
+        assert_eq!(row.tmdb_id, Some(7_777), "{backend:?}");
+        assert_eq!(row.tvdb_id, Some(8_888), "{backend:?}");
+        assert_eq!(row.metadata_source.as_deref(), Some("tvdb"), "{backend:?}");
+        assert_eq!(row.monitor_new_seasons.as_deref(), Some("all"));
+        assert_eq!(row.content_rating_age, Some(14), "{backend:?}");
+        assert!(row.seasons_refreshed_at.is_some(), "{backend:?}");
+
+        let eps = episodes::Entity::find()
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(item_id)))
+            .all(app.test_db.db().conn())
+            .await
+            .unwrap();
+        assert_eq!(eps.len(), 2, "{backend:?}");
+        assert!(eps.iter().all(|ep| ep.monitored == Some(true)));
+    }
+}
+
+#[tokio::test]
+async fn approval_leaves_the_request_pending_when_metadata_fails() {
+    for backend in backends() {
+        let app = TestApp::new_with_metadata(backend, HashMap::new()).await;
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "No Metadata",
+                    "tmdb_id": 999_999
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        let req_id = created["id"].as_str().unwrap().to_owned();
+        let mut rx = app.events.subscribe::<ActivityRecord>();
+
+        let (status, err) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                None,
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{backend:?}: {err}"
+        );
+        assert_eq!(err["error"]["code"], "unavailable");
+
+        let (status, still_pending) = app
+            .call(
+                "GET",
+                &format!("/api/v1/requests/{req_id}"),
+                Some("admin-token"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(still_pending["status"], "pending");
+        assert_eq!(still_pending["media_item_id"], Value::Null);
+        assert!(
+            media_items::Entity::find()
+                .filter(media_items::Column::TmdbId.eq(999_999))
+                .one(app.test_db.db().conn())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "no approved event for a failed approval"
+        );
+    }
+}
+
+#[tokio::test]
+async fn listed_requests_backfill_missing_posters_once() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            61_000_i64,
+            json!({
+                "title": "Poster Film",
+                "year": 2020,
+                "poster_path": "/backfill61000.jpg"
+            })
+            .to_string(),
+        );
+        entries.insert(
+            61_001_i64,
+            json!({ "title": "No Poster", "year": 2020 }).to_string(),
+        );
+        let app = TestApp::new_with_metadata(backend, entries).await;
+
+        for body in [
+            json!({ "media_type": "movie", "title": "Poster Film", "tmdb_id": 61_000 }),
+            json!({ "media_type": "movie", "title": "No Poster", "tmdb_id": 61_001 }),
+            json!({ "media_type": "movie", "title": "IMDb Only", "imdb_id": "tt61002" }),
+        ] {
+            let (status, created) = app
+                .call("POST", "/api/v1/requests", Some("carol-token"), Some(body))
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        }
+
+        let (status, mine) = app
+            .call("GET", "/api/v1/requests/me", Some("carol-token"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}");
+        let rows = mine.as_array().unwrap();
+        assert_eq!(rows.len(), 3, "{backend:?}");
+
+        let poster = rows
+            .iter()
+            .find(|row| row["title"] == "Poster Film")
+            .expect("Poster Film row");
+        assert_eq!(poster["poster_path"], "/backfill61000.jpg");
+        assert_eq!(
+            poster["poster_url"],
+            "https://image.tmdb.org/t/p/w185/backfill61000.jpg"
+        );
+        let no_poster = rows
+            .iter()
+            .find(|row| row["title"] == "No Poster")
+            .expect("No Poster row");
+        assert_eq!(no_poster["poster_path"], Value::Null);
+        let imdb_only = rows
+            .iter()
+            .find(|row| row["title"] == "IMDb Only")
+            .expect("IMDb Only row");
+        assert_eq!(imdb_only["poster_path"], Value::Null);
+
+        let filled = media_requests::Entity::find()
+            .filter(media_requests::Column::TmdbId.eq(61_000))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(filled.poster_path.as_deref(), Some("/backfill61000.jpg"));
+        let empty = media_requests::Entity::find()
+            .filter(media_requests::Column::TmdbId.eq(61_001))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(empty.poster_path, None);
+    }
+}
+
+#[tokio::test]
+async fn duplicate_checks_ignore_imdb_and_only_pending_requests_block() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            654_321_i64,
+            json!({ "title": "Approved Then Deleted", "year": 2021 }).to_string(),
+        );
+        let app = TestApp::new_with_metadata(backend, entries).await;
+        let owned_id = Uuid::new_v4();
+        exec_sql(
+            app.test_db.db(),
+            &[format!(
+                "INSERT INTO media_items (id, type, title, category, imdb_id, inserted_at, updated_at) \
+                 VALUES ('{owned_id}', 'movie', 'IMDb Owned', 'movie', 'tt777', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+            )],
+        )
+        .await;
+
+        // An IMDb match in the library does not block a request (Elixir checks
+        // only TMDB/TVDB ids), and an IMDb duplicate pending request is allowed.
+        let (status, first) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "IMDb Owned",
+                    "imdb_id": "tt777"
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {first}");
+        let (status, second) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("alice-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "IMDb Owned",
+                    "imdb_id": "tt777"
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {second}");
+
+        // Pending TMDB duplicates are still rejected.
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({ "media_type": "movie", "title": "First", "tmdb_id": 123_456 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}");
+        let (status, err) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("alice-token"),
+                Some(json!({ "media_type": "movie", "title": "First", "tmdb_id": 123_456 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{backend:?}: {err}");
+
+        // An approved request no longer blocks a new request once its item is
+        // gone (Elixir's duplicate request check is pending-only).
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "Approved Then Deleted",
+                    "tmdb_id": 654_321
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        let req_id = created["id"].as_str().unwrap().to_owned();
+        let (status, approved) = app
+            .call(
+                "POST",
+                &format!("/api/v1/requests/{req_id}/approve"),
+                Some("admin-token"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}: {approved}");
+        execute_all(
+            app.test_db.db(),
+            &["DELETE FROM media_items WHERE tmdb_id = 654321"],
+        )
+        .await;
+        let (status, again) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("alice-token"),
+                Some(json!({
+                    "media_type": "movie",
+                    "title": "Approved Then Deleted",
+                    "tmdb_id": 654_321
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {again}");
     }
 }

@@ -25,8 +25,8 @@ pub enum RequestsError {
     /// Requested media item already exists in the library.
     #[error("This media item is already in the library")]
     DuplicateMedia,
-    /// A pending or approved request already exists for this media.
-    #[error("A request for this media is already pending or approved")]
+    /// A pending request already exists for this media.
+    #[error("A request for this media is already pending")]
     DuplicateRequest,
     /// Request is no longer in `pending` state.
     #[error("Only pending requests can be modified")]

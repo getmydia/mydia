@@ -155,7 +155,7 @@ pub(crate) async fn list_requests(
     Ok(Json(rows))
 }
 
-/// Submits a new media request for the signed-in user.
+/// Submits a new media request for the signed-in guest.
 #[utoipa::path(
     post,
     path = "",
@@ -165,6 +165,7 @@ pub(crate) async fn list_requests(
     responses(
         (status = 201, description = "Created media request", body = MediaRequestView),
         (status = 401, description = "Not signed in"),
+        (status = 403, description = "Only guest accounts may submit requests", body = ErrorBody),
         (status = 409, description = "Media already in library or request already exists", body = ErrorBody),
         (status = 422, description = "Validation error", body = ErrorBody)
     )

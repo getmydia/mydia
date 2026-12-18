@@ -3,6 +3,7 @@
 mod api;
 pub mod entities;
 mod error;
+mod fulfillment;
 pub mod service;
 
 pub use error::RequestsError;
@@ -37,6 +38,15 @@ impl Feature for RequestsFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let hook: Arc<dyn RequestFulfillmentHook> =
+            Arc::new(fulfillment::LibraryRequestFulfillment::new(
+                ctx.db.clone(),
+                ctx.clock.clone(),
+                ctx.events.clone(),
+            ));
+        if let Err(message) = services.insert::<dyn RequestFulfillmentHook>(hook) {
+            tracing::warn!(%message, "RequestFulfillmentHook already provided; keeping it");
+        }
         let svc = Arc::new(RequestsService::new(
             ctx.db.clone(),
             ctx.clock.clone(),

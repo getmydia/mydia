@@ -4,10 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use mydia_core::auth::Principal;
+use mydia_core::auth::{Principal, Role};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -15,7 +16,7 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_library::entities::media_items;
-use mydia_library::hooks::MetadataLookup;
+use mydia_library::hooks::{LibraryPathDirectory, MetadataLookup, ProviderMetadata};
 use mydia_library::maintenance::reclassify::classify;
 use mydia_library::{Library, scope};
 use mydia_metadata::image_url::image_url;
@@ -27,14 +28,18 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tokio::task::JoinSet;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::entities::media_requests;
 use crate::error::RequestsError;
+use crate::fulfillment::derive_tv_metadata_source;
 
 const USER_CHUNK: usize = 500;
 const AUTO_APPROVE_NOTES: &str = "Automatically approved: title added to library";
+const POSTER_BACKFILL_CONCURRENCY: usize = 4;
+const POSTER_BACKFILL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Media types allowed on a media request (`MediaRequest.valid_media_types/0`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -214,13 +219,35 @@ pub struct RequestStatsResponse {
 }
 
 /// Context passed to [`RequestFulfillmentHook::fulfill`] when approving a request.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FulfillmentContext {
     pub request: MediaRequestView,
     pub approved_by_id: Uuid,
     pub quality_profile_id: Option<Uuid>,
     pub library_path_id: Option<Uuid>,
     pub monitored: bool,
+    /// The server's metadata lookup hook, used to resolve the title.
+    pub metadata: Option<Arc<dyn MetadataLookup>>,
+    /// The server's library path directory hook (for provider selection and
+    /// library path validation).
+    pub library_paths: Option<Arc<dyn LibraryPathDirectory>>,
+    /// The job queue, when one is wired; a TV approval queues `EpisodeFetch`.
+    pub jobs: Option<mydia_jobs::Jobs>,
+}
+
+impl fmt::Debug for FulfillmentContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FulfillmentContext")
+            .field("request_id", &self.request.id)
+            .field("approved_by_id", &self.approved_by_id)
+            .field("quality_profile_id", &self.quality_profile_id)
+            .field("library_path_id", &self.library_path_id)
+            .field("monitored", &self.monitored)
+            .field("has_metadata", &self.metadata.is_some())
+            .field("has_library_paths", &self.library_paths.is_some())
+            .field("has_jobs", &self.jobs.is_some())
+            .finish()
+    }
 }
 
 /// Result returned by [`RequestFulfillmentHook::fulfill`].
@@ -248,6 +275,8 @@ pub struct RequestsService {
     events: EventBus,
     fulfillment: Option<Arc<dyn RequestFulfillmentHook>>,
     metadata: Option<Arc<dyn MetadataLookup>>,
+    library_paths: Option<Arc<dyn LibraryPathDirectory>>,
+    jobs: Option<mydia_jobs::Jobs>,
 }
 
 impl fmt::Debug for RequestsService {
@@ -267,6 +296,8 @@ impl RequestsService {
             events,
             fulfillment: None,
             metadata: None,
+            library_paths: None,
+            jobs: None,
         }
     }
 
@@ -278,10 +309,25 @@ impl RequestsService {
     }
 
     /// Attaches the metadata lookup used to enforce content restrictions on
-    /// submission by a restricted principal.
+    /// submission by a restricted principal, resolve approved titles and
+    /// backfill missing request posters.
     #[must_use]
     pub fn with_metadata_lookup(mut self, metadata: Arc<dyn MetadataLookup>) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Attaches the library path directory hook.
+    #[must_use]
+    pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
+        self.library_paths = Some(paths);
+        self
+    }
+
+    /// Attaches the job queue used for TV approvals.
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: mydia_jobs::Jobs) -> Self {
+        self.jobs = Some(jobs);
         self
     }
 
@@ -298,6 +344,15 @@ impl RequestsService {
         if svc.metadata.is_none() {
             svc.metadata = state.services.get::<dyn MetadataLookup>();
         }
+        if svc.library_paths.is_none() {
+            svc.library_paths = state.services.get::<dyn LibraryPathDirectory>();
+        }
+        if svc.jobs.is_none() {
+            svc.jobs = state
+                .services
+                .get::<mydia_jobs::Jobs>()
+                .map(|jobs| (*jobs).clone());
+        }
         svc
     }
 
@@ -307,12 +362,17 @@ impl RequestsService {
 
     /// Submits a new media request for `principal` after validating fields,
     /// checking whether the title is already in the library, and checking for
-    /// duplicate pending or approved requests.
+    /// duplicate pending requests. Only guest accounts may submit requests.
     pub async fn create_request(
         &self,
         principal: &Principal,
         input: CreateRequestInput,
     ) -> Result<MediaRequestView, RequestsError> {
+        // `Authorization.can_submit_request?/1`: only guest accounts may file
+        // requests; every other role is refused before any validation.
+        if principal.role != Role::Guest {
+            return Err(RequestsError::Forbidden);
+        }
         let title = input.title.trim().to_owned();
         if title.is_empty() {
             return Err(RequestsError::Invalid("title can't be blank".to_owned()));
@@ -345,7 +405,6 @@ impl RequestsService {
                 input.media_type,
                 input.tmdb_id,
                 input.tvdb_id,
-                imdb_id.as_deref(),
             )
             .await?
             .is_some()
@@ -354,12 +413,7 @@ impl RequestsService {
         }
 
         if self
-            .active_request_exists(
-                input.media_type,
-                input.tmdb_id,
-                input.tvdb_id,
-                imdb_id.as_deref(),
-            )
+            .active_request_exists(input.media_type, input.tmdb_id, input.tvdb_id)
             .await?
         {
             return Err(RequestsError::DuplicateRequest);
@@ -476,6 +530,7 @@ impl RequestsService {
             .await?;
 
         let mut views = self.enrich_many(rows).await?;
+        self.backfill_posters(&mut views).await;
         self.mask_hidden_media_items(principal, &mut views).await?;
         Ok(views)
     }
@@ -513,7 +568,9 @@ impl RequestsService {
             .order_by_desc(media_requests::Column::Id)
             .all(self.db.conn())
             .await?;
-        self.enrich_many(rows).await
+        let mut views = self.enrich_many(rows).await?;
+        self.backfill_posters(&mut views).await;
+        Ok(views)
     }
 
     /// Fetches a single request. Non-admins may only view their own requests.
@@ -566,7 +623,7 @@ impl RequestsService {
         let pre_view = self.enrich_one(row.clone()).await?;
         let media_type = pre_view.media_type;
 
-        let (media_item_id, created) = self
+        let (media_item_id, _) = self
             .resolve_approved_item(admin, &row, &input, pre_view)
             .await?;
 
@@ -617,8 +674,7 @@ impl RequestsService {
         );
         self.publish_approved(&view, false);
 
-        if !created
-            && let Some(mid) = media_item_id
+        if let Some(mid) = media_item_id
             && let Err(err) = self
                 .auto_approve_matching_requests(
                     media_type,
@@ -656,11 +712,9 @@ impl RequestsService {
         if let Some(explicit_id) = input.media_item_id {
             return Ok((Some(explicit_id), false));
         }
-        // SIMPLIFIED(table:media_requests): Elixir's `approve_request/4` resolves metadata and
-        // creates/links the `media_items` row in the same transaction via `Add.from_attrs`; here
-        // approval relies on an optional `RequestFulfillmentHook` (not yet registered by `library`)
-        // and otherwise only links an already-existing library item or leaves `media_item_id`
-        // `None`.
+        // The server registers `LibraryRequestFulfillment`, which resolves the
+        // title's metadata and creates or links the library item; this
+        // service-only fallback covers callers built without the hook.
         if let Some(hook) = &self.fulfillment {
             let ctx = FulfillmentContext {
                 request: pre_view,
@@ -668,6 +722,9 @@ impl RequestsService {
                 quality_profile_id: input.quality_profile_id,
                 library_path_id: input.library_path_id,
                 monitored: input.monitored.unwrap_or(true),
+                metadata: self.metadata.clone(),
+                library_paths: self.library_paths.clone(),
+                jobs: self.jobs.clone(),
             };
             let outcome = hook
                 .fulfill(&ctx)
@@ -676,13 +733,7 @@ impl RequestsService {
             return Ok((Some(outcome.media_item_id), outcome.created));
         }
         let existing = self
-            .exists_in_library(
-                None,
-                pre_view.media_type,
-                row.tmdb_id,
-                row.tvdb_id,
-                row.imdb_id.as_deref(),
-            )
+            .exists_in_library(None, pre_view.media_type, row.tmdb_id, row.tvdb_id)
             .await?;
         Ok((existing, false))
     }
@@ -806,7 +857,7 @@ impl RequestsService {
         exclude_request_id: Option<Uuid>,
         admin_notes: Option<&str>,
     ) -> Result<Vec<MediaRequestView>, RequestsError> {
-        let Some(id_cond) = provider_id_condition(tmdb_id, tvdb_id, None) else {
+        let Some(id_cond) = provider_id_condition(tmdb_id, tvdb_id) else {
             return Ok(Vec::new());
         };
 
@@ -984,7 +1035,6 @@ impl RequestsService {
         media_type: RequestMediaType,
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
-        imdb_id: Option<&str>,
     ) -> Result<Option<Uuid>, RequestsError> {
         let mut id_cond = Condition::any();
         let mut has_cond = false;
@@ -994,10 +1044,6 @@ impl RequestsService {
         }
         if let Some(tvdb) = tvdb_id {
             id_cond = id_cond.add(media_items::Column::TvdbId.eq(tvdb));
-            has_cond = true;
-        }
-        if !has_cond && let Some(imdb) = imdb_id {
-            id_cond = id_cond.add(media_items::Column::ImdbId.eq(imdb));
             has_cond = true;
         }
         if !has_cond {
@@ -1024,26 +1070,115 @@ impl RequestsService {
         media_type: RequestMediaType,
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
-        imdb_id: Option<&str>,
     ) -> Result<bool, RequestsError> {
-        let Some(id_cond) = provider_id_condition(tmdb_id, tvdb_id, imdb_id) else {
+        let Some(id_cond) = provider_id_condition(tmdb_id, tvdb_id) else {
             return Ok(false);
         };
 
-        // SIMPLIFIED(table:media_requests): checks both `pending` and `approved` requests (and
-        // `imdb_id` fallback), whereas Elixir's `check_duplicate_request/1` checks only `pending`
-        // (allowing re-request if an approved item was later deleted from the library).
+        // `MediaRequests.check_duplicate_request/1`: only pending requests
+        // count as duplicates, across the stable primary provider ids.
         let count = media_requests::Entity::find()
             .filter(media_requests::Column::MediaType.eq(media_type.as_str()))
-            .filter(media_requests::Column::Status.is_in([
-                RequestStatus::Pending.as_str(),
-                RequestStatus::Approved.as_str(),
-            ]))
+            .filter(media_requests::Column::Status.eq(RequestStatus::Pending.as_str()))
             .filter(id_cond)
             .count(self.db.conn())
             .await?;
 
         Ok(count > 0)
+    }
+
+    /// `MediaRequests.update_poster_path/2`: stores a poster path for a
+    /// request, a bare presentation write with no duplicate checks or events.
+    pub async fn update_poster_path(
+        &self,
+        id: Uuid,
+        poster_path: &str,
+    ) -> Result<MediaRequestView, RequestsError> {
+        self.set_poster_path(id, poster_path).await?;
+        let row = media_requests::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(RequestsError::NotFound)?;
+        self.enrich_one(row).await
+    }
+
+    async fn set_poster_path(&self, id: Uuid, poster_path: &str) -> Result<(), RequestsError> {
+        let now = UtcSeconds::new(self.clock.now());
+        media_requests::Entity::update_many()
+            .col_expr(
+                media_requests::Column::PosterPath,
+                Expr::value(Some(poster_path.to_owned())),
+            )
+            .col_expr(media_requests::Column::UpdatedAt, Expr::value(now))
+            .filter(media_requests::Column::Id.eq(DbUuid(id)))
+            .exec(self.db.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// `MediaRequestHelpers.backfill_poster_paths/1`: resolves and stores a
+    /// poster for each listed request that has none and can be looked up,
+    /// four at a time with a 30 s timeout per row. A failed fetch leaves
+    /// `poster_path` nil so the next page load retries; there is no retry
+    /// inside one pass.
+    async fn backfill_posters(&self, views: &mut [MediaRequestView]) {
+        let Some(metadata) = self.metadata.clone() else {
+            return;
+        };
+        let pending: Vec<(Uuid, RequestMediaType, Option<i32>, Option<i32>)> = views
+            .iter()
+            .filter(|view| {
+                view.poster_path.is_none() && (view.tmdb_id.is_some() || view.tvdb_id.is_some())
+            })
+            .map(|view| (view.id, view.media_type, view.tmdb_id, view.tvdb_id))
+            .collect();
+        if pending.is_empty() {
+            return;
+        }
+        let mut found: Vec<(Uuid, String)> = Vec::new();
+        for chunk in pending.chunks(POSTER_BACKFILL_CONCURRENCY) {
+            let mut tasks = JoinSet::new();
+            for &(id, media_type, tmdb_id, tvdb_id) in chunk {
+                let metadata = metadata.clone();
+                let paths = self.library_paths.clone();
+                tasks.spawn(async move {
+                    let poster = tokio::time::timeout(
+                        POSTER_BACKFILL_TIMEOUT,
+                        fetch_request_poster(
+                            metadata.as_ref(),
+                            paths.as_deref(),
+                            media_type,
+                            tmdb_id,
+                            tvdb_id,
+                        ),
+                    )
+                    .await;
+                    match poster {
+                        Ok(Some(path)) => Some((id, path)),
+                        _ => None,
+                    }
+                });
+            }
+            while let Some(joined) = tasks.join_next().await {
+                if let Ok(Some(pair)) = joined {
+                    found.push(pair);
+                }
+            }
+        }
+        for (id, path) in found {
+            if let Err(error) = self.set_poster_path(id, &path).await {
+                tracing::warn!(
+                    request_id = %id,
+                    %error,
+                    "Could not store backfilled request poster"
+                );
+                continue;
+            }
+            if let Some(view) = views.iter_mut().find(|view| view.id == id) {
+                view.poster_url = image_url(Some(&path), "w185");
+                view.poster_path = Some(path);
+            }
+        }
     }
 
     async fn mask_hidden_media_items(
@@ -1287,12 +1422,61 @@ impl RequestsService {
     }
 }
 
+fn poster_path_from(meta: &ProviderMetadata) -> Option<String> {
+    let value: Value = serde_json::from_str(meta.metadata_json.as_deref()?).ok()?;
+    value
+        .get("poster_path")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// `MediaRequestHelpers.fetch_request_metadata/1` for a poster: the request's
+/// provider ref (TMDB wins, else TVDB), resolved to the provider whose poster
+/// the instance's TV source prefers. `None` for an IMDb-only ref or a failed
+/// fetch.
+// SIMPLIFIED(table:media_requests): a TMDB TV show without a cross-referenced
+// TVDB id keeps its TMDB poster instead of resolving TVDB by title search.
 #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
-fn provider_id_condition(
+async fn fetch_request_poster(
+    metadata: &dyn MetadataLookup,
+    paths: Option<&dyn LibraryPathDirectory>,
+    media_type: RequestMediaType,
     tmdb_id: Option<i32>,
     tvdb_id: Option<i32>,
-    imdb_id: Option<&str>,
-) -> Option<Condition> {
+) -> Option<String> {
+    let fetched = match (media_type, tmdb_id, tvdb_id) {
+        (RequestMediaType::Movie, Some(tmdb), _) => metadata
+            .fetch_by_ref("tmdb", i64::from(tmdb), "movie", false, None)
+            .await
+            .ok()?,
+        (RequestMediaType::TvShow, Some(tmdb), _) => {
+            let tmdb_meta = metadata
+                .fetch_by_ref("tmdb", i64::from(tmdb), "tv_show", false, None)
+                .await
+                .ok()?;
+            let derived = derive_tv_metadata_source(paths).await;
+            if derived.as_deref() != Some("tmdb")
+                && let Some(tvdb) = tmdb_meta.tvdb_id
+                && let Ok(tvdb_meta) = metadata
+                    .fetch_by_ref("tvdb", i64::from(tvdb), "tv_show", false, None)
+                    .await
+            {
+                tvdb_meta
+            } else {
+                tmdb_meta
+            }
+        }
+        (RequestMediaType::TvShow, None, Some(tvdb)) => metadata
+            .fetch_by_ref("tvdb", i64::from(tvdb), "tv_show", false, None)
+            .await
+            .ok()?,
+        (RequestMediaType::Movie, None, _) | (RequestMediaType::TvShow, None, None) => return None,
+    };
+    poster_path_from(&fetched)
+}
+
+#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+fn provider_id_condition(tmdb_id: Option<i32>, tvdb_id: Option<i32>) -> Option<Condition> {
     let mut cond = Condition::any();
     let mut any = false;
     if let Some(tmdb) = tmdb_id {
@@ -1301,10 +1485,6 @@ fn provider_id_condition(
     }
     if let Some(tvdb) = tvdb_id {
         cond = cond.add(media_requests::Column::TvdbId.eq(tvdb));
-        any = true;
-    }
-    if !any && let Some(imdb) = imdb_id {
-        cond = cond.add(media_requests::Column::ImdbId.eq(imdb));
         any = true;
     }
     any.then_some(cond)
