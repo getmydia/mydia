@@ -389,6 +389,10 @@ pub struct PromotionSuccess {
     pub skipped: Vec<(Uuid, PromotionError)>,
     pub media_item_id: Uuid,
     changed_item: bool,
+    /// The item's type and provider ids when this promotion created it
+    /// (`Media.create_media_item/3` ran), which auto-approves matching
+    /// pending requests.
+    created_item: Option<(String, Option<i32>, Option<i32>)>,
 }
 
 enum FileOutcome {
@@ -921,11 +925,19 @@ impl Library {
                             .exec(txn)
                             .await?;
                     }
+                    let created_item = (prepare.operation == PrepareOperation::Create).then(|| {
+                        (
+                            media_item.r#type.clone(),
+                            media_item.tmdb_id,
+                            media_item.tvdb_id,
+                        )
+                    });
                     Ok(PromotionSuccess {
                         media_files,
                         skipped,
                         media_item_id: media_item.id.0,
                         changed_item,
+                        created_item,
                     })
                 })
             })
@@ -937,6 +949,19 @@ impl Library {
         // its sidecar subtitles.
         self.write_media_nfos(result.media_item_id).await;
         let _ = self.reconcile_sidecars_for_files(&result.media_files).await;
+        // The promotion's `Media.create_media_item(Scope.system(), ..)`
+        // auto-approves pending requests for a created item, as `add_media`
+        // does; the system actor leaves `approved_by` unset.
+        if let Some((media_type, tmdb_id, tvdb_id)) = &result.created_item {
+            self.auto_approve_matching_requests(
+                media_type,
+                *tmdb_id,
+                *tvdb_id,
+                result.media_item_id,
+                None,
+            )
+            .await;
+        }
         if result.changed_item {
             self.events.publish(crate::ItemUpdated {
                 id: result.media_item_id,

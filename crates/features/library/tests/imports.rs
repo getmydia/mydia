@@ -5,6 +5,7 @@
     clippy::expect_used,
     clippy::too_many_lines,
     clippy::float_cmp,
+    clippy::similar_names,
     reason = "test code: setup failures must fail the test"
 )]
 
@@ -24,7 +25,8 @@ use mydia_events::EventBus;
 use mydia_jobs::{Engine, Jobs};
 use mydia_library::hooks::{
     CandidateMatchOutcome, CandidateMatchResult, LibraryPathData, LibraryPathDirectory,
-    MetadataFetchError, MetadataLookup, ProviderEpisode, ProviderMetadata, ScanRecord,
+    MetadataFetchError, MetadataLookup, ProviderEpisode, ProviderMetadata, RequestAutoApprover,
+    ScanRecord,
 };
 use mydia_library::imports::ingest::{IngestPolicy, PromotionError};
 use mydia_library::imports::jobs::{ApplyImportCandidatesWorker, ImportRunWorker};
@@ -623,6 +625,68 @@ async fn unattended_import_promotes_a_confident_movie_end_to_end() {
             .map(|r| r["state"].clone())
             .collect();
         assert_eq!(states, ["completed"]);
+    }
+}
+
+type ApprovedCall = (String, Option<i32>, Option<i32>, Uuid, Option<Uuid>);
+
+#[derive(Default)]
+struct RecordingApprover {
+    calls: Mutex<Vec<ApprovedCall>>,
+}
+
+#[async_trait]
+impl RequestAutoApprover for RecordingApprover {
+    async fn auto_approve(
+        &self,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        self.calls.lock().unwrap().push((
+            media_type.to_owned(),
+            tmdb_id,
+            tvdb_id,
+            media_item_id,
+            approved_by,
+        ));
+        Ok(1)
+    }
+}
+
+/// `MetadataEnricher.persist_media_item/1` creates the item through
+/// `Media.create_media_item(Scope.system(), ..)`, which auto-approves matching
+/// pending requests: promoting a scanned file for a new item must call the
+/// `RequestAutoApprover` hook once (system actor), and re-promoting files for
+/// the same existing item must not.
+#[tokio::test]
+async fn scan_promotion_of_a_new_item_auto_approves_matching_requests() {
+    for backend in backends() {
+        let mut e = env(backend, "movies", None, &["The.Matrix.1999.1080p.mkv"]).await;
+        let approver = Arc::new(RecordingApprover::default());
+        e.lib = e
+            .lib
+            .clone()
+            .with_request_auto_approver(approver.clone() as Arc<dyn RequestAutoApprover>);
+        e.lib
+            .start_import_run(&admin(), e.lp_id, ImportMode::Unattended, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+
+        let items = e.query("SELECT id, tmdb_id FROM media_items").await;
+        assert_eq!(items.len(), 1, "{backend:?}");
+        let calls = approver.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "{backend:?}: {calls:?}");
+        assert_eq!(calls[0].0, "movie", "{backend:?}");
+        assert_eq!(
+            calls[0].1.map(|id| id.to_string()),
+            Some(items[0]["tmdb_id"].clone())
+        );
+        assert_eq!(calls[0].3.to_string(), items[0]["id"], "{backend:?}");
+        assert_eq!(calls[0].4, None, "{backend:?}: system actor");
     }
 }
 
