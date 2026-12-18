@@ -33,11 +33,14 @@ impl Seen {
     }
 }
 
+type QueryBodyKey = (String, String, String);
+
 #[derive(Clone, Default)]
 struct Shared {
     seen: Arc<Mutex<Vec<Seen>>>,
     status: Arc<Mutex<HashMap<String, u16>>>,
     bodies: Arc<Mutex<HashMap<String, Value>>>,
+    query_bodies: Arc<Mutex<HashMap<QueryBodyKey, Value>>>,
 }
 
 /// The fake relay. A request for `/a/b?page=N` answers
@@ -70,8 +73,18 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
         .unwrap_or(1);
     shared.seen.lock().unwrap().push(Seen {
         path: path.clone(),
-        query,
+        query: query.clone(),
     });
+    if let Some(body) = shared
+        .query_bodies
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|((p, k, v), _)| *p == path && query.iter().any(|(qk, qv)| qk == k && qv == v))
+        .map(|(_, body)| body.clone())
+    {
+        return axum::Json(body).into_response();
+    }
     if let Some(status) = shared.status.lock().unwrap().get(&path) {
         return StatusCode::from_u16(*status).unwrap().into_response();
     }
@@ -140,6 +153,15 @@ impl FakeRelay {
             .lock()
             .unwrap()
             .insert(path.to_owned(), body);
+    }
+
+    /// Answers `path` with `body` when its query carries `param=value`.
+    pub fn answer_query(&self, path: &str, param: &str, value: &str, body: Value) {
+        self.shared
+            .query_bodies
+            .lock()
+            .unwrap()
+            .insert((path.to_owned(), param.to_owned(), value.to_owned()), body);
     }
 
     /// Drops a [`FakeRelay::answer`] override.

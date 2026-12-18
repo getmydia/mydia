@@ -31,7 +31,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::content_rating;
-use crate::options::{FetchOptions, SearchOptions, SeasonOptions, SeasonOrder};
+use crate::options::{FetchOptions, SeasonOptions, SeasonOrder};
 use crate::service::{Metadata, default_append_to_response};
 use crate::title_match;
 use crate::types::{MediaKind, Provider, Ref};
@@ -288,6 +288,85 @@ fn parse_json_int_id(val: Option<&Value>) -> Option<i64> {
     }
 }
 
+/// `TitleMatch.do_recover_provider_id_by_title/3` +
+/// `select_and_update_provider_id/3` and `Refresh.recover/3`: searches by
+/// title with Elixir's scored match (retrying without the year when an
+/// empty result came back), persists the recovered id in the column its
+/// provider owns (`tvdb_id` for a TV show's TVDB match, `tmdb_id`
+/// otherwise) and returns the resolved pair.
+#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+async fn recover_provider_id_by_title(
+    metadata: &Metadata,
+    library: &Library,
+    item: &media_items::Model,
+    kind: MediaKind,
+) -> Option<(i64, Provider)> {
+    let (matched_id, provider) =
+        match title_match::recover_provider_id_by_title(metadata, &item.title, item.year, kind)
+            .await
+        {
+            Ok(Some(matched)) => matched,
+            Ok(None) => {
+                tracing::info!(
+                    media_item_id = %item.id.0,
+                    title = %item.title,
+                    "Title search found no confident provider match"
+                );
+                return None;
+            }
+            Err(error) => {
+                tracing::warn!(
+                    media_item_id = %item.id.0,
+                    title = %item.title,
+                    %error,
+                    "Title search for a provider id failed"
+                );
+                return None;
+            }
+        };
+    let Ok(id_value) = i32::try_from(matched_id) else {
+        tracing::warn!(
+            media_item_id = %item.id.0,
+            title = %item.title,
+            provider_id = matched_id,
+            "Recovered provider id does not fit the column"
+        );
+        return None;
+    };
+    let tvdb_slot = kind == MediaKind::TvShow && provider == Provider::Tvdb;
+    let (tmdb_id, tvdb_id) = if tvdb_slot {
+        (None, Some(id_value))
+    } else {
+        (Some(id_value), None)
+    };
+    match library
+        .apply_recovered_provider_id(item.id.0, tmdb_id, tvdb_id, "Provider ID recovered")
+        .await
+    {
+        Ok(()) => {
+            tracing::info!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                id_field = if tvdb_slot { "tvdb_id" } else { "tmdb_id" },
+                provider_id = matched_id,
+                "Recovered provider ID via title search"
+            );
+            Some((matched_id, provider))
+        }
+        Err(error) => {
+            // Elixir swallows the update failure and returns the unchanged
+            // item, which then resolves to no provider id.
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                %error,
+                "Recovered provider ID could not be persisted"
+            );
+            None
+        }
+    }
+}
+
 /// `EpisodeSync.maybe_discover_tvdb_id/3`: a TV show that resolves to TMDB,
 /// has no `tvdb_id` and no explicit `metadata_source` title-searches TVDB and,
 /// on a confident match, persists the TVDB id, switches the show's metadata
@@ -306,61 +385,19 @@ async fn maybe_discover_tvdb_id(
     if !matches!(resolve_provider(item), Some((_, Provider::Tmdb))) {
         return None;
     }
-    let matched = match title_match::recover_provider_id_by_title(
-        metadata,
-        &item.title,
-        item.year,
-        MediaKind::TvShow,
-    )
-    .await
-    {
-        Ok(Some((id, Provider::Tvdb))) => id,
-        Ok(_) => return None,
-        Err(error) => {
-            tracing::warn!(
-                media_item_id = %item.id.0,
-                title = %item.title,
-                %error,
-                "TVDB discovery title search failed"
-            );
-            return None;
-        }
-    };
-    let Ok(tvdb_id) = i32::try_from(matched) else {
-        tracing::warn!(
-            media_item_id = %item.id.0,
-            title = %item.title,
-            provider_id = matched,
-            "TVDB discovery found an id that does not fit the column"
-        );
+    let matched = recover_provider_id_by_title(metadata, library, item, MediaKind::TvShow).await?;
+    // TVDB discovery only adopts a TVDB match; anything else leaves the show
+    // on TMDB.
+    if matched.1 != Provider::Tvdb {
         return None;
-    };
-    match library
-        .apply_recovered_provider_id(item.id.0, None, Some(tvdb_id), "Provider ID recovered")
-        .await
-    {
-        Ok(()) => {
-            tracing::info!(
-                media_item_id = %item.id.0,
-                title = %item.title,
-                tvdb_id = %tvdb_id,
-                "Discovered TVDB ID for TV show"
-            );
-            Some((matched, Provider::Tvdb))
-        }
-        Err(error) => {
-            // Elixir checks the returned item's `tvdb_id`: a failed update
-            // leaves it nil, so the show stays on TMDB for this refresh.
-            tracing::warn!(
-                media_item_id = %item.id.0,
-                title = %item.title,
-                tvdb_id = %tvdb_id,
-                %error,
-                "TVDB discovery could not persist the TVDB ID"
-            );
-            None
-        }
     }
+    tracing::info!(
+        media_item_id = %item.id.0,
+        title = %item.title,
+        tvdb_id = matched.0,
+        "Discovered TVDB ID for TV show"
+    );
+    Some(matched)
 }
 
 /// `Mydia.Media.EpisodePlaceholder`: detects placeholder episode titles, overviews, and stills.
@@ -683,22 +720,7 @@ impl MetadataRefreshWorker {
         let resolved = match resolve_provider(item) {
             Some(pair) => Some(pair),
             None if recover_by_title => {
-                let results = self
-                    .metadata
-                    .search(
-                        &item.title,
-                        &SearchOptions {
-                            media_type: Some(kind),
-                            year: item.year,
-                            ..SearchOptions::default()
-                        },
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                results
-                    .first()
-                    .and_then(Ref::from_search_result)
-                    .map(|r| (r.id, r.provider))
+                recover_provider_id_by_title(&self.metadata, &self.library, item, kind).await
             }
             None => None,
         };
@@ -1483,7 +1505,19 @@ impl Worker for EpisodeFetchWorker {
             return Outcome::Discard("not_found".to_owned());
         }
 
-        let Some((mut provider_id, mut provider)) = resolve_provider(&item) else {
+        let mut resolved = resolve_provider(&item);
+        // `EpisodeSync.refresh_episodes_for_tv_show/2` recovers a missing
+        // provider id by a scored title search (TVDB for a show).
+        if resolved.is_none() {
+            resolved = recover_provider_id_by_title(
+                &self.metadata,
+                &self.library,
+                &item,
+                MediaKind::TvShow,
+            )
+            .await;
+        }
+        let Some((mut provider_id, mut provider)) = resolved else {
             return Outcome::Error("missing_provider_id".to_owned());
         };
         // `EpisodeSync.refresh_episodes_for_tv_show/2` discovers a TVDB id for
@@ -1752,8 +1786,18 @@ pub async fn fetch_episodes_inline(
     if item.r#type != "tv_show" {
         return Err("not_found".to_owned());
     }
-    let Some((provider_id, provider)) = resolve_provider(&item) else {
+    let mut resolved = resolve_provider(&item);
+    // `refresh_episodes_for_tv_show/2` recovers a missing provider id by a
+    // scored title search before giving up.
+    if resolved.is_none() {
+        resolved = recover_provider_id_by_title(metadata, library, &item, MediaKind::TvShow).await;
+    }
+    let Some((provider_id, provider)) = resolved else {
         return Err("missing_provider_id".to_owned());
+    };
+    let (provider_id, provider) = match maybe_discover_tvdb_id(metadata, library, &item).await {
+        Some((tvdb_id, Provider::Tvdb)) => (tvdb_id, Provider::Tvdb),
+        _ => (provider_id, provider),
     };
     let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
     // `Media.fetch_episodes_for_new_show/2` runs `EpisodeSync`, which uses

@@ -1,9 +1,9 @@
 //! `Mydia.Media.TitleMatch`: recovers missing provider ids by title search
 //! and scores search results against a media item.
 //!
-//! `EpisodeSync.refresh_episodes_for_tv_show/2` uses this to discover a TVDB
-//! id for a TMDB-only show before refreshing its episodes
-//! (`maybe_discover_tvdb_id/3`).
+//! `Refresh.recover/3` (the refresh/backfill title-search fallback),
+//! `EpisodeSync.refresh_episodes_for_tv_show/2`'s missing-id recovery and
+//! `EpisodeSync.maybe_discover_tvdb_id/3` all use this scored match.
 
 use std::sync::LazyLock;
 
