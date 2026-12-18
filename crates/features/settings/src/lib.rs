@@ -15,8 +15,8 @@ mod system_hooks;
 pub use error::SettingsError;
 pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
 pub use library_paths::{
-    DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathView, LibraryPaths,
-    LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
+    DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathSyncStats, LibraryPathView,
+    LibraryPaths, LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
 };
 pub use settings::{DEFAULT_LOCALE, LOCALES};
 
@@ -82,5 +82,36 @@ impl Feature for SettingsFeature {
             ));
         services.insert(store)?;
         Ok(())
+    }
+
+    /// `Application.start` runs `Mydia.Library.StartupSync.sync_all/0`, which
+    /// syncs the config's runtime library paths into rows before the library
+    /// scans; this is its first step (`LibraryPathSync.sync_from_runtime_config/0`).
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        let state = state.clone();
+        Box::pin(async move {
+            match LibraryPaths::from_state(&state)
+                .sync_from_runtime_config()
+                .await
+            {
+                Ok(counts) => {
+                    if counts.synced > 0 {
+                        tracing::info!(
+                            synced = counts.synced,
+                            "[StartupSync] Synced runtime library paths to database"
+                        );
+                    }
+                    if counts.disabled > 0 {
+                        tracing::info!(
+                            disabled = counts.disabled,
+                            "[StartupSync] Disabled library paths removed from env config"
+                        );
+                    }
+                }
+                Err(error) => {
+                    tracing::error!(%error, "[StartupSync] Failed: could not sync library paths");
+                }
+            }
+        })
     }
 }

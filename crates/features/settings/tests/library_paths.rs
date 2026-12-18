@@ -739,3 +739,278 @@ async fn record_scan_writes_the_scan_columns() {
             .unwrap();
     }
 }
+
+#[tokio::test]
+async fn runtime_paths_auto_organize_flags_from_media_settings() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let f = fixture(
+            db,
+            &[
+                ("MOVIES_PATH", "/media/movies"),
+                ("MOVIES_AUTO_ORGANIZE", "true"),
+                ("TV_PATH", "/media/tv"),
+                ("TV_AUTO_ORGANIZE", "true"),
+                ("LIBRARY_PATH_1_PATH", "/media/custom"),
+                ("LIBRARY_PATH_1_TYPE", "mixed"),
+                ("LIBRARY_PATH_1_AUTO_ORGANIZE", "true"),
+            ],
+            "",
+        )
+        .await;
+        let list = f.service.list().await.unwrap();
+        let by_path = |path: &str| list.iter().find(|p| p.path == path).unwrap();
+        assert!(by_path("/media/movies").auto_organize, "{backend:?}");
+        assert!(by_path("/media/tv").auto_organize);
+        // Elixir's `LIBRARY_PATH_<N>_AUTO_ORGANIZE` is dropped by the schema
+        // and `map_to_library_path/1`; only `MOVIES_AUTO_ORGANIZE` /
+        // `TV_AUTO_ORGANIZE` reach a runtime path.
+        assert!(!by_path("/media/custom").auto_organize);
+        assert!(!by_path("/media/movies").auto_import);
+
+        // An explicit false (or unset) is false.
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let f = fixture(
+            db,
+            &[
+                ("MOVIES_PATH", "/media/movies"),
+                ("MOVIES_AUTO_ORGANIZE", "false"),
+                ("TV_PATH", "/media/tv"),
+            ],
+            "",
+        )
+        .await;
+        let list = f.service.list().await.unwrap();
+        assert!(list.iter().all(|p| !p.auto_organize));
+    }
+}
+
+#[tokio::test]
+async fn sync_from_runtime_config_upserts_rows_and_is_idempotent() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let yaml = "library_paths:\n  - path: /yaml/one\n    type: mixed\n    name: Yaml One\n";
+        let f = fixture(
+            db,
+            &[
+                ("LIBRARY_PATH_1_PATH", "/env/one"),
+                ("LIBRARY_PATH_1_TYPE", "series"),
+                ("LIBRARY_PATH_1_NAME", "Env One"),
+                ("LIBRARY_PATH_1_MONITORED", "false"),
+                ("LIBRARY_PATH_1_SCAN_INTERVAL", "3600"),
+                ("MOVIES_PATH", "/env/movies"),
+                ("MOVIES_AUTO_ORGANIZE", "true"),
+                ("TV_PATH", "/env/tv"),
+            ],
+            yaml,
+        )
+        .await;
+        let svc = &f.service;
+
+        let first = svc.sync_from_runtime_config().await.unwrap();
+        assert_eq!((first.synced, first.disabled), (4, 0), "{backend:?}");
+        assert_eq!(count(db, "SELECT COUNT(*) FROM library_paths").await, 4);
+        let list = svc.list().await.unwrap();
+        assert!(
+            list.iter().all(|p| Uuid::parse_str(&p.id).is_ok()),
+            "runtime entries are now rows: {list:?}"
+        );
+        let by_path = |path: &str| list.iter().find(|p| p.path == path).unwrap();
+        assert!(by_path("/env/movies").from_env && by_path("/env/movies").read_only);
+        assert_eq!(by_path("/env/movies").r#type, "movies");
+        assert!(by_path("/env/movies").auto_organize);
+        assert_eq!(by_path("/env/tv").r#type, "series");
+        let env_one = by_path("/env/one");
+        assert_eq!(
+            (
+                env_one.r#type.as_str(),
+                env_one.name.as_deref(),
+                env_one.monitored,
+                env_one.scan_interval
+            ),
+            ("series", Some("Env One"), false, Some(3600))
+        );
+        let yaml_one = by_path("/yaml/one");
+        assert_eq!(
+            (yaml_one.name.as_deref(), yaml_one.r#type.as_str()),
+            (Some("Yaml One"), "mixed")
+        );
+        assert!(yaml_one.from_env);
+
+        // A second boot is idempotent: same count, same rows.
+        let ids: Vec<(String, String)> = list
+            .iter()
+            .map(|p| (p.id.clone(), p.path.clone()))
+            .collect();
+        let second = svc.sync_from_runtime_config().await.unwrap();
+        assert_eq!((second.synced, second.disabled), (4, 0));
+        assert_eq!(count(db, "SELECT COUNT(*) FROM library_paths").await, 4);
+        let again: Vec<(String, String)> = svc
+            .list()
+            .await
+            .unwrap()
+            .iter()
+            .map(|p| (p.id.clone(), p.path.clone()))
+            .collect();
+        assert_eq!(ids, again);
+    }
+}
+
+#[tokio::test]
+async fn sync_from_runtime_config_layers_name_and_interval_and_disables_removed() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let f = fixture(
+            db,
+            &[
+                ("LIBRARY_PATH_1_PATH", "/env/tv"),
+                ("LIBRARY_PATH_1_TYPE", "series"),
+            ],
+            "",
+        )
+        .await;
+        let first = f.service.sync_from_runtime_config().await.unwrap();
+        assert_eq!((first.synced, first.disabled), (1, 0), "{backend:?}");
+        let row = f
+            .service
+            .list()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|p| p.path == "/env/tv")
+            .unwrap();
+        assert_eq!((row.name, row.scan_interval), (None, None));
+
+        // The admin sets a name and interval on the synced row.
+        let id = Uuid::parse_str(&row.id).unwrap();
+        db.conn()
+            .execute_unprepared(&format!(
+                "UPDATE library_paths SET scan_interval = 3600, name = 'Set Elsewhere' \
+                 WHERE id = '{id}'"
+            ))
+            .await
+            .unwrap();
+
+        // A restart whose config sets neither keeps both.
+        let f = fixture(
+            db,
+            &[
+                ("LIBRARY_PATH_1_PATH", "/env/tv"),
+                ("LIBRARY_PATH_1_TYPE", "series"),
+            ],
+            "",
+        )
+        .await;
+        f.service.sync_from_runtime_config().await.unwrap();
+        let kept = f.service.get(&id.to_string()).await.unwrap().unwrap();
+        assert_eq!(
+            (kept.name.as_deref(), kept.scan_interval),
+            (Some("Set Elsewhere"), Some(3600))
+        );
+
+        // Supplying them overrides what the database had.
+        let f = fixture(
+            db,
+            &[
+                ("LIBRARY_PATH_1_PATH", "/env/tv"),
+                ("LIBRARY_PATH_1_TYPE", "series"),
+                ("LIBRARY_PATH_1_NAME", "From Env"),
+                ("LIBRARY_PATH_1_SCAN_INTERVAL", "21600"),
+            ],
+            "",
+        )
+        .await;
+        f.service.sync_from_runtime_config().await.unwrap();
+        let updated = f.service.get(&id.to_string()).await.unwrap().unwrap();
+        assert_eq!(
+            (updated.name.as_deref(), updated.scan_interval),
+            (Some("From Env"), Some(21600))
+        );
+
+        // A path removed from the config is disabled, not deleted.
+        let f = fixture(db, &[("MOVIES_PATH", "/env/movies")], "").await;
+        let stats = f.service.sync_from_runtime_config().await.unwrap();
+        assert_eq!((stats.synced, stats.disabled), (1, 1), "{backend:?}");
+        let old = f.service.get(&id.to_string()).await.unwrap().unwrap();
+        assert!(old.read_only && old.from_env);
+        assert!(
+            !f.service
+                .list()
+                .await
+                .unwrap()
+                .iter()
+                .any(|p| p.path == "/env/tv"),
+            "a disabled row is hidden from the listing"
+        );
+        assert_eq!(
+            count(
+                db,
+                "SELECT COUNT(*) FROM library_paths WHERE path = '/env/tv' AND disabled = TRUE"
+            )
+            .await,
+            1
+        );
+    }
+}
+
+#[tokio::test]
+async fn category_paths_and_display_name_for_the_directory_hook() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let root = tempfile::tempdir().unwrap();
+        let f = fixture(db, &[("TV_PATH", "/env/tv")], "").await;
+        let svc = &f.service;
+        let mut i = input(root.path(), "movies");
+        i.name = Some(Some("Films".to_owned()));
+        i.category_paths = Some(BTreeMap::from([(
+            "anime_movie".to_owned(),
+            "Anime".to_owned(),
+        )]));
+        let created = svc.create(i).await.unwrap();
+        assert_eq!(
+            svc.category_paths(&created.id).await.unwrap(),
+            BTreeMap::from([("anime_movie".to_owned(), "Anime".to_owned())])
+        );
+        assert_eq!(
+            svc.display_name(&created.id).await.unwrap().as_deref(),
+            Some("Films")
+        );
+
+        // A row without a name falls back to the folder name, a row with no
+        // category paths to an empty map, and unknown ids to none/empty.
+        let unnamed_dir = root.path().join("movies");
+        std::fs::create_dir_all(&unnamed_dir).unwrap();
+        let unnamed = svc.create(input(&unnamed_dir, "movies")).await.unwrap();
+        assert_eq!(unnamed.display_name, "movies");
+        assert_eq!(
+            svc.display_name(&unnamed.id).await.unwrap().as_deref(),
+            Some("movies")
+        );
+        assert!(svc.category_paths(&unnamed.id).await.unwrap().is_empty());
+        assert_eq!(
+            svc.category_paths("runtime::library_path::/env/tv")
+                .await
+                .unwrap(),
+            BTreeMap::new()
+        );
+        assert_eq!(
+            svc.display_name("runtime::library_path::/env/tv")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("tv")
+        );
+        assert_eq!(svc.display_name("not-a-uuid").await.unwrap(), None);
+        assert!(
+            svc.category_paths(&Uuid::new_v4().to_string())
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+}

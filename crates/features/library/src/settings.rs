@@ -29,8 +29,7 @@ pub const MOVIES_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["MOVIES_AUTO_ORGANIZE"])
-.default("false")
-.unconsumed("the runtime movies library path is built with auto_organize false (settings::library_paths); Elixir's RuntimeConfig uses this flag");
+.default("false");
 
 pub const TV_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     "media.tv_auto_organize",
@@ -39,8 +38,7 @@ pub const TV_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["TV_AUTO_ORGANIZE"])
-.default("false")
-.unconsumed("the runtime TV library path is built with auto_organize false (settings::library_paths); Elixir's RuntimeConfig uses this flag");
+.default("false");
 
 pub const AUTO_SEARCH_ON_ADD: SettingDef = SettingDef::new(
     "media.auto_search_on_add",

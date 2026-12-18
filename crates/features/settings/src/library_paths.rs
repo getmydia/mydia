@@ -254,7 +254,7 @@ fn category_map(stored: Option<&JsonMap>) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A library path the environment or YAML declares, after the config
+/// A runtime path the environment or YAML declares, after the config
 /// schema's casts (`Schema.library_path_changeset/2`).
 struct RuntimeEntry {
     path: String,
@@ -262,6 +262,7 @@ struct RuntimeEntry {
     r#type: String,
     monitored: bool,
     scan_interval: Option<i32>,
+    auto_organize: bool,
 }
 
 impl RuntimeEntry {
@@ -278,10 +279,12 @@ impl RuntimeEntry {
             last_scan_status: None,
             last_scan_error: None,
             quality_profile_id: None,
-            // `map_to_library_path/1` keeps the struct defaults for the rest.
+            // `map_to_library_path/1` keeps the defaults for the rest, except
+            // `media.movies_auto_organize` / `media.tv_auto_organize` on the
+            // `MOVIES_PATH` / `TV_PATH` entries (`RuntimeConfig.get_runtime_library_paths/0`).
             from_env: false,
             category_paths: BTreeMap::new(),
-            auto_organize: false,
+            auto_organize: self.auto_organize,
             auto_import: false,
             auto_rename: true,
             write_nfo: false,
@@ -355,6 +358,7 @@ impl RawEntry {
             r#type: kind,
             monitored,
             scan_interval,
+            auto_organize: false,
         })
     }
 }
@@ -453,7 +457,8 @@ fn parse_bool(raw: &str) -> Option<bool> {
 
 /// `RuntimeConfig.get_runtime_library_paths/0`: YAML then env entries, with
 /// `media.tv_path` and `media.movies_path` put in front (TV first) when no
-/// entry has their path.
+/// entry has their path. Each legacy path carries its
+/// `media.movies_auto_organize` / `media.tv_auto_organize` flag.
 fn runtime_paths(config: &Config) -> Vec<LibraryPathView> {
     let mut paths: Vec<LibraryPathView> = yaml_entries(config)
         .into_iter()
@@ -465,11 +470,19 @@ fn runtime_paths(config: &Config) -> Vec<LibraryPathView> {
         )
         .map(RuntimeEntry::view)
         .collect();
-    for (def, kind) in [
-        (mydia_library::settings::MOVIES_PATH, "movies"),
-        (mydia_library::settings::TV_PATH, "series"),
+    for (def, organize, kind) in [
+        (
+            &mydia_library::settings::MOVIES_PATH,
+            &mydia_library::settings::MOVIES_AUTO_ORGANIZE,
+            "movies",
+        ),
+        (
+            &mydia_library::settings::TV_PATH,
+            &mydia_library::settings::TV_AUTO_ORGANIZE,
+            "series",
+        ),
     ] {
-        let Some(Value::String(path)) = config.typed(&def) else {
+        let Some(Value::String(path)) = config.typed(def) else {
             continue;
         };
         if path.is_empty() || paths.iter().any(|p| p.path == path) {
@@ -481,6 +494,7 @@ fn runtime_paths(config: &Config) -> Vec<LibraryPathView> {
             r#type: kind.to_owned(),
             monitored: true,
             scan_interval: None,
+            auto_organize: matches!(config.typed(organize), Some(Value::Bool(true))),
         };
         paths.insert(0, entry.view());
     }
@@ -614,6 +628,16 @@ impl Draft {
     }
 }
 
+/// The outcome of syncing the config's runtime library paths to rows
+/// (`LibraryPathSync.sync_from_runtime_config/0`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LibraryPathSyncStats {
+    /// Runtime paths upserted (created or refreshed) into `library_paths`.
+    pub synced: usize,
+    /// Previously env-sourced rows disabled because their path left the config.
+    pub disabled: usize,
+}
+
 /// Library paths: stored rows merged with the environment's and YAML's.
 /// Cheap to clone.
 #[derive(Clone)]
@@ -743,6 +767,151 @@ impl LibraryPaths {
             .one(self.db.conn())
             .await?
             .is_some_and(|row| row.disabled))
+    }
+
+    /// `LibraryPathDirectory::category_paths`: the stored library's
+    /// `category_paths` map, empty for a runtime or unknown library.
+    pub async fn category_paths(
+        &self,
+        id: &str,
+    ) -> Result<BTreeMap<String, String>, SettingsError> {
+        Ok(self
+            .get(id)
+            .await?
+            .map(|p| p.category_paths)
+            .unwrap_or_default())
+    }
+
+    /// `LibraryPath.display_name/1` for one library id, `None` when unknown.
+    pub async fn display_name(&self, id: &str) -> Result<Option<String>, SettingsError> {
+        Ok(self.get(id).await?.map(|p| p.display_name))
+    }
+
+    /// `LibraryPathSync.sync_from_runtime_config/0`: upserts the library
+    /// paths the configuration declares (YAML, `LIBRARY_PATH_<N>_*`,
+    /// `MOVIES_PATH`, `TV_PATH`) into `library_paths` as `from_env` rows,
+    /// then disables `from_env` rows whose path left the configuration.
+    /// Idempotent; an unset `name`/`scan_interval` leaves the stored value
+    /// alone. No event: Elixir writes through the changeset only.
+    pub async fn sync_from_runtime_config(&self) -> Result<LibraryPathSyncStats, SettingsError> {
+        let config = self.config.current();
+        let runtime = runtime_paths(&config);
+        let current: HashSet<&str> = runtime.iter().map(|p| p.path.as_str()).collect();
+        let mut synced = 0;
+        for view in &runtime {
+            match self.upsert_runtime_path(view).await {
+                Ok(()) => synced += 1,
+                Err(error) => tracing::warn!(
+                    path = %view.path,
+                    %error,
+                    "Failed to sync library path from config"
+                ),
+            }
+        }
+        let disabled = self.disable_removed_env_paths(&current).await?;
+        Ok(LibraryPathSyncStats { synced, disabled })
+    }
+
+    async fn upsert_runtime_path(&self, view: &LibraryPathView) -> Result<(), SettingsError> {
+        if let Some(rest) = view.path.strip_prefix("s3://") {
+            let name = rest.split('/').next().unwrap_or_default();
+            if name.is_empty() {
+                return Err(SettingsError::invalid(
+                    "path",
+                    "must look like s3://<backend>/<prefix>",
+                ));
+            }
+            if !self.library().storage_backend_exists(name).await? {
+                return Err(SettingsError::invalid(
+                    "path",
+                    format!("unknown storage backend {name}"),
+                ));
+            }
+        }
+        let existing = library_paths::Entity::find()
+            .filter(library_paths::Column::Path.eq(&view.path))
+            .one(self.db.conn())
+            .await?;
+        let now = UtcSeconds::new(self.clock.now());
+        match existing {
+            None => {
+                library_paths::ActiveModel {
+                    id: Set(DbUuid(Uuid::new_v4())),
+                    path: Set(view.path.clone()),
+                    name: Set(view.name.clone()),
+                    r#type: Set(view.r#type.clone()),
+                    monitored: Set(Some(view.monitored)),
+                    scan_interval: Set(view.scan_interval),
+                    last_scan_at: Set(None),
+                    last_scan_status: Set(None),
+                    last_scan_error: Set(None),
+                    quality_profile_id: Set(None),
+                    updated_by_id: Set(None),
+                    inserted_at: Set(now),
+                    updated_at: Set(now),
+                    from_env: Set(true),
+                    disabled: Set(false),
+                    category_paths: Set(Some(JsonMap(Value::Object(serde_json::Map::new())))),
+                    auto_organize: Set(Some(view.auto_organize)),
+                    auto_import: Set(Some(false)),
+                    write_nfo: Set(false),
+                    auto_rename: Set(Some(true)),
+                    tv_metadata_source: Set("tvdb".to_owned()),
+                    default_for_movies: Set(false),
+                    default_for_series: Set(false),
+                }
+                .insert(self.db.conn())
+                .await?;
+            }
+            Some(row) => {
+                let mut model: library_paths::ActiveModel = row.into();
+                model.r#type = Set(view.r#type.clone());
+                model.monitored = Set(Some(view.monitored));
+                model.quality_profile_id = Set(None);
+                model.from_env = Set(true);
+                model.disabled = Set(false);
+                if let Some(interval) = view.scan_interval {
+                    model.scan_interval = Set(Some(interval));
+                }
+                if let Some(name) = &view.name {
+                    model.name = Set(Some(name.clone()));
+                }
+                if view.auto_organize {
+                    model.auto_organize = Set(Some(true));
+                }
+                model.updated_at = Set(now);
+                model.update(self.db.conn()).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn disable_removed_env_paths(
+        &self,
+        current: &HashSet<&str>,
+    ) -> Result<usize, SettingsError> {
+        let rows = library_paths::Entity::find()
+            .filter(library_paths::Column::FromEnv.eq(true))
+            .filter(library_paths::Column::Disabled.eq(false))
+            .all(self.db.conn())
+            .await?;
+        let now = UtcSeconds::new(self.clock.now());
+        let mut disabled = 0;
+        for row in rows {
+            if current.contains(row.path.as_str()) {
+                continue;
+            }
+            tracing::info!(
+                path = %row.path,
+                "Disabled library path removed from env config"
+            );
+            let mut model: library_paths::ActiveModel = row.into();
+            model.disabled = Set(true);
+            model.updated_at = Set(now);
+            model.update(self.db.conn()).await?;
+            disabled += 1;
+        }
+        Ok(disabled)
     }
 
     /// The stored path of each row in `ids`, disabled ones included.

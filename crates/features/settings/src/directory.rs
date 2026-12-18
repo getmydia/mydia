@@ -1,7 +1,7 @@
 //! `library`'s `LibraryPathDirectory` hook over [`LibraryPaths`]: the
 //! player API's libraries and the roots its file paths are under.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
@@ -70,5 +70,13 @@ impl LibraryPathDirectory for Directory {
             .await
             .map_err(|e| e.to_string())?
             .map(data))
+    }
+
+    async fn category_paths(&self, id: &str) -> Result<BTreeMap<String, String>, String> {
+        self.0.category_paths(id).await.map_err(|e| e.to_string())
+    }
+
+    async fn display_name(&self, id: &str) -> Result<Option<String>, String> {
+        self.0.display_name(id).await.map_err(|e| e.to_string())
     }
 }

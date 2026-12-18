@@ -24,6 +24,7 @@ pub mod imports;
 mod items;
 mod jobs;
 mod legacy;
+pub mod library_path_sync;
 mod library_status;
 pub mod listing;
 pub mod maintenance;
@@ -38,6 +39,7 @@ pub mod segments;
 mod service;
 pub mod settings;
 pub mod show_files;
+mod sidecar_reconcile;
 pub mod storage;
 pub mod storage_summary;
 pub mod subtitle_subject;
@@ -51,6 +53,7 @@ pub mod watch;
 pub use edits::ItemUpdated;
 pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use items::poster_url;
+pub use library_path_sync::RelativePathStats;
 pub use library_status::LibraryStatus;
 pub use pages::{LibraryItemPageRow, MediaItemPageRow};
 pub use service::{GeneratedMediaBase, Library, LibraryError};
@@ -121,6 +124,32 @@ impl Feature for LibraryFeature {
             }
             if let Err(error) = lib.requeue_stranded_drains().await {
                 tracing::error!(%error, "Could not requeue stranded import drains");
+            }
+            // `Library.StartupSync.sync_all/0`'s second step: populate
+            // `library_path_id`/`relative_path` on legacy media files once the
+            // settings slice has synced the config's library paths into rows.
+            match lib.count_files_needing_fix().await {
+                Ok(0) => {}
+                Ok(count) => {
+                    tracing::info!(
+                        files = count,
+                        "[StartupSync] Populating media file relative paths"
+                    );
+                    match lib.populate_relative_paths().await {
+                        Ok(report) => {
+                            tracing::info!(
+                                updated = report.updated,
+                                orphaned = report.orphaned,
+                                failed = report.failed,
+                                "[StartupSync] Populated relative paths"
+                            );
+                        }
+                        Err(error) => {
+                            tracing::error!(%error, "[StartupSync] Failed populating relative paths");
+                        }
+                    }
+                }
+                Err(error) => tracing::error!(%error, "[StartupSync] Failed counting media files"),
             }
         })
     }
