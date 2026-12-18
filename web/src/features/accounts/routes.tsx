@@ -52,7 +52,13 @@ export const accountsRoutes = (parent: AnyRoute) => [
 
 /** Pages for any signed-in user; registered under the authenticated shell. */
 export const accountsAuthedRoutes = (parent: AnyRoute) => [
-  createRoute({ getParentRoute: () => parent, path: "/profile", component: ProfilePage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/profile",
+    // `?error=<code>` from the OIDC link/unlink browser routes.
+    validateSearch: (s: Record<string, unknown>): { error?: string } => ({ error: str(s.error) }),
+    component: ProfilePage,
+  }),
   createRoute({
     getParentRoute: () => parent,
     path: "/admin/users",

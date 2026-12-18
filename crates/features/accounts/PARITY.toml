@@ -555,7 +555,7 @@ evidence = [
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
     "mydia-accounts::oidc::discovery_failure_redirects_with_error",
 ]
-notes = "SIMPLIFIED: an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text; failures redirect with ?error=<code> instead of Phoenix flash. Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s. The default redirect URI is Elixir's https://{PHX_HOST}/auth/oidc/callback, and configured credentials enable the provider regardless of OIDC_ENABLED."
+notes = "Failures redirect with ?error=<code> and the SPA login/profile pages render Elixir's flash text for each code (an unreachable provider reads \"The identity provider did not respond in time. Please try again.\", as RuntimeUeberauth's timeout catch). Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s. The default redirect URI is Elixir's https://{PHX_HOST}/auth/oidc/callback, and configured credentials enable the provider regardless of OIDC_ENABLED."
 
 [[entry]]
 id = "route:GET /auth/:provider/callback"
@@ -564,8 +564,12 @@ evidence = [
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
     "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
     "mydia-accounts::oidc::token_exchange_server_client_secret_basic_per_provider_metadata",
+    "mydia-accounts::oidc::hmac_id_tokens_verify_with_the_client_secret_when_the_provider_lists_them",
+    "mydia-accounts::oidc::unsigned_id_tokens_need_a_listed_none_alg_and_a_matching_userinfo_subject",
+    "mydia-accounts::oidc::userinfo_subject_must_match_the_signed_id_token",
+    "mydia-accounts::oidc::callback_without_a_code_reports_the_missing_code",
 ]
-notes = "SIMPLIFIED: ID tokens signed with HMAC are always rejected instead of being accepted when userinfo verifies the subject, and failures redirect with ?error=<code> instead of Phoenix flash. Verifies the signed state cookie and nonce, exchanges the code with PKCE and client_secret_post/client_secret_basic per provider metadata (Elixir's preference order, Basic in an Authorization header), verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in."
+notes = "SIMPLIFIED: the provider-supplied detail of Ueberauth's \"Authentication failed: %{errors}\" flash (token endpoint error descriptions, claim mismatches) is not carried in the ?error=<code> redirect; those codes render \"Authentication failed. Please try again.\" (CSRF, missing code and bad subject render Elixir's exact text). ID tokens signed HS256/HS384/HS512 verify with the client secret when the provider lists them in id_token_signing_alg_values_supported, alg none is accepted only when listed and the userinfo sub matches, and a userinfo sub that differs from the ID token is refused (bad_subject). Verifies the signed state cookie and nonce, exchanges the code with PKCE and client_secret_post/client_secret_basic per provider metadata (Elixir's preference order, Basic in an Authorization header), verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in."
 
 [[entry]]
 id = "route:GET /auth/auto-login"

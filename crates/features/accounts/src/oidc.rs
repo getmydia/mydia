@@ -147,6 +147,8 @@ pub enum OidcError {
     InvalidIdToken,
     #[error("the userinfo request failed")]
     UserInfoFailed,
+    #[error("the userinfo subject does not match the ID token")]
+    BadSubject,
     #[error("an account with this email already exists")]
     EmailTaken,
     #[error("this SSO account is already linked to another account")]
@@ -195,15 +197,14 @@ impl OidcError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotConfigured => "oidc_not_configured",
-            // SIMPLIFIED(route:GET /auth/:provider): an unreachable provider
-            // answers ?error=oidc_unavailable instead of Ueberauth's timeout
-            // catch and flash text. A full port maps the timeout to that
-            // message.
+            // Rendered as `RuntimeUeberauth`'s "The identity provider did not
+            // respond in time. Please try again."
             Self::ProviderUnavailable => "oidc_unavailable",
             Self::InvalidState => "oidc_invalid_state",
             Self::TokenExchange => "oidc_token_failed",
             Self::InvalidIdToken => "oidc_invalid_token",
             Self::UserInfoFailed => "oidc_userinfo_failed",
+            Self::BadSubject => "oidc_invalid_subject",
             Self::EmailTaken => "oidc_email_taken",
             Self::IdentityTaken => "oidc_identity_taken",
             Self::AlreadyLinked => "oidc_already_linked",
@@ -266,6 +267,12 @@ pub struct ProviderMetadata {
     /// `token_endpoint_auth_methods_supported`, with the OIDC spec default
     /// `["client_secret_basic"]` when the provider omits it.
     pub token_endpoint_auth_methods: Vec<String>,
+    /// `id_token_signing_alg_values_supported`: the algorithms oidcc accepts
+    /// for ID tokens (`oidcc_token` verifies against exactly this list).
+    /// `OpenID` Connect Discovery requires the field and oidcc rejects a
+    /// document without it; an absent one reads as `["RS256"]` here, the
+    /// default every provider must support.
+    pub id_token_signing_algs: Vec<String>,
 }
 
 /// How the token endpoint authenticates the client: Elixir's preferred order
@@ -324,6 +331,19 @@ impl ProviderMetadata {
                 .collect::<Result<Vec<_>, _>>()?,
             Some(_) => return Err(OidcError::ProviderUnavailable),
         };
+        let id_token_signing_algs = match object.get("id_token_signing_alg_values_supported") {
+            None | Some(Value::Null) => vec!["RS256".to_owned()],
+            Some(Value::Array(values)) => values
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or(OidcError::ProviderUnavailable)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err(OidcError::ProviderUnavailable),
+        };
         Ok(Self {
             issuer: issuer.to_owned(),
             authorization_endpoint: required_url(object, "authorization_endpoint")?,
@@ -331,6 +351,7 @@ impl ProviderMetadata {
             jwks_uri: required_url(object, "jwks_uri")?,
             userinfo_endpoint,
             token_endpoint_auth_methods,
+            id_token_signing_algs,
         })
     }
 
@@ -698,9 +719,6 @@ impl OidcService {
         clippy::too_many_lines,
         reason = "mirrors the callback's validation sequence"
     )]
-    // SIMPLIFIED(route:GET /auth/:provider/callback): ID tokens signed with
-    // HMAC are always refused instead of being accepted when a userinfo
-    // response verifies the subject.
     pub async fn complete_authorization(
         &self,
         cfg: &OidcConfig,
@@ -758,9 +776,14 @@ impl OidcService {
             .get("access_token")
             .and_then(Value::as_str)
             .ok_or(OidcError::TokenExchange)?;
-        let id_claims = self
+        let (id_claims, unsigned) = self
             .verify_id_token(cfg, &metadata, id_token, &state.nonce, now)
             .await?;
+        if unsigned && metadata.userinfo_endpoint.is_none() {
+            // `{:none_alg_used, token}` is only accepted when the userinfo
+            // response then vouches for the subject.
+            return Err(OidcError::InvalidIdToken);
+        }
         let userinfo = match &metadata.userinfo_endpoint {
             Some(endpoint) => {
                 let value = self
@@ -778,6 +801,16 @@ impl OidcService {
             }
             None => Map::new(),
         };
+        // `Oidcc.Userinfo`: the userinfo `sub` must equal the ID token's
+        // (`bad_subject`), which is what vouches for an unsigned token.
+        if let Some(sub) = userinfo.get("sub").and_then(Value::as_str)
+            && id_claims.get("sub").and_then(Value::as_str) != Some(sub)
+        {
+            return Err(OidcError::BadSubject);
+        }
+        if unsigned && !userinfo.contains_key("sub") {
+            return Err(OidcError::BadSubject);
+        }
 
         let mut merged = id_claims.clone();
         for (key, value) in &userinfo {
@@ -838,57 +871,132 @@ impl OidcService {
         id_token: &str,
         expected_nonce: &str,
         now: DateTime<Utc>,
-    ) -> Result<Map<String, Value>, OidcError> {
-        let header =
-            jsonwebtoken::decode_header(id_token).map_err(|_| OidcError::InvalidIdToken)?;
-        let allowed = matches!(
-            header.alg,
-            Algorithm::RS256
-                | Algorithm::RS384
-                | Algorithm::RS512
-                | Algorithm::ES256
-                | Algorithm::ES384
-                | Algorithm::PS256
-                | Algorithm::PS384
-                | Algorithm::PS512
-        );
-        if !allowed {
-            // SIMPLIFIED(route:GET /auth/:provider/callback): ID tokens signed
-            // with HMAC (or `alg: none`) are refused; Elixir accepts them only
-            // when a userinfo response verifies the subject. A full port adds
-            // userinfo-verified symmetric tokens.
-            return Err(OidcError::InvalidIdToken);
-        }
-        let decode_with = |set: &JwkSet| -> Option<Map<String, Value>> {
-            for jwk in &set.keys {
-                if let Some(kid) = header.kid.as_deref()
-                    && let Some(key_id) = jwk.common.key_id.as_deref()
-                    && key_id != kid
-                {
-                    continue;
+    ) -> Result<(Map<String, Value>, bool), OidcError> {
+        use base64::Engine as _;
+        let mut segments = id_token.split('.');
+        let raw_header = segments
+            .next()
+            .and_then(|h| {
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(h)
+                    .ok()
+            })
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .ok_or(OidcError::InvalidIdToken)?;
+        let alg_name = raw_header
+            .get("alg")
+            .and_then(Value::as_str)
+            .ok_or(OidcError::InvalidIdToken)?
+            .to_owned();
+        let listed = |alg: &str| metadata.id_token_signing_algs.iter().any(|a| a == alg);
+        let mut unsigned = false;
+        let claims = match alg_name.as_str() {
+            // oidcc merges the client secret in as an `oct` key when the
+            // provider lists an HMAC algorithm, and verifies against exactly
+            // the provider's `id_token_signing_alg_values_supported`.
+            hs @ ("HS256" | "HS384" | "HS512") => {
+                if !listed(hs) {
+                    return Err(OidcError::InvalidIdToken);
                 }
-                let Ok(key) = DecodingKey::from_jwk(jwk) else {
-                    continue;
+                let algorithm = match hs {
+                    "HS256" => Algorithm::HS256,
+                    "HS384" => Algorithm::HS384,
+                    _ => Algorithm::HS512,
                 };
-                let mut validation = Validation::new(header.alg);
+                let secret = cfg
+                    .client_secret
+                    .as_deref()
+                    .ok_or(OidcError::NotConfigured)?;
+                let key = DecodingKey::from_secret(secret.as_bytes())
+                    .map_err(|_| OidcError::InvalidIdToken)?;
+                let mut validation = Validation::new(algorithm);
                 validation.validate_exp = false;
                 validation.validate_nbf = false;
                 validation.validate_aud = false;
                 validation.required_spec_claims.clear();
-                if let Ok(token) = jsonwebtoken::decode::<Value>(id_token, &key, &validation)
-                    && let Some(Value::Object(claims)) = Some(token.claims)
-                {
-                    return Some(claims);
+                match jsonwebtoken::decode::<Value>(id_token, &key, &validation) {
+                    Ok(token) => match token.claims {
+                        Value::Object(claims) => claims,
+                        _ => return Err(OidcError::InvalidIdToken),
+                    },
+                    Err(_) => return Err(OidcError::InvalidIdToken),
                 }
             }
-            None
-        };
-        let jwks = self.jwks(&metadata.jwks_uri, now, false).await?;
-        let claims = if let Some(claims) = decode_with(&jwks) {
-            claims
-        } else {
-            let refreshed = self.jwks(&metadata.jwks_uri, now, true).await?;
-            decode_with(&refreshed).ok_or(OidcError::InvalidIdToken)?
+            // `{:none_alg_used, token}`: accepted only when the provider lists
+            // `none`, and then only because the userinfo subject must match.
+            "none" => {
+                if !listed("none") {
+                    return Err(OidcError::InvalidIdToken);
+                }
+                let (Some(payload), Some(signature), None) =
+                    (segments.next(), segments.next(), segments.next())
+                else {
+                    return Err(OidcError::InvalidIdToken);
+                };
+                if !signature.is_empty() {
+                    return Err(OidcError::InvalidIdToken);
+                }
+                unsigned = true;
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(payload)
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .and_then(|value| match value {
+                        Value::Object(claims) => Some(claims),
+                        _ => None,
+                    })
+                    .ok_or(OidcError::InvalidIdToken)?
+            }
+            _ => {
+                let header =
+                    jsonwebtoken::decode_header(id_token).map_err(|_| OidcError::InvalidIdToken)?;
+                let allowed = matches!(
+                    header.alg,
+                    Algorithm::RS256
+                        | Algorithm::RS384
+                        | Algorithm::RS512
+                        | Algorithm::ES256
+                        | Algorithm::ES384
+                        | Algorithm::PS256
+                        | Algorithm::PS384
+                        | Algorithm::PS512
+                );
+                if !allowed {
+                    return Err(OidcError::InvalidIdToken);
+                }
+                let decode_with = |set: &JwkSet| -> Option<Map<String, Value>> {
+                    for jwk in &set.keys {
+                        if let Some(kid) = header.kid.as_deref()
+                            && let Some(key_id) = jwk.common.key_id.as_deref()
+                            && key_id != kid
+                        {
+                            continue;
+                        }
+                        let Ok(key) = DecodingKey::from_jwk(jwk) else {
+                            continue;
+                        };
+                        let mut validation = Validation::new(header.alg);
+                        validation.validate_exp = false;
+                        validation.validate_nbf = false;
+                        validation.validate_aud = false;
+                        validation.required_spec_claims.clear();
+                        if let Ok(token) =
+                            jsonwebtoken::decode::<Value>(id_token, &key, &validation)
+                            && let Some(Value::Object(claims)) = Some(token.claims)
+                        {
+                            return Some(claims);
+                        }
+                    }
+                    None
+                };
+                let jwks = self.jwks(&metadata.jwks_uri, now, false).await?;
+                if let Some(claims) = decode_with(&jwks) {
+                    claims
+                } else {
+                    let refreshed = self.jwks(&metadata.jwks_uri, now, true).await?;
+                    decode_with(&refreshed).ok_or(OidcError::InvalidIdToken)?
+                }
+            }
         };
         let client_id = cfg.client_id.as_deref().ok_or(OidcError::NotConfigured)?;
         if claims.get("iss").and_then(Value::as_str) != Some(metadata.issuer.as_str()) {
@@ -933,7 +1041,7 @@ impl OidcService {
         if claims.get("nonce").and_then(Value::as_str) != Some(expected_nonce) {
             return Err(OidcError::InvalidIdToken);
         }
-        Ok(claims)
+        Ok((claims, unsigned))
     }
 }
 

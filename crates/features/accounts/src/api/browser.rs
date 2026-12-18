@@ -529,9 +529,14 @@ fn clear_oidc_cookies(jar: CookieJar, secure: bool) -> CookieJar {
         .add(expired_cookie(OIDC_LINK_COOKIE, secure))
 }
 
-// SIMPLIFIED(route:GET /auth/:provider): an unreachable provider answers
-// ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash
-// text; failures redirect with ?error=<code> instead of Phoenix flash.
+// Failures redirect with `?error=<code>`; the SPA's `authErrorMessage` renders
+// Elixir's flash text for each code.
+// SIMPLIFIED(route:GET /auth/:provider/callback): the provider-supplied part of
+// Ueberauth's "Authentication failed: %{errors}" (token endpoint error
+// descriptions, claim mismatches, signature failures) is not carried in the
+// redirect (a query parameter would let any link inject text into the login
+// page); those codes read "Authentication failed. Please try again." A full
+// port carries the detail in a signed flash.
 fn oidc_error_response(jar: &CookieJar, secure: bool, code: &str, target: &str) -> Response {
     (
         clear_oidc_cookies(jar.clone(), secure),
@@ -644,7 +649,9 @@ async fn handle_oidc_callback(
         .section::<ServerConfig>()
         .unwrap_or_default();
     if provider != "oidc" || !cfg.configured() {
-        return oidc_error_response(&jar, secure, "oidc_not_configured", target);
+        // No strategy runs, so `callback/2`'s last clause answers
+        // "Authentication failed. Please try again."
+        return oidc_error_response(&jar, secure, "oidc_failed", target);
     }
     if let Some(error) = params.get("error") {
         tracing::warn!(
@@ -652,9 +659,14 @@ async fn handle_oidc_callback(
             description = params.get("error_description").map(String::as_str),
             "OIDC provider returned an error"
         );
-        return oidc_error_response(&jar, secure, "oidc_failed", target);
+        // A provider error carries no `code`: `:missing_code`.
+        return oidc_error_response(&jar, secure, "oidc_missing_code", target);
     }
     let now = auth.now();
+    // `claims_from_params` runs before `validate_state`.
+    let Some(code) = params.get("code").filter(|code| !code.is_empty()) else {
+        return oidc_error_response(&jar, secure, "oidc_missing_code", target);
+    };
     let Some(oidc_state) = verified_oidc_state(auth, &jar) else {
         return oidc_error_response(&jar, secure, "oidc_invalid_state", target);
     };
@@ -665,9 +677,6 @@ async fn handle_oidc_callback(
     if oidc_state.redirect_uri != redirect_uri || oidc_state.provider != provider {
         return oidc_error_response(&jar, secure, "oidc_invalid_state", target);
     }
-    let Some(code) = params.get("code").filter(|code| !code.is_empty()) else {
-        return oidc_error_response(&jar, secure, "oidc_token_failed", target);
-    };
     let login = match auth
         .oidc()
         .complete_authorization(&cfg, provider, &redirect_uri, &oidc_state, code, now)

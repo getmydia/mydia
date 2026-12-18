@@ -53,6 +53,10 @@ struct IdpState {
     userinfo_failure: bool,
     token_status: u16,
     alg_none: bool,
+    /// Sign the ID token with the client secret (`HS256`, `HS384`, `HS512`).
+    hmac_alg: Option<(jsonwebtoken::Algorithm, &'static str)>,
+    /// The discovery document's `id_token_signing_alg_values_supported`.
+    id_token_algs: Option<Value>,
     kid: String,
     discovery_failure: bool,
     jwks_failure: bool,
@@ -85,6 +89,8 @@ impl FakeIdp {
                 userinfo_failure: false,
                 token_status: 200,
                 alg_none: false,
+                hmac_alg: None,
+                id_token_algs: None,
                 kid: "test-key".to_owned(),
                 discovery_failure: false,
                 jwks_failure: false,
@@ -122,6 +128,7 @@ impl FakeIdp {
         }
         state.claims = claims;
         state.alg_none = false;
+        state.hmac_alg = None;
         state.token_status = 200;
         state.userinfo = json!({});
         state.userinfo_failure = false;
@@ -141,6 +148,18 @@ impl FakeIdp {
 
     fn set_alg_none(&self) {
         self.state.lock().unwrap().alg_none = true;
+    }
+
+    fn set_hmac(&self, alg: jsonwebtoken::Algorithm) {
+        self.set_hmac_with_secret(alg, "secret");
+    }
+
+    fn set_hmac_with_secret(&self, alg: jsonwebtoken::Algorithm, secret: &'static str) {
+        self.state.lock().unwrap().hmac_alg = Some((alg, secret));
+    }
+
+    fn set_id_token_algs(&self, algs: Value) {
+        self.state.lock().unwrap().id_token_algs = Some(algs);
     }
 
     fn set_discovery_failure(&self) {
@@ -184,6 +203,14 @@ impl FakeIdp {
     }
 
     fn id_token(&self, state: &IdpState) -> String {
+        if let Some((alg, secret)) = state.hmac_alg {
+            return jsonwebtoken::encode(
+                &jsonwebtoken::Header::new(alg),
+                &Value::Object(state.claims.clone()),
+                &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()).unwrap(),
+            )
+            .unwrap();
+        }
         let header = json!({
             "alg": if state.alg_none { "none" } else { "ES256" },
             "typ": "JWT",
@@ -236,6 +263,9 @@ impl OidcTransport for FakeIdp {
                 "userinfo_endpoint": format!("{issuer}/userinfo"),
             });
             let methods = state.auth_methods.clone();
+            if let Some(algs) = state.id_token_algs.clone() {
+                discovery["id_token_signing_alg_values_supported"] = algs;
+            }
             drop(state);
             if !methods.is_null() {
                 discovery["token_endpoint_auth_methods_supported"] = methods;
@@ -909,7 +939,7 @@ async fn callback_email_collision_and_failures_redirect() {
             None,
         )
         .await;
-    assert_eq!(res.location(), "/auth/login?error=oidc_failed");
+    assert_eq!(res.location(), "/auth/login?error=oidc_missing_code");
 
     // Token exchange non-2xx.
     let started = start_oidc(&app).await;
@@ -1031,6 +1061,151 @@ async fn callback_email_collision_and_failures_redirect() {
             .unwrap()
             .is_some()
     );
+}
+
+#[tokio::test]
+async fn hmac_id_tokens_verify_with_the_client_secret_when_the_provider_lists_them() {
+    use jsonwebtoken::Algorithm;
+    for alg in [Algorithm::HS256, Algorithm::HS384, Algorithm::HS512] {
+        let name = format!("{alg:?}");
+        let idp = FakeIdp::new("https://idp.example.test");
+        let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+        let now = app.clock.now().timestamp();
+
+        // The provider does not list HMAC: refused, as oidcc's allowed list.
+        idp.set_id_token_algs(json!(["ES256"]));
+        let started = start_oidc(&app).await;
+        idp.prepare(&started.params["nonce"], now, json!({"sub": "hs-1"}));
+        idp.set_hmac(alg);
+        assert_eq!(
+            callback(&app, &started, None, "code").await.location(),
+            "/auth/login?error=oidc_invalid_token",
+            "{name} unlisted"
+        );
+
+        // Listed: the client secret is the key.
+        idp.set_id_token_algs(json!(["ES256", name]));
+        // Provider metadata is cached for 300 s: use a fresh app.
+        let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+        let started = start_oidc(&app).await;
+        idp.prepare(
+            &started.params["nonce"],
+            now,
+            json!({"sub": "hs-2", "email": "hs@example.test"}),
+        );
+        idp.set_hmac(alg);
+        let res = callback(&app, &started, None, "code").await;
+        assert_eq!(res.location(), "/", "{name} listed");
+        assert!(res.cookie("mydia_session").is_some());
+        assert!(
+            app.accounts()
+                .get_user_by_oidc("hs-2", "oidc")
+                .await
+                .unwrap()
+                .is_some()
+        );
+
+        // A token signed with another secret is refused.
+        let started = start_oidc(&app).await;
+        idp.prepare(&started.params["nonce"], now, json!({"sub": "hs-3"}));
+        idp.set_hmac_with_secret(alg, "not-the-client-secret");
+        assert_eq!(
+            callback(&app, &started, None, "code").await.location(),
+            "/auth/login?error=oidc_invalid_token",
+            "{name} wrong secret"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unsigned_id_tokens_need_a_listed_none_alg_and_a_matching_userinfo_subject() {
+    let idp = FakeIdp::new("https://idp.example.test");
+    idp.set_id_token_algs(json!(["ES256", "none"]));
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let now = app.clock.now().timestamp();
+
+    // Userinfo vouches for the subject: accepted.
+    let started = start_oidc(&app).await;
+    idp.prepare(&started.params["nonce"], now, json!({"sub": "none-1"}));
+    idp.set_alg_none();
+    idp.set_userinfo(json!({"sub": "none-1", "email": "none@example.test"}));
+    let res = callback(&app, &started, None, "code").await;
+    assert_eq!(res.location(), "/", "{}", res.body);
+    assert!(
+        app.accounts()
+            .get_user_by_oidc("none-1", "oidc")
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // Userinfo names someone else: `bad_subject`.
+    let started = start_oidc(&app).await;
+    idp.prepare(&started.params["nonce"], now, json!({"sub": "none-2"}));
+    idp.set_alg_none();
+    idp.set_userinfo(json!({"sub": "someone-else"}));
+    assert_eq!(
+        callback(&app, &started, None, "code").await.location(),
+        "/auth/login?error=oidc_invalid_subject"
+    );
+
+    // No userinfo subject at all: nothing vouches for the unsigned token.
+    let started = start_oidc(&app).await;
+    idp.prepare(&started.params["nonce"], now, json!({"sub": "none-3"}));
+    idp.set_alg_none();
+    assert_eq!(
+        callback(&app, &started, None, "code").await.location(),
+        "/auth/login?error=oidc_invalid_subject"
+    );
+}
+
+#[tokio::test]
+async fn userinfo_subject_must_match_the_signed_id_token() {
+    let idp = FakeIdp::new("https://idp.example.test");
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let started = start_oidc(&app).await;
+    idp.prepare(
+        &started.params["nonce"],
+        app.clock.now().timestamp(),
+        json!({"sub": "sub-real"}),
+    );
+    idp.set_userinfo(json!({"sub": "sub-forged"}));
+    assert_eq!(
+        callback(&app, &started, None, "code").await.location(),
+        "/auth/login?error=oidc_invalid_subject"
+    );
+    assert!(
+        app.accounts()
+            .get_user_by_oidc("sub-forged", "oidc")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn callback_without_a_code_reports_the_missing_code() {
+    let idp = FakeIdp::new("https://idp.example.test");
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let started = start_oidc(&app).await;
+    let res = app
+        .get(
+            &format!("/auth/oidc/callback?state={}", started.params["state"]),
+            Some(&started.cookie),
+        )
+        .await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_missing_code");
+    let started = start_oidc(&app).await;
+    let res = app
+        .get(
+            &format!(
+                "/auth/oidc/callback?error=access_denied&state={}",
+                started.params["state"]
+            ),
+            Some(&started.cookie),
+        )
+        .await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_missing_code");
 }
 
 #[tokio::test]
@@ -1183,7 +1358,7 @@ async fn link_and_unlink_browser_routes() {
                     .unwrap(),
             )
             .await;
-        assert_eq!(res.location(), "/profile?error=oidc_failed");
+        assert_eq!(res.location(), "/profile?error=oidc_missing_code");
         assert!(
             res.set_cookie("mydia_oidc_link")
                 .unwrap()

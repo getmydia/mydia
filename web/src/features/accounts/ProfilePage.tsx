@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { type User, meQuery, useBootstrap, useMe } from "../../app/auth";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { AddDefaultsCard } from "./AddDefaultsCard";
 import { AppLink, Field, HeroIcon, SelectField } from "./kit";
-import { errorMessage } from "./messages";
+import { authErrorMessage, errorMessage } from "./messages";
 import { OidcSection, PasskeysSection } from "./ProfilePasskeys";
 import { TwoFactorSection } from "./ProfileTwoFactor";
 import { zoneGroups } from "./timeZones";
@@ -439,7 +440,10 @@ export function ProfilePage() {
   const me = useMe();
   const bootstrap = useBootstrap();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
+  // `?error=<code>` is the OIDC link/unlink routes' flash.
+  const { error: errorParam } = useSearch({ strict: false }) as { error?: string };
+  const redirectError = authErrorMessage(t, errorParam, "profile");
+  const [flash, setFlash] = useState<Flash | null>(redirectError ? { kind: "error", text: redirectError } : null);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const savePrefs = useMutation({

@@ -420,3 +420,22 @@ test("shows_an_external_avatar_url_in_the_field_and_keeps_an_uploaded_one", asyn
   fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" }));
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ avatar_url: "" }));
 });
+
+test.each([
+  ["oidc_already_linked", "Your account is already linked to an SSO account."],
+  ["oidc_identity_taken", "This SSO account is already linked to another Mydia account."],
+  ["oidc_link_expired", "Linking expired. Please try again."],
+  ["oidc_not_configured", "OIDC authentication is not configured."],
+  [
+    "oidc_local_auth_disabled",
+    "Local sign-in is disabled on this server, so SSO cannot be unlinked.",
+  ],
+  [
+    "oidc_no_local_credential",
+    "Your sign-in is managed by your SSO provider, so it cannot be unlinked.",
+  ],
+])("profile_shows_the_oidc_flash_for_%s", async (code, text) => {
+  stubApi(base());
+  renderApp(`/profile?error=${code}`);
+  expect(await screen.findByRole("alert")).toHaveTextContent(text);
+});
