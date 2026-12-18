@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("admin_manages_storage_backends", async ({ page }) => {
   await page.goto("/admin/storage-backends");
-  await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
+  // The heading is the hub ("Configuration"); the page is its active tab.
+  await expect(page.getByRole("heading", { name: "Configuration", level: 1 })).toBeVisible();
+  await expect(page.locator('#admin-tab-storage_backends[aria-current="page"]')).toBeVisible();
   await page.getByRole("button", { name: "Add storage backend" }).click();
   const dialog = page.getByRole("dialog");
 
@@ -21,7 +23,9 @@ test("admin_manages_storage_backends", async ({ page }) => {
   await dialog.getByLabel("Secret access key", { exact: true }).fill("e2e-secret");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Storage backend e2e-minio saved")).toBeVisible();
-  const row = page.getByRole("listitem").filter({ hasText: "e2e-minio" });
+  // Elixir's admin_row: a div (#storage-backends > div), not a list item.
+  const rows = page.locator("#storage-backends > div");
+  const row = rows.filter({ hasText: "e2e-minio" });
   await expect(row.getByText("http://127.0.0.1:9 / media")).toBeVisible();
 
   await row.getByRole("button", { name: "Test connection" }).click();
@@ -39,5 +43,5 @@ test("admin_manages_storage_backends", async ({ page }) => {
   await expect(page.getByText("Delete storage backend e2e-minio?")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Storage backend e2e-minio deleted")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "e2e-minio" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "e2e-minio" })).toHaveCount(0);
 });

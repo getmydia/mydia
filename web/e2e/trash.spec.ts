@@ -46,7 +46,9 @@ test("admin_restores_and_purges_trashed_files", async ({ page }) => {
   });
   try {
     await page.goto("/admin/trash");
-    await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
+    // The heading is the hub ("Administration"); the page is its active tab.
+    await expect(page.getByRole("heading", { name: "Administration", level: 1 })).toBeVisible();
+    await expect(page.locator('#admin-tab-trash[aria-current="page"]')).toBeVisible();
     await expect(page.getByText("Files are permanently deleted after 30 days.")).toBeVisible();
     const one = page.locator(`#trash-row-${ONE}`);
     const two = page.locator(`#trash-row-${TWO}`);
