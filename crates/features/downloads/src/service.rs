@@ -248,4 +248,27 @@ impl Downloads {
             metadata,
         );
     }
+
+    /// `Events.download_adopted/2`: the activity entry for a torrent the
+    /// untracked-torrent scan adopted into the library, attributed to
+    /// `system`/`download_monitor`, resource the matched media item, with the
+    /// match confidence next to the download metadata.
+    ///
+    /// The scan that calls it is not ported (`SIMPLIFIED(download_monitor)`),
+    /// so nothing records adoptions in production yet.
+    pub async fn record_download_adopted(
+        &self,
+        download: &crate::entities::downloads::Model,
+        confidence: f64,
+    ) {
+        self.emit_download_event(
+            "download.adopted",
+            download,
+            "system",
+            "download_monitor",
+            Severity::Info,
+            json!({ "match_confidence": confidence }),
+        )
+        .await;
+    }
 }

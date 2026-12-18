@@ -2,10 +2,10 @@
 //! re-match of an already-imported download to a corrected movie or episode
 //! and enqueues `Mydia.Jobs.MediaRematch` to move and relink its file.
 
-use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_db::types::DbUuid;
 use mydia_library::imports::MEDIA_REMATCH;
 use mydia_library::{Library, RematchDestination};
-use sea_orm::{ActiveModelTrait as _, IntoActiveModel as _, Set};
+use sea_orm::Set;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -105,12 +105,14 @@ impl Downloads {
             }
         }
 
-        let now = UtcSeconds::new(self.clock.now());
-        let mut active = row.into_active_model();
-        active.media_item_id = Set(media_item_id.map(DbUuid));
-        active.episode_id = Set(episode_id.map(DbUuid));
-        active.updated_at = Set(now);
-        let updated = active.update(self.db.conn()).await?;
+        // `History.update_download/2`: persists and broadcasts
+        // `{:download_updated, id}` (the `download.updated` event).
+        let updated = self
+            .update_download(row, |active| {
+                active.media_item_id = Set(media_item_id.map(DbUuid));
+                active.episode_id = Set(episode_id.map(DbUuid));
+            })
+            .await?;
 
         let job = MEDIA_REMATCH.new_job(json!({ "download_id": updated.id.0.to_string() }));
         self.jobs.insert(job).await?;

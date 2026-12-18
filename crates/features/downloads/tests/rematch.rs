@@ -17,8 +17,9 @@ use async_trait::async_trait;
 use common::{Ctx, ctx, job_rows};
 use mydia_db::Db;
 use mydia_db::harness::{backends, execute_all};
-use mydia_downloads::RematchOutcome;
 use mydia_downloads::history::{ListDownloads, NewDownload};
+use mydia_downloads::{DownloadUpdated, RematchOutcome};
+use mydia_events::activity::ActivityRecord;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use serde_json::Value;
 use uuid::Uuid;
@@ -190,11 +191,18 @@ async fn rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility
         let view = views.iter().find(|v| v.id == download_id).unwrap();
         assert_eq!(view.rematch_eligible, Some(true));
 
+        let mut updates = ctx.events.subscribe::<DownloadUpdated>();
         let outcome = service
             .rematch_imported_download(download_id, Some(new_target), None)
             .await
             .unwrap();
         assert_eq!(outcome, RematchOutcome::Enqueued);
+
+        // `History.update_download/2` broadcasts the download update.
+        let update = updates.try_recv().expect("download.updated published");
+        assert_eq!(update.download_id, download_id);
+        assert_eq!(update.media_item_id, Some(new_target));
+        assert!(updates.try_recv().is_err(), "{backend:?}: one update");
 
         // Row target updated, and `Mydia.Jobs.MediaRematch` queued for it.
         let row = service.get_download(download_id).await.unwrap().unwrap();
@@ -218,6 +226,10 @@ async fn rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility
             .unwrap();
         assert_eq!(unchanged, RematchOutcome::Unchanged);
         assert_eq!(job_rows(&ctx.db).await.len(), before);
+        assert!(
+            updates.try_recv().is_err(),
+            "{backend:?}: unchanged publishes nothing"
+        );
     }
 }
 
@@ -330,5 +342,44 @@ async fn rematch_imported_download_refuses_bad_files_destinations_and_types() {
             .await
             .unwrap_err();
         assert_eq!(message(&error), "library_type_mismatch");
+    }
+}
+
+#[tokio::test]
+async fn record_download_adopted_writes_the_activity_entry() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let item = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), item, "movie", None).await;
+        let download = ctx
+            .service
+            .create_download(NewDownload {
+                media_item_id: Some(item),
+                title: "Adopted.Release.2020".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                ..NewDownload::default()
+            })
+            .await
+            .unwrap();
+        let mut records = ctx.events.subscribe::<ActivityRecord>();
+
+        ctx.service.record_download_adopted(&download, 0.92).await;
+
+        let record = records.try_recv().expect("download.adopted recorded");
+        assert_eq!(record.kind, "download.adopted");
+        assert_eq!(record.category, "downloads");
+        assert_eq!(record.actor_type.as_deref(), Some("system"));
+        assert_eq!(record.actor_id.as_deref(), Some("download_monitor"));
+        assert_eq!(record.resource_type.as_deref(), Some("media_item"));
+        assert_eq!(record.resource_id, Some(item));
+        assert_eq!(record.metadata["title"], "Adopted.Release.2020");
+        assert_eq!(record.metadata["download_client"], "qbit");
+        assert_eq!(
+            record.metadata["download_id"],
+            download.id.0.to_string().as_str()
+        );
+        assert_eq!(record.metadata["match_confidence"], 0.92);
+        assert_eq!(record.metadata["media_type"], "movie");
+        assert_eq!(record.metadata["media_title"], format!("Target {item}"));
     }
 }
