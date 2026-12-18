@@ -23,7 +23,9 @@ const indexers: HealthAlert = {
   key: "all_indexers_down",
   title: "Every indexer is failing",
   detail: null,
-  since: ago(12),
+  // Half a minute short of 12: alertDuration rounds up, so a slow run must
+  // still read "for 12m".
+  since: ago(11.5),
   fix_path: "/admin/indexers",
 };
 
