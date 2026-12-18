@@ -1645,7 +1645,7 @@ async fn job_rows(db: &Db) -> Vec<(String, Value)> {
         .conn()
         .query_all_raw(sea_orm::Statement::from_string(
             db.conn().get_database_backend(),
-            "SELECT worker, args FROM oban_jobs ORDER BY id",
+            "SELECT worker, CAST(args AS TEXT) FROM oban_jobs ORDER BY id",
         ))
         .await
         .unwrap();
