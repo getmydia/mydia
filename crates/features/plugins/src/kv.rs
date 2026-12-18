@@ -229,7 +229,7 @@ pub async fn list(
         let len = prefix.chars().count() as i64;
         let (p1, p2) = placeholders(backend, 2);
         let expr = Expr::cust_with_values(
-            format!("substr(\"plugin_kv\".\"key\", 1, {p1}) = {p2}"),
+            format!("substr(\"plugin_kv\".\"key\", 1, CAST({p1} AS INTEGER)) = {p2}"),
             [
                 sea_orm::Value::from(len),
                 sea_orm::Value::from(prefix.to_owned()),
@@ -276,7 +276,7 @@ pub async fn delete_prefix(db: &Db, instance_id: Uuid, prefix: &str) -> Result<u
     let len = prefix.chars().count() as i64;
     let (p1, p2) = placeholders(backend, 2);
     let expr = Expr::cust_with_values(
-        format!("substr(\"plugin_kv\".\"key\", 1, {p1}) = {p2}"),
+        format!("substr(\"plugin_kv\".\"key\", 1, CAST({p1} AS INTEGER)) = {p2}"),
         [
             sea_orm::Value::from(len),
             sea_orm::Value::from(prefix.to_owned()),
