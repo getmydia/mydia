@@ -19,9 +19,9 @@ The SPA's request submission button is on the Discover page (`web/src/features/m
 
 ## Endpoints
 
-- `GET /api/v1/requests` (`requests_list_all`, `AdminUser`): list all requests, optionally filtered by `status`, `media_type`, and `requester_id`; backfills missing posters.
+- `GET /api/v1/requests` (`requests_list_all`, `AdminUser`): list all requests, optionally filtered by `status`, `media_type`, and `requester_id`; starts a background poster backfill (the response does not wait for it).
 - `POST /api/v1/requests` (`requests_create_request`, `CurrentUser`): submit a new media request (guest accounts only; 403 for every other role).
-- `GET /api/v1/requests/me` (`requests_list_mine`, `CurrentUser`): list the caller's requests, optionally filtered by `status` and `media_type`; backfills missing posters.
+- `GET /api/v1/requests/me` (`requests_list_mine`, `CurrentUser`): list the caller's requests, optionally filtered by `status` and `media_type`; starts a background poster backfill (the response does not wait for it).
 - `GET /api/v1/requests/stats` (`requests_get_stats`, `AdminUser`): aggregate and per-user request statistics, optionally filtered by `user_id`.
 - `GET /api/v1/requests/{id}` (`requests_get_request`, `CurrentUser`): fetch a single request (owner or admin).
 - `DELETE /api/v1/requests/{id}` (`requests_cancel_request`, `CurrentUser`): cancel a pending request (owner or admin).

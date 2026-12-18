@@ -298,6 +298,9 @@ pub struct RequestsService {
     /// The library service wired with the server's config, add-preference
     /// and path hooks: resolves `AddDefaults` for an approval.
     add_defaults: Option<Library>,
+    /// Request ids whose poster backfill is running, so overlapping listings
+    /// do not fetch the same poster twice.
+    poster_backfills: Arc<std::sync::Mutex<HashSet<Uuid>>>,
 }
 
 impl fmt::Debug for RequestsService {
@@ -320,6 +323,7 @@ impl RequestsService {
             library_paths: None,
             jobs: None,
             add_defaults: None,
+            poster_backfills: Arc::default(),
         }
     }
 
@@ -563,7 +567,7 @@ impl RequestsService {
             .await?;
 
         let mut views = self.enrich_many(rows).await?;
-        self.backfill_posters(&mut views).await;
+        self.backfill_posters(&views);
         self.mask_hidden_media_items(principal, &mut views).await?;
         Ok(views)
     }
@@ -601,8 +605,8 @@ impl RequestsService {
             .order_by_desc(media_requests::Column::Id)
             .all(self.db.conn())
             .await?;
-        let mut views = self.enrich_many(rows).await?;
-        self.backfill_posters(&mut views).await;
+        let views = self.enrich_many(rows).await?;
+        self.backfill_posters(&views);
         Ok(views)
     }
 
@@ -1182,26 +1186,54 @@ impl RequestsService {
         Ok(())
     }
 
-    /// `MediaRequestHelpers.backfill_poster_paths/1`: resolves and stores a
-    /// poster for each listed request that has none and can be looked up,
-    /// four at a time with a 30 s timeout per row. A failed fetch leaves
-    /// `poster_path` nil so the next page load retries; there is no retry
-    /// inside one pass.
-    async fn backfill_posters(&self, views: &mut [MediaRequestView]) {
+    /// `MediaRequestHelpers.backfill_poster_paths/1`, started after the
+    /// listing's data is read: resolves and stores a poster for each listed
+    /// request that has none and can be looked up, four at a time with a 30 s
+    /// timeout per row, in a background task (Elixir renders the page first and
+    /// backfills through `start_async`, so the listing never waits on the
+    /// provider). The response carries `poster_path: null` for those rows and
+    /// the next listing sees the stored poster. A failed fetch leaves
+    /// `poster_path` nil so a later listing retries; there is no retry inside
+    /// one pass. A request already being backfilled is not started again.
+    fn backfill_posters(&self, views: &[MediaRequestView]) {
         let Some(metadata) = self.metadata.clone() else {
             return;
         };
-        let pending: Vec<(Uuid, RequestMediaType, Option<i32>, Option<i32>)> = views
-            .iter()
-            .filter(|view| {
-                view.poster_path.is_none() && (view.tmdb_id.is_some() || view.tvdb_id.is_some())
-            })
-            .map(|view| (view.id, view.media_type, view.tmdb_id, view.tvdb_id))
-            .collect();
+        let pending: Vec<(Uuid, RequestMediaType, Option<i32>, Option<i32>)> = {
+            let mut inflight = self
+                .poster_backfills
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            views
+                .iter()
+                .filter(|view| {
+                    view.poster_path.is_none() && (view.tmdb_id.is_some() || view.tvdb_id.is_some())
+                })
+                .filter(|view| inflight.insert(view.id))
+                .map(|view| (view.id, view.media_type, view.tmdb_id, view.tvdb_id))
+                .collect()
+        };
         if pending.is_empty() {
             return;
         }
-        let mut found: Vec<(Uuid, String)> = Vec::new();
+        let service = self.clone();
+        tokio::spawn(async move {
+            service.run_poster_backfill(metadata, &pending).await;
+            let mut inflight = service
+                .poster_backfills
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (id, ..) in &pending {
+                inflight.remove(id);
+            }
+        });
+    }
+
+    async fn run_poster_backfill(
+        &self,
+        metadata: Arc<dyn MetadataLookup>,
+        pending: &[(Uuid, RequestMediaType, Option<i32>, Option<i32>)],
+    ) {
         for chunk in pending.chunks(POSTER_BACKFILL_CONCURRENCY) {
             let mut tasks = JoinSet::new();
             for &(id, media_type, tmdb_id, tvdb_id) in chunk {
@@ -1226,23 +1258,15 @@ impl RequestsService {
                 });
             }
             while let Some(joined) = tasks.join_next().await {
-                if let Ok(Some(pair)) = joined {
-                    found.push(pair);
+                if let Ok(Some((id, path))) = joined
+                    && let Err(error) = self.set_poster_path(id, &path).await
+                {
+                    tracing::warn!(
+                        request_id = %id,
+                        %error,
+                        "Could not store backfilled request poster"
+                    );
                 }
-            }
-        }
-        for (id, path) in found {
-            if let Err(error) = self.set_poster_path(id, &path).await {
-                tracing::warn!(
-                    request_id = %id,
-                    %error,
-                    "Could not store backfilled request poster"
-                );
-                continue;
-            }
-            if let Some(view) = views.iter_mut().find(|view| view.id == id) {
-                view.poster_url = image_url(Some(&path), "w185");
-                view.poster_path = Some(path);
             }
         }
     }

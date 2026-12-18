@@ -173,6 +173,10 @@ impl RequestFulfillmentHook for StubFulfillment {
 
 struct StubMetadata {
     entries: HashMap<i64, String>,
+    /// Counts `fetch_by_ref` calls.
+    fetches: Arc<std::sync::atomic::AtomicUsize>,
+    /// When set, `fetch_by_ref` waits for a permit before answering.
+    gate: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 fn entry_i32(value: &Value, key: &str) -> Option<i32> {
@@ -270,6 +274,11 @@ impl MetadataLookup for StubMetadata {
         _fetch_episodes: bool,
         _season_order: Option<&str>,
     ) -> Result<ProviderMetadata, MetadataFetchError> {
+        self.fetches
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(gate) = &self.gate {
+            gate.acquire().await.unwrap().forget();
+        }
         stub_metadata(&self.entries, provider_type, provider_id, media_type)
     }
 
@@ -291,6 +300,8 @@ struct TestApp {
     router: Router,
     events: EventBus,
     test_db: TestDb,
+    /// `MetadataLookup::fetch_by_ref` calls so far.
+    fetches: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl TestApp {
@@ -317,13 +328,24 @@ impl TestApp {
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
     ) -> Self {
-        Self::build(backend, hook, entries, false).await
+        Self::build(backend, hook, entries, false, None).await
     }
 
     /// As [`Self::new_with_metadata`], with the job queue registered so an
     /// approval can enqueue `EpisodeFetch` and the search jobs.
     async fn new_with_jobs(backend: mydia_db::Backend, entries: HashMap<i64, String>) -> Self {
-        Self::build(backend, None, entries, true).await
+        Self::build(backend, None, entries, true, None).await
+    }
+
+    /// As [`Self::new_with_metadata`], with every metadata fetch held until a
+    /// permit is added to the returned gate.
+    async fn new_gated(
+        backend: mydia_db::Backend,
+        entries: HashMap<i64, String>,
+    ) -> (Self, Arc<tokio::sync::Semaphore>) {
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let app = Self::build(backend, None, entries, false, Some(gate.clone())).await;
+        (app, gate)
     }
 
     async fn build(
@@ -331,6 +353,7 @@ impl TestApp {
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
         with_jobs: bool,
+        gate: Option<Arc<tokio::sync::Semaphore>>,
     ) -> Self {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db().clone();
@@ -352,12 +375,17 @@ impl TestApp {
             clock,
             config,
         };
+        let fetches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut services = ServicesBuilder::default();
         services
             .insert::<dyn Authenticator>(Arc::new(StubAuth))
             .unwrap();
         services
-            .insert::<dyn MetadataLookup>(Arc::new(StubMetadata { entries }))
+            .insert::<dyn MetadataLookup>(Arc::new(StubMetadata {
+                entries,
+                fetches: fetches.clone(),
+                gate,
+            }))
             .unwrap();
         if let Some(hook) = hook {
             services.insert::<dyn RequestFulfillmentHook>(hook).unwrap();
@@ -385,6 +413,7 @@ impl TestApp {
             router,
             events,
             test_db,
+            fetches,
         }
     }
 
@@ -1612,8 +1641,26 @@ async fn approval_leaves_the_request_pending_when_metadata_fails() {
     }
 }
 
+/// Polls until the request for `tmdb_id` has a stored poster (the backfill
+/// runs in a background task after the listing responds).
+async fn wait_for_poster(app: &TestApp, tmdb_id: i32) -> Option<String> {
+    for _ in 0..200 {
+        let row = media_requests::Entity::find()
+            .filter(media_requests::Column::TmdbId.eq(tmdb_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        if row.poster_path.is_some() {
+            return row.poster_path;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    None
+}
+
 #[tokio::test]
-async fn listed_requests_backfill_missing_posters_once() {
+async fn listed_requests_backfill_missing_posters_in_the_background() {
     for backend in backends() {
         let mut entries = HashMap::new();
         entries.insert(
@@ -1646,9 +1693,19 @@ async fn listed_requests_backfill_missing_posters_once() {
             .call("GET", "/api/v1/requests/me", Some("carol-token"), None)
             .await;
         assert_eq!(status, StatusCode::OK, "{backend:?}");
-        let rows = mine.as_array().unwrap();
-        assert_eq!(rows.len(), 3, "{backend:?}");
+        assert_eq!(mine.as_array().unwrap().len(), 3, "{backend:?}");
 
+        // The poster is stored in the background, and the next listing shows it.
+        assert_eq!(
+            wait_for_poster(&app, 61_000).await.as_deref(),
+            Some("/backfill61000.jpg"),
+            "{backend:?}"
+        );
+        let (status, mine) = app
+            .call("GET", "/api/v1/requests/me", Some("carol-token"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}");
+        let rows = mine.as_array().unwrap();
         let poster = rows
             .iter()
             .find(|row| row["title"] == "Poster Film")
@@ -1669,13 +1726,6 @@ async fn listed_requests_backfill_missing_posters_once() {
             .expect("IMDb Only row");
         assert_eq!(imdb_only["poster_path"], Value::Null);
 
-        let filled = media_requests::Entity::find()
-            .filter(media_requests::Column::TmdbId.eq(61_000))
-            .one(app.test_db.db().conn())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(filled.poster_path.as_deref(), Some("/backfill61000.jpg"));
         let empty = media_requests::Entity::find()
             .filter(media_requests::Column::TmdbId.eq(61_001))
             .one(app.test_db.db().conn())
@@ -1683,6 +1733,58 @@ async fn listed_requests_backfill_missing_posters_once() {
             .unwrap()
             .unwrap();
         assert_eq!(empty.poster_path, None);
+    }
+}
+
+/// The listing answers without waiting on the provider, and concurrent
+/// listings do not start a second backfill for a request already in flight.
+#[tokio::test]
+async fn poster_backfill_does_not_block_the_listing_or_duplicate_fetches() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            62_000_i64,
+            json!({ "title": "Slow Poster", "year": 2020, "poster_path": "/slow.jpg" }).to_string(),
+        );
+        let (app, gate) = TestApp::new_gated(backend, entries).await;
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({ "media_type": "movie", "title": "Slow Poster", "tmdb_id": 62_000 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+        let fetches_before = app.fetches.load(std::sync::atomic::Ordering::SeqCst);
+
+        // The provider is held shut: a synchronous backfill would hang here.
+        for _ in 0..2 {
+            let (status, mine) = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                app.call("GET", "/api/v1/requests/me", Some("carol-token"), None),
+            )
+            .await
+            .expect("listing must not wait for the poster fetch");
+            assert_eq!(status, StatusCode::OK, "{backend:?}");
+            assert_eq!(mine[0]["poster_path"], Value::Null, "{backend:?}");
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            app.fetches.load(std::sync::atomic::Ordering::SeqCst) - fetches_before,
+            1,
+            "{backend:?}: one in-flight fetch for the request"
+        );
+
+        gate.add_permits(10);
+        assert_eq!(
+            wait_for_poster(&app, 62_000).await.as_deref(),
+            Some("/slow.jpg"),
+            "{backend:?}"
+        );
     }
 }
 
