@@ -676,7 +676,7 @@ async fn load_row(
 )]
 pub(crate) async fn pause_download(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(p): EditorUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let downloads = service(&state);
@@ -704,7 +704,7 @@ pub(crate) async fn pause_download(
 )]
 pub(crate) async fn resume_download(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(p): EditorUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let downloads = service(&state);
@@ -732,7 +732,7 @@ pub(crate) async fn resume_download(
 )]
 pub(crate) async fn cancel_download(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(p): EditorUser,
     Path(id): Path<Uuid>,
     Query(query): Query<ClearCompletedParams>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
@@ -775,7 +775,7 @@ pub(crate) struct RejectDownloadRequest {
 )]
 pub(crate) async fn reject_download(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(p): EditorUser,
     Path(id): Path<Uuid>,
     body: Option<Json<RejectDownloadRequest>>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
@@ -815,7 +815,7 @@ pub(crate) async fn reject_download(
 )]
 pub(crate) async fn retry_download(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    AtLeast(_): EditorUser,
     Path(id): Path<Uuid>,
     body: Option<Json<RetryDownloadRequest>>,
 ) -> Result<Json<DownloadResponse>, ApiError> {
@@ -858,7 +858,7 @@ pub(crate) async fn retry_download(
 )]
 pub(crate) async fn remove_download(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    AtLeast(_): EditorUser,
     Path(id): Path<Uuid>,
     body: Option<Json<RemoveDownloadRequest>>,
 ) -> Result<(StatusCode, Json<DownloadResponse>), ApiError> {
@@ -896,7 +896,7 @@ pub(crate) async fn remove_download(
 )]
 pub(crate) async fn retry_removal(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    AtLeast(_): EditorUser,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<DownloadResponse>), ApiError> {
     let downloads = service(&state);
@@ -959,7 +959,7 @@ pub(crate) async fn rematch_download(
 )]
 pub(crate) async fn dismiss_download(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    AtLeast(_): EditorUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let downloads = service(&state);
@@ -983,7 +983,7 @@ pub(crate) async fn dismiss_download(
 )]
 pub(crate) async fn clear_completed(
     State(state): State<AppState>,
-    CurrentUser(p): CurrentUser,
+    AtLeast(p): EditorUser,
     Query(query): Query<ClearCompletedParams>,
     body: Option<Json<ClearCompletedRequest>>,
 ) -> Result<Json<ClearCompletedResponse>, ApiError> {
@@ -1012,7 +1012,7 @@ pub(crate) async fn clear_completed(
 )]
 pub(crate) async fn clear_removed_client(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    AtLeast(_): EditorUser,
     Json(body): Json<ClearRemovedClientRequest>,
 ) -> Result<Json<ClearCompletedResponse>, ApiError> {
     let cleared = service(&state)

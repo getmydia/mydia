@@ -832,3 +832,71 @@ async fn client_summary_reports_page_fields() {
         assert!(hole["web_ui_url"].is_null());
     }
 }
+
+/// Elixir's `authorize_manage_downloads` (`can_update_media?`) admits only the
+/// `user` and `admin` roles: guests and readonly users get 403 on every queue
+/// mutation, and the row is untouched.
+#[tokio::test]
+async fn queue_mutations_refuse_guest_and_readonly() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let guest = app.session("gina", Role::Guest).await;
+        let readonly = app.session("rita", Role::Readonly).await;
+        let service = app.downloads();
+        let row = service
+            .create_download(NewDownload {
+                title: "Guarded".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let id = row.id.0;
+        let routes: Vec<(&str, String, Option<Value>)> = vec![
+            ("POST", format!("/api/v1/downloads/{id}/pause"), None),
+            ("POST", format!("/api/v1/downloads/{id}/resume"), None),
+            ("POST", format!("/api/v1/downloads/{id}/cancel"), None),
+            ("POST", format!("/api/v1/downloads/{id}/reject"), None),
+            (
+                "POST",
+                format!("/api/v1/downloads/{id}/retry"),
+                Some(json!({"kind": "import"})),
+            ),
+            (
+                "POST",
+                format!("/api/v1/downloads/{id}/remove"),
+                Some(json!({"kind": "clear"})),
+            ),
+            (
+                "POST",
+                format!("/api/v1/downloads/{id}/retry-removal"),
+                None,
+            ),
+            ("DELETE", format!("/api/v1/downloads/{id}"), None),
+            (
+                "POST",
+                "/api/v1/downloads/clear-completed".to_owned(),
+                Some(json!({})),
+            ),
+            (
+                "POST",
+                "/api/v1/downloads/removed-clients/clear".to_owned(),
+                Some(json!({"client": "gone"})),
+            ),
+        ];
+        for (name, cookie) in [("guest", &guest), ("readonly", &readonly)] {
+            for (method, path, body) in &routes {
+                let reply = app.call(method, path, body.clone(), cookie).await;
+                assert_eq!(
+                    reply.status,
+                    StatusCode::FORBIDDEN,
+                    "{name} {method} {path}: {}",
+                    reply.body
+                );
+            }
+        }
+        assert!(
+            service.get_download(id).await.unwrap().is_some(),
+            "the row survives the refused mutations"
+        );
+    }
+}
