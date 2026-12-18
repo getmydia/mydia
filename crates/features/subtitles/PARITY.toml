@@ -68,7 +68,7 @@ evidence = [
     "mydia-subtitles::graphql::subtitle_search_reports_unreachable_providers",
     "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
 ]
-notes = "Stores `<media basename>.<language>.<format>` beside the media file and a `subtitles` row (origin `provider`). Not yet: the re-sync Elixir enqueues after a download (waits for the jobs kernel), and a file on an S3 storage backend fails (storage backends arrive later in Phase 3)."
+notes = "Stores `<media basename>.<language>.<format>` beside the media file and a `subtitles` row (origin `provider`), enqueuing `Mydia.Jobs.SubtitleResync` as Elixir does. S3-backed library paths are written through the storage backend."
 
 [[entry]]
 id = "gql:Mutation.setSubtitleOffset"
@@ -381,20 +381,22 @@ notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia
 id = "job:Mydia.Jobs.SubtitleResync"
 status = "verified"
 evidence = [
+    "mydia-subtitles::manage_api::offsets_resync_and_season_fetch_over_rest",
     "mydia-subtitles::jobs::subtitle_resync_worker_handles_invalid_missing_and_real_files",
     "mydia-subtitles::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
     "mydia-subtitles::jobs::subtitle_workers_enforce_unique_dedup_rules",
 ]
-notes = "Runs on `subsync` (max_attempts 3, unique 300 s on worker+args for incomplete states), enqueued after provider downloads; malformed UUIDs and missing files succeed as no-ops."
+notes = "Runs on `subsync` (max_attempts 3, unique 300 s on worker+args for incomplete states), enqueued after provider downloads, sidecar adoption and manual REST `POST /api/v1/subtitles/resync` requests; malformed UUIDs and missing files succeed as no-ops."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleSearch"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-subtitles::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
     "mydia-subtitles::jobs::subtitle_workers_enforce_unique_dedup_rules",
+    "mydia-subtitles::manage_api::offsets_resync_and_season_fetch_over_rest",
 ]
-notes = "Runs on `search` (max_attempts 3, unique 60 s on args), reading `downloads.subtitle_language` (default `en`), searching each season file sequentially for missing languages, and auto-downloading at score >= 100."
+notes = "Runs on `search` (max_attempts 3, unique 60 s on args), reading `downloads.subtitle_language` (default `en`), searching each season file sequentially for missing languages, and auto-downloading at score >= 100. Enqueued by `POST /api/v1/subtitles/seasons/{n}/fetch` (the media page's fetch-season action)."
 
 [[entry]]
 id = "page:/admin/subtitle-providers"
@@ -426,7 +428,7 @@ evidence = [
     "mydia-subtitles::format::offset_shift_clamps_and_drops",
     "mydia-subtitles::format::ass_offset_respects_format_line",
 ]
-notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects). An embedded image track answers 415 (Elixir fails extraction with 500). Storage backends arrive in Phase 3. A bad format is 400, an external track of another file 403, a sidecar body is read as lossy UTF-8, and an unknown embedded index is 404 (Elixir 500)."
+notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects). An embedded image track answers 415 (Elixir fails extraction with 500). S3-backed sidecars are read through the storage backend. A bad format is 400, an external track of another file 403, a sidecar body is read as lossy UTF-8, and an unknown embedded index is 404 (Elixir 500)."
 
 [[entry]]
 id = "table:media_hashes"
@@ -450,6 +452,8 @@ evidence = [
 id = "table:subtitle_track_settings"
 status = "verified"
 evidence = [
+    "mydia-subtitles::manage_api::upload_and_delete_subtitle_over_rest",
+    "mydia-subtitles::manage_api::offsets_resync_and_season_fetch_over_rest",
     "mydia-subtitles::entities::entities_load_from_baseline",
     "mydia-subtitles::graphql::set_offset_requires_editor_and_bounds",
     "mydia-subtitles::graphql::track_settings_sorted",
@@ -460,6 +464,9 @@ evidence = [
 id = "table:subtitles"
 status = "verified"
 evidence = [
+    "mydia-subtitles::manage_api::rescan_adopts_and_reaps_sidecars_over_rest",
+    "mydia-subtitles::manage_api::upload_and_delete_subtitle_over_rest",
+    "mydia-subtitles::manage_api::search_and_download_candidates_over_rest",
     "mydia-subtitles::entities::entities_load_from_baseline",
     "mydia-subtitles::delivery::hook_lists_tracks_and_reads_content",
     "mydia-subtitles::api::sidecar_is_converted_and_shifted",
@@ -468,4 +475,4 @@ evidence = [
     "mydia-subtitles::sidecars::reconcile_keeps_provider_rows_skips_bad_and_duplicate_sidecars",
     "mydia-subtitles::sidecars::reconcile_uses_longest_prefix_ownership_and_file_ranking",
 ]
-notes = "Rows are written by the provider download (origin `provider`), by sidecar reconciliation at library scan and after candidate promotion (origin `sidecar`, language and forced/SDH flags parsed from the filename), and by uploads in Elixir (`origin` `upload`). Sidecar reconciliation adopts owned sidecar files and reaps rows whose file is gone (with the stored track offset); the detail-page subtitle upload and single-file rescan controls are not ported."
+notes = "Rows are written by the provider download (origin `provider`), by sidecar reconciliation at library scan and after candidate promotion (origin `sidecar`, language and forced/SDH flags parsed from the filename), by uploaded files (`POST /api/v1/subtitles/upload`, origin `upload`), and deleted with their file and stored offset (`DELETE /api/v1/subtitles/{id}`). Sidecar reconciliation adopts owned sidecar files and reaps rows whose file is gone (with the stored track offset); `POST /api/v1/subtitles/rescan` reconciles one media file on demand."

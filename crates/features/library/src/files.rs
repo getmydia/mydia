@@ -49,6 +49,9 @@ pub struct PlayableFile {
     pub size: Option<i64>,
     /// `metadata.container` (`mkv`, `mp4`, ...).
     pub container: Option<String>,
+    /// `metadata.format_name` (ffprobe's raw format names, e.g.
+    /// `mov,mp4,m4a,3gp,3g2,mj2`), used by container detection's fallback.
+    pub format_name: Option<String>,
     pub resolution: Option<String>,
     /// `media_files.codec`.
     pub video_codec: Option<String>,
@@ -194,6 +197,13 @@ impl FileMeta {
             .map(str::to_owned)
     }
 
+    pub(crate) fn format_name(&self) -> Option<String> {
+        self.0
+            .get("format_name")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
     pub(crate) fn duration(&self) -> Option<f64> {
         self.0.get("duration").and_then(Value::as_f64)
     }
@@ -259,6 +269,7 @@ pub(crate) async fn playable(row: media_files::Model, root: Option<String>) -> P
         library_root: root,
         size: row.size,
         container: meta.container(),
+        format_name: meta.format_name(),
         resolution: row.resolution,
         video_codec: row.codec,
         audio_codec: row.audio_codec,

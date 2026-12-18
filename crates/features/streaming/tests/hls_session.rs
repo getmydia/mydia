@@ -246,9 +246,9 @@ impl Env {
             ),
             format!(
                 "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
-                 codec, audio_codec, metadata, inserted_at, updated_at) VALUES ('{file}', \
-                 '{movie}', '{}', '{file}/film.mkv', 'H.264 (High)', 'AAC', '{metadata}', \
-                 '{TS}', '{TS}')",
+                 codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) VALUES \
+                 ('{file}', '{movie}', '{}', '{file}/film.mkv', 'H.264 (High)', 'AAC', \
+                 '{metadata}', '{TS}', '{TS}', '{TS}')",
                 self.library
             ),
         ])

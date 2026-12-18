@@ -166,7 +166,8 @@ pub async fn duration_for_remux(
 
 /// Remuxes `file` to fragmented MP4 with no watcher.
 /// `audio_index` is `hls::audio::select`'s answer; `transcode_audio`
-/// encodes it to stereo AAC instead of copying.
+/// encodes it to stereo AAC instead of copying (the device-profile decision
+/// is [`compat::remux_audio_needs_encode`]).
 pub fn stream(
     tools: &Tools,
     file: &PlayableFile,

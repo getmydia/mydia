@@ -3,9 +3,12 @@
 //! `setAudioLanguagePreference` and `setSubtitlePreference`. Thin: the HLS
 //! manager and [`Preferences`] do the work.
 
+use std::time::Duration;
+
 use async_graphql::{Context, Enum, ID, Object, Result, SimpleObject};
 use mydia_core::auth::Principal;
 use mydia_graphql::{CtxExt as _, PeerConnection, RequireAuth, Source};
+use mydia_http::AppState;
 use mydia_library::graphql::{SubtitlePreference, SubtitlePreferenceMode};
 use mydia_library::hooks::SubtitleMode;
 use mydia_library::{FileRef, Library, PlayableFile};
@@ -22,6 +25,11 @@ use crate::prefs::{Preferences, SubtitleChoice};
 pub const RELAY_BITRATE_CAP: i64 = 2000;
 /// `@relay_height_cap`: 2000 kbps cannot carry 1080p well.
 pub const RELAY_HEIGHT_CAP: i64 = 720;
+
+/// `@inline_probe_budget_ms`: how long `startStreamingSession` waits for a
+/// never-analyzed file's ffprobe before starting without a known duration.
+/// The probe keeps running in the background and writes the metadata.
+pub const INLINE_PROBE_BUDGET: Duration = Duration::from_secs(3);
 
 /// Streaming strategy for HLS sessions
 #[derive(Enum, Copy, Clone, Debug, PartialEq, Eq)]
@@ -129,6 +137,27 @@ async fn load_file(ctx: &Context<'_>, p: &Principal, id: &str) -> Option<Playabl
         .ok()
 }
 
+/// `StreamingResolver.ensure_duration_known/2`: a never-analyzed file is
+/// probed through [`Library::ensure_codec_info`] inline for at most
+/// [`INLINE_PROBE_BUDGET`]; a slow probe finishes in the background (writing
+/// its metadata for the next play) and this session starts without a known
+/// duration.
+pub async fn ensure_duration_known(state: &AppState, file: PlayableFile) -> PlayableFile {
+    let original = file.clone();
+    let library = Library::from_state(state);
+    let probe = tokio::spawn(async move { library.ensure_codec_info(file).await });
+    if let Ok(Ok(probed)) = tokio::time::timeout(INLINE_PROBE_BUDGET, probe).await {
+        probed
+    } else {
+        tracing::info!(
+            file_id = %original.id,
+            budget_ms = INLINE_PROBE_BUDGET.as_millis(),
+            "ffprobe exceeded the inline budget; starting the session without a known duration"
+        );
+        original
+    }
+}
+
 /// The file's item for a per-show preference, with Elixir's errors.
 async fn preference_target(
     ctx: &Context<'_>,
@@ -191,6 +220,7 @@ impl SessionMutation {
             tracing::error!(file_id = %file_id.0, "failed to start streaming session: file not found");
             return Err(failed());
         };
+        let file = ensure_duration_known(&gql.state, file).await;
         let duration = file.duration;
         let audio = crate::candidates::preferred_audio(&gql.state, p, &file).await;
         let opts = SessionOpts {

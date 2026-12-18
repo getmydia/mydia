@@ -174,6 +174,9 @@ async fn stream(
         Ok(source) => source,
         Err(response) => return response,
     };
+    // `Candidates.ensure_codec_info/1`: a never-analyzed file is probed before
+    // the strategy is chosen, as `stream_media_file/2` does after storage.
+    let file = library.ensure_codec_info(file).await;
     let (strategy, reason) = match params.strategy.as_deref() {
         Some(s @ ("DIRECT_PLAY" | "REMUX")) => (s, String::new()),
         Some("HLS_COPY") => (
@@ -185,7 +188,7 @@ async fn stream(
         _ => auto_detect(&file, headers),
     };
     match strategy {
-        "REMUX" => return remux(state, p, &file, method).await,
+        "REMUX" => return remux(state, p, &file, method, headers).await,
         "HLS_COPY" => {
             return hls_session(state, p, &file, HlsMode::Copy, &reason, &params).await;
         }
@@ -218,7 +221,13 @@ async fn stream(
 /// (`StreamController.stream_file_remux/3`). HEAD answers the headers only,
 /// without starting ffmpeg. The viewer's `remux` session row is refreshed
 /// with an access re-check every 30 s; losing access ends the response.
-async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Method) -> Response {
+async fn remux(
+    state: &AppState,
+    p: &Principal,
+    file: &PlayableFile,
+    method: &Method,
+    headers: &HeaderMap,
+) -> Response {
     let mut response = Response::new(Body::empty());
     response
         .headers_mut()
@@ -240,7 +249,8 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
     let preferred = candidates::preferred_audio(state, p, file).await;
     let (configured, prefer_default) = audio::configured(&state.config.current());
     let audio_index = audio::select(file, Some(&preferred), None, &configured, prefer_default);
-    let transcode_audio = audio_index.is_some_and(|index| needs_aac(file, index));
+    let profile = device_profile(headers);
+    let transcode_audio = compat::remux_audio_needs_encode(file, audio_index, &profile);
     // `get_duration_for_remux/2`: metadata first, else a fresh probe, so the
     // fMP4 `moov` carries the real duration (`-t <duration - seek>`).
     let duration = remux::duration_for_remux(&tools, file, &input).await;
@@ -290,14 +300,13 @@ fn remux_failure(status: StatusCode, message: &str) -> Response {
     direct::error(status, message)
 }
 
-/// Whether the selected audio stream is not AAC, so the remux encodes it.
-fn needs_aac(file: &PlayableFile, index: usize) -> bool {
-    file.streams
-        .iter()
-        .flatten()
-        .find(|s| s.index == i64::try_from(index).ok())
-        .and_then(|s| s.codec.as_deref())
-        .is_some_and(|codec| !codec.eq_ignore_ascii_case("aac"))
+/// The caller's `X-Mydia-Device-Profile` header, or the browser default.
+fn device_profile(headers: &HeaderMap) -> DeviceProfile {
+    DeviceProfile::parse(
+        headers
+            .get(DEVICE_PROFILE_HEADER)
+            .and_then(|v| v.to_str().ok()),
+    )
 }
 
 /// The remux access re-check (`recheck_remux_access/2`): the user as they
@@ -383,11 +392,7 @@ async fn hls_session(
 /// against the device profile header (none or malformed answers as a
 /// browser would, as before profiles existed).
 fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> (&'static str, String) {
-    let profile = DeviceProfile::parse(
-        headers
-            .get(DEVICE_PROFILE_HEADER)
-            .and_then(|v| v.to_str().ok()),
-    );
+    let profile = device_profile(headers);
     match compat::decide(file, &profile, compat::server_can_tonemap(file)) {
         Decision::DirectPlay => ("DIRECT_PLAY", String::new()),
         Decision::NeedsRemux => {
@@ -557,11 +562,7 @@ pub(crate) async fn stream_candidates(
         Err(ResolveError::Internal(err)) => return ApiError::from(err).into_response(),
         Err(e) => return direct::error(StatusCode::NOT_FOUND, &e.message()),
     };
-    let profile = DeviceProfile::parse(
-        headers
-            .get(DEVICE_PROFILE_HEADER)
-            .and_then(|v| v.to_str().ok()),
-    );
+    let profile = device_profile(&headers);
     let candidate_list =
         candidates::for_profile(&file, &profile, compat::server_can_tonemap(&file));
     let audio = candidates::preferred_audio(&state, &p, &file).await;

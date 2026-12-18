@@ -79,7 +79,7 @@ fn language_code(tag: &str) -> Option<&'static str> {
     })
 }
 
-fn content_hash(bytes: &[u8]) -> String {
+pub(crate) fn content_hash(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(64);
     for byte in Sha256::digest(bytes) {
@@ -202,20 +202,9 @@ pub(crate) async fn reconcile(
             match row.insert(service.db.conn()).await {
                 Ok(subtitle) => {
                     tally.adopted += 1;
-                    if let Some(jobs) = &service.jobs {
-                        let job = crate::jobs::SUBTITLE_RESYNC.new_job(serde_json::json!({
-                            "media_file_id": file.media_file_id.to_string(),
-                            "track_ref": subtitle.id.0.to_string(),
-                        }));
-                        if let Err(error) = jobs.insert(job).await {
-                            tracing::warn!(
-                                media_file_id = %file.media_file_id,
-                                track_ref = %subtitle.id.0,
-                                %error,
-                                "Failed to enqueue subtitle re-sync"
-                            );
-                        }
-                    }
+                    service
+                        .enqueue_resync(file.media_file_id, &subtitle.id.0.to_string())
+                        .await;
                 }
                 Err(error) => {
                     // The common cause is the (media_file_id, subtitle_hash)

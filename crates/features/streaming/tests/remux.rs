@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
+use base64::Engine as _;
 use http_body_util::BodyExt as _;
 use mydia_library::files::{PlayableFile, StreamInfo, StreamKind};
 use mydia_media::synth::{Synth, require_ffmpeg, video};
@@ -31,6 +32,7 @@ fn playable(path: PathBuf) -> PlayableFile {
         library_root: None,
         size: None,
         container: None,
+        format_name: None,
         resolution: None,
         video_codec: None,
         audio_codec: None,
@@ -93,6 +95,59 @@ async fn remux_transcodes_ac3_audio_to_aac() {
     let probed = probe_bytes(&tools, dir.path(), &collect(body).await).await;
     assert_eq!(probed.audio_codec_name.as_deref(), Some("aac"));
     assert_eq!(probed.video_codec_name.as_deref(), Some("h264"));
+}
+
+#[tokio::test]
+async fn remux_copies_flac_audio_when_the_profile_accepts_it() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let synth = Synth {
+        audio: Some("flac"),
+        ..Synth::default()
+    };
+    let path = video(dir.path(), "copy-in", &synth);
+    let mut file = playable(path);
+    file.streams = Some(vec![
+        StreamInfo {
+            index: Some(0),
+            kind: Some(StreamKind::Video),
+            codec: Some("h264".to_owned()),
+            ..StreamInfo::default()
+        },
+        StreamInfo {
+            index: Some(1),
+            kind: Some(StreamKind::Audio),
+            codec: Some("flac".to_owned()),
+            channels: Some(6),
+            ..StreamInfo::default()
+        },
+    ]);
+    let profile = mydia_streaming::profile::DeviceProfile::parse(Some(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            serde_json::json!({
+                "containers": ["mkv"], "videoCodecs": ["h264"], "audioCodecs": ["flac"],
+            })
+            .to_string(),
+        ),
+    ));
+    assert!(!mydia_streaming::compat::remux_audio_needs_encode(
+        &file,
+        Some(1),
+        &profile
+    ));
+    let body = remux::stream(&tools, &file, Some(1), false, None).unwrap();
+    let probed = probe_bytes(&tools, dir.path(), &collect(body).await).await;
+    assert_eq!(probed.audio_codec_name.as_deref(), Some("flac"));
+    assert_eq!(probed.video_codec_name.as_deref(), Some("h264"));
+    // The browser default does not accept FLAC: the same stream is encoded.
+    let browser = mydia_streaming::profile::DeviceProfile::browser_default();
+    assert!(mydia_streaming::compat::remux_audio_needs_encode(
+        &file,
+        Some(1),
+        &browser
+    ));
 }
 
 /// The pids of live (not zombie) processes whose command line has `needle`.
@@ -345,6 +400,12 @@ fn remux_args_match_elixir() {
     assert_eq!(
         args(Some(2), true, None, None),
         format!("-i /m/in.mkv -map 0:V:0? -map 0:2? -c:v copy -c:a aac -b:a 128k -ac 2 {tail}")
+    );
+    // Copying a mapped audio stream keeps its codec and channels: no `-c:a`
+    // and no `-ac 2`.
+    assert_eq!(
+        args(Some(2), false, None, None),
+        format!("-i /m/in.mkv -map 0:V:0? -map 0:2? -c copy {tail}")
     );
     // The duration tells fMP4's moov the real length; a non-positive one
     // leaves `-t` off.

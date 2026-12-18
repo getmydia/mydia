@@ -32,7 +32,8 @@ use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
-use mydia_library::{PlayableFile, StreamInfo, StreamKind};
+use mydia_library::{FileRef, Library, PlayableFile, StreamInfo, StreamKind};
+use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::candidates::{self, Candidate, Strategy};
 use mydia_streaming::compat::{self, Decision};
@@ -57,6 +58,7 @@ fn file(container: &str, video: &str, audio: Option<&str>) -> PlayableFile {
         library_root: None,
         size: None,
         container: Some(container.to_owned()),
+        format_name: None,
         resolution: Some("1080p".to_owned()),
         video_codec: Some(video.to_owned()),
         audio_codec: audio.map(str::to_owned),
@@ -466,6 +468,75 @@ fn container_falls_back_to_the_extension_then_unknown() {
         compat::decide(&f, &DeviceProfile::browser_default(), false),
         Decision::NeedsTranscoding
     );
+    // `get_container_format/1` takes the first comma-separated format_name
+    // alias before the extension; a stored container wins over both.
+    assert_eq!(
+        compat::container_format_from(None, Some("mov,mp4,m4a,3gp,3g2,mj2"), Some("video.mov")),
+        "mov"
+    );
+    assert_eq!(
+        compat::container_format_from(None, Some(" mp4 "), Some("video.mkv")),
+        "mp4"
+    );
+    assert_eq!(
+        compat::container_format_from(Some("mkv"), Some("mp4"), Some("video.mp4")),
+        "mkv"
+    );
+    assert_eq!(
+        compat::container_format_from(None, None, Some("video.MKV")),
+        "mkv"
+    );
+    assert_eq!(compat::container_format_from(None, None, None), "unknown");
+}
+
+#[test]
+fn remux_audio_follows_the_device_profile() {
+    let audio = |index: i64, codec: Option<&str>| StreamInfo {
+        index: Some(index),
+        kind: Some(StreamKind::Audio),
+        codec: codec.map(str::to_owned),
+        channels: Some(6),
+        ..StreamInfo::default()
+    };
+    let mut f = file("mkv", "H.264 (High)", Some("EAC3"));
+    f.streams = Some(vec![
+        StreamInfo {
+            index: Some(0),
+            kind: Some(StreamKind::Video),
+            codec: Some("h264".to_owned()),
+            ..StreamInfo::default()
+        },
+        audio(1, Some("EAC3")),
+        audio(2, Some("AC3")),
+        audio(3, Some("FLAC")),
+        audio(4, Some("DTS")),
+        audio(5, None),
+    ]);
+    let browser = DeviceProfile::browser_default();
+    // The browser default accepts AAC, MP3, Opus and Vorbis only: EAC3, AC3,
+    // FLAC and DTS are encoded, and a mapped stream with no codec too.
+    for index in [1, 2, 3, 4, 5] {
+        assert!(compat::remux_audio_needs_encode(&f, Some(index), &browser));
+    }
+    // No mapped stream emits no `-map` and copies ffmpeg's implicit choice.
+    assert!(!compat::remux_audio_needs_encode(&f, None, &browser));
+    // A profile that declares EAC3, AC3 and FLAC gets them copied (channels
+    // preserved); DTS stays an encode.
+    let surround = profile(&json!({
+        "containers": ["mkv"], "videoCodecs": ["h.264"],
+        "audioCodecs": ["eac3", "ac3", "flac"],
+    }));
+    for index in [1, 2, 3] {
+        assert!(
+            !compat::remux_audio_needs_encode(&f, Some(index), &surround),
+            "{index}"
+        );
+    }
+    assert!(compat::remux_audio_needs_encode(&f, Some(4), &surround));
+    assert!(compat::remux_audio_needs_encode(&f, Some(5), &surround));
+    // An AAC stream is copied even under the browser default.
+    f.streams = Some(vec![audio(1, Some("AAC"))]);
+    assert!(!compat::remux_audio_needs_encode(&f, Some(1), &browser));
 }
 
 #[test]
@@ -940,6 +1011,51 @@ async fn rest_candidates_errors() {
             )
             .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn candidates_probe_a_never_analyzed_file() {
+    let Some(_) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let folder = env.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        video(&folder, "film", &Synth::default());
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 metadata, inserted_at, updated_at) VALUES ('{file}', '{movie}', '{}', \
+                 '{file}/film.mkv', '{{}}', '{TS}', '{TS}')",
+                env.library
+            ),
+        ])
+        .await;
+        let (status, body) = env
+            .get(
+                &format!("/api/v1/stream/movie/{movie}/candidates"),
+                Some(&ann),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}");
+        assert_eq!(body["metadata"]["original_codec"], json!("h264"));
+        assert_eq!(body["metadata"]["container"], json!("mkv"));
+        assert_eq!(body["candidates"][0]["strategy"], json!("REMUX"));
+        let probed = Library::from_state(&env.state)
+            .playable_file(&ann, FileRef::File(file))
+            .await
+            .unwrap();
+        assert_eq!(probed.container.as_deref(), Some("mkv"));
+        assert_eq!(probed.video_codec.as_deref(), Some("h264"));
     }
 }
 

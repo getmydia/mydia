@@ -202,18 +202,73 @@ fn remuxable(container: &str) -> bool {
     REMUXABLE.contains(&container.to_lowercase().as_str())
 }
 
-/// `get_container_format/1`: the stored container, else the relative
-/// path's extension (`""` without one), else `"unknown"`.
-pub fn container_format(file: &PlayableFile) -> String {
-    if let Some(container) = &file.container {
-        return container.clone();
+/// `get_container_format/1` over its three sources: the stored
+/// `metadata["container"]`, the first comma-separated alias of ffprobe's
+/// `metadata["format_name"]` trimmed, then the relative path's extension
+/// (lowercased, `""` without one), then `"unknown"`.
+pub fn container_format_from(
+    container: Option<&str>,
+    format_name: Option<&str>,
+    relative_path: Option<&str>,
+) -> String {
+    if let Some(container) = container {
+        return container.to_owned();
     }
-    match &file.relative_path {
+    if let Some(format_name) = format_name {
+        return format_name
+            .split(',')
+            .next()
+            .unwrap_or(format_name)
+            .trim()
+            .to_owned();
+    }
+    match relative_path {
         None => "unknown".to_owned(),
         Some(path) => Path::new(path)
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default(),
+    }
+}
+
+/// `get_container_format/1`: the stored container, then the first
+/// `format_name` alias, then the relative path's extension, else `"unknown"`.
+pub fn container_format(file: &PlayableFile) -> String {
+    container_format_from(
+        file.container.as_deref(),
+        file.format_name.as_deref(),
+        file.relative_path.as_deref(),
+    )
+}
+
+/// `StreamPlan.for_remux/2`'s audio decision (`remux_audio_compatible?/2`):
+/// whether the mapped audio stream is re-encoded to AAC. A file with no
+/// selected stream emits no `-map` and copies: ffmpeg's implicit selection
+/// takes the stream the REMUX strategy was chosen from. A selected stream
+/// is copied when its codec is one the client's audio allowlist accepts
+/// (the browser default when no profile was sent); a selected stream with
+/// no recorded codec is encoded, as `compatible_audio_codec?(nil, _)` is
+/// false.
+pub fn remux_audio_needs_encode(
+    file: &PlayableFile,
+    audio_index: Option<usize>,
+    profile: &DeviceProfile,
+) -> bool {
+    let Some(index) = audio_index else {
+        return false;
+    };
+    let Some(stream) = file
+        .streams
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .find(|s| s.index == i64::try_from(index).ok())
+    else {
+        return false;
+    };
+    match stream.codec.as_deref() {
+        Some(codec) => !profile.audio_codec_allowed_or_absent(Some(codec)),
+        None => true,
     }
 }
 

@@ -12,6 +12,8 @@ pub mod health;
 mod hooks_impl;
 pub mod image_track;
 pub mod jobs;
+mod manage;
+mod manage_api;
 pub mod offset;
 pub mod provider_configs;
 pub mod providers;
@@ -23,6 +25,7 @@ mod session;
 pub mod sidecars;
 pub mod track_settings;
 pub mod tracks;
+pub mod uploader;
 
 use std::sync::Arc;
 
@@ -201,11 +204,13 @@ impl Feature for SubtitlesFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        providers_api::routes()
+        providers_api::routes().merge(manage_api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        providers_api::Doc::openapi()
+        let mut doc = providers_api::Doc::openapi();
+        doc.merge(manage_api::Doc::openapi());
+        doc
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

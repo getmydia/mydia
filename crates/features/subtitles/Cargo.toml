@@ -8,6 +8,7 @@ license.workspace = true
 async-graphql.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 chrono.workspace = true
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }

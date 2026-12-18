@@ -24,8 +24,6 @@ impl Library {
     /// gets one from ffprobe, written to `metadata.duration`. Anything that
     /// fails leaves `file` as it was. Local files and S3 objects (through a
     /// presigned URL, `Storage.input/1`) are handled alike.
-    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): only streaming candidates call this
-    // on-play fallback; Elixir also calls it from the raw stream controller.
     pub async fn ensure_codec_info(&self, file: PlayableFile) -> PlayableFile {
         let Ok(Some(row)) = media_files::Entity::find_by_id(DbUuid(file.id))
             .one(self.db.conn())

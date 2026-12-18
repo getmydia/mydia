@@ -159,7 +159,7 @@ impl SubtitleRemoval for Subtitles {
                         "Could not delete subtitle track settings for removed sidecar"
                     );
                 }
-                if let Err(error) = delete_sidecar_path(self, &row.file_path).await {
+                if let Err(error) = self.delete_stored_path(&row.file_path).await {
                     tracing::warn!(
                         path = %row.file_path,
                         %error,
@@ -179,30 +179,5 @@ impl SubtitleRemoval for Subtitles {
             }
         }
         Ok(())
-    }
-}
-
-async fn delete_sidecar_path(service: &Subtitles, path: &str) -> Result<(), String> {
-    use mydia_library::storage::StorageErrorKind;
-    if path.starts_with("s3://") {
-        let storage = service.storage().ok_or("storage unavailable")?;
-        match storage.at(path).await {
-            Ok(source) => match source.delete().await {
-                Ok(())
-                | Err(mydia_library::storage::StorageError {
-                    kind: StorageErrorKind::NotFound,
-                    ..
-                }) => Ok(()),
-                Err(error) => Err(error.to_string()),
-            },
-            Err(error) if error.is_not_found() => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
-    } else {
-        match tokio::fs::remove_file(path).await {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
     }
 }

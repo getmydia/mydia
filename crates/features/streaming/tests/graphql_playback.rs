@@ -93,9 +93,9 @@ async fn start_streaming_session_relay_clamped() {
             ),
             format!(
                 "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
-                 codec, audio_codec, metadata, inserted_at, updated_at) VALUES ('{file}', \
-                 '{movie}', '{}', '{file}/film.mkv', 'H.264 (High)', 'AAC', '{metadata}', \
-                 '{TS}', '{TS}')",
+                 codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) VALUES \
+                 ('{file}', '{movie}', '{}', '{file}/film.mkv', 'H.264 (High)', 'AAC', \
+                 '{metadata}', '{TS}', '{TS}', '{TS}')",
                 env.library
             ),
         ])
@@ -194,6 +194,70 @@ async fn start_streaming_session_relay_clamped() {
             )
             .await;
         assert_eq!(error(&v), "Failed to start streaming session");
+        env.state
+            .services
+            .get::<HlsManager>()
+            .unwrap()
+            .stop_all()
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn start_streaming_session_probes_a_never_analyzed_file() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let p = env.user(Restrictions::default()).await;
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let folder = env.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        video(
+            &folder,
+            "film",
+            &Synth {
+                seconds: 2,
+                width: 320,
+                height: 240,
+                ..Synth::default()
+            },
+        );
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 metadata, inserted_at, updated_at) VALUES ('{file}', '{movie}', '{}', \
+                 '{file}/film.mkv', '{{}}', '{TS}', '{TS}')",
+                env.library
+            ),
+        ])
+        .await;
+        let v = env
+            .gql(
+                &p,
+                http(),
+                &format!(
+                    r#"mutation {{ startStreamingSession(fileId: "{file}", strategy: TRANSCODE) {{
+                        sessionId duration playlistMode }} }}"#
+                ),
+            )
+            .await;
+        let r = &v["data"]["startStreamingSession"];
+        assert!(!r.is_null(), "{v}");
+        let duration = r["duration"].as_f64().expect("probed duration");
+        assert!((duration - 2.0).abs() < 0.5, "{duration}: {v}");
+        // The probe wrote the file's metadata for later plays.
+        let probed = mydia_library::Library::from_state(&env.state)
+            .playable_file(&p, mydia_library::FileRef::File(file))
+            .await
+            .unwrap();
+        assert!(probed.video_codec.is_some());
+        assert!(probed.duration.is_some());
         env.state
             .services
             .get::<HlsManager>()

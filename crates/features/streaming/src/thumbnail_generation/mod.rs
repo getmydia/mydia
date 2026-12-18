@@ -307,7 +307,7 @@ fn input_path(file: &mydia_library::PlayableFile) -> Result<PathBuf, GenError> {
     {
         // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a file on an S3
         // storage backend fails; Elixir hands ffmpeg a presigned URL
-        // (`Mydia.Storage.media_input/1`). Needs the storage backends.
+        // (`Mydia.Storage.media_input/1`). Needs S3 input support here.
         return Err(GenError::RemoteStorage);
     }
     let path = file.local_path.clone().ok_or(GenError::NoLocation)?;

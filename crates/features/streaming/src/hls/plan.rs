@@ -103,8 +103,8 @@ impl StreamPlan {
     }
 
     /// `StreamPlan.for_remux/2`: the plan of an fMP4 remux. Video is always
-    /// copied; audio is re-encoded when the mapped stream is not AAC (this
-    /// crate's remux policy, as `remux::stream_watched` actually runs it).
+    /// copied; audio is re-encoded when the caller's device-profile decision
+    /// ([`crate::compat::remux_audio_needs_encode`]) says so.
     pub fn for_remux(
         file: &PlayableFile,
         audio_index: Option<usize>,

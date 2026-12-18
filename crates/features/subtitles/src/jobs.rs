@@ -16,8 +16,7 @@ use crate::search::SubtitleSearch;
 pub const SUBTITLE_SEARCH: WorkerDef = WorkerDef::new("Mydia.Jobs.SubtitleSearch")
     .queue("search")
     .max_attempts(3)
-    .unique(Unique::new().period(60).fields(&[UniqueField::Args]))
-    .not_enqueued("its only Elixir trigger, the media page's fetch season subtitles action, has no REST route or SPA control");
+    .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
 
 /// `use Oban.Worker, queue: :subsync, max_attempts: 3, unique: [period: 300,
 /// fields: [:worker, :args], states: [:suspended, :available, :scheduled,

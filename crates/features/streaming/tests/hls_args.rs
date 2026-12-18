@@ -61,6 +61,7 @@ fn sized(codec: &str, audio: &str, width: i64, height: i64) -> PlayableFile {
         library_root: None,
         size: None,
         container: Some("mkv".to_owned()),
+        format_name: None,
         resolution: None,
         video_codec: Some(codec.to_owned()),
         audio_codec: Some(audio.to_owned()),

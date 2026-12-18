@@ -12,11 +12,13 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use base64::Engine as _;
 use chrono::{TimeDelta, Utc};
 use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
@@ -31,6 +33,9 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::test_support::FakeS3;
+use mydia_library::{FileRef, Library};
+use mydia_media::synth::{self, Synth, require_ffmpeg};
+use mydia_media::{Tools, probe};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::direct::{DirectSessions, SESSION_TIMEOUT};
 use mydia_streaming::entities::transcode_jobs;
@@ -432,6 +437,111 @@ impl<'a> FileSpec<'a> {
             extra: None,
             library: None,
         }
+    }
+}
+
+#[tokio::test]
+async fn remux_follows_the_device_profile_audio_allowlist() {
+    let Some(_) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let movie = env.movie("movie").await;
+        let file = Uuid::new_v4();
+        let folder = env.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        synth::video(
+            &folder,
+            "Film",
+            &Synth {
+                audio: Some("flac"),
+                ..Synth::default()
+            },
+        );
+        let relative = format!("{file}/Film.mkv");
+        let metadata = json!({
+            "container": "mkv", "duration": 2.0, "width": 1280, "height": 720,
+            "streams": [
+                {"index": 0, "type": "video", "codec": "h264"},
+                {"index": 1, "type": "audio", "codec": "flac", "language": "eng", "channels": 6}
+            ]
+        });
+        env.sql(&[format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) \
+             VALUES ('{file}', '{movie}', '{}', '{relative}', 'H.264 (High)', 'FLAC', \
+             '{}', '{TS}', '{TS}', '{TS}')",
+            env.local,
+            metadata.to_string().replace('\'', "''")
+        )])
+        .await;
+        let profile = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            json!({"containers": ["mkv"], "videoCodecs": ["h264"], "audioCodecs": ["flac"]})
+                .to_string(),
+        );
+        let out = tempfile::tempdir().unwrap();
+        let tools = Tools::from_env().unwrap();
+        let uri = format!("/api/v1/stream/movie/{movie}?strategy=REMUX");
+
+        // A profile that declares FLAC gets the stream copied (channels kept).
+        let res = env
+            .get(&uri, &ann, &[("x-mydia-device-profile", profile.as_str())])
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        let path = out.path().join("copied.mp4");
+        std::fs::write(&path, &res.body).unwrap();
+        let probed = probe(&tools, &path, Duration::from_secs(20)).await.unwrap();
+        assert_eq!(probed.audio_codec_name.as_deref(), Some("flac"));
+
+        // The browser default does not accept FLAC: it is encoded to AAC.
+        let res = env.get(&uri, &ann, &[]).await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        let path = out.path().join("encoded.mp4");
+        std::fs::write(&path, &res.body).unwrap();
+        let probed = probe(&tools, &path, Duration::from_secs(20)).await.unwrap();
+        assert_eq!(probed.audio_codec_name.as_deref(), Some("aac"));
+    }
+}
+
+#[tokio::test]
+async fn stream_route_probes_a_never_analyzed_file() {
+    let Some(_) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let movie = env.movie("movie").await;
+        let file = Uuid::new_v4();
+        let folder = env.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        synth::video(&folder, "Film", &Synth::default());
+        let relative = format!("{file}/Film.mkv");
+        env.sql(&[format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             metadata, inserted_at, updated_at) \
+             VALUES ('{file}', '{movie}', '{}', '{relative}', '{{}}', '{TS}', '{TS}')",
+            env.local
+        )])
+        .await;
+        let res = env
+            .get(
+                &format!("/api/v1/stream/file/{file}?strategy=DIRECT_PLAY"),
+                &ann,
+                &[],
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        let probed = Library::from_state(&env.state)
+            .playable_file(&ann, FileRef::File(file))
+            .await
+            .unwrap();
+        assert_eq!(probed.container.as_deref(), Some("mkv"));
+        assert_eq!(probed.video_codec.as_deref(), Some("h264"));
+        assert_eq!(probed.audio_codec.as_deref(), Some("aac"));
+        assert!(probed.duration.is_some_and(|d| (d - 2.0).abs() < 0.5));
     }
 }
 
@@ -1008,14 +1118,14 @@ async fn s3_backed_file_plays_directly_through_a_ranged_proxy() {
 
 #[tokio::test]
 async fn remux_strategy_streams_fragmented_mp4() {
-    let Some(tools) = mydia_media::synth::require_ffmpeg() else {
+    let Some(tools) = require_ffmpeg() else {
         return;
     };
     let env = Env::new(Backend::Sqlite).await;
     let ann = env.user(Restrictions::default()).await;
     let movie = env.movie("movie").await;
     let src = tempfile::tempdir().unwrap();
-    let mkv = mydia_media::synth::video(src.path(), "in", &mydia_media::synth::Synth::default());
+    let mkv = synth::video(src.path(), "in", &Synth::default());
     let bytes = std::fs::read(mkv).unwrap();
     let file = env
         .file(Owner::Movie(movie), FileSpec::on_disk("Film.mkv", &bytes))
@@ -1070,14 +1180,8 @@ async fn remux_strategy_streams_fragmented_mp4() {
     assert_eq!(hidden.status, StatusCode::NOT_FOUND);
 }
 
-async fn probe_body(
-    tools: &mydia_media::Tools,
-    dir: &tempfile::TempDir,
-    body: &[u8],
-) -> mydia_media::Probe {
+async fn probe_body(tools: &Tools, dir: &tempfile::TempDir, body: &[u8]) -> mydia_media::Probe {
     let out = dir.path().join("remux-output.mp4");
     std::fs::write(&out, body).unwrap();
-    mydia_media::probe(tools, &out, std::time::Duration::from_secs(20))
-        .await
-        .unwrap()
+    probe(tools, &out, Duration::from_secs(20)).await.unwrap()
 }

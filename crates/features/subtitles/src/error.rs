@@ -34,6 +34,9 @@ pub enum SubtitlesError {
     /// Something else is missing; the text is shown to the caller as is.
     #[error("{0}")]
     NotFound(String),
+    /// A server-side management failure; the text is logged.
+    #[error("{0}")]
+    Internal(String),
     /// A database statement failed.
     #[error("database: {0}")]
     Db(#[from] DbErr),
@@ -59,7 +62,9 @@ impl Classify for SubtitlesError {
             | Self::MediaFileNotFound
             | Self::NotFound(_) => ErrorKind::NotFound,
             Self::Unauthorized => ErrorKind::Forbidden,
-            Self::Extraction(_) | Self::Db(_) | Self::Io(_) => ErrorKind::Internal,
+            Self::Extraction(_) | Self::Db(_) | Self::Io(_) | Self::Internal(_) => {
+                ErrorKind::Internal
+            }
         }
     }
 }

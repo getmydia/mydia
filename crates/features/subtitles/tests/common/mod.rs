@@ -28,6 +28,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_jobs::Jobs;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_subtitles::SubtitlesFeature;
@@ -177,6 +178,7 @@ pub struct Env {
     pub dir: tempfile::TempDir,
     pub library: Uuid,
     pub clock: Arc<FixedClock>,
+    pub jobs: Arc<Jobs>,
     _config_dir: tempfile::TempDir,
 }
 
@@ -209,8 +211,10 @@ impl Env {
         let events = EventBus::new(16);
         let library = Uuid::new_v4();
         let fake = Arc::new(Fake::default());
+        let jobs = Arc::new(Jobs::new(db.db().clone(), clock.clone()));
         let mut services = ServicesBuilder::default();
         services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+        services.insert::<Jobs>(jobs.clone()).unwrap();
         let endpoints = options
             .endpoints
             .unwrap_or_else(|| endpoints_at("http://127.0.0.1:1"));
@@ -255,6 +259,7 @@ impl Env {
             dir,
             library,
             clock: clock.clone(),
+            jobs,
             _config_dir: config_dir,
         };
         env.sql(&[format!(

@@ -9,7 +9,6 @@ use mydia_config::{ConfigHandle, ServerConfig};
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_http::AppState;
-use mydia_jobs::Jobs;
 use mydia_library::Library;
 use mydia_library::subtitle_subject::{SubtitleSubject, best_sibling};
 use mydia_net::{Client, Egress};
@@ -28,7 +27,6 @@ use crate::health::Health;
 use crate::provider_configs::{self, ProviderConfig};
 use crate::providers::{self, Endpoints, ProviderCtx, ProviderError, SearchParams};
 use crate::scoring::{self, Factor};
-
 /// Auto-download fires at or above this score (`@high_confidence_threshold`).
 pub const HIGH_CONFIDENCE_THRESHOLD: i64 = 100;
 
@@ -180,7 +178,6 @@ pub struct SubtitleSearch {
     config: ConfigHandle,
     endpoints: Arc<Endpoints>,
     health: Arc<Health>,
-    jobs: Option<Arc<Jobs>>,
 }
 
 impl std::fmt::Debug for SubtitleSearch {
@@ -192,6 +189,11 @@ impl std::fmt::Debug for SubtitleSearch {
 #[allow(clippy::expect_used, reason = "static pattern, exercised by the tests")]
 static LANGUAGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A[a-z]{2,3}(-[A-Z]{2})?\z").expect("static pattern"));
+
+/// `Uploader.validate_language/1`'s allowlist (`@language_pattern`).
+pub(crate) fn valid_language(code: &str) -> bool {
+    LANGUAGE.is_match(code)
+}
 
 impl SubtitleSearch {
     /// The service over the app's state. [`Endpoints`] and [`Health`] come
@@ -210,7 +212,6 @@ impl SubtitleSearch {
                 .services
                 .get::<Health>()
                 .unwrap_or_else(Health::global),
-            jobs: state.services.get::<Jobs>(),
         }
     }
 
@@ -506,14 +507,19 @@ impl SubtitleSearch {
             DetectError::Unrecognized => DownloadError::UnrecognizedContent,
         })?;
         let media_path = media_storage_path(&subject).ok_or(DownloadError::PathNotResolved)?;
-        if !LANGUAGE.is_match(&payload.language) {
+        if !valid_language(&payload.language) {
             return Err(DownloadError::InvalidLanguage);
         }
         let final_path = destination(&media_path, &payload.language, format);
         if self.subtitles.stored_path_exists(&final_path).await {
             return Err(DownloadError::AlreadyExists);
         }
-        self.check_ownership(&subject, &final_path).await?;
+        if let Some(owner) = owning_other(&self.library, &subject, &final_path)
+            .await
+            .map_err(DownloadError::Internal)?
+        {
+            return Err(DownloadError::OwnedByOther(owner.id));
+        }
         write_subtitle(self, &final_path, &content).await?;
 
         let now = UtcSeconds::new(self.now());
@@ -547,20 +553,9 @@ impl SubtitleSearch {
         match inserted {
             Ok(row) => {
                 tracing::info!(media_file_id = %file_id, language = row.language, provider = %provider.kind, path = row.file_path, "Subtitle downloaded successfully");
-                if let Some(jobs) = &self.jobs {
-                    let job = crate::jobs::SUBTITLE_RESYNC.new_job(serde_json::json!({
-                        "media_file_id": file_id.to_string(),
-                        "track_ref": row.id.0.to_string(),
-                    }));
-                    if let Err(error) = jobs.insert(job).await {
-                        tracing::warn!(
-                            media_file_id = %file_id,
-                            track_ref = %row.id.0,
-                            %error,
-                            "Failed to enqueue subtitle re-sync"
-                        );
-                    }
-                }
+                self.subtitles
+                    .enqueue_resync(file_id, &row.id.0.to_string())
+                    .await;
                 Ok(row)
             }
             Err(e) => {
@@ -578,56 +573,83 @@ impl SubtitleSearch {
             }
         }
     }
+}
 
-    /// `check_ownership/2` via `Sidecars.owning_media_file_for/2`: among the
-    /// files in the directory (trashed included), the longest basename that
-    /// prefixes the sidecar's name owns it; a tie goes to the best ranked.
-    async fn check_ownership(
-        &self,
-        subject: &SubtitleSubject,
-        final_path: &str,
-    ) -> Result<(), DownloadError> {
-        let Some(library) = subject.library_path_id else {
-            return Ok(());
-        };
-        let Some((dir, filename)) = final_path.rsplit_once('/') else {
-            return Ok(());
-        };
-        let siblings = self
-            .library
-            .files_in_dir(library, dir)
-            .await
-            .map_err(|e| DownloadError::Internal(e.to_string()))?;
-        let matches: Vec<_> = siblings
+/// A sibling media file that owns a sidecar path by the longest basename
+/// prefix (`Sidecars.owning_media_file_for/2`).
+pub(crate) struct Owner {
+    pub(crate) id: Uuid,
+    pub(crate) path: String,
+}
+
+/// The sibling in the sidecar's directory that owns `final_path`, when it is
+/// not `subject.file`. A tie is broken by the library's file ranking.
+pub(crate) async fn owning_other(
+    library: &Library,
+    subject: &SubtitleSubject,
+    final_path: &str,
+) -> Result<Option<Owner>, String> {
+    let Some(library_path_id) = subject.library_path_id else {
+        return Ok(None);
+    };
+    let Some((dir, filename)) = final_path.rsplit_once('/') else {
+        return Ok(None);
+    };
+    let siblings = library
+        .files_in_dir(library_path_id, dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    let matches: Vec<_> = siblings
+        .into_iter()
+        .filter_map(|s| {
+            let base = basename_str(&s.path);
+            filename
+                .starts_with(&base)
+                .then_some((s, base.chars().count()))
+        })
+        .collect();
+    let Some(longest) = matches.iter().map(|(_, n)| *n).max() else {
+        return Ok(None);
+    };
+    let owner = best_sibling(
+        matches
             .into_iter()
-            .filter_map(|s| {
-                let base = basename_str(&s.path);
-                filename
-                    .starts_with(&base)
-                    .then_some((s, base.chars().count()))
-            })
-            .collect();
-        let Some(longest) = matches.iter().map(|(_, n)| *n).max() else {
-            return Ok(());
-        };
-        let owner = best_sibling(
-            matches
-                .into_iter()
-                .filter(|(_, n)| *n == longest)
-                .map(|(s, _)| s)
-                .collect(),
-        );
-        match owner {
-            Some(owner) if owner.id != subject.file.id => {
-                Err(DownloadError::OwnedByOther(owner.id))
-            }
-            _ => Ok(()),
-        }
+            .filter(|(_, n)| *n == longest)
+            .map(|(s, _)| s)
+            .collect(),
+    );
+    Ok(owner
+        .filter(|owner| owner.id != subject.file.id)
+        .map(|owner| Owner {
+            id: owner.id,
+            path: owner.path,
+        }))
+}
+
+/// `MediaFile.display_name/1`: the storage path's basename.
+pub(crate) fn display_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).to_owned()
+}
+
+/// `Sidecars.basename_for/1`: the file name without its extension.
+pub(crate) fn basename_str(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.rsplit_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .to_owned()
+}
+
+pub(crate) fn destination(media: &str, language: &str, format: &str) -> String {
+    let base = basename_str(media);
+    match media.rsplit_once('/') {
+        Some((dir, _)) if !dir.is_empty() => format!("{dir}/{base}.{language}.{format}"),
+        Some((_, _)) => format!("/{base}.{language}.{format}"),
+        None => format!("{base}.{language}.{format}"),
     }
 }
 
 /// `MediaFile.storage_path/1` for a subtitle subject's file.
-fn media_storage_path(subject: &SubtitleSubject) -> Option<String> {
+pub(crate) fn media_storage_path(subject: &SubtitleSubject) -> Option<String> {
     if let Some(local) = &subject.file.local_path {
         return Some(local.to_string_lossy().into_owned());
     }
@@ -641,23 +663,6 @@ fn media_storage_path(subject: &SubtitleSubject) -> Option<String> {
         ))
     } else {
         None
-    }
-}
-
-/// `Sidecars.basename_for/1`: the file name without its extension.
-fn basename_str(path: &str) -> String {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    name.rsplit_once('.')
-        .map_or(name, |(stem, _)| stem)
-        .to_owned()
-}
-
-fn destination(media: &str, language: &str, format: &str) -> String {
-    let base = basename_str(media);
-    match media.rsplit_once('/') {
-        Some((dir, _)) if !dir.is_empty() => format!("{dir}/{base}.{language}.{format}"),
-        Some((_, _)) => format!("/{base}.{language}.{format}"),
-        None => format!("{base}.{language}.{format}"),
     }
 }
 
