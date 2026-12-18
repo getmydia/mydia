@@ -1461,7 +1461,7 @@ fn activity_view_event(event_type: &str, user_id: Uuid, title: &str) -> Value {
 }
 
 #[tokio::test]
-async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
+async fn dispatcher_dispatches_only_stored_activity_entries() {
     for backend in backends() {
         let f = fixture(backend, None).await;
         let slug = "event-plugin";
@@ -1490,7 +1490,9 @@ async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
         f.service.start_dispatcher();
         let resource_id = Uuid::new_v4();
 
-        // The pre-insert ActivityRecord uses `kind`, not `type`.
+        // The pre-insert ActivityRecord never dispatches: Elixir dispatches
+        // only `{:event_created, ...}`, broadcast once the row is stored (an
+        // entry that fails to insert never reaches plugins).
         f.events.publish(mydia_events::activity::ActivityRecord {
             category: "media".to_owned(),
             kind: "media_item.added".to_owned(),
@@ -1501,21 +1503,14 @@ async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
             severity: mydia_events::activity::Severity::Info,
             metadata: json!({"title": "Arrival"}),
         });
-        wait_for_calls(&f, 1).await;
-        {
-            let state = f.runtime.state.lock().unwrap();
-            let call = &state.calls[0];
-            assert_eq!(call.handler, Handler::OnEvent);
-            assert_eq!(call.payload["event"], "media_item.added");
-            assert_eq!(call.payload["metadata"]["title"], "Arrival");
-            assert_eq!(call.payload["category"], "media");
-            assert_eq!(call.payload["severity"], "info");
-            assert!(call.payload.get("config").is_some());
-            assert!(call.instance_id.is_some());
-        }
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert_eq!(
+            f.runtime.state.lock().unwrap().calls.len(),
+            0,
+            "an activity.record that was not stored must not dispatch"
+        );
 
-        // The recorder's stored `{"event": {...}}` copy of the same record
-        // must not invoke the plugin a second time.
+        // The stored `{"event": {...}}` entry dispatches, once.
         f.events.publish(RawEnvelope(json!({
             "event": {
                 "id": Uuid::new_v4().to_string(),
@@ -1531,11 +1526,23 @@ async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
                 "inserted_at": "2026-01-01T00:00:00Z",
             }
         })));
+        wait_for_calls(&f, 1).await;
+        {
+            let state = f.runtime.state.lock().unwrap();
+            let call = &state.calls[0];
+            assert_eq!(call.handler, Handler::OnEvent);
+            assert_eq!(call.payload["event"], "media_item.added");
+            assert_eq!(call.payload["metadata"]["title"], "Arrival");
+            assert_eq!(call.payload["category"], "media");
+            assert_eq!(call.payload["severity"], "info");
+            assert!(call.payload.get("config").is_some());
+            assert!(call.instance_id.is_some());
+        }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 1);
 
-        // A stored envelope alone (no record seen first) dispatches, using
-        // the nested `event.type`.
+        // A second stored entry dispatches again, using the nested
+        // `event.type`.
         f.events.publish(RawEnvelope(activity_view_event(
             "download.completed",
             user_id,
@@ -1548,41 +1555,23 @@ async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
         );
 
         // Not in the v1 catalog: ignored.
-        f.events.publish(mydia_events::activity::ActivityRecord {
-            category: "media".to_owned(),
-            kind: "media_file.pruned".to_owned(),
-            actor_type: Some("user".to_owned()),
-            actor_id: Some(user_id.to_string()),
-            resource_type: None,
-            resource_id: None,
-            severity: mydia_events::activity::Severity::Info,
-            metadata: json!({}),
-        });
+        f.events.publish(RawEnvelope(activity_view_event(
+            "media_file.pruned",
+            user_id,
+            "x",
+        )));
         // Originated by the plugin itself: suppressed.
-        f.events.publish(mydia_events::activity::ActivityRecord {
-            category: "media".to_owned(),
-            kind: "media_item.updated".to_owned(),
-            actor_type: Some("user".to_owned()),
-            actor_id: Some(user_id.to_string()),
-            resource_type: None,
-            resource_id: None,
-            severity: mydia_events::activity::Severity::Info,
-            metadata: json!({"origin": format!("plugin:{slug}:inst")}),
-        });
+        let mut own = activity_view_event("media_item.updated", user_id, "y");
+        own["event"]["metadata"]["origin"] = json!(format!("plugin:{slug}:inst"));
+        f.events.publish(RawEnvelope(own));
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 2);
 
-        // A plain top-level string `event` payload still parses.
-        f.events.publish(mydia_events::activity::ActivityRecord {
-            category: "requests".to_owned(),
-            kind: "media_request.created".to_owned(),
-            actor_type: Some("system".to_owned()),
-            actor_id: Some("requester".to_owned()),
-            resource_type: Some("media_request".to_owned()),
-            resource_id: Some(Uuid::new_v4()),
-            severity: mydia_events::activity::Severity::Info,
-            metadata: json!({"title": "Requested"}),
-        });
+        f.events.publish(RawEnvelope(activity_view_event(
+            "media_request.created",
+            user_id,
+            "Requested",
+        )));
         wait_for_calls(&f, 3).await;
         assert_eq!(
             f.runtime.state.lock().unwrap().calls[2].payload["event"],
@@ -1630,16 +1619,11 @@ async fn dispatcher_marks_shelves_stale_for_real_activity_records() {
         f.service.fill_shelf(shelf_id).await.unwrap();
         f.service.start_dispatcher();
 
-        f.events.publish(mydia_events::activity::ActivityRecord {
-            category: "media".to_owned(),
-            kind: "media_item.added".to_owned(),
-            actor_type: Some("user".to_owned()),
-            actor_id: Some(user_id.to_string()),
-            resource_type: Some("media_item".to_owned()),
-            resource_id: Some(Uuid::new_v4()),
-            severity: mydia_events::activity::Severity::Info,
-            metadata: json!({"title": "Fresh"}),
-        });
+        f.events.publish(RawEnvelope(activity_view_event(
+            "media_item.added",
+            user_id,
+            "Fresh",
+        )));
         for _ in 0..200 {
             let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
             if views[0].shelf.stale_at.is_some() {
@@ -1872,11 +1856,18 @@ async fn accounts_hook_resets_shelves_and_sweeps_plugin_data_on_user_delete() {
         let accounts = Accounts::new(f.db.db().clone(), f.clock.clone(), f.events.clone())
             .with_plugin_user_data(Arc::new(mydia_plugins::accounts_hooks::AccountsHooks::new(
                 f.db.db().clone(),
+                f.events.clone(),
             )));
+        let mut shelf_events = f.events.subscribe::<mydia_plugins::events::ShelfUpdated>();
         accounts
             .set_restrictions(user_id, vec!["movie".to_owned()], Some(12))
             .await
             .unwrap();
+        let updated = shelf_events
+            .try_recv()
+            .expect("reset publishes shelf_updated per shelf");
+        assert_eq!(updated.user_id, user_id);
+        assert_eq!(updated.shelf_id, shelf_id);
         let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert!(
             views.iter().all(|v| v.shelf.filled_at.is_none()

@@ -54,6 +54,7 @@ pub mod endpoints;
 pub mod entities;
 pub mod error;
 pub mod event_selection;
+pub mod events;
 pub mod frame_token;
 pub mod grants;
 pub mod health;
@@ -150,7 +151,7 @@ impl Feature for PluginsFeature {
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
-            accounts_hooks::AccountsHooks::new(ctx.db.clone()),
+            accounts_hooks::AccountsHooks::new(ctx.db.clone(), ctx.events.clone()),
         ))?;
         let service = build_service(ctx, None, None);
         services.insert(service)
@@ -242,7 +243,7 @@ impl Feature for ConfiguredPluginsFeature {
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
-            accounts_hooks::AccountsHooks::new(ctx.db.clone()),
+            accounts_hooks::AccountsHooks::new(ctx.db.clone(), ctx.events.clone()),
         ))?;
         let service = build_service(ctx, Some(self.runtime.clone()), self.hooks.clone());
         services.insert(service)

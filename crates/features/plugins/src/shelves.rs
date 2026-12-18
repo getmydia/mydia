@@ -8,7 +8,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcMicros};
-use sea_orm::sea_query::OnConflict;
+use mydia_events::EventBus;
+use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 use crate::entities::{plugin_shelf_dismissals, plugin_shelf_items, plugin_shelves};
 use crate::error::{PluginError, PluginErrorType};
+use crate::events::ShelfUpdated;
 use crate::hooks::{MediaRef, ProviderKey};
 use crate::registry::Registry;
 use crate::service::{PluginEvent, PluginsService};
@@ -494,21 +496,49 @@ pub async fn mark_stale(
     Ok(())
 }
 
-pub async fn reset_for_user(db: &Db, user_id: Uuid) -> Result<(), PluginError> {
-    let shelves = plugin_shelves::Entity::find()
+/// Empties every shelf of a user and marks them stale, so the next visit
+/// refills under whatever rules now apply (`Shelves.reset_for_user/1`). One
+/// transaction; like Elixir's `update_all` it leaves `updated_at` alone.
+/// Publishes [`ShelfUpdated`] per shelf after the commit.
+pub async fn reset_for_user(db: &Db, events: &EventBus, user_id: Uuid) -> Result<(), PluginError> {
+    let shelf_ids: Vec<DbUuid> = plugin_shelves::Entity::find()
         .filter(plugin_shelves::Column::UserId.eq(DbUuid(user_id)))
         .all(db.conn())
-        .await?;
-    for shelf in shelves {
-        plugin_shelf_items::Entity::delete_many()
-            .filter(plugin_shelf_items::Column::ShelfId.eq(shelf.id))
-            .exec(db.conn())
-            .await?;
-        let mut active: plugin_shelves::ActiveModel = shelf.into();
-        active.stale_at = Set(None);
-        active.filled_at = Set(None);
-        active.updated_at = Set(UtcMicros::new(Utc::now()));
-        active.update(db.conn()).await?;
+        .await?
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    if shelf_ids.is_empty() {
+        return Ok(());
+    }
+    let ids = shelf_ids.clone();
+    db.write_txn(move |txn| {
+        Box::pin(async move {
+            plugin_shelf_items::Entity::delete_many()
+                .filter(plugin_shelf_items::Column::ShelfId.is_in(ids.iter().copied()))
+                .exec(txn)
+                .await?;
+            plugin_shelves::Entity::update_many()
+                .col_expr(
+                    plugin_shelves::Column::StaleAt,
+                    Expr::value(Option::<UtcMicros>::None),
+                )
+                .col_expr(
+                    plugin_shelves::Column::FilledAt,
+                    Expr::value(Option::<UtcMicros>::None),
+                )
+                .filter(plugin_shelves::Column::Id.is_in(ids.iter().copied()))
+                .exec(txn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await?;
+    for shelf_id in shelf_ids {
+        events.publish(ShelfUpdated {
+            user_id,
+            shelf_id: shelf_id.0,
+        });
     }
     Ok(())
 }
@@ -965,6 +995,11 @@ impl PluginsService {
             })
             .await?;
         self.mark_shelf_filled(shelf, declared, now).await?;
+        // After the commit, so a subscriber that reloads sees the new rows.
+        self.events.publish(ShelfUpdated {
+            user_id: shelf.user_id,
+            shelf_id,
+        });
         Ok(ShelfFillOutcome::Filled)
     }
 

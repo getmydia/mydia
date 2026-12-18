@@ -61,10 +61,6 @@ pub struct PluginsService {
     pub(crate) runtime: Arc<PluginRuntime>,
     pub(crate) hooks: Arc<dyn PlatformHooks>,
     dispatcher: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
-    /// Recently dispatched `activity.record` fingerprints, so the stored
-    /// `activity.created` copy the recorder publishes afterwards is not
-    /// dispatched a second time.
-    pending_records: Arc<StdMutex<Vec<(String, std::time::Instant)>>>,
     pub(crate) health: Arc<crate::health::InstanceHealthState>,
     pub(crate) setup_sessions: Arc<StdMutex<HashMap<Uuid, crate::setup::SetupSession>>>,
 }
@@ -99,7 +95,6 @@ impl PluginsService {
             runtime,
             hooks,
             dispatcher: Arc::new(StdMutex::new(None)),
-            pending_records: Arc::new(StdMutex::new(Vec::new())),
             health: Arc::new(crate::health::InstanceHealthState::default()),
             setup_sessions: Arc::new(StdMutex::new(HashMap::new())),
         }
@@ -1546,15 +1541,17 @@ impl PluginsService {
     }
 
     async fn dispatch_envelope(&self, envelope: mydia_events::Envelope) {
+        // Only a stored entry reaches plugins: Elixir's dispatcher handles
+        // `{:event_created, %Event{}}`, broadcast after the insert, so an
+        // `activity.record` that fails to store (or has not stored yet) never
+        // dispatches.
+        if envelope.topic != "activity.created" {
+            return;
+        }
         let Some(event) = PluginEvent::from_bus_envelope(&envelope) else {
             return;
         };
         if !manifest::EVENT_CATALOG.contains(&event.event_type.as_str()) {
-            return;
-        }
-        if envelope.topic == "activity.record" {
-            self.remember_record(&event);
-        } else if envelope.topic == "activity.created" && self.consume_record(&event) {
             return;
         }
         let origin = event.origin.clone();
@@ -1580,34 +1577,6 @@ impl PluginsService {
                 }
             });
         }
-    }
-
-    fn remember_record(&self, event: &PluginEvent) {
-        let fingerprint = record_fingerprint(event);
-        let mut pending = self
-            .pending_records
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = std::time::Instant::now();
-        pending.retain(|(_, at)| now.duration_since(*at) < std::time::Duration::from_secs(5));
-        pending.push((fingerprint, now));
-    }
-
-    /// True when `event` matches a recently dispatched `activity.record` (one
-    /// entry consumed), meaning the recorder's `activity.created` copy.
-    fn consume_record(&self, event: &PluginEvent) -> bool {
-        let fingerprint = record_fingerprint(event);
-        let mut pending = self
-            .pending_records
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = std::time::Instant::now();
-        pending.retain(|(_, at)| now.duration_since(*at) < std::time::Duration::from_secs(5));
-        if let Some(index) = pending.iter().position(|(fp, _)| *fp == fingerprint) {
-            pending.remove(index);
-            return true;
-        }
-        false
     }
 
     /// Dispatches an event directly (used by tests and `after_start` hooks).
@@ -1857,22 +1826,6 @@ impl PluginEvent {
         let event_type = payload.get("type").and_then(Value::as_str)?;
         Some(Self::from_envelope(event_type, payload))
     }
-}
-
-/// Canonical identity of a record across its `activity.record` and stored
-/// `activity.created` representations.
-fn record_fingerprint(event: &PluginEvent) -> String {
-    serde_json::to_string(&json!({
-        "kind": event.event_type,
-        "category": event.category,
-        "severity": event.severity,
-        "actor_type": event.actor_type,
-        "actor_id": event.actor_id,
-        "resource_type": event.resource_type,
-        "resource_id": event.resource_id,
-        "metadata": if event.metadata.is_null() { json!({}) } else { event.metadata.clone() },
-    }))
-    .unwrap_or_default()
 }
 
 /// Builds the dispatcher payload (`Plugins.build_payload/1`).
