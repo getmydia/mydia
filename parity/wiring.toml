@@ -1,0 +1,25 @@
+# Allowances for `parity check`'s wiring rules (parity/src/wiring.rs).
+#
+# [hook_defaults]: a production implementation of a hook trait (a trait in
+# crates/features/<slice>/src/hooks.rs) that keeps one of the trait's default
+# method bodies. Default bodies are no-ops, so each key here is either right
+# for that implementation or a known gap; say which. Keys are
+# "<Trait>::<method> for <Impl>". A key for a method that is now implemented
+# fails the check, so remove it when the gap is fixed.
+
+[hook_defaults]
+# SinglePath is the one-library view the metadata matcher hands to the
+# library's unattended ingest rules; they read only list/get/roots.
+"LibraryPathDirectory::all_roots for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::category_paths for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::default_path for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::disabled for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::display_name for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::record_scan for SinglePath" = "matcher view of one library; ingest rules never call it"
+
+# Known gaps (port audit 2026-12-17).
+"LibraryPathDirectory::category_paths for Directory" = "GAP: settings stores library_paths.category_paths but never returns them, so MediaImport and LibraryReorganize place every category at the library root (Elixir FileOrganizer uses them)"
+"LibraryPathDirectory::display_name for Directory" = "GAP: returns the path; Elixir's LibraryPath.display_name/1 returns the row's name, else a name derived from the path"
+"SubtitleTracks::repoint_paths for Subtitles" = "GAP: subtitle rows keep their old absolute file_path after LibraryMove, LibraryRename or MediaRematch moves the sidecars"
+"SubtitleTracks::tracked_paths for Subtitles" = "GAP: SidecarCleanup cannot tell tracked subtitles from stray sidecars"
+"PlatformHooks::owned_external_keys for DefaultHooks" = "GAP: marked SIMPLIFIED(plugins) in hooks.rs; a shelf fill does not exclude titles already in the library"

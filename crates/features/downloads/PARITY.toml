@@ -6,21 +6,21 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:built_in_torrent.api_port"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.download_limit_kib"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.download_path"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
@@ -34,28 +34,28 @@ evidence = [
 
 [[entry]]
 id = "config:built_in_torrent.listen_port"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.min_free_space_gb"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.priority"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.seed_goal_action"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
@@ -70,7 +70,7 @@ notes = "SIMPLIFIED: SettingDef registered and default/env tested; represented a
 
 [[entry]]
 id = "config:built_in_torrent.seed_time"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
@@ -84,14 +84,14 @@ evidence = [
 
 [[entry]]
 id = "config:built_in_torrent.through_vpn"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.upload_limit_kib"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
 ]
@@ -458,7 +458,7 @@ notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveClientTorrent"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
 ]

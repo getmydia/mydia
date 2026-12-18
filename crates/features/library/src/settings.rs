@@ -29,7 +29,8 @@ pub const MOVIES_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["MOVIES_AUTO_ORGANIZE"])
-.default("false");
+.default("false")
+.unconsumed("the runtime movies library path is built with auto_organize false (settings::library_paths); Elixir's RuntimeConfig uses this flag");
 
 pub const TV_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     "media.tv_auto_organize",
@@ -38,7 +39,8 @@ pub const TV_AUTO_ORGANIZE: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["TV_AUTO_ORGANIZE"])
-.default("false");
+.default("false")
+.unconsumed("the runtime TV library path is built with auto_organize false (settings::library_paths); Elixir's RuntimeConfig uses this flag");
 
 pub const AUTO_SEARCH_ON_ADD: SettingDef = SettingDef::new(
     "media.auto_search_on_add",
@@ -47,7 +49,10 @@ pub const AUTO_SEARCH_ON_ADD: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["AUTO_SEARCH_ON_ADD"])
-.default("true");
+.default("true")
+.unconsumed(
+    "Mydia.Media.AddDefaults is not ported: no add path resolves search-on-add from this setting",
+);
 
 pub const MINIMUM_AVAILABILITY: SettingDef = SettingDef::new(
     "media.minimum_availability",
@@ -65,7 +70,8 @@ pub const DEFAULT_SEASON_MONITORING: SettingDef = SettingDef::new(
     SettingKind::Select(SEASON_MONITORING_VALUES),
 )
 .env(&["DEFAULT_SEASON_MONITORING"])
-.default("all");
+.default("all")
+.unconsumed("Mydia.Media.AddDefaults is not ported: no add path resolves season monitoring from this setting");
 
 pub const MONITOR_BY_DEFAULT: SettingDef = SettingDef::new(
     "media.monitor_by_default",
@@ -74,7 +80,10 @@ pub const MONITOR_BY_DEFAULT: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["MONITOR_BY_DEFAULT"])
-.default("true");
+.default("true")
+.unconsumed(
+    "Mydia.Media.AddDefaults is not ported: no add path resolves monitored from this setting",
+);
 
 pub const SEASON_REFRESH_THRESHOLD_HOURS: SettingDef = SettingDef::new(
     "media.season_refresh_threshold_hours",
@@ -103,7 +112,8 @@ pub const AUTO_REPAIR_ENABLED: SettingDef = SettingDef::new(
 )
 .env(&["DATABASE_AUTO_REPAIR"])
 .default("true")
-.direct_lookup();
+.direct_lookup()
+.unconsumed("Mydia.Library.DatabaseHealthCheck (startup auto-repair) is not ported");
 
 pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
     "library.auto_repair_threshold",
@@ -113,7 +123,8 @@ pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
 )
 .env(&["DATABASE_AUTO_REPAIR_THRESHOLD"])
 .default("10")
-.direct_lookup();
+.direct_lookup()
+.unconsumed("Mydia.Library.DatabaseHealthCheck (startup auto-repair) is not ported");
 
 /// Days a trashed file is kept before `TrashCleanup` purges it. Elixir has
 /// no form control or label for it; the label here is new.

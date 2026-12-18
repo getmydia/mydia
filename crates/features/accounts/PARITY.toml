@@ -44,7 +44,7 @@ notes = "OIDC_CLIENT_ID; the provider flow is configured only when OIDC_ENABLED 
 
 [[entry]]
 id = "config:auth.oidc_client_secret"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",

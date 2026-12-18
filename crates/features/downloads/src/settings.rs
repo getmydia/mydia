@@ -77,7 +77,10 @@ pub const BUILT_IN_DOWNLOAD_PATH: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_TORRENT_DOWNLOAD_PATH"])
-.default("/data/downloads");
+.default("/data/downloads")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_STATE_PATH: SettingDef = SettingDef::new(
     "built_in_torrent.state_path",
@@ -95,7 +98,10 @@ pub const BUILT_IN_LISTEN_PORT: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_PORT"])
-.default("51413");
+.default("51413")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_API_PORT: SettingDef = SettingDef::new(
     "built_in_torrent.api_port",
@@ -104,7 +110,10 @@ pub const BUILT_IN_API_PORT: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_API_PORT"])
-.default("3030");
+.default("3030")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_MIN_FREE_SPACE_GB: SettingDef = SettingDef::new(
     "built_in_torrent.min_free_space_gb",
@@ -113,7 +122,10 @@ pub const BUILT_IN_MIN_FREE_SPACE_GB: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_MIN_FREE_SPACE_GB"])
-.default("5");
+.default("5")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_PRIORITY: SettingDef = SettingDef::new(
     "built_in_torrent.priority",
@@ -122,7 +134,10 @@ pub const BUILT_IN_PRIORITY: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_PRIORITY"])
-.default("10");
+.default("10")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_DOWNLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     "built_in_torrent.download_limit_kib",
@@ -131,7 +146,10 @@ pub const BUILT_IN_DOWNLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_DOWNLOAD_LIMIT"])
-.placeholder("Unlimited");
+.placeholder("Unlimited")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_UPLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     "built_in_torrent.upload_limit_kib",
@@ -140,7 +158,10 @@ pub const BUILT_IN_UPLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_UPLOAD_LIMIT"])
-.placeholder("Unlimited");
+.placeholder("Unlimited")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_THROUGH_VPN: SettingDef = SettingDef::new(
     "built_in_torrent.through_vpn",
@@ -149,7 +170,10 @@ pub const BUILT_IN_THROUGH_VPN: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["MYDIA_TORRENT_THROUGH_VPN"])
-.default("true");
+.default("true")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_SEED_RATIO: SettingDef = SettingDef::new(
     "built_in_torrent.seed_ratio",
@@ -158,7 +182,10 @@ pub const BUILT_IN_SEED_RATIO: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_TORRENT_SEED_RATIO"])
-.placeholder("Blank: seed forever");
+.placeholder("Blank: seed forever")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_SEED_TIME: SettingDef = SettingDef::new(
     "built_in_torrent.seed_time",
@@ -167,7 +194,10 @@ pub const BUILT_IN_SEED_TIME: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_SEED_TIME"])
-.placeholder("Blank: seed forever");
+.placeholder("Blank: seed forever")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 pub const BUILT_IN_SEED_GOAL_ACTION: SettingDef = SettingDef::new(
     "built_in_torrent.seed_goal_action",
@@ -176,7 +206,10 @@ pub const BUILT_IN_SEED_GOAL_ACTION: SettingDef = SettingDef::new(
     SettingKind::Select(SEED_GOAL_ACTIONS),
 )
 .env(&["MYDIA_TORRENT_SEED_GOAL_ACTION"])
-.default("pause");
+.default("pause")
+.unconsumed(
+    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
+);
 
 /// The slice's setting definitions, in the Elixir admin page's order.
 pub fn defs() -> Vec<SettingDef> {

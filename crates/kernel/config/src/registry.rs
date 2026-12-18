@@ -47,6 +47,10 @@ pub struct SettingDef {
     /// `config_settings` row, never part of Elixir's runtime config, so the
     /// legacy `/api/v1/config` API reports no value for it.
     pub direct_lookup: bool,
+    /// Why nothing in the port reads this setting yet, when nothing does.
+    /// `parity check` fails on a `SettingDef` const no code reads unless it
+    /// carries this, and on a `verified` ledger entry for a key that does.
+    pub unconsumed: Option<&'static str>,
 }
 
 impl SettingDef {
@@ -69,6 +73,7 @@ impl SettingDef {
             default: None,
             db_over_env: false,
             direct_lookup: false,
+            unconsumed: None,
         }
     }
 
@@ -112,6 +117,14 @@ impl SettingDef {
     #[must_use]
     pub const fn direct_lookup(mut self) -> Self {
         self.direct_lookup = true;
+        self
+    }
+
+    /// Registered and shown, but no code reads it yet; `reason` says what is
+    /// missing. Checked by `parity check` (see [`SettingDef::unconsumed`]).
+    #[must_use]
+    pub const fn unconsumed(mut self, reason: &'static str) -> Self {
+        self.unconsumed = Some(reason);
         self
     }
 

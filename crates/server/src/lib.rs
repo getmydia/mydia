@@ -61,6 +61,8 @@ pub struct BoundServer {
     pub addr: SocketAddr,
     /// Completes when the server has shut down.
     pub handle: JoinHandle<std::io::Result<()>>,
+    /// The services the features provided (for the wiring test).
+    pub services: mydia_http::services::Services,
 }
 
 /// The full application: the API router (with every feature's legacy
@@ -224,6 +226,7 @@ pub async fn run_with(
         &applied,
     );
 
+    let services = state.services.clone();
     let handle = tokio::spawn(async move {
         let served = axum::serve(
             listener,
@@ -237,7 +240,11 @@ pub async fn run_with(
         }
         served
     });
-    Ok(BoundServer { addr, handle })
+    Ok(BoundServer {
+        addr,
+        handle,
+        services,
+    })
 }
 
 /// Builds the job engine from every feature's workers and cron entries

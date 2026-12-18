@@ -14,7 +14,7 @@ notes = "SPA page (web/src/features/quality/CustomFormatsPage.tsx), router route
 
 [[entry]]
 id = "page:/admin/quality"
-status = "verified"
+status = "ported"
 evidence = [
     "quality.spec.ts::quality_profiles_page_creates_scores_and_deletes_profile",
 ]

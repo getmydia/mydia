@@ -22,6 +22,7 @@ pub mod report;
 pub mod slices;
 pub mod source;
 pub mod surfaces;
+pub mod wiring;
 
 use std::collections::BTreeMap;
 

@@ -389,7 +389,7 @@ notes = "Runs on `subsync` (max_attempts 3, unique 300 s on worker+args for inco
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleSearch"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-subtitles::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
     "mydia-subtitles::jobs::subtitle_workers_enforce_unique_dedup_rules",

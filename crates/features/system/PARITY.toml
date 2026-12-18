@@ -122,7 +122,7 @@ notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, 
 
 [[entry]]
 id = "page:/admin/status"
-status = "verified"
+status = "ported"
 evidence = [
     "system.spec.ts::status_page_shows_database",
     "system.spec.ts::non_admin_redirected_from_admin_pages",

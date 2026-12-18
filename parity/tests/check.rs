@@ -149,6 +149,7 @@ fn stale_ledger_fails() {
         status: Status::Todo,
         evidence: Vec::new(),
         notes: String::new(),
+        unobservable: String::new(),
     });
     assert_fails(&problems(&ledgers, None), "parity sync");
 

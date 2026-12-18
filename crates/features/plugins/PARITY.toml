@@ -240,7 +240,7 @@ notes = "Worker implemented (durable delivery payload with config.webhook_url, c
 
 [[entry]]
 id = "page:/admin/plugins"
-status = "verified"
+status = "ported"
 evidence = [
   "plugins.spec.ts::admin_plugins_page_sideloads_lists_logs_and_removes_plugin",
 ]
@@ -248,7 +248,7 @@ notes = "SPA `/admin/plugins` page ported: installed plugin rows (provenance/sta
 
 [[entry]]
 id = "page:/integrations"
-status = "verified"
+status = "ported"
 evidence = [
   "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
 ]
@@ -256,7 +256,7 @@ notes = "SPA `/integrations` page ported: connectable plugins with host-run devi
 
 [[entry]]
 id = "page:/plugins/:slug"
-status = "verified"
+status = "ported"
 evidence = [
   "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
 ]
@@ -300,7 +300,7 @@ evidence = [
 
 [[entry]]
 id = "route:POST /plugins/:slug/app"
-status = "verified"
+status = "ported"
 evidence = [
   "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
   "mydia-plugins::platform::data_list_namespaces_paginate_serialize_and_watch_history",

@@ -72,7 +72,7 @@ notes = "proxy.bypass (MYDIA_PROXY_BYPASS) wins over NO_PROXY/no_proxy; comma-se
 
 [[entry]]
 id = "config:proxy.indexers"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-net::client::proxy_settings_match_elixir_schema",
     "mydia-net::client::proxy_rules_bypass_and_category_switch",
@@ -94,7 +94,7 @@ notes = "Boolean proxy.metadata (MYDIA_PROXY_METADATA, default true). The metada
 
 [[entry]]
 id = "config:proxy.other"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-net::client::proxy_settings_match_elixir_schema",
     "mydia-net::client::proxy_url_applies_to_other_category",
@@ -230,6 +230,7 @@ evidence = [
     "mydia-server::boot::boot_starts_the_job_engine_with_feature_workers",
 ]
 notes = "Reused: the kernel jobs crate (`crates/kernel/jobs`) is in-house and uses Oban's table as it stands in the baseline (decision record docs/decisions/0001-jobs.md; spec §3.4). Pending jobs survive adoption. Rows written by Oban 2.24.2 on both backends (tests/fixtures) are read, run and updated in Oban's encodings (errors as JSON-string entries on SQLite and jsonb objects on Postgres; attempted_by `[node]` / `{node,uuid}`). Deviations: a job whose worker no mydia-rs feature registers is never fetched and stays untouched in its state (Oban fetches it and retries it), so adopted rows of workers not ported yet wait until their worker is ported (mydia-jobs::engine::unknown_workers_are_left_alone); the unique lock is the blocking pg_advisory_xact_lock; cron dedupes through a unique guard instead of leader election and cron_name is not phash2; the SQLite stale reset writes attempted_by `[]` (Elixir writes NULL into a NOT NULL column); error texts carry no stack trace; inserted_at is written with microseconds instead of the column default. SIMPLIFIED: cron deduplication uses a unique guard (`CRON_GUARD`) instead of Oban's leader election, and `cron_name` is not phash2 (unobservable to users; the row meta differs)."
+unobservable = "cron rows are deduplicated by a unique guard instead of leader election and their cron_name differs from phash2; schedules, runs and the admin jobs page behave the same"
 
 [[entry]]
 id = "table:perf_rollups"

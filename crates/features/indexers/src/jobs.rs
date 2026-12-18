@@ -62,7 +62,8 @@ pub const UPGRADE_SWEEP: WorkerDef = WorkerDef::new("Mydia.Jobs.UpgradeSweep")
 pub const UPGRADE_FINALIZE: WorkerDef = WorkerDef::new("Mydia.Jobs.UpgradeFinalize")
     .queue("media")
     .max_attempts(5)
-    .unique(Unique::new().period(3600).keys(&["media_file_id"]));
+    .unique(Unique::new().period(3600).keys(&["media_file_id"]))
+    .not_enqueued("Mydia.Upgrades is not ported, so no upgrade grab enqueues the finalize step");
 
 /// States a grab-delay re-check remains unique over (`SearchDeferral.defer/6`).
 const RECHECK_UNIQUE_STATES: &[JobState] = &[JobState::Scheduled, JobState::Available];

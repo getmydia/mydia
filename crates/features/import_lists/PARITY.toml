@@ -15,7 +15,7 @@ notes = "Cron `*/15 * * * *` registered as `CronEntry` for the maintenance worke
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListAutoAdd"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-import-lists::jobs::registers_workers_cron_and_hook",
     "mydia-import-lists::jobs::auto_add_worker_handles_missing_list_and_processes_pending",
@@ -38,7 +38,7 @@ notes = "Queue `maintenance`, max_attempts 1; enqueues `ImportListSync` for ever
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListSync"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-import-lists::jobs::registers_workers_cron_and_hook",
     "mydia-import-lists::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
@@ -66,7 +66,7 @@ notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds
 
 [[entry]]
 id = "table:import_lists"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-import-lists::entities::entities_load_from_baseline",
     "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",

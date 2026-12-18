@@ -237,7 +237,7 @@ notes = "Enable toggle (locked when env-controlled), status and peers, node id, 
 
 [[entry]]
 id = "page:/devices"
-status = "verified"
+status = "ported"
 evidence = [
     "remote_access.spec.ts::pairing_off_notice_and_revoke_device",
     "remote_access.spec.ts::devices_show_platform_icon_and_web_player_tile",

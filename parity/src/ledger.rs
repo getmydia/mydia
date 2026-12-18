@@ -58,6 +58,10 @@ pub struct Entry {
     pub evidence: Vec<String>,
     #[serde(default)]
     pub notes: String,
+    /// Why a `verified` entry's `SIMPLIFIED` gap cannot be observed by users
+    /// (root `AGENTS.md`, "Simplified code"); empty otherwise.
+    #[serde(default)]
+    pub unobservable: String,
 }
 
 impl Entry {
@@ -67,6 +71,7 @@ impl Entry {
             status: Status::Todo,
             evidence: Vec::new(),
             notes: String::new(),
+            unobservable: String::new(),
         }
     }
 }
@@ -127,6 +132,9 @@ impl Ledger {
             }
             if !e.notes.is_empty() {
                 let _ = writeln!(out, "notes = {}", quote(&e.notes));
+            }
+            if !e.unobservable.is_empty() {
+                let _ = writeln!(out, "unobservable = {}", quote(&e.unobservable));
             }
         }
         out
@@ -237,6 +245,7 @@ pub fn sync(map: &SliceMap, inventory: &[Surface], existing: &Ledgers) -> Result
                     status: Status::Dropped,
                     evidence: Vec::new(),
                     notes: reason,
+                    unobservable: String::new(),
                 },
             ),
             Some(Assignment::Slice(slice)) => {

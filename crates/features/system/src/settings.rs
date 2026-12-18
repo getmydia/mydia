@@ -16,7 +16,8 @@ pub const CRASH_REPORTING_ENABLED: SettingDef = SettingDef::new(
 .env(&["CRASH_REPORTING_ENABLED"])
 .default("false")
 .db_over_env()
-.direct_lookup();
+.direct_lookup()
+.unconsumed("the crash reporter (Mydia.CrashReporter) is not ported");
 
 pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     "feedback.enabled",
@@ -25,7 +26,8 @@ pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .default("true")
-.direct_lookup();
+.direct_lookup()
+.unconsumed("the feedback sender (Mydia.Feedback) is not ported");
 
 /// `Mydia.UpdateCheck.env_var/0` is `UPDATE_CHECK_ENABLED`; Elixir's page
 /// stores "Updates" rows as `general`.

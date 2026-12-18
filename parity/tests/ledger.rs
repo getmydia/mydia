@@ -64,6 +64,7 @@ fn sync_keeps_status_when_an_entry_moves_slice() {
         status: Status::Ported,
         evidence: Vec::new(),
         notes: String::new(),
+        unobservable: String::new(),
     });
     existing
         .get_mut("indexers")
@@ -84,6 +85,7 @@ fn sync_removes_vanished_ids() {
         status: Status::Wip,
         evidence: Vec::new(),
         notes: String::new(),
+        unobservable: String::new(),
     });
     let synced = sync(&map(), &inventory(), &existing).unwrap();
     assert!(entry(&synced, "accounts", "table:gone").is_none());

@@ -129,7 +129,18 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 
 ## Simplified code
 
-Wherever code simplifies, approximates or stubs Elixir behaviour (a reduced parser, partial semantics, missing edge cases, a fail-closed shortcut, a stub, a timer instead of a job), mark it on that code with `// SIMPLIFIED(<ledger surface id or slice>): <what differs from Elixir and what a full port needs>`, and start the matching sentence in the ledger entry's `notes` with `SIMPLIFIED:`. Such an entry is not `verified` unless the simplification is unobservable. `rg 'SIMPLIFIED'` lists them all, for the sweep before cutover.
+Wherever code simplifies, approximates or stubs Elixir behaviour (a reduced parser, partial semantics, missing edge cases, a fail-closed shortcut, a stub, a timer instead of a job), mark it on that code with `// SIMPLIFIED(<ledger surface id or slice>): <what differs from Elixir and what a full port needs>`, and start the matching sentence in the ledger entry's `notes` with `SIMPLIFIED:`. Such an entry is not `verified` unless the simplification is unobservable, in which case the entry says why in `unobservable = "<reason>"`. `rg 'SIMPLIFIED'` lists them all, for the sweep before cutover.
+
+## Wiring checks
+
+`parity check` also checks that code is connected, not only that it compiles and passes its own tests (`parity/src/wiring.rs`; "code" is production code: outside `tests/`, `benches/`, `examples/` and before a file's first `#[cfg(test)]`):
+
+- A `SIMPLIFIED(<id>)` marker on a `verified` entry, or a `verified` entry whose notes contain `SIMPLIFIED:`, fails unless the entry has `unobservable`.
+- A `SettingDef` const no code reads (`&NAME`, `NAME.<field>`, or its key as a string literal outside its definition) fails unless it carries `.unconsumed("<what is missing>")`; a `verified` `config:<key>` entry for such a key fails.
+- A `WorkerDef` const nothing enqueues (no `new_job`, no `CronEntry`, no other mention outside its definition, `Worker::def` and re-exports) fails unless it carries `.not_enqueued("<what is missing>")`; a `verified` `job:<name>` entry for such a worker fails.
+- A production `impl` of a hook trait (a trait in `crates/features/<slice>/src/hooks.rs`) that keeps one of the trait's default method bodies fails unless `parity/wiring.toml` lists `"<Trait>::<method> for <Impl>"` under `[hook_defaults]` with a reason.
+
+Each allowance fails once it is stale (the setting is read, the worker enqueued, the method implemented), so remove it with the fix. At runtime, `crates/server/tests/wiring.rs` boots the server and fails when a slice looks up a hook (`services.get::<dyn Trait>()`) that no feature provides, unless the test lists it in `OPTIONAL` (absent by configuration, or a test seam) or `NOT_PROVIDED` (a known gap) with a reason.
 
 ## Parity evidence
 

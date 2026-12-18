@@ -36,7 +36,8 @@ pub const OPENVPN_USER: SettingDef = SettingDef::new(
     "OpenVPN username",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_OPENVPN_USER"]);
+.env(&["MYDIA_VPN_OPENVPN_USER"])
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.openvpn_password`: `OpenVPN` password (secret, never returned in clear).
 pub const OPENVPN_PASSWORD: SettingDef = SettingDef::new(
@@ -66,7 +67,8 @@ pub const WIREGUARD_ADDRESSES: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_VPN_WIREGUARD_ADDRESSES"])
-.placeholder("10.64.0.2/32");
+.placeholder("10.64.0.2/32")
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.server_countries`: comma-separated server countries.
 pub const SERVER_COUNTRIES: SettingDef = SettingDef::new(
@@ -75,7 +77,8 @@ pub const SERVER_COUNTRIES: SettingDef = SettingDef::new(
     "Server countries",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_COUNTRIES"]);
+.env(&["MYDIA_VPN_SERVER_COUNTRIES"])
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.server_cities`: comma-separated server cities.
 pub const SERVER_CITIES: SettingDef = SettingDef::new(
@@ -84,7 +87,8 @@ pub const SERVER_CITIES: SettingDef = SettingDef::new(
     "Server cities",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_CITIES"]);
+.env(&["MYDIA_VPN_SERVER_CITIES"])
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.server_regions`: comma-separated server regions.
 pub const SERVER_REGIONS: SettingDef = SettingDef::new(
@@ -93,7 +97,8 @@ pub const SERVER_REGIONS: SettingDef = SettingDef::new(
     "Server regions",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_REGIONS"]);
+.env(&["MYDIA_VPN_SERVER_REGIONS"])
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.server_hostnames`: comma-separated server hostnames.
 pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
@@ -102,7 +107,8 @@ pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
     "Server hostnames",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_HOSTNAMES"]);
+.env(&["MYDIA_VPN_SERVER_HOSTNAMES"])
+.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
 
 /// `vpn.port_forwarding`: request a forwarded port from the provider.
 pub const PORT_FORWARDING: SettingDef = SettingDef::new(

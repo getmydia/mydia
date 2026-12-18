@@ -11,7 +11,7 @@ use mydia_parity::relay_state::{StateConfig, compare, fetch_counts};
 use mydia_parity::relay_upstream::{Options, serve_until_signal};
 use mydia_parity::replay::{Replay, RequestFile};
 use mydia_parity::slices::SliceMap;
-use mydia_parity::{BASELINE_SQL, Source, Surface, build_inventory, report};
+use mydia_parity::{BASELINE_SQL, Source, Surface, build_inventory, report, wiring};
 
 const SLICES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/slices.toml");
 const INVENTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/inventory.json");
@@ -128,7 +128,8 @@ enum Command {
         #[command(flatten)]
         paths: Paths,
     },
-    /// Fail on stale ledgers, unproven `verified` entries and unexplained drops.
+    /// Fail on stale ledgers, unproven `verified` entries, unexplained drops and
+    /// unwired code (see `mydia_parity::wiring`).
     Check {
         #[command(flatten)]
         paths: Paths,
@@ -281,6 +282,27 @@ fn read_inventory(path: &Path) -> Result<Vec<Surface>> {
     serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
+/// The `JUnit` reports at `paths`, merged (worst outcome wins); `None` for none.
+fn merged_junit(paths: &[PathBuf]) -> Result<Option<Junit>> {
+    let mut merged: Option<Junit> = None;
+    for p in paths {
+        let xml = std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?;
+        let report = Junit::parse(&xml).with_context(|| format!("parsing {}", p.display()))?;
+        match &mut merged {
+            Some(all) => all.merge(report),
+            None => merged = Some(report),
+        }
+    }
+    Ok(merged)
+}
+
+/// `parity check`'s wiring rules over the sources under `root`.
+fn wiring_problems(root: &Path, ledgers: &ledger::Ledgers) -> Result<Vec<String>> {
+    let sources = wiring::load_sources(root)?;
+    let allow = wiring::Allowances::load(root)?;
+    wiring::check_wiring(&sources, ledgers, &allow)
+}
+
 fn main() -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     match Cli::parse().command {
@@ -335,20 +357,10 @@ fn main() -> Result<()> {
             let map = SliceMap::load(&paths.slices)?;
             let inventory = read_inventory(&paths.inventory)?;
             let ledgers = load_all(&paths.root)?;
-            let mut merged: Option<Junit> = None;
-            for p in &junit {
-                let xml = std::fs::read_to_string(p)
-                    .with_context(|| format!("reading {}", p.display()))?;
-                let report =
-                    Junit::parse(&xml).with_context(|| format!("parsing {}", p.display()))?;
-                match &mut merged {
-                    Some(all) => all.merge(report),
-                    None => merged = Some(report),
-                }
-            }
-            let junit = merged;
+            let junit = merged_junit(&junit)?;
             let mut problems = check(&map, &inventory, &ledgers, junit.as_ref());
             problems.extend(relay_problems(&paths.root, &ledgers)?);
+            problems.extend(wiring_problems(&paths.root, &ledgers)?);
             if !problems.is_empty() {
                 bail!(
                     "parity check found {} problems:\n  {}",

@@ -31,6 +31,11 @@ pub struct WorkerDef {
     pub max_attempts: i32,
     pub priority: i32,
     pub unique: Option<Unique>,
+    /// Why nothing in the port enqueues this worker yet, when nothing does
+    /// (no `new_job` call and no cron entry). `parity check` fails on a
+    /// `WorkerDef` const nothing enqueues unless it carries this, and on a
+    /// `verified` ledger entry for a worker that does.
+    pub not_enqueued: Option<&'static str>,
 }
 
 impl WorkerDef {
@@ -42,6 +47,7 @@ impl WorkerDef {
             max_attempts: 20,
             priority: 0,
             unique: None,
+            not_enqueued: None,
         }
     }
 
@@ -66,6 +72,14 @@ impl WorkerDef {
     #[must_use]
     pub const fn unique(mut self, unique: Unique) -> Self {
         self.unique = Some(unique);
+        self
+    }
+
+    /// Registered, but nothing enqueues it yet; `reason` says what is
+    /// missing. Checked by `parity check` (see [`WorkerDef::not_enqueued`]).
+    #[must_use]
+    pub const fn not_enqueued(mut self, reason: &'static str) -> Self {
+        self.not_enqueued = Some(reason);
         self
     }
 
