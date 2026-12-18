@@ -29,8 +29,10 @@ evidence = [
     "mydia-accounts::session::setup_twice_is_409",
     "mydia-accounts::session::login_with_username_only",
     "mydia-accounts::session::bootstrap_reports_needs_setup_until_first_user",
+    "mydia-config::auth::at_least_one_authentication_method_must_be_enabled",
+    "mydia-server::settings_api::auth_settings_cannot_lock_everyone_out",
 ]
-notes = "Read per request (LOCAL_AUTH_ENABLED, database, YAML, default true). When off, setup and password sign-in answer 403 local_auth_disabled."
+notes = "Read per request (LOCAL_AUTH_ENABLED, database, YAML, default true). When off, setup and password sign-in answer 403 local_auth_disabled. Turning it off requires OIDC enabled and configured (Elixir schema validation); enforced on boot/reload and settings writes."
 
 [[entry]]
 id = "config:auth.oidc_client_id"
@@ -39,17 +41,21 @@ evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
+    "mydia-accounts::oidc::token_exchange_server_client_secret_basic_per_provider_metadata",
+    "mydia-config::auth::oidc_enabled_requires_client_credentials_and_an_issuer_or_discovery_uri",
+    "mydia-server::settings_api::auth_settings_cannot_lock_everyone_out",
 ]
-notes = "OIDC_CLIENT_ID; the provider flow is configured only when OIDC_ENABLED is true and client id, secret and issuer/discovery URI are present."
+notes = "OIDC_CLIENT_ID; the provider flow is configured whenever client id, secret and issuer/discovery URI are present (Elixir runtime.exs, independent of OIDC_ENABLED). OIDC_ENABLED=true without credentials fails config validation."
 
 [[entry]]
 id = "config:auth.oidc_client_secret"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
+    "mydia-accounts::oidc::token_exchange_server_client_secret_basic_per_provider_metadata",
 ]
-notes = "OIDC_CLIENT_SECRET, secret setting; the provider flow is configured only when OIDC_ENABLED is true and client id, secret and issuer/discovery URI are present."
+notes = "OIDC_CLIENT_SECRET, secret setting; the provider flow is configured whenever client id, secret and issuer/discovery URI are present (independent of OIDC_ENABLED). Token exchange authenticates with client_secret_post or client_secret_basic per the provider's token_endpoint_auth_methods_supported in Elixir's preference order; an invalid env/YAML value fails config load."
 
 [[entry]]
 id = "config:auth.oidc_default_role"
@@ -58,8 +64,9 @@ evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::callback_role_claims_default_and_existing_role_preserved",
     "mydia-accounts::oidc::upsert_link_and_unlink_service_rules_on_every_backend",
+    "mydia-config::auth::unknown_default_role_is_rejected_not_mapped_to_guest",
 ]
-notes = "OIDC_DEFAULT_ROLE select guest/readonly/user, default guest; admin refused."
+notes = "OIDC_DEFAULT_ROLE select guest/readonly/user, default guest; admin refused. An unknown env/YAML value fails config load and an unknown stored row is skipped with a warning as Elixir does, never silently treated as guest."
 
 [[entry]]
 id = "config:auth.oidc_discovery_document_uri"
@@ -76,8 +83,11 @@ status = "verified"
 evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+    "mydia-config::auth::at_least_one_authentication_method_must_be_enabled",
+    "mydia-config::auth::overlay_auth_rules_and_invalid_rows",
+    "mydia-server::settings_api::auth_settings_cannot_lock_everyone_out",
 ]
-notes = "OIDC_ENABLED, default false. Provider routes and bootstrap.oidc_enabled require it together with the client credentials."
+notes = "OIDC_ENABLED, default false. Provider routes and bootstrap.oidc_enabled come from the configured issuer/client credentials (Elixir runtime.exs ignores this flag for configuring Ueberauth); when OIDC_ENABLED is true config validation requires the credentials and issuer/discovery URI, and at least one sign-in method must stay enabled."
 
 [[entry]]
 id = "config:auth.oidc_issuer"
@@ -105,8 +115,9 @@ evidence = [
     "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
     "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
+    "mydia-server::settings_api::auth_settings_cannot_lock_everyone_out",
 ]
-notes = "OIDC_REDIRECT_URI; defaults to the configured public origin plus /auth/oidc/callback. Callback state binds and re-validates it."
+notes = "OIDC_REDIRECT_URI; defaults to Elixir's OidcRedirectUri.default/1: https://{url_host}/auth/oidc/callback (always https, never the public origin's scheme or port). Callback state binds and re-validates it."
 
 [[entry]]
 id = "config:auth.oidc_scopes"
@@ -484,7 +495,7 @@ evidence = [
     "mydia-accounts::admin_api::cannot_touch_another_users_key",
     "mydia-accounts::admin_api::api_key_list_reports_the_configured_library_key",
 ]
-notes = "The page manages keys and shows the LIBRARY_API_KEY card. The Library API these keys are for (/api/library/graphql) and authentication with LIBRARY_API_KEY itself come with the library_api slice in Phase 3."
+notes = "The page manages keys and shows the LIBRARY_API_KEY card; the REST list/create/revoke/delete routes are admin-only like AdminApiKeysLive. The Library API these keys are for is ported (library_api slice)."
 
 [[entry]]
 id = "page:/admin/users"
@@ -508,7 +519,7 @@ evidence = [
     "mydia-accounts::passkeys::profile_passkey_endpoints_list_add_rename_and_delete",
     "mydia-accounts::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
 ]
-notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration, and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Remaining: avatar upload (no upload endpoint, storage or static file route ported; only avatar_url is editable), the server default time zone label is fixed to \"UTC\" (no API reports the instance zone), language options carry no translation percentages, and the hide-player toggle is always shown (no player-enabled flag in bootstrap)."
+notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration (disable asks password plus code; regeneration asks only a TOTP/recovery code), and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Remaining: avatar upload (no upload endpoint, storage or static file route ported; only avatar_url is editable), the server default time zone label is fixed to \"UTC\" (no API reports the instance zone), language options carry no translation percentages, and the hide-player toggle is always shown (no player-enabled flag in bootstrap)."
 
 [[entry]]
 id = "page:/setup"
@@ -518,7 +529,7 @@ evidence = [
     "mydia-accounts::session::setup_creates_admin_and_logs_in",
     "mydia-accounts::session::setup_twice_is_409",
 ]
-notes = "The OIDC sign-in option on the setup page arrives with OIDC (Phase 5)."
+notes = "The OIDC sign-in option exists and is wired when OIDC is configured."
 
 [[entry]]
 id = "route:DELETE /auth/oidc/link"
@@ -544,7 +555,7 @@ evidence = [
     "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
     "mydia-accounts::oidc::discovery_failure_redirects_with_error",
 ]
-notes = "SIMPLIFIED: an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text; failures redirect with ?error=<code> instead of Phoenix flash. Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s."
+notes = "SIMPLIFIED: an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text; failures redirect with ?error=<code> instead of Phoenix flash. Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s. The default redirect URI is Elixir's https://{PHX_HOST}/auth/oidc/callback, and configured credentials enable the provider regardless of OIDC_ENABLED."
 
 [[entry]]
 id = "route:GET /auth/:provider/callback"
@@ -552,8 +563,9 @@ status = "ported"
 evidence = [
     "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
     "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
+    "mydia-accounts::oidc::token_exchange_server_client_secret_basic_per_provider_metadata",
 ]
-notes = "SIMPLIFIED: token exchange uses client_secret_post only (Elixir also offers client_secret_basic), ID tokens signed with HMAC are always rejected instead of being accepted when userinfo verifies the subject, and failures redirect with ?error=<code> instead of Phoenix flash. Verifies the signed state cookie and nonce, exchanges the code with PKCE, verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in."
+notes = "SIMPLIFIED: ID tokens signed with HMAC are always rejected instead of being accepted when userinfo verifies the subject, and failures redirect with ?error=<code> instead of Phoenix flash. Verifies the signed state cookie and nonce, exchanges the code with PKCE and client_secret_post/client_secret_basic per provider metadata (Elixir's preference order, Basic in an Authorization header), verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in."
 
 [[entry]]
 id = "route:GET /auth/auto-login"
@@ -578,7 +590,7 @@ evidence = [
     "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC provider route and passkey sign-in routes are served by this slice; wiring the buttons is pending the web slice."
+notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC provider button and the passkey sign-in button (with the WebAuthn helper in web/src/features/accounts/passkey.ts) are wired."
 
 [[entry]]
 id = "route:GET /auth/login/totp"
@@ -588,7 +600,7 @@ evidence = [
     "mydia-accounts::session::login_with_totp_requires_second_step",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route. The passkey second-factor routes (/auth/login/totp/passkey-options and /auth/login/totp/passkey) are served; wiring is pending the web slice."
+notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route and wires the passkey second-factor routes (/auth/login/totp/passkey-options and /auth/login/totp/passkey) for accounts with passkeys. A TOTP-shaped code on a passkey-only account is invalid_code like Elixir."
 
 [[entry]]
 id = "route:GET /auth/logout"
@@ -745,9 +757,9 @@ evidence = [
     "mydia-accounts::session::recovery_code_works_once",
     "mydia-accounts::crypto::recovery_code_verifies_against_elixir_hash",
     "mydia-accounts::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
-    "mydia-accounts::two_factor::regenerate_requires_totp_enabled",
+    "mydia-accounts::two_factor::regenerate_requires_a_valid_code_even_without_totp",
 ]
-notes = "Profile two-factor enrolment generates ten single-use bcrypt-hashed codes and replaces all of them on regeneration; sign-in redeems once (case-insensitive, dash-tolerant) and disabling TOTP or admin reset-2fa deletes them."
+notes = "Profile two-factor enrolment generates ten single-use bcrypt-hashed codes and replaces all of them on regeneration; sign-in redeems once (case-insensitive, dash-tolerant). Setup returns a secret without persisting, confirm requires code+secret and the conditional totp_enabled_at IS NULL update, regeneration requires a TOTP or recovery code, disable requires password plus code, and disabling TOTP or admin reset-2fa deletes them."
 
 [[entry]]
 id = "table:users"
@@ -759,4 +771,4 @@ evidence = [
     "mydia-accounts::session::login_with_totp_requires_second_step",
     "mydia-accounts::users::concurrent_demotions_leave_one_admin",
 ]
-notes = "OIDC and avatar columns are read and kept but not yet written (Phase 5); totp_secret and totp_enabled_at are written by profile two-factor enrolment, totp_last_used_at by sign-in and confirmation."
+notes = "OIDC and avatar columns are read and written (OIDC sign-in/link/unlink and profile updates); totp_secret and totp_enabled_at are written by profile two-factor confirmation, totp_last_used_at by sign-in, code checks and confirmation."
