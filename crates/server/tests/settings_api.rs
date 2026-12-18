@@ -453,7 +453,12 @@ async fn auth_settings_cannot_lock_everyone_out() {
 
         // Deleting the OIDC secret row while OIDC is enabled is refused.
         let res = app
-            .call("DELETE", "/api/v1/config/auth.oidc_client_secret", None, &cookie)
+            .call(
+                "DELETE",
+                "/api/v1/config/auth.oidc_client_secret",
+                None,
+                &cookie,
+            )
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
         assert!(

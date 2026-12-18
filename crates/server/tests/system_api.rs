@@ -293,8 +293,8 @@ async fn library_edit_is_recorded_in_the_feed() {
         let event = &items[0];
         assert_eq!(event["type"], "media_item.updated");
         assert_eq!(event["category"], "media");
-        assert_eq!(event["actor_type"], "user");
-        assert_eq!(event["actor_label"], "User");
+        assert_eq!(event["actor_type"], "system");
+        assert_eq!(event["actor_label"], "System");
         assert_eq!(event["resource_id"], id.to_string());
         assert_eq!(event["metadata"]["title"], "Dune");
         assert_eq!(event["inserted_at"], "2027-01-15T08:00:00Z");

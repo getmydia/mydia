@@ -6,9 +6,9 @@
 //! list is `proxy.bypass` (`MYDIA_PROXY_BYPASS`), else `NO_PROXY` /
 //! `no_proxy`. `proxy.indexers`, `proxy.metadata` and `proxy.other` (default
 //! on) switch each egress category off. `proxy.target = vpn` names the
-//! built-in VPN, which this port does not have yet, so such a rule refuses
-//! every request it would proxy rather than sending it direct (Elixir fails
-//! closed the same way while the VPN is not configured).
+//! built-in VPN's loopback HTTP proxy: requests go through gluetun while the
+//! gate marks it ready with credentials, and fail closed otherwise (never
+//! falling back to direct, as Elixir's `Mydia.Net.Proxy` does).
 
 use mydia_config::{Config, SettingDef, SettingKind};
 use percent_encoding::percent_decode_str;
@@ -16,6 +16,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::bypass::{self, Entry};
+use crate::vpn;
 
 const URL: SettingDef = SettingDef::new("proxy.url", "proxy", "proxy.url", SettingKind::String)
     .env(&["MYDIA_PROXY_URL"]);
@@ -85,8 +86,13 @@ enum Target {
         url: Url,
         auth: Option<(String, String)>,
     },
-    /// The built-in VPN, which is not available: refuse.
-    Unavailable,
+    /// The built-in VPN's loopback HTTP proxy (`proxy.target = vpn`).
+    Vpn {
+        url: Url,
+        /// Whether the VPN is enabled at all; without it the target refuses
+        /// with `vpn_target_without_vpn` (`configured: false`).
+        configured: bool,
+    },
 }
 
 /// The effective outbound proxy and the categories it carries.
@@ -173,8 +179,12 @@ impl ProxyRule {
             .unwrap_or_default();
         let target = layered(config, &TARGET).map(|t| t.trim().to_ascii_lowercase());
         if Some("vpn") == target.as_deref() {
+            let settings = vpn::vpn_proxy_settings(config);
             return Some(Self {
-                target: Target::Unavailable,
+                target: Target::Vpn {
+                    url: vpn::proxy_url(settings.proxy_port),
+                    configured: settings.enabled,
+                },
                 bypass,
                 categories,
             });
@@ -215,21 +225,38 @@ impl ProxyRule {
         }
         match &self.target {
             Target::Url { url, .. } => Some(url),
-            Target::Unavailable => None,
+            Target::Vpn { url, configured } => configured.then_some(url),
         }
     }
 
     /// Whether a request for `url` in `category` must be refused because the
-    /// proxy it needs cannot carry it.
+    /// proxy it needs cannot carry it (`Mydia.Net.Proxy.VpnUnavailableError`).
+    ///
+    /// A VPN target is refused when no VPN is configured, when the gate has
+    /// not marked the proxy ready, and when gluetun's proxy credentials are
+    /// missing (the proxy would refuse every request anyway).
     pub(crate) fn refuses(&self, category: Egress, url: &Url) -> bool {
-        self.target == Target::Unavailable && self.proxies(category, url)
+        if !self.proxies(category, url) {
+            return false;
+        }
+        match &self.target {
+            Target::Url { .. } => false,
+            Target::Vpn { configured, .. } => {
+                !configured || !vpn::proxy_ready() || vpn::proxy_headers().is_empty()
+            }
+        }
     }
 
     pub(crate) fn auth(&self) -> Option<&(String, String)> {
         match &self.target {
             Target::Url { auth, .. } => auth.as_ref(),
-            Target::Unavailable => None,
+            Target::Vpn { .. } => None,
         }
+    }
+
+    /// Whether this rule routes through the built-in VPN.
+    pub(crate) fn is_vpn(&self) -> bool {
+        matches!(self.target, Target::Vpn { .. })
     }
 
     /// Whether `url` bypasses the proxy: no host, `localhost`, a

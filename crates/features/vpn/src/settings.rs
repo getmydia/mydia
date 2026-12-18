@@ -36,8 +36,7 @@ pub const OPENVPN_USER: SettingDef = SettingDef::new(
     "OpenVPN username",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_OPENVPN_USER"])
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.env(&["MYDIA_VPN_OPENVPN_USER"]);
 
 /// `vpn.openvpn_password`: `OpenVPN` password (secret, never returned in clear).
 pub const OPENVPN_PASSWORD: SettingDef = SettingDef::new(
@@ -67,8 +66,7 @@ pub const WIREGUARD_ADDRESSES: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_VPN_WIREGUARD_ADDRESSES"])
-.placeholder("10.64.0.2/32")
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.placeholder("10.64.0.2/32");
 
 /// `vpn.server_countries`: comma-separated server countries.
 pub const SERVER_COUNTRIES: SettingDef = SettingDef::new(
@@ -77,8 +75,7 @@ pub const SERVER_COUNTRIES: SettingDef = SettingDef::new(
     "Server countries",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_COUNTRIES"])
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.env(&["MYDIA_VPN_SERVER_COUNTRIES"]);
 
 /// `vpn.server_cities`: comma-separated server cities.
 pub const SERVER_CITIES: SettingDef = SettingDef::new(
@@ -87,8 +84,7 @@ pub const SERVER_CITIES: SettingDef = SettingDef::new(
     "Server cities",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_CITIES"])
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.env(&["MYDIA_VPN_SERVER_CITIES"]);
 
 /// `vpn.server_regions`: comma-separated server regions.
 pub const SERVER_REGIONS: SettingDef = SettingDef::new(
@@ -97,8 +93,7 @@ pub const SERVER_REGIONS: SettingDef = SettingDef::new(
     "Server regions",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_REGIONS"])
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.env(&["MYDIA_VPN_SERVER_REGIONS"]);
 
 /// `vpn.server_hostnames`: comma-separated server hostnames.
 pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
@@ -107,8 +102,7 @@ pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
     "Server hostnames",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_HOSTNAMES"])
-.unconsumed("the Gluetun manager and settings-file writer (Mydia.Vpn.Manager, SettingsFile) are not ported; SIMPLIFIED(config:vpn.enabled)");
+.env(&["MYDIA_VPN_SERVER_HOSTNAMES"]);
 
 /// `vpn.port_forwarding`: request a forwarded port from the provider.
 pub const PORT_FORWARDING: SettingDef = SettingDef::new(
@@ -207,6 +201,55 @@ pub fn control_port(config: &Config) -> u16 {
 /// falling back to [`DEFAULT_PROXY_PORT`] (`47801`).
 pub fn proxy_port(config: &Config) -> u16 {
     port_setting(config, &PROXY_PORT, DEFAULT_PROXY_PORT)
+}
+
+/// The raw `vpn.openvpn_user`, if non-blank.
+pub fn openvpn_user(config: &Config) -> Option<String> {
+    string_setting(config, &OPENVPN_USER)
+}
+
+/// The raw `vpn.openvpn_password`, if non-blank.
+pub fn openvpn_password(config: &Config) -> Option<String> {
+    string_setting(config, &OPENVPN_PASSWORD)
+}
+
+/// The raw `vpn.wireguard_private_key`, if non-blank.
+pub fn wireguard_private_key(config: &Config) -> Option<String> {
+    string_setting(config, &WIREGUARD_PRIVATE_KEY)
+}
+
+/// The raw `vpn.wireguard_addresses`, if non-blank.
+pub fn wireguard_addresses(config: &Config) -> Option<String> {
+    string_setting(config, &WIREGUARD_ADDRESSES)
+}
+
+/// The raw `vpn.server_countries`, if non-blank.
+pub fn server_countries(config: &Config) -> Option<String> {
+    string_setting(config, &SERVER_COUNTRIES)
+}
+
+/// The raw `vpn.server_regions`, if non-blank.
+pub fn server_regions(config: &Config) -> Option<String> {
+    string_setting(config, &SERVER_REGIONS)
+}
+
+/// The raw `vpn.server_cities`, if non-blank.
+pub fn server_cities(config: &Config) -> Option<String> {
+    string_setting(config, &SERVER_CITIES)
+}
+
+/// The raw `vpn.server_hostnames`, if non-blank.
+pub fn server_hostnames(config: &Config) -> Option<String> {
+    string_setting(config, &SERVER_HOSTNAMES)
+}
+
+/// The raw non-blank value of a `vpn.*` string setting. Values keep their
+/// exact bytes (a secret is never trimmed before it reaches gluetun).
+pub fn string_setting(config: &Config, def: &SettingDef) -> Option<String> {
+    config
+        .typed(def)
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .filter(|value| !value.trim().is_empty())
 }
 
 /// Proxy URL (`http://127.0.0.1:<proxy_port>`) when the VPN is enabled.

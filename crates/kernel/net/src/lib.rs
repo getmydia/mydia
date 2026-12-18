@@ -7,6 +7,7 @@ mod bypass;
 mod client;
 mod proxy;
 mod raw;
+pub mod vpn;
 
 pub use client::{Client, JsonReply, NetError, user_agent};
 pub use proxy::{Egress, ProxyRule, settings as proxy_settings};

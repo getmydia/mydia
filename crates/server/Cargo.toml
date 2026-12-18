@@ -13,6 +13,11 @@ path = "src/lib.rs"
 name = "mydia"
 path = "src/main.rs"
 
+# The Elixir image ships `mydia-cli`, a wrapper over the release binary.
+[[bin]]
+name = "mydia-cli"
+path = "src/main.rs"
+
 [dependencies]
 async-graphql = { workspace = true, features = ["graphiql"] }
 async-trait.workspace = true
@@ -45,14 +50,19 @@ mydia-subtitles = { path = "../features/subtitles" }
 mydia-system = { path = "../features/system" }
 mydia-vpn = { path = "../features/vpn" }
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
-tower-http.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal", "time", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tower-http = { workspace = true, features = ["cors", "catch-panic"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+url.workspace = true
 utoipa.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 assert_cmd = "2"

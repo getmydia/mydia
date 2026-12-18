@@ -23,7 +23,7 @@ use mydia_db::{Db, DbConfig};
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
-pub use sections::{Section, ServerConfig, URL_SCHEMES, is_url_scheme};
+pub use sections::{Section, ServerConfig, URL_SCHEMES, is_url_scheme, listen_ip};
 
 /// Errors from loading configuration. Messages name the key and where its
 /// value came from, and never echo values (they may be secrets).
@@ -162,6 +162,32 @@ impl Config {
             tracing::warn!("TZ={value:?} is not an IANA time zone name; showing times in UTC");
         }
         zone
+    }
+
+    /// The environment map this configuration was loaded with (a snapshot).
+    pub fn env_snapshot(&self) -> HashMap<String, String> {
+        self.layers.env.clone()
+    }
+
+    /// A single environment variable from the snapshot this configuration was
+    /// loaded with, if set (empty values included).
+    pub fn env_value(&self, name: &str) -> Option<&str> {
+        self.layers.env.get(name).map(String::as_str)
+    }
+
+    /// Stored `config_settings` rows whose key starts with `prefix`, sorted by
+    /// key. For settings a slice cannot name by owner const (such as
+    /// `built_in_torrent.*` read by the VPN manager).
+    pub fn stored_rows_with_prefix(&self, prefix: &str) -> BTreeMap<String, String> {
+        if prefix.is_empty() {
+            return BTreeMap::new();
+        }
+        self.layers
+            .overlay
+            .iter()
+            .filter(|(key, _)| key.starts_with(prefix))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
     }
 
     /// The environment variables whose name starts with `prefix` (a

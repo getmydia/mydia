@@ -59,15 +59,26 @@ fn status_for(kind: ErrorKind) -> StatusCode {
     }
 }
 
+/// The real message of an internal (`500`) [`ApiError`], attached to the
+/// response only for server-side error tracking and never sent to the client.
+#[derive(Debug, Clone)]
+pub struct InternalErrorDetail(pub String);
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let message = if self.kind == ErrorKind::Internal {
             tracing::error!(code = self.code, message = %self.message, "internal error");
             "internal error".to_owned()
         } else {
-            self.message
+            self.message.clone()
         };
+        let detail =
+            (self.kind == ErrorKind::Internal).then_some(InternalErrorDetail(self.message));
         let body = json!({ "error": { "code": self.code, "message": message } });
-        (status_for(self.kind), Json(body)).into_response()
+        let mut response = (status_for(self.kind), Json(body)).into_response();
+        if let Some(detail) = detail {
+            response.extensions_mut().insert(detail);
+        }
+        response
     }
 }

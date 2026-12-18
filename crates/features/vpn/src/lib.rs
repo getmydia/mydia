@@ -1,10 +1,19 @@
 //! The `vpn` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod config;
 mod error;
+pub mod gate;
+pub mod gluetun;
+pub mod leak_check;
+pub mod manager;
+pub mod preflight;
 pub mod service;
 pub mod settings;
+pub mod settings_file;
+pub mod status;
 
+pub use config::VpnConfig;
 pub use error::VpnError;
 pub use service::{VpnConnectivityTest, VpnRestartResult, VpnService, VpnStatus};
 
@@ -39,5 +48,21 @@ impl Feature for VpnFeature {
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert(Arc::new(VpnService::new(ctx.config.clone())))
+    }
+
+    /// Starts the built-in VPN manager: writes the settings file for the
+    /// container entrypoint and runs the gate while the VPN is enabled.
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        if let Some(service) = VpnService::from_state(state) {
+            service.start_manager(state.events.clone(), None);
+        }
+        Box::pin(async {})
+    }
+
+    fn stop(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        if let Some(service) = VpnService::from_state(state) {
+            service.stop_manager();
+        }
+        Box::pin(async {})
     }
 }

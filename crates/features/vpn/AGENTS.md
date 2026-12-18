@@ -11,12 +11,28 @@ Feature slice `vpn` (package `mydia-vpn`), mounted at `/api/v1/vpn`. Slice rules
 
 `VpnFeature` implements `mydia_http::Feature`:
 
-- `settings()` registers all 14 `vpn.*` `SettingDef` constants (`src/settings.rs`) with Elixir's defaults, `"vpn"` category, secret flags (`vpn.openvpn_password`, `vpn.wireguard_private_key`), and `MYDIA_VPN_*` environment variables. `settings::is_enabled(&Config)` mirrors Elixir's `Mydia.Config.Env.VpnEnv` so any non-blank `MYDIA_VPN_SERVICE_PROVIDER` implies `enabled = true`. `settings::control_port` and `settings::proxy_port` clamp to `1..=65535` with fallbacks `47800` and `47801`.
+- `settings()` registers all 14 `vpn.*` `SettingDef` constants (`src/settings.rs`) with Elixir's defaults, `"vpn"` category, secret flags (`vpn.openvpn_password`, `vpn.wireguard_private_key`), and `MYDIA_VPN_*` environment variables. `settings::is_enabled(&Config)` mirrors Elixir's `Mydia.Config.Env.VpnEnv` so any non-blank `MYDIA_VPN_SERVICE_PROVIDER` implies `enabled = true`. `settings::control_port` and `settings::proxy_port` clamp to `1..=65535` with fallbacks `47800` and `47801`; the remaining getters feed `VpnConfig` and the settings-file writer.
 - `provide()` registers `Arc<VpnService>` (`src/service.rs`) in `Services`.
-  - `VpnService` uses `mydia_net::Client::direct()` (never `reqwest` directly) to query Gluetun's HTTP control API (`/v1/vpn/status`, `/v1/publicip/ip`, `/v1/portforward`) and cycle the tunnel (`/v1/vpn/status` `"stopped"` -> `"running"` via `Client::post_json`; `mydia_net::Client` currently exposes `get_json`/`post_json`/`delete` without `put_json`).
-  - `VpnService::with_control_url` / `VpnService::set_control_url` override the control base URL for tests; otherwise it resolves `http://127.0.0.1:<control_port>` per request via `ConfigHandle`.
+  - `VpnService` uses `mydia_net::Client::direct()` to query Gluetun's HTTP control API (`/v1/vpn/status`, `/v1/publicip/ip`, `/v1/portforward`) and cycle the tunnel (`PUT /v1/vpn/status` `"stopped"` -> `"running"`, the control server's method). Every Gluetun request sends `x-api-key`, from the test override or `<gluetun_dir>/apikey` (default `/config/gluetun`); a missing key is `Unreachable`.
+  - `VpnService::with_control_url` / `with_control_url_and_key` / `set_control_url` / `set_api_key` override the control base URL and key for tests; otherwise it resolves `http://127.0.0.1:<control_port>` per request via `ConfigHandle`.
   - `VpnService::proxy_url()` returns `Some("http://127.0.0.1:<proxy_port>")` when enabled (and `proxy_url_for_host(host)` builds `http://<host>:<proxy_port>`).
+  - `after_start` starts the manager (`start_manager`); `stop` stops it (`stop_manager`).
 - `VpnError` (`src/error.rs`) implements `mydia_core::error::Classify`.
+
+## Manager, gate, leak check and settings file
+
+Ported from Elixir's `Mydia.Vpn.{Config,Manager,Gate,LeakCheck,Preflight,SettingsFile,Status}`:
+
+- `config.rs`: `VpnConfig::from_config` builds the config from the layered `vpn` section and `built_in_torrent.{through_vpn,listen_port,api_port}`; `restart_key()` decides whether a reload replaces the gate; `proxy_auth_headers(dir)` reads `<gluetun_dir>/proxyauth` into a Basic `proxy-authorization` header. Warnings cover reserved `MYDIA_VPN_*` variables and moved YAML keys.
+- `settings_file.rs`: renders and atomically writes `<gluetun_dir>/settings/settings.env` in the root loop's allowlist order, skipping fields whose `MYDIA_VPN_*` variable is set, rejecting newlines and over-64 KiB content without leaking values, hash = lowercase SHA-256, mode 600 in a mode 700 directory, identical content left untouched. The manager writes it even when the VPN is off (`VPN_ENABLED=false`) and gates on the rendered hash instead of the write result.
+- `preflight.rs`: parses `<gluetun_dir>/preflight` and reports the blocking capability reasons (`missing_net_admin`, `missing_tun`, `missing_sys_admin`, `missing_pasta`, `vpn_exec_unusable`, `mydia_is_root`; `src_valid_mark` never blocks).
+- `leak_check.rs`: proves torrent (via `vpn-exec curl`) and proxy (through gluetun's `127.0.0.1:<proxy_port>` proxy) traffic leaves through the VPN's public address when known and differs from Mydia's direct address; retries transient failures, reports unreachable apart from a failed verdict, allows the proxy side's `direct_unreachable` when the VPN's public IP was verified, and fails closed on unparseable addresses. Works with a configurable proxy URL/headers through `mydia_net::Client::for_proxy`.
+- `gluetun.rs`: the Gluetun control client with `x-api-key`, parsing JSON even without a JSON content type.
+- `gate.rs`: polls every 10 s (preflight, loop-status applied hash/apply timeout, API key, proxy credentials, gluetun status, public/tunnel addresses, network-namespace identity, leak checks with reverify and unreachable tolerance, forwarded/static listen port), writes `Status`, and publishes proxy readiness/credentials/refusal to `mydia_net::vpn`.
+- `manager.rs`: builds the config and expected hash, writes the settings file, stores the current config, subscribes to `settings.config_reloaded`, and replaces the gate only when `restart_key` changes; clears proxy readiness when the gate is removed.
+- `status.rs`: `StatusSnapshot` state and `describe_known`/`describe`/`proxy_unavailable_message` copy matching Elixir, plus the `mydia_net::vpn` publication.
+- `mydia_net::vpn` (kernel net): `proxy.target = vpn` routes through gluetun's proxy when the gate marks it ready and credentials are published, and refuses (`NetError::ProxyUnavailable`, never direct) when the VPN is unconfigured, connecting, down, leaking or lacks credentials; long-lived clients pick up new credentials without a restart.
+- Remaining simplification: provider/type form validation against gluetun's provider table belongs to the Admin Settings VPN modal (Phase 5); `vpn.provider` and `vpn.type` are trimmed and lowercased on read.
 
 ## HTTP
 
@@ -29,6 +45,13 @@ Admin-only routes (`AdminUser`) under `/api/v1/vpn` (`src/api.rs`), documented i
 ## Tests and ledger
 
 - `src/settings.rs` unit tests: all 14 `SettingDef` defaults, categories, secret flags, `MYDIA_VPN_*` env overrides, and invalid port fallbacks.
-- `tests/service.rs`: mock Gluetun HTTP server tests (`gluetun_client_reads_status_ip_and_forwarded_port`, `service_status_and_proxy_url_reflect_config_and_gluetun`, `service_restart_and_connectivity_test_cycle_gluetun`).
+- `src/config.rs`: defaults, interface/type/through-VPN/port/api-port, env names, reserved warnings, moved keys, restart key, proxyauth headers.
+- `src/settings_file.rs`: render order/omission/env/blank/off/newline/oversize, hash, private atomic idempotent write, built-in torrent values.
+- `src/preflight.rs`: preflight parsing, absent/unreadable, blocking order.
+- `src/leak_check.rs`: leak/unreachable/failed verdicts, expected IP, IPv6, direct-unreachable, proxy special cases, response decoding.
+- `src/gate.rs`: mock Gluetun poll with API-key header, leak check, forwarded port and readiness; log-tail down reason; preflight and settings-hash gates; parsers.
+- `src/manager.rs`: disabled/enabled settings file writes, expected hash, restart key changes, render failure keeps state.
+- `tests/service.rs`: mock Gluetun HTTP server tests with required `x-api-key` and `PUT` restart (`gluetun_client_reads_status_ip_and_forwarded_port`, `service_status_and_proxy_url_reflect_config_and_gluetun`, `service_restart_and_connectivity_test_cycle_gluetun`).
 - `tests/api.rs`: REST auth gating (`401`/`403`), disabled/connected/restart/test endpoints, and OpenAPI `operationId`s.
-- `PARITY.toml`: all 14 `config:vpn.*` entries marked `verified` with JUnit evidence. `SIMPLIFIED(vpn)` markers cover the out-of-process Gluetun manager/gate lifecycle (Phase 5) and provider/type form validation. Check with `cargo run -p mydia-parity -- check`.
+- `mydia-net` `tests/client.rs::proxy_target_vpn_follows_gate_readiness_and_credentials`: `proxy.target = vpn` refusal and routing through the gate state.
+- `PARITY.toml`: all 14 `config:vpn.*` entries carry the behaviour tests above; `provider`/`type` stay `ported` for the unported provider-table form validation. Check with `cargo run -p mydia-parity -- check`.

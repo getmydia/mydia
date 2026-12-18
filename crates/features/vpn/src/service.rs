@@ -1,22 +1,29 @@
-//! VPN service: Gluetun HTTP control API client and proxy URL resolution.
+//! VPN service: Gluetun HTTP control API client, proxy URL resolution, and
+//! the runtime manager's lifecycle.
 //!
-//! SIMPLIFIED(vpn): the Gluetun container supervisor, settings-file writer,
-//! leak-check gate and proxy-readiness lifecycle (`Mydia.Vpn.Manager` /
-//! `Supervisor` / `Gate`) are not ported yet; this slice queries the control
-//! API and resolves proxy URLs against a Gluetun instance managed out of
-//! process (Phase 5).
+//! The Gluetun manager, settings-file writer and gate live in
+//! [`crate::manager`], [`crate::settings_file`] and [`crate::gate`]; this
+//! service exposes their state and the admin REST routes. Every Gluetun
+//! control request carries `x-api-key` from `<gluetun_dir>/apikey`
+//! (`Mydia.Vpn.GluetunClient`).
 
-use std::sync::{Arc, PoisonError, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use mydia_config::ConfigHandle;
+use mydia_events::EventBus;
 use mydia_http::AppState;
-use mydia_net::Client;
+use mydia_net::{Client, Method, NetError, RawRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use utoipa::ToSchema;
 
+use crate::config::DEFAULT_GLUETUN_DIR;
 use crate::error::VpnError;
+use crate::manager::{Manager, ManagerOptions};
 use crate::settings;
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -83,6 +90,10 @@ pub struct VpnService {
     config: ConfigHandle,
     net: Client,
     control_url_override: Arc<RwLock<Option<String>>>,
+    gluetun_dir: Arc<RwLock<Option<PathBuf>>>,
+    api_key_override: Arc<RwLock<Option<String>>>,
+    manager_task: Arc<Mutex<Option<JoinHandle<()>>>>,
+    manager_stop: Arc<Mutex<Option<watch::Sender<bool>>>>,
 }
 
 impl std::fmt::Debug for VpnService {
@@ -101,6 +112,10 @@ impl VpnService {
             config,
             net: Client::direct(),
             control_url_override: Arc::new(RwLock::new(None)),
+            gluetun_dir: Arc::new(RwLock::new(None)),
+            api_key_override: Arc::new(RwLock::new(None)),
+            manager_task: Arc::new(Mutex::new(None)),
+            manager_stop: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -113,7 +128,38 @@ impl VpnService {
             control_url_override: Arc::new(RwLock::new(Some(normalize_base_url(
                 &control_url.into(),
             )))),
+            gluetun_dir: Arc::new(RwLock::new(None)),
+            api_key_override: Arc::new(RwLock::new(None)),
+            manager_task: Arc::new(Mutex::new(None)),
+            manager_stop: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// A test service with an explicit control URL and API key.
+    pub fn with_control_url_and_key(
+        config: ConfigHandle,
+        control_url: impl Into<String>,
+        api_key: impl Into<String>,
+    ) -> Self {
+        let service = Self::with_control_url(config, control_url);
+        service.set_api_key(Some(api_key.into()));
+        service
+    }
+
+    /// Overrides the Gluetun directory the API key is read from.
+    pub fn set_gluetun_dir(&self, dir: Option<PathBuf>) {
+        *self
+            .gluetun_dir
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = dir;
+    }
+
+    /// Overrides `<gluetun_dir>/apikey` (tests).
+    pub fn set_api_key(&self, api_key: Option<String>) {
+        *self
+            .api_key_override
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = api_key;
     }
 
     /// Overrides (or clears with `None`) the Gluetun control server base URL.
@@ -156,6 +202,32 @@ impl VpnService {
         override_url.unwrap_or_else(|| format!("http://127.0.0.1:{}", self.control_port()))
     }
 
+    /// The Gluetun directory (`/config/gluetun` unless overridden).
+    pub fn gluetun_dir(&self) -> PathBuf {
+        self.gluetun_dir
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_GLUETUN_DIR))
+    }
+
+    fn api_key(&self) -> Result<String, VpnError> {
+        if let Some(key) = self
+            .api_key_override
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
+            return Ok(key);
+        }
+        let path = self.gluetun_dir().join("apikey");
+        std::fs::read_to_string(&path)
+            .map(|key| key.trim().to_owned())
+            .map_err(|_| {
+                VpnError::Unreachable(format!("gluetun API key is missing at {}", path.display()))
+            })
+    }
+
     /// Gluetun HTTP proxy URL (`http://127.0.0.1:<proxy_port>`) when enabled.
     pub fn proxy_url(&self) -> Option<String> {
         self.proxy_url_for_host("127.0.0.1")
@@ -175,24 +247,36 @@ impl VpnService {
 
     /// Queries Gluetun `GET /v1/vpn/status` and returns its `"status"` string.
     pub async fn gluetun_status(&self) -> Result<String, VpnError> {
-        let url = format!("{}/v1/vpn/status", self.control_url());
-        let body = self.net.get_json(&url, CONTROL_TIMEOUT).await?;
+        let body = self.gluetun_get("/v1/vpn/status").await?;
         extract_required_string(&body, "status")
     }
 
     /// Queries Gluetun `GET /v1/publicip/ip` and returns its `"public_ip"`.
     pub async fn gluetun_public_ip(&self) -> Result<Option<String>, VpnError> {
-        let url = format!("{}/v1/publicip/ip", self.control_url());
-        let body = self.net.get_json(&url, CONTROL_TIMEOUT).await?;
+        let body = self.gluetun_get("/v1/publicip/ip").await?;
         extract_optional_string(&body, "public_ip")
     }
 
     /// Queries Gluetun `GET /v1/portforward` and returns its `"port"` (`0` or
     /// `null` becomes `None`).
     pub async fn gluetun_forwarded_port(&self) -> Result<Option<u16>, VpnError> {
-        let url = format!("{}/v1/portforward", self.control_url());
-        let body = self.net.get_json(&url, CONTROL_TIMEOUT).await?;
+        let body = self.gluetun_get("/v1/portforward").await?;
         extract_optional_port(&body, "port")
+    }
+
+    async fn gluetun_get(&self, path: &str) -> Result<Value, VpnError> {
+        let api_key = self.api_key()?;
+        let url = format!("{}{path}", self.control_url());
+        let request = RawRequest::get(url, CONTROL_TIMEOUT).header("x-api-key", api_key);
+        let reply = self.net.raw(request).await.map_err(net_error)?;
+        if reply.status != 200 {
+            return Err(VpnError::ControlHttp {
+                status: reply.status,
+                message: format!("GET {path} failed"),
+            });
+        }
+        serde_json::from_slice(&reply.body)
+            .map_err(|_| VpnError::InvalidResponse("response is not JSON".to_owned()))
     }
 
     /// Returns the combined configuration and live Gluetun tunnel status.
@@ -308,14 +392,15 @@ impl VpnService {
         })
     }
 
-    /// Cycles the VPN tunnel via Gluetun's `/v1/vpn/status` endpoint
-    /// (`"stopped"` -> `"running"`).
+    /// Cycles the VPN tunnel via Gluetun's `/v1/vpn/status` endpoint using
+    /// `PUT` (`"stopped"` -> `"running"`), as Gluetun's control API expects.
     pub async fn restart(&self) -> Result<VpnRestartResult, VpnError> {
         if !self.is_enabled() {
             return Err(VpnError::Disabled);
         }
         let url = format!("{}/v1/vpn/status", self.control_url());
-        self.set_gluetun_status(&url, "stopped").await?;
+        let stopped = self.set_gluetun_status(&url, "stopped").await?;
+        let _ = stopped;
         let reply_body = self.set_gluetun_status(&url, "running").await?;
 
         let tunnel_status = extract_optional_string(&reply_body, "status")
@@ -330,17 +415,77 @@ impl VpnService {
     }
 
     async fn set_gluetun_status(&self, url: &str, target: &str) -> Result<Value, VpnError> {
-        let reply = self
-            .net
-            .post_json(url, &json!({ "status": target }), CONTROL_TIMEOUT)
-            .await?;
+        let api_key = self.api_key()?;
+        let request = RawRequest::method(Method::Put, url, CONTROL_TIMEOUT)
+            .header("x-api-key", api_key)
+            .json(json!({ "status": target }));
+        let reply = self.net.raw(request).await.map_err(net_error)?;
         if !(200..300).contains(&reply.status) {
             return Err(VpnError::ControlHttp {
                 status: reply.status,
                 message: format!("status transition to `{target}` failed"),
             });
         }
-        Ok(reply.body)
+        Ok(reply.json().unwrap_or(Value::Null))
+    }
+
+    /// Starts the VPN manager (called by `VpnFeature::after_start`).
+    pub fn start_manager(&self, events: EventBus, options: Option<ManagerOptions>) {
+        let existing_stop = self
+            .manager_stop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(stop) = existing_stop {
+            let _ = stop.send(true);
+        }
+        if let Some(task) = self
+            .manager_task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+        let manager = Manager::new(self.config.clone(), events, options.unwrap_or_default());
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let task = tokio::spawn(manager.run(stop_rx));
+        *self
+            .manager_stop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(stop_tx);
+        *self
+            .manager_task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(task);
+    }
+
+    /// Stops the VPN manager and clears proxy readiness (`VpnFeature::stop`).
+    pub fn stop_manager(&self) {
+        if let Some(stop) = self
+            .manager_stop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            let _ = stop.send(true);
+        }
+        if let Some(task) = self
+            .manager_task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+        mydia_net::vpn::put_proxy_ready(false);
+    }
+}
+
+fn net_error(error: NetError) -> VpnError {
+    match error {
+        NetError::Request(message) | NetError::Url(message) => VpnError::Unreachable(message),
+        other => VpnError::Unreachable(other.to_string()),
     }
 }
 
@@ -406,4 +551,9 @@ fn extract_optional_port(body: &Value, key: &str) -> Result<Option<u16>, VpnErro
             "expected integer or null for `{key}`"
         ))),
     }
+}
+
+/// A helper for the gate/service: does this path exist as a file?
+pub fn file_exists(path: &Path) -> bool {
+    path.is_file()
 }

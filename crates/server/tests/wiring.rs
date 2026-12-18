@@ -48,21 +48,24 @@ const OPTIONAL: &[(&str, &str)] = &[
 
 /// Hooks no slice provides yet: known gaps. Remove a line when the hook is
 /// provided (the test fails while a listed hook is provided).
-const NOT_PROVIDED: &[(&str, &str)] = &[
-    (
-        "UpgradeFinalize",
-        "GAP: Mydia.Upgrades is not ported; the UpgradeFinalize worker always errors",
-    ),
-];
+const NOT_PROVIDED: &[(&str, &str)] = &[(
+    "UpgradeFinalize",
+    "GAP: Mydia.Upgrades is not ported; the UpgradeFinalize worker always errors",
+)];
 
 fn options(db: &TestDb) -> LoadOptions {
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = dir.path().display().to_string();
+    std::mem::forget(dir);
     LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
         env: HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("DATABASE_URL".to_owned(), db.url().to_owned()),
             ("PORT".to_owned(), "0".to_owned()),
-            ("HOST".to_owned(), "127.0.0.1".to_owned()),
+            ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+            ("HTTPS_PORT".to_owned(), "0".to_owned()),
+            ("MYDIA_DATA_DIR".to_owned(), data_dir),
             (
                 "GUARDIAN_SECRET_KEY".to_owned(),
                 "e2e-secret-key-that-is-at-least-32-chars".to_owned(),

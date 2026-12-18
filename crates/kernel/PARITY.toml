@@ -37,8 +37,9 @@ status = "verified"
 evidence = [
     "mydia-http::settings::tests::logging_settings_match_elixir_schema_and_env",
     "mydia-server::logging::tests::log_filter_follows_log_level_and_rust_log",
+    "mydia-server::logging::tests::mydia_debug_turns_on_debug_logging",
 ]
-notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence)."
+notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode?."
 
 [[entry]]
 id = "config:oban.max_age_days"
@@ -110,9 +111,10 @@ status = "verified"
 evidence = [
     "mydia-net::client::proxy_settings_match_elixir_schema",
     "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Select url/vpn, default url, MYDIA_PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn without the built-in VPN fails closed with ProxyUnavailable rather than going direct."
+notes = "Select url/vpn, default url, MYDIA_PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn routes through gluetun's loopback proxy while the VPN gate marks it ready with credentials, with the proxy credentials read at request time; without a configured VPN, while connecting/down/leaking, or without credentials it fails closed with ProxyUnavailable rather than going direct."
 
 [[entry]]
 id = "config:proxy.url"
@@ -140,7 +142,9 @@ status = "verified"
 evidence = [
     "mydia-config::bootstrap::defaults_match_elixir",
     "mydia-config::bootstrap::server_defaults_type",
+    "mydia-config::sections::tests::listen_ip_reads_phx_ip_like_runtime_exs",
 ]
+notes = "The schema field and HOST env; the TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot)."
 
 [[entry]]
 id = "config:server.port"

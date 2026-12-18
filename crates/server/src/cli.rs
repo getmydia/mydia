@@ -1,0 +1,540 @@
+//! `mydia-cli` commands behind the binary's `user` and `plugin` subcommands
+//! (`Mix.Tasks.Mydia.User`, `Mix.Tasks.Mydia.Plugin` / `Mydia.Plugins.CLI`).
+//!
+//! Every command boots the database and configuration the same way the server
+//! does (migrations and the pre-migration backup included) without starting
+//! the HTTP server or the job engine, then uses the slices' public service
+//! APIs.
+
+use std::fmt;
+use std::io::{BufRead as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use clap::Subcommand;
+use mydia_accounts::{Accounts, AuthType, NewUser};
+use mydia_config::{ConfigHandle, LoadOptions, load, load_bootstrap};
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::clock::SystemClock;
+use mydia_db::backup;
+use mydia_db::{Db, connect, migrate};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{Feature as _, ProvideCtx};
+use mydia_plugins::manifest::Manifest;
+use mydia_plugins::{Activation, PluginsFeature, PluginsService};
+use uuid::Uuid;
+
+const VALID_ROLES: &[&str] = &["admin", "user", "readonly", "guest"];
+
+/// The `user` subcommands (`mix mydia.user ...`).
+#[derive(Debug, Clone, Subcommand)]
+pub enum UserCommand {
+    /// List users, optionally filtered by role.
+    List {
+        #[arg(long)]
+        role: Option<String>,
+    },
+    /// Add a local user.
+    Add {
+        email: String,
+        username: String,
+        /// Password (prompts when omitted).
+        #[arg(long)]
+        password: Option<String>,
+        /// admin, user, readonly or guest (default user).
+        #[arg(long)]
+        role: Option<String>,
+        /// Display name.
+        #[arg(long = "display-name")]
+        display_name: Option<String>,
+    },
+    /// Delete a user by email or username.
+    Delete { identifier: String },
+    /// Set a new password.
+    ResetPassword {
+        identifier: String,
+        /// New password (prompts when omitted).
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Change a user's role.
+    SetRole { identifier: String, role: String },
+    /// Turn off TOTP, delete recovery codes and remove passkeys.
+    #[command(name = "reset-2fa")]
+    Reset2fa { identifier: String },
+}
+
+/// The `plugin` subcommands (`mydia-cli plugin install`).
+#[derive(Debug, Clone, Subcommand)]
+pub enum PluginCommand {
+    /// Install a plugin from a local `.wasm` and manifest.
+    Install {
+        wasm: PathBuf,
+        manifest: PathBuf,
+        /// Approve the declared capabilities now instead of installing inactive.
+        #[arg(long)]
+        approve: bool,
+    },
+}
+
+/// Why a CLI command failed.
+#[derive(Debug)]
+pub enum CliFailure {
+    /// The command already printed its error message.
+    Reported,
+    /// A boot or setup failure the entry point prints.
+    Message(String),
+}
+
+fn out(args: fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stdout(), "{args}");
+}
+
+fn err(args: fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr(), "{args}");
+}
+
+async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
+    let fail = |message: String| CliFailure::Message(message);
+    let bootstrap = load_bootstrap(opts).map_err(|e| fail(e.to_string()))?;
+    let db = connect(&bootstrap.db)
+        .await
+        .map_err(|e| fail(e.to_string()))?;
+    let migrations: Vec<mydia_db::Migration> = crate::features()
+        .iter()
+        .flat_map(|feature| feature.migrations())
+        .collect();
+    let backup_path = (db.backend() == mydia_db::Backend::Sqlite).then(|| bootstrap.db.location());
+    backup::boot_backup(&db, backup_path.as_deref(), &opts.env, &migrations).await;
+    migrate(&db, migrations)
+        .await
+        .map_err(|e| fail(e.to_string()))?;
+    let config = load(opts, &db).await.map_err(|e| fail(e.to_string()))?;
+    Ok((db, ConfigHandle::new(config, opts.clone())))
+}
+
+fn accounts(db: &Db) -> Accounts {
+    Accounts::new(db.clone(), Arc::new(SystemClock), EventBus::new(16))
+}
+
+fn cli_admin() -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::Bearer,
+    )
+}
+
+fn auth_label(auth_type: AuthType) -> &'static str {
+    match auth_type {
+        AuthType::Local => "Local",
+        AuthType::Oidc => "OIDC",
+        AuthType::Both => "Local + SSO",
+    }
+}
+
+fn display_of(summary: &mydia_accounts::UserSummary) -> String {
+    summary
+        .email
+        .clone()
+        .or_else(|| summary.username.clone())
+        .unwrap_or_default()
+}
+
+fn parse_role(raw: &str) -> Result<Role, CliFailure> {
+    Role::parse(raw).ok_or_else(|| {
+        err(format_args!("✗ Invalid role: {raw}"));
+        err(format_args!("  Valid roles: {}", VALID_ROLES.join(", ")));
+        CliFailure::Reported
+    })
+}
+
+async fn find_user(
+    accounts: &Accounts,
+    identifier: &str,
+) -> Result<Option<mydia_accounts::UserSummary>, CliFailure> {
+    let users = accounts
+        .list_users(None, None)
+        .await
+        .map_err(|e| CliFailure::Message(e.to_string()))?;
+    Ok(users
+        .iter()
+        .find(|user| user.email.as_deref() == Some(identifier))
+        .or_else(|| {
+            users
+                .iter()
+                .find(|user| user.username.as_deref() == Some(identifier))
+        })
+        .cloned())
+}
+
+fn print_errors(error: &mydia_accounts::AccountsError) {
+    match error {
+        mydia_accounts::AccountsError::Invalid { field, message } => {
+            if field.is_empty() {
+                err(format_args!("  {message}"));
+            } else {
+                err(format_args!("  {field}: {message}"));
+            }
+        }
+        other => err(format_args!("  {other}")),
+    }
+}
+
+fn prompt_password(prompt: &str) -> Result<String, CliFailure> {
+    out(format_args!("{prompt}"));
+    let mut line = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut line);
+    let password = line.trim().to_owned();
+    if password.is_empty() {
+        err(format_args!("✗ Password cannot be empty"));
+        return Err(CliFailure::Reported);
+    }
+    Ok(password)
+}
+
+fn require_password_length(password: &str) -> Result<(), CliFailure> {
+    if password.chars().count() < 8 {
+        err(format_args!("✗ Password must be at least 8 characters"));
+        return Err(CliFailure::Reported);
+    }
+    Ok(())
+}
+
+/// Runs one `mydia user` subcommand.
+pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result<(), CliFailure> {
+    let (db, _config) = boot(&opts).await?;
+    let accounts = accounts(&db);
+    match command {
+        UserCommand::List { role } => list_users(&accounts, role).await,
+        UserCommand::Add {
+            email,
+            username,
+            password,
+            role,
+            display_name,
+        } => add_user(&accounts, email, username, password, role, display_name).await,
+        UserCommand::Delete { identifier } => delete_user(&accounts, &identifier).await,
+        UserCommand::ResetPassword {
+            identifier,
+            password,
+        } => reset_password(&accounts, &identifier, password).await,
+        UserCommand::SetRole { identifier, role } => set_role(&accounts, &identifier, &role).await,
+        UserCommand::Reset2fa { identifier } => reset_2fa(&accounts, &identifier).await,
+    }
+}
+
+async fn list_users(accounts: &Accounts, role: Option<String>) -> Result<(), CliFailure> {
+    let filter = if let Some(role) = role {
+        let Some(parsed) = Role::parse(&role) else {
+            // Elixir filters by the raw string, so an unknown role matches nobody.
+            out(format_args!("No users found."));
+            return Ok(());
+        };
+        Some(parsed)
+    } else {
+        None
+    };
+    let users = accounts
+        .list_users(None, filter)
+        .await
+        .map_err(|e| CliFailure::Message(e.to_string()))?;
+    if users.is_empty() {
+        out(format_args!("No users found."));
+        return Ok(());
+    }
+    out(format_args!(""));
+    out(format_args!("Users ({}):", users.len()));
+    out(format_args!("{}", "-".repeat(80)));
+    for user in &users {
+        let display = user.display_name.as_deref().unwrap_or("-");
+        out(format_args!(
+            "  {} | {} | {} | {} | {}",
+            user.email.as_deref().unwrap_or("-"),
+            user.username.as_deref().unwrap_or("-"),
+            user.role.as_str(),
+            auth_label(user.auth_type),
+            display
+        ));
+    }
+    out(format_args!("{}", "-".repeat(80)));
+    out(format_args!(""));
+    Ok(())
+}
+
+async fn add_user(
+    accounts: &Accounts,
+    email: String,
+    username: String,
+    password: Option<String>,
+    role: Option<String>,
+    display_name: Option<String>,
+) -> Result<(), CliFailure> {
+    let role = parse_role(role.as_deref().unwrap_or("user"))?;
+    let password = match password {
+        Some(password) => password,
+        None => prompt_password("Enter password: ")?,
+    };
+    require_password_length(&password)?;
+    match accounts
+        .create_user(NewUser {
+            username,
+            email,
+            display_name,
+            role,
+            password: Some(password),
+        })
+        .await
+    {
+        Ok(user) => {
+            out(format_args!("✓ User created successfully"));
+            out(format_args!(
+                "  Email:    {}",
+                user.email.as_deref().unwrap_or("-")
+            ));
+            out(format_args!(
+                "  Username: {}",
+                user.username.as_deref().unwrap_or("-")
+            ));
+            out(format_args!("  Role:     {}", user.role.as_str()));
+            Ok(())
+        }
+        Err(error) => {
+            err(format_args!("✗ Failed to create user:"));
+            print_errors(&error);
+            Err(CliFailure::Reported)
+        }
+    }
+}
+
+async fn delete_user(accounts: &Accounts, identifier: &str) -> Result<(), CliFailure> {
+    let Some(user) = find_user(accounts, identifier).await? else {
+        err(format_args!("✗ User not found: {identifier}"));
+        return Err(CliFailure::Reported);
+    };
+    let display = display_of(&user);
+    match accounts.delete_user(&cli_admin(), user.id).await {
+        Ok(()) => {
+            out(format_args!("✓ User deleted: {display}"));
+            Ok(())
+        }
+        Err(error) => {
+            err(format_args!("✗ Failed to delete user:"));
+            print_errors(&error);
+            Err(CliFailure::Reported)
+        }
+    }
+}
+
+async fn reset_password(
+    accounts: &Accounts,
+    identifier: &str,
+    password: Option<String>,
+) -> Result<(), CliFailure> {
+    let Some(user) = find_user(accounts, identifier).await? else {
+        err(format_args!("✗ User not found: {identifier}"));
+        return Err(CliFailure::Reported);
+    };
+    if user.auth_type == AuthType::Oidc {
+        err(format_args!(
+            "✗ Cannot set password for OIDC-only user: {identifier}"
+        ));
+        err(format_args!(
+            "  This user authenticates via OIDC and has no local password."
+        ));
+        return Err(CliFailure::Reported);
+    }
+    let password = match password {
+        Some(password) => password,
+        None => prompt_password("Enter new password: ")?,
+    };
+    require_password_length(&password)?;
+    match accounts.set_password(user.id, &password).await {
+        Ok(()) => {
+            out(format_args!(
+                "✓ Password updated for: {}",
+                display_of(&user)
+            ));
+            Ok(())
+        }
+        Err(error) => {
+            err(format_args!("✗ Failed to update password:"));
+            print_errors(&error);
+            Err(CliFailure::Reported)
+        }
+    }
+}
+
+async fn set_role(accounts: &Accounts, identifier: &str, role: &str) -> Result<(), CliFailure> {
+    let role = parse_role(role)?;
+    let Some(user) = find_user(accounts, identifier).await? else {
+        err(format_args!("✗ User not found: {identifier}"));
+        return Err(CliFailure::Reported);
+    };
+    match accounts.set_role(&cli_admin(), user.id, role).await {
+        Ok(_) => {
+            out(format_args!(
+                "✓ Role set to {} for: {}",
+                role.as_str(),
+                display_of(&user)
+            ));
+            Ok(())
+        }
+        Err(error) => {
+            err(format_args!("✗ Failed to change role:"));
+            print_errors(&error);
+            Err(CliFailure::Reported)
+        }
+    }
+}
+
+async fn reset_2fa(accounts: &Accounts, identifier: &str) -> Result<(), CliFailure> {
+    let Some(user) = find_user(accounts, identifier).await? else {
+        err(format_args!("✗ User not found: {identifier}"));
+        return Err(CliFailure::Reported);
+    };
+    let display = display_of(&user);
+    if user.has_totp || user.passkey_count > 0 {
+        match accounts.reset_second_factors(user.id).await {
+            Ok(()) => {
+                out(format_args!(
+                    "✓ Two-factor authentication turned off for: {display}"
+                ));
+                Ok(())
+            }
+            Err(error) => {
+                err(format_args!("✗ Failed to reset two-factor authentication:"));
+                print_errors(&error);
+                Err(CliFailure::Reported)
+            }
+        }
+    } else {
+        out(format_args!(
+            "{display} does not have two-factor authentication enabled"
+        ));
+        Ok(())
+    }
+}
+
+/// Runs one `mydia plugin` subcommand.
+pub async fn run_plugin_command(
+    opts: LoadOptions,
+    command: PluginCommand,
+) -> Result<(), CliFailure> {
+    match command {
+        PluginCommand::Install {
+            wasm,
+            manifest,
+            approve,
+        } => install_plugin(&opts, &wasm, &manifest, approve).await,
+    }
+}
+
+fn read_local(path: &Path, what: &str) -> Result<Vec<u8>, CliFailure> {
+    std::fs::read(path).map_err(|error| {
+        let reason = match error.kind() {
+            std::io::ErrorKind::NotFound => "no such file or directory".to_owned(),
+            std::io::ErrorKind::PermissionDenied => "permission denied".to_owned(),
+            _ => error.to_string(),
+        };
+        let message = format!("cannot read {what} {}: {reason}", path.display());
+        err(format_args!("Error: {message}"));
+        CliFailure::Reported
+    })
+}
+
+async fn install_plugin(
+    opts: &LoadOptions,
+    wasm_path: &Path,
+    manifest_path: &Path,
+    approve: bool,
+) -> Result<(), CliFailure> {
+    // Read the files before booting, as the Elixir task does.
+    let wasm = read_local(wasm_path, "package")?;
+    let manifest_bytes = read_local(manifest_path, "manifest")?;
+    let manifest_text = String::from_utf8(manifest_bytes).map_err(|_| {
+        err(format_args!("Error: manifest is not valid JSON"));
+        CliFailure::Reported
+    })?;
+    let manifest = Manifest::parse_str(&manifest_text).map_err(|error| {
+        err(format_args!("Error: {}", error.message));
+        CliFailure::Reported
+    })?;
+    let source_url = std::fs::canonicalize(wasm_path)
+        .map(|path| format!("file://{}", path.display()))
+        .ok();
+
+    let (db, config) = boot(opts).await?;
+    let ctx = ProvideCtx {
+        db,
+        events: EventBus::new(16),
+        clock: Arc::new(SystemClock),
+        config,
+    };
+    let mut services = ServicesBuilder::default();
+    PluginsFeature
+        .provide(&ctx, &mut services)
+        .map_err(CliFailure::Message)?;
+    let built = services.build();
+    let service = built
+        .get::<PluginsService>()
+        .ok_or_else(|| CliFailure::Message("the plugin service is not available".to_owned()))?;
+    match service
+        .install_sideload(manifest.to_map(), wasm, approve, source_url)
+        .await
+    {
+        Ok(Activation::Inactive | Activation::Disabled) => {
+            out(format_args!(
+                "Installed inactive. Approve its capabilities in Admin > Plugins."
+            ));
+            Ok(())
+        }
+        Ok(Activation::Active(plugin)) => {
+            out(format_args!(
+                "Installed and activated {} {}.",
+                plugin.slug, plugin.version
+            ));
+            Ok(())
+        }
+        Err(error) => {
+            err(format_args!("Error: {}", error.message));
+            Err(CliFailure::Reported)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory as _;
+
+    use super::*;
+
+    #[derive(clap::Parser)]
+    struct Probe {
+        #[command(subcommand)]
+        command: UserCommand,
+    }
+
+    #[test]
+    fn role_parsing_and_labels_match_elixir() {
+        assert_eq!(Role::parse("admin"), Some(Role::Admin));
+        assert_eq!(Role::parse("user"), Some(Role::User));
+        assert_eq!(Role::parse("readonly"), Some(Role::Readonly));
+        assert_eq!(Role::parse("guest"), Some(Role::Guest));
+        assert_eq!(VALID_ROLES.join(", "), "admin, user, readonly, guest");
+        assert_eq!(auth_label(AuthType::Local), "Local");
+        assert_eq!(auth_label(AuthType::Oidc), "OIDC");
+        assert_eq!(auth_label(AuthType::Both), "Local + SSO");
+        // All subcommands parse: reset-2fa uses its hyphenated name.
+        let cmd = Probe::command();
+        assert!(cmd.find_subcommand("reset-2fa").is_some());
+        assert!(cmd.find_subcommand("reset-password").is_some());
+        assert!(cmd.find_subcommand("set-role").is_some());
+        assert!(cmd.find_subcommand("list").is_some());
+        assert!(cmd.find_subcommand("add").is_some());
+        assert!(cmd.find_subcommand("delete").is_some());
+    }
+}

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -32,7 +32,7 @@ struct MockState {
     public_ip: Option<String>,
     forwarded_port: Option<u16>,
     omit_content_type: bool,
-    fail_post: bool,
+    fail_put: bool,
     transitions: Vec<String>,
 }
 
@@ -43,7 +43,7 @@ impl Default for MockState {
             public_ip: Some("198.51.100.42".to_owned()),
             forwarded_port: Some(51_413),
             omit_content_type: false,
-            fail_post: false,
+            fail_put: false,
             transitions: Vec::new(),
         }
     }
@@ -54,15 +54,25 @@ struct StatusUpdate {
     status: String,
 }
 
-async fn get_status(State(mock): State<MockGluetun>) -> Response {
+async fn get_status(State(mock): State<MockGluetun>, headers: HeaderMap) -> Response {
+    if headers.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("test-api-key") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let guard = mock.state.lock().unwrap();
     let payload = json!({ "status": guard.status });
     json_or_raw(&payload, guard.omit_content_type)
 }
 
-async fn post_status(State(mock): State<MockGluetun>, Json(body): Json<StatusUpdate>) -> Response {
+async fn put_status(
+    State(mock): State<MockGluetun>,
+    headers: HeaderMap,
+    Json(body): Json<StatusUpdate>,
+) -> Response {
+    if headers.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("test-api-key") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let mut guard = mock.state.lock().unwrap();
-    if guard.fail_post {
+    if guard.fail_put {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": "boom" })),
@@ -75,13 +85,19 @@ async fn post_status(State(mock): State<MockGluetun>, Json(body): Json<StatusUpd
     json_or_raw(&payload, guard.omit_content_type)
 }
 
-async fn get_public_ip(State(mock): State<MockGluetun>) -> Response {
+async fn get_public_ip(State(mock): State<MockGluetun>, headers: HeaderMap) -> Response {
+    if headers.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("test-api-key") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let guard = mock.state.lock().unwrap();
     let payload = json!({ "public_ip": guard.public_ip });
     json_or_raw(&payload, guard.omit_content_type)
 }
 
-async fn get_portforward(State(mock): State<MockGluetun>) -> Response {
+async fn get_portforward(State(mock): State<MockGluetun>, headers: HeaderMap) -> Response {
+    if headers.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("test-api-key") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let guard = mock.state.lock().unwrap();
     let payload = json!({ "port": guard.forwarded_port });
     json_or_raw(&payload, guard.omit_content_type)
@@ -107,7 +123,7 @@ async fn spawn_gluetun(state: MockState) -> (String, Arc<Mutex<MockState>>) {
         state: shared.clone(),
     };
     let app = Router::new()
-        .route("/v1/vpn/status", get(get_status).post(post_status))
+        .route("/v1/vpn/status", get(get_status).put(put_status))
         .route("/v1/publicip/ip", get(get_public_ip))
         .route("/v1/portforward", get(get_portforward))
         .with_state(mock);
@@ -138,7 +154,7 @@ async fn gluetun_client_reads_status_ip_and_forwarded_port() {
     })
     .await;
     let (cfg, _db) = config_handle(&[("MYDIA_VPN_SERVICE_PROVIDER", "mullvad")]).await;
-    let svc = VpnService::with_control_url(cfg, &url);
+    let svc = VpnService::with_control_url_and_key(cfg, &url, "test-api-key");
 
     assert_eq!(svc.gluetun_status().await.unwrap(), "running");
     assert_eq!(
@@ -184,7 +200,7 @@ async fn service_status_and_proxy_url_reflect_config_and_gluetun() {
         ("MYDIA_VPN_CONTROL_PORT", "49000"),
     ])
     .await;
-    let svc = VpnService::with_control_url(cfg_on, &url);
+    let svc = VpnService::with_control_url_and_key(cfg_on, &url, "test-api-key");
     assert!(svc.is_enabled());
     assert_eq!(svc.proxy_url().as_deref(), Some("http://127.0.0.1:49001"));
     assert_eq!(
@@ -226,7 +242,7 @@ async fn service_restart_and_connectivity_test_cycle_gluetun() {
         ("MYDIA_VPN_VPN_PORT_FORWARDING", "true"),
     ])
     .await;
-    let svc = VpnService::with_control_url(cfg, &url);
+    let svc = VpnService::with_control_url_and_key(cfg, &url, "test-api-key");
 
     let test = svc.test_connectivity().await.unwrap();
     assert!(test.ok);
@@ -251,7 +267,7 @@ async fn service_restart_and_connectivity_test_cycle_gluetun() {
     assert_eq!(stopped_test.public_ip, None);
 
     // Upstream 500 surfaces as VpnError::ControlHttp (Unavailable).
-    shared.lock().unwrap().fail_post = true;
+    shared.lock().unwrap().fail_put = true;
     let err = svc.restart().await.unwrap_err();
     assert!(matches!(err, VpnError::ControlHttp { status: 500, .. }));
     assert_eq!(err.kind(), ErrorKind::Unavailable);

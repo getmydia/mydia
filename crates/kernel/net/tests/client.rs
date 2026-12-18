@@ -250,3 +250,67 @@ async fn proxy_categories_route_independently() {
     assert_eq!(seen["via"], "proxy");
     assert_eq!(seen["uri"], "http://media.example.test/metadata");
 }
+
+#[tokio::test]
+async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
+    use mydia_net::vpn;
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let proxy = serve(echo("proxy")).await;
+    let port = proxy.to_string();
+    let cfg = config(
+        &db,
+        &[
+            ("MYDIA_PROXY_TARGET", "vpn"),
+            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
+            ("MYDIA_VPN_PROXY_PORT", port.as_str()),
+        ],
+    )
+    .await;
+    vpn::reset();
+
+    // Configured VPN but the gate has not marked it ready: refused.
+    let client = Client::new(&cfg);
+    let refused = client
+        .get_json("http://media.example.test/vpn", TIMEOUT)
+        .await;
+    assert!(
+        matches!(refused, Err(NetError::ProxyUnavailable)),
+        "{refused:?}"
+    );
+
+    // Ready without proxy credentials still refuses.
+    vpn::put_proxy_ready(true);
+    let refused = client
+        .get_json("http://media.example.test/vpn", TIMEOUT)
+        .await;
+    assert!(
+        matches!(refused, Err(NetError::ProxyUnavailable)),
+        "{refused:?}"
+    );
+
+    // Once ready with credentials, the same long-lived client goes through
+    // gluetun's proxy with its proxy-authorization header.
+    vpn::put_proxy_headers(vec![(
+        "proxy-authorization".to_owned(),
+        "Basic bXlkaWE6cHc=".to_owned(),
+    )]);
+    let seen = client
+        .get_json("http://media.example.test/vpn", TIMEOUT)
+        .await
+        .unwrap();
+    assert_eq!(seen["via"], "proxy");
+    assert_eq!(seen["uri"], "http://media.example.test/vpn");
+    assert_eq!(seen["proxy_authorization"], "Basic bXlkaWE6cHc=");
+
+    // A VPN target without a configured VPN refuses even if stale state says
+    // ready.
+    let unconfigured = config(&db, &[("MYDIA_PROXY_TARGET", "vpn")]).await;
+    let refused = Client::new(&unconfigured)
+        .get_json("http://media.example.test/vpn", TIMEOUT)
+        .await;
+    assert!(
+        matches!(refused, Err(NetError::ProxyUnavailable)),
+        "{refused:?}"
+    );
+    vpn::reset();
+}

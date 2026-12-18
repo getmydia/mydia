@@ -90,7 +90,7 @@ async fn mock_status() -> Json<Value> {
     Json(json!({ "status": "running" }))
 }
 
-async fn mock_post_status(
+async fn mock_put_status(
     State(mock): State<MockControl>,
     Json(body): Json<StatusBody>,
 ) -> Json<Value> {
@@ -109,7 +109,7 @@ async fn mock_portforward() -> Json<Value> {
 async fn spawn_mock_gluetun() -> (String, MockControl) {
     let mock = MockControl::default();
     let app = Router::new()
-        .route("/v1/vpn/status", get(mock_status).post(mock_post_status))
+        .route("/v1/vpn/status", get(mock_status).put(mock_put_status))
         .route("/v1/publicip/ip", get(mock_public_ip))
         .route("/v1/portforward", get(mock_portforward))
         .with_state(mock.clone());
@@ -221,6 +221,9 @@ async fn vpn_routes_handle_disabled_and_connected_states() {
     VpnService::from_state(&state)
         .unwrap()
         .set_control_url(Some(mock_url));
+    VpnService::from_state(&state)
+        .unwrap()
+        .set_api_key(Some("test-api-key".to_owned()));
 
     let (status, body) = call(&router, "GET", "/api/v1/vpn/status", Some("admin-token")).await;
     assert_eq!(status, StatusCode::OK, "{body}");

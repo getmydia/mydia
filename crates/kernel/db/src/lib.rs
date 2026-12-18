@@ -1,6 +1,7 @@
 //! Database kernel: connection, pinned SQLite settings, write transactions,
 //! schema migrations, column codecs and backend-specific SQL helpers.
 
+pub mod backup;
 mod connect;
 pub mod dialect;
 pub mod entities;
@@ -8,6 +9,7 @@ mod error;
 #[cfg(feature = "harness")]
 pub mod harness;
 pub mod migrate;
+pub mod table_archive;
 mod txn;
 pub mod types;
 

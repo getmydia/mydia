@@ -232,8 +232,9 @@ evidence = [
     "mydia-server::remote_access_api::admin_config_reads_and_writes_settings",
     "mydia-server::remote_access_api::env_locked_settings_are_refused",
     "mydia-server::remote_access_api::claims_refused_while_remote_access_is_off",
+    "mydia-server::boot::https_listener_serves_the_self_signed_certificate",
 ]
-notes = "Enable toggle (locked when env-controlled), status and peers, node id, relay and manual direct URLs. The page itself is covered by Vitest (`remoteAccess.test.tsx`), which is not JUnit evidence; the evidence is the REST routes behind it."
+notes = "Enable toggle (locked when env-controlled), status and peers, node id, relay and manual direct URLs. The advertised https URLs are served: with the player on the server generates or reuses a self-signed certificate (Mydia.RemoteAccess.Certificates, MYDIA_DATA_DIR/mydia-self-signed.pem, SHA-256 fingerprint) and listens on HTTPS_PORT (default 4443) as config/runtime.exs does. The page itself is covered by Vitest (`remoteAccess.test.tsx`), which is not JUnit evidence; the evidence is the REST routes behind it."
 
 [[entry]]
 id = "page:/devices"

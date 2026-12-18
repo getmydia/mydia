@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::client::{Client, NetError, describe};
-
 /// The HTTP method of a [`RawRequest`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
@@ -83,6 +81,13 @@ impl RawRequest {
         self
     }
 
+    /// Sends `body` as JSON.
+    #[must_use]
+    pub fn json(mut self, body: Value) -> Self {
+        self.json = Some(body);
+        self
+    }
+
     #[must_use]
     pub fn query(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.query.push((key.into(), value.into()));
@@ -116,61 +121,5 @@ impl RawReply {
     /// The body as JSON, `None` when it is not.
     pub fn json(&self) -> Option<Value> {
         serde_json::from_slice(&self.body).ok()
-    }
-}
-
-impl Client {
-    /// Sends `request`; any status is an answer. Fails only when nothing
-    /// came back (transport, timeout, refused proxy, bad URL).
-    pub async fn raw(&self, request: RawRequest) -> Result<RawReply, NetError> {
-        let mut url = self.url(&request.url)?;
-        if !request.query.is_empty() {
-            let mut pairs = url.query_pairs_mut();
-            for (k, v) in &request.query {
-                pairs.append_pair(k, v);
-            }
-        }
-        let client = if request.redirects {
-            &self.inner
-        } else {
-            &self.no_redirect
-        };
-        let mut builder = match request.method {
-            Method::Get => client.get(url),
-            Method::Post => client.post(url),
-            Method::Put => client.put(url),
-            Method::Delete => client.delete(url),
-            Method::Patch => client.patch(url),
-            Method::Head => client.head(url),
-        }
-        .timeout(request.timeout);
-        if let Some(content_type) = &request.content_type {
-            builder = builder.header(reqwest::header::CONTENT_TYPE, content_type.as_str());
-        }
-        for (name, value) in &request.headers {
-            builder = builder.header(name.as_str(), value.as_str());
-        }
-        if let Some(body) = &request.body {
-            builder = builder.body(body.clone());
-        } else if let Some(json) = &request.json {
-            builder = builder.json(json);
-        }
-        let response = self.send(builder).await?;
-        let status = response.status().as_u16();
-        let headers = response
-            .headers()
-            .iter()
-            .filter_map(|(k, v)| Some((k.as_str().to_owned(), v.to_str().ok()?.to_owned())))
-            .collect();
-        let body = response
-            .bytes()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))?
-            .to_vec();
-        Ok(RawReply {
-            status,
-            headers,
-            body,
-        })
     }
 }

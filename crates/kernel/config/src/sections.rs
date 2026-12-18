@@ -1,5 +1,8 @@
 //! Config sections owned by the kernel.
 
+use std::hash::BuildHasher;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 use serde::{Deserialize, Serialize};
 
 /// The schemes Elixir's server schema accepts (`validate_inclusion(:url_scheme,
@@ -42,6 +45,36 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
+}
+
+/// The bind address from `PHX_IP` (`config/runtime.exs`): absent means
+/// `0.0.0.0`, `::` is the IPv6 wildcard and any other value is a dotted IPv4
+/// address (Elixir splits on `.` and parses each part as an integer).
+pub fn listen_ip<S: BuildHasher>(
+    env: &std::collections::HashMap<String, String, S>,
+) -> Result<IpAddr, String> {
+    match env.get("PHX_IP").map(String::as_str) {
+        None | Some("0.0.0.0") => Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
+        Some("::") => Ok(IpAddr::V6(Ipv6Addr::UNSPECIFIED)),
+        Some(other) => parse_dotted_ipv4(other).ok_or_else(|| {
+            format!("PHX_IP must be \"::\", \"0.0.0.0\" or a dotted IPv4 address, got: {other:?}")
+        }),
+    }
+}
+
+fn parse_dotted_ipv4(value: &str) -> Option<IpAddr> {
+    let parts: Vec<&str> = value.split('.').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let mut octets = [0u8; 4];
+    for (slot, part) in octets.iter_mut().zip(parts) {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        *slot = part.parse::<u8>().ok()?;
+    }
+    Some(IpAddr::V4(Ipv4Addr::from(octets)))
 }
 
 /// HTTP server settings. Defaults and variables match Elixir's `Mydia.Config.Schema.Server`.
@@ -95,5 +128,55 @@ impl Section for ServerConfig {
             return Err("`server.url_scheme` must be one of: http, https".to_owned());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[test]
+    fn listen_ip_reads_phx_ip_like_runtime_exs() {
+        let env = |value: Option<&str>| {
+            let mut map = HashMap::new();
+            if let Some(value) = value {
+                map.insert("PHX_IP".to_owned(), value.to_owned());
+            }
+            map
+        };
+        assert_eq!(listen_ip(&env(None)), Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+        assert_eq!(
+            listen_ip(&env(Some("0.0.0.0"))),
+            Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+        );
+        assert_eq!(
+            listen_ip(&env(Some("::"))),
+            Ok(IpAddr::V6(Ipv6Addr::UNSPECIFIED))
+        );
+        assert_eq!(
+            listen_ip(&env(Some("127.0.0.1"))),
+            Ok(IpAddr::V4(Ipv4Addr::LOCALHOST))
+        );
+        assert_eq!(
+            listen_ip(&env(Some("192.168.1.10"))),
+            Ok(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)))
+        );
+        for bad in [
+            "",
+            "::1",
+            "localhost",
+            "1.2.3",
+            "1.2.3.4.5",
+            "1.2.3.256",
+            "1.2.3.x",
+        ] {
+            assert!(listen_ip(&env(Some(bad))).is_err(), "{bad}");
+        }
+        // HOST does not affect the bind address.
+        let mut host_only = HashMap::new();
+        host_only.insert("HOST".to_owned(), "127.0.0.1".to_owned());
+        assert_eq!(listen_ip(&host_only), Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
     }
 }

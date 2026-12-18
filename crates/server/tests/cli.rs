@@ -1,0 +1,364 @@
+//! The `mydia` / `mydia-cli` user and plugin management commands.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "test: a setup or assertion failure must fail the test; one end-to-end CLI flow"
+)]
+
+use std::path::Path;
+
+use assert_cmd::Command;
+use mydia_db::{DbConfig, connect};
+use sea_orm::{ConnectionTrait as _, Statement};
+use tempfile::TempDir;
+
+fn db_url(dir: &TempDir) -> String {
+    format!("sqlite://{}", dir.path().join("cli.db").display())
+}
+
+fn cli(dir: &TempDir, binary: &str, args: &[&str]) -> assert_cmd::assert::Assert {
+    let mut command = Command::cargo_bin(binary).unwrap();
+    command
+        .current_dir(dir.path())
+        .env_clear()
+        .env("DATABASE_URL", db_url(dir))
+        .args(args);
+    command.assert()
+}
+
+fn stdout(assert: assert_cmd::assert::Assert) -> String {
+    let output = assert.success();
+    String::from_utf8_lossy(&output.get_output().stdout).into_owned()
+}
+
+fn stderr(assert: assert_cmd::assert::Assert) -> String {
+    let output = assert.failure();
+    String::from_utf8_lossy(&output.get_output().stderr).into_owned()
+}
+
+async fn query_one(url: &str, sql: &str) -> Option<String> {
+    let db = connect(&DbConfig {
+        url: url.to_owned(),
+        pool_size: 1,
+    })
+    .await
+    .unwrap();
+    let conn = db.conn();
+    let row = conn
+        .query_one_raw(Statement::from_string(conn.get_database_backend(), sql))
+        .await
+        .unwrap()?;
+    row.try_get_by_index::<Option<String>>(0).unwrap()
+}
+
+fn insert_user_sql(id: &str, email: &str, role: &str, oidc: bool) -> String {
+    let oidc_sub = if oidc { "'sub-1'" } else { "NULL" };
+    format!(
+        "INSERT INTO users (id, username, email, password_hash, oidc_sub, oidc_issuer, role, \
+         inserted_at, updated_at) VALUES ('{id}', NULL, '{email}', NULL, {oidc_sub}, NULL, \
+         '{role}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+    )
+}
+
+#[tokio::test]
+async fn user_commands_match_the_elixir_task() {
+    let dir = TempDir::new().unwrap();
+    let url = db_url(&dir);
+
+    // Add creates a local user with the requested role and display name.
+    let out = stdout(cli(
+        &dir,
+        "mydia",
+        &[
+            "user",
+            "add",
+            "alice@example.com",
+            "alice",
+            "--password=secret123",
+            "--role=admin",
+            "--display-name=Alice",
+        ],
+    ));
+    assert!(out.contains("✓ User created successfully"), "{out}");
+    assert!(out.contains("  Email:    alice@example.com"), "{out}");
+    assert!(out.contains("  Username: alice"), "{out}");
+    assert!(out.contains("  Role:     admin"), "{out}");
+
+    // Invalid and short input is refused with Elixir's messages.
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &[
+            "user",
+            "add",
+            "bad@example.com",
+            "baduser",
+            "--password=short",
+        ],
+    ));
+    assert!(
+        err.contains("✗ Password must be at least 8 characters"),
+        "{err}"
+    );
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &[
+            "user",
+            "add",
+            "bad@example.com",
+            "baduser",
+            "--password=long-enough",
+            "--role=nope",
+        ],
+    ));
+    assert!(err.contains("✗ Invalid role: nope"), "{err}");
+    assert!(
+        err.contains("  Valid roles: admin, user, readonly, guest"),
+        "{err}"
+    );
+
+    let out = stdout(cli(
+        &dir,
+        "mydia",
+        &[
+            "user",
+            "add",
+            "bob@example.com",
+            "bob",
+            "--password=secret456",
+        ],
+    ));
+    assert!(out.contains("  Role:     user"), "{out}");
+
+    // List shows the Elixir table, and filters by role.
+    let out = stdout(cli(&dir, "mydia", &["user", "list"]));
+    assert!(out.contains("Users (2):"), "{out}");
+    assert!(
+        out.contains("----------------------------------------"),
+        "{out}"
+    );
+    assert!(
+        out.contains("  alice@example.com | alice | admin | Local | Alice"),
+        "{out}"
+    );
+    assert!(
+        out.contains("  bob@example.com | bob | user | Local | -"),
+        "{out}"
+    );
+    let out = stdout(cli(&dir, "mydia", &["user", "list", "--role=admin"]));
+    assert!(out.contains("Users (1):"), "{out}");
+    assert!(out.contains("alice@example.com"), "{out}");
+    assert!(!out.contains("bob@example.com"), "{out}");
+    let out = stdout(cli(&dir, "mydia", &["user", "list", "--role=unknown"]));
+    assert_eq!(out.trim(), "No users found.");
+
+    // set-role changes the role and refuses an invalid one.
+    let out = stdout(cli(&dir, "mydia", &["user", "set-role", "bob", "readonly"]));
+    assert!(
+        out.contains("✓ Role set to readonly for: bob@example.com"),
+        "{out}"
+    );
+    let err = stderr(cli(&dir, "mydia", &["user", "set-role", "bob", "nope"]));
+    assert!(err.contains("✗ Invalid role: nope"), "{err}");
+    let err = stderr(cli(&dir, "mydia", &["user", "set-role", "ghost", "admin"]));
+    assert!(err.contains("✗ User not found: ghost"), "{err}");
+
+    // reset-password changes the stored hash; OIDC-only users are refused.
+    let before = query_one(
+        &url,
+        "SELECT password_hash FROM users WHERE username = 'alice'",
+    )
+    .await
+    .unwrap();
+    let out = stdout(cli(
+        &dir,
+        "mydia",
+        &["user", "reset-password", "alice", "--password=newsecret1"],
+    ));
+    assert!(
+        out.contains("✓ Password updated for: alice@example.com"),
+        "{out}"
+    );
+    let after = query_one(
+        &url,
+        "SELECT password_hash FROM users WHERE username = 'alice'",
+    )
+    .await
+    .unwrap();
+    assert_ne!(before, after);
+    assert!(!after.contains("newsecret1"), "stored in clear: {after}");
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &["user", "reset-password", "alice", "--password=short"],
+    ));
+    assert!(
+        err.contains("✗ Password must be at least 8 characters"),
+        "{err}"
+    );
+
+    let oidc_id = uuid::Uuid::new_v4().to_string();
+    let db = connect(&DbConfig {
+        url: url.clone(),
+        pool_size: 1,
+    })
+    .await
+    .unwrap();
+    db.conn()
+        .execute_unprepared(&insert_user_sql(&oidc_id, "sso@example.com", "guest", true))
+        .await
+        .unwrap();
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &[
+            "user",
+            "reset-password",
+            "sso@example.com",
+            "--password=newsecret1",
+        ],
+    ));
+    assert!(
+        err.contains("✗ Cannot set password for OIDC-only user: sso@example.com"),
+        "{err}"
+    );
+    assert!(
+        err.contains("  This user authenticates via OIDC and has no local password."),
+        "{err}"
+    );
+    // The list labels an OIDC-only account "OIDC".
+    let out = stdout(cli(&dir, "mydia", &["user", "list"]));
+    assert!(
+        out.contains("  sso@example.com | - | guest | OIDC | -"),
+        "{out}"
+    );
+
+    // reset-2fa reports an account without 2FA, and turns off one with it.
+    let out = stdout(cli(&dir, "mydia", &["user", "reset-2fa", "alice"]));
+    assert!(
+        out.trim()
+            .ends_with("does not have two-factor authentication enabled"),
+        "{out}"
+    );
+    db.conn()
+        .execute_unprepared(
+            "UPDATE users SET totp_secret_encrypted = 'enc', \
+             totp_enabled_at = '2026-01-01T00:00:00Z' WHERE username = 'alice'",
+        )
+        .await
+        .unwrap();
+    let out = stdout(cli(
+        &dir,
+        "mydia",
+        &["user", "reset-2fa", "alice@example.com"],
+    ));
+    assert!(
+        out.contains("✓ Two-factor authentication turned off for: alice@example.com"),
+        "{out}"
+    );
+    assert!(
+        query_one(
+            &url,
+            "SELECT CAST(totp_enabled_at AS TEXT) FROM users WHERE username = 'alice'"
+        )
+        .await
+        .is_none()
+    );
+
+    // Delete removes a user; a missing one fails.
+    let out = stdout(cli(&dir, "mydia", &["user", "delete", "bob"]));
+    assert!(out.contains("✓ User deleted: bob@example.com"), "{out}");
+    let out = stdout(cli(&dir, "mydia", &["user", "list"]));
+    assert!(!out.contains("bob@example.com"), "{out}");
+    let err = stderr(cli(&dir, "mydia", &["user", "delete", "ghost"]));
+    assert!(err.contains("✗ User not found: ghost"), "{err}");
+}
+
+#[tokio::test]
+async fn plugin_install_and_mydia_cli_alias() {
+    let dir = TempDir::new().unwrap();
+    let url = db_url(&dir);
+
+    // A manifest that is not on an index: the bundled webhook manifest under
+    // a new slug.
+    let manifest_path = dir.path().join("manifest.json");
+    let bundled = include_str!("../../features/plugins/bundled/webhook_notifier.json");
+    std::fs::write(
+        &manifest_path,
+        bundled.replace("\"webhook-notifier\"", "\"cli-test-plugin\""),
+    )
+    .unwrap();
+    let wasm_path = dir.path().join("cli-test-plugin.wasm");
+    std::fs::write(&wasm_path, b"\0asm not a real module yet").unwrap();
+
+    let out = stdout(cli(
+        &dir,
+        "mydia",
+        &[
+            "plugin",
+            "install",
+            wasm_path.to_str().unwrap(),
+            manifest_path.to_str().unwrap(),
+        ],
+    ));
+    assert_eq!(
+        out.trim(),
+        "Installed inactive. Approve its capabilities in Admin > Plugins."
+    );
+    assert_eq!(
+        query_one(
+            &url,
+            "SELECT slug FROM plugin_configs WHERE slug = 'cli-test-plugin'"
+        )
+        .await
+        .as_deref(),
+        Some("cli-test-plugin")
+    );
+
+    // Missing files and invalid JSON print the Elixir error and exit 1.
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &[
+            "plugin",
+            "install",
+            "/nonexistent.wasm",
+            manifest_path.to_str().unwrap(),
+        ],
+    ));
+    assert!(err.contains("Error: cannot read package"), "{err}");
+    let bad_manifest = dir.path().join("bad.json");
+    std::fs::write(&bad_manifest, "not json").unwrap();
+    let err = stderr(cli(
+        &dir,
+        "mydia",
+        &[
+            "plugin",
+            "install",
+            wasm_path.to_str().unwrap(),
+            bad_manifest.to_str().unwrap(),
+        ],
+    ));
+    assert!(err.contains("Error:"), "{err}");
+
+    // The `mydia-cli` alias runs the same commands (the Elixir image's name).
+    let _ = Path::new(&url);
+    let out = stdout(cli(&dir, "mydia-cli", &["user", "list"]));
+    assert_eq!(out.trim(), "No users found.");
+    let out = stdout(cli(
+        &dir,
+        "mydia-cli",
+        &[
+            "user",
+            "add",
+            "cli@example.com",
+            "cliuser",
+            "--password=secret123",
+        ],
+    ));
+    assert!(out.contains("✓ User created successfully"), "{out}");
+    let _ = Path::new(".");
+}

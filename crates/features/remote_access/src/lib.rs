@@ -2,6 +2,7 @@
 
 mod api;
 mod browser;
+pub mod certificates;
 pub mod claims;
 pub mod config;
 pub mod devices;
@@ -25,6 +26,7 @@ use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_system::hooks::InstanceIdentity;
 use utoipa::OpenApi as _;
 
+pub use crate::certificates::{CertificateError, CertificateInfo, ensure_certificate};
 pub use crate::claims::{ClaimCode, ClaimError, Claims};
 pub use crate::config::{InstanceConfig, RemoteAccess, RemoteAccessError, RemoteAccessStatus};
 pub use crate::devices::{DeviceError, DeviceInfo, Devices};

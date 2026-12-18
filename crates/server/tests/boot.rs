@@ -2,13 +2,15 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
-    reason = "test helpers: a setup failure must fail the test"
+    deprecated,
+    reason = "test helpers: a setup failure must fail the test; ring is the test TLS provider"
 )]
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
 use axum::routing::get;
@@ -24,6 +26,19 @@ use tokio::net::TcpStream;
 
 const GUARDIAN_SECRET: &str = "e2e-secret-key-that-is-at-least-32-chars";
 
+/// A throwaway data directory shared by the tests that boot the whole server
+/// (the self-signed certificate lives there; one generation covers them all).
+fn data_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_path_buf();
+        std::mem::forget(dir);
+        path
+    })
+    .clone()
+}
+
 fn options(db: &TestDb) -> LoadOptions {
     LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
@@ -32,7 +47,12 @@ fn options(db: &TestDb) -> LoadOptions {
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("DATABASE_URL".to_owned(), db.url().to_owned()),
             ("PORT".to_owned(), "0".to_owned()),
-            ("HOST".to_owned(), "127.0.0.1".to_owned()),
+            ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+            ("HTTPS_PORT".to_owned(), "0".to_owned()),
+            (
+                "MYDIA_DATA_DIR".to_owned(),
+                data_dir().display().to_string(),
+            ),
             ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
         ]),
@@ -50,16 +70,30 @@ async fn start(db: &TestDb) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
     (server, tx)
 }
 
-/// The raw HTTP/1.1 response to a browser-like `GET path`, headers and body.
-async fn fetch(addr: SocketAddr, path: &str) -> String {
+/// The raw HTTP/1.1 response to a browser-like request, headers and body.
+async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)]) -> String {
     let mut stream = TcpStream::connect(addr).await.unwrap();
-    let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: localhost\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
-    );
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\n");
+    for (name, value) in headers {
+        let _ = write!(request, "{name}: {value}\r\n");
+    }
+    request.push_str("Connection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
     response
+}
+
+async fn fetch(addr: SocketAddr, path: &str) -> String {
+    request(addr, "GET", path, &[("Accept", "text/html")]).await
+}
+
+fn header_value(response: &str, name: &str) -> Option<String> {
+    let needle = format!("{}:", name.to_ascii_lowercase());
+    response.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        (format!("{key}:").to_ascii_lowercase() == needle).then(|| value.trim().to_owned())
+    })
 }
 
 fn status(response: &str) -> u16 {
@@ -286,6 +320,257 @@ async fn boot_refuses_short_guardian_secret() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+
+    let preflight = request(
+        server.addr,
+        "OPTIONS",
+        "/api/v1/health",
+        &[
+            ("Origin", "https://player.example"),
+            ("Access-Control-Request-Method", "GET"),
+            (
+                "Access-Control-Request-Headers",
+                "authorization, content-type",
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(status(&preflight), 200, "{preflight}");
+    assert_eq!(
+        header_value(&preflight, "access-control-allow-origin").as_deref(),
+        Some("*"),
+        "{preflight}"
+    );
+    let methods = header_value(&preflight, "access-control-allow-methods").unwrap_or_default();
+    for method in ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"] {
+        assert!(methods.contains(method), "{methods}: {preflight}");
+    }
+    let allow_headers =
+        header_value(&preflight, "access-control-allow-headers").unwrap_or_default();
+    for header in ["content-type", "authorization", "x-request-id"] {
+        assert!(
+            allow_headers.contains(header),
+            "{allow_headers}: {preflight}"
+        );
+    }
+    assert!(
+        header_value(&preflight, "access-control-allow-credentials").is_none(),
+        "Corsica with origins * does not allow credentials: {preflight}"
+    );
+
+    let response = request(
+        server.addr,
+        "GET",
+        "/api/v1/health",
+        &[("Origin", "https://player.example")],
+    )
+    .await;
+    assert_eq!(status(&response), 200, "{response}");
+    assert_eq!(
+        header_value(&response, "access-control-allow-origin").as_deref(),
+        Some("*"),
+        "{response}"
+    );
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn https_listener_serves_the_self_signed_certificate() {
+    if std::process::Command::new("openssl")
+        .arg("version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+    let https_addr = server
+        .https_addr
+        .expect("the HTTPS listener runs while the player is on");
+    let dir = data_dir();
+    assert!(dir.join("mydia-self-signed.pem").exists());
+    assert!(dir.join("mydia-self-signed-key.pem").exists());
+
+    // Connect with rustls and accept the self-signed certificate.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let verifier = Arc::new(NoVerifier);
+    let config = rustls::ClientConfig::builder()
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    let stream = TcpStream::connect(https_addr).await.unwrap();
+    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let mut tls = connector.connect(name, stream).await.unwrap();
+    tls.write_all(b"GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut response = Vec::new();
+    tls.read_to_end(&mut response).await.unwrap();
+    let response = String::from_utf8_lossy(&response);
+    assert_eq!(status(&response), 200, "{response}");
+    assert!(response.contains("\"status\":\"ok\""), "{response}");
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+#[derive(Debug)]
+struct NoVerifier;
+
+impl rustls::client::danger::ServerCertVerifier for NoVerifier {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// A feature whose routes fail with an internal error, for the error tracker.
+struct FailingFeature;
+
+async fn boom() -> mydia_http::ApiError {
+    mydia_http::ApiError::new(
+        mydia_core::error::ErrorKind::Internal,
+        "internal",
+        "database exploded",
+    )
+}
+
+impl Feature for FailingFeature {
+    fn name(&self) -> &'static str {
+        "errprobe"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        Router::new().route("/boom", get(boom))
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        Router::new().route("/calendar/feed/{token}", get(boom))
+    }
+}
+
+#[tokio::test]
+async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run_with(
+        options(&db),
+        vec![Arc::new(FailingFeature) as Arc<dyn Feature>],
+        async move {
+            let _ = rx.await;
+        },
+    )
+    .await
+    .unwrap();
+
+    let response = request(
+        server.addr,
+        "GET",
+        "/api/v1/errprobe/boom?token=abc123&page=2",
+        &[
+            ("Authorization", "Bearer super-secret"),
+            ("Cookie", "mydia_session=secret"),
+            ("X-Api-Key", "api-key-secret"),
+        ],
+    )
+    .await;
+    assert_eq!(status(&response), 500, "{response}");
+    assert!(response.contains("\"internal error\""), "{response}");
+    assert!(!response.contains("database exploded"), "{response}");
+
+    let feed = request(server.addr, "GET", "/calendar/feed/feed-token", &[]).await;
+    assert_eq!(status(&feed), 500, "{feed}");
+
+    // Expected client errors are not tracked.
+    assert_eq!(status(&fetch(server.addr, "/api/v1/nope").await), 404);
+
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let conn = db.db().conn();
+    let count: i64 = conn
+        .query_one_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT COUNT(*) FROM error_tracker_errors",
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(count, 2, "two internal responses, no 404");
+
+    let rows = conn
+        .query_all_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT e.kind, e.reason, e.source_line, e.source_function, o.context \
+             FROM error_tracker_errors e JOIN error_tracker_occurrences o ON o.error_id = e.id \
+             ORDER BY e.id",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    let first = &rows[0];
+    let kind: String = first.try_get_by_index(0).unwrap();
+    let reason: String = first.try_get_by_index(1).unwrap();
+    let source_line: String = first.try_get_by_index(2).unwrap();
+    let source_function: String = first.try_get_by_index(3).unwrap();
+    let context_raw: String = first.try_get_by_index(4).unwrap();
+    assert_eq!(kind, "HTTPInternalError");
+    assert_eq!(reason, "database exploded");
+    assert_eq!(source_line, "HTTP 500");
+    assert_eq!(source_function, "GET /api/v1/errprobe/boom");
+    let context: serde_json::Value = serde_json::from_str(&context_raw).unwrap();
+    assert_eq!(context["request.method"], "GET");
+    assert_eq!(context["request.path"], "/api/v1/errprobe/boom");
+    assert_eq!(context["request.query"], "token=%5BREDACTED%5D&page=2");
+    assert_eq!(context["request.headers"]["authorization"], "[REDACTED]");
+    assert_eq!(context["request.headers"]["cookie"], "[REDACTED]");
+    assert_eq!(context["request.headers"]["x-api-key"], "[REDACTED]");
+
+    let second_context_raw: String = rows[1].try_get_by_index(4).unwrap();
+    let second_context: serde_json::Value = serde_json::from_str(&second_context_raw).unwrap();
+    assert_eq!(second_context["request.path"], "/calendar/feed/[REDACTED]");
 }
 
 const JOB_WORKER: mydia_jobs::WorkerDef = mydia_jobs::WorkerDef::new("Mydia.Jobs.BootProbe");
