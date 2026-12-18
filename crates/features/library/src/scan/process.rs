@@ -24,6 +24,7 @@ use super::events::{ScanCompleted, ScanFailed, ScanStarted};
 use super::parse::{self, episode_identity, type_compatible};
 use super::walk::{self, Changes, FoundFile, WalkError, absolute, relative};
 use super::{CandidateMatcher, OutstandingCandidate, ScanSummary};
+use crate::Library;
 use crate::entities::{import_candidates, media_file_episodes, media_files};
 use crate::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
 
@@ -41,6 +42,7 @@ pub struct Scanner {
     pub(crate) events: EventBus,
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) matcher: Option<Arc<dyn CandidateMatcher>>,
+    pub(crate) lib: Option<Library>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -90,11 +92,15 @@ impl Scanner {
             events,
             paths: None,
             matcher: None,
+            lib: None,
         }
     }
 
     #[must_use]
     pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
+        if let Some(lib) = &mut self.lib {
+            lib.paths = Some(paths.clone());
+        }
         self.paths = Some(paths);
         self
     }
@@ -102,6 +108,15 @@ impl Scanner {
     #[must_use]
     pub fn with_matcher(mut self, matcher: Arc<dyn CandidateMatcher>) -> Self {
         self.matcher = Some(matcher);
+        self
+    }
+
+    /// The library service sidecar reconciliation runs through (its storage,
+    /// library path hook and `subtitles` hook). Without one, scans index video
+    /// files but adopt no subtitle sidecars.
+    #[must_use]
+    pub fn with_library(mut self, lib: Library) -> Self {
+        self.lib = Some(lib);
         self
     }
 
@@ -198,12 +213,25 @@ impl Scanner {
         };
 
         // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): after a successful scan
-        // Elixir reconciles sidecars (`EdlSidecars.reconcile_library/2` writing
-        // `edl` commercial segments, `Subtitles.Sidecars.reconcile_all/1`
-        // adopting and reaping sidecar subtitles). Not done yet; a full port
-        // adds both (the subtitle half belongs to `subtitles`, via a hook).
+        // Elixir also reconciles EDL commercial segments
+        // (`EdlSidecars.reconcile_library/2`), which is not ported; subtitle
+        // sidecars are adopted below through the `subtitles` hook.
         match self.process(lp, &found).await {
-            Ok(summary) => Ok(summary),
+            Ok(summary) => {
+                if let Some(lib) = &self.lib
+                    && let Some(id) = updatable(&lp.id)
+                {
+                    let tally = lib.reconcile_library_sidecars(id).await;
+                    if !tally.errors.is_empty() {
+                        tracing::warn!(
+                            library_path_id = %lp.id,
+                            errors = ?tally.errors,
+                            "Sidecar reconciliation errors"
+                        );
+                    }
+                }
+                Ok(summary)
+            }
             Err(error) => Err(self.scan_failed(lp, error.to_string()).await),
         }
     }
@@ -849,20 +877,13 @@ impl Scanner {
 
     /// `match_outstanding_candidates/4`: keyset pages of outstanding
     /// candidates (undismissed, no `provider_id`, retry time reached) handed
-    /// to the matcher. No matcher, nothing promoted: every candidate stays
-    /// outstanding for the import review.
+    /// to the matcher. Without a matcher, nothing is promoted: every candidate
+    /// stays outstanding for the import review.
     async fn match_outstanding(
         &self,
         lp: &LibraryPathData,
         lp_id: Uuid,
     ) -> Result<usize, ScanError> {
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): the metadata matching
-        // seam. Elixir batch-matches each page against the metadata relay
-        // (`BatchMatcher`, `MetadataMatcher`) and promotes confident matches
-        // with `FileIngest.ingest(policy: :unattended)`. Here a page goes to
-        // the `CandidateMatcher` registered in `Services`; none is registered
-        // yet, so candidates stay outstanding. A full port implements
-        // `CandidateMatcher` with the metadata slice's client and FileIngest.
         let Some(matcher) = &self.matcher else {
             return Ok(0);
         };

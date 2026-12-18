@@ -179,6 +179,38 @@ pub struct SubtitleTrackData {
     pub hearing_impaired: bool,
 }
 
+/// An owned sidecar subtitle file sitting beside a media file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidecarEntry {
+    /// Absolute path (local) or `s3://...` path of the sidecar.
+    pub path: String,
+    /// The sidecar's filename, parsed for language and flags.
+    pub name: String,
+    /// The file's bytes; `None` when it could not be read (adoption skips it).
+    pub content: Option<Vec<u8>>,
+}
+
+/// One media file's sidecar files on disk to reconcile rows against
+/// (`Sidecars.reconcile_dir/5`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidecarReconcileFile {
+    pub media_file_id: Uuid,
+    /// The media file's basename with its extension removed.
+    pub media_basename: String,
+    /// The sidecar files the directory walk found this media file owns.
+    pub entries: Vec<SidecarEntry>,
+}
+
+/// Sidecar reconciliation counts (`Subtitles.Sidecars` tally).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SidecarTally {
+    pub adopted: usize,
+    pub reaped: usize,
+    pub skipped: usize,
+    /// Directories whose listing failed (`{directory, reason}` textually).
+    pub errors: Vec<String>,
+}
+
 /// Subtitle tracks and their bodies, provided by `subtitles`. Without a
 /// hook every list is empty and no body is available.
 #[async_trait]
@@ -215,6 +247,19 @@ pub trait SubtitleTracks: Send + Sync {
         _to_path: &str,
     ) -> Result<(), String> {
         Ok(())
+    }
+
+    /// Reconciles `subtitles` rows against the sidecar subtitle files beside
+    /// `files` (`Subtitles.Sidecars.reconcile_all/1`): adopts an owned sidecar
+    /// with no row (origin `sidecar`, filename-parsed language and flags),
+    /// leaves rows whose file is on disk alone, and deletes rows whose file is
+    /// gone (with the track's stored offset). Without an override nothing is
+    /// adopted and no row is reaped.
+    async fn reconcile_sidecars(
+        &self,
+        _files: &[SidecarReconcileFile],
+    ) -> Result<SidecarTally, String> {
+        Ok(SidecarTally::default())
     }
 }
 

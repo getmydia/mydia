@@ -20,6 +20,7 @@ pub mod resync;
 pub mod scoring;
 pub mod search;
 mod session;
+pub mod sidecars;
 pub mod track_settings;
 pub mod tracks;
 
@@ -30,6 +31,7 @@ use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::Db;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_jobs::Jobs;
 use mydia_library::hooks::SubtitleTracks;
 use utoipa::OpenApi as _;
 
@@ -42,6 +44,7 @@ pub use tracks::{Track, TrackId};
 pub struct Subtitles {
     db: Db,
     clock: Arc<dyn Clock>,
+    jobs: Option<Jobs>,
 }
 
 impl std::fmt::Debug for Subtitles {
@@ -56,6 +59,7 @@ impl Subtitles {
         Self {
             db,
             clock: Arc::new(SystemClock),
+            jobs: None,
         }
     }
 
@@ -65,8 +69,24 @@ impl Subtitles {
         self
     }
 
+    /// Enqueues `Mydia.Jobs.SubtitleResync` after a subtitle is adopted or
+    /// downloaded. Without one those enqueues are skipped (Elixir logs and
+    /// swallows when no Oban instance runs).
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = Some(jobs);
+        self
+    }
+
     pub fn from_state(state: &AppState) -> Self {
-        Self::new(state.db.clone()).with_clock(state.clock.clone())
+        Self::new(state.db.clone())
+            .with_clock(state.clock.clone())
+            .with_jobs_opt(state.services.get::<Jobs>().map(|jobs| (*jobs).clone()))
+    }
+
+    fn with_jobs_opt(mut self, jobs: Option<Jobs>) -> Self {
+        self.jobs = jobs;
+        self
     }
 }
 
@@ -101,8 +121,11 @@ impl Feature for SubtitlesFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let jobs = Jobs::new(ctx.db.clone(), ctx.clock.clone());
         services.insert::<dyn SubtitleTracks>(Arc::new(
-            Subtitles::new(ctx.db.clone()).with_clock(ctx.clock.clone()),
+            Subtitles::new(ctx.db.clone())
+                .with_clock(ctx.clock.clone())
+                .with_jobs(jobs),
         ))
     }
 

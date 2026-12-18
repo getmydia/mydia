@@ -933,9 +933,9 @@ impl Library {
             .map_err(db_promo)?;
 
         // SIMPLIFIED(job:Mydia.Jobs.ImportRun): `MetadataEnricher.finalize/1`
-        // (NfoWriter.maybe_write_nfos/1) and `Sidecars.reconcile_all/1` are not
-        // ported; a full port writes NFO sidecars and reconciles subtitle sidecars
-        // after the ownership transaction commits.
+        // (`NfoWriter.maybe_write_nfos/1`) is not ported; a full port writes NFO
+        // sidecars after the ownership transaction commits.
+        let _ = self.reconcile_sidecars_for_files(&result.media_files).await;
         if result.changed_item {
             self.events.publish(crate::ItemUpdated {
                 id: result.media_item_id,

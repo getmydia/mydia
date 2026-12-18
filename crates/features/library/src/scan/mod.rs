@@ -101,6 +101,7 @@ impl Scanner {
         let mut s = Scanner::new(state.db.clone(), state.clock.clone(), state.events.clone());
         s.paths = state.services.get::<dyn LibraryPathDirectory>();
         s.matcher = state.services.get::<dyn CandidateMatcher>();
+        s.lib = Some(crate::Library::from_state(state));
         s
     }
 

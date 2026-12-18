@@ -14,11 +14,15 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_http::Feature as _;
 use mydia_jobs::{Engine, Jobs, Worker};
 use mydia_library::LibraryFeature;
-use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
+use mydia_library::hooks::{
+    LibraryPathData, LibraryPathDirectory, ScanRecord, SidecarReconcileFile, SidecarTally,
+    SubtitleTrackData, SubtitleTracks,
+};
 use mydia_library::scan::{
     CandidateMatcher, LIBRARY_SCANNER, LibraryScanSchedulerWorker, LibraryScannerWorker,
     OutstandingCandidate, Scanner,
 };
+use mydia_library::{Library, PlayableFile};
 use sea_orm::{ConnectionTrait as _, Statement};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -521,4 +525,75 @@ fn the_feature_registers_the_scan_scheduler_cron() {
         cron.iter()
             .any(|c| c.expr == "*/15 * * * *" && c.worker.name == "Mydia.Jobs.LibraryScanScheduler")
     );
+}
+
+#[derive(Default)]
+struct SidecarHook(Mutex<Vec<SidecarReconcileFile>>);
+
+#[async_trait]
+impl SubtitleTracks for SidecarHook {
+    async fn tracks(
+        &self,
+        _files: &[PlayableFile],
+    ) -> Result<HashMap<Uuid, Vec<SubtitleTrackData>>, String> {
+        Ok(HashMap::new())
+    }
+
+    async fn external(
+        &self,
+        _media_file_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<SubtitleTrackData>>, String> {
+        Ok(HashMap::new())
+    }
+
+    async fn content(
+        &self,
+        _file: &PlayableFile,
+        _track_id: &str,
+        _format: &str,
+    ) -> Option<String> {
+        None
+    }
+
+    async fn reconcile_sidecars(
+        &self,
+        files: &[SidecarReconcileFile],
+    ) -> Result<SidecarTally, String> {
+        self.0.lock().unwrap().extend(files.iter().cloned());
+        Ok(SidecarTally::default())
+    }
+}
+
+#[tokio::test]
+async fn scan_reconciles_sidecar_subtitles_through_the_library_service() {
+    for backend in backends() {
+        let e = env(backend, "movies", false).await;
+        e.put("Movie (2010)/Movie.mkv", 4);
+        e.put("Movie (2010)/Movie.en.srt", 20);
+        let file_id = e.row("Movie (2010)/Movie.mkv", 4, "").await;
+        let hook = Arc::new(SidecarHook::default());
+        let lib = Library::new(
+            e.db.clone(),
+            Arc::new(FixedClock::new(now())),
+            mydia_events::EventBus::new(16),
+        )
+        .with_library_paths(e.dir.clone())
+        .with_subtitle_tracks(hook.clone());
+        let scanner = e.scanner.clone().with_library(lib);
+        scanner.scan_library_path(&e.lp()).await.unwrap();
+        let calls = hook.0.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{backend:?}");
+        assert_eq!(calls[0].media_file_id, file_id);
+        assert_eq!(calls[0].media_basename, "Movie");
+        assert_eq!(calls[0].entries.len(), 1);
+        assert_eq!(calls[0].entries[0].name, "Movie.en.srt");
+        assert_eq!(
+            calls[0].entries[0].path,
+            e.root
+                .path()
+                .join("Movie (2010)/Movie.en.srt")
+                .to_string_lossy()
+        );
+        assert_eq!(calls[0].entries[0].content.as_deref(), Some(&[0u8; 20][..]));
+    }
 }

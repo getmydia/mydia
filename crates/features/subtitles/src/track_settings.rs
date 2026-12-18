@@ -30,6 +30,21 @@ impl Subtitles {
         Ok(out)
     }
 
+    /// `TrackSettings.delete_for_track/2`: removes the stored correction for
+    /// one track (`:ok` even when none exists).
+    pub(crate) async fn delete_offset_for_track(
+        &self,
+        media_file_id: Uuid,
+        track_ref: &str,
+    ) -> Result<(), SubtitlesError> {
+        settings::Entity::delete_many()
+            .filter(settings::Column::MediaFileId.eq(DbUuid(media_file_id)))
+            .filter(settings::Column::TrackRef.eq(track_ref))
+            .exec(self.db.conn())
+            .await?;
+        Ok(())
+    }
+
     /// Stores a correction, replacing any previous value for the track. The
     /// caller has checked that the file exists and who may write.
     /// Out-of-range values and a blank `track_ref` are

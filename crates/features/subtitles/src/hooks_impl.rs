@@ -1,14 +1,18 @@
 //! [`SubtitleTracks`], the hook through which `library`'s player GraphQL
 //! lists tracks and reads their bodies.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
+use mydia_db::types::DbUuid;
 use mydia_library::PlayableFile;
-use mydia_library::hooks::{SubtitleTrackData, SubtitleTracks};
+use mydia_library::hooks::{SidecarReconcileFile, SidecarTally, SubtitleTrackData, SubtitleTracks};
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
 
 use crate::Subtitles;
+use crate::entities::subtitles;
 use crate::format::Fmt;
 use crate::tracks::Track;
 
@@ -76,5 +80,47 @@ impl SubtitleTracks for Subtitles {
                 None
             }
         }
+    }
+
+    async fn tracked_paths(&self, paths: &[String]) -> Result<HashSet<String>, String> {
+        let mut tracked = HashSet::new();
+        for chunk in paths.chunks(500) {
+            let rows: Vec<String> = subtitles::Entity::find()
+                .select_only()
+                .column(subtitles::Column::FilePath)
+                .filter(subtitles::Column::FilePath.is_in(chunk.iter().cloned()))
+                .into_tuple()
+                .all(self.db.conn())
+                .await
+                .map_err(|error| error.to_string())?;
+            tracked.extend(rows);
+        }
+        Ok(tracked)
+    }
+
+    async fn repoint_paths(
+        &self,
+        media_file_id: Option<Uuid>,
+        from_path: &str,
+        to_path: &str,
+    ) -> Result<(), String> {
+        let mut query = subtitles::Entity::update_many()
+            .col_expr(subtitles::Column::FilePath, Expr::value(to_path.to_owned()))
+            .filter(subtitles::Column::FilePath.eq(from_path));
+        if let Some(media_file_id) = media_file_id {
+            query = query.filter(subtitles::Column::MediaFileId.eq(DbUuid(media_file_id)));
+        }
+        query
+            .exec(self.db.conn())
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    async fn reconcile_sidecars(
+        &self,
+        files: &[SidecarReconcileFile],
+    ) -> Result<SidecarTally, String> {
+        crate::sidecars::reconcile(self, files).await
     }
 }
