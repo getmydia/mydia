@@ -84,9 +84,10 @@ pub async fn match_files_to_episodes(lib: &Library, show_id: Uuid) -> Result<usi
             .unwrap_or(rel);
         // SIMPLIFIED(job:Mydia.Jobs.ShowFileRepair): Elixir parses episode
         // filenames with the V3 `Mydia.Library.ReleaseParser.parse/1`; this
-        // uses the shared `mydia_media_names` parser.
+        // uses the shared `mydia_media_names` parser with the series prior
+        // (a show's file is read for episodes only).
         let fake = Path::new("/").join(filename);
-        let Some(parsed) = parser::parse(&fake, Path::new("/"), LibraryKind::Mixed) else {
+        let Some(parsed) = parser::parse(&fake, Path::new("/"), LibraryKind::Series) else {
             continue;
         };
         let ParsedKind::Episode {
@@ -351,7 +352,7 @@ async fn demote_file(
         .and_then(|n| n.to_str())
         .unwrap_or(rel);
     let fake = Path::new("/").join(filename);
-    let (season, episodes_vec) = match parser::parse(&fake, Path::new("/"), LibraryKind::Mixed) {
+    let (season, episodes_vec) = match parser::parse(&fake, Path::new("/"), LibraryKind::Series) {
         Some(p) => match p.kind {
             ParsedKind::Episode {
                 season,

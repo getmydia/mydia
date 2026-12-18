@@ -81,12 +81,13 @@ pub fn parse_with_path(path: &str) -> Parsed {
 
 // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): `Relink.episode_identity/1`
 // parses the base name with `ReleaseParser.parse/1`; this reads episode
-// markers with `mydia_media_names` (see `parse_with_path`).
+// markers with `mydia_media_names` under the scanned library's kind (see
+// `parse_with_path_kind`), so a movies library never yields an identity.
 /// `{season, sorted episodes}` when the base name of `path` names episodes.
-pub fn episode_identity(path: &str) -> Option<(i32, Vec<i32>)> {
+pub fn episode_identity(path: &str, kind: parser::LibraryKind) -> Option<(i32, Vec<i32>)> {
     let name = Path::new(path).file_name()?;
     let fake = Path::new("/").join(name);
-    let parsed = parse_with_path(&fake.to_string_lossy());
+    let parsed = parse_with_path_kind(&fake.to_string_lossy(), kind);
     let season = parsed.season?;
     if parsed.episodes.is_empty() {
         return None;
@@ -119,8 +120,17 @@ mod tests {
             parse_with_path("/m/Heat (1995)/Heat (1995).mkv").r#type,
             "movie"
         );
-        assert_eq!(episode_identity("/x/a.S02E05.mkv"), Some((2, vec![5])));
-        assert_eq!(episode_identity("/x/Heat.mkv"), None);
+        let mixed = parser::LibraryKind::Mixed;
+        assert_eq!(
+            episode_identity("/x/a.S02E05.mkv", mixed),
+            Some((2, vec![5]))
+        );
+        assert_eq!(episode_identity("/x/Heat.mkv", mixed), None);
+        // A movies library never reads "10x10 (2018)" as an episode.
+        assert_eq!(
+            episode_identity("/x/10x10 (2018).mkv", parser::LibraryKind::Movies),
+            None
+        );
     }
 
     #[test]
