@@ -715,6 +715,42 @@ async fn ensure_codec_info_analyzes_a_never_analyzed_file_on_play() {
     }
 }
 
+#[tokio::test]
+async fn ensure_codec_info_does_not_charge_an_attempt_for_a_missing_file() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let movie = Uuid::new_v4();
+        e.exec(&format!(
+            "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
+             VALUES ('{movie}', 'movie', 'M', '{TS}', '{TS}')"
+        ))
+        .await;
+        let id = e
+            .file(
+                Some(e.lib_id),
+                "P/gone.mkv",
+                &[("media_item_id", &format!("'{movie}'"))],
+            )
+            .await;
+        let p = mydia_core::auth::Principal::new(
+            Uuid::new_v4(),
+            mydia_core::auth::Role::Admin,
+            mydia_core::auth::Restrictions::default(),
+            None,
+            mydia_core::auth::AuthMethod::Session,
+        );
+        let file = e.lib.playable_file(&p, FileRef::File(id)).await.unwrap();
+        for _ in 0..3 {
+            let file = e.lib.ensure_codec_info(file.clone()).await;
+            assert_eq!(file.video_codec, None, "{backend:?}");
+        }
+        let row = e.row(id).await;
+        assert_eq!(row["analysis_attempts"], json!(0), "{backend:?}");
+        assert_eq!(row["last_analysis_error"], Value::Null, "{backend:?}");
+        assert!(!e.lib.is_analyzed(id).await);
+    }
+}
+
 #[test]
 fn the_feature_registers_analysis_workers_and_cron() {
     let cron = LibraryFeature.cron();

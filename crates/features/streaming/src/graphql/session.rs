@@ -137,14 +137,18 @@ async fn load_file(ctx: &Context<'_>, p: &Principal, id: &str) -> Option<Playabl
         .ok()
 }
 
-/// `StreamingResolver.ensure_duration_known/2`: a never-analyzed file is
-/// probed through [`Library::ensure_codec_info`] inline for at most
+/// `StreamingResolver.ensure_duration_known/2`: only a never-analyzed file
+/// (`analyzed_at` NULL) is touched; an analyzed one is returned as it is,
+/// even without a duration. A never-analyzed file is probed through [`Library::ensure_codec_info`] inline for at most
 /// [`INLINE_PROBE_BUDGET`]; a slow probe finishes in the background (writing
 /// its metadata for the next play) and this session starts without a known
 /// duration.
 pub async fn ensure_duration_known(state: &AppState, file: PlayableFile) -> PlayableFile {
     let original = file.clone();
     let library = Library::from_state(state);
+    if library.is_analyzed(file.id).await {
+        return file;
+    }
     let probe = tokio::spawn(async move { library.ensure_codec_info(file).await });
     if let Ok(Ok(probed)) = tokio::time::timeout(INLINE_PROBE_BUDGET, probe).await {
         probed

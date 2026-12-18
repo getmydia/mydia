@@ -33,7 +33,11 @@ impl Library {
         };
         let tools = Tools::from_env().ok();
         if row.analyzed_at.is_none() {
-            if row.analysis_attempts >= MAX_ATTEMPTS {
+            // The existence check stays on this branch (Elixir's
+            // `maybe_extract_codec_info/2`): a failed analysis is charged as an
+            // attempt, and a missing file or an unreachable backend must not
+            // use the attempts up.
+            if row.analysis_attempts >= MAX_ATTEMPTS || !self.file_exists(&file).await {
                 return file;
             }
             let result = self.analyze_file_row(tools.as_ref(), &row).await;
@@ -95,6 +99,27 @@ impl Library {
         PlayableFile {
             duration: Some(duration),
             ..file
+        }
+    }
+
+    /// Whether `media_files.analyzed_at` is set (`false` for a missing row).
+    /// `StreamingResolver.ensure_duration_known/2` only probes a file that
+    /// is not analyzed.
+    pub async fn is_analyzed(&self, file_id: uuid::Uuid) -> bool {
+        matches!(
+            media_files::Entity::find_by_id(DbUuid(file_id))
+                .one(self.db.conn())
+                .await,
+            Ok(Some(row)) if row.analyzed_at.is_some()
+        )
+    }
+
+    /// `Storage.exists?/1` on the file's source (local path or S3 object); a
+    /// file without a resolvable location does not exist.
+    async fn file_exists(&self, file: &PlayableFile) -> bool {
+        match self.file_source(file).await {
+            Ok(source) => source.exists().await,
+            Err(_) => false,
         }
     }
 
