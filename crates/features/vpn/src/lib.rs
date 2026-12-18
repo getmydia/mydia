@@ -9,10 +9,12 @@ pub mod health;
 pub mod leak_check;
 pub mod manager;
 pub mod preflight;
+pub mod providers;
 pub mod service;
 pub mod settings;
 pub mod settings_file;
 pub mod status;
+pub mod validation;
 
 pub use config::VpnConfig;
 pub use error::VpnError;

@@ -7,6 +7,8 @@
 use mydia_config::{Config, SettingDef, SettingKind, Source};
 use serde_json::Value;
 
+use crate::validation;
+
 /// Default Gluetun HTTP control server port (`Mydia.Config.Schema.Vpn`).
 pub const DEFAULT_CONTROL_PORT: u16 = 47_800;
 
@@ -130,9 +132,11 @@ pub const CONTROL_PORT: SettingDef = SettingDef::new(
 .env(&["MYDIA_VPN_CONTROL_PORT"])
 .default("47800");
 
-/// All 14 `vpn.*` setting definitions, in Elixir's schema order.
+/// All 14 `vpn.*` setting definitions, in Elixir's schema order. Every
+/// setting but the two ports carries the Admin Settings form's validation
+/// (`validation::validate`).
 pub fn defs() -> Vec<SettingDef> {
-    vec![
+    [
         ENABLED,
         PROVIDER,
         TYPE,
@@ -148,6 +152,12 @@ pub fn defs() -> Vec<SettingDef> {
         PROXY_PORT,
         CONTROL_PORT,
     ]
+    .into_iter()
+    .map(|def| match def.key {
+        "vpn.proxy_port" | "vpn.control_port" => def,
+        _ => def.validate_with(validation::validate),
+    })
+    .collect()
 }
 
 /// Whether the built-in VPN is enabled.
@@ -170,9 +180,6 @@ pub fn is_enabled(config: &Config) -> bool {
         .unwrap_or(false)
 }
 
-// SIMPLIFIED(vpn): `vpn.provider` and `vpn.type` are trimmed and lowercased
-// only; provider-table form validation is not ported (the Admin Settings VPN
-// section saves the strings as given).
 /// Normalized (`trim().to_ascii_lowercase()`) `vpn.provider`, if non-empty.
 pub fn provider(config: &Config) -> Option<String> {
     normalized_string(config, &PROVIDER)

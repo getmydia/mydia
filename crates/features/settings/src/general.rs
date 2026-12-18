@@ -153,6 +153,7 @@ impl Settings {
             reason,
         })?;
         self.check_auth_change(key, Some(raw))?;
+        self.check_def_rule(def, raw)?;
         // A `db_over_env` value equal to the env-derived one is still
         // stored: saving pins it against later env changes (Elixir).
         let current = self.resolve(def);
@@ -182,6 +183,7 @@ impl Settings {
             reason,
         })?;
         self.check_auth_change(key, Some(raw))?;
+        self.check_def_rule(def, raw)?;
         let created = self
             .write_with_category(def, raw, description, Actor::Keep, category_for_new)
             .await?;
@@ -287,6 +289,16 @@ impl Settings {
             });
         }
         Ok(def)
+    }
+
+    /// Runs the definition's own rule over the configuration the write would
+    /// produce (`SettingDef::validate`).
+    fn check_def_rule(&self, def: &SettingDef, raw: &str) -> Result<(), SettingsError> {
+        def.check_change(&self.config.current(), raw)
+            .map_err(|reason| SettingsError::InvalidValue {
+                key: def.key.to_owned(),
+                reason,
+            })
     }
 
     /// Refuses a write (or row removal) whose merged `auth` configuration

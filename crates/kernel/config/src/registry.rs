@@ -51,7 +51,16 @@ pub struct SettingDef {
     /// `parity check` fails on a `SettingDef` const no code reads unless it
     /// carries this, and on a `verified` ledger entry for a key that does.
     pub unconsumed: Option<&'static str>,
+    /// A rule over the whole configuration as it would be once the value is
+    /// saved: `validate(candidate, key, raw)` gets the config with `raw`
+    /// already overlaid on `key`, so it can check the value against its
+    /// sibling settings (Elixir's changeset validations, such as a VPN type
+    /// the provider does not offer). Run by the settings API before a write.
+    pub validate: Option<ValidateRule>,
 }
+
+/// See [`SettingDef::validate`].
+pub type ValidateRule = fn(&Config, &str, &str) -> Result<(), String>;
 
 impl SettingDef {
     /// An editable, non-secret setting with no variables and no default.
@@ -74,6 +83,7 @@ impl SettingDef {
             db_over_env: false,
             direct_lookup: false,
             unconsumed: None,
+            validate: None,
         }
     }
 
@@ -126,6 +136,29 @@ impl SettingDef {
     pub const fn unconsumed(mut self, reason: &'static str) -> Self {
         self.unconsumed = Some(reason);
         self
+    }
+
+    /// Checks every write of this key against the configuration it would
+    /// produce (see [`SettingDef::validate`]).
+    #[must_use]
+    pub const fn validate_with(
+        mut self,
+        rule: fn(&Config, &str, &str) -> Result<(), String>,
+    ) -> Self {
+        self.validate = Some(rule);
+        self
+    }
+
+    /// Runs [`validate`](Self::validate) for saving `raw` over `config`.
+    pub fn check_change(&self, config: &Config, raw: &str) -> Result<(), String> {
+        match self.validate {
+            Some(rule) => rule(
+                &config.with_overlay_change(self.key, Some(raw)),
+                self.key,
+                raw,
+            ),
+            None => Ok(()),
+        }
     }
 
     /// [`default`](Self::default) parsed with `kind`.

@@ -219,6 +219,25 @@ impl Config {
             .and_then(|v| serde_json::to_value(v).ok())
     }
 
+    /// This configuration as it would be after storing `value` for `key` (or
+    /// removing its stored row when `None`), without writing anything.
+    #[must_use]
+    pub fn with_overlay_change(&self, key: &str, value: Option<&str>) -> Config {
+        let mut layers = self.layers.clone();
+        match value {
+            Some(value) => {
+                layers.overlay.insert(key.to_owned(), value.to_owned());
+            }
+            None => {
+                layers.overlay.remove(key);
+            }
+        }
+        Config {
+            layers,
+            warned: Arc::clone(&self.warned),
+        }
+    }
+
     /// Validates the cross-key `auth` rules (at least one sign-in method,
     /// OIDC credentials when enabled, valid default role).
     pub fn validate_auth(&self) -> Result<(), ConfigError> {

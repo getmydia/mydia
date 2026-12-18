@@ -33,7 +33,8 @@ Ported from Elixir's `Mydia.Vpn.{Config,Manager,Gate,LeakCheck,Preflight,Setting
 - `status.rs`: `StatusSnapshot` state and `describe_known`/`describe`/`proxy_unavailable_message` copy matching Elixir, plus the `mydia_net::vpn` publication.
 - `health.rs`: `VpnHealth` implements `mydia_system::hooks::VpnHealthSource` (registered in `provide`): `vpn_down` from `StatusSnapshot::blocking_reason` (immediate for a preflight capability reason) and `vpn_config_moved` from the moved-key warnings, both with Elixir's titles and fix path `/admin/settings#vpn-settings-row`.
 - `mydia_net::vpn` (kernel net): `proxy.target = vpn` routes through gluetun's proxy when the gate marks it ready and credentials are published, and refuses (`NetError::ProxyUnavailable`, never direct) when the VPN is unconfigured, connecting, down, leaking or lacks credentials; long-lived clients pick up new credentials without a restart.
-- Remaining simplification: provider/type form validation against gluetun's provider table is not ported (the Admin Settings VPN section saves the strings as given); `vpn.provider` and `vpn.type` are trimmed and lowercased on read.
+- `providers.rs`: gluetun v3.41.3's provider table (`Mydia.Vpn.Providers`: label, protocols, port forwarding); `get` trims, lowercases and maps `pia`.
+- `validation.rs`: `Mydia.Vpn.Settings`'s changeset as a `SettingDef::validate` rule attached to every `vpn.*` text/flag def (`settings::defs`): the settings API (`Settings::upsert`, legacy `put_legacy`) overlays the new value on the effective config and refuses a write that leaves an unsupported provider, a type or port forwarding the provider lacks, a line break or more than 4096 bytes, or (while on) missing credentials. Only errors the saved key can break are reported (others are prefixed with their field), and a field an environment variable sets is never blamed. A DELETE of a row is not validated. Deviation: `vpn.provider` and `vpn.type` are trimmed and lowercased on read, not rewritten on save.
 
 ## HTTP
 
@@ -55,4 +56,4 @@ Admin-only routes (`AdminUser`) under `/api/v1/vpn` (`src/api.rs`), documented i
 - `tests/service.rs`: mock Gluetun HTTP server tests with required `x-api-key` and `PUT` restart (`gluetun_client_reads_status_ip_and_forwarded_port`, `service_status_and_proxy_url_reflect_config_and_gluetun`, `service_restart_and_connectivity_test_cycle_gluetun`).
 - `tests/api.rs`: REST auth gating (`401`/`403`), disabled/connected/restart/test endpoints, and OpenAPI `operationId`s.
 - `mydia-net` `tests/client.rs::proxy_target_vpn_follows_gate_readiness_and_credentials`: `proxy.target = vpn` refusal and routing through the gate state.
-- `PARITY.toml`: all 14 `config:vpn.*` entries carry the behaviour tests above; `provider`/`type` stay `ported` for the unported provider-table form validation. Check with `cargo run -p mydia-parity -- check`.
+- `PARITY.toml`: all 14 `config:vpn.*` entries carry the behaviour tests above; `provider`/`type` are verified by the `validation::tests` and `settings_api` tests. Check with `cargo run -p mydia-parity -- check`.

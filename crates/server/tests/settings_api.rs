@@ -364,11 +364,48 @@ async fn put_rejects_env_controlled_key_with_elixir_message() {
             .call(
                 "PUT",
                 "/api/v1/settings/general/vpn.provider",
-                Some(json!({"value": "x"})),
+                Some(json!({"value": "mullvad"})),
                 &cookie,
             )
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        // The provider and type are checked against Elixir's provider table.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/vpn.provider",
+                Some(json!({"value": "x"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert!(
+            res.body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("is not a supported provider"),
+            "{}",
+            res.body
+        );
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/vpn.type",
+                Some(json!({"value": "ipsec"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["error"], "Validation failed");
+        assert!(
+            res.body["details"]["value"][0]
+                .as_str()
+                .unwrap()
+                .contains("is not available for Mullvad"),
+            "{}",
+            res.body
+        );
     }
 }
 
@@ -728,7 +765,7 @@ async fn legacy_config_get_put_delete_shapes() {
             .call(
                 "PUT",
                 "/api/v1/config/vpn.provider",
-                Some(json!({"value": "x"})),
+                Some(json!({"value": "mullvad"})),
                 &cookie,
             )
             .await;
@@ -736,7 +773,7 @@ async fn legacy_config_get_put_delete_shapes() {
         assert_eq!(
             res.body,
             json!({"message": "Configuration setting created successfully",
-                   "data": {"key": "vpn.provider", "value": "x", "category": "general",
+                   "data": {"key": "vpn.provider", "value": "mullvad", "category": "general",
                             "description": null, "source": "database",
                             "updated_at": "2027-01-15T08:00:00Z", "updated_by_id": null}})
         );
