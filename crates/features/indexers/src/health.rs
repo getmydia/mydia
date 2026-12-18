@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, Utc};
 use mydia_core::clock::Clock;
@@ -15,6 +16,7 @@ use utoipa::ToSchema;
 
 use crate::error::{IndexerError, RateLimitSource};
 use crate::model::PausedIndexer;
+use crate::service::IndexersService;
 
 /// Health result shape (`Health.health_result/0`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -93,6 +95,47 @@ const COOLDOWN_LADDER_SECONDS: [i64; 7] = [60, 300, 900, 1800, 3600, 10_800, 21_
 const MAX_RETRY_AFTER_SECONDS: i64 = 24 * 3600;
 const RETRY_HINT_MAX_AGE_SECONDS: i64 = 5 * 60;
 const COOLDOWN_IDLE_SECONDS: i64 = 24 * 3600;
+
+/// Background indexer health checks run every 3 minutes
+/// (`Health.@check_interval`).
+pub const INDEXER_HEALTH_CHECK_INTERVAL: StdDuration = StdDuration::from_mins(3);
+
+impl IndexersService {
+    /// Starts the immediate boot check and the 3-minute loop
+    /// (`Health` init plus the boot `refresh_all_indexers/0`).
+    pub fn spawn_health_scheduler(&self) {
+        let mut slot = self
+            .health_scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.is_some() {
+            return;
+        }
+        let service = self.clone();
+        let handle = tokio::spawn(async move {
+            let _ = service.refresh_all_indexers().await;
+            let mut interval = tokio::time::interval(INDEXER_HEALTH_CHECK_INTERVAL);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                let _ = service.refresh_all_indexers().await;
+            }
+        });
+        *slot = Some(handle);
+    }
+
+    /// Stops the background indexer health checks.
+    pub fn stop_health_scheduler(&self) {
+        if let Some(handle) = self
+            .health_scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            handle.abort();
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 struct HealthInner {
@@ -506,4 +549,34 @@ pub fn health_details(
 /// display. Kept here so tests can assert the exact wording.
 pub fn format_clock(at: DateTime<Utc>) -> String {
     at.format("%H:%M").to_string()
+}
+
+#[async_trait::async_trait]
+impl mydia_system::hooks::IndexerHealthSource for IndexersService {
+    async fn statuses(&self) -> Result<Vec<String>, String> {
+        let mut statuses = Vec::new();
+        for record in self.list_indexers().await.map_err(|e| e.to_string())? {
+            statuses.push(
+                self.runtime()
+                    .display_health(&record.id, record.enabled)
+                    .status,
+            );
+        }
+        if self.cardigann_enabled() {
+            let definitions = self
+                .definitions()
+                .enabled_definitions()
+                .await
+                .map_err(|e| e.to_string())?;
+            for definition in definitions {
+                let status = match definition.health_status.as_deref() {
+                    Some("healthy" | "degraded") => "healthy",
+                    Some("unhealthy" | "needs_login") => "unhealthy",
+                    _ => "unknown",
+                };
+                statuses.push(status.to_owned());
+            }
+        }
+        Ok(statuses)
+    }
 }

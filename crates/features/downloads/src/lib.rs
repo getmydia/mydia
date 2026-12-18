@@ -118,7 +118,15 @@ impl Feature for DownloadsFeature {
             DownloadsTrackerGrabCounts::new(ctx.db.clone(), ctx.clock.clone()),
         );
         services.insert(grab_counts)?;
+        services
+            .insert::<dyn mydia_system::hooks::DownloadClientHealthSource>(downloads.clone())?;
         services.insert(downloads)
+    }
+
+    fn start(&self, state: &AppState) {
+        if let Some(downloads) = state.services.get::<Downloads>() {
+            downloads.spawn_health_scheduler();
+        }
     }
 
     fn after_start(&self, state: &AppState) -> BoxedFuture {
@@ -126,6 +134,14 @@ impl Feature for DownloadsFeature {
         Box::pin(async move {
             jobs::enqueue_once(&state).await;
         })
+    }
+
+    /// Stops the background client health checks.
+    fn stop(&self, state: &AppState) -> BoxedFuture {
+        if let Some(downloads) = state.services.get::<Downloads>() {
+            downloads.stop_health_scheduler();
+        }
+        Box::pin(async {})
     }
 
     fn workers(&self, state: &AppState) -> Vec<Arc<dyn Worker>> {

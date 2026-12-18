@@ -91,6 +91,9 @@ impl Feature for AccountsFeature {
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
             authenticator.set_devices(state.services.get::<dyn DeviceDirectory>());
             authenticator.set_oidc_transport(state.services.get::<dyn OidcTransport>());
+            authenticator
+                .accounts()
+                .set_plugin_user_data(state.services.get::<dyn hooks::PluginUserData>());
             authenticator.spawn_sweeper();
         }
     }

@@ -246,6 +246,19 @@ fn configured_min_seeders(state: &AppState) -> i64 {
         .unwrap_or(0)
 }
 
+/// `MinimumAvailability.global_level/0`: `media.minimum_availability`,
+/// defaulting to `released`.
+fn configured_minimum_availability(state: &AppState) -> String {
+    match state
+        .config
+        .current()
+        .typed(&mydia_library::settings::MINIMUM_AVAILABILITY)
+    {
+        Some(Value::String(level)) => level,
+        _ => "released".to_owned(),
+    }
+}
+
 fn background_options(min_seeders: i64) -> SearchAllOptions {
     SearchAllOptions {
         min_seeders,
@@ -287,6 +300,7 @@ struct SearchArgs {
     preferred_tags: Vec<String>,
     bypass_delay: bool,
     recheck: bool,
+    ignore_availability: bool,
 }
 
 impl SearchArgs {
@@ -320,6 +334,7 @@ impl SearchArgs {
             preferred_tags: list("preferred_tags"),
             bypass_delay: get("bypass_delay").and_then(Value::as_bool) == Some(true),
             recheck: get("recheck").and_then(Value::as_bool) == Some(true),
+            ignore_availability: get("ignore_availability").and_then(Value::as_bool) == Some(true),
         }
     }
 }
@@ -841,12 +856,27 @@ impl Worker for MovieSearchWorker {
                     Err(error) => return Outcome::Error(error),
                 };
                 let now = service.now();
+                let global = configured_minimum_availability(&self.state);
+                let ids: Vec<Uuid> = movies.iter().map(|item| item.id).collect();
+                let availability = match library
+                    .availability_statuses(&ids, &global, now.date_naive())
+                    .await
+                {
+                    Ok(map) => map,
+                    Err(error) => return Outcome::Error(error.to_string()),
+                };
                 let backoffs = SearchBackoffs::new(service.db().clone());
                 let mut candidates = Vec::new();
                 for item in movies {
                     if !(item.monitored
-                        && item.status.state == Status::Missing
-                        && item.status.file_count.unwrap_or(0) == 0)
+                        && item.status.file_count.unwrap_or(0) == 0
+                        && !matches!(item.status.state, Status::Downloaded | Status::Downloading))
+                    {
+                        continue;
+                    }
+                    if !availability
+                        .get(&item.id)
+                        .is_some_and(|status| status.available)
                     {
                         continue;
                     }
@@ -912,6 +942,31 @@ impl Worker for MovieSearchWorker {
                 if args.recheck && !movie.monitored {
                     tracing::info!(media_item_id = %id, "Skipping grab-delay re-check - movie is no longer monitored");
                     return Outcome::Ok;
+                }
+                if !args.ignore_availability {
+                    let global = configured_minimum_availability(&self.state);
+                    let today = service.now().date_naive();
+                    let status = match library.availability_status(movie.id, &global, today).await {
+                        Ok(status) => status,
+                        Err(error) => return Outcome::Error(error.to_string()),
+                    };
+                    if let Some(status) = status
+                        && !status.available
+                    {
+                        tracing::info!(
+                            media_item_id = %movie.id,
+                            level = %status.level,
+                            eligible_on = ?status.eligible_on,
+                            "Skipping search - movie is not available yet"
+                        );
+                        search_events::skipped_unavailable(
+                            &self.state.events,
+                            &movie,
+                            &status.level,
+                            status.eligible_on,
+                        );
+                        return Outcome::Ok;
+                    }
                 }
                 let target = GrabTarget {
                     media_item_id: Some(movie.id),

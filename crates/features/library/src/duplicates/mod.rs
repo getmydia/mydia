@@ -18,7 +18,8 @@
 
 // SIMPLIFIED(page:/admin/duplicates): `Prune.send_to_review/2` and
 // `Misfile.send_to_review/2` are not ported (they need import candidates), so
-// refused groups and misfiled files can be listed but not detached to Review.
+// refused groups and misfiled files can be listed but not detached to Review
+// and the `media_file.returned_to_review` activity entry is not recorded.
 
 pub(crate) mod anchor;
 pub(crate) mod api;

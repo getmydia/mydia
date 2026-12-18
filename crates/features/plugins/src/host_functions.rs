@@ -1027,16 +1027,61 @@ impl PluginsService {
 
     pub async fn host_report_sync_run(
         &self,
-        _ctx: &HostContext,
-        _report: Value,
+        ctx: &HostContext,
+        report: Value,
     ) -> Result<(), PluginError> {
-        // SIMPLIFIED(plugins): Elixir records plugin sync runs through
-        // `Mydia.Sync` (media_servers' sync_runs table); this slice has no
-        // public sync-run service hook yet, so the call fails visibly instead
-        // of pretending to record it.
-        Err(PluginError::unsupported(
-            "report-sync-run is not wired to a sync-run service in this build",
-        ))
+        let (plugin, instance) = self.plugin_and_instance(ctx).await?;
+        let started = parse_sync_run_time(&report, "started-at", "started_at")?;
+        let finished = parse_sync_run_time(&report, "finished-at", "finished_at")?;
+        let status = match report.get("status").and_then(Value::as_str) {
+            Some("ok") => "ok",
+            Some("partial") => "partial",
+            _ => "error",
+        };
+        let count = |kebab: &str, snake: &str| -> i64 {
+            report
+                .get(kebab)
+                .or_else(|| report.get(snake))
+                .and_then(|value| value.as_i64().or_else(|| value.as_u64().map(|v| v as i64)))
+                .unwrap_or(0)
+        };
+        let error = report
+            .get("message")
+            .and_then(Value::as_str)
+            .map(|message| message.chars().take(500).collect::<String>());
+        let servers = mydia_media_servers::MediaServers::new(
+            self.db.clone(),
+            self.config.clone(),
+            self.events.clone(),
+            self.clock.clone(),
+            Arc::new(self.jobs()),
+        );
+        servers
+            .record_run(mydia_media_servers::RecordRunInput {
+                provider: format!("plugin:{}", plugin.slug),
+                provider_instance_id: instance.id.to_string(),
+                user_id: None,
+                direction: Some("bidirectional".to_owned()),
+                status: status.to_owned(),
+                skip_reason: None,
+                started_at: Some(started),
+                finished_at: Some(finished),
+                counts: Some(json!({
+                    "pulled": count("pulled", "pulled"),
+                    "pushed": count("pushed", "pushed"),
+                    "skipped": count("skipped", "skipped"),
+                    "errors": count("errors", "errors"),
+                })),
+                error,
+            })
+            .await
+            .map_err(|error| match error {
+                mydia_media_servers::MediaServersError::Invalid(_) => {
+                    PluginError::invalid_request("invalid sync-run report")
+                }
+                other => PluginError::internal(other.to_string()),
+            })?;
+        Ok(())
     }
 
     pub(crate) async fn principal_for_user(
@@ -1185,6 +1230,25 @@ fn validate_token(token: &str) -> Result<(), PluginError> {
         ));
     }
     Ok(())
+}
+
+fn parse_sync_run_time(
+    report: &Value,
+    kebab: &str,
+    snake: &str,
+) -> Result<DateTime<Utc>, PluginError> {
+    let Some(iso) = report
+        .get(kebab)
+        .or_else(|| report.get(snake))
+        .and_then(Value::as_str)
+    else {
+        return Err(PluginError::invalid_request(format!(
+            "{kebab} must be an RFC3339 timestamp"
+        )));
+    };
+    DateTime::parse_from_rfc3339(iso)
+        .map(|ts| ts.with_timezone(&Utc).trunc_subsecs(0))
+        .map_err(|_| PluginError::invalid_request(format!("{kebab} must be an RFC3339 timestamp")))
 }
 
 fn origin_tag(plugin: &Plugin, instance_id: Option<Uuid>) -> String {

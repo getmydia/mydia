@@ -68,7 +68,7 @@ use std::sync::Arc;
 use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
 
 /// The `indexers` slice, mounted at `/api/v1/indexers`.
@@ -103,7 +103,21 @@ impl Feature for IndexersFeature {
             ctx.clock.clone(),
             ctx.events.clone(),
         ));
+        services.insert::<dyn mydia_system::hooks::IndexerHealthSource>(service.clone())?;
         services.insert(service)
+    }
+
+    fn start(&self, state: &AppState) {
+        if let Some(service) = state.services.get::<IndexersService>() {
+            service.spawn_health_scheduler();
+        }
+    }
+
+    fn stop(&self, state: &AppState) -> BoxedFuture {
+        if let Some(service) = state.services.get::<IndexersService>() {
+            service.stop_health_scheduler();
+        }
+        Box::pin(async {})
     }
 
     fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {

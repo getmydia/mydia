@@ -95,7 +95,7 @@ evidence = [
     "system.spec.ts::non_admin_redirected_from_admin_pages",
     "library.spec.ts::toggle_episode_monitoring_and_see_activity",
 ]
-notes = "Expandable details are ported for media_item.updated only; the search and job.failed breakdowns come with the slices that record those events. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
+notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (now recorded by the jobs kernel and MovieSearch); remaining Elixir breakdowns come with the slices that record those events. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
 
 [[entry]]
 id = "page:/admin/dashboard"
@@ -218,4 +218,4 @@ evidence = [
     "mydia-system::activity::recorder_drops_the_oldest_beyond_5000_pending",
     "mydia-system::activity::recorder_shutdown_stores_pending_records",
 ]
-notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag. The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2). The weekly EventCleanup cron comes with the rest of system (Phase 5)."
+notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag. The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2)."

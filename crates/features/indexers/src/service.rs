@@ -2,7 +2,7 @@
 //! definitions/sync and search stats.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -139,6 +139,7 @@ pub struct IndexersService {
     events: EventBus,
     runtime: RuntimeState,
     services: Option<Services>,
+    pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
 
 impl IndexersService {
@@ -151,6 +152,7 @@ impl IndexersService {
             events,
             runtime,
             services: None,
+            health_scheduler: Arc::default(),
         }
     }
 

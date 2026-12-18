@@ -45,7 +45,7 @@ if inserted.conflict { /* an equal job is already queued: inserted.job is it */ 
 - `Outcome::{Ok, Error(reason), Snooze(secs), Cancel(reason), Discard(reason)}`; `impl From<Result<(), E: Display>>`. A panic in `perform` is caught and recorded as an error attempt.
 - Default backoff: Oban's `15 + 2^attempt` s (attempt scaled onto 1..20 when `max_attempts > 20`) plus up to 10% upward jitter. It is persisted in `scheduled_at`, so it survives restarts.
 - `Jobs::cancel(id)` (also stops a job running in this process), `get`, and the `/admin/jobs` reads in `src/admin.rs`: `history(&HistoryFilter)`, `count_history`, `latest_job`, `counts_by_state(worker)`, `counts_by_worker_and_state`, `pending_by_queue_and_state`, `executing`.
-- Events: `events::JobStarted` (`jobs.started`) and `events::JobFinished` (`jobs.finished`), admins only.
+- Events: `events::JobStarted` (`jobs.started`) and `events::JobFinished` (`jobs.finished`), admins only. After a failed attempt records (`Outcome::Error` retry or final discard, or a panic) the engine also publishes `Mydia.Jobs.Broadcaster`'s `ActivityRecord` `job.failed` (category `system`, actor `job`/worker, severity error, metadata job_name/error_message/queue/attempt/max_attempts/args); explicit `Discard` and `Cancel` do not.
 
 ## Unique (Oban's, `src/unique.rs`)
 

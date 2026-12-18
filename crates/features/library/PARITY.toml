@@ -30,7 +30,7 @@ evidence = [
     "mydia-server::calendar_api::calendar_missing_uses_configured_minimum_availability",
     "mydia-server::settings_api::legacy_get_after_put_returns_new_value",
 ]
-notes = "Overlay key in the media section (not direct lookup): default `released`, env `MINIMUM_AVAILABILITY`, select of announced/in_cinemas/released; read per request by the config API and by the calendar missing list's movie availability gate. Deviation: Elixir's boot-time console validation for legacy media paths (`Application.validate_library_paths/0`) is not ported."
+notes = "Overlay key in the media section (not direct lookup): default `released`, env `MINIMUM_AVAILABILITY`, select of announced/in_cinemas/released; read per request by the config API, the calendar missing list's movie availability gate and `MovieSearch`'s automatic-search gate (`search.skipped_unavailable`). Deviation: Elixir's boot-time console validation for legacy media paths (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:media.monitor_by_default"
@@ -2833,7 +2833,7 @@ evidence = [
     "admin-duplicates.spec.ts::duplicates_trash_and_undo_a_redundant_copy",
     "admin-duplicates.spec.ts::duplicates_scan_finds_a_misfiled_file",
 ]
-notes = "Plan, execute (trash losers), undo and the misfiled scan. SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only) is missing until import candidates are ported. SIMPLIFIED: quality-profile ranking needs a ProfileScorer from the quality slice, so the resolution/bitrate fallback ranker is used. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
+notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only, and its `media_file.returned_to_review` entry) is missing until import candidates are ported. SIMPLIFIED: quality-profile ranking needs a ProfileScorer from the quality slice, so the resolution/bitrate fallback ranker is used. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
 
 [[entry]]
 id = "page:/admin/storage-backends"

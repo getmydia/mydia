@@ -18,6 +18,7 @@ mydia-indexers = { path = "../indexers" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-net = { path = "../../kernel/net" }
+mydia-system = { path = "../system" }
 quick-xml = "0.42"
 regex.workspace = true
 russh.workspace = true

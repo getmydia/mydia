@@ -30,7 +30,7 @@ use mydia_core::clock::{Clock as _, FixedClock};
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::DbUuid;
-use mydia_events::EventBus;
+use mydia_events::{Audience, Event, EventBus};
 use mydia_plugins::Activation;
 use mydia_plugins::configs;
 use mydia_plugins::entities::plugin_logs;
@@ -50,6 +50,7 @@ use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestR
 use mydia_plugins::shelves::{self, ShelfFillOutcome};
 use mydia_plugins::{host_functions::HostContext, service::PluginsService};
 use sea_orm::{ActiveModelTrait as _, Set};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -1408,6 +1409,713 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
         f.clock.advance(chrono::TimeDelta::seconds(3600));
         let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert!(views[0].stale);
+    }
+}
+
+#[derive(Debug, Clone)]
+struct RawEnvelope(Value);
+
+impl Serialize for RawEnvelope {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl Event for RawEnvelope {
+    const TOPIC: &'static str = "activity.created";
+    fn audience(&self) -> Audience {
+        Audience::Nobody
+    }
+}
+
+async fn wait_for_calls(f: &Fixture, count: usize) {
+    for _ in 0..200 {
+        if f.runtime.state.lock().unwrap().calls.len() >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!(
+        "expected {count} guest calls, got {}",
+        f.runtime.state.lock().unwrap().calls.len()
+    );
+}
+
+fn activity_view_event(event_type: &str, user_id: Uuid, title: &str) -> Value {
+    json!({
+        "event": {
+            "id": Uuid::new_v4().to_string(),
+            "category": "media",
+            "type": event_type,
+            "actor_type": "user",
+            "actor_id": user_id.to_string(),
+            "actor_label": "User",
+            "resource_type": "media_item",
+            "resource_id": Uuid::new_v4().to_string(),
+            "severity": "info",
+            "metadata": {"title": title},
+            "inserted_at": "2026-01-01T00:00:00Z",
+        }
+    })
+}
+
+#[tokio::test]
+async fn dispatcher_parses_real_activity_envelopes_and_avoids_duplicates() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "event-plugin";
+        f.service
+            .install_sideload(
+                basic_manifest(
+                    slug,
+                    json!({
+                        "capabilities": {
+                            "events:subscribe": [
+                                "media_item.added",
+                                "media_item.updated",
+                                "download.completed",
+                                "media_request.created"
+                            ]
+                        }
+                    }),
+                ),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let (user_id, _) = f.user(Role::User).await;
+        f.service.start_dispatcher();
+        let resource_id = Uuid::new_v4();
+
+        // The pre-insert ActivityRecord uses `kind`, not `type`.
+        f.events.publish(mydia_events::activity::ActivityRecord {
+            category: "media".to_owned(),
+            kind: "media_item.added".to_owned(),
+            actor_type: Some("user".to_owned()),
+            actor_id: Some(user_id.to_string()),
+            resource_type: Some("media_item".to_owned()),
+            resource_id: Some(resource_id),
+            severity: mydia_events::activity::Severity::Info,
+            metadata: json!({"title": "Arrival"}),
+        });
+        wait_for_calls(&f, 1).await;
+        {
+            let state = f.runtime.state.lock().unwrap();
+            let call = &state.calls[0];
+            assert_eq!(call.handler, Handler::OnEvent);
+            assert_eq!(call.payload["event"], "media_item.added");
+            assert_eq!(call.payload["metadata"]["title"], "Arrival");
+            assert_eq!(call.payload["category"], "media");
+            assert_eq!(call.payload["severity"], "info");
+            assert!(call.payload.get("config").is_some());
+            assert!(call.instance_id.is_some());
+        }
+
+        // The recorder's stored `{"event": {...}}` copy of the same record
+        // must not invoke the plugin a second time.
+        f.events.publish(RawEnvelope(json!({
+            "event": {
+                "id": Uuid::new_v4().to_string(),
+                "category": "media",
+                "type": "media_item.added",
+                "actor_type": "user",
+                "actor_id": user_id.to_string(),
+                "actor_label": "User",
+                "resource_type": "media_item",
+                "resource_id": resource_id.to_string(),
+                "severity": "info",
+                "metadata": {"title": "Arrival"},
+                "inserted_at": "2026-01-01T00:00:00Z",
+            }
+        })));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 1);
+
+        // A stored envelope alone (no record seen first) dispatches, using
+        // the nested `event.type`.
+        f.events.publish(RawEnvelope(activity_view_event(
+            "download.completed",
+            user_id,
+            "Release",
+        )));
+        wait_for_calls(&f, 2).await;
+        assert_eq!(
+            f.runtime.state.lock().unwrap().calls[1].payload["event"],
+            "download.completed"
+        );
+
+        // Not in the v1 catalog: ignored.
+        f.events.publish(mydia_events::activity::ActivityRecord {
+            category: "media".to_owned(),
+            kind: "media_file.pruned".to_owned(),
+            actor_type: Some("user".to_owned()),
+            actor_id: Some(user_id.to_string()),
+            resource_type: None,
+            resource_id: None,
+            severity: mydia_events::activity::Severity::Info,
+            metadata: json!({}),
+        });
+        // Originated by the plugin itself: suppressed.
+        f.events.publish(mydia_events::activity::ActivityRecord {
+            category: "media".to_owned(),
+            kind: "media_item.updated".to_owned(),
+            actor_type: Some("user".to_owned()),
+            actor_id: Some(user_id.to_string()),
+            resource_type: None,
+            resource_id: None,
+            severity: mydia_events::activity::Severity::Info,
+            metadata: json!({"origin": format!("plugin:{slug}:inst")}),
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 2);
+
+        // A plain top-level string `event` payload still parses.
+        f.events.publish(mydia_events::activity::ActivityRecord {
+            category: "requests".to_owned(),
+            kind: "media_request.created".to_owned(),
+            actor_type: Some("system".to_owned()),
+            actor_id: Some("requester".to_owned()),
+            resource_type: Some("media_request".to_owned()),
+            resource_id: Some(Uuid::new_v4()),
+            severity: mydia_events::activity::Severity::Info,
+            metadata: json!({"title": "Requested"}),
+        });
+        wait_for_calls(&f, 3).await;
+        assert_eq!(
+            f.runtime.state.lock().unwrap().calls[2].payload["event"],
+            "media_request.created"
+        );
+
+        f.service.stop_dispatcher();
+    }
+}
+
+#[tokio::test]
+async fn dispatcher_marks_shelves_stale_for_real_activity_records() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "shelf-dispatch";
+        f.service
+            .install_sideload(
+                basic_manifest(
+                    slug,
+                    json!({
+                        "capabilities": {"events:subscribe": ["media_item.added"], "surfaces:shelf": true, "data:read": ["media_item"]},
+                        "shelves": [{
+                            "key": "recommended",
+                            "title": "Recommended",
+                            "placement": "home",
+                            "scope": "user",
+                            "ttl_seconds": 7200,
+                            "refresh_on": ["media_item.added"]
+                        }]
+                    }),
+                ),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let (user_id, _) = f.user(Role::User).await;
+        let shelf_id = f.service.shelves_for_user(user_id, "home").await.unwrap()[0]
+            .shelf
+            .id;
+        f.runtime.push(GuestCallResult::Shelf(vec![
+            json!({"item": {"media_type": "movie", "tmdb_id": 1}}),
+        ]));
+        f.service.fill_shelf(shelf_id).await.unwrap();
+        f.service.start_dispatcher();
+
+        f.events.publish(mydia_events::activity::ActivityRecord {
+            category: "media".to_owned(),
+            kind: "media_item.added".to_owned(),
+            actor_type: Some("user".to_owned()),
+            actor_id: Some(user_id.to_string()),
+            resource_type: Some("media_item".to_owned()),
+            resource_id: Some(Uuid::new_v4()),
+            severity: mydia_events::activity::Severity::Info,
+            metadata: json!({"title": "Fresh"}),
+        });
+        for _ in 0..200 {
+            let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+            if views[0].shelf.stale_at.is_some() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+        assert!(
+            views[0].shelf.stale_at.is_some(),
+            "dispatcher should mark the shelf stale"
+        );
+        wait_for_calls(&f, 1).await;
+        f.service.stop_dispatcher();
+    }
+}
+
+#[tokio::test]
+async fn report_sync_run_records_a_media_server_sync_run() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "sync-run-plugin";
+        f.service
+            .install_sideload(
+                basic_manifest(slug, json!({})),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let instance = instances::default_instance(f.db_conn(), slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let ctx = HostContext::new(slug, Some(instance.id), Handler::OnSchedule, "inv-sync");
+        let message = "x".repeat(600);
+        f.service
+            .host_report_sync_run(
+                &ctx,
+                json!({
+                    "started-at": "2026-01-02T03:04:05.678Z",
+                    "finished-at": "2026-01-02T04:05:06+02:00",
+                    "status": "partial",
+                    "pulled": 2,
+                    "pushed": 1,
+                    "skipped": 0,
+                    "errors": 1,
+                    "message": message,
+                }),
+            )
+            .await
+            .unwrap();
+        let servers = mydia_media_servers::MediaServers::new(
+            f.db.db().clone(),
+            f.config.clone(),
+            f.events.clone(),
+            f.clock.clone(),
+            Arc::new(mydia_jobs::Jobs::new(f.db.db().clone(), f.clock.clone())),
+        );
+        let runs = servers
+            .list_sync_runs(&mydia_media_servers::SyncRunFilter {
+                provider: Some(format!("plugin:{slug}")),
+                provider_instance_id: Some(instance.id.to_string()),
+                ..mydia_media_servers::SyncRunFilter::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(runs.len(), 1);
+        let run = &runs[0];
+        assert_eq!(run.provider, format!("plugin:{slug}"));
+        assert_eq!(run.provider_instance_id, instance.id.to_string());
+        assert_eq!(run.direction.as_deref(), Some("bidirectional"));
+        assert_eq!(run.status, "partial");
+        assert_eq!(
+            run.started_at,
+            Some(
+                DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            )
+        );
+        assert_eq!(
+            run.finished_at,
+            Some(
+                DateTime::parse_from_rfc3339("2026-01-02T02:05:06Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            )
+        );
+        assert_eq!(run.counts["pulled"], json!(2));
+        assert_eq!(run.counts["pushed"], json!(1));
+        assert_eq!(run.counts["skipped"], json!(0));
+        assert_eq!(run.counts["errors"], json!(1));
+        assert_eq!(run.error.as_deref().map(str::len), Some(500));
+
+        // Unknown status maps to error, absent counts to zero.
+        f.service
+            .host_report_sync_run(
+                &ctx,
+                json!({
+                    "started-at": "2026-01-02T03:04:05Z",
+                    "finished-at": "2026-01-02T03:04:06Z",
+                    "status": "bogus",
+                }),
+            )
+            .await
+            .unwrap();
+        let runs = servers
+            .list_sync_runs(&mydia_media_servers::SyncRunFilter {
+                provider: Some(format!("plugin:{slug}")),
+                ..mydia_media_servers::SyncRunFilter::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(runs.len(), 2);
+        let newest = runs
+            .iter()
+            .find(|run| run.status == "error")
+            .expect("error status run");
+        assert_eq!(newest.counts["pulled"], json!(0));
+        assert!(newest.error.is_none());
+
+        // Malformed timestamps fail as invalid-request before writing.
+        let err = f
+            .service
+            .host_report_sync_run(
+                &ctx,
+                json!({
+                    "started-at": "not-a-time",
+                    "finished-at": "2026-01-02T03:04:06Z",
+                    "status": "ok",
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, PluginErrorType::InvalidRequest);
+        assert_eq!(err.message, "started-at must be an RFC3339 timestamp");
+
+        // A missing instance is a not-found invocation error.
+        let no_instance = HostContext::new(slug, None, Handler::OnSchedule, "inv-sync");
+        let err = f
+            .service
+            .host_report_sync_run(
+                &no_instance,
+                json!({
+                    "started-at": "2026-01-02T03:04:05Z",
+                    "finished-at": "2026-01-02T03:04:06Z",
+                    "status": "ok",
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, PluginErrorType::NotFound);
+        assert_eq!(err.message, "no plugin instance for this invocation");
+    }
+}
+
+#[tokio::test]
+async fn bundled_plugins_resolve_embedded_artifacts() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        f.service.ensure_bundled().await.unwrap();
+        for slug in ["plex", "simkl_sync", "webhook-notifier"] {
+            let config = f.service.fetch_config(slug).await.unwrap();
+            let bytes = f
+                .service
+                .resolve_artifact(&config)
+                .unwrap_or_else(|error| panic!("{slug} artifact: {error}"));
+            assert!(bytes.len() > 1000, "{slug} wasm should be non-trivial");
+            assert_eq!(&bytes[0..4], b"\0asm", "{slug} wasm magic");
+        }
+        // The override dir still wins when set; an unknown plugin has none.
+        assert!(
+            f.service
+                .resolve_artifact(&configs::ConfigRecord {
+                    slug: "no-such-plugin".to_owned(),
+                    ..f.service.fetch_config("plex").await.unwrap()
+                })
+                .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn accounts_hook_resets_shelves_and_sweeps_plugin_data_on_user_delete() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "hook-shelf-plugin";
+        f.service
+            .install_sideload(shelf_manifest(slug), b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, _) = f.user(Role::User).await;
+        let instance = instances::default_instance(f.db_conn(), slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let link = mydia_plugins::account_links::upsert_user_flow_link(
+            f.db_conn(),
+            f.clock.as_ref(),
+            instance.id,
+            user_id,
+            mydia_plugins::account_links::UserLinkAttrs {
+                access_token: Some("token".to_owned()),
+                status: Some("active".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let link_key = format!("link/{}/token", link.id);
+        let conn_key = format!("conn/{}/state", link.id);
+        let settings = mydia_plugins::runtime_config::PluginSettings::default();
+        kv::set(f.db_conn(), &settings, instance.id, &link_key, "v")
+            .await
+            .unwrap();
+        kv::set(f.db_conn(), &settings, instance.id, &conn_key, "v")
+            .await
+            .unwrap();
+
+        let shelf_id = f.service.shelves_for_user(user_id, "home").await.unwrap()[0]
+            .shelf
+            .id;
+        f.runtime.push(GuestCallResult::Shelf(vec![
+            json!({"item": {"media_type": "movie", "tmdb_id": 1}}),
+        ]));
+        f.service.fill_shelf(shelf_id).await.unwrap();
+
+        let accounts = Accounts::new(f.db.db().clone(), f.clock.clone(), f.events.clone())
+            .with_plugin_user_data(Arc::new(mydia_plugins::accounts_hooks::AccountsHooks::new(
+                f.db.db().clone(),
+            )));
+        accounts
+            .set_restrictions(user_id, vec!["movie".to_owned()], Some(12))
+            .await
+            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+        assert!(
+            views.iter().all(|v| v.shelf.filled_at.is_none()
+                && v.shelf.stale_at.is_none()
+                && v.items.is_empty()),
+            "restriction change should reset the user's shelves"
+        );
+
+        // Fill again, then delete the user: the link's reserved KV prefixes
+        // are swept only after the delete succeeds.
+        f.runtime.push(GuestCallResult::Shelf(vec![
+            json!({"item": {"media_type": "movie", "tmdb_id": 2}}),
+        ]));
+        f.service.fill_shelf(shelf_id).await.unwrap();
+        let (admin_id, _) = f.user(Role::Admin).await;
+        let admin = mydia_core::auth::Principal::new(
+            admin_id,
+            Role::Admin,
+            mydia_core::auth::Restrictions::default(),
+            None,
+            mydia_core::auth::AuthMethod::Session,
+        );
+        accounts.delete_user(&admin, user_id).await.unwrap();
+        assert_eq!(
+            kv::get(f.db_conn(), instance.id, &link_key).await.unwrap(),
+            None
+        );
+        assert_eq!(
+            kv::get(f.db_conn(), instance.id, &conn_key).await.unwrap(),
+            None
+        );
+    }
+}
+
+#[tokio::test]
+async fn instance_health_checks_cache_normalize_and_schedule() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "health-plugin";
+        f.service
+            .install_sideload(
+                basic_manifest(slug, json!({"setup": true})),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let instance = instances::default_instance(f.db_conn(), slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let map = f
+            .service
+            .instance_health_status_map(std::slice::from_ref(&instance));
+        assert_eq!(map[&instance.id].status, "unknown");
+        assert_eq!(map[&instance.id].checked_at, None);
+
+        f.runtime.push(GuestCallResult::Health(json!({
+            "status": "ok",
+            "message": null,
+            "action": null,
+        })));
+        let result = f
+            .service
+            .check_instance_health(instance.id, false)
+            .await
+            .unwrap();
+        assert_eq!(result.status, "ok");
+        assert_eq!(result.message, None);
+        assert_eq!(result.checked_at, Some(f.clock.now()));
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 1);
+        assert_eq!(
+            f.runtime.state.lock().unwrap().calls[0].handler,
+            Handler::CheckHealth
+        );
+        let map = f
+            .service
+            .instance_health_status_map(std::slice::from_ref(&instance));
+        assert_eq!(map[&instance.id].status, "ok");
+
+        // Within the 10-minute cache TTL the cached result answers.
+        f.clock.advance(chrono::TimeDelta::minutes(5));
+        let cached = f
+            .service
+            .check_instance_health(instance.id, false)
+            .await
+            .unwrap();
+        assert_eq!(cached.status, "ok");
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 1);
+
+        // `force` bypasses the cache and normalizes the guest's health.
+        f.runtime.push(GuestCallResult::Health(json!({
+            "status": "degraded",
+            "message": "token expired",
+            "action": "reconnect",
+        })));
+        let forced = f
+            .service
+            .check_instance_health(instance.id, true)
+            .await
+            .unwrap();
+        assert_eq!(forced.status, "degraded");
+        assert_eq!(forced.message.as_deref(), Some("token expired"));
+        assert_eq!(forced.action.as_deref(), Some("reconnect"));
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 2);
+
+        // Once stale, the next check calls the guest again.
+        f.clock.advance(chrono::TimeDelta::minutes(11));
+        f.runtime.push(GuestCallResult::Health(json!({
+            "status": "unauthorized",
+            "message": null,
+            "action": null,
+        })));
+        let fresh = f
+            .service
+            .check_instance_health(instance.id, false)
+            .await
+            .unwrap();
+        assert_eq!(fresh.status, "unauthorized");
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), 3);
+
+        // A pre-1.5 contract (or one without the typed exports) reports
+        // unsupported without calling the guest.
+        let unsupported_slug = "health-unsupported";
+        f.service
+            .install_sideload(
+                basic_manifest(unsupported_slug, json!({})),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let unsupported_instance = instances::default_instance(f.db_conn(), unsupported_slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let calls_before = f.runtime.state.lock().unwrap().calls.len();
+        let result = f
+            .service
+            .check_instance_health(unsupported_instance.id, false)
+            .await
+            .unwrap();
+        assert_eq!(result.status, "unsupported");
+        assert_eq!(result.checked_at, None);
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), calls_before);
+
+        // A disabled instance reports disabled without caching or calling.
+        let disabled = instances::update(
+            f.db_conn(),
+            &unsupported_instance,
+            instances::InstanceChanges {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let result = f
+            .service
+            .check_instance_health(disabled.id, true)
+            .await
+            .unwrap();
+        assert_eq!(result.status, "disabled");
+        let map = f
+            .service
+            .instance_health_status_map(std::slice::from_ref(&disabled));
+        assert_eq!(map[&disabled.id].status, "disabled");
+        assert_eq!(f.runtime.state.lock().unwrap().calls.len(), calls_before);
+
+        // A plugin that is not running (or lacks a plugin) is unreachable,
+        // with the error message cached.
+        f.service.deactivate(unsupported_slug).await;
+        let stopped = instances::update(
+            f.db_conn(),
+            &disabled,
+            instances::InstanceChanges {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let result = f
+            .service
+            .check_instance_health(stopped.id, true)
+            .await
+            .unwrap();
+        assert_eq!(result.status, "unreachable");
+        assert!(result.message.is_some());
+        assert_eq!(result.checked_at, Some(f.clock.now()));
+
+        // The scheduler performs the immediate boot check for enabled
+        // instances and stops cleanly.
+        let scheduled_slug = "health-scheduled";
+        f.service
+            .install_sideload(
+                basic_manifest(scheduled_slug, json!({"setup": true})),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let scheduled_instance = instances::default_instance(f.db_conn(), scheduled_slug)
+            .await
+            .unwrap()
+            .unwrap();
+        // Only the scheduled plugin's instance is enabled, so the shared
+        // fake guest queue always answers its check.
+        for record in [&instance, &stopped] {
+            instances::update(
+                f.db_conn(),
+                record,
+                instances::InstanceChanges {
+                    enabled: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        f.runtime.push(GuestCallResult::Health(json!({
+            "status": "ok",
+            "message": null,
+            "action": null,
+        })));
+        let service = Arc::new(f.service.clone());
+        service.spawn_instance_health_scheduler();
+        for _ in 0..200 {
+            let map = service.instance_health_status_map(std::slice::from_ref(&scheduled_instance));
+            if map[&scheduled_instance.id].status == "ok" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let map = service.instance_health_status_map(std::slice::from_ref(&scheduled_instance));
+        assert_eq!(map[&scheduled_instance.id].status, "ok");
+        service.stop_instance_health_scheduler();
     }
 }
 

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, SecondsFormat, TimeDelta, Timelike, Utc};
 use mydia_db::{Backend, DbError};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
@@ -460,6 +461,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     };
     let now = inner.jobs.now();
     let backend = inner.jobs.db().backend();
+    let failed_attempt = matches!(&ran, Ran::Outcome(Outcome::Error(_)) | Ran::Crashed(_));
     let (ack, error) = decide(&job, &*worker, ran, backend, now)?;
     if let Some(text) = &error {
         tracing::error!(
@@ -482,15 +484,37 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
             return None;
         }
     }
+    let event_error = if failed_attempt { error.clone() } else { None };
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     inner.publish(JobFinished {
         id: job.id,
         worker: job.worker.clone(),
         queue: job.queue.clone(),
         attempt: job.attempt,
         state,
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        duration_ms,
         error,
     });
+    if let Some(error_message) = event_error {
+        // `Mydia.Jobs.Broadcaster`'s exception handler (`Events.job_failed/3`).
+        inner.publish(ActivityRecord {
+            category: "system".to_owned(),
+            kind: "job.failed".to_owned(),
+            actor_type: Some("job".to_owned()),
+            actor_id: Some(job.worker.clone()),
+            resource_type: None,
+            resource_id: None,
+            severity: Severity::Error,
+            metadata: json!({
+                "job_name": job.worker,
+                "error_message": error_message,
+                "queue": job.queue,
+                "attempt": job.attempt,
+                "max_attempts": job.max_attempts,
+                "args": job.args,
+            }),
+        });
+    }
     Some(state)
 }
 

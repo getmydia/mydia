@@ -44,6 +44,7 @@
 )]
 
 pub mod account_links;
+pub mod accounts_hooks;
 pub mod api;
 pub mod capabilities;
 pub mod configs;
@@ -55,6 +56,7 @@ pub mod error;
 pub mod event_selection;
 pub mod frame_token;
 pub mod grants;
+pub mod health;
 pub mod hooks;
 pub mod host_functions;
 pub mod index;
@@ -147,6 +149,9 @@ impl Feature for PluginsFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
+            accounts_hooks::AccountsHooks::new(ctx.db.clone()),
+        ))?;
         let service = build_service(ctx, None, None);
         services.insert(service)
     }
@@ -154,6 +159,7 @@ impl Feature for PluginsFeature {
     fn start(&self, state: &AppState) {
         if let Some(service) = state.services.get::<PluginsService>() {
             service.start_dispatcher();
+            service.spawn_instance_health_scheduler();
         }
     }
 
@@ -177,6 +183,7 @@ impl Feature for PluginsFeature {
     fn stop(&self, state: &AppState) -> BoxedFuture {
         if let Some(service) = state.services.get::<PluginsService>() {
             service.stop_dispatcher();
+            service.stop_instance_health_scheduler();
         }
         Box::pin(async {})
     }
@@ -234,6 +241,9 @@ impl Feature for ConfiguredPluginsFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
+            accounts_hooks::AccountsHooks::new(ctx.db.clone()),
+        ))?;
         let service = build_service(ctx, Some(self.runtime.clone()), self.hooks.clone());
         services.insert(service)
     }
@@ -241,6 +251,7 @@ impl Feature for ConfiguredPluginsFeature {
     fn start(&self, state: &AppState) {
         if let Some(service) = state.services.get::<PluginsService>() {
             service.start_dispatcher();
+            service.spawn_instance_health_scheduler();
         }
     }
 
@@ -264,6 +275,7 @@ impl Feature for ConfiguredPluginsFeature {
     fn stop(&self, state: &AppState) -> BoxedFuture {
         if let Some(service) = state.services.get::<PluginsService>() {
             service.stop_dispatcher();
+            service.stop_instance_health_scheduler();
         }
         Box::pin(async {})
     }

@@ -9,6 +9,7 @@ pub mod entities;
 pub mod errors;
 pub mod event_feed;
 pub mod graphql;
+pub mod health;
 pub mod hooks;
 pub mod jobs;
 pub mod jobs_admin;
@@ -24,6 +25,7 @@ pub mod visibility;
 pub use activity::{
     ActivityCategory, ActivityCreated, ActivityPage, ActivityQuery, ActivityView, DatePreset,
 };
+pub use health::{HealthAlert, HealthAlerts};
 pub use service::{System, SystemError};
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -64,9 +66,10 @@ impl Feature for SystemFeature {
 
     /// Registers the slot that keeps the running activity recorder and the
     /// update-check cache.
-    fn provide(&self, _ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+    fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert(Arc::new(RecorderSlot::default()))?;
-        services.insert(Arc::new(update_check::UpdateCheckSlot::default()))
+        services.insert(Arc::new(update_check::UpdateCheckSlot::default()))?;
+        services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))
     }
 
     /// Starts the uptime clock and the activity recorder.
@@ -75,6 +78,10 @@ impl Feature for SystemFeature {
         let recorder = recorder::spawn(state.db.clone(), state.events.clone(), state.clock.clone());
         if let Some(slot) = state.services.get::<RecorderSlot>() {
             *slot.lock() = Some(recorder);
+        }
+        if let Some(alerts) = state.services.get::<HealthAlerts>() {
+            alerts.configure(state.services.clone());
+            alerts.spawn_scheduler();
         }
     }
 
@@ -98,6 +105,9 @@ impl Feature for SystemFeature {
 
     /// Stores the activity records still pending.
     fn stop(&self, state: &AppState) -> BoxedFuture {
+        if let Some(alerts) = state.services.get::<HealthAlerts>() {
+            alerts.stop_scheduler();
+        }
         let recorder = state
             .services
             .get::<RecorderSlot>()

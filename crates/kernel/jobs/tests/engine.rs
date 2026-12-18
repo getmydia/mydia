@@ -18,6 +18,7 @@ use common::{TestWorker, env, t0};
 use mydia_db::harness::backends;
 use mydia_db::{Backend, harness::execute_all};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_jobs::events::{JobFinished, JobStarted};
 use mydia_jobs::{
     CronEntry, Engine, JobState, JobsConfig, JobsError, Outcome, Unique, UniqueStates, Worker,
@@ -609,6 +610,95 @@ async fn publishes_job_events() {
     let f = finished.try_recv().unwrap();
     assert_eq!(f.state, JobState::Retryable);
     assert!(f.error.unwrap().contains("{:error, \"no\"}"));
+}
+
+#[tokio::test]
+async fn failed_attempts_publish_job_failed_activity_like_the_broadcaster() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let bus = EventBus::new(64);
+        let mut failed = bus.subscribe::<ActivityRecord>();
+        let crash = WorkerDef::new("Mydia.Jobs.FixtureCrashFail").max_attempts(1);
+        let cancel = WorkerDef::new("Mydia.Jobs.FixtureCancelFail");
+        let discard = WorkerDef::new("Mydia.Jobs.FixtureDiscardFail");
+        let ok = WorkerDef::new("Mydia.Jobs.FixtureOkFail");
+        let engine = Engine::builder(e.jobs.clone())
+            .workers([
+                TestWorker::with_backoff(FAIL, 300, |_| Outcome::Error("boom".into()))
+                    as Arc<dyn Worker>,
+                TestWorker::new(crash, |_| panic!("kaboom")),
+                TestWorker::new(cancel, |_| Outcome::Cancel("nope".into())),
+                TestWorker::new(discard, |_| Outcome::Discard("gone".into())),
+                TestWorker::new(ok, |_| Outcome::Ok),
+            ])
+            .events(bus)
+            .manual()
+            .build()
+            .unwrap();
+        let error_id = e
+            .jobs
+            .insert(FAIL.new_job(json!({"x": 1})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        for (def, args) in [
+            (crash, json!({"kind": "crash"})),
+            (cancel, json!({"kind": "cancel"})),
+            (discard, json!({"kind": "discard"})),
+            (ok, json!({"kind": "ok"})),
+        ] {
+            e.jobs.insert(def.new_job(args)).await.unwrap();
+        }
+        engine.drain("default").await.unwrap();
+
+        let mut records = Vec::new();
+        while let Ok(record) = failed.try_recv() {
+            records.push(record);
+        }
+        assert_eq!(records.len(), 2, "{backend:?}: {records:?}");
+        let error = records
+            .iter()
+            .find(|record| record.actor_id.as_deref() == Some(FAIL.name))
+            .expect("error record");
+        assert_eq!(error.category, "system");
+        assert_eq!(error.kind, "job.failed");
+        assert_eq!(error.actor_type.as_deref(), Some("job"));
+        assert_eq!(error.resource_type, None);
+        assert_eq!(error.severity, Severity::Error);
+        assert_eq!(error.metadata["job_name"], json!(FAIL.name));
+        assert_eq!(error.metadata["queue"], json!("default"));
+        assert_eq!(error.metadata["attempt"], json!(1));
+        assert_eq!(error.metadata["max_attempts"], json!(3));
+        assert_eq!(error.metadata["args"], json!({"x": 1}));
+        assert_eq!(
+            error.metadata["error_message"],
+            json!("** (Oban.PerformError) Mydia.Jobs.FixtureFail failed with {:error, \"boom\"}")
+        );
+        let crashed = records
+            .iter()
+            .find(|record| record.actor_id.as_deref() == Some(crash.name))
+            .expect("crash record");
+        assert_eq!(crashed.kind, "job.failed");
+        assert_eq!(crashed.metadata["attempt"], json!(1));
+        assert_eq!(crashed.metadata["max_attempts"], json!(1));
+        assert_eq!(
+            crashed.metadata["error_message"],
+            json!("** (RuntimeError) kaboom")
+        );
+
+        // A retryable failure emits again on the next failed attempt; a
+        // successful attempt emits nothing.
+        e.clock.advance(TimeDelta::seconds(300));
+        engine.stage().await.unwrap();
+        engine.drain("default").await.unwrap();
+        let retry = failed.try_recv().expect("retry attempt record");
+        assert_eq!(retry.actor_id.as_deref(), Some(FAIL.name));
+        assert_eq!(retry.metadata["attempt"], json!(2));
+        assert!(retry.metadata["error_message"].is_string());
+        assert!(failed.try_recv().is_err());
+        let _ = error_id;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

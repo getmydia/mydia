@@ -28,7 +28,7 @@ use crate::account_links;
 use crate::configs::{ConfigRecord, Origin};
 use crate::connections;
 use crate::device_flow::{self, Codes, DeviceFlowOptions, PollResult};
-use crate::error::{PluginError, PluginErrorType};
+use crate::error::PluginError;
 use crate::frame_token;
 use crate::index;
 use crate::instances::{self, InstanceChanges, InstanceRecord, RemoteAccount};
@@ -1436,40 +1436,14 @@ async fn check_health(
     let existing = instances::get_in_slug(&state.db, &slug, id)
         .await?
         .ok_or_else(|| ApiError::not_found("instance not found"))?;
-    if !existing.enabled {
-        return Ok(Json(json!({
-            "status": "disabled",
-            "message": Value::Null,
-            "action": Value::Null,
-            "checked_at": Value::Null,
-        })));
-    }
-    match svc.invoke_check_health(&slug, id).await {
-        Ok(crate::runtime::GuestCallResult::Health(health)) => Ok(Json(json!({
-            "status": health.get("status").and_then(Value::as_str).unwrap_or("unreachable"),
-            "message": health.get("message"),
-            "action": health.get("action"),
-            "checked_at": state.clock.now(),
-        }))),
-        Ok(_) => Ok(Json(json!({
-            "status": "unreachable",
-            "message": "health check returned an unexpected result",
-            "action": Value::Null,
-            "checked_at": state.clock.now(),
-        }))),
-        Err(error) if error.kind == PluginErrorType::Unsupported => Ok(Json(json!({
-            "status": "unsupported",
-            "message": Value::Null,
-            "action": Value::Null,
-            "checked_at": Value::Null,
-        }))),
-        Err(error) => Ok(Json(json!({
-            "status": "unreachable",
-            "message": error.message,
-            "action": Value::Null,
-            "checked_at": state.clock.now(),
-        }))),
-    }
+    let _ = existing;
+    let result = svc.check_instance_health(id, true).await?;
+    Ok(Json(json!({
+        "status": result.status,
+        "message": result.message,
+        "action": result.action,
+        "checked_at": result.checked_at,
+    })))
 }
 
 #[utoipa::path(

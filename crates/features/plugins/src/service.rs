@@ -61,6 +61,11 @@ pub struct PluginsService {
     pub(crate) runtime: Arc<PluginRuntime>,
     pub(crate) hooks: Arc<dyn PlatformHooks>,
     dispatcher: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
+    /// Recently dispatched `activity.record` fingerprints, so the stored
+    /// `activity.created` copy the recorder publishes afterwards is not
+    /// dispatched a second time.
+    pending_records: Arc<StdMutex<Vec<(String, std::time::Instant)>>>,
+    pub(crate) health: Arc<crate::health::InstanceHealthState>,
     pub(crate) setup_sessions: Arc<StdMutex<HashMap<Uuid, crate::setup::SetupSession>>>,
 }
 
@@ -94,6 +99,8 @@ impl PluginsService {
             runtime,
             hooks,
             dispatcher: Arc::new(StdMutex::new(None)),
+            pending_records: Arc::new(StdMutex::new(Vec::new())),
+            health: Arc::new(crate::health::InstanceHealthState::default()),
             setup_sessions: Arc::new(StdMutex::new(HashMap::new())),
         }
     }
@@ -411,6 +418,9 @@ impl PluginsService {
         let path = dir.join(format!("{underscored}.wasm"));
         if let Some(bytes) = read_within(&dir, &path) {
             return Ok(bytes);
+        }
+        if let Some(bytes) = embedded_artifact(&config.slug) {
+            return Ok(bytes.to_vec());
         }
         Err(PluginError::invalid_config(format!(
             "plugin {} has no artifact to activate",
@@ -1536,31 +1546,19 @@ impl PluginsService {
     }
 
     async fn dispatch_envelope(&self, envelope: mydia_events::Envelope) {
-        let Some(event_type) = envelope
-            .payload
-            .get("event")
-            .and_then(Value::as_str)
-            .or_else(|| envelope.payload.get("type").and_then(Value::as_str))
-            .map(str::to_owned)
-        else {
+        let Some(event) = PluginEvent::from_bus_envelope(&envelope) else {
             return;
         };
-        if !manifest::EVENT_CATALOG.contains(&event_type.as_str()) {
+        if !manifest::EVENT_CATALOG.contains(&event.event_type.as_str()) {
             return;
         }
-        let origin = envelope
-            .payload
-            .get("origin")
-            .and_then(Value::as_str)
-            .or_else(|| {
-                envelope
-                    .payload
-                    .get("metadata")
-                    .and_then(|m| m.get("origin"))
-                    .and_then(Value::as_str)
-            })
-            .map(str::to_owned);
-        let event = PluginEvent::from_envelope(&event_type, &envelope.payload);
+        if envelope.topic == "activity.record" {
+            self.remember_record(&event);
+        } else if envelope.topic == "activity.created" && self.consume_record(&event) {
+            return;
+        }
+        let origin = event.origin.clone();
+        let event_type = event.event_type.clone();
         let _ = shelves::mark_stale(&self.db, &self.registry, &event, self.clock.now()).await;
         let plugins = self.registry.list();
         for plugin in plugins {
@@ -1582,6 +1580,34 @@ impl PluginsService {
                 }
             });
         }
+    }
+
+    fn remember_record(&self, event: &PluginEvent) {
+        let fingerprint = record_fingerprint(event);
+        let mut pending = self
+            .pending_records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        pending.retain(|(_, at)| now.duration_since(*at) < std::time::Duration::from_secs(5));
+        pending.push((fingerprint, now));
+    }
+
+    /// True when `event` matches a recently dispatched `activity.record` (one
+    /// entry consumed), meaning the recorder's `activity.created` copy.
+    fn consume_record(&self, event: &PluginEvent) -> bool {
+        let fingerprint = record_fingerprint(event);
+        let mut pending = self
+            .pending_records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        pending.retain(|(_, at)| now.duration_since(*at) < std::time::Duration::from_secs(5));
+        if let Some(index) = pending.iter().position(|(fp, _)| *fp == fingerprint) {
+            pending.remove(index);
+            return true;
+        }
+        false
     }
 
     /// Dispatches an event directly (used by tests and `after_start` hooks).
@@ -1649,6 +1675,35 @@ const EMBEDDED_MANIFESTS: [(&str, &str); 3] = [
         include_str!("../bundled/webhook_notifier.json"),
     ),
 ];
+
+/// The bundled plugin `.wasm` artifacts Elixir ships in `priv/plugins`,
+/// compiled into the binary beside the embedded manifests.
+const EMBEDDED_ARTIFACTS: [(&str, &[u8]); 3] = [
+    ("plex.wasm", include_bytes!("../bundled/plex.wasm")),
+    (
+        "simkl_sync.wasm",
+        include_bytes!("../bundled/simkl_sync.wasm"),
+    ),
+    (
+        "webhook_notifier.wasm",
+        include_bytes!("../bundled/webhook_notifier.wasm"),
+    ),
+];
+
+/// The embedded artifact for `slug`, unless `MYDIA_BUNDLED_PLUGINS_DIR`
+/// selects an explicit directory (which then is the only bundled source).
+fn embedded_artifact(slug: &str) -> Option<&'static [u8]> {
+    if std::env::var_os("MYDIA_BUNDLED_PLUGINS_DIR").is_some() {
+        return None;
+    }
+    let underscored = underscored(slug);
+    let expected = format!("{underscored}.wasm");
+    let literal = format!("{slug}.wasm");
+    EMBEDDED_ARTIFACTS
+        .iter()
+        .find(|(name, _)| *name == expected || *name == literal)
+        .map(|(_, bytes)| *bytes)
+}
 
 /// Every bundled manifest as `(label, JSON text)`: the `*.json` files of
 /// [`bundled_dir`], then the embedded manifests of slugs it does not shadow.
@@ -1774,6 +1829,50 @@ impl PluginEvent {
             origin,
         }
     }
+
+    /// Reads a real bus envelope into a plugin event. The shapes the bus
+    /// carries are:
+    ///
+    /// * `activity.created`: `{"event": ActivityView}`, where `ActivityView`
+    ///   spells the event type as `type` (Elixir's `{:event_created, %Event{}}`
+    ///   after the row is stored).
+    /// * `activity.record`: the flat [`ActivityRecord`], where the type is
+    ///   spelled `kind` (the pre-insert record).
+    /// * a plain payload with a top-level string `event` or `type`.
+    pub fn from_bus_envelope(envelope: &mydia_events::Envelope) -> Option<Self> {
+        let payload = &envelope.payload;
+        if let Some(inner) = payload.get("event").filter(|value| value.is_object()) {
+            let event_type = inner
+                .get("type")
+                .and_then(Value::as_str)
+                .or_else(|| inner.get("kind").and_then(Value::as_str))?;
+            return Some(Self::from_envelope(event_type, inner));
+        }
+        if let Some(event_type) = payload.get("event").and_then(Value::as_str) {
+            return Some(Self::from_envelope(event_type, payload));
+        }
+        if let Some(kind) = payload.get("kind").and_then(Value::as_str) {
+            return Some(Self::from_envelope(kind, payload));
+        }
+        let event_type = payload.get("type").and_then(Value::as_str)?;
+        Some(Self::from_envelope(event_type, payload))
+    }
+}
+
+/// Canonical identity of a record across its `activity.record` and stored
+/// `activity.created` representations.
+fn record_fingerprint(event: &PluginEvent) -> String {
+    serde_json::to_string(&json!({
+        "kind": event.event_type,
+        "category": event.category,
+        "severity": event.severity,
+        "actor_type": event.actor_type,
+        "actor_id": event.actor_id,
+        "resource_type": event.resource_type,
+        "resource_id": event.resource_id,
+        "metadata": if event.metadata.is_null() { json!({}) } else { event.metadata.clone() },
+    }))
+    .unwrap_or_default()
 }
 
 /// Builds the dispatcher payload (`Plugins.build_payload/1`).

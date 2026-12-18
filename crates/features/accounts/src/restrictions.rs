@@ -130,6 +130,9 @@ impl Accounts {
                 })
             })
             .await?;
+        if let Some(hook) = self.plugin_user_data() {
+            hook.reset_shelves(user_id).await;
+        }
         self.events.publish(RestrictionsChanged { user_id });
         Ok(restrictions)
     }
@@ -142,6 +145,9 @@ impl Accounts {
             .exec(self.db.conn())
             .await?;
         if deleted.rows_affected > 0 {
+            if let Some(hook) = self.plugin_user_data() {
+                hook.reset_shelves(user_id).await;
+            }
             self.events.publish(RestrictionsChanged { user_id });
         }
         Ok(())

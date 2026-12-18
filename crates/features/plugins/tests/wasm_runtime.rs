@@ -663,3 +663,26 @@ async fn page_invocation_times_out_when_guest_sleeps_past_deadline() {
     assert_eq!(err.kind, mydia_plugins::PluginErrorType::Timeout, "{err}");
     assert!(started.elapsed() < std::time::Duration::from_secs(2));
 }
+
+const BUNDLED_PLEX: &[u8] = include_bytes!("../bundled/plex.wasm");
+const BUNDLED_SIMKL: &[u8] = include_bytes!("../bundled/simkl_sync.wasm");
+const BUNDLED_WEBHOOK: &[u8] = include_bytes!("../bundled/webhook_notifier.wasm");
+
+#[tokio::test]
+async fn embedded_bundled_plugins_compile_and_run_in_the_host() {
+    let runtime = WasmtimeRuntime::new();
+    for (slug, bytes) in [
+        ("plex", BUNDLED_PLEX),
+        ("simkl_sync", BUNDLED_SIMKL),
+        ("webhook-notifier", BUNDLED_WEBHOOK),
+    ] {
+        let contract = runtime.validate_component(bytes).await.unwrap();
+        assert!(
+            contract >= ContractVersion::V15,
+            "{slug} should declare at least the 1.5 host contract"
+        );
+        runtime.start_plugin(slug, bytes).await.unwrap();
+        assert!(runtime.running(slug));
+        assert_eq!(runtime.contract_version(slug), Some(contract));
+    }
+}

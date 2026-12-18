@@ -1,14 +1,53 @@
 //! Download client health checks and the 5-minute result cache
 //! (`Mydia.Downloads.ClientHealth`).
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::clients::adapter_for;
 use crate::error::DownloadsError;
-use crate::model::{ClientConfig, HealthResult};
+use crate::model::{ClientConfig, HealthResult, HealthStatus};
 use crate::service::{CachedHealth, Downloads, HEALTH_TTL_SECONDS};
 
+/// Background client health checks run every 2 minutes
+/// (`ClientHealth.@check_interval`).
+pub const CLIENT_HEALTH_CHECK_INTERVAL: Duration = Duration::from_mins(2);
+
 impl Downloads {
+    /// Starts the immediate boot check and the 2-minute loop
+    /// (`ClientHealth` init plus the boot `refresh_all_clients/0`).
+    pub fn spawn_health_scheduler(&self) {
+        let mut slot = self
+            .health_scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.is_some() {
+            return;
+        }
+        let service = self.clone();
+        let handle = tokio::spawn(async move {
+            let _ = service.refresh_all_client_health();
+            let mut interval = tokio::time::interval(CLIENT_HEALTH_CHECK_INTERVAL);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                let _ = service.refresh_all_client_health();
+            }
+        });
+        *slot = Some(handle);
+    }
+
+    /// Stops the background client health checks.
+    pub fn stop_health_scheduler(&self) {
+        if let Some(handle) = self
+            .health_scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            handle.abort();
+        }
+    }
+
     async fn perform_health_check(&self, config: &ClientConfig) -> HealthResult {
         let adapter = adapter_for(config.client_type);
         let adapter_config = config.adapter_config();
@@ -111,5 +150,27 @@ impl Downloads {
             }
         });
         Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl mydia_system::hooks::DownloadClientHealthSource for Downloads {
+    async fn statuses(&self) -> Result<Vec<String>, String> {
+        let map = self
+            .client_health_status_map()
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(map
+            .into_values()
+            .map(|health| {
+                match health.status {
+                    HealthStatus::Healthy => "healthy",
+                    HealthStatus::Unhealthy => "unhealthy",
+                    HealthStatus::Unknown => "unknown",
+                    HealthStatus::Disabled => "disabled",
+                }
+                .to_owned()
+            })
+            .collect())
     }
 }

@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use chrono::{TimeDelta, TimeZone as _, Utc};
 use mydia_accounts::entities::users;
+use mydia_accounts::hooks::{PluginUserData, UserPluginCleanup};
 use mydia_accounts::{
     Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User,
 };
@@ -23,6 +24,31 @@ use sea_orm::EntityTrait as _;
 use sea_orm::sea_query::Expr;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
+
+#[derive(Default)]
+struct RecordingHook {
+    resets: std::sync::Mutex<Vec<Uuid>>,
+    prepared: std::sync::Mutex<Vec<Uuid>>,
+    swept: std::sync::Mutex<Vec<UserPluginCleanup>>,
+}
+
+#[async_trait::async_trait]
+impl PluginUserData for RecordingHook {
+    async fn reset_shelves(&self, user_id: Uuid) {
+        self.resets.lock().unwrap().push(user_id);
+    }
+
+    async fn prepare_user_deletion(&self, user_id: Uuid) -> UserPluginCleanup {
+        self.prepared.lock().unwrap().push(user_id);
+        UserPluginCleanup {
+            links: vec![(Uuid::nil(), Uuid::max())],
+        }
+    }
+
+    async fn sweep_user_cleanup(&self, cleanup: UserPluginCleanup) {
+        self.swept.lock().unwrap().push(cleanup);
+    }
+}
 
 fn service(db: &Db) -> (Accounts, Arc<FixedClock>, EventBus) {
     let clock = Arc::new(FixedClock::new(
@@ -763,5 +789,76 @@ async fn update_profile_validates_like_elixir() {
             "display_name",
             "should be at most 100 character(s)",
         );
+    }
+}
+
+#[tokio::test]
+async fn plugin_user_data_hook_follows_restriction_changes_and_user_deletion() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let clock = Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap(),
+        ));
+        let events = EventBus::new(16);
+        let hook = Arc::new(RecordingHook::default());
+        let accounts =
+            Accounts::new(test_db.db().clone(), clock, events).with_plugin_user_data(hook.clone());
+
+        let admin = accounts
+            .create_first_admin(new_user("root", Role::Admin, Some("password1")))
+            .await
+            .unwrap();
+        let user = accounts
+            .create_user(new_user("viewer", Role::User, None))
+            .await
+            .unwrap();
+
+        // A refused restriction change resets nothing.
+        accounts
+            .set_restrictions(admin.id, vec!["movie".to_owned()], Some(12))
+            .await
+            .unwrap_err();
+        assert!(hook.resets.lock().unwrap().is_empty());
+
+        accounts
+            .set_restrictions(user.id, vec!["movie".to_owned()], Some(12))
+            .await
+            .unwrap();
+        assert_eq!(*hook.resets.lock().unwrap(), vec![user.id]);
+        accounts.clear_restrictions(user.id).await.unwrap();
+        assert_eq!(*hook.resets.lock().unwrap(), vec![user.id, user.id]);
+        // Clearing again when no restriction exists is a no-op.
+        accounts.clear_restrictions(user.id).await.unwrap();
+        assert_eq!(*hook.resets.lock().unwrap(), vec![user.id, user.id]);
+
+        let actor = principal(&admin);
+        accounts.delete_user(&actor, user.id).await.unwrap();
+        assert_eq!(*hook.prepared.lock().unwrap(), vec![user.id]);
+        {
+            let swept = hook.swept.lock().unwrap();
+            assert_eq!(swept.len(), 1);
+            assert_eq!(swept[0].links, vec![(Uuid::nil(), Uuid::max())]);
+        }
+
+        // A delete refused by a foreign key prepares cleanup but never sweeps.
+        let carol = accounts
+            .create_user(new_user("carol", Role::User, None))
+            .await
+            .unwrap();
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "INSERT INTO media_requests (id, media_type, title, status, requester_id, \
+                 inserted_at, updated_at) VALUES ('{}', 'movie', 'T', 'pending', '{}', \
+                 '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                Uuid::new_v4(),
+                carol.id
+            )],
+        )
+        .await;
+        let refused = accounts.delete_user(&actor, carol.id).await;
+        assert!(matches!(refused, Err(AccountsError::Conflict(_))));
+        assert_eq!(hook.swept.lock().unwrap().len(), 1);
+        assert_eq!(hook.prepared.lock().unwrap().last(), Some(&carol.id));
     }
 }

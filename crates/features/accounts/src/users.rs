@@ -4,7 +4,7 @@
 //! `Mydia.Accounts.AdminGuard`.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
 use futures_core::future::BoxFuture;
@@ -26,6 +26,7 @@ use crate::AccountsError;
 use crate::crypto::jwt::Issuer;
 use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
+use crate::hooks::PluginUserData;
 
 const SETUP_DONE: &str = "setup already completed";
 /// `AdminUsersLive.role_update_error/1`.
@@ -51,6 +52,9 @@ pub struct Accounts {
     pub(crate) events: EventBus,
     /// The Guardian signer (`server.guardian_secret_key`).
     pub(crate) issuer: Option<Arc<Issuer>>,
+    /// The `PluginUserData` hook, installed once every feature is provided
+    /// (`Feature::start`); shared by every clone of this service.
+    plugin_user_data: Arc<OnceLock<Arc<dyn PluginUserData>>>,
 }
 
 impl fmt::Debug for Accounts {
@@ -325,7 +329,27 @@ impl Accounts {
             clock,
             events,
             issuer: None,
+            plugin_user_data: Arc::new(OnceLock::new()),
         }
+    }
+
+    /// Installs the `PluginUserData` hook found in `Services`, if any. Only
+    /// the first call has an effect.
+    pub fn set_plugin_user_data(&self, hook: Option<Arc<dyn PluginUserData>>) {
+        if let Some(hook) = hook {
+            let _ = self.plugin_user_data.set(hook);
+        }
+    }
+
+    /// The same service with `hook` installed (tests and boot wiring).
+    #[must_use]
+    pub fn with_plugin_user_data(self, hook: Arc<dyn PluginUserData>) -> Self {
+        let _ = self.plugin_user_data.set(hook);
+        self
+    }
+
+    pub(crate) fn plugin_user_data(&self) -> Option<&Arc<dyn PluginUserData>> {
+        self.plugin_user_data.get()
     }
 
     /// The same service, signing tokens with `issuer`.
@@ -490,6 +514,10 @@ impl Accounts {
         if !actor.is_admin() {
             return Err(AccountsError::Forbidden);
         }
+        let cleanup = match self.plugin_user_data() {
+            Some(hook) => Some(hook.prepare_user_deletion(id).await),
+            None => None,
+        };
         let result = self
             .txn(move |txn| {
                 Box::pin(async move {
@@ -504,12 +532,18 @@ impl Accounts {
                 })
             })
             .await;
-        match result {
+        let result = match result {
             Err(AccountsError::Db(DbError::Query(err))) if is_foreign_key_violation(&err) => {
                 Err(AccountsError::Conflict(DELETE_FAILED.to_owned()))
             }
             other => other,
+        };
+        if result.is_ok()
+            && let (Some(hook), Some(cleanup)) = (self.plugin_user_data(), cleanup)
+        {
+            hook.sweep_user_cleanup(cleanup).await;
         }
+        result
     }
 
     /// Sets a password without checking the old one (admin reset).

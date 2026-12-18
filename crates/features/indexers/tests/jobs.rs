@@ -541,6 +541,17 @@ async fn insert_media_item_year(
     .await;
 }
 
+async fn set_movie_availability(db: &mydia_db::Db, id: Uuid, metadata: &str, level: Option<&str>) {
+    let level = level.map_or_else(|| "NULL".to_owned(), |l| format!("'{l}'"));
+    execute_all(
+        db,
+        &[&format!(
+            "UPDATE media_items SET metadata = '{metadata}', minimum_availability = {level} WHERE id = '{id}'"
+        )],
+    )
+    .await;
+}
+
 async fn insert_episode(
     db: &mydia_db::Db,
     id: Uuid,
@@ -1573,6 +1584,168 @@ async fn automatic_search_applies_min_seeders_setting_and_emits_no_results() {
             .unwrap();
         assert_eq!(backoff.last_failure_reason.as_deref(), Some("no_results"));
         assert_eq!(backoff.failure_count, 1);
+    }
+}
+
+#[tokio::test]
+async fn movie_search_respects_minimum_availability_and_records_skipped_unavailable() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Glass Harbor 2031 1080p WEB-DL x264", "glass", 50, None)]),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let quality = QualityService::new(
+            env.db.db().clone(),
+            env.config.clone(),
+            EventBus::new(16),
+            env.clock.clone(),
+        );
+        let profile = create_profile(&quality, "Any 1080p", standards(&["1080p"]), 0, 100).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item_year(env.db.db(), movie_id, "movie", "Glass Harbor", 2031, true).await;
+        assign_profile(env.db.db(), movie_id, profile.id).await;
+        set_movie_availability(
+            env.db.db(),
+            movie_id,
+            r#"{"release_date":"2031-03-01"}"#,
+            None,
+        )
+        .await;
+
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let (state, events) = build_state_with(&env, |services, _| {
+            services
+                .insert::<dyn QualityDirectory>(Arc::new(quality.clone()))
+                .unwrap();
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let mut activity = events.subscribe::<ActivityRecord>();
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == MOVIE_SEARCH.name)
+            .unwrap();
+
+        // The automatic sweep skips an unavailable movie without searching.
+        assert_eq!(
+            worker
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        assert!(grab.calls.lock().unwrap().is_empty());
+        assert!(
+            drain_activity(&mut activity)
+                .iter()
+                .all(|record| record.kind != "search.skipped_unavailable")
+        );
+
+        // A specific search waits and records why, with the default
+        // "released" level's theatrical-plus-90-days date.
+        assert_eq!(
+            worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": movie_id}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        assert!(grab.calls.lock().unwrap().is_empty());
+        let records = drain_activity(&mut activity);
+        let skipped: Vec<_> = records
+            .iter()
+            .filter(|record| record.kind == "search.skipped_unavailable")
+            .collect();
+        assert_eq!(skipped.len(), 1, "{records:?}");
+        let event = skipped[0];
+        assert_eq!(event.category, "search");
+        assert_eq!(event.actor_type.as_deref(), Some("job"));
+        assert_eq!(event.actor_id.as_deref(), Some("movie_search"));
+        assert_eq!(event.resource_type.as_deref(), Some("media_item"));
+        assert_eq!(event.resource_id, Some(movie_id));
+        assert_eq!(event.metadata["title"], json!("Glass Harbor"));
+        assert_eq!(event.metadata["media_type"], json!("movie"));
+        assert_eq!(event.metadata["level"], json!("released"));
+        assert_eq!(event.metadata["eligible_on"], json!("2031-05-30"));
+
+        // The movie's own level overrides the global setting.
+        set_movie_availability(
+            env.db.db(),
+            movie_id,
+            r#"{"release_date":"2031-03-01"}"#,
+            Some("in_cinemas"),
+        )
+        .await;
+        assert_eq!(
+            worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({"mode": "specific", "media_item_id": movie_id, "recheck": true}),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let records = drain_activity(&mut activity);
+        let event = records
+            .iter()
+            .find(|record| record.kind == "search.skipped_unavailable")
+            .unwrap();
+        assert_eq!(event.metadata["level"], json!("in_cinemas"));
+        assert_eq!(event.metadata["eligible_on"], json!("2031-03-01"));
+
+        // A user search (ignore_availability) bypasses the gate.
+        assert_eq!(
+            worker
+                .perform(&job(
+                    MOVIE_SEARCH.name,
+                    json!({
+                        "mode": "specific",
+                        "media_item_id": movie_id,
+                        "ignore_availability": true,
+                    }),
+                ))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].0, "Glass Harbor 2031 1080p WEB-DL x264");
+        drop(calls);
+        let records = drain_activity(&mut activity);
+        assert!(
+            records
+                .iter()
+                .any(|record| record.kind == "search.completed")
+        );
+        assert!(
+            records
+                .iter()
+                .all(|record| record.kind != "search.skipped_unavailable")
+        );
+
+        // "announced" never waits, so the automatic sweep includes it.
+        set_movie_availability(
+            env.db.db(),
+            movie_id,
+            r#"{"release_date":"2031-03-01"}"#,
+            Some("announced"),
+        )
+        .await;
+        assert_eq!(
+            worker
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        assert_eq!(grab.calls.lock().unwrap().len(), 2);
     }
 }
 

@@ -17,6 +17,7 @@ mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-net = { path = "../../kernel/net" }
 mydia-quality = { path = "../quality" }
+mydia-system = { path = "../system" }
 regex.workspace = true
 roxmltree.workspace = true
 scraper.workspace = true

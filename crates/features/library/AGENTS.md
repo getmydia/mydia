@@ -67,6 +67,11 @@ Ports of `Mydia.Jobs.MediaImport` and `Mydia.Jobs.MediaRematch`; download state 
 - `SIMPLIFIED(job:Mydia.Jobs.MediaRematch)`: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); media-server notify and download broadcast are not ported.
 - Tests: `tests/media_import.rs`, `tests/media_rematch.rs` (both backends, temp dirs, a fake `DownloadImporter`); `crates/features/downloads/tests/importer.rs` covers the real hook.
 
+## Minimum availability and health roots
+
+- `minimum_availability`: `Mydia.Media.MinimumAvailability` (`status_for`, `Library::availability_status`/`availability_statuses`): the movie's own `minimum_availability` override or the global level; `announced` never waits, `in_cinemas` waits for `release_date`, `released` for the earliest of digital/physical/theatrical+90 days, and a movie with metadata carrying an unreleased TMDB status waits until a date is known. Used by `MovieSearch` for the `search.skipped_unavailable` gate.
+- `health_hooks`: `LibraryRootHealth` implements system's `dyn LibraryRootHealthSource` for fatal alerts; asks `LibraryPathDirectory::list` for enabled local roots (skips `s3://`), probes each with a 5-second `DirProbe` timeout and reports missing/timeout roots. `library`'s `start` configures it with `Library::from_state`.
+
 ## Calendar, iCal feed and home (`src/calendar.rs`, `src/ics.rs`, `src/home.rs`)
 
 - `calendar(p, from, to, CalendarKind::{All,Movie,TvShow}, monitored_only) -> Vec<CalendarEntry>` (Elixir `Calendar.list_entries/3`): `CalendarEntry` has the Elixir struct's fields (`id`, `type` `episode`/`movie`, `air_date`, `title`, `season_number`, `episode_number`, `media_item_id`, `media_item_title`, `media_item_type`, `has_files`, `has_downloads`, `monitored`, `status`, `poster_path`, `backdrop_path`, `still_path`; no player `files`).

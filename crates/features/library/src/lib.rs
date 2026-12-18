@@ -18,6 +18,7 @@ pub mod files;
 pub mod filter;
 pub mod franchise;
 pub mod graphql;
+pub mod health_hooks;
 pub mod home;
 pub mod hooks;
 pub mod ics;
@@ -30,6 +31,7 @@ mod library_status;
 pub mod listing;
 pub mod maintenance;
 pub mod match_media;
+pub mod minimum_availability;
 pub mod pages;
 pub mod posters;
 mod quality_hooks;
@@ -134,7 +136,18 @@ impl Feature for LibraryFeature {
         let scorer: Arc<dyn duplicates::ProfileScorer> =
             Arc::new(quality_hooks::QualityProfileScorer { directory });
         services.insert(scorer)?;
+        let roots = Arc::new(health_hooks::LibraryRootHealth::new());
+        services.insert::<dyn mydia_system::hooks::LibraryRootHealthSource>(roots.clone())?;
+        services.insert(roots)?;
         Ok(())
+    }
+
+    /// Wires the local-root probe with this slice's library (`LibraryFeature::
+    /// provide` registered it before the services froze).
+    fn start(&self, state: &AppState) {
+        if let Some(roots) = state.services.get::<health_hooks::LibraryRootHealth>() {
+            roots.configure(Library::from_state(state));
+        }
     }
 
     /// Elixir enqueues the one-shot `HdrBackfill`, `MonitoringRepair`, and

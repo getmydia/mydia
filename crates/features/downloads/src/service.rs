@@ -50,6 +50,7 @@ pub struct Downloads {
     pub(crate) status_cache: Arc<Mutex<HashMap<String, CachedClientStatuses>>>,
     pub(crate) seedbox: Arc<crate::seedbox::SeedboxState>,
     pub(crate) status_wait: Duration,
+    pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
 
 impl Downloads {
@@ -65,6 +66,7 @@ impl Downloads {
             status_cache: Arc::default(),
             seedbox: Arc::default(),
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
+            health_scheduler: Arc::default(),
         }
     }
 
@@ -99,6 +101,7 @@ impl Downloads {
                 status_cache: Arc::default(),
                 seedbox: Arc::default(),
                 status_wait: DEFAULT_CLIENT_STATUS_WAIT,
+                health_scheduler: Arc::default(),
             },
         }
     }

@@ -2,6 +2,7 @@
 //! `download_initiation_failed`), published as `ActivityRecord`s on the
 //! `activity.record` topic.
 
+use chrono::NaiveDate;
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_library::api_items::{ApiEpisode, ApiItem};
@@ -71,6 +72,31 @@ impl EventTarget<'_> {
             metadata: self.metadata(metadata),
         });
     }
+}
+
+/// `Mydia.Media.MinimumAvailability.record_skip/2`: an automatic search for a
+/// movie waited for minimum availability.
+pub(crate) fn skipped_unavailable(
+    events: &EventBus,
+    item: &ApiItem,
+    level: &str,
+    eligible_on: Option<NaiveDate>,
+) {
+    events.publish(ActivityRecord {
+        category: "search".to_owned(),
+        kind: "search.skipped_unavailable".to_owned(),
+        actor_type: Some("job".to_owned()),
+        actor_id: Some("movie_search".to_owned()),
+        resource_type: Some("media_item".to_owned()),
+        resource_id: Some(item.id),
+        severity: Severity::Info,
+        metadata: json!({
+            "title": item.title,
+            "media_type": item.kind,
+            "level": level,
+            "eligible_on": eligible_on.map(|date| date.format("%Y-%m-%d").to_string()),
+        }),
+    });
 }
 
 /// `Mydia.Events.search_completed/3`.

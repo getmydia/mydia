@@ -55,3 +55,30 @@ pub trait DeviceDirectory: Send + Sync {
     /// Whether remote access is enabled, read per call.
     fn remote_access_enabled(&self) -> bool;
 }
+
+/// Plugin-owned per-user data that `accounts` resets or sweeps when a user's
+/// access changes or the user is deleted (`plugins` implements and registers
+/// this in `Services`).
+///
+/// Elixir calls these directly from `Mydia.Accounts` (`Shelves.reset_for_user/1`
+/// after a restriction change, `Connections.sweep_kv/1` after a user delete).
+/// The cleanup is collected before the delete (the account-link rows cascade
+/// with the user) and swept only once the delete succeeds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserPluginCleanup {
+    /// `(instance_id, account_link_id)` pairs whose reserved KV prefixes are
+    /// swept.
+    pub links: Vec<(Uuid, Uuid)>,
+}
+
+#[async_trait]
+pub trait PluginUserData: Send + Sync {
+    /// Drops the user's stored plugin shelves (`Shelves.reset_for_user/1`).
+    async fn reset_shelves(&self, user_id: Uuid);
+
+    /// Collects what to sweep before a user row is deleted.
+    async fn prepare_user_deletion(&self, user_id: Uuid) -> UserPluginCleanup;
+
+    /// Sweeps the collected plugin data after a successful user delete.
+    async fn sweep_user_cleanup(&self, cleanup: UserPluginCleanup);
+}
