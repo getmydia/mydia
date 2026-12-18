@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use mydia_library::hooks::{
     DownloadImportComplete, DownloadImportFailure, DownloadImporter, DownloadRecord,
-    DownloadSourceFile, LibraryPathData, LibraryPathDirectory,
+    DownloadSourceFile, LibraryPathData, LibraryPathDirectory, MediaServerNotifier,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -273,5 +273,23 @@ impl LibraryPathDirectory for TestPaths {
         id: &str,
     ) -> Result<std::collections::BTreeMap<String, String>, String> {
         Ok(self.categories.get(id).cloned().unwrap_or_default())
+    }
+}
+
+/// A `MediaServerNotifier` that records each `notify_all(path)` call.
+#[derive(Clone, Default)]
+pub struct RecordingNotifier(pub Arc<Mutex<Vec<Option<String>>>>);
+
+impl RecordingNotifier {
+    pub fn calls(&self) -> Vec<Option<String>> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[async_trait]
+impl MediaServerNotifier for RecordingNotifier {
+    async fn notify_all(&self, path: Option<&str>) -> Result<(), String> {
+        self.0.lock().unwrap().push(path.map(str::to_owned));
+        Ok(())
     }
 }

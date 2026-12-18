@@ -18,6 +18,7 @@ use async_trait::async_trait;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use chrono::Utc;
+use common::fakes::RecordingNotifier;
 use common::{Fixture, Item};
 use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
@@ -33,7 +34,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_jobs::{Engine, HistoryFilter, Jobs};
 use mydia_library::entities::{media_files, media_items};
-use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, MediaServerNotifier};
 use mydia_library::maintenance::move_item;
 use mydia_library::maintenance::sidecars;
 use mydia_library::maintenance::{
@@ -159,6 +160,15 @@ async fn make_state(
     trash_dir: Option<&str>,
     paths: Arc<dyn LibraryPathDirectory>,
 ) -> (AppState, Jobs, Engine) {
+    make_state_with(tdb, trash_dir, paths, None).await
+}
+
+async fn make_state_with(
+    tdb: &TestDb,
+    trash_dir: Option<&str>,
+    paths: Arc<dyn LibraryPathDirectory>,
+    notifier: Option<Arc<dyn MediaServerNotifier>>,
+) -> (AppState, Jobs, Engine) {
     let mut env = HashMap::new();
     if let Some(dir) = trash_dir {
         env.insert("MYDIA_TRASH_DIR".to_owned(), dir.to_owned());
@@ -173,6 +183,9 @@ async fn make_state(
     let jobs = Jobs::new(tdb.db().clone(), clock.clone());
     let mut builder = ServicesBuilder::default();
     builder.insert::<dyn LibraryPathDirectory>(paths).unwrap();
+    if let Some(notifier) = notifier {
+        builder.insert::<dyn MediaServerNotifier>(notifier).unwrap();
+    }
     builder.insert::<Jobs>(Arc::new(jobs.clone())).unwrap();
     builder
         .insert::<dyn Authenticator>(Arc::new(TestAuth))
@@ -302,8 +315,14 @@ async fn library_move_plans_previews_executes_and_handles_cancel() {
             TestPaths::lp(src_lp_id, src_dir.to_str().unwrap(), false, false),
             dst_lp.clone(),
         ]));
-        let (state, jobs, engine) =
-            make_state(&tdb, Some(trash_dir.to_str().unwrap()), paths).await;
+        let notifier = RecordingNotifier::default();
+        let (state, jobs, engine) = make_state_with(
+            &tdb,
+            Some(trash_dir.to_str().unwrap()),
+            paths,
+            Some(Arc::new(notifier.clone())),
+        )
+        .await;
         let lib = Library::from_state(&state);
 
         let item = media_items::Entity::find_by_id(DbUuid(item_id))
@@ -349,6 +368,12 @@ async fn library_move_plans_previews_executes_and_handles_cancel() {
         assert!(new_leftover.exists(), "dest leftover missing");
         assert!(!video_abs.exists(), "source video should be removed");
         assert!(!sidecar_abs.exists(), "source sidecar should be removed");
+        // `LibraryMove` ends with `MediaServerNotifier.notify_all(path: target.path)`.
+        assert_eq!(
+            notifier.calls(),
+            vec![Some(dst_dir.to_str().unwrap().to_owned())],
+            "{backend:?}"
+        );
 
         // Now test cancel / rollback when target library path is missing/disabled.
         let missing_lp = Uuid::new_v4();

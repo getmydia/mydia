@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{DateTime, TimeZone as _, Utc};
-use common::fakes::{FakeImporter, TestPaths};
+use common::fakes::{FakeImporter, RecordingNotifier, TestPaths};
 use common::{Episode, Fixture, Item, TS};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
@@ -138,6 +138,7 @@ struct Env {
     download_dir: PathBuf,
     importer: FakeImporter,
     upgrade: UpgradeDownloadsFixture,
+    notifier: RecordingNotifier,
     lib: Library,
     jobs: Jobs,
 }
@@ -167,11 +168,13 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
     )]));
     let importer = FakeImporter::default();
     let upgrade = UpgradeDownloadsFixture::default();
+    let notifier = RecordingNotifier::default();
     let clock = Arc::new(FixedClock::new(now()));
     let lib = Library::new(db.clone(), clock.clone(), EventBus::new(16))
         .with_library_paths(paths)
         .with_download_importer(Arc::new(importer.clone()))
-        .with_upgrade_downloads(Arc::new(upgrade.clone()));
+        .with_upgrade_downloads(Arc::new(upgrade.clone()))
+        .with_media_server_notifier(Arc::new(notifier.clone()));
     let jobs = Jobs::new(db.clone(), clock);
     Env {
         _test_db: test_db,
@@ -182,6 +185,7 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         download_dir,
         importer,
         upgrade,
+        notifier,
         lib,
         jobs,
     }
@@ -520,6 +524,8 @@ async fn movie_import_places_file_and_updates_download() {
         );
         assert!(state.removed_from_client, "{backend:?}");
         assert!(state.failures.is_empty());
+        // `MediaImport.finish_import/6` ends with `MediaServerNotifier.notify_all()`.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
     }
 }
 
@@ -778,6 +784,8 @@ async fn targeted_and_early_imports_use_target_files() {
         assert!(metadata.get("unresolved_files").is_none());
         assert!(metadata.get("import_candidates").is_none());
         drop(state);
+        // A targeted import notifies the media servers too.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
 
         // Partial (early) import: places files, keeps imported_at nil and
         // records early_imported metadata.
@@ -829,11 +837,50 @@ async fn targeted_and_early_imports_use_target_files() {
         assert_eq!(metadata["early_import_failed_paths"], json!([missing]));
         assert_eq!(metadata["season_pack"], true);
         drop(state);
+        // A partial import that placed a file notifies once.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
         assert!(std::path::Path::new(&source.path).exists());
         assert_eq!(e.query("SELECT id FROM media_files").await.len(), 1);
         assert_eq!(
             e.query("SELECT episode_id FROM media_files").await[0]["episode_id"],
             ep1.to_string()
         );
+    }
+}
+
+#[tokio::test]
+async fn a_partial_import_that_places_nothing_does_not_notify_media_servers() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx.insert_show(Item::new("Silo").library(e.lp_id)).await;
+        let ep1 = fx
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), None);
+        rec.completed_at = None;
+        rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let missing = e
+            .download_dir
+            .join("Silo.S01E01.gone.mkv")
+            .display()
+            .to_string();
+        let outcome = e
+            .perform(
+                json!({
+                    "download_id": download_id,
+                    "target_files": [{"path": missing, "episode_id": ep1}],
+                    "partial": true,
+                    "use_hardlinks": true,
+                }),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        // `if placed != [], do: MediaServerNotifier.notify_all()`.
+        assert!(e.notifier.calls().is_empty(), "{backend:?}");
     }
 }

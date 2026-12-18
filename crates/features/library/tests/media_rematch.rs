@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{DateTime, TimeZone as _, Utc};
-use common::fakes::{FakeImporter, TestPaths};
+use common::fakes::{FakeImporter, RecordingNotifier, TestPaths};
 use common::{Episode, Fixture, Item, TS};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
@@ -90,6 +90,7 @@ struct Env {
     lp_id: Uuid,
     library_root: PathBuf,
     importer: FakeImporter,
+    notifier: RecordingNotifier,
     lib: Library,
 }
 
@@ -115,10 +116,12 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         kind,
     )]));
     let importer = FakeImporter::default();
+    let notifier = RecordingNotifier::default();
     let clock = Arc::new(FixedClock::new(now()));
     let lib = Library::new(db.clone(), clock, EventBus::new(16))
         .with_library_paths(paths)
-        .with_download_importer(Arc::new(importer.clone()));
+        .with_download_importer(Arc::new(importer.clone()))
+        .with_media_server_notifier(Arc::new(notifier.clone()));
     Env {
         _test_db: test_db,
         db,
@@ -126,6 +129,7 @@ async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
         lp_id,
         library_root,
         importer,
+        notifier,
         lib,
     }
 }
@@ -238,6 +242,17 @@ async fn movie_rematch_moves_relinks_and_stamps_provenance() {
         assert_eq!(rows[0]["relative_path"], "Right Movie (2021)/movie.mkv");
         assert!(e.library_root.join("Right Movie (2021)/movie.mkv").exists());
         assert!(!e.library_root.join("Wrong Movie (2020)/movie.mkv").exists());
+        // `MediaRematch` notifies with the destination path (`notify_all(path: dest_path)`).
+        assert_eq!(
+            e.notifier.calls(),
+            vec![Some(
+                e.library_root
+                    .join("Right Movie (2021)/movie.mkv")
+                    .display()
+                    .to_string()
+            )],
+            "{backend:?}"
+        );
         assert_eq!(
             e.query(&format!(
                 "SELECT id FROM media_items WHERE id = '{old_movie}'"
