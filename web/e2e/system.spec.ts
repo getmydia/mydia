@@ -32,7 +32,9 @@ test("activity_lists_media_update", async ({ page }) => {
     await expect(row).toHaveCount(before + 1);
     const top = feed.getByRole("listitem").first();
     await expect(top).toContainText("Updated: The Matrix, monitoring disabled (Monitoring)");
-    await expect(top).toContainText("User");
+    // The detail page's monitoring toggle records Elixir's hard-coded actor
+    // system/media_context, not the signed-in user.
+    await expect(top).toContainText("System");
     await expect(top).toContainText("just now");
     expect(refetched).toBe(false);
     await top.getByText("View changes").click();
