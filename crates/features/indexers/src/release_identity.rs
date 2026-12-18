@@ -2,14 +2,14 @@
 //! `Mydia.Indexers.ReleaseIdentity.Target`).
 //!
 //! Decides whether a release name is the media item it was found for: its
-//! clean-title key must equal the item's title key (or an alternative title's)
-//! and, for movies, its year must be within one of the item's.
+//! parsed title, reduced to a `Mydia.Library.Text.match_key/1` key, equals the
+//! key of the item's title or one of its alternative titles and, for movies,
+//! its year is within one of the item's.
 //!
-//! SIMPLIFIED(indexers): the release-name
-//! parse (title, year, season, episodes) reads the common release shapes
-//! instead of Elixir's V3 `ReleaseParser` (which is not ported), and the
-//! target carries the item's title key only because the Library API's
-//! `ApiItem` does not expose `original_title`/`metadata.alternative_titles`.
+//! The release-name parse is the shared V3 `mydia_release_parser::parse`, the
+//! same parser `Mydia.Library.ReleaseParser` exposes. `ApiItem` carries the
+//! item's own title and year only, so `from_item` keys the title; callers
+//! holding alternative titles build a target through `from_parts`.
 
 use std::sync::LazyLock;
 
@@ -18,6 +18,7 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
 use mydia_library::api_items::ApiItem;
+use mydia_release_parser::ParsedFileInfo;
 
 /// Which media type the identity target belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,13 +43,27 @@ pub enum IdentityVerdict {
     MismatchYear,
 }
 
-/// A reduced release-name parse, enough for identity and season-pack checks.
+/// The V3 release-name parse reduced to what identity and season-pack checks
+/// need (`ParsedFileInfo`'s title, year, season and episodes).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParsedRelease {
     pub title: Option<String>,
     pub year: Option<i32>,
     pub season: Option<i32>,
+    /// V3's `Option<Vec<i32>>` normalized the way `ReleaseParser` normalizes
+    /// nil and `[]` to nil: a missing or empty episode list is empty here.
     pub episodes: Vec<i32>,
+}
+
+impl From<ParsedFileInfo> for ParsedRelease {
+    fn from(info: ParsedFileInfo) -> Self {
+        Self {
+            title: info.title,
+            year: info.year,
+            season: info.season,
+            episodes: info.episodes.unwrap_or_default(),
+        }
+    }
 }
 
 impl ParsedRelease {
@@ -164,36 +179,25 @@ fn strip_year_suffix(title: &str) -> String {
         .map_or_else(|| title.to_owned(), |re| re.replace(title, "").into_owned())
 }
 
-/// Removes leading group/site tags (`[Group]`, `【Site www.host】`).
+/// Removes leading group/site tags (`[Group]`, `【Site www.host】`,
+/// `［www.host］`). Rust `&str` is already valid UTF-8, so the fullwidth
+/// alternative needs no separate fallback.
 fn strip_leading_tags(title: &str) -> String {
-    let mut current = title.to_owned();
-    loop {
-        let mut changed = false;
-        for re in [
-            &*LEADING_TAGS_RE,
-            &*LEADING_FULLWIDTH_TAGS_RE,
-            &*LEADING_CJK_TAGS_RE,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let next = re.replace(&current, "").into_owned();
-            if next != current {
-                current = next;
-                changed = true;
-            }
-        }
-        if !changed {
-            return current;
-        }
-    }
+    LEADING_TAGS_RE
+        .as_ref()
+        .map_or_else(|| title.to_owned(), |re| re.replace(title, "").into_owned())
 }
 
 fn title_keys(title: &str) -> Vec<String> {
     let mut keys = Vec::new();
     for side in AKA_RE.as_ref().map_or_else(
         || vec![title.to_owned()],
-        |re| re.split(title).map(str::to_owned).collect(),
+        |re| {
+            re.split(title)
+                .filter(|side| !side.is_empty())
+                .map(str::to_owned)
+                .collect()
+        },
     ) {
         let tokens = match_tokens(&side);
         push_key(&mut keys, &tokens);
@@ -284,185 +288,19 @@ fn convert_roman_numerals(text: &str) -> String {
 
 static YEAR_SUFFIX_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"\s*\((19|20)\d{2}\)\s*$").ok());
-static LEADING_TAGS_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?i)^\s*\[[^\]]*\]\s*").ok());
-static LEADING_FULLWIDTH_TAGS_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^\s*【[^】]*www\.[^】]*】\s*").ok());
-static LEADING_CJK_TAGS_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^\s*［[^］]*www\.[^］]*］\s*").ok());
+/// Elixir's `@leading_tags`: one or more leading `[...]`/fullwidth site tags.
+static LEADING_TAGS_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*(?:(?:\[[^\]]*\]|【[^】]*www\.[^】]*】|［[^］]*www\.[^］]*］)\s*)+").ok()
+});
 static AKA_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?i)\s+a\.?k\.?a\.?\s+").ok());
 static YEAR_TOKEN_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^(19|20)\d{2}$").ok());
 
-// ---- Reduced release-name parsing for identity / season-pack checks ----
-
-static EXTENSION_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"\.[A-Za-z0-9]{2,4}$").ok());
-static GROUP_PREFIX_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^\s*(?:\[[^\]]*\]\s*)+").ok());
-static SITE_PREFIX_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^\s*(?:[\[\(\{]\s*www\.[\w.-]+\s*[\]\)\}]\s*|www\.[\w-]+(?:\.[\w-]+)*\s*[-–—:|]+\s*)",
-    )
-    .ok()
-});
-static SXXEYY_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:^|[^a-z0-9])s(\d{1,3})[\s._-]*e(\d{1,4})((?:[\s._-]*e\d{1,4})*)").ok()
-});
-static SPELLED_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:^|[^a-z0-9])season[\s._-]*(\d{1,3})[\s._-]*episode[\s._-]*(\d{1,4})").ok()
-});
-static CROSS_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:[^a-z0-9]|$)").ok());
-static BARE_EPISODE_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:^|[\s._-])ep?(\d{1,4})(?:[\s._-]|$)").ok());
-static ABSOLUTE_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^(.+?)\s+-\s+(\d{1,4})(?:v\d+)?(?:[^0-9]|$)").ok());
-static SEASON_PACK_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:^|[\s._-])s(\d{1,2})(?:[\s._-]|$)").ok());
-static YEAR_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?:^|[\s._\-\(\[])((?:19|20)\d{2})(?:[\s._\-\)\]]|$)").ok());
-static QUALITY_STOP_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:^|[\s._\-\[\(])(?:\d{3,4}p|4k|uhd|hdr\d*|bluray|blu-ray|bdrip|brrip|web-?dl|web-?rip|web|hdtv|dvdrip|remux|x26[45]|h\.?26[45]|hevc|avc|av1|aac|dts|proper|repack)(?:[\s._\-\]\)]|$)")
-        .ok()
-});
-static EPISODE_DIGITS_RE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\d+").ok());
-
-/// Parses a release name's title, year, season and episodes from the common
-/// release shapes.
+/// Parses a release name's title, year, season and episodes with the shared
+/// V3 parser (`ReleaseParser.parse/1`).
 pub fn parse_release_name(name: &str) -> ParsedRelease {
-    let stem = strip_extension(basename(name));
-    let site_stripped = SITE_PREFIX_RE
-        .as_ref()
-        .map_or_else(|| stem.to_owned(), |re| re.replace(stem, "").into_owned());
-    let had_group = GROUP_PREFIX_RE
-        .as_ref()
-        .is_some_and(|re| re.is_match(&site_stripped));
-    let s = GROUP_PREFIX_RE.as_ref().map_or_else(
-        || site_stripped.clone(),
-        |re| re.replace(&site_stripped, "").into_owned(),
-    );
-
-    let mark = find_marker(&s, had_group);
-    let year_match = YEAR_RE.as_ref().and_then(|re| {
-        re.captures_iter(&s).find_map(|caps| {
-            let group = caps.get(1)?;
-            let whole = caps.get(0)?;
-            let offset = whole.start() + (group.start() - whole.start());
-            let value: i32 = group.as_str().parse().ok()?;
-            (offset > 0).then_some((whole.start(), value))
-        })
-    });
-    let quality_pos = QUALITY_STOP_RE
-        .as_ref()
-        .and_then(|re| re.find(&s))
-        .map(|m| {
-            // The pattern may start with a separator; keep the separator in the cut
-            // so the title does not end in stray punctuation (clean_title trims it).
-            m.start()
-        });
-
-    let cut = [
-        mark.as_ref().map(|m| m.0),
-        year_match.map(|(start, _)| start),
-        quality_pos,
-    ]
-    .into_iter()
-    .flatten()
-    .min()
-    .unwrap_or(s.len());
-
-    let (season, episodes) = mark.map_or((None, Vec::new()), |(_, season, eps)| (season, eps));
-    ParsedRelease {
-        title: clean_title(&s[..cut]),
-        year: year_match.map(|(_, value)| value),
-        season,
-        episodes,
-    }
-}
-
-fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-fn strip_extension(name: &str) -> &str {
-    match EXTENSION_RE.as_ref().and_then(|re| re.find(name)) {
-        Some(m) if m.as_str()[1..].chars().any(|c| c.is_ascii_alphabetic()) => &name[..m.start()],
-        _ => name,
-    }
-}
-
-fn clean_title(raw: &str) -> Option<String> {
-    let s = if raw.contains(' ') {
-        raw.replace('_', " ")
-    } else {
-        raw.replace(['.', '_'], " ")
-    };
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s = s
-        .trim_end_matches(|c: char| c.is_whitespace() || "-([{–:,".contains(c))
-        .trim_start_matches(|c: char| c.is_whitespace() || "-)]}".contains(c))
-        .to_owned();
-    (!s.is_empty()).then_some(s)
-}
-
-fn marker_start(caps: &regex::Captures<'_>) -> usize {
-    let Some(whole) = caps.get(0) else {
-        return 0;
-    };
-    let first = caps.get(1).map_or(whole.start(), |m| m.start());
-    let prefix = &whole.as_str()[..first - whole.start()];
-    whole.start()
-        + prefix
-            .find(|ch: char| ch.is_ascii_alphanumeric())
-            .unwrap_or(prefix.len())
-}
-
-fn capture_number(caps: &regex::Captures<'_>, index: usize) -> Option<i32> {
-    caps.get(index)?.as_str().parse().ok()
-}
-
-fn find_marker(s: &str, had_group: bool) -> Option<(usize, Option<i32>, Vec<i32>)> {
-    if let Some(caps) = SXXEYY_RE.as_ref().and_then(|re| re.captures(s)) {
-        let mut episodes: Vec<i32> = capture_number(&caps, 2).into_iter().collect();
-        if let Some(tail) = caps.get(3) {
-            if let Some(digits) = EPISODE_DIGITS_RE.as_ref() {
-                episodes.extend(
-                    digits
-                        .find_iter(tail.as_str())
-                        .filter_map(|m| m.as_str().parse::<i32>().ok()),
-                );
-            }
-        }
-        return Some((marker_start(&caps), capture_number(&caps, 1), episodes));
-    }
-    for re in [&*SPELLED_RE, &*CROSS_RE].into_iter().flatten() {
-        if let Some(caps) = re.captures(s) {
-            return Some((
-                marker_start(&caps),
-                capture_number(&caps, 1),
-                capture_number(&caps, 2).into_iter().collect(),
-            ));
-        }
-    }
-    if let Some(caps) = BARE_EPISODE_RE.as_ref().and_then(|re| re.captures(s)) {
-        return Some((
-            marker_start(&caps),
-            Some(1),
-            capture_number(&caps, 1).into_iter().collect(),
-        ));
-    }
-    if had_group
-        && let Some(caps) = ABSOLUTE_RE.as_ref().and_then(|re| re.captures(s))
-        && let Some(episode) = capture_number(&caps, 2).filter(|n| !(1900..=2100).contains(n))
-    {
-        return Some((caps.get(1).map_or(0, |m| m.end()), Some(1), vec![episode]));
-    }
-    SEASON_PACK_RE
-        .as_ref()
-        .and_then(|re| re.captures(s))
-        .map(|caps| (marker_start(&caps), capture_number(&caps, 1), Vec::new()))
+    mydia_release_parser::parse(name).into()
 }
 
 /// Whether the release title reads as a season pack.
@@ -495,6 +333,520 @@ mod tests {
         let p = parse_release_name("Show.S01.1080p.WEB-DL");
         assert_eq!(p.title.as_deref(), Some("Show"));
         assert!(p.is_season_pack());
+    }
+
+    fn movie(title: &str, year: i32, alts: &[&str]) -> ReleaseIdentityTarget {
+        let mut titles = vec![title];
+        titles.extend_from_slice(alts);
+        ReleaseIdentityTarget::from_parts(IdentityKind::Movie, Some(year), &titles)
+    }
+
+    fn show(title: &str, alts: &[&str]) -> ReleaseIdentityTarget {
+        let mut titles = vec![title];
+        titles.extend_from_slice(alts);
+        ReleaseIdentityTarget::from_parts(IdentityKind::TvShow, None, &titles)
+    }
+
+    #[test]
+    fn check_with_a_parsed_title_matches_elixir_cases() {
+        // Port of test/mydia/indexers/release_identity_test.exs.
+        assert_eq!(
+            check(
+                "Moth Man.Far.from.Shore.2029.1080p.BluRay.x265-GROUP",
+                &movie("Moth-Man: Far From Shore", 2029, &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Starfall The Lantern And Ash 2031 1080p WEB-DL HEVC x265 5.1 GROUP",
+                &movie(
+                    "The Lantern and Ash",
+                    2031,
+                    &["Starfall: The Lantern and Ash"]
+                )
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Lantern Vale - Lantern Came Over For Dinner (01.06.2031)_1080p.mp4",
+                &movie("Lantern", 2031, &[])
+            ),
+            IdentityVerdict::MismatchTitle
+        );
+        assert_eq!(
+            check(
+                "Star.Harbor.Rising.S01E05.1080p.WEB-DL.x264-GROUP",
+                &show("Star Harbor", &[])
+            ),
+            IdentityVerdict::MismatchTitle
+        );
+        assert_eq!(
+            check(
+                "[geckyzz] Smoke Cat - S01E08 [WEB-DL 1080P AVC, AAC][E24BC7C7].mkv",
+                &show("Smoke Cat", &[])
+            ),
+            IdentityVerdict::Match
+        );
+
+        let harbor = movie("The Harbor's Edge", 2031, &[]);
+        assert_eq!(
+            check(
+                "The Harbor's Edge AKA Gang feng bian (2031)_1080p.mkv",
+                &harbor
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Gang.Feng.Bian.aka.The.Harbors.Edge.2031.1080p.WEB-DL-GROUP",
+                &harbor
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "港风边.The.Harbor's.Edge.2031.2160p.WEB-DL.DDP5.1.H265-GROUP",
+                &harbor
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "The.Harbor's.Edge.港风边.2031.1080p.WEB-DL.x264-GROUP",
+                &harbor
+            ),
+            IdentityVerdict::Match
+        );
+
+        assert_eq!(
+            check(
+                "The.Italian.Harbor.2031.1080p.WEB-DL.x264-GROUP",
+                &movie("The Italian Harbor", 2031, &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Multi Season Show.S01.COMPLETE.1080p.WEB-DL.x264-GROUP",
+                &show("Multi Season Show", &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Lantern Vale AKA Lantern Heaven (2031)_1080p.mkv",
+                &movie("Lantern", 2031, &[])
+            ),
+            IdentityVerdict::MismatchTitle
+        );
+        assert_eq!(
+            check(
+                "港风边.Lantern.Vale.2031.1080p.WEB-DL.x264-GROUP",
+                &movie("Lantern", 2031, &[])
+            ),
+            IdentityVerdict::MismatchTitle
+        );
+
+        let tide = movie("You and Me Against the Tide", 2031, &[]);
+        assert_eq!(
+            check(
+                "【高清影视之家发布 www.example.com】You.and.Me.Against.the.Tide.2031.1080p.AMZN.WEB-DL.H.264-GRP",
+                &tide
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "【高清影视之家发布 www.example.com】你我对抗潮水[简繁英字幕].You.and.Me.Against.the.Tide.2031.1080p.AMZN.WEB-DL.H.264-GRP",
+                &tide
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "［www.example.com］You.and.Me.Against.the.Tide.2031.1080p.WEB-DL-GRP",
+                &tide
+            ),
+            IdentityVerdict::Match
+        );
+
+        let quiet = show("Quiet Harbor: The Long Tide", &["Quiet Harbor"]);
+        assert_eq!(
+            check(
+                "Quiet.Harbor.S02.1080p.BluRay.REMUX.Dual-Audio.AVC.FLAC2.0-GRP",
+                &quiet
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check("Quiet.Harbor.Nights.S02.1080p.WEB-DL-GRP", &quiet),
+            IdentityVerdict::MismatchTitle
+        );
+    }
+
+    #[test]
+    fn check_without_a_parsed_title_matches_elixir_cases() {
+        assert_eq!(
+            check(
+                "2043.2031.1080p.BluRay.x264-GROUP",
+                &movie("2043", 2031, &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "2031-05-12 Lantern Vale (Harbor Chapter 1 Arrival) 1080p.mkv",
+                &movie("Lantern", 2031, &[])
+            ),
+            IdentityVerdict::MismatchTitle
+        );
+        assert_eq!(
+            check(
+                "2043.1990.1080p.BluRay.x264-GROUP",
+                &movie("2043", 2031, &[])
+            ),
+            IdentityVerdict::MismatchYear
+        );
+    }
+
+    #[test]
+    fn check_year_rule_matches_elixir_cases() {
+        assert_eq!(
+            check(
+                "Glass.Harbor.2030.1080p.WEBRip.x265-GROUP",
+                &movie("Glass Harbor", 2031, &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Night.Harbor.1994.1080p.BluRay.x264-GROUP",
+                &movie("Night Harbor", 2031, &[])
+            ),
+            IdentityVerdict::MismatchYear
+        );
+        assert_eq!(
+            check(
+                "Glass.Harbor.1080p.WEB-DL.x264-GROUP",
+                &movie("Glass Harbor", 2031, &[])
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check(
+                "Dark.Lantern.2019.S01E01.1080p.WEB.h264-GROUP",
+                &ReleaseIdentityTarget::from_parts(
+                    IdentityKind::TvShow,
+                    Some(2024),
+                    &["Dark Lantern"]
+                )
+            ),
+            IdentityVerdict::Match
+        );
+    }
+
+    #[test]
+    fn check_matches_elixir_identity_corpus() {
+        struct Row {
+            note: &'static str,
+            kind: IdentityKind,
+            title: &'static str,
+            year: i32,
+            alt_titles: &'static [&'static str],
+            release: &'static str,
+            expect: IdentityVerdict,
+        }
+
+        const MATCH: IdentityVerdict = IdentityVerdict::Match;
+        const TITLE: IdentityVerdict = IdentityVerdict::MismatchTitle;
+        const YEAR: IdentityVerdict = IdentityVerdict::MismatchYear;
+        let rows = [
+            Row {
+                note: "scene dotted movie",
+                kind: IdentityKind::Movie,
+                title: "Glass Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "Glass.Harbor.2031.1080p.WEB-DL.DDP5.1.H.264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "spaced name, parenthesized year",
+                kind: IdentityKind::Movie,
+                title: "Glass Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "Glass Harbor (2031) (1080p BluRay x265 HEVC 10bit AAC 5.1 Group)",
+                expect: MATCH,
+            },
+            Row {
+                note: "no year in the name",
+                kind: IdentityKind::Movie,
+                title: "Glass Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "Glass.Harbor.1080p.WEB-DL.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "year off by one",
+                kind: IdentityKind::Movie,
+                title: "Glass Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "Glass.Harbor.2030.1080p.WEBRip.x265-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "hyphenated title written with a space",
+                kind: IdentityKind::Movie,
+                title: "Moth-Man: Far From Shore",
+                year: 2029,
+                alt_titles: &[],
+                release: "Moth Man.Far.from.Shore.2029.1080p.BluRay.DDP5.1.x265.10bit-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "hyphenated title written as one word",
+                kind: IdentityKind::Movie,
+                title: "Moth-Man: Far From Shore",
+                year: 2029,
+                alt_titles: &[],
+                release: "Mothman.Far.From.Shore.2029.720p.WEBRip.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "apostrophe and number",
+                kind: IdentityKind::TvShow,
+                title: "Q-Force '97",
+                year: 2024,
+                alt_titles: &[],
+                release: "Q Force '97 (2024) Season 2 S02 (1080p DSNP WEB-DL x265 HEVC 10bit DDP 5.1 Group)",
+                expect: MATCH,
+            },
+            Row {
+                note: "ampersand spelled out",
+                kind: IdentityKind::Movie,
+                title: "Salt & Cedar",
+                year: 2031,
+                alt_titles: &[],
+                release: "Salt.and.Cedar.2031.1080p.WEBRip.x265-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "year-suffixed show title",
+                kind: IdentityKind::TvShow,
+                title: "Dark Lantern (2024)",
+                year: 2024,
+                alt_titles: &[],
+                release: "Dark.Lantern.2024.S02E02.1080p.HEVC.x265-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "site prefix the parser strips",
+                kind: IdentityKind::TvShow,
+                title: "Dark Lantern (2024)",
+                year: 2024,
+                alt_titles: &[],
+                release: "www.UIndex.org    -    Dark Lantern 2024 S02E03 Everything Quiet 1080p ATVP WEB-DL DDP5 1 H 264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "second site prefix style",
+                kind: IdentityKind::Movie,
+                title: "Quiet Orchard",
+                year: 2031,
+                alt_titles: &[],
+                release: "www.1TamilMV.top - Quiet Orchard (2031) HQ PreDVD - 1080p - x264 - [Tam + Tel + Hin + Eng] - HQ Clean - 5GB.mkv",
+                expect: MATCH,
+            },
+            Row {
+                note: "leading group tag",
+                kind: IdentityKind::TvShow,
+                title: "Smoke Cat",
+                year: 2025,
+                alt_titles: &[],
+                release: "[geckyzz] Smoke Cat - S01E08 [UNCENSORED, WEB-DL 1080P AVC, AAC][E24BC7C7].mkv",
+                expect: MATCH,
+            },
+            Row {
+                note: "leading group tag, subtitle after a dash",
+                kind: IdentityKind::TvShow,
+                title: "Ember Tide: Jobless Journey",
+                year: 2021,
+                alt_titles: &["Ember Tide"],
+                release: "[Kitsune] Ember Tide - Jobless Journey (2021) - S01 [Bluray-1080p][Opus 2.0][Dual Audio]",
+                expect: MATCH,
+            },
+            Row {
+                note: "short alternative title on a pack",
+                kind: IdentityKind::TvShow,
+                title: "Ember Tide: Jobless Journey",
+                year: 2021,
+                alt_titles: &["Ember Tide"],
+                release: "Ember.Tide.S02E01-E12.1080p.BluRay.REMUX.Dual-Audio.AVC.FLAC2.0-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "franchise prefix from an alternative title",
+                kind: IdentityKind::Movie,
+                title: "The Lantern and Ash",
+                year: 2031,
+                alt_titles: &["Starfall: The Lantern and Ash"],
+                release: "Starfall The Lantern And Ash 2031 1080p WEB-DL HEVC x265 5.1 GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "Roman numeral written as a digit",
+                kind: IdentityKind::Movie,
+                title: "Harbor Watch II",
+                year: 2031,
+                alt_titles: &[],
+                release: "Harbor.Watch.2.2031.1080p.BluRay.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "accents dropped",
+                kind: IdentityKind::Movie,
+                title: "Café Lumière",
+                year: 2031,
+                alt_titles: &[],
+                release: "Cafe.Lumiere.2031.1080p.WEB-DL.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "country suffix",
+                kind: IdentityKind::TvShow,
+                title: "The Ledger (US)",
+                year: 2029,
+                alt_titles: &[],
+                release: "The.Ledger.US.S01E01.1080p.WEB.h264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "numeric title the parser reads as a year",
+                kind: IdentityKind::Movie,
+                title: "2043",
+                year: 2031,
+                alt_titles: &[],
+                release: "2043.2031.1080p.BluRay.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "numeric-led title",
+                kind: IdentityKind::Movie,
+                title: "2071: A Long Night",
+                year: 2019,
+                alt_titles: &[],
+                release: "2071.A.Long.Night.2019.1080p.BluRay.x264-GROUP",
+                expect: MATCH,
+            },
+            Row {
+                note: "trailer: identity passes, trailer detection is a separate concern",
+                kind: IdentityKind::Movie,
+                title: "Glass Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "glass-harbor-2031-leaked-2031-theatrical-trailer-2-better-version_203106",
+                expect: MATCH,
+            },
+            Row {
+                note: "air-dated name the parser finds no title in",
+                kind: IdentityKind::Movie,
+                title: "Lantern",
+                year: 2031,
+                alt_titles: &[],
+                release: "2031-05-12 Lantern Vale (Harbor Chapter 1 Arrival) 1080p.mkv",
+                expect: TITLE,
+            },
+            Row {
+                note: "name that only starts with a short title",
+                kind: IdentityKind::Movie,
+                title: "Lantern",
+                year: 2031,
+                alt_titles: &[],
+                release: "Lantern Vale - Lantern Came Over For Dinner (01.06.2031)_1080p.mp4",
+                expect: TITLE,
+            },
+            Row {
+                note: "different show sharing the first word",
+                kind: IdentityKind::TvShow,
+                title: "Star Harbor",
+                year: 2025,
+                alt_titles: &[],
+                release: "Star.Rover.Odyssey.S01E05.Dusty.Harbor.Rag.1080p.AMZN.WEB-DL.DDP5.1.H.264-GROUP",
+                expect: TITLE,
+            },
+            Row {
+                note: "different show sharing a word",
+                kind: IdentityKind::TvShow,
+                title: "The New Seasons",
+                year: 2024,
+                alt_titles: &[],
+                release: "New Almanac S01-S03 (2018-)",
+                expect: TITLE,
+            },
+            Row {
+                note: "wanted title appears as an episode title",
+                kind: IdentityKind::TvShow,
+                title: "Ember",
+                year: 2024,
+                alt_titles: &[],
+                release: "Tidewater S01E04 Ember 1080p AMZN WEB-DL DDP 5.1 H 264-GROUP",
+                expect: TITLE,
+            },
+            Row {
+                note: "sequel of the wanted title",
+                kind: IdentityKind::Movie,
+                title: "Sandglass",
+                year: 2029,
+                alt_titles: &[],
+                release: "Sandglass.Part.Two.2031.1080p.WEB-DL.x264-GROUP",
+                expect: TITLE,
+            },
+            Row {
+                note: "same title, decades apart",
+                kind: IdentityKind::Movie,
+                title: "Night Harbor",
+                year: 2031,
+                alt_titles: &[],
+                release: "Night.Harbor.1994.1080p.BluRay.x264-GROUP",
+                expect: YEAR,
+            },
+            Row {
+                note: "accepted loss: second-language title appended",
+                kind: IdentityKind::Movie,
+                title: "The Salt Stars",
+                year: 2031,
+                alt_titles: &[],
+                release: "The Salt Stars - Le stelle di sale (2031)1080p x264 Ita hardsub ita MD eng - Group.mkv",
+                expect: TITLE,
+            },
+            Row {
+                note: "accepted loss: 'Complete' left in the title",
+                kind: IdentityKind::TvShow,
+                title: "The Widening",
+                year: 2015,
+                alt_titles: &[],
+                release: "The WIDENING   Complete Season 5 S05 (2020 2021)   1080p AMZN WEB-DL x264",
+                expect: TITLE,
+            },
+        ];
+
+        for row in rows {
+            let mut titles = vec![row.title];
+            titles.extend_from_slice(row.alt_titles);
+            let target = ReleaseIdentityTarget::from_parts(row.kind, Some(row.year), &titles);
+            assert_eq!(
+                check(row.release, &target),
+                row.expect,
+                "corpus row failed: {} ({})",
+                row.note,
+                row.release
+            );
+        }
     }
 
     #[test]

@@ -3,20 +3,17 @@
 //!
 //! Elixir answers these with its V3 `ReleaseParser` (`parse/2` with a
 //! `TargetContext` for the binding flags, `parse_with_path/2` for the
-//! season and episodes). That parser is not ported yet; this module reads
-//! the same signals from the shapes the gates see (scene names, `SxxEyy`,
-//! `NxM`, bare `Exx`, `[Group] Title - 12`, a season folder over the
-//! filename, a dated movie folder) and binds exactly as Elixir does:
-//! `Text.title_similarity/2` of the untargeted title against the item's
-//! names, unbound below 0.5, and a name with no title is unbound.
+//! season, episodes and binding flags). This module delegates to the shared
+//! `mydia_release_parser` port and builds its `TargetContext` from the
+//! media item the way `TargetContext.from_media_item/1` does.
 
 use std::sync::LazyLock;
 
+use mydia_release_parser::{ExternalIds, MediaType, ParseOptions, TargetContext};
 use regex::Regex;
 use serde_json::Value;
 
-use super::anchor::season_from_segment;
-use super::text::{title_similarity, title_token_coverage};
+use super::text::title_token_coverage;
 use crate::entities::media_items;
 
 /// The item a file is attached to, as the parser binds against it
@@ -25,50 +22,81 @@ use crate::entities::media_items;
 pub struct Target {
     pub title: String,
     pub alt_titles: Vec<String>,
+    pub media_type: MediaType,
+    pub year: Option<i32>,
+    pub known_seasons: Vec<i32>,
+    pub external_ids: ExternalIds,
+}
+
+fn metadata_alt_titles(metadata: Option<&str>) -> Vec<String> {
+    metadata
+        .and_then(|m| serde_json::from_str::<Value>(m).ok())
+        .and_then(|v| v.get("alternative_titles").cloned())
+        .and_then(|v| match v {
+            Value::Array(a) => Some(
+                a.into_iter()
+                    .filter_map(|t| t.as_str().map(str::to_owned))
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 impl Target {
-    /// `TargetContext.from_media_item/1`: the title, and the original title
-    /// and stored `alternative_titles` that differ from it.
+    /// `TargetContext.from_media_item/1`: the item's type, title, year,
+    /// original title, stored `alternative_titles` and external ids.
     pub fn from_item(item: &media_items::Model) -> Target {
-        Target::from_parts(
-            &item.title,
-            item.original_title.as_deref(),
-            item.metadata.as_deref(),
-        )
+        let stored = metadata_alt_titles(item.metadata.as_deref());
+        let media_type = match item.r#type.as_str() {
+            "movie" => MediaType::Movie,
+            "tv_show" => MediaType::TvShow,
+            _ => MediaType::Unknown,
+        };
+        Target {
+            title: item.title.clone(),
+            alt_titles: TargetContext::alt_titles(
+                &item.title,
+                item.original_title.as_deref(),
+                &stored,
+            ),
+            media_type,
+            year: item.year,
+            // `MediaItem` does not carry its episodes here; the duplicate
+            // gates never consult `season_out_of_range` (see eligibility).
+            known_seasons: Vec::new(),
+            external_ids: ExternalIds {
+                tmdb: item.tmdb_id.map(i64::from),
+                tvdb: item.tvdb_id.map(i64::from),
+                imdb: item.imdb_id.clone(),
+            },
+        }
     }
 
     /// [`Target::from_item`] from the item's title, original title and
-    /// metadata JSON.
+    /// metadata JSON (without a media item type, year or ids).
     pub fn from_parts(title: &str, original_title: Option<&str>, metadata: Option<&str>) -> Target {
-        let stored: Vec<String> = metadata
-            .and_then(|m| serde_json::from_str::<Value>(m).ok())
-            .and_then(|v| v.get("alternative_titles").cloned())
-            .and_then(|v| match v {
-                Value::Array(a) => Some(
-                    a.into_iter()
-                        .filter_map(|t| t.as_str().map(str::to_owned))
-                        .collect(),
-                ),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let mut alt_titles: Vec<String> = Vec::new();
-        for t in original_title.map(str::to_owned).into_iter().chain(stored) {
-            if !t.is_empty() && t != title && !alt_titles.contains(&t) {
-                alt_titles.push(t);
-            }
-        }
+        let stored = metadata_alt_titles(metadata);
         Target {
             title: title.to_owned(),
-            alt_titles,
+            alt_titles: TargetContext::alt_titles(title, original_title, &stored),
+            media_type: MediaType::Unknown,
+            year: None,
+            known_seasons: Vec::new(),
+            external_ids: ExternalIds::default(),
         }
     }
 
-    fn names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.title.as_str())
-            .chain(self.alt_titles.iter().map(String::as_str))
-            .filter(|t| !t.is_empty())
+    /// The parser's `TargetContext` for this item.
+    pub fn context(&self) -> TargetContext {
+        TargetContext {
+            media_type: self.media_type,
+            title: self.title.clone(),
+            year: self.year,
+            alt_titles: self.alt_titles.clone(),
+            known_seasons: self.known_seasons.clone(),
+            external_ids: self.external_ids.clone(),
+        }
     }
 }
 
@@ -82,253 +110,80 @@ pub struct Parsed {
     pub episodes: Vec<i32>,
 }
 
-macro_rules! pattern {
-    ($name:ident, $re:expr) => {
-        #[allow(
-            clippy::expect_used,
-            reason = "literal pattern is valid; covered by the tests below"
-        )]
-        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($re).expect("static pattern"));
-    };
-}
-
-pattern!(EXTENSION, r"\.[A-Za-z0-9]{2,4}$");
-pattern!(GROUP_PREFIX, r"^\s*(?:\[[^\]]*\]\s*)+");
-pattern!(
-    SITE_PREFIX,
-    r"(?i)^\s*(?:[\[\(\{]\s*www\.[\w.-]+\s*[\]\)\}]\s*|www\.[\w-]+(?:\.[\w-]+)*\s*[-–—:|]+\s*)"
-);
-pattern!(
-    SXXEYY,
-    r"(?i)(?:^|[^a-z0-9])s(\d{1,3})[\s._-]*e(\d{1,4})((?:[\s._-]*e\d{1,4})*)"
-);
-pattern!(
-    SPELLED,
-    r"(?i)(?:^|[^a-z0-9])season[\s._-]*(\d{1,3})[\s._-]*episode[\s._-]*(\d{1,4})"
-);
-pattern!(
-    CROSS,
-    r"(?i)(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:[^a-z0-9]|$)"
-);
-pattern!(BARE_EPISODE, r"(?i)(?:^|[\s._-])ep?(\d{1,4})(?:[\s._-]|$)");
-pattern!(ABSOLUTE, r"^(.+?)\s+-\s+(\d{1,4})(?:v\d+)?(?:[^0-9]|$)");
-pattern!(SEASON_PACK, r"(?i)(?:^|[\s._-])s(\d{1,2})(?:[\s._-]|$)");
-pattern!(
-    YEAR,
-    r"(?:^|[\s._\-\(\[])((?:19|20)\d{2})(?:[\s._\-\)\]]|$)"
-);
-pattern!(
-    QUALITY,
-    r"(?i)(?:^|[\s._\-\[\(])(\d{3,4}p|4k|uhd|hdr\d*|bluray|blu-ray|bdrip|brrip|web-?dl|web-?rip|web|hdtv|dvdrip|remux|x26[45]|h\.?26[45]|hevc|avc|av1|aac|dts|proper|repack)(?:[\s._\-\]\)]|$)"
-);
-pattern!(EPISODE_DIGITS, r"\d+");
-pattern!(FOLDER_TITLE, r"^(.+?)\s*(?:\((\d{4})\))?\s*$");
-pattern!(
-    EXTERNAL_IDS,
-    r"(?i)[\[{](?:tmdb|tvdb|imdb)(?:id)?-[^\]}\s]+[\]}]"
-);
-
-fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-fn stem(name: &str) -> &str {
-    match EXTENSION.find(name) {
-        Some(m) if m.as_str()[1..].chars().any(|c| c.is_ascii_alphabetic()) => &name[..m.start()],
-        _ => name,
-    }
-}
-
-/// A raw fragment as a title: dots and underscores are separators unless
-/// the fragment already has spaces; trailing separators and brackets go.
-fn clean_title(raw: &str) -> Option<String> {
-    let s = if raw.contains(' ') {
-        raw.replace('_', " ")
-    } else {
-        raw.replace(['.', '_'], " ")
-    };
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s = s
-        .trim_end_matches(|c: char| c.is_whitespace() || "-([{–:,".contains(c))
-        .trim_start_matches(|c: char| c.is_whitespace() || "-)]}".contains(c))
-        .to_owned();
-    (!s.is_empty()).then_some(s)
-}
-
-fn num(m: Option<regex::Match<'_>>) -> Option<i32> {
-    m?.as_str().parse().ok()
-}
-
-/// The episode marker in a name: where it starts, and its season and
-/// episodes. `SxxEyy`, `Season N Episode M`, `NxM`, a bare `Exx` (season 1,
-/// as `Resolver.parse_absolute_episode/1` defaults it), `[Group] Title - 12`
-/// (season 1), then a season pack `Sxx`.
-fn marker(s: &str, had_group: bool) -> Option<(usize, Option<i32>, Vec<i32>)> {
-    if let Some(c) = SXXEYY.captures(s) {
-        let mut eps: Vec<i32> = num(c.get(2)).into_iter().collect();
-        if let Some(tail) = c.get(3) {
-            eps.extend(
-                EPISODE_DIGITS
-                    .find_iter(tail.as_str())
-                    .filter_map(|m| m.as_str().parse::<i32>().ok()),
-            );
-        }
-        return Some((start_of(&c), num(c.get(1)), eps));
-    }
-    for re in [&*SPELLED, &*CROSS] {
-        if let Some(c) = re.captures(s) {
-            return Some((
-                start_of(&c),
-                num(c.get(1)),
-                num(c.get(2)).into_iter().collect(),
-            ));
+impl Parsed {
+    fn from_info(info: mydia_release_parser::ParsedFileInfo) -> Self {
+        Parsed {
+            title: info.title,
+            season: info.season,
+            episodes: info.episodes.unwrap_or_default(),
         }
     }
-    if let Some(c) = BARE_EPISODE.captures(s) {
-        return Some((start_of(&c), Some(1), num(c.get(1)).into_iter().collect()));
-    }
-    if had_group
-        && let Some(c) = ABSOLUTE.captures(s)
-        && let Some(ep) = num(c.get(2)).filter(|n| !(1900..=2100).contains(n))
-    {
-        return Some((c.get(1).map_or(0, |m| m.end()), Some(1), vec![ep]));
-    }
-    SEASON_PACK
-        .captures(s)
-        .map(|c| (start_of(&c), num(c.get(1)), Vec::new()))
 }
 
-/// `ReleaseParser.parse/2` on a filename, untargeted: the title (what comes
-/// before the first episode marker, year or quality token), season and
-/// episodes the name itself carries.
-// SIMPLIFIED(page:/admin/duplicates): Elixir parses with the V3 ReleaseParser;
-// this reads title, season and episodes from the common naming shapes only
-// (scene names, SxxEyy, NxM, bare Exx, `[Group] Title - 12`, season packs).
-// Unusual release names may parse differently. A full port replaces this with
-// the ported ReleaseParser.
+/// `ReleaseParser.parse/2` on a filename, untargeted, as the duplicate
+/// gates use it: the title, season and episodes the name itself carries.
 pub fn parse_filename(name: &str) -> Parsed {
-    let stem = stem(basename(name));
-    let stripped = SITE_PREFIX.replace(stem, "");
-    let had_group = GROUP_PREFIX.is_match(&stripped);
-    let s = GROUP_PREFIX.replace(&stripped, "").into_owned();
-    let mark = marker(&s, had_group);
-    let year = YEAR
-        .captures(&s)
-        .filter(|c| c.get(1).is_some_and(|y| y.start() > 0))
-        .and_then(|c| c.get(0))
-        .map(|m| m.start());
-    let quality = QUALITY.find(&s).map(|m| m.start());
-    let cut = [mark.as_ref().map(|m| m.0), year, quality]
-        .into_iter()
-        .flatten()
-        .min()
-        .unwrap_or(s.len());
-    let (season, episodes) = mark.map_or((None, Vec::new()), |(_, season, eps)| (season, eps));
-    Parsed {
-        title: clean_title(&s[..cut]),
-        season,
-        episodes,
-    }
+    Parsed::from_info(mydia_release_parser::parse(name))
 }
 
-/// Where a marker match starts, past the separator it was anchored on.
-fn start_of(c: &regex::Captures<'_>) -> usize {
-    let Some(whole) = c.get(0) else {
-        return 0;
-    };
-    let first = c.get(1).map_or(whole.start(), |m| m.start());
-    let prefix = &whole.as_str()[..first - whole.start()];
-    whole.start()
-        + prefix
-            .find(|ch: char| ch.is_ascii_alphanumeric())
-            .unwrap_or(prefix.len())
-}
-
-/// A folder name's title (`PathParser.parse_tv_show_folder/1`): the name
-/// without provider tags or a trailing `(year)`.
-fn folder_title(folder: &str) -> Option<(String, Option<i32>)> {
-    let stripped = EXTERNAL_IDS.replace_all(folder, "");
-    let c = FOLDER_TITLE.captures(stripped.trim())?;
-    let title = c.get(1)?.as_str().trim().to_owned();
-    let year = num(c.get(2)).filter(|y| (1900..=2100).contains(y));
-    (title.chars().count() >= 2).then_some((title, year))
-}
-
-const ROOT_FOLDERS: &[&str] = &[
-    "media",
-    "tv",
-    "shows",
-    "series",
-    "television",
-    "video",
-    "videos",
-    "library",
-    "content",
-    "data",
-    "home",
-    "usr",
-    "mnt",
-];
-
-/// The deepest season folder with a usable show folder above it
-/// (`PathParser.extract_from_path/1`): `(show folder, season)`.
-fn tv_structure(path: &str) -> Option<(&str, i32)> {
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let (_, dirs) = segments.split_last()?;
-    dirs.iter().enumerate().rev().find_map(|(i, seg)| {
-        let season = season_from_segment(seg)?;
-        let show = dirs.get(i.checked_sub(1)?)?;
-        let valid = !ROOT_FOLDERS.contains(&show.to_lowercase().as_str())
-            && show.chars().count() >= 2
-            && !show.starts_with('.');
-        valid.then_some((*show, season))
-    })
-}
-
-/// `ReleaseParser.parse_with_path/2`: the filename's parse, with the
-/// season folder's season (which wins) and the show or dated movie
-/// folder's title.
+/// `ReleaseParser.parse_with_path/2`: the filename's parse, enhanced with
+/// the season folder's season and the show or dated movie folder's title.
 pub fn parse_with_path(path: &str) -> Parsed {
-    let mut parsed = parse_filename(path);
-    if let Some((show, season)) = tv_structure(path) {
-        parsed.season = Some(season);
-        if let Some((title, _)) = folder_title(show) {
-            parsed.title = Some(title);
-        }
-    } else if let Some((dir, _)) = path.trim_start_matches('/').rsplit_once('/') {
-        let parent = dir.rsplit('/').next().unwrap_or(dir);
-        if let Some((title, Some(_))) = folder_title(parent) {
-            parsed.title = Some(title);
-            parsed.season = None;
-            parsed.episodes = Vec::new();
-        }
-    }
-    parsed
+    Parsed::from_info(mydia_release_parser::parse_with_path(path))
 }
 
-/// `Misfile.unbound?/2`: the filename's own title does not bind to the
-/// item (best similarity against its names below 0.5; no title at all is
-/// unbound).
-// SIMPLIFIED(page:/admin/duplicates): binding uses `title_similarity` of the
-// parsed title against the item's names (< 0.5 unbound), not the V3 parser's
-// TargetContext binding flags. A full port uses the ported ReleaseParser.
+/// `Misfile.unbound?/2`: the parser's own binding signal for the item
+/// (`binding_suspect` or a non-nil `parsed_title_unbound`).
 pub fn unbound(relative_path: &str, target: &Target) -> bool {
-    let Some(title) = parse_filename(relative_path).title else {
-        return true;
+    let context = target.context();
+    let options = ParseOptions {
+        standardize: false,
+        target: Some(&context),
     };
-    let best = target
-        .names()
-        .map(|n| title_similarity(&title, n))
-        .fold(0.0_f64, f64::max);
-    best < 0.5
+    let flags = mydia_release_parser::parse_with_path_options(relative_path, &options)
+        .engine_flags
+        .unwrap_or_default();
+    flags.binding_suspect || flags.parsed_title_unbound.is_some()
 }
 
 /// `Misfile.wrong_episode?/3`: the name gives a season or an episode that
 /// disagrees with the row. A missing number is no evidence.
+///
+/// The parser's target context does not change the parsed season or
+/// episodes (it locks title, year and type), so this compatible signature
+/// passes it through [`wrong_episode_for_target`] when the caller has one.
 pub fn wrong_episode(relative_path: &str, season: i32, episode: i32) -> bool {
-    let parsed = parse_with_path(relative_path);
-    parsed.season.is_some_and(|s| s != season)
-        || (!parsed.episodes.is_empty() && !parsed.episodes.contains(&episode))
+    wrong_episode_parsed(relative_path, season, episode, None)
+}
+
+/// `Misfile.wrong_episode?/3` with its `TargetContext`.
+pub fn wrong_episode_for_target(
+    relative_path: &str,
+    season: i32,
+    episode: i32,
+    target: &Target,
+) -> bool {
+    let context = target.context();
+    wrong_episode_parsed(relative_path, season, episode, Some(&context))
+}
+
+fn wrong_episode_parsed(
+    relative_path: &str,
+    season: i32,
+    episode: i32,
+    target: Option<&TargetContext>,
+) -> bool {
+    let options = ParseOptions {
+        standardize: false,
+        target,
+    };
+    let parsed = mydia_release_parser::parse_with_path_options(relative_path, &options);
+    let season_disagrees = parsed.season.is_some_and(|s| s != season);
+    let episode_disagrees = parsed
+        .episodes
+        .as_ref()
+        .is_some_and(|episodes| !episodes.is_empty() && !episodes.contains(&episode));
+    season_disagrees || episode_disagrees
 }
 
 /// `Misfile.title_uncovered?/2` (the scan's strict rule): the path's parsed
@@ -337,6 +192,9 @@ pub fn title_uncovered(relative_path: &str, target: &Target) -> bool {
     let Some(title) = parse_with_path(relative_path).title else {
         return false;
     };
+    if title.is_empty() {
+        return false;
+    }
     item_names(target)
         .iter()
         .all(|name| title_token_coverage(name, &title) < 0.75)
@@ -365,10 +223,7 @@ mod tests {
     use super::*;
 
     fn target(title: &str) -> Target {
-        Target {
-            title: title.to_owned(),
-            alt_titles: Vec::new(),
-        }
+        Target::from_parts(title, None, None)
     }
 
     #[test]
@@ -393,9 +248,13 @@ mod tests {
         let p = parse_filename("Gag Reel.mkv");
         assert_eq!(p.title.as_deref(), Some("Gag Reel"));
 
+        // Elixir's V3 parser (CORPUS_FAILURES.md, anime fansub cluster) keeps
+        // a leading `[Group]` bracket and a `- 12` absolute episode in the
+        // title rather than recognizing them; the old substitute special-cased
+        // both. Assert the Elixir parser's actual output.
         let p = parse_filename("[SubsPlease] Frieren - 12 (1080p).mkv");
-        assert_eq!(p.title.as_deref(), Some("Frieren"));
-        assert_eq!((p.season, p.episodes.as_slice()), (Some(1), &[12][..]));
+        assert_eq!(p.title.as_deref(), Some("Subsplease Frieren 12"));
+        assert_eq!((p.season, p.episodes.as_slice()), (None, &[][..]));
 
         let p = parse_filename("S03E24.mkv");
         assert_eq!(p.title, None);

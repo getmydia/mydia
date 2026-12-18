@@ -2676,7 +2676,7 @@ evidence = [
     "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
     "mydia-metadata::matcher::metadata_lookup_fetches_provider_metadata_and_matches_candidates",
 ]
-notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local or S3 roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy (promotion writes the item's `.nfo` sidecars through the `MediaNfoWriter` hook and reconciles sidecar subtitles), updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added."
+notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local or S3 roots with the scanner video extensions, rejects samples/trailers/extras via SampleDetector (`sample_or_extra?/1`) before candidate insertion, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy (promotion writes the item's `.nfo` sidecars through the `MediaNfoWriter` hook and reconciles sidecar subtitles), updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; promoted/created media items auto-classify their category through CategoryClassifier inside creation; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: media item creation publishes ItemUpdated rather than media_item.added."
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
@@ -2728,7 +2728,7 @@ evidence = [
     "mydia-library::scan::scan_reconciles_sidecar_subtitles_through_the_library_service",
     "mydia-settings::library_paths::record_scan_writes_the_scan_columns",
 ]
-notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. A successful scan reconciles sidecar subtitles through the `subtitles` hook (`Subtitles.Sidecars.reconcile_all/1`: owned sidecars adopted, vanished rows reaped, unreadable directories logged without reaping). With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max; the metadata slice registers `MetadataCandidateMatcher`). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser; sample/trailer/extra flags come from the SampleDetector port. Scans `s3://` library paths through `walk::scan_s3` (one prefix listing, skipping trash). SIMPLIFIED: EDL commercial segment reconciliation after a scan (`EdlSidecars`) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
+notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink, ensuring the row's episode link), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. A successful scan reconciles sidecar subtitles through the `subtitles` hook (`Subtitles.Sidecars.reconcile_all/1`: owned sidecars adopted, vanished rows reaped, unreadable directories logged without reaping). With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max; the metadata slice registers `MetadataCandidateMatcher`). Scans `s3://` library paths through `walk::scan_s3` (one prefix listing, skipping trash). SIMPLIFIED: EDL commercial segment reconciliation after a scan (`EdlSidecars`) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
@@ -2743,7 +2743,7 @@ evidence = [
     "mydia-downloads::importer::lists_files_maps_paths_and_reads_record_fields",
     "mydia-downloads::importer::records_success_failure_and_metadata_updates",
 ]
-notes = "Queue default, max_attempts 1000, unique 600 s on download_id+partial over incomplete states; an upgrade import sets supersedes_media_file_id through Upgrades.current_best_file_id/2 (episodes per file, movies with the sweep's target fallback) and blacklists a redundant same-size import onto its upgrade target through Upgrades.blacklist_redundant_upgrade/2; Args parse (download_id, target_files, save_path, snooze_count, use_hardlinks, rename_files, partial; move_source never read), backoff schedule 60..86400 s, 300 s snooze retries capped at 12, partial-mode waiting, cancellation on terminal failures and error on transient ones, targeted import bypassing the extension filter, early (partial) import recording early_imported_paths/episode_ids/failed_paths, file placement (hardlink/copy, conflict suffixes 1..10, reuse by size), destination confinement, media_files rows with filename quality metadata and download provenance, media_file_episodes links, unresolved-file flagging with match_status, candidate snapshots on failure, placement hardlink/copy summary, source consumption for non-seeding clients, job-folder cleanup, directory creation error handling, path-mapping mismatch suggestion search, client removal after success, NFO sidecar writing for a download with `media_item_id` through the `MediaNfoWriter` hook after success (targeted imports skip it, as Elixir does) and download row updates through the downloads slice's DownloadImporter hook. TESTS cover the worker logic with a fake hook; the real downloads hook is tested in mydia-downloads::importer. SIMPLIFIED: release-name parsing uses duplicates::names instead of the V3 ReleaseParser with a target context; sample/extra detection has folder and filename layers only (no duration/ffprobe layer) and candidate snapshots omit ContentProbe verdicts; the auto_reject search backoff reset is not ported (media-server notify runs through the `MediaServerNotifier` hook); episode minting/refresh uses MetadataLookup without title recovery; partial executing check treats any executing row as live (no Oban queue introspection)."
+notes = "Queue default, max_attempts 1000, unique 600 s on download_id+partial over incomplete states; an upgrade import sets supersedes_media_file_id through Upgrades.current_best_file_id/2 (episodes per file, movies with the sweep's target fallback) and blacklists a redundant same-size import onto its upgrade target through Upgrades.blacklist_redundant_upgrade/2; Args parse (download_id, target_files, save_path, snooze_count, use_hardlinks, rename_files, partial; move_source never read), backoff schedule 60..86400 s, 300 s snooze retries capped at 12, partial-mode waiting, cancellation on terminal failures and error on transient ones, targeted import bypassing the extension filter, early (partial) import recording early_imported_paths/episode_ids/failed_paths, file placement (hardlink/copy, conflict suffixes 1..10, reuse by size), destination confinement, media_files rows with filename quality metadata and download provenance, media_file_episodes links, unresolved-file flagging with match_status, candidate snapshots on failure, placement hardlink/copy summary, source consumption for non-seeding clients, job-folder cleanup, directory creation error handling, path-mapping mismatch suggestion search, client removal after success, NFO sidecar writing for a download with `media_item_id` through the `MediaNfoWriter` hook after success (targeted imports skip it, as Elixir does) and download row updates through the downloads slice's DownloadImporter hook. TESTS cover the worker logic with a fake hook; the real downloads hook is tested in mydia-downloads::importer. SIMPLIFIED: sample/extra detection has folder and filename layers only (no duration/ffprobe layer) and candidate snapshots omit ContentProbe verdicts; the auto_reject search backoff reset is not ported (media-server notify runs through the `MediaServerNotifier` hook); episode minting/refresh uses MetadataLookup without title recovery; partial executing check treats any executing row as live (no Oban queue introspection)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaReclassify"
@@ -2797,9 +2797,9 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.ShowFileRepair"
-status = "ported"
+status = "verified"
 evidence = ["mydia-library::repair_jobs::show_file_repair_relinks_demotes_skips_and_paginates"]
-notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) relinking loose TV files to episodes and demoting unmatched ones to `import_candidates` across keyset-paginated batches. SIMPLIFIED: parses episode filenames with `mydia_media_names` instead of Elixir V3 `ReleaseParser.parse/1`."
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) relinking loose TV files to episodes and demoting unmatched ones to `import_candidates` across keyset-paginated batches."
 
 [[entry]]
 id = "job:Mydia.Jobs.SidecarCleanup"
@@ -2832,6 +2832,21 @@ evidence = [
 notes = "Queue maintenance, max_attempts 3, no unique option; calls `Library::trash_cleanup` using `media.trash_retention_days` and scheduled daily at `0 5 * * *`."
 
 [[entry]]
+id = "module:Mydia.Library.ReleaseParser"
+status = "verified"
+evidence = [
+    "mydia-release-parser::corpus_test::sonarr_and_radarr_corpus_pass_rate_meets_elixir_baseline",
+    "mydia-release-parser::parity_test::parses_basic_movie_with_year_and_quality",
+    "mydia-release-parser::port_test::parses_basic_movie_with_year_and_quality",
+    "mydia-release-parser::release_parser_test::parse_movie_release_name",
+    "mydia-release-parser::tokenizer_test::every_token_byte_offset_and_length_slices_back_to_its_value",
+    "mydia-release-parser::resolver_test::show_name_s01e01_1080p_x264_produces_type_title_season_episodes_quality",
+    "mydia-release-parser::episode_title_test::recovers_a_dash_separated_episode_title",
+    "mydia-release-parser::quality_hdr_test::dolby_vision_keeps_its_hdr_base",
+]
+notes = "V3 ReleaseParser ported module-for-module into the shared crate crates/shared/mydia_release_parser (the 15 parser modules plus PathParser/SampleDetector/Text/Hdr helpers): tokenizer, vocabulary, classifier, resolver, title assembly, release group, episode title, target context, quality extractor and facade (parse/parse_with_path/options/standardize/target binding). Vocabulary data is evaluated from priv/release_parser/*.exs into data/vocabulary.json. Golden suites ported from Elixir's release_parser tests, facade/port/parity tests and the corpus test; Sonarr/Radarr fixtures converted to JSON under tests/fixtures. Rust matches current Elixir main on all 2305 corpus cases with 0 per-case output diffs and pins the same 1786/2305 (77.5%) pass count (the 75.8% in Elixir's CORPUS_FAILURES.md is stale); 602 active golden tests pass."
+
+[[entry]]
 id = "page:/"
 status = "ported"
 evidence = [
@@ -2859,7 +2874,7 @@ evidence = [
     "admin-duplicates.spec.ts::duplicates_trash_and_undo_a_redundant_copy",
     "admin-duplicates.spec.ts::duplicates_scan_finds_a_misfiled_file",
 ]
-notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. Quality-profile ranking uses the quality slice's scorer through `QualityProfileScorer`, falling back to resolution then bitrate when no scorer or profile applies (`ranker_uses_the_quality_profile_when_every_file_scores`). Send to Review (`Prune.send_to_review/2`, `Misfile.send_to_review/2`, `ImportCandidates.Store.return_to_review/2`) is ported on the service and REST (`library_send_duplicates_to_review`, `library_send_misfiled_to_review`): each id is re-verified (refused groups only, never `duplicate_registration`; `would_leave_no_file`, `not_in_any_group`, `not_a_suspect`), the file's row is deleted in one transaction with its review candidate (`returned_at`, `queued_op = rematch`, dismissal cleared) and the `RematchImportCandidates` job, and `media_file.returned_to_review` is recorded. The SPA's send-to-review buttons, review modal and \"Mark flagged\" reset are not wired yet, which keeps the entry `ported`. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
+notes = "Plan, execute (trash losers, `media_file.pruned`), undo (`media_file.prune_undone`) and the misfiled scan. Quality-profile ranking uses the quality slice's scorer through `QualityProfileScorer`, falling back to resolution then bitrate when no scorer or profile applies (`ranker_uses_the_quality_profile_when_every_file_scores`). Send to Review (`Prune.send_to_review/2`, `Misfile.send_to_review/2`, `ImportCandidates.Store.return_to_review/2`) is ported on the service and REST (`library_send_duplicates_to_review`, `library_send_misfiled_to_review`): each id is re-verified (refused groups only, never `duplicate_registration`; `would_leave_no_file`, `not_in_any_group`, `not_a_suspect`), the file's row is deleted in one transaction with its review candidate (`returned_at`, `queued_op = rematch`, dismissal cleared) and the `RematchImportCandidates` job, and `media_file.returned_to_review` is recorded. The SPA's send-to-review buttons, review modal and \"Mark flagged\" reset are not wired yet, which keeps the entry `ported`."
 
 [[entry]]
 id = "page:/admin/storage-backends"
@@ -3039,7 +3054,7 @@ notes = "Read by detail/listing/calendar/player; written by monitoring edits and
 
 [[entry]]
 id = "table:import_candidates"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
     "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
@@ -3050,7 +3065,7 @@ evidence = [
     "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
     "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
 ]
-notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths; import-run scans reject sample/trailer/extra files before insertion), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, parked as dismissed rows by media-item deletion (`ImportCandidates.Store.provider_identity/1`'s clauses in Elixir's order: a source with its own id, then a source alone answering nil, then whichever id exists), and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
+notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths; import-run scans reject sample/trailer/extra files before insertion), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, parked as dismissed rows by media-item deletion (`ImportCandidates.Store.provider_identity/1`'s clauses in Elixir's order: a source with its own id, then a source alone answering nil, then whichever id exists), and deleted on promotion/local-show."
 [[entry]]
 id = "table:import_runs"
 status = "ported"

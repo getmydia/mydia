@@ -8,7 +8,7 @@ mydia-rs is a Rust port of the Elixir [mydia](../mydia) media server: one binary
 crates/
   kernel/      core, db, jobs, events, http, config, media, net (shared infrastructure)
   features/    one crate per feature slice
-  shared/      crates copied from mydia/native
+  shared/      crates copied from mydia/native plus mydia_release_parser (the shared V3 release-name parser)
   server/      the binary: registers features, embeds the SPA, CLI
   relay/       mydia-relay, the Rust metadata relay (its own binary and image; see crates/relay/AGENTS.md)
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)

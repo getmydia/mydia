@@ -6,4 +6,5 @@ player's copy.
 
 Local changes: `mydia_subsync` is an `rlib` with the Rustler NIF entry point
 removed. `cardigann_guest` builds for `wasm32-wasip2` and is excluded from the
-workspace.
+workspace. `mydia_media_names` was removed after the shared
+`mydia_release_parser` crate replaced it across the port.

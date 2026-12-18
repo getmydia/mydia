@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "info_hash": "0000000000000000000000000000000000000001",
+      "input": "Mock.Show.S01E01.1080p.WEB-DL.x265-MOCK",
+      "soft_truth": {
+        "content_type": "tv_show",
+        "title": "Mock Show",
+        "video_resolution": "1080p"
+      }
+    },
+    {
+      "info_hash": "0000000000000000000000000000000000000002",
+      "input": "Mock.Movie.2024.2160p.BluRay.x265-MOCK",
+      "soft_truth": {
+        "content_type": "movie",
+        "title": "Mock Movie",
+        "video_resolution": "2160p"
+      }
+    }
+  ],
+  "sampled_at": "2026-05-13T15:26:47.568488Z",
+  "source": "bitmagnet-mock"
+}

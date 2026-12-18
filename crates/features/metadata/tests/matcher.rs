@@ -330,13 +330,14 @@ async fn metadata_matcher_direct_id_lookup_and_cross_provider_fallback() {
             decide_ingest(&extra_parsed, &direct, None, AUTO_ACCEPT_THRESHOLD),
             IngestDecision::Candidate
         );
-        // Unknown media type errors cleanly.
+        // A quality-only name parses as a movie with no title, so V3's
+        // `MetadataMatcher.match_file/2` rejects it at the title step.
         assert_eq!(
             fallback_matcher
                 .match_file("/movies/1080p.mkv", "/movies", "movies", None)
                 .await
                 .unwrap_err(),
-            MatchError::UnknownMediaType
+            MatchError::NoTitleExtracted
         );
     }
 }

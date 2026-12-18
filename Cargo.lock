@@ -4013,6 +4013,7 @@ dependencies = [
  "mydia-library",
  "mydia-net",
  "mydia-quality",
+ "mydia-release-parser",
  "mydia-system",
  "regex",
  "roxmltree",
@@ -4073,8 +4074,8 @@ dependencies = [
  "mydia-jobs",
  "mydia-library",
  "mydia-media",
- "mydia-media-names",
  "mydia-quality",
+ "mydia-release-parser",
  "mydia-system",
  "object_store",
  "rand 0.9.5",
@@ -4149,16 +4150,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mydia-media-names"
-version = "0.1.0"
-dependencies = [
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "mydia-media-servers"
 version = "0.1.0"
 dependencies = [
@@ -4203,8 +4194,8 @@ dependencies = [
  "mydia-http",
  "mydia-jobs",
  "mydia-library",
- "mydia-media-names",
  "mydia-net",
+ "mydia-release-parser",
  "rand 0.9.5",
  "regex",
  "sea-orm",
@@ -4338,6 +4329,7 @@ dependencies = [
  "mydia-db",
  "mydia-events",
  "mydia-http",
+ "mydia-release-parser",
  "regex",
  "sea-orm",
  "serde",
@@ -4392,6 +4384,18 @@ dependencies = [
  "uuid",
  "zip 9.9.0",
  "zstd",
+]
+
+[[package]]
+name = "mydia-release-parser"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -4596,6 +4600,7 @@ dependencies = [
  "mydia-library",
  "mydia-media",
  "mydia-net",
+ "mydia-release-parser",
  "mydia_subsync",
  "regex",
  "sea-orm",

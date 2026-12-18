@@ -19,6 +19,7 @@ mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-media = { path = "../../kernel/media" }
 mydia-net = { path = "../../kernel/net" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia_subsync = { path = "../../shared/mydia_subsync" }
 regex.workspace = true
 sea-orm.workspace = true

@@ -5214,6 +5214,12 @@
     "owner_hint": "UserError"
   },
   {
+    "id": "module:Mydia.Library.ReleaseParser",
+    "kind": "module",
+    "source": "lib/mydia/library/release_parser.ex:1",
+    "owner_hint": "Mydia.Library.ReleaseParser"
+  },
+  {
     "id": "page:/",
     "kind": "page",
     "source": "lib/mydia_web/router.ex:248",

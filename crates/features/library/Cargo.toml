@@ -23,7 +23,7 @@ mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-media = { path = "../../kernel/media" }
-mydia-media-names = { path = "../../shared/mydia_media_names" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia-quality = { path = "../quality" }
 mydia-system = { path = "../system" }
 rand.workspace = true

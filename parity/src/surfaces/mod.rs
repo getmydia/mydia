@@ -7,6 +7,7 @@ pub mod config;
 pub mod graphql;
 pub mod integrations;
 pub mod jobs;
+pub mod modules;
 pub mod router;
 pub mod tables;
 
@@ -34,6 +35,8 @@ pub enum SurfaceKind {
     Config,
     /// Download client, indexer, metadata or subtitle adapter.
     Integration,
+    /// Hand-listed shared module tracked as one surface.
+    Module,
 }
 
 /// One Elixir surface users, the player or installs can observe.

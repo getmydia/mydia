@@ -96,7 +96,7 @@ evidence = [
     "mydia-subtitles::graphql::subtitle_search_reports_unreachable_providers",
     "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
 ]
-notes = "Every enabled, eligible provider is searched concurrently with its own timeout and the in-memory circuit breaker; candidates are scored and signed (15 minutes). Scores come from a reduced release-name parser (see `SubtitleCandidate.score`)."
+notes = "Every enabled, eligible provider is searched concurrently with its own timeout and the in-memory circuit breaker; candidates are scored and signed (15 minutes)."
 
 [[entry]]
 id = "gql:Query.subtitleTrackSettings"
@@ -165,10 +165,11 @@ evidence = [
 
 [[entry]]
 id = "gql:SubtitleCandidate.score"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-subtitles::search::relay_search_and_download_through_graphql",
     "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+    "mydia-subtitles::scoring::tests::parses_common_release_names",
     "mydia-subtitles::scoring::tests::identical_release_name_scores_full_release_block",
     "mydia-subtitles::scoring::tests::release_name_without_audio_totals_97",
     "mydia-subtitles::scoring::tests::release_factors_use_elixir_weights",
@@ -179,7 +180,7 @@ evidence = [
     "mydia-subtitles::scoring::tests::rating_and_popularity_round_like_elixir",
     "mydia-subtitles::scoring::tests::worked_example_candidates_rank_as_specified",
 ]
-notes = "SIMPLIFIED: same weights as Elixir's `Scoring` (release group 20, source 12, resolution 10, codec 5, audio 3; metadata 50; hash 100; rating 20; popularity 10), but the release name is read by a regex-based extractor (release group, resolution, source, codec, audio) instead of the V3 `Mydia.Library.ReleaseParser` (tokenizer/classifier/resolver), so unusual release names can score differently. The unit tests above cover the weights and the reduced parser; a full port swaps the parser for the V3 one."
+notes = "Same weights as Elixir's `Scoring` (release group 20, source 12, resolution 10, codec 5, audio 3; metadata 50; hash 100; rating 20; popularity 10); the release name is parsed with the shared `mydia_release_parser` (`ReleaseParser.parse(name, standardize: true)`), including analyzed-column fallback through `QualityExtractor.standardize`. The unit tests above cover the weights, factors and parsed release-name fields."
 
 [[entry]]
 id = "gql:SubtitleCandidate.token"

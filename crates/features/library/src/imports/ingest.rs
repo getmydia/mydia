@@ -1851,14 +1851,13 @@ async fn find_or_mint_episode(
     let monitored = should_monitor_new_episode(txn, show, season)
         .await
         .map_err(db_promo_from_sea)?;
-    // SIMPLIFIED(job:Mydia.Jobs.ImportRun): Elixir's `EpisodeTitle.extract/1`
-    // reads the episode title after the SxxEyy marker with the V3
-    // ReleaseParser; until that parser is ported a minted episode is titled
-    // from its filename stem.
-    let title = std::path::Path::new(&candidate.relative_path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .map(str::to_owned);
+    // `CandidatePromotion.find_or_mint_episode/5` passes
+    // `Path.basename(candidate.relative_path)` to `EpisodeMinter.mint/4`,
+    // which titles the minted row with `EpisodeTitle.extract(filename)`.
+    let filename = std::path::Path::new(&candidate.relative_path)
+        .file_name()
+        .and_then(|name| name.to_str());
+    let title = mydia_release_parser::episode_title::extract(filename);
     let model = episodes::ActiveModel {
         id: Set(DbUuid(Uuid::new_v4())),
         media_item_id: Set(show.id),

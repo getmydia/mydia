@@ -7,7 +7,6 @@ use std::path::Path;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::AppState;
 use mydia_jobs::{Job, Jobs, Outcome, Unique, UniqueField, UniqueStates, Worker, WorkerDef};
-use mydia_media_names::parser::{self, LibraryKind, ParsedKind};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
     QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
@@ -82,29 +81,22 @@ pub async fn match_files_to_episodes(lib: &Library, show_id: Uuid) -> Result<usi
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or(rel);
-        // SIMPLIFIED(job:Mydia.Jobs.ShowFileRepair): Elixir parses episode
-        // filenames with the V3 `Mydia.Library.ReleaseParser.parse/1`; this
-        // uses the shared `mydia_media_names` parser with the series prior
-        // (a show's file is read for episodes only).
-        let fake = Path::new("/").join(filename);
-        let Some(parsed) = parser::parse(&fake, Path::new("/"), LibraryKind::Series) else {
+        // `EpisodeLinks.resolve_file_episodes/3`: parse the basename with
+        // `ReleaseParser.parse/1` and require a season and at least one episode.
+        let parsed = mydia_release_parser::parse(filename);
+        let (Some(season), Some(episodes)) = (parsed.season, parsed.episodes) else {
             continue;
         };
-        let ParsedKind::Episode {
-            season,
-            episode,
-            episode_end,
-        } = parsed.kind
-        else {
+        if episodes.is_empty() {
             continue;
-        };
-        if !parsed.title.is_empty()
-            && !show_title.is_empty()
-            && title_similarity(&parsed.title, show_title) < TITLE_MATCH_THRESHOLD
+        }
+        if !show_title.is_empty()
+            && let Some(title) = parsed.title.as_deref().filter(|title| !title.is_empty())
+            && title_similarity(title, show_title) < TITLE_MATCH_THRESHOLD
         {
             continue;
         }
-        let ep_nums: Vec<i32> = (episode..=episode_end.unwrap_or(episode).max(episode)).collect();
+        let ep_nums: Vec<i32> = episodes;
         let eps = episodes::Entity::find()
             .filter(episodes::Column::MediaItemId.eq(DbUuid(show_id)))
             .filter(episodes::Column::SeasonNumber.eq(season))
@@ -351,21 +343,11 @@ async fn demote_file(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or(rel);
-    let fake = Path::new("/").join(filename);
-    let (season, episodes_vec) = match parser::parse(&fake, Path::new("/"), LibraryKind::Series) {
-        Some(p) => match p.kind {
-            ParsedKind::Episode {
-                season,
-                episode,
-                episode_end,
-            } => (
-                Some(season),
-                (episode..=episode_end.unwrap_or(episode).max(episode)).collect::<Vec<_>>(),
-            ),
-            ParsedKind::Movie => (None, Vec::new()),
-        },
-        None => (None, Vec::new()),
-    };
+    // `ImportCandidates.stage_item_file/3`'s `filename_parsed_info/1`:
+    // `ReleaseParser.parse(Path.basename(relative_path))`, keeping the
+    // season and episodes (empty when the name gives no episode marker).
+    let parsed = mydia_release_parser::parse(filename);
+    let (season, episodes_vec) = (parsed.season, parsed.episodes.unwrap_or_default());
     let parsed_info = json!({
         "season": season,
         "episodes": episodes_vec,

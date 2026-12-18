@@ -23,8 +23,6 @@ use crate::scan::parse::{self, type_compatible};
 use crate::scan::walk::{self, WalkError};
 use crate::{Library, LibraryError};
 
-use super::media_import::placement;
-
 /// `use Oban.Worker, queue: :imports, max_attempts: 3, unique: [period: :infinity,
 /// states: [:available, :scheduled, :executing, :retryable, :suspended],
 /// keys: [:import_run_id]]`.
@@ -782,7 +780,7 @@ impl Library {
         let found: Vec<walk::FoundFile> = found
             .into_iter()
             .filter(|file| {
-                let skip = placement::sample_or_extra(&file.path);
+                let skip = sample_or_extra(&file.path);
                 if skip {
                     tracing::debug!(
                         path = %file.path,
@@ -842,9 +840,7 @@ impl Library {
             if owned {
                 continue;
             }
-            let kind = mydia_media_names::parser::LibraryKind::from_str(&lp.r#type)
-                .unwrap_or(mydia_media_names::parser::LibraryKind::Mixed);
-            let parsed = parse::parse_with_path_kind(&file.path, kind);
+            let parsed = parse::parse_with_path(&file.path);
             if !type_compatible(&lp.r#type, parsed.r#type) {
                 continue;
             }
@@ -1214,6 +1210,16 @@ struct RunMutation {
     clear_error: bool,
     error: Option<String>,
     finish: bool,
+}
+
+/// `ImportRun.sample_or_extra?/1`: a path `SampleDetector.skip_detection?/1`
+/// does not skip whose detection marks it as a sample, trailer or extra.
+fn sample_or_extra(path: &str) -> bool {
+    if mydia_release_parser::sample_detector::skip_detection(path) {
+        return false;
+    }
+    let detection = mydia_release_parser::sample_detector::detect(path);
+    detection.is_sample || detection.is_trailer || detection.is_extra
 }
 
 fn jobs_to_library(error: JobsError) -> LibraryError {

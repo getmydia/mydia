@@ -1,6 +1,6 @@
 //! Extraction tests against small Elixir/SDL fixtures.
 
-use mydia_parity::surfaces::{config, graphql, integrations, jobs, router, tables};
+use mydia_parity::surfaces::{config, graphql, integrations, jobs, modules, router, tables};
 use mydia_parity::{SourceFile, Surface, SurfaceKind, finish};
 
 fn ids(surfaces: &[Surface]) -> Vec<&str> {
@@ -221,6 +221,18 @@ fn integrations_keep_nested_providers() {
         out[1].owner_hint,
         "Mydia.Downloads.Client.Debrid.Providers.RealDebrid"
     );
+}
+
+#[test]
+fn tracked_modules_report_defmodule_line() {
+    let files = [file(
+        "lib/mydia/library/release_parser.ex",
+        "# comment\ndefmodule Mydia.Library.ReleaseParser do\nend\n",
+    )];
+    let out = modules::extract(&files).unwrap();
+    assert_eq!(ids(&out), ["module:Mydia.Library.ReleaseParser"]);
+    assert_eq!(out[0].source, "lib/mydia/library/release_parser.ex:2");
+    assert_eq!(out[0].owner_hint, "Mydia.Library.ReleaseParser");
 }
 
 #[test]

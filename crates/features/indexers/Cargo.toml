@@ -15,6 +15,7 @@ mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia-net = { path = "../../kernel/net" }
 mydia-quality = { path = "../quality" }
 mydia-system = { path = "../system" }

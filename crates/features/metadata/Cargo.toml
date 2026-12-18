@@ -15,7 +15,7 @@ mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
-mydia-media-names = { path = "../../shared/mydia_media_names" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia-net = { path = "../../kernel/net" }
 rand.workspace = true
 regex.workspace = true

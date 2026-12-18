@@ -35,18 +35,33 @@ impl ImportContext {
     }
 }
 
-/// What the filename says about itself, when unbound.
+/// What the filename says about itself (`ReleaseParser.parse/2`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ParsedImportFile {
     pub season: Option<i32>,
     pub episodes: Vec<i32>,
 }
 
-pub(crate) fn parse_import_file(_ctx: &ImportContext, file_name: &str) -> ParsedImportFile {
-    let parsed = crate::duplicates::names::parse_filename(file_name);
+/// `FileImport.import_file/5`'s file-name parse: a `TargetContext` from the
+/// download's bound media item when there is one, else an unbound parse
+/// matching `FileImport.parser_opts_for/1`'s empty options.
+pub(crate) fn parse_import_file(ctx: &ImportContext, file_name: &str) -> ParsedImportFile {
+    let parsed = if let Some(item) = &ctx.item {
+        let target = crate::duplicates::names::Target::from_item(item);
+        let context = target.context();
+        mydia_release_parser::parse_with_options(
+            file_name,
+            &mydia_release_parser::ParseOptions {
+                standardize: false,
+                target: Some(&context),
+            },
+        )
+    } else {
+        mydia_release_parser::parse(file_name)
+    };
     ParsedImportFile {
         season: parsed.season,
-        episodes: parsed.episodes,
+        episodes: parsed.episodes.unwrap_or_default(),
     }
 }
 

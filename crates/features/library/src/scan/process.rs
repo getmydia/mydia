@@ -12,7 +12,6 @@ use mydia_core::clock::Clock;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
-use mydia_media_names::parser::LibraryKind;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait, EntityTrait as _,
     QueryFilter as _, QueryOrder as _, QuerySelect as _, Set, TransactionTrait as _,
@@ -478,7 +477,7 @@ impl Scanner {
         &self,
         deleted: Vec<media_files::Model>,
         new_files: Vec<FoundFile>,
-        lp: &LibraryPathData,
+        _lp: &LibraryPathData,
         library_paths: &[LibraryPathData],
     ) -> (Vec<media_files::Model>, Vec<FoundFile>) {
         if deleted.is_empty() || new_files.is_empty() {
@@ -494,7 +493,7 @@ impl Scanner {
                 unconfirmed.push(row);
             }
         }
-        let (pairs, gone_left, new_left) = pair(absent, new_files, &roots, library_kind(lp));
+        let (pairs, gone_left, new_left) = pair(absent, new_files, &roots);
         let (_relinked, failed) = self.relink_all(pairs, library_paths).await;
         let mut gone = unconfirmed;
         gone.extend(gone_left);
@@ -541,7 +540,7 @@ impl Scanner {
                 gone.push(row);
             }
         }
-        let (pairs, _, unknown_left) = pair(gone, unknown, &roots, library_kind(lp));
+        let (pairs, _, unknown_left) = pair(gone, unknown, &roots);
         let (relinked, failed) = self.relink_all(pairs, library_paths).await;
         let relinked_paths: HashSet<String> = relinked.into_iter().map(|(_, f)| f.path).collect();
         let mut unknown = unknown_left;
@@ -797,7 +796,7 @@ impl Scanner {
     ) -> Result<(usize, usize), ScanError> {
         let mut writes = 0;
         for file in unknown {
-            let parsed = parse::parse_with_path_kind(&file.path, library_kind(lp));
+            let parsed = parse::parse_with_path(&file.path);
             if !type_compatible(&lp.r#type, parsed.r#type) {
                 tracing::debug!(path = %file.path, "Skipping a library-type-incompatible file during discovery");
                 continue;
@@ -1013,7 +1012,6 @@ fn pair(
     gone: Vec<media_files::Model>,
     found: Vec<FoundFile>,
     roots: &HashMap<Uuid, String>,
-    kind: LibraryKind,
 ) -> (
     Vec<(media_files::Model, FoundFile)>,
     Vec<media_files::Model>,
@@ -1035,8 +1033,7 @@ fn pair(
             continue;
         }
         for (fi, f) in found.iter().enumerate() {
-            if f.size == size && same_dir_or_name(&gp, &f.path) && same_episode(&gp, &f.path, kind)
-            {
+            if f.size == size && same_dir_or_name(&gp, &f.path) && same_episode(&gp, &f.path) {
                 edges.push((gi, fi));
             }
         }
@@ -1072,18 +1069,13 @@ fn pair(
     (out, gone_left, found_left)
 }
 
-/// The parser prior of a library path's stored type (unknown reads as mixed).
-fn library_kind(lp: &LibraryPathData) -> LibraryKind {
-    LibraryKind::from_str(&lp.r#type).unwrap_or(LibraryKind::Mixed)
-}
-
 fn same_dir_or_name(a: &str, b: &str) -> bool {
     let (a, b) = (Path::new(a), Path::new(b));
     a.parent() == b.parent() || a.file_name() == b.file_name()
 }
 
-fn same_episode(a: &str, b: &str, kind: LibraryKind) -> bool {
-    match (episode_identity(a, kind), episode_identity(b, kind)) {
+fn same_episode(a: &str, b: &str) -> bool {
+    match (episode_identity(a), episode_identity(b)) {
         (Some(x), Some(y)) => x == y,
         _ => true,
     }
@@ -1094,24 +1086,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rename_pairing_reads_episodes_under_the_library_kind() {
-        // A series library refuses a rename across different episodes ...
-        assert!(!same_episode(
-            "/tv/Show S01E01.mkv",
-            "/tv/Show S01E02.mkv",
-            LibraryKind::Series
-        ));
-        // ... but a movies library never reads an episode in these names.
+    fn rename_pairing_refuses_a_rename_across_different_episodes() {
+        // A pair naming different episodes is a renumber, not a rename.
+        assert!(!same_episode("/tv/Show S01E01.mkv", "/tv/Show S01E02.mkv"));
+        // A name with no episode marker on either side says nothing either way.
         assert!(same_episode(
             "/m/10x10 (2018)/10x10 (2018).mkv",
-            "/m/10x10 (2018)/10x10 (2018) copy.mkv",
-            LibraryKind::Movies
+            "/m/10x10 (2018)/10x10 (2018) copy.mkv"
         ));
-        assert!(same_episode(
-            "/m/Show S01E01.mkv",
-            "/m/Show S01E02.mkv",
-            LibraryKind::Movies
-        ));
+        assert!(same_episode("/m/Heat (1995).mkv", "/m/Heat.mkv"));
     }
 
     #[test]

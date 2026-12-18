@@ -6,8 +6,7 @@
 pub mod text;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
@@ -16,10 +15,8 @@ use mydia_library::entities::{episodes, media_items};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery};
 use mydia_library::hooks::LibraryPathData;
 use mydia_library::scan::anchor::anchor_for;
-use mydia_library::scan::parse::parse_with_path;
 use mydia_library::scan::{CandidateMatcher, OutstandingCandidate};
-use mydia_media_names::parser::{self, LibraryKind, ParsedKind};
-use regex::Regex;
+use mydia_release_parser::{ExternalProvider, MediaType};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -46,11 +43,6 @@ const MISSING_EPISODE_CONFIDENCE: f64 = 0.6;
 const YEAR_CONTRADICTION_PENALTY: f64 = 0.25;
 /// Default group concurrency for [`BatchMatcher`].
 const DEFAULT_MAX_CONCURRENCY: usize = 4;
-
-#[expect(clippy::expect_used, reason = "valid static regex literal")]
-static EXTERNAL_ID_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)[\[{](tmdb|tvdb)(?:id)?-([a-z0-9]+)[\]}]").expect("external id regex")
-});
 
 /// How a match was obtained (`MatchResult.match_type`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,51 +132,36 @@ pub fn other_tv_provider(provider: Option<Provider>) -> Option<Provider> {
     }
 }
 
-/// Parses a file path into [`ParsedPathInfo`] using `mydia_library::scan::parse`
-/// and `mydia_media_names::parser`.
-pub fn parse_candidate_path(path: &str, library_root: &str, library_type: &str) -> ParsedPathInfo {
-    let scan_parsed = parse_with_path(path);
-    let lib_kind = LibraryKind::from_str(library_type).unwrap_or(LibraryKind::Mixed);
-    let parsed_file = parser::parse(Path::new(path), Path::new(library_root), lib_kind);
-
-    let (external_provider, external_id) = EXTERNAL_ID_TAG
-        .captures(path)
-        .and_then(|caps| {
-            let prov = match caps.get(1)?.as_str().to_ascii_lowercase().as_str() {
-                "tmdb" => Provider::Tmdb,
-                "tvdb" => Provider::Tvdb,
-                _ => return None,
-            };
-            let id = caps.get(2)?.as_str().to_owned();
-            Some((Some(prov), Some(id)))
-        })
-        .unwrap_or((None, None));
-
-    let media_type = match parsed_file.as_ref().map(|p| &p.kind) {
-        Some(ParsedKind::Episode { .. }) => Some(MediaKind::TvShow),
-        Some(ParsedKind::Movie) => Some(MediaKind::Movie),
-        None => match scan_parsed.r#type {
-            "tv_show" => Some(MediaKind::TvShow),
-            "movie" if external_id.is_some() => Some(MediaKind::Movie),
-            _ => None,
-        },
+/// `MetadataMatcher.match_file/2`'s parse: the shared
+/// `mydia_release_parser::parse_with_path` (`ReleaseParser.parse_with_path/1`),
+/// including folder-derived title/year/external IDs and sample flags. The
+/// library root and type are kept for callers' grouping and compatibility
+/// checks; the parser itself has no library-kind prior.
+pub fn parse_candidate_path(
+    path: &str,
+    _library_root: &str,
+    _library_type: &str,
+) -> ParsedPathInfo {
+    let parsed = mydia_release_parser::parse_with_path(path);
+    let media_type = match parsed.r#type {
+        MediaType::Movie => Some(MediaKind::Movie),
+        MediaType::TvShow => Some(MediaKind::TvShow),
+        MediaType::Unknown => None,
     };
-
-    let title = parsed_file
-        .as_ref()
-        .map(|p| p.title.clone())
-        .filter(|t| !t.is_empty());
-    let year = parsed_file.as_ref().and_then(|p| p.year);
-
+    let (external_provider, external_id) = match parsed.external_provider {
+        Some(ExternalProvider::Tmdb) => (Some(Provider::Tmdb), parsed.external_id.clone()),
+        Some(ExternalProvider::Tvdb) => (Some(Provider::Tvdb), parsed.external_id.clone()),
+        _ => (None, None),
+    };
     ParsedPathInfo {
         media_type,
-        title,
-        year,
-        season: scan_parsed.season,
-        episodes: scan_parsed.episodes,
-        is_sample: scan_parsed.is_sample,
-        is_trailer: scan_parsed.is_trailer,
-        is_extra: scan_parsed.is_extra,
+        title: parsed.title.filter(|title| !title.is_empty()),
+        year: parsed.year,
+        season: parsed.season,
+        episodes: parsed.episodes.unwrap_or_default(),
+        is_sample: parsed.is_sample,
+        is_trailer: parsed.is_trailer,
+        is_extra: parsed.is_extra,
         external_id,
         external_provider,
     }

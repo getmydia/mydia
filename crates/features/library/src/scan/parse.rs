@@ -1,10 +1,13 @@
 //! The release-name parse a scan needs: a discovered file's type, season and
 //! episodes (`ReleaseParser.parse_with_path/1`), and an episode identity for
 //! the rename relink (`ReleaseParser.parse/1` on a base name).
+//!
+//! The parser is the shared `mydia_release_parser` crate, the Rust port of
+//! Elixir's `Mydia.Library.ReleaseParser`.
 
 use std::path::Path;
 
-use mydia_media_names::parser::{self, ParsedKind};
+use mydia_release_parser::MediaType;
 
 /// `%ParsedFileInfo{}`'s fields a scan reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,81 +21,40 @@ pub struct Parsed {
     pub is_extra: bool,
 }
 
-// SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir parses with the V3
-// `Mydia.Library.ReleaseParser` (tokenizer, classifier, resolver, folder
-// priors). Until it is ported this uses the shared `mydia_media_names`
-// parser with the library's kind (`movies` never yields an episode, so
-// "10x10 (2018)" is a movie), episode markers make a `tv_show`, otherwise a
-// parsable title makes a `movie`, else `unknown`. Sample/trailer/extra flags
-// come from the existing `SampleDetector` port (`imports::media_import::placement`).
-// A full port needs `release_parser/*` and `path_parser.ex`.
-/// Parses `path` (absolute) the way discovery does for a library of `kind`.
-pub fn parse_with_path_kind(path: &str, kind: parser::LibraryKind) -> Parsed {
-    let (is_sample, is_trailer, is_extra) =
-        crate::imports::media_import::placement::detection_flags(path);
-    let p = Path::new(path);
-    let root = p.parent().and_then(Path::parent).unwrap_or(Path::new("/"));
-    let parsed = parser::parse(p, root, kind).or_else(|| {
-        // A series library's parser only yields episodes; classify a
-        // non-episode file as a movie anyway so `type_compatible` excludes it
-        // instead of treating it as an untyped candidate.
-        (kind == parser::LibraryKind::Series)
-            .then(|| parser::parse(p, root, parser::LibraryKind::Mixed))
-            .flatten()
-    });
-    match parsed {
-        Some(file) => match file.kind {
-            ParsedKind::Episode {
-                season,
-                episode,
-                episode_end,
-            } => Parsed {
-                r#type: "tv_show",
-                season: Some(season),
-                episodes: (episode..=episode_end.unwrap_or(episode).max(episode)).collect(),
-                is_sample,
-                is_trailer,
-                is_extra,
-            },
-            ParsedKind::Movie => Parsed {
-                r#type: "movie",
-                season: None,
-                episodes: Vec::new(),
-                is_sample,
-                is_trailer,
-                is_extra,
-            },
-        },
-        None => Parsed {
-            r#type: "unknown",
-            season: None,
-            episodes: Vec::new(),
-            is_sample,
-            is_trailer,
-            is_extra,
-        },
+/// `MediaType` as the stored candidate string (`to_string(parsed.type)`).
+fn type_name(media_type: MediaType) -> &'static str {
+    match media_type {
+        MediaType::Movie => "movie",
+        MediaType::TvShow => "tv_show",
+        MediaType::Unknown => "unknown",
     }
 }
 
-/// Parses `path` without a library-kind prior (mixed).
+/// Parses `path` (absolute) the way discovery and import runs do
+/// (`ReleaseParser.parse_with_path/1`).
 pub fn parse_with_path(path: &str) -> Parsed {
-    parse_with_path_kind(path, parser::LibraryKind::Mixed)
+    let parsed = mydia_release_parser::parse_with_path(path);
+    Parsed {
+        r#type: type_name(parsed.r#type),
+        season: parsed.season,
+        episodes: parsed.episodes.unwrap_or_default(),
+        is_sample: parsed.is_sample,
+        is_trailer: parsed.is_trailer,
+        is_extra: parsed.is_extra,
+    }
 }
 
-// SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): `Relink.episode_identity/1`
-// parses the base name with `ReleaseParser.parse/1`; this reads episode
-// markers with `mydia_media_names` under the scanned library's kind (see
-// `parse_with_path_kind`), so a movies library never yields an identity.
-/// `{season, sorted episodes}` when the base name of `path` names episodes.
-pub fn episode_identity(path: &str, kind: parser::LibraryKind) -> Option<(i32, Vec<i32>)> {
-    let name = Path::new(path).file_name()?;
-    let fake = Path::new("/").join(name);
-    let parsed = parse_with_path_kind(&fake.to_string_lossy(), kind);
+/// `Relink.episode_identity/1`: `{season, sorted episodes}` when the base
+/// name of `path` names episodes, parsed with `ReleaseParser.parse/1`.
+pub fn episode_identity(path: &str) -> Option<(i32, Vec<i32>)> {
+    let name = Path::new(path).file_name()?.to_string_lossy();
+    let parsed = mydia_release_parser::parse(&name);
     let season = parsed.season?;
-    if parsed.episodes.is_empty() {
+    let episodes = parsed.episodes?;
+    if episodes.is_empty() {
         return None;
     }
-    let mut episodes = parsed.episodes;
+    let mut episodes = episodes;
     episodes.sort_unstable();
     Some((season, episodes))
 }
@@ -120,31 +82,24 @@ mod tests {
             parse_with_path("/m/Heat (1995)/Heat (1995).mkv").r#type,
             "movie"
         );
-        let mixed = parser::LibraryKind::Mixed;
+        assert_eq!(episode_identity("/x/a.S02E05.mkv"), Some((2, vec![5])));
+        assert_eq!(episode_identity("/x/Heat.mkv"), None);
+        // `Relink.episode_identity/1` parses the base name with no library
+        // kind prior, so the cross pattern reads as an episode.
         assert_eq!(
-            episode_identity("/x/a.S02E05.mkv", mixed),
-            Some((2, vec![5]))
-        );
-        assert_eq!(episode_identity("/x/Heat.mkv", mixed), None);
-        // A movies library never reads "10x10 (2018)" as an episode.
-        assert_eq!(
-            episode_identity("/x/10x10 (2018).mkv", parser::LibraryKind::Movies),
-            None
+            episode_identity("/x/10x10 (2018).mkv"),
+            Some((10, vec![10]))
         );
     }
 
     #[test]
-    fn movies_library_kind_keeps_a_cross_named_movie() {
-        let movies = parser::LibraryKind::Movies;
-        let p = parse_with_path_kind("/movies/10x10 (2018)/10x10 (2018).mkv", movies);
+    fn v3_parse_with_path_reads_a_cross_named_movie_folder_as_a_movie() {
+        let p = parse_with_path("/movies/10x10 (2018)/10x10 (2018).mkv");
         assert_eq!(p.r#type, "movie");
         assert_eq!(p.season, None);
         assert!(p.episodes.is_empty());
-        // Without the kind prior the cross pattern reads as an episode.
-        assert_eq!(
-            parse_with_path("/movies/10x10 (2018)/10x10 (2018).mkv").r#type,
-            "tv_show"
-        );
+        // The parsed movie type is compatible with the movies library.
+        assert!(type_compatible("movies", p.r#type));
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //!
 //! `parity inventory` reads a pinned mydia commit through git and writes
 //! `parity/inventory.json`: one [`Surface`] per GraphQL field, route, page,
-//! table, job, cron entry, config key and integration adapter. `parity sync`
+//! table, job, cron entry, config key, integration adapter and tracked shared
+//! module. `parity sync`
 //! assigns each surface to a slice ([`slices`]) and writes the `PARITY.toml`
 //! ledgers ([`ledger`]); `parity check` ([`check`]) is the CI gate over them and
 //! `parity report` ([`report`]) summarizes them.
@@ -31,7 +32,7 @@ use anyhow::{Result, bail};
 pub use source::Source;
 pub use surfaces::{SourceFile, Surface, SurfaceKind};
 
-use surfaces::{config, graphql, integrations, jobs, router, tables};
+use surfaces::{config, graphql, integrations, jobs, modules, router, tables};
 
 /// Where the baseline SQLite schema lives, relative to the mydia-rs root.
 pub const BASELINE_SQL: &str = "crates/kernel/db/baseline/sqlite.sql";
@@ -74,14 +75,25 @@ pub fn build_inventory(
         path: "lib/mydia/config/schema.ex".to_owned(),
         text: source.read("lib/mydia/config/schema.ex")?,
     };
-    let modules = source.read_all("lib/mydia/config/schema", false)?;
-    all.extend(config::extract(&schema_ex, &modules));
+    let config_modules = source.read_all("lib/mydia/config/schema", false)?;
+    all.extend(config::extract(&schema_ex, &config_modules));
 
     let areas = integrations::AREAS
         .iter()
         .map(|(area, dir)| Ok((*area, *dir, source.read_all(dir, true)?)))
         .collect::<Result<Vec<_>>>()?;
     all.extend(integrations::extract_all(&areas, deny)?);
+
+    let tracked_modules = modules::TRACKED
+        .iter()
+        .map(|path| {
+            Ok(SourceFile {
+                path: (*path).to_owned(),
+                text: source.read(path)?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    all.extend(modules::extract(&tracked_modules)?);
 
     finish(all)
 }

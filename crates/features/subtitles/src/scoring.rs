@@ -1,15 +1,11 @@
 //! `Mydia.Subtitles.Scoring`: ranks results against the file they are for.
 //! Nothing is subtracted; unmatched factors score zero.
 //!
-//! The release-name comparison reads both names with a regex-based extractor
-//! for `Mydia.Library.ReleaseParser`'s quality and release-group fields
-//! (standardized vocabulary). The library's V3 parser (tokenizer, classifier,
-//! resolver) is not ported yet, so unusual names can parse differently from
-//! Elixir.
+//! Both release names go through the shared release parser
+//! (`mydia_release_parser`) with standardized vocabulary, matching
+//! `Mydia.Library.ReleaseParser.parse(name, standardize: true)`.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
+use mydia_release_parser::{ParseOptions, Quality};
 
 use crate::providers::{SearchParams, SearchResult};
 
@@ -34,248 +30,23 @@ pub struct Factor {
     pub max: i64,
 }
 
-#[allow(
-    clippy::expect_used,
-    reason = "static patterns, exercised by the unit tests"
-)]
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("static pattern")
-}
-
-static SPLIT: LazyLock<Regex> = LazyLock::new(|| re(r"[\s._\[\]()]+"));
-static RESOLUTION: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(\d{3,4}[pi]|4k|8k|uhd)$"));
-static GROUP: LazyLock<Regex> = LazyLock::new(|| re(r"-([A-Za-z0-9]+)$"));
-static EXTENSION: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)\.(mkv|mp4|m4v|avi|mov|wmv|ts|m2ts|webm|flv|mpg|mpeg|srt|ass|ssa|vtt|sub|zip)$")
-});
-
-/// `-DL`, `-Rip`, `-HD`, ... end compound tokens, not release groups.
-const NOT_GROUPS: &[&str] = &[
-    "dl", "rip", "hd", "ma", "x", "es", "hr", "ac3", "audio", "sub", "subs", "nvenc",
-];
-
-const AUDIO_TIERS: &[(&str, &str)] = &[
-    (r"truehd[ .\-]?atmos|atmos[ .\-]?truehd", "TrueHD Atmos"),
-    (r"dts[ .\-:]?x\b", "DTS:X"),
-    (r"truehd", "TrueHD"),
-    (
-        r"dts[ .\-]?hd[ .\-]?ma|dts[ .\-]?ma\b|dtshd[ .\-]?ma",
-        "DTS-HD MA",
-    ),
-    (r"dts[ .\-]?hd|dts[ .\-]?hr", "DTS-HD"),
-    (r"\bflac", "FLAC"),
-    (r"\bddp|\bdd\+|\be[ .\-]?ac[ .\-]?3", "DD+"),
-    (r"\bdts", "DTS"),
-    (r"\bac3|\bdd[ .]?\d|\bdd\b", "AC3"),
-    (r"\baac", "AAC"),
-    (r"\bopus", "Opus"),
-    (r"\bvorbis", "Vorbis"),
-    (r"\bmp3", "MP3"),
-];
-
-static AUDIO: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
-    AUDIO_TIERS
-        .iter()
-        .map(|(p, label)| (re(&format!("(?i){p}")), *label))
-        .collect()
-});
-
-fn stem(name: &str) -> &str {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    match EXTENSION.find(base) {
-        Some(m) => &base[..m.start()],
-        None => base,
-    }
-}
-
 /// Parses a release name (`ReleaseParser.parse(name, standardize: true)`,
 /// the fields scoring reads).
-// SIMPLIFIED(gql:SubtitleCandidate.score): the release name is read by this regex-based extractor (release group, resolution, source, codec, audio) instead of the V3 ReleaseParser's tokenizer/classifier/resolver, so names with non-standard placement or vocabulary can score differently. A full port swaps `parse` for the V3 ReleaseParser.
 pub fn parse(name: &str) -> Reference {
-    let stem = stem(name);
-    let tokens: Vec<&str> = SPLIT.split(stem).filter(|t| !t.is_empty()).collect();
-    let lower: Vec<String> = tokens.iter().map(|t| t.to_lowercase()).collect();
-    let pieces: Vec<String> = lower
-        .iter()
-        .flat_map(|t| t.split('-').map(str::to_owned).collect::<Vec<_>>())
-        .collect();
-
-    let resolution = pieces
-        .iter()
-        .find(|t| RESOLUTION.is_match(t))
-        .map(|t| canonical_resolution(t));
-
-    let mut source = None;
-    for (i, t) in lower.iter().enumerate() {
-        let next = lower.get(i + 1).map(String::as_str);
-        let found = match t.as_str() {
-            "bluray" | "blu-ray" | "bd" | "bdrip" | "brrip" => Some("bluray"),
-            "web" if next == Some("rip") => Some("webrip"),
-            "webrip" | "web-rip" => Some("webrip"),
-            "web-dl" | "webdl" | "web" => Some("web-dl"),
-            "remux" => Some("remux"),
-            "hdtv" => Some("hdtv"),
-            "dvdrip" | "dvd" => Some("dvd"),
-            _ => None,
-        };
-        if found.is_some() {
-            source = found.map(str::to_owned);
-            break;
-        }
-    }
-
-    let mut codec = None;
-    for (i, t) in pieces.iter().enumerate() {
-        let next = pieces.get(i + 1).map(String::as_str);
-        let found = match t.as_str() {
-            "x264" | "h264" | "avc" => Some("h264"),
-            "x265" | "h265" | "hevc" => Some("h265"),
-            "h" | "x" if next == Some("264") => Some("h264"),
-            "h" | "x" if next == Some("265") => Some("h265"),
-            "xvid" => Some("xvid"),
-            "divx" => Some("divx"),
-            "vp9" => Some("vp9"),
-            "av1" => Some("av1"),
-            _ => None,
-        };
-        if found.is_some() {
-            codec = found.map(str::to_owned);
-            break;
-        }
-    }
-
-    let audio = audio(stem);
-
-    let release_group = GROUP
-        .captures(stem)
-        .map(|c| c[1].to_owned())
-        .filter(|g| !NOT_GROUPS.contains(&g.to_lowercase().as_str()))
-        .filter(|g| !RESOLUTION.is_match(g) && !g.chars().all(|c| c.is_ascii_digit()));
-
+    let parsed = mydia_release_parser::parse_with_options(
+        name,
+        &ParseOptions {
+            standardize: true,
+            target: None,
+        },
+    );
+    let quality = parsed.quality;
     Reference {
-        release_group,
-        resolution: resolution.and_then(|r| standardize_resolution(&r)),
-        source: source.and_then(|s| standardize_source(&s)),
-        codec: codec.and_then(|c| standardize_codec(&c)),
-        audio,
-    }
-}
-
-fn audio(stem: &str) -> Option<String> {
-    static CHANNELS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)(\d)[ .]?(\d)\b"));
-    let (_, label) = AUDIO.iter().find(|(re, _)| re.is_match(stem))?;
-    let channels = AUDIO
-        .iter()
-        .find(|(_, l)| l == label)
-        .and_then(|(re, _)| re.find(stem))
-        .and_then(|m| {
-            CHANNELS
-                .captures(&stem[m.end()..])
-                .filter(|c| c.get(0).is_some_and(|g| g.start() <= 1))
-        })
-        .map(|c| format!("{}.{}", &c[1], &c[2]));
-    let canonical = match channels {
-        Some(ch) => format!("{label} {ch}"),
-        None => (*label).to_owned(),
-    };
-    Some(standardize_audio(&canonical))
-}
-
-fn canonical_resolution(value: &str) -> String {
-    let down = value.to_lowercase();
-    match down.as_str() {
-        "4k" | "uhd" => "2160p".into(),
-        "8k" => "4320p".into(),
-        "1440p" => "1080p".into(),
-        d if d.ends_with('i') => format!("{}p", &d[..d.len() - 1]),
-        d => d.to_owned(),
-    }
-}
-
-/// `QualityExtractor.standardize/1`'s resolution.
-pub fn standardize_resolution(value: &str) -> Option<String> {
-    let v = value.to_lowercase();
-    Some(match v.as_str() {
-        "2160p" | "4k" | "uhd" => "2160p (4K)".into(),
-        "1080p" => "1080p (Full HD)".into(),
-        "720p" => "720p (HD)".into(),
-        "4320p" | "8k" => "4320p (8K)".into(),
-        "576p" | "540p" | "480p" | "360p" => format!("{value} (SD)"),
-        _ => value.to_owned(),
-    })
-}
-
-fn standardize_source(value: &str) -> Option<String> {
-    Some(
-        match value.to_lowercase().as_str() {
-            "bluray" | "bdrip" | "brrip" => "Blu-ray",
-            "remux" => "Remux",
-            "web-dl" => "WEB-DL",
-            "webrip" | "web-rip" => "WEBRip",
-            "web" => "WEB",
-            "hdtv" => "HDTV",
-            "dvd" | "dvdrip" => "DVD",
-            _ => return Some(value.to_owned()),
-        }
-        .to_owned(),
-    )
-}
-
-/// `QualityExtractor.standardize/1`'s codec.
-pub fn standardize_codec(value: &str) -> Option<String> {
-    static H265: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^[hx][\s.]?265$"));
-    static H264: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^[hx][\s.]?264$"));
-    let v = value.to_lowercase();
-    Some(
-        if H265.is_match(&v) || v == "hevc" {
-            "H.265/HEVC"
-        } else if H264.is_match(&v) || v == "avc" {
-            "H.264/AVC"
-        } else {
-            match v.as_str() {
-                "xvid" => "XviD",
-                "divx" => "DivX",
-                "vp9" => "VP9",
-                "av1" => "AV1",
-                "nvenc" => "NVENC",
-                _ => return Some(value.to_owned()),
-            }
-        }
-        .to_owned(),
-    )
-}
-
-fn standardize_audio(value: &str) -> String {
-    let v = value.to_lowercase();
-    let channels = || {
-        static NUM: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+\.?\d*)"));
-        let rest = v.strip_prefix("ac3 ").unwrap_or(&v);
-        NUM.captures(rest).map(|c| c[1].to_owned())
-    };
-    let with = |base: &str| match channels() {
-        Some(ch) => format!("{base} {ch}"),
-        None => base.to_owned(),
-    };
-    if v.starts_with("dd+") {
-        with("Dolby Digital Plus")
-    } else if v.starts_with("ac3") {
-        with("Dolby Digital")
-    } else if v.starts_with("dts-hd ma") {
-        "DTS-HD Master Audio".into()
-    } else if v.starts_with("dts-hd") {
-        "DTS-HD High Resolution Audio".into()
-    } else if v.starts_with("dts:x") {
-        "DTS:X".into()
-    } else if v == "dts" || v.starts_with("dts ") {
-        "DTS".into()
-    } else if v.starts_with("truehd atmos") {
-        with("Dolby TrueHD Atmos")
-    } else if v.starts_with("truehd") {
-        with("Dolby TrueHD")
-    } else if v.starts_with("aac") {
-        with("AAC")
-    } else {
-        value.to_owned()
+        release_group: parsed.release_group,
+        resolution: quality.resolution,
+        source: quality.source,
+        codec: quality.codec,
+        audio: quality.audio,
     }
 }
 
@@ -283,11 +54,16 @@ fn standardize_audio(value: &str) -> String {
 /// and codec columns filling what the name lacks.
 pub fn reference(display_name: &str, resolution: Option<&str>, codec: Option<&str>) -> Reference {
     let mut r = parse(display_name);
+    let analyzed = mydia_release_parser::quality_extractor::standardize(&Quality {
+        resolution: resolution.map(str::to_owned),
+        codec: codec.map(str::to_owned),
+        ..Quality::default()
+    });
     if r.resolution.is_none() {
-        r.resolution = resolution.and_then(standardize_resolution);
+        r.resolution = analyzed.resolution;
     }
     if r.codec.is_none() {
-        r.codec = codec.and_then(standardize_codec);
+        r.codec = analyzed.codec;
     }
     r
 }
