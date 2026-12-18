@@ -739,3 +739,41 @@ async fn added_sort_uses_content_arrival_then_inserted_at() {
         assert_eq!(titles(&page), ["Wanted", "Mid", "Old Record"]);
     }
 }
+
+#[tokio::test]
+async fn api_items_expose_original_and_alternative_titles() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(test_db.db());
+        let movie = fx
+            .insert_movie(
+                Item::new("The Lantern and Ash")
+                    .year(2031)
+                    .original_title("La Lanterna")
+                    .metadata(json!({
+                        "alternative_titles": ["Starfall: The Lantern and Ash", 7],
+                        "release_date": "2031-01-01",
+                    })),
+            )
+            .await;
+        let show = fx
+            .insert_show(
+                Item::new("Show").metadata(json!({"alternative_titles": ["Alias", "Alias"]})),
+            )
+            .await;
+        let items = lib(test_db.db()).api_items(&[movie, show]).await.unwrap();
+        assert_eq!(items.len(), 2, "{backend:?}");
+        let movie_item = items.iter().find(|item| item.id == movie).unwrap();
+        assert_eq!(movie_item.original_title.as_deref(), Some("La Lanterna"));
+        assert_eq!(
+            movie_item.alternative_titles,
+            vec!["Starfall: The Lantern and Ash".to_owned()]
+        );
+        let show_item = items.iter().find(|item| item.id == show).unwrap();
+        assert_eq!(show_item.original_title, None);
+        assert_eq!(
+            show_item.alternative_titles,
+            vec!["Alias".to_owned(), "Alias".to_owned()]
+        );
+    }
+}

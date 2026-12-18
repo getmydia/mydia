@@ -33,6 +33,10 @@ pub struct ApiItem {
     /// `movie` or `tv_show`.
     pub kind: String,
     pub title: String,
+    /// `media_items.original_title`.
+    pub original_title: Option<String>,
+    /// Strings from `metadata.alternative_titles`, in stored order.
+    pub alternative_titles: Vec<String>,
     pub year: Option<i32>,
     pub tmdb_id: Option<i32>,
     pub tvdb_id: Option<i32>,
@@ -198,6 +202,8 @@ impl Library {
                     id,
                     kind: m.r#type,
                     title: m.title,
+                    original_title: m.original_title,
+                    alternative_titles: metadata_alternative_titles(m.metadata.as_deref()),
                     year: m.year,
                     tmdb_id: m.tmdb_id,
                     tvdb_id: m.tvdb_id,
@@ -373,6 +379,28 @@ impl Library {
         }
         Ok(out)
     }
+}
+
+/// `metadata.alternative_titles`: the stored strings, non-string entries
+/// dropped (`MediaMetadata.alternative_titles`).
+fn metadata_alternative_titles(metadata: Option<&str>) -> Vec<String> {
+    let Some(metadata) = metadata else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<Value>(metadata) else {
+        return Vec::new();
+    };
+    value
+        .get("alternative_titles")
+        .and_then(Value::as_array)
+        .map(|titles| {
+            titles
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `metadata.release_date` (`AvailabilityStatus.release_date/1`).

@@ -3,13 +3,13 @@
 //!
 //! Decides whether a release name is the media item it was found for: its
 //! parsed title, reduced to a `Mydia.Library.Text.match_key/1` key, equals the
-//! key of the item's title or one of its alternative titles and, for movies,
-//! its year is within one of the item's.
+//! key of the item's title, original title or one of its alternative titles
+//! and, for movies, its year is within one of the item's.
 //!
 //! The release-name parse is the shared V3 `mydia_release_parser::parse`, the
-//! same parser `Mydia.Library.ReleaseParser` exposes. `ApiItem` carries the
-//! item's own title and year only, so `from_item` keys the title; callers
-//! holding alternative titles build a target through `from_parts`.
+//! same parser `Mydia.Library.ReleaseParser` exposes. `from_item` builds the
+//! target from an `ApiItem`'s title, original title and stored alternative
+//! titles like `Target.from_media_item/1`.
 
 use std::sync::LazyLock;
 
@@ -18,7 +18,7 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
 use mydia_library::api_items::ApiItem;
-use mydia_release_parser::ParsedFileInfo;
+use mydia_release_parser::{ParsedFileInfo, TargetContext};
 
 /// Which media type the identity target belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,12 +81,17 @@ impl ParsedRelease {
 impl ReleaseIdentityTarget {
     /// `Target.from_media_item/1`.
     pub fn from_item(item: &ApiItem) -> Self {
-        let title = strip_year_suffix(&item.title);
-        let key = match_key(&title);
-        let mut keys = Vec::new();
-        if !key.is_empty() {
-            keys.push(key);
-        }
+        let keys = keys_for_titles(
+            [item.title.as_str()].into_iter().chain(
+                TargetContext::alt_titles(
+                    &item.title,
+                    item.original_title.as_deref(),
+                    &item.alternative_titles,
+                )
+                .iter()
+                .map(String::as_str),
+            ),
+        );
         Self {
             kind: if item.kind == "tv_show" {
                 IdentityKind::TvShow
@@ -101,15 +106,25 @@ impl ReleaseIdentityTarget {
     /// Builds a target from its parts (used by tests and callers without an
     /// `ApiItem`).
     pub fn from_parts(kind: IdentityKind, year: Option<i32>, titles: &[&str]) -> Self {
-        let mut keys: Vec<String> = Vec::new();
-        for title in titles {
-            let key = match_key(&strip_year_suffix(title));
-            if !key.is_empty() && !keys.contains(&key) {
-                keys.push(key);
-            }
+        Self {
+            kind,
+            year,
+            keys: keys_for_titles(titles.iter().copied()),
         }
-        Self { kind, year, keys }
     }
+}
+
+/// The `Target.from_media_item/1` key list: each title without a year
+/// suffix, reduced to a match key, with empty and duplicate keys dropped.
+fn keys_for_titles<'a>(titles: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for title in titles {
+        let key = match_key(&strip_year_suffix(title));
+        if !key.is_empty() && !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys
 }
 
 /// `ReleaseIdentity.check/2`.
@@ -847,6 +862,94 @@ mod tests {
                 row.release
             );
         }
+    }
+
+    #[test]
+    fn from_item_keys_original_and_alternative_titles() {
+        use mydia_library::api_items::ApiStatus;
+        use mydia_library::listing::Status;
+
+        let api_item = |kind: &str,
+                        title: &str,
+                        year: Option<i32>,
+                        original_title: Option<&str>,
+                        alternative_titles: &[&str]| ApiItem {
+            id: uuid::Uuid::nil(),
+            kind: kind.to_owned(),
+            title: title.to_owned(),
+            original_title: original_title.map(str::to_owned),
+            alternative_titles: alternative_titles
+                .iter()
+                .map(|title| (*title).to_owned())
+                .collect(),
+            year,
+            tmdb_id: None,
+            tvdb_id: None,
+            imdb_id: None,
+            monitored: true,
+            quality_profile_id: None,
+            inserted_at: chrono::DateTime::UNIX_EPOCH,
+            status: ApiStatus {
+                state: Status::Missing,
+                monitored: true,
+                file_count: Some(0),
+                downloaded: None,
+                total: None,
+            },
+            episodes: Vec::new(),
+        };
+
+        let movie = api_item(
+            "movie",
+            "The Lantern and Ash",
+            Some(2031),
+            Some("La Lanterna"),
+            &[
+                "Starfall: The Lantern and Ash",
+                "La Lanterna",
+                "The Lantern and Ash",
+            ],
+        );
+        let target = ReleaseIdentityTarget::from_item(&movie);
+        assert_eq!(
+            target.keys,
+            vec![
+                "lanternash".to_owned(),
+                "lalanterna".to_owned(),
+                "starfalllanternash".to_owned(),
+            ]
+        );
+        // Only the original title matches.
+        assert_eq!(
+            check("La.Lanterna.2031.1080p.WEB-DL.x264-GROUP", &target),
+            IdentityVerdict::Match
+        );
+        // Only a stored alternative title matches.
+        assert_eq!(
+            check(
+                "Starfall The Lantern And Ash 2031 1080p WEB-DL HEVC x265 5.1 GROUP",
+                &target
+            ),
+            IdentityVerdict::Match
+        );
+        assert_eq!(
+            check("Some.Other.Film.2031.1080p.WEB-DL.x264-GROUP", &target),
+            IdentityVerdict::MismatchTitle
+        );
+
+        // A year suffix is stripped from an alternative title too.
+        let show = api_item(
+            "tv_show",
+            "Main Title",
+            Some(2024),
+            None,
+            &["Dark Lantern (2024)"],
+        );
+        let target = ReleaseIdentityTarget::from_item(&show);
+        assert_eq!(
+            check("Dark.Lantern.2024.S02E02.1080p.HEVC.x265-GROUP", &target),
+            IdentityVerdict::Match
+        );
     }
 
     #[test]
