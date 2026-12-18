@@ -37,7 +37,7 @@ use mydia_library::add::{AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::{ItemKey, ProviderEpisode};
 use mydia_plugins::error::PluginError;
 use mydia_plugins::hooks::{
-    ContentRef, DefaultHooks, PlatformHooks, ProgressWrite, WatchWriteStatus,
+    ContentRef, DefaultHooks, PlatformHooks, ProgressWrite, ProviderKey, WatchWriteStatus,
 };
 use mydia_plugins::host_functions::HostContext;
 use mydia_plugins::page::WriteOutcome;
@@ -416,6 +416,44 @@ async fn seed_show(
         ),
     )
     .await;
+}
+
+#[tokio::test]
+async fn default_hooks_owned_external_keys_cover_the_whole_library() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        assert!(f.hooks.owned_external_keys().await.unwrap().is_empty());
+        seed_show(
+            f.db.db(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            (1, 1),
+            (500, 600),
+            "tt0000500",
+        )
+        .await;
+        sql(
+            f.db.db(),
+            "INSERT INTO media_items (id, type, title, category, tmdb_id, inserted_at, updated_at) \
+             VALUES ('00000000-0000-4000-8000-0000000000aa', 'movie', 'Owned', 'movie', 700, \
+             '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')",
+        )
+        .await;
+        let key = |media_type: &str, provider: &str, provider_id: i32| ProviderKey {
+            media_type: media_type.to_owned(),
+            provider: provider.to_owned(),
+            provider_id,
+        };
+        let owned = f.hooks.owned_external_keys().await.unwrap();
+        assert_eq!(
+            owned,
+            std::collections::HashSet::from([
+                key("tv_show", "tmdb", 500),
+                key("tv_show", "tvdb", 600),
+                key("movie", "tmdb", 700),
+            ])
+        );
+    }
 }
 
 #[tokio::test]

@@ -17,5 +17,3 @@
 "LibraryPathDirectory::display_name for SinglePath" = "matcher view of one library; ingest rules never call it"
 "LibraryPathDirectory::record_scan for SinglePath" = "matcher view of one library; ingest rules never call it"
 
-# Known gaps (port audit 2026-12-17).
-"PlatformHooks::owned_external_keys for DefaultHooks" = "GAP: marked SIMPLIFIED(plugins) in hooks.rs; a shelf fill does not exclude titles already in the library"

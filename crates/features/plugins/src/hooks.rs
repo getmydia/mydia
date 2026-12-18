@@ -734,9 +734,6 @@ pub trait PlatformHooks: Send + Sync {
     }
 
     async fn owned_external_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
-        // SIMPLIFIED(plugins): DefaultHooks does not override this, so a shelf
-        // fill does not exclude titles already owned in the library (Elixir
-        // does); the full port wires the library's external-id ownership query.
         Ok(HashSet::new())
     }
 
@@ -2174,6 +2171,24 @@ impl PlatformHooks for DefaultHooks {
         }
         let _ = self.accounts().await;
         Ok(false)
+    }
+
+    async fn owned_external_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
+        // The whole library, not the user's restricted view of it
+        // (`Verifier.owned_keys/0`).
+        let keys = self
+            .library()
+            .owned_provider_keys()
+            .await
+            .map_err(|error| PluginError::internal(format!("library lookup failed: {error}")))?;
+        Ok(keys
+            .into_iter()
+            .map(|(media_type, provider, provider_id)| ProviderKey {
+                media_type,
+                provider: provider.to_owned(),
+                provider_id,
+            })
+            .collect())
     }
 
     async fn outstanding_request_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
