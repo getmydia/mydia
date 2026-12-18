@@ -249,6 +249,39 @@ async fn quality_rest_api_roundtrip_on_all_backends() {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(patched["upgrade_until_score"], 92);
 
+        // An omitted `upgrade_until_score` keeps it; an explicit null clears
+        // it (Elixir's changeset casts nil).
+        let (status, kept) = app
+            .call(
+                "PATCH",
+                &format!("/api/v1/quality/profiles/{profile_id}"),
+                tok,
+                Some(json!({ "grab_delay_hours": 3 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(kept["upgrade_until_score"], 92);
+        let (status, cleared) = app
+            .call(
+                "PATCH",
+                &format!("/api/v1/quality/profiles/{profile_id}"),
+                tok,
+                Some(json!({ "upgrade_until_score": null })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(cleared["upgrade_until_score"].is_null(), "{cleared}");
+        let (status, refetched) = app
+            .call(
+                "GET",
+                &format!("/api/v1/quality/profiles/{profile_id}"),
+                tok,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(refetched["upgrade_until_score"].is_null(), "{refetched}");
+
         // 4. Create & manage custom formats
         let (status, formats) = app
             .call("GET", "/api/v1/quality/custom-formats", tok, None)

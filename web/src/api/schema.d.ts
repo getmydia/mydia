@@ -10349,7 +10349,12 @@ export interface components {
             min_upgrade_margin?: number | null;
             name?: string | null;
             quality_standards?: null | components["schemas"]["QualityStandards"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Omitted keeps the stored cutoff; an explicit `null` clears it (Ecto's
+             *     `cast` sets the field to `nil`, which the comparator and grab delay
+             *     read as "no cutoff").
+             */
             upgrade_until_score?: number | null;
             upgrades_allowed?: boolean | null;
         };

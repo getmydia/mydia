@@ -139,6 +139,10 @@ pub struct QualityProfileInput {
 
 /// Partial update for an existing quality profile.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[allow(
+    clippy::option_option,
+    reason = "tri-state field: omitted, null, value"
+)]
 pub struct QualityProfilePatch {
     #[serde(default)]
     pub name: Option<String>,
@@ -146,14 +150,31 @@ pub struct QualityProfilePatch {
     pub description: Option<String>,
     #[serde(default)]
     pub upgrades_allowed: Option<bool>,
-    #[serde(default)]
-    pub upgrade_until_score: Option<i32>,
+    /// Omitted keeps the stored cutoff; an explicit `null` clears it (Ecto's
+    /// `cast` sets the field to `nil`, which the comparator and grab delay
+    /// read as "no cutoff").
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    #[schema(value_type = Option<i32>)]
+    pub upgrade_until_score: Option<Option<i32>>,
     #[serde(default)]
     pub min_upgrade_margin: Option<i32>,
     #[serde(default)]
     pub grab_delay_hours: Option<i32>,
     #[serde(default)]
     pub quality_standards: Option<QualityStandards>,
+}
+
+/// Deserializes `null` as `Some(None)` and an omitted field as `None`.
+#[allow(
+    clippy::option_option,
+    reason = "tri-state field: omitted, null, value"
+)]
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 /// Resolved custom format (built-in, overridden built-in, or operator-created).
@@ -484,7 +505,9 @@ impl QualityService {
             None => existing.name.clone(),
         };
 
-        let upgrade_until_score = patch.upgrade_until_score.or(existing.upgrade_until_score);
+        let upgrade_until_score = patch
+            .upgrade_until_score
+            .unwrap_or(existing.upgrade_until_score);
         let min_upgrade_margin = patch
             .min_upgrade_margin
             .unwrap_or_else(|| existing.min_upgrade_margin.unwrap_or(5));

@@ -190,6 +190,38 @@ async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
         assert!(!updated.upgrades_allowed);
         assert_eq!(updated.grab_delay_hours, 12);
 
+        // upgrade_until_score: omitted keeps, explicit None clears, a value sets.
+        let with_score = fx
+            .service
+            .update_profile(
+                created.id,
+                QualityProfilePatch {
+                    upgrade_until_score: Some(Some(70)),
+                    ..QualityProfilePatch::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(with_score.upgrade_until_score, Some(70));
+        let kept = fx
+            .service
+            .update_profile(created.id, QualityProfilePatch::default())
+            .await
+            .unwrap();
+        assert_eq!(kept.upgrade_until_score, Some(70));
+        let cleared = fx
+            .service
+            .update_profile(
+                created.id,
+                QualityProfilePatch {
+                    upgrade_until_score: Some(None),
+                    ..QualityProfilePatch::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(cleared.upgrade_until_score, None);
+
         // Invalid grab_delay_hours rejected
         let bad_delay = fx
             .service
