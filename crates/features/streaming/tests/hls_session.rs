@@ -314,7 +314,7 @@ impl Env {
         loop {
             match self.hls.resolve(p, sid, &name, SEGMENT_WAIT).await {
                 Ok(file) => {
-                    assert_eq!(file.content_type, "video/mp2t; charset=utf-8");
+                    assert_eq!(file.content_type, "video/mp2t");
                     assert_eq!(file.cache_control, "public, max-age=31536000, immutable");
                     return file.path;
                 }
@@ -399,10 +399,7 @@ async fn full_mode_playlist_then_first_segment_served() {
             .resolve(&p, info.id, "index.m3u8", Duration::ZERO)
             .await
             .unwrap();
-        assert_eq!(
-            playlist.content_type,
-            "application/vnd.apple.mpegurl; charset=utf-8"
-        );
+        assert_eq!(playlist.content_type, "application/vnd.apple.mpegurl");
         assert_eq!(playlist.cache_control, "no-cache");
         let text = std::fs::read_to_string(&playlist.path).unwrap();
         assert!(text.contains("#EXT-X-PLAYLIST-TYPE:VOD"), "{text}");

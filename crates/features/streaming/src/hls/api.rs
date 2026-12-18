@@ -71,9 +71,11 @@ fn manager(state: &AppState) -> Result<Arc<HlsManager>, Response> {
 /// Serves a session file whole (`send_file/3`, no ranges) with its headers.
 pub(crate) async fn serve(file: SessionFile) -> Response {
     let mut extra = HeaderMap::new();
+    let content_type = format!("{}; charset=utf-8", file.content_type);
     extra.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static(file.content_type),
+        HeaderValue::from_str(&content_type)
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream; charset=utf-8")),
     );
     extra.insert(
         header::CACHE_CONTROL,
