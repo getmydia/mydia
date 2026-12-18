@@ -30,14 +30,24 @@ test("play_movie_direct_and_record_progress", async ({ page }) => {
 });
 
 test("dashboard_shows_active_hls_session", async ({ page }) => {
+  // Direct-play sessions are listed too and linger until they go idle, so the
+  // session an earlier test left behind counts: compare against the count
+  // before the HLS session starts.
+  const listed = async () =>
+    ((await (await page.request.get("/api/v1/streaming/dashboard")).json()) as { sessions: unknown[] }).sessions.length;
+  const before = await listed();
+
   const started = await page.request.post("/api/v1/hls/start", {
     headers: { "x-mydia-csrf": "1" },
     data: { media_file_id: MATRIX_FILE },
   });
   expect(started.ok()).toBe(true);
 
+  expect(await listed()).toBe(before + 1);
+
   await page.goto("/admin/dashboard");
+  const kpi = page.locator("#kpi-active-streams");
   const now = page.locator("#now-playing");
-  await expect(now.getByText("The Matrix")).toBeVisible();
-  await expect(page.locator("#kpi-active-streams")).toContainText("1");
+  await expect(now.getByText("The Matrix").first()).toBeVisible();
+  await expect(kpi).toContainText(new RegExp(`Active streams\\s*${before + 1}\\b`));
 });
