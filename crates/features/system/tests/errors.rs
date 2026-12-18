@@ -459,7 +459,9 @@ async fn the_reporter_stores_reports_grouped_by_kind_and_failure_site() {
             .await
             .unwrap();
         for _ in 0..100 {
-            if page.items.iter().map(|e| e.occurrences_count).sum::<u64>() == 4 {
+            // The reports are stored in the background, and `total` comes
+            // from its own count query, so wait until both have settled.
+            if page.total == 3 && page.items.iter().map(|e| e.occurrences_count).sum::<u64>() == 4 {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
