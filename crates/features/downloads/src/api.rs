@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mydia_core::auth::Principal;
-use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
+use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -23,6 +23,7 @@ use crate::model::{
     ClientConfigInput, ClientSummary, ClientView, DownloadView, HealthResult, PathMappingInput,
     PathMappingView, ReleaseBlacklistInput, ReleaseBlacklistView, RemovalKind, RetryKind,
 };
+use crate::rematch::RematchOutcome;
 use crate::service::Downloads;
 use crate::titles::attach_titles;
 
@@ -40,6 +41,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{id}/retry", post(retry_download))
         .route("/{id}/remove", post(remove_download))
         .route("/{id}/retry-removal", post(retry_removal))
+        .route("/{id}/rematch", post(rematch_download))
         .route("/clients", get(list_clients).post(create_client))
         .route("/clients/refresh", post(refresh_clients))
         .route(
@@ -102,6 +104,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         retry_download,
         remove_download,
         retry_removal,
+        rematch_download,
         dismiss_download,
         clear_completed,
         clear_removed_client,
@@ -134,6 +137,10 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         DownloadView,
         RemoveDownloadRequest,
         RetryDownloadRequest,
+        RematchDownloadRequest,
+        RematchDownloadResponse,
+        RematchDownloadPayload,
+        RematchOutcome,
         ClearCompletedRequest,
         ClearCompletedResponse,
         ClearRemovedClientRequest,
@@ -206,6 +213,27 @@ pub(crate) struct RemoveDownloadRequest {
 pub(crate) struct RetryDownloadRequest {
     /// `import` or `regrab`; inferred when omitted.
     pub kind: Option<String>,
+}
+
+/// Body of `POST /downloads/{id}/rematch`: the corrected media item (and the
+/// episode for a TV file) an already-imported download should be re-matched
+/// to (`Queue.rematch_imported_download/3`).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub(crate) struct RematchDownloadRequest {
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct RematchDownloadResponse {
+    pub data: RematchDownloadPayload,
+}
+
+/// `{:ok, :enqueued}` / `{:ok, :unchanged}`.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct RematchDownloadPayload {
+    pub download_id: Uuid,
+    pub status: RematchOutcome,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -875,6 +903,46 @@ pub(crate) async fn retry_removal(
     downloads.retry_removal(id).await?;
     let view = downloads.download_view(id).await?;
     Ok((StatusCode::ACCEPTED, Json(DownloadResponse { data: view })))
+}
+
+/// Re-matches an already-imported download to a corrected movie or episode
+/// (`Mydia.Downloads.Queue.rematch_imported_download/3`): validates the
+/// download, target and destination library, then enqueues
+/// `Mydia.Jobs.MediaRematch`. Answers `unchanged` when the target already
+/// matches; refusals carry Elixir's error codes as the message
+/// (`not_imported`, `not_single_target`, `multiple_files`,
+/// `no_imported_file`, `no_library_path`, `library_type_mismatch`).
+#[utoipa::path(
+    post,
+    path = "/{id}/rematch",
+    operation_id = "downloads_rematch_download",
+    tag = "downloads",
+    params(("id" = Uuid, Path, description = "Download id")),
+    request_body = RematchDownloadRequest,
+    responses(
+        (status = 200, description = "Re-match result", body = RematchDownloadResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Guest or readonly user"),
+        (status = 404, description = "Download not found"),
+        (status = 422, description = "Re-match refused (error code in message)")
+    )
+)]
+pub(crate) async fn rematch_download(
+    State(state): State<AppState>,
+    AtLeast(_): EditorUser,
+    Path(id): Path<Uuid>,
+    body: Option<Json<RematchDownloadRequest>>,
+) -> Result<Json<RematchDownloadResponse>, ApiError> {
+    let request = body.map(|Json(body)| body).unwrap_or_default();
+    let outcome = service(&state)
+        .rematch_imported_download(id, request.media_item_id, request.episode_id)
+        .await?;
+    Ok(Json(RematchDownloadResponse {
+        data: RematchDownloadPayload {
+            download_id: id,
+            status: outcome,
+        },
+    }))
 }
 
 /// Dismisses a download row without contacting its client.

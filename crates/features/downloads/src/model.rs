@@ -732,6 +732,10 @@ pub struct DownloadView {
     pub client_error_detail: Option<String>,
     pub db_completed_at: Option<DateTime<Utc>>,
     pub imported_at: Option<DateTime<Utc>>,
+    /// `DownloadsLive.Rows.annotate_rematch_eligibility/1`: `Some(true)` when
+    /// an imported row resolves to exactly one non-trashed imported file, so
+    /// it can be re-matched as a unit; `None` while not imported.
+    pub rematch_eligible: Option<bool>,
     pub import_retry_count: Option<i32>,
     pub import_last_error: Option<String>,
     pub import_failure_reason: Option<String>,

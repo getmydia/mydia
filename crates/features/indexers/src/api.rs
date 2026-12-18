@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
-use mydia_http::auth::{AdminUser, CurrentUser};
+use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,8 +29,10 @@ use crate::configs::{IndexerConfigInput, IndexerConfigView, TrackerRuleInput, Tr
 use crate::definitions::{CardigannTestResult, DefinitionFilter, DefinitionView, SyncStats};
 use crate::error::IndexerError;
 use crate::health::{HealthResult, RateLimitStats};
+use crate::manual::{ManualGrabRequest, ManualSearchRequest, ManualSearchResponse};
 use crate::model::{
-    PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest, ProwlarrIndexer, SearchResult,
+    BlockingDownload, ManualGrabOutcome, PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest,
+    PriorAttempt, ProwlarrIndexer, SearchResult,
 };
 use crate::service::{IndexersService, SearchAllOptions, SearchAllResult};
 use crate::sightings::TrackerRow;
@@ -50,8 +52,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/refresh", post(refresh_indexers))
         .route("/test", post(test_unsaved_indexer))
         .route("/search", get(search))
+        .route("/search/manual", post(manual_search))
         .route("/search/stats", get(search_stats))
         .route("/search/failures", get(search_failures))
+        .route("/grab", post(manual_grab))
         .route("/categories", get(list_categories))
         .route("/trackers", get(list_trackers))
         .route(
@@ -112,6 +116,8 @@ pub(crate) fn routes() -> Router<AppState> {
         create_indexer,
         refresh_indexers,
         search,
+        manual_search,
+        manual_grab,
         search_stats,
         search_failures,
         list_categories,
@@ -162,6 +168,16 @@ pub(crate) fn routes() -> Router<AppState> {
         SyncStats,
         SearchAllResult,
         SearchResult,
+        ManualSearchRequest,
+        ManualSearchResponse,
+        crate::manual::ManualSearchResult,
+        crate::manual::ExistingFilesSummary,
+        BlockingDownload,
+        PriorAttempt,
+        ManualGrabRequest,
+        ManualGrabOutcome,
+        crate::model::GrabDownload,
+        crate::model::ManualGrabTarget,
         ProwlarrIndexer,
         PausedIndexer,
         PausedIndexerOutcome,
@@ -659,6 +675,61 @@ pub(crate) async fn search(
         }
     }
     Ok(Json(service(&state).search_all(&q, &options).await?))
+}
+
+/// Profile-aware manual search from the media detail page
+/// (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`):
+/// interactive indexer fan-out, manual ranking with profile limits and
+/// identity removal kept visible, and the dialog's per-row context.
+#[utoipa::path(
+    post,
+    path = "/search/manual",
+    operation_id = "indexers_manual_search",
+    tag = "indexers",
+    request_body = ManualSearchRequest,
+    responses(
+        (status = 200, description = "Ranked manual search results and context", body = ManualSearchResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "Media item or episode not found", body = IndexerErrorBody),
+        (status = 422, description = "Invalid search context", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn manual_search(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+    Json(request): Json<ManualSearchRequest>,
+) -> Result<Json<ManualSearchResponse>, ApiError> {
+    Ok(Json(
+        crate::manual::manual_search(&state, &principal, request).await?,
+    ))
+}
+
+/// Manual grab of a search result (`SearchEvents.grab_opts/2` +
+/// `Downloads.grab_async/2`): starts the download through the downloads
+/// slice's `DownloadGrab` hook with manual semantics.
+#[utoipa::path(
+    post,
+    path = "/grab",
+    operation_id = "indexers_manual_grab",
+    tag = "indexers",
+    request_body = ManualGrabRequest,
+    responses(
+        (status = 201, description = "Download created and its target", body = ManualGrabOutcome),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Guest or readonly user"),
+        (status = 404, description = "Media item or episode not found", body = IndexerErrorBody),
+        (status = 409, description = "Existing download or deleted target", body = IndexerErrorBody),
+        (status = 422, description = "Invalid grab request", body = IndexerErrorBody),
+        (status = 503, description = "Download client unavailable", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn manual_grab(
+    State(state): State<AppState>,
+    AtLeast(principal): EditorUser,
+    Json(request): Json<ManualGrabRequest>,
+) -> Result<(StatusCode, Json<ManualGrabOutcome>), ApiError> {
+    let outcome = crate::manual::manual_grab(&state, &principal, request).await?;
+    Ok((StatusCode::CREATED, Json(outcome)))
 }
 
 /// The FlareSolverr summary row: saved config, ENV lock and a live probe.

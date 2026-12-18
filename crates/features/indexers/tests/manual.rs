@@ -1,0 +1,1034 @@
+//! Manual search with grab: profile-aware manual ranking and the dialog's
+//! download context, plus the manual grab endpoint and its hook contract.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::items_after_statements,
+    clippy::format_push_string,
+    clippy::await_holding_lock,
+    reason = "test: a setup or assertion failure must fail the test"
+)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chrono::{DateTime, Utc};
+use common::FakeServer;
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_indexers::IndexersFeature;
+use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput};
+use mydia_indexers::hooks::{
+    DownloadGrab, GrabError, GrabTarget, ManualSearchDownloads, TrackerGrabCounts,
+};
+use mydia_indexers::model::{
+    BlockingDownload, GrabDownload, ManualGrabInput, ManualGrabOutcome, ManualGrabTarget,
+    ManualSearchContext, PriorAttempt, SearchResult,
+};
+use mydia_quality::{
+    QualityDirectory, QualityProfileInput, QualityProfileView, QualityService, QualityStandards,
+};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+struct StubAuth;
+
+#[async_trait]
+impl Authenticator for StubAuth {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        let role = match c.bearer.as_deref() {
+            Some("admin-token") => Role::Admin,
+            Some("user-token") => Role::User,
+            Some("readonly-token") => Role::Readonly,
+            Some("guest-token") => Role::Guest,
+            Some(_) => return Err(AuthFailure::InvalidToken),
+            None => return Ok(None),
+        };
+        Ok(Some(Principal::new(
+            Uuid::from_u128(1),
+            role,
+            Restrictions::default(),
+            None,
+            AuthMethod::Bearer,
+        )))
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+#[derive(Clone, Default)]
+struct TestHooks {
+    grab: Option<Arc<dyn DownloadGrab>>,
+    manual: Option<Arc<dyn ManualSearchDownloads>>,
+    counts: Option<Arc<dyn TrackerGrabCounts>>,
+}
+
+struct TestApp {
+    router: Router,
+    state: AppState,
+    quality: QualityService,
+    _db: TestDb,
+}
+
+impl TestApp {
+    async fn new(backend: mydia_db::Backend, hooks: TestHooks) -> Self {
+        let test_db = TestDb::migrated(backend).await;
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: HashMap::new(),
+        };
+        let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+        let clock = Arc::new(FixedClock::new(
+            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
+        ));
+        let events = EventBus::new(32);
+        let quality = QualityService::new(
+            test_db.db().clone(),
+            config.clone(),
+            events.clone(),
+            clock.clone(),
+        );
+        let ctx = ProvideCtx {
+            db: test_db.db().clone(),
+            events: events.clone(),
+            clock: clock.clone(),
+            config: config.clone(),
+        };
+        let mut services = ServicesBuilder::default();
+        services
+            .insert::<dyn Authenticator>(Arc::new(StubAuth))
+            .unwrap();
+        services
+            .insert::<dyn QualityDirectory>(Arc::new(quality.clone()))
+            .unwrap();
+        IndexersFeature.provide(&ctx, &mut services).unwrap();
+        if let Some(grab) = hooks.grab {
+            services.insert::<dyn DownloadGrab>(grab).unwrap();
+        }
+        if let Some(manual) = hooks.manual {
+            services
+                .insert::<dyn ManualSearchDownloads>(manual)
+                .unwrap();
+        }
+        if let Some(counts) = hooks.counts {
+            services.insert::<dyn TrackerGrabCounts>(counts).unwrap();
+        }
+        let state = AppState {
+            db: ctx.db,
+            events: ctx.events,
+            config: ctx.config,
+            clock: ctx.clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::new(IndexersFeature.settings()).unwrap()),
+        };
+        let features: Vec<Arc<dyn Feature>> = vec![Arc::new(IndexersFeature)];
+        let router = api_router(state.clone(), &features);
+        Self {
+            router,
+            state,
+            quality,
+            _db: test_db,
+        }
+    }
+
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(path);
+        if let Some(token) = token {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let body = match body {
+            Some(value) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(value.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, json)
+    }
+
+    async fn create_jackett(&self, base_url: &str, name: &str) {
+        ConfigStore::new(self.state.db.clone(), self.state.config.clone())
+            .create_indexer(IndexerConfigInput {
+                name: Some(name.to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(base_url.to_owned()),
+                api_key: Some("key".to_owned()),
+                ..IndexerConfigInput::default()
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn create_profile(&self, name: &str, standards: QualityStandards) -> QualityProfileView {
+        self.quality
+            .create_profile(QualityProfileInput {
+                name: name.to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(85),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: standards,
+            })
+            .await
+            .unwrap()
+    }
+}
+
+const TS: &str = "2026-01-01T00:00:00Z";
+
+async fn insert_media_item(
+    db: &mydia_db::Db,
+    id: Uuid,
+    kind: &str,
+    title: &str,
+    year: i32,
+    profile_id: Option<Uuid>,
+) {
+    let profile = profile_id.map_or_else(|| "NULL".to_owned(), |id| format!("'{id}'"));
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO media_items (id, type, title, year, monitored, quality_profile_id, inserted_at, updated_at) \
+             VALUES ('{id}', '{kind}', '{title}', {year}, true, {profile}, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+async fn insert_episode(
+    db: &mydia_db::Db,
+    id: Uuid,
+    media_item_id: Uuid,
+    season: i32,
+    episode: i32,
+    air_date: &str,
+) {
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, monitored, air_date, inserted_at, updated_at) \
+             VALUES ('{id}', '{media_item_id}', {season}, {episode}, true, '{air_date}', '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+async fn insert_movie_file(
+    db: &mydia_db::Db,
+    media_item_id: Uuid,
+    relative_path: &str,
+    resolution: &str,
+    codec: &str,
+    size: i64,
+) {
+    let id = Uuid::new_v4();
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO media_files (id, media_item_id, relative_path, resolution, codec, size, inserted_at, updated_at) \
+             VALUES ('{id}', '{media_item_id}', '{relative_path}', '{resolution}', '{codec}', {size}, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+async fn insert_episode_file(
+    db: &mydia_db::Db,
+    media_item_id: Uuid,
+    episode_id: Uuid,
+    relative_path: &str,
+    resolution: &str,
+    codec: &str,
+    size: i64,
+) {
+    let file_id = Uuid::new_v4();
+    let link_id = Uuid::new_v4();
+    execute_all(
+        db,
+        &[
+            &format!(
+                "INSERT INTO media_files (id, media_item_id, episode_id, relative_path, resolution, codec, size, inserted_at, updated_at) \
+                 VALUES ('{file_id}', '{media_item_id}', '{episode_id}', '{relative_path}', '{resolution}', '{codec}', {size}, '{TS}', '{TS}')"
+            ),
+            &format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, updated_at) \
+                 VALUES ('{link_id}', '{file_id}', '{episode_id}', '{TS}', '{TS}')"
+            ),
+        ],
+    )
+    .await;
+}
+
+fn torznab_xml(items: &[(&str, &str, i64)]) -> String {
+    let mut body = String::from(
+        r#"<?xml version="1.0"?><rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>"#,
+    );
+    for (title, guid, seeders) in items {
+        body.push_str("<item>");
+        body.push_str(&format!("<title>{title}</title>"));
+        body.push_str(&format!("<guid>{guid}</guid>"));
+        body.push_str(&format!(
+            r#"<enclosure url="http://example.test/{guid}.torrent" length="1000"/>"#
+        ));
+        body.push_str(r#"<torznab:attr name="category" value="2040"/>"#);
+        body.push_str(&format!(
+            r#"<torznab:attr name="seeders" value="{seeders}"/>"#
+        ));
+        body.push_str(r#"<torznab:attr name="peers" value="2"/>"#);
+        body.push_str("</item>");
+    }
+    body.push_str("</channel></rss>");
+    body
+}
+
+struct FakeManual {
+    target: Mutex<Option<ManualSearchContext>>,
+    prior: Mutex<HashMap<String, PriorAttempt>>,
+    blocking: Mutex<Vec<BlockingDownload>>,
+    fail: bool,
+}
+
+impl FakeManual {
+    fn new() -> Self {
+        Self {
+            target: Mutex::new(None),
+            prior: Mutex::new(HashMap::new()),
+            blocking: Mutex::new(Vec::new()),
+            fail: false,
+        }
+    }
+
+    fn with_failure() -> Self {
+        Self {
+            fail: true,
+            ..Self::new()
+        }
+    }
+}
+
+#[async_trait]
+impl ManualSearchDownloads for FakeManual {
+    async fn blocking_downloads(
+        &self,
+        target: &ManualSearchContext,
+    ) -> Result<Vec<BlockingDownload>, String> {
+        if self.fail {
+            return Err("boom".to_owned());
+        }
+        *self.target.lock().unwrap() = Some(target.clone());
+        Ok(self.blocking.lock().unwrap().clone())
+    }
+
+    async fn prior_attempts(
+        &self,
+        target: &ManualSearchContext,
+        _results: &[SearchResult],
+    ) -> Result<HashMap<String, PriorAttempt>, String> {
+        if self.fail {
+            return Err("boom".to_owned());
+        }
+        *self.target.lock().unwrap() = Some(target.clone());
+        Ok(self.prior.lock().unwrap().clone())
+    }
+}
+
+#[derive(Default)]
+struct FakeGrab {
+    calls: Mutex<Vec<ManualGrabInput>>,
+    error: Mutex<Option<GrabError>>,
+}
+
+#[async_trait]
+impl DownloadGrab for FakeGrab {
+    async fn initiate(&self, _result: &SearchResult, _target: &GrabTarget) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn initiate_manual(
+        &self,
+        request: &ManualGrabInput,
+    ) -> Result<ManualGrabOutcome, GrabError> {
+        self.calls.lock().unwrap().push(request.clone());
+        if let Some(error) = self.error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        let season_pack = request.episode_id.is_none() && request.season_number.is_some();
+        let now = Utc::now();
+        Ok(ManualGrabOutcome {
+            download: GrabDownload {
+                id: Uuid::from_u128(7),
+                title: request.result.title.clone(),
+                indexer: Some(request.result.indexer.clone()),
+                download_url: Some(request.result.download_url.clone()),
+                media_item_id: request.media_item_id,
+                episode_id: request.episode_id,
+                library_path_id: request.library_path_id,
+                download_client: request.client_name.clone(),
+                download_client_id: Some("client-id-1".to_owned()),
+                metadata: json!({"season_pack": season_pack}),
+                inserted_at: now,
+                updated_at: now,
+            },
+            target: ManualGrabTarget {
+                media_item_id: request.media_item_id,
+                episode_id: request.episode_id,
+                season_number: request.season_number,
+                season_pack,
+                library_path_id: request.library_path_id,
+                client_name: request.client_name.clone(),
+                category: request.category.clone(),
+            },
+        })
+    }
+}
+
+struct FakeCounts {
+    counts: HashMap<String, i64>,
+}
+
+#[async_trait]
+impl TrackerGrabCounts for FakeCounts {
+    async fn grab_counts(&self) -> Result<HashMap<String, i64>, String> {
+        Ok(self.counts.clone())
+    }
+}
+
+fn standards(preferred: &[&str]) -> QualityStandards {
+    QualityStandards {
+        preferred_resolutions: Some(preferred.iter().map(|s| (*s).to_owned()).collect()),
+        ..QualityStandards::default()
+    }
+}
+
+fn search_result_json(title: &str, url: &str) -> Value {
+    json!({
+        "title": title,
+        "size": 1_000_000,
+        "seeders": 20,
+        "leechers": 2,
+        "download_url": url,
+        "indexer": "Test",
+    })
+}
+
+#[tokio::test]
+async fn manual_search_ranks_with_profile_limits_and_identity_kept_and_reports_context() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[
+                    ("The Matrix 1999 1080p WEB-DL x264", "clean", 20),
+                    ("The Matrix 1999 720p WEB-DL x264", "lowres", 500),
+                    ("The Matrix Reloaded 1999 1080p WEB-DL x264", "decoy", 100),
+                ]),
+            )
+        }))
+        .await;
+        let manual = Arc::new(FakeManual::new());
+        manual.prior.lock().unwrap().insert(
+            "http://example.test/clean.torrent".to_owned(),
+            PriorAttempt {
+                kind: "failed".to_owned(),
+                reason: Some("boom".to_owned()),
+                at: Utc::now(),
+            },
+        );
+        let blocking_id = Uuid::new_v4();
+        let blocking_at = Utc::now();
+        manual.blocking.lock().unwrap().push(BlockingDownload {
+            id: blocking_id,
+            title: "An existing download".to_owned(),
+            indexer: Some("Test".to_owned()),
+            download_url: None,
+            media_item_id: None,
+            episode_id: None,
+            library_path_id: None,
+            download_client: Some("client".to_owned()),
+            download_client_id: Some("id".to_owned()),
+            status: "downloading".to_owned(),
+            metadata: json!({}),
+            inserted_at: blocking_at,
+            updated_at: blocking_at,
+        });
+        let hooks = TestHooks {
+            manual: Some(manual.clone()),
+            counts: Some(Arc::new(FakeCounts {
+                counts: HashMap::from([("test".to_owned(), 5)]),
+            })),
+            ..TestHooks::default()
+        };
+        let app = TestApp::new(backend, hooks).await;
+        app.create_jackett(&server.base, "Test").await;
+        ConfigStore::new(app.state.db.clone(), app.state.config.clone())
+            .create_tracker_rule(TrackerRuleInput {
+                tracker: Some("Test".to_owned()),
+                grab_limit: Some(5),
+                ..TrackerRuleInput::default()
+            })
+            .await
+            .unwrap();
+
+        let mut profile_standards = standards(&["1080p"]);
+        profile_standards.min_resolution = Some("1080p".to_owned());
+        let profile = app.create_profile("Manual 1080p", profile_standards).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(
+            &app.state.db,
+            movie_id,
+            "movie",
+            "The Matrix",
+            1999,
+            Some(profile.id),
+        )
+        .await;
+        insert_movie_file(
+            &app.state.db,
+            movie_id,
+            "The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264.mkv",
+            "1080p",
+            "h264",
+            555,
+        )
+        .await;
+
+        let (status, body) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"media_item_id": movie_id, "min_seeders": 0})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["query"], "The Matrix 1999");
+        assert_eq!(body["indexers_searched"], 1, "{body}");
+        assert!(body["indexer_errors"].as_array().unwrap().is_empty());
+        let results = body["results"].as_array().unwrap();
+        assert_eq!(results.len(), 3, "{body}");
+
+        // Manual ranking keeps the profile limit violator and the identity
+        // mismatch visible, below the clean release.
+        assert_eq!(results[0]["result"]["guid"], "clean");
+        assert_eq!(results[0]["stream_position"], 0);
+        assert!(results[0]["limit_violation"].is_null());
+        assert!(results[0]["breakdown"]["limit_violation"].is_null());
+        assert_eq!(results[0]["score"], results[0]["breakdown"]["total"]);
+        assert_eq!(results[0]["prior_attempt"]["kind"], "failed");
+        assert_eq!(results[0]["prior_attempt"]["reason"], "boom");
+        assert_eq!(results[0]["limit_reason"], "daily grab limit reached (5/5)");
+
+        assert_eq!(results[1]["result"]["guid"], "lowres");
+        assert_eq!(results[1]["stream_position"], 1);
+        assert!(
+            results[1]["limit_violation"]
+                .as_str()
+                .unwrap()
+                .contains("resolution_below_minimum: 720p"),
+            "{body}"
+        );
+        assert_eq!(
+            results[1]["breakdown"]["limit_violation"],
+            results[1]["limit_violation"]
+        );
+
+        assert_eq!(results[2]["result"]["guid"], "decoy");
+        assert_eq!(results[2]["stream_position"], 2);
+
+        // Existing files on disk.
+        let existing = &body["existing_files"];
+        assert_eq!(existing["kind"], "file");
+        assert_eq!(
+            existing["filename"],
+            "The.Matrix.1999.1080p.BluRay.x264.mkv"
+        );
+        assert_eq!(existing["resolution"], "1080p");
+        assert_eq!(existing["codec"], "AVC");
+        assert_eq!(existing["source"], "BluRay");
+        assert_eq!(existing["size"], 555);
+        assert_eq!(existing["extra_count"], 0);
+
+        // Blocking downloads and prior attempts came from the hook, scoped to
+        // the movie context.
+        assert_eq!(body["blocking_downloads"][0]["id"], blocking_id.to_string());
+        let target = manual.target.lock().unwrap().clone().unwrap();
+        assert_eq!(target.media_item_id, Some(movie_id));
+        assert_eq!(target.episode_id, None);
+        assert_eq!(target.season_number, None);
+        assert_eq!(target.media_kind.as_deref(), Some("movie"));
+    }
+}
+
+#[tokio::test]
+async fn manual_search_season_and_episode_contexts_and_existing_files() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|req| {
+            let query = req.query_value("q").unwrap_or("");
+            if query.starts_with("Test Show S01E01") {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[("Test Show S01E01 1080p WEB-DL x264", "ep-1", 30)]),
+                )
+            } else {
+                common::xml_response(
+                    200,
+                    torznab_xml(&[("Test Show S01 1080p WEB-DL x264", "pack-1", 40)]),
+                )
+            }
+        }))
+        .await;
+        let manual = Arc::new(FakeManual::new());
+        let app = TestApp::new(
+            backend,
+            TestHooks {
+                manual: Some(manual.clone()),
+                ..TestHooks::default()
+            },
+        )
+        .await;
+        app.create_jackett(&server.base, "Test").await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(&app.state.db, show_id, "tv_show", "Test Show", 2020, None).await;
+        let ep1 = Uuid::new_v4();
+        let ep2 = Uuid::new_v4();
+        let future_ep = Uuid::new_v4();
+        insert_episode(&app.state.db, ep1, show_id, 1, 1, "2020-01-01").await;
+        insert_episode(&app.state.db, ep2, show_id, 1, 2, "2020-01-02").await;
+        insert_episode(&app.state.db, future_ep, show_id, 1, 3, "2099-01-01").await;
+        insert_episode_file(
+            &app.state.db,
+            show_id,
+            ep1,
+            "Test Show/Season 01/Test.Show.S01E01.1080p.WEB-DL.x264.mkv",
+            "1080p",
+            "h264",
+            900,
+        )
+        .await;
+
+        // Season search: existing_files is the season summary, and the target
+        // carries the season number for season-pack duplicate scoping.
+        let (status, body) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({
+                    "media_item_id": show_id,
+                    "season_number": 1,
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["query"], "Test Show S01");
+        let existing = &body["existing_files"];
+        assert_eq!(existing["kind"], "season", "{body}");
+        assert_eq!(existing["on_disk"], 1);
+        // ep1 and ep2 have aired (ep3 is in the future).
+        assert_eq!(existing["total"], 2);
+        assert_eq!(existing["resolution"], "1080p");
+        assert_eq!(existing["codec"], "AVC");
+        assert_eq!(existing["source"], "WEB-DL");
+        let target = manual.target.lock().unwrap().clone().unwrap();
+        assert_eq!(target.media_item_id, Some(show_id));
+        assert_eq!(target.season_number, Some(1));
+        assert_eq!(target.media_kind.as_deref(), Some("tv_show"));
+
+        // Episode search: resolves the episode's show and derives the query.
+        let (status, body) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"episode_id": ep1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["query"], "Test Show S01E01");
+        let existing = &body["existing_files"];
+        assert_eq!(existing["kind"], "file", "{body}");
+        assert_eq!(
+            existing["filename"],
+            "Test.Show.S01E01.1080p.WEB-DL.x264.mkv"
+        );
+        assert_eq!(existing["resolution"], "1080p");
+        assert_eq!(existing["codec"], "AVC");
+        assert_eq!(existing["source"], "WEB-DL");
+        assert_eq!(existing["size"], 900);
+        let target = manual.target.lock().unwrap().clone().unwrap();
+        assert_eq!(target.media_item_id, Some(show_id));
+        assert_eq!(target.episode_id, Some(ep1));
+    }
+}
+
+#[tokio::test]
+async fn manual_search_degrades_context_on_hook_error_and_validates_requests() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("The Matrix 1999 1080p WEB-DL x264", "clean", 20)]),
+            )
+        }))
+        .await;
+        let app = TestApp::new(
+            backend,
+            TestHooks {
+                manual: Some(Arc::new(FakeManual::with_failure())),
+                ..TestHooks::default()
+            },
+        )
+        .await;
+        app.create_jackett(&server.base, "Test").await;
+
+        // A failed context hook leaves blocking_downloads empty and the rows
+        // without prior attempts instead of failing the search.
+        let (status, body) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"query": "Matrix"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["blocking_downloads"], json!([]));
+        assert!(body["results"][0]["prior_attempt"].is_null());
+        assert!(body["existing_files"].is_null());
+
+        // Anonymous search is rejected.
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                None,
+                Some(json!({"query": "Matrix"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        // No context and no query is a validation error.
+        let (status, body) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["error"]["code"], "invalid");
+
+        // A season number without a media item, and a negative season.
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"query": "Test", "season_number": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"query": "Test", "season_number": -1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Missing media item and episode are 404.
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"media_item_id": Uuid::new_v4()})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"episode_id": Uuid::new_v4()})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Season number on a movie is rejected.
+        let movie_id = Uuid::new_v4();
+        insert_media_item(&app.state.db, movie_id, "movie", "The Matrix", 1999, None).await;
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/search/manual",
+                Some("user-token"),
+                Some(json!({"media_item_id": movie_id, "season_number": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
+async fn manual_grab_endpoint_creates_through_hook_and_maps_errors_and_validation() {
+    for backend in backends() {
+        let grab = Arc::new(FakeGrab::default());
+        let app = TestApp::new(
+            backend,
+            TestHooks {
+                grab: Some(grab.clone()),
+                ..TestHooks::default()
+            },
+        )
+        .await;
+        let show_id = Uuid::new_v4();
+        insert_media_item(&app.state.db, show_id, "tv_show", "Test Show", 2020, None).await;
+        let episode_id = Uuid::new_v4();
+        insert_episode(&app.state.db, episode_id, show_id, 1, 1, "2020-01-01").await;
+
+        let library_path_id = Uuid::new_v4();
+        let body = json!({
+            "result": search_result_json("Test Show S01 1080p", "http://example.test/pack.torrent"),
+            "media_item_id": show_id,
+            "season_number": 1,
+            "library_path_id": library_path_id,
+            "client_name": "client-a",
+            "category": "tv-category",
+        });
+        let (status, response) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("user-token"),
+                Some(body),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+        assert_eq!(response["download"]["title"], "Test Show S01 1080p");
+        assert_eq!(response["download"]["media_item_id"], show_id.to_string());
+        assert_eq!(response["download"]["download_client"], "client-a");
+        assert_eq!(response["target"]["season_number"], 1);
+        assert_eq!(response["target"]["season_pack"], true);
+        assert_eq!(
+            response["target"]["library_path_id"],
+            library_path_id.to_string()
+        );
+        assert_eq!(response["target"]["category"], "tv-category");
+        {
+            let calls = grab.calls.lock().unwrap();
+            assert_eq!(calls.len(), 1);
+            let input = &calls[0];
+            assert_eq!(input.media_item_id, Some(show_id));
+            assert_eq!(input.season_number, Some(1));
+            assert_eq!(input.client_name.as_deref(), Some("client-a"));
+            assert_eq!(input.actor_type.as_deref(), Some("user"));
+            assert_eq!(input.actor_id.as_deref(), Some("manual_search"));
+        }
+
+        // Episode context resolves the show when only the episode id is sent.
+        let (status, response) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("user-token"),
+                Some(json!({
+                    "result": search_result_json("Test Show S01E01 1080p", "http://example.test/ep.torrent"),
+                    "episode_id": episode_id,
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+        assert_eq!(response["target"]["season_pack"], false);
+        let calls = grab.calls.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1].media_item_id, Some(show_id));
+        assert_eq!(calls[1].episode_id, Some(episode_id));
+        assert_eq!(calls[1].season_number, None);
+        drop(calls);
+
+        // Hook conflict maps to 409 with the Elixir error code as the message.
+        *grab.error.lock().unwrap() = Some(GrabError::Conflict("duplicate_download".to_owned()));
+        let (status, response) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("user-token"),
+                Some(json!({
+                    "result": search_result_json("Test Show S01 1080p", "http://example.test/pack.torrent"),
+                    "media_item_id": show_id,
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{response}");
+        assert_eq!(response["error"]["code"], "conflict");
+        assert_eq!(response["error"]["message"], "duplicate_download");
+        *grab.error.lock().unwrap() = None;
+
+        // Auth: guest/readonly are refused (editor role required), anonymous 401.
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("readonly-token"),
+                Some(json!({
+                    "result": search_result_json("Test", "http://example.test/x.torrent"),
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                None,
+                Some(json!({
+                    "result": search_result_json("Test", "http://example.test/x.torrent"),
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        // Validation: missing download_url, negative season, episode/season
+        // mismatch, and ids that do not resolve.
+        for (body_value, expected) in [
+            (
+                json!({"result": search_result_json("Title", "  ")}),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "media_item_id": show_id,
+                    "season_number": -1,
+                }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "episode_id": episode_id,
+                    "season_number": 2,
+                }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "media_item_id": show_id,
+                    "episode_id": episode_id,
+                }),
+                StatusCode::CREATED,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "media_item_id": Uuid::new_v4(),
+                }),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "episode_id": Uuid::new_v4(),
+                }),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                json!({
+                    "result": search_result_json("Title", "http://example.test/x.torrent"),
+                    "media_item_id": Uuid::new_v4(),
+                    "episode_id": episode_id,
+                }),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+        ] {
+            let (status, response) = app
+                .call(
+                    "POST",
+                    "/api/v1/indexers/grab",
+                    Some("user-token"),
+                    Some(body_value.clone()),
+                )
+                .await;
+            assert_eq!(status, expected, "{body_value}: {response}");
+        }
+
+        // A missing grab hook is a wiring error (500), not a silent fallback.
+        let no_hook = TestApp::new(backend, TestHooks::default()).await;
+        let (status, response) = no_hook
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("user-token"),
+                Some(json!({
+                    "result": search_result_json("Test", "http://example.test/x.torrent"),
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{response}");
+        assert_eq!(response["error"]["code"], "internal");
+    }
+}

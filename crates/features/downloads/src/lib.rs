@@ -26,9 +26,11 @@ pub mod health;
 pub mod history;
 pub mod importer;
 pub mod jobs;
+pub mod manual_search;
 pub mod model;
 pub mod path_mapping;
 pub mod queue;
+pub mod rematch;
 pub mod removal;
 pub mod search_hooks;
 pub mod seedbox;
@@ -37,6 +39,7 @@ pub mod settings;
 mod titles;
 mod torrent_fetch;
 mod torrent_removal;
+mod upgrade;
 
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
@@ -47,10 +50,13 @@ pub use events::{
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;
 pub use importer::DownloadsImporter;
+pub use manual_search::DownloadsManualSearch;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
+pub use rematch::RematchOutcome;
 pub use service::Downloads;
 pub use torrent_fetch::PreparedInput;
 pub use torrent_removal::DownloadsTorrentRemoval;
+pub use upgrade::DownloadsUpgradeHooks;
 
 use std::sync::Arc;
 
@@ -118,6 +124,12 @@ impl Feature for DownloadsFeature {
             DownloadsTrackerGrabCounts::new(ctx.db.clone(), ctx.clock.clone()),
         );
         services.insert(grab_counts)?;
+        let manual_search: Arc<dyn mydia_indexers::hooks::ManualSearchDownloads> =
+            Arc::new(DownloadsManualSearch::new((*downloads).clone()));
+        services.insert(manual_search)?;
+        let upgrade: Arc<dyn mydia_library::hooks::UpgradeDownloads> =
+            Arc::new(DownloadsUpgradeHooks::new((*downloads).clone()));
+        services.insert(upgrade)?;
         services
             .insert::<dyn mydia_system::hooks::DownloadClientHealthSource>(downloads.clone())?;
         services.insert(downloads)

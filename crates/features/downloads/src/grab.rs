@@ -13,8 +13,11 @@ use std::collections::HashSet;
 use mydia_db::types::DbUuid;
 use mydia_events::activity::Severity;
 use mydia_indexers::configs::ConfigStore;
-use mydia_indexers::hooks::{DownloadGrab, GrabTarget};
-use mydia_indexers::model::{SearchResult, TrackerTerms};
+use mydia_indexers::hooks::{DownloadGrab, GrabError, GrabTarget};
+use mydia_indexers::model::{
+    GrabDownload, ManualGrabInput, ManualGrabOutcome, ManualGrabTarget, SearchResult,
+    SearchResultMetadata, TrackerTerms,
+};
 use mydia_indexers::sightings;
 use mydia_library::Library;
 use mydia_library::api_items::ApiItem;
@@ -58,6 +61,9 @@ pub struct InitiateDownloadOptions {
     pub season_pack: Option<SeasonPack>,
     pub actor_type: Option<String>,
     pub actor_id: Option<String>,
+    /// Extra download metadata merged into the built record (the upgrade
+    /// target/reason patch `attach_upgrade_target/3` stamps after a grab).
+    pub metadata_patch: Option<Map<String, Value>>,
 }
 
 /// `Downloads.Feature`'s `DownloadGrab` implementation: an automatic search
@@ -85,11 +91,22 @@ impl DownloadGrab for DownloadsGrab {
         } else {
             None
         };
+        let metadata_patch = target.upgrade_target.as_ref().map(|upgrade| {
+            let mut patch = Map::new();
+            patch.insert(
+                "upgrade_target_media_file_id".to_owned(),
+                json!(upgrade.media_file_id),
+            );
+            patch.insert("upgrade_reason".to_owned(), json!(upgrade.reason));
+            patch
+        });
         let options = InitiateDownloadOptions {
             media_item_id: target.media_item_id,
             episode_id: target.episode_id,
             season_pack,
+            manual: target.manual,
             enforce_blacklist: true,
+            metadata_patch,
             ..InitiateDownloadOptions::default()
         };
         self.downloads
@@ -97,6 +114,114 @@ impl DownloadGrab for DownloadsGrab {
             .await
             .map(|_| ())
             .map_err(|error| error.to_string())
+    }
+
+    /// `SearchEvents.grab_opts/2` + `Grabber.run_grab/3` through
+    /// `Queue.initiate_download/2` with `manual: true`:
+    ///
+    /// - an episode context never carries season-pack metadata; a season
+    ///   context tags the release as that season's pack
+    ///   (`metadata = {season_pack: true, season_number}`), and any other
+    ///   context clears metadata;
+    /// - manually grabbed releases keep their explicit escape: the release
+    ///   blacklist and the existing-media-files check do not block the grab
+    ///   (an occupying download for the same target still does);
+    /// - `client_name`, `category` and `library_path_id` pass through to
+    ///   client selection, category routing and the download row.
+    ///
+    /// Unlike Elixir's optimistic `Grabber.grab_async/2`, the REST endpoint
+    /// runs the grab synchronously and returns the finished download row.
+    // SIMPLIFIED(downloads): manual grab runs `Queue.initiate_download/2`
+    // synchronously rather than Elixir `Grabber.grab_async/2`'s optimistic
+    // client-less row, supervised background task and PubSub grab events.
+    async fn initiate_manual(
+        &self,
+        request: &ManualGrabInput,
+    ) -> Result<ManualGrabOutcome, GrabError> {
+        let season_number = if request.episode_id.is_none() {
+            request.season_number.or_else(|| {
+                request
+                    .result
+                    .metadata
+                    .as_ref()
+                    .filter(|metadata| metadata.season_pack == Some(true))
+                    .and_then(|metadata| metadata.season_number)
+            })
+        } else {
+            None
+        };
+        let season_pack = season_number.map(|season_number| SeasonPack {
+            season_number,
+            episode_count: None,
+            episode_ids: Vec::new(),
+        });
+        let mut result = request.result.clone();
+        result.metadata = season_pack.as_ref().map(|pack| SearchResultMetadata {
+            season_pack: Some(true),
+            season_number: Some(pack.season_number),
+            ..SearchResultMetadata::default()
+        });
+        let options = InitiateDownloadOptions {
+            media_item_id: request.media_item_id,
+            episode_id: request.episode_id,
+            library_path_id: request.library_path_id,
+            client_name: request.client_name.clone(),
+            category: request.category.clone(),
+            manual: true,
+            enforce_blacklist: false,
+            season_pack,
+            actor_type: request
+                .actor_type
+                .clone()
+                .or_else(|| Some("user".to_owned())),
+            actor_id: request
+                .actor_id
+                .clone()
+                .or_else(|| Some("manual_search".to_owned())),
+            ..InitiateDownloadOptions::default()
+        };
+        let row = self
+            .downloads
+            .initiate_download(&result, &options)
+            .await
+            .map_err(grab_error)?;
+        let metadata = blacklist::download_metadata(&row);
+        Ok(ManualGrabOutcome {
+            download: GrabDownload {
+                id: row.id.0,
+                title: row.title,
+                indexer: row.indexer,
+                download_url: row.download_url,
+                media_item_id: row.media_item_id.map(|id| id.0),
+                episode_id: row.episode_id.map(|id| id.0),
+                library_path_id: row.library_path_id.map(|id| id.0),
+                download_client: row.download_client,
+                download_client_id: row.download_client_id,
+                metadata,
+                inserted_at: row.inserted_at.get(),
+                updated_at: row.updated_at.get(),
+            },
+            target: ManualGrabTarget {
+                media_item_id: options.media_item_id,
+                episode_id: options.episode_id,
+                season_number: options.season_pack.as_ref().map(|pack| pack.season_number),
+                season_pack: options.season_pack.is_some(),
+                library_path_id: options.library_path_id,
+                client_name: options.client_name,
+                category: options.category,
+            },
+        })
+    }
+}
+
+/// Maps a `DownloadsError` onto the indexers hook's classified grab failure.
+fn grab_error(error: DownloadsError) -> GrabError {
+    match error {
+        DownloadsError::NotFound(message) => GrabError::NotFound(message),
+        DownloadsError::Invalid(message) => GrabError::Invalid(message),
+        DownloadsError::Conflict(message) => GrabError::Conflict(message),
+        DownloadsError::Unavailable(message) => GrabError::Unavailable(message),
+        DownloadsError::Internal(message) => GrabError::Internal(message),
     }
 }
 
@@ -763,6 +888,11 @@ impl Downloads {
         metadata.insert("guid".to_owned(), json!(guid));
         if let Some(terms) = self.effective_tracker_terms(result).await? {
             metadata.insert("tracker_terms".to_owned(), Value::Object(terms.to_map()));
+        }
+        if let Some(patch) = &options.metadata_patch {
+            for (key, value) in patch {
+                metadata.insert(key.clone(), value.clone());
+            }
         }
         Ok(Value::Object(metadata))
     }

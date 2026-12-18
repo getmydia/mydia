@@ -43,6 +43,7 @@ pub mod grab_delay;
 pub mod health;
 pub mod hooks;
 pub mod jobs;
+pub mod manual;
 pub mod model;
 pub mod profile_limits;
 pub mod ranking;
@@ -54,10 +55,17 @@ pub mod service;
 pub mod settings;
 pub mod sightings;
 pub mod stats;
+pub mod upgrade_hooks;
 
 pub use error::IndexerError;
-pub use hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize};
-pub use model::{SearchResult, TrackerTerms};
+pub use hooks::{
+    DownloadGrab, GrabError, GrabTarget, ManualSearchDownloads, ReleaseBlacklist,
+    TrackerGrabCounts, UpgradeFinalize,
+};
+pub use model::{
+    BlockingDownload, ManualGrabInput, ManualGrabOutcome, ManualSearchContext, PriorAttempt,
+    SearchResult, TrackerTerms,
+};
 pub use service::{
     IndexerConfigInput, IndexerConfigView, IndexersService, SearchAllOptions, SearchAllResult,
     TrackerRuleInput, TrackerRuleView,
@@ -104,6 +112,12 @@ impl Feature for IndexersFeature {
             ctx.events.clone(),
         ));
         services.insert::<dyn mydia_system::hooks::IndexerHealthSource>(service.clone())?;
+        let backoffs: Arc<dyn mydia_library::hooks::UpgradeBackoffs> =
+            Arc::new(upgrade_hooks::IndexersUpgradeBackoffs::new(ctx.db.clone()));
+        services.insert(backoffs)?;
+        let upgrade_jobs: Arc<dyn mydia_library::hooks::UpgradeJobFactory> =
+            Arc::new(upgrade_hooks::IndexersUpgradeJobs);
+        services.insert(upgrade_jobs)?;
         services.insert(service)
     }
 

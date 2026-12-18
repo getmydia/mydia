@@ -906,6 +906,7 @@ fn transform_row(
     result.guid = Some(guid);
     result.metadata = source_download_url.map(|url| SearchResultMetadata {
         source_download_url: Some(url),
+        ..SearchResultMetadata::default()
     });
     result.terms = terms;
     Some(result)

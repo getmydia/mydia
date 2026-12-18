@@ -15,13 +15,20 @@ use mydia_library::api_items::{ApiEpisode, ApiItem};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery};
 use mydia_library::hooks::DownloadActivity;
 use mydia_library::listing::Status;
+use mydia_library::upgrades::{self, ReasonKind, UpgradeCandidate};
 use mydia_quality::MediaType;
+use mydia_quality::{
+    AudioLanguagePolicy, ComparatorProfile, MediaFileInput, ReleaseLanguages, UpgradeOptions,
+    UpgradeReason, UpgradeVerdict, check_upgrade,
+};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::backoff::{BackoffInfo, SearchBackoffs};
 use crate::grab_delay::GrabDecision;
-use crate::hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize};
+use crate::hooks::{
+    DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize, UpgradeGrabTarget,
+};
 use crate::ranking::{self, RankedResult, RankingOptions};
 use crate::search_events::{self, EventTarget};
 use crate::selection::{self, ItemRankingInput};
@@ -63,8 +70,7 @@ pub const UPGRADE_SWEEP: WorkerDef = WorkerDef::new("Mydia.Jobs.UpgradeSweep")
 pub const UPGRADE_FINALIZE: WorkerDef = WorkerDef::new("Mydia.Jobs.UpgradeFinalize")
     .queue("media")
     .max_attempts(5)
-    .unique(Unique::new().period(3600).keys(&["media_file_id"]))
-    .not_enqueued("Mydia.Upgrades is not ported, so no upgrade grab enqueues the finalize step");
+    .unique(Unique::new().period(3600).keys(&["media_file_id"]));
 
 /// States a grab-delay re-check remains unique over (`SearchDeferral.defer/6`).
 const RECHECK_UNIQUE_STATES: &[JobState] = &[JobState::Scheduled, JobState::Available];
@@ -301,6 +307,7 @@ struct SearchArgs {
     bypass_delay: bool,
     recheck: bool,
     ignore_availability: bool,
+    reasons: Vec<UpgradeReason>,
 }
 
 impl SearchArgs {
@@ -335,6 +342,74 @@ impl SearchArgs {
             bypass_delay: get("bypass_delay").and_then(Value::as_bool) == Some(true),
             recheck: get("recheck").and_then(Value::as_bool) == Some(true),
             ignore_availability: get("ignore_availability").and_then(Value::as_bool) == Some(true),
+            reasons: upgrades::reasons::decode(get("reasons")),
+        }
+    }
+}
+
+/// The upgrade candidate filter (`Upgrades.filter_candidates/5`): keeps
+/// only releases `Comparator.upgrade?/6` accepts as a replacement for the
+/// target file, under the item's upgrade policy and search reasons. A season
+/// pack's size is divided by the aired episode count before judging.
+struct UpgradeFilter {
+    file: MediaFileInput,
+    profile: ComparatorProfile,
+    media_type: MediaType,
+    audio_policy: AudioLanguagePolicy,
+    reasons: Vec<UpgradeReason>,
+    episode_count: Option<usize>,
+}
+
+impl UpgradeFilter {
+    fn normalized_size(&self, result: &crate::model::SearchResult) -> Option<u64> {
+        let size = match self.episode_count.filter(|count| *count > 0) {
+            Some(count) => result.size / i64::try_from(count).unwrap_or(1),
+            None => result.size,
+        };
+        u64::try_from(size).ok()
+    }
+
+    fn verdict(&self, result: &crate::model::SearchResult) -> Option<UpgradeVerdict> {
+        let quality = result.quality.as_ref()?;
+        let candidate_languages = ReleaseLanguages::detect(
+            Some(&result.title),
+            self.audio_policy.original_language.as_deref(),
+        );
+        let options = UpgradeOptions {
+            audio_policy: Some(self.audio_policy.clone()),
+            candidate_languages: Some(candidate_languages),
+            reasons: self.reasons.clone(),
+        };
+        Some(check_upgrade(
+            &self.file,
+            quality,
+            self.normalized_size(result),
+            &self.profile,
+            self.media_type,
+            &options,
+        ))
+    }
+
+    fn accepts(&self, result: &crate::model::SearchResult) -> bool {
+        matches!(
+            self.verdict(result),
+            Some(UpgradeVerdict::Upgrade { .. } | UpgradeVerdict::LanguageUpgrade)
+        )
+    }
+
+    fn filter(&self, results: Vec<crate::model::SearchResult>) -> Vec<crate::model::SearchResult> {
+        results
+            .into_iter()
+            .filter(|result| self.accepts(result))
+            .collect()
+    }
+
+    /// `Upgrades.upgrade_reason/5`: `language` when the language wins,
+    /// `quality` otherwise.
+    fn reason(&self, result: &crate::model::SearchResult) -> String {
+        match self.verdict(result) {
+            Some(UpgradeVerdict::LanguageUpgrade) => "language".to_owned(),
+            _ => "quality".to_owned(),
         }
     }
 }
@@ -348,6 +423,10 @@ struct SearchContext<'a> {
     query: String,
     grab_target: GrabTarget,
     backoff_resource: (&'a str, Uuid, Option<i32>),
+    /// The backoff buckets this search records against and resets
+    /// (`Reasons.buckets/2` on upgrade searches; one bucket otherwise).
+    backoff_resource_types: Vec<&'a str>,
+    upgrade_filter: Option<UpgradeFilter>,
     expected_season: Option<u32>,
     expected_episode: Option<u32>,
     episode_count: Option<u32>,
@@ -390,24 +469,42 @@ async fn record_failure(
     reason: &str,
     now: DateTime<Utc>,
 ) {
-    let (resource_type, resource_id, season_number) = ctx.backoff_resource;
-    match backoffs
-        .record_failure(resource_type, resource_id, reason, season_number, now)
-        .await
+    let (_, resource_id, season_number) = ctx.backoff_resource;
+    for resource_type in ctx
+        .backoff_resource_types
+        .iter()
+        .copied()
+        .chain(std::iter::empty())
     {
-        Ok(model) => {
-            let info = BackoffInfo::from(model);
-            tracing::info!(
-                resource_type,
-                %resource_id,
-                failure_count = info.failure_count,
-                reason,
-                "Applied search backoff"
-            );
-            search_events::search_backoff_applied(events, target, reason, &info);
+        match backoffs
+            .record_failure(resource_type, resource_id, reason, season_number, now)
+            .await
+        {
+            Ok(model) => {
+                let info = BackoffInfo::from(model);
+                tracing::info!(
+                    resource_type,
+                    %resource_id,
+                    failure_count = info.failure_count,
+                    reason,
+                    "Applied search backoff"
+                );
+            }
+            Err(error) => {
+                tracing::error!(%error, resource_type, "Failed to record search backoff");
+            }
         }
+    }
+    let primary = ctx
+        .backoff_resource_types
+        .first()
+        .copied()
+        .unwrap_or(ctx.backoff_resource.0);
+    match backoffs.info(primary, resource_id, season_number).await {
+        Ok(Some(info)) => search_events::search_backoff_applied(events, target, reason, &info),
+        Ok(None) => {}
         Err(error) => {
-            tracing::error!(%error, resource_type, "Failed to record search backoff");
+            tracing::error!(%error, resource_type = primary, "Failed to read search backoff");
         }
     }
 }
@@ -418,32 +515,43 @@ async fn reset_backoff(
     target: &EventTarget<'_>,
     ctx: &SearchContext<'_>,
 ) {
-    let (resource_type, resource_id, season_number) = ctx.backoff_resource;
-    let previous = match backoffs
-        .info(resource_type, resource_id, season_number)
-        .await
+    let (_, resource_id, season_number) = ctx.backoff_resource;
+    let mut previous_counts: Vec<i32> = Vec::new();
+    for resource_type in ctx
+        .backoff_resource_types
+        .iter()
+        .copied()
+        .chain(std::iter::empty())
     {
-        Ok(info) => info,
-        Err(error) => {
-            tracing::warn!(%error, "Could not read search backoff before reset");
-            None
+        let previous = match backoffs
+            .info(resource_type, resource_id, season_number)
+            .await
+        {
+            Ok(info) => info,
+            Err(error) => {
+                tracing::warn!(%error, "Could not read search backoff before reset");
+                None
+            }
+        };
+        if let Err(error) = backoffs
+            .reset(resource_type, resource_id, season_number)
+            .await
+        {
+            tracing::warn!(%error, resource_type, "Could not reset search backoff");
+            continue;
         }
-    };
-    if let Err(error) = backoffs
-        .reset(resource_type, resource_id, season_number)
-        .await
-    {
-        tracing::warn!(%error, "Could not reset search backoff");
-        return;
+        if let Some(previous) = previous {
+            tracing::info!(
+                resource_type,
+                %resource_id,
+                previous_failure_count = previous.failure_count,
+                "Reset search backoff"
+            );
+            previous_counts.push(previous.failure_count);
+        }
     }
-    if let Some(previous) = previous {
-        tracing::info!(
-            resource_type,
-            %resource_id,
-            previous_failure_count = previous.failure_count,
-            "Reset search backoff"
-        );
-        search_events::search_backoff_reset(events, target, previous.failure_count);
+    if let Some(previous_count) = previous_counts.into_iter().max() {
+        search_events::search_backoff_reset(events, target, previous_count);
     }
 }
 
@@ -575,11 +683,25 @@ async fn search_and_grab(
             .cloned()
             .collect();
         if filtered.is_empty() {
+            if ctx.record_backoff && ctx.search_type == Some("season_pack_upgrade") {
+                record_failure(
+                    state_events(state),
+                    &backoffs,
+                    &target,
+                    ctx,
+                    "all_filtered",
+                    now,
+                )
+                .await;
+            }
             let mut metadata = Map::new();
             metadata.insert("query".to_owned(), json!(ctx.query));
             metadata.insert("results_count".to_owned(), json!(all_results.len()));
             metadata.insert("season_number".to_owned(), json!(season));
-            metadata.insert("search_type".to_owned(), json!("season_pack"));
+            metadata.insert(
+                "search_type".to_owned(),
+                json!(ctx.search_type.unwrap_or("season_pack")),
+            );
             metadata.insert(
                 "filter_stats".to_owned(),
                 season_pack_filter_stats(&all_results, season),
@@ -603,6 +725,13 @@ async fn search_and_grab(
     }
     let results_count = results.len();
 
+    // The upgrade path's candidate filter runs here, after blacklist
+    // rejection and before ranking (`process_search_results/5`).
+    let candidates = match &ctx.upgrade_filter {
+        Some(filter) => filter.filter(results),
+        None => results,
+    };
+
     let ranking_opts: RankingOptions = selection::build_ranking_options(ItemRankingInput {
         state,
         media_item: ctx.media,
@@ -618,7 +747,6 @@ async fn search_and_grab(
     })
     .await;
 
-    let candidates = results;
     let (decision, _ranked) = selection::select_release(
         candidates.clone(),
         &ranking_opts,
@@ -709,7 +837,13 @@ async fn search_and_grab(
                 .services
                 .get::<dyn DownloadGrab>()
                 .ok_or_else(|| "DownloadGrab hook is not registered".to_owned())?;
-            match grab.initiate(&best.result, &ctx.grab_target).await {
+            let mut grab_target = ctx.grab_target.clone();
+            if let Some(filter) = &ctx.upgrade_filter
+                && let Some(upgrade) = grab_target.upgrade_target.as_mut()
+            {
+                upgrade.reason = filter.reason(&best.result);
+            }
+            match grab.initiate(&best.result, &grab_target).await {
                 Ok(()) => {
                     if ctx.record_backoff {
                         reset_backoff(state_events(state), &backoffs, &target, ctx).await;
@@ -824,6 +958,8 @@ impl MovieSearchWorker {
             query,
             grab_target: target,
             backoff_resource: resource,
+            backoff_resource_types: vec![resource.0],
+            upgrade_filter: None,
             expected_season: None,
             expected_episode: None,
             episode_count: None,
@@ -837,6 +973,123 @@ impl MovieSearchWorker {
             record_backoff,
         };
         search_and_grab(&self.state, service, &ctx).await
+    }
+
+    async fn run_upgrade(&self, movie_id: Uuid, media_file_id: Uuid, args: &SearchArgs) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
+        let items = match library.api_items(&[movie_id]).await {
+            Ok(items) => items,
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let Some(movie) = items.into_iter().next() else {
+            tracing::info!(
+                media_item_id = %movie_id,
+                media_file_id = %media_file_id,
+                "Skipping upgrade search - media item or file no longer exists"
+            );
+            return Outcome::Ok;
+        };
+        let file = match library.upgrade_media_file(media_file_id).await {
+            Ok(Some(file)) if !file.trashed => file,
+            Ok(_) => {
+                tracing::info!(
+                    media_item_id = %movie_id,
+                    media_file_id = %media_file_id,
+                    "Skipping upgrade search - media item or file no longer exists"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        if args.recheck && !movie.monitored {
+            tracing::info!(
+                media_item_id = %movie_id,
+                media_file_id = %media_file_id,
+                "Skipping grab-delay re-check - movie is no longer monitored"
+            );
+            return Outcome::Ok;
+        }
+        let profile = match library.resolve_upgrade_profile(movie_id).await {
+            Ok(Some(profile)) => profile,
+            Ok(None) => {
+                tracing::warn!(
+                    media_item_id = %movie_id,
+                    "No quality profile resolved for upgrade search, skipping"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let policy = match library.upgrade_policy_for(movie_id).await {
+            Ok(Some(policy)) => policy,
+            Ok(None) => {
+                tracing::info!(
+                    media_item_id = %movie_id,
+                    media_file_id = %media_file_id,
+                    "Skipping upgrade search - media item or file no longer exists"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let reasons = args.reasons.clone();
+        let resource_types = upgrades::reasons::buckets(ReasonKind::Movie, &reasons);
+        let primary = resource_types.first().copied().unwrap_or("movie_upgrade");
+        let recheck_args = json!({
+            "mode": "upgrade",
+            "media_item_id": movie.id,
+            "media_file_id": media_file_id,
+            "reasons": upgrades::reasons::encode(&reasons),
+            "recheck": true,
+        });
+        let filter = UpgradeFilter {
+            file: file.input,
+            profile: profile.as_comparator(),
+            media_type: MediaType::Movie,
+            audio_policy: policy,
+            reasons: reasons.clone(),
+            episode_count: None,
+        };
+        let query = movie_query(&movie);
+        let ctx = SearchContext {
+            media: &movie,
+            episode: None,
+            media_type: MediaType::Movie,
+            query,
+            grab_target: GrabTarget {
+                media_item_id: Some(movie.id),
+                episode_id: None,
+                season_number: None,
+                episode_ids: Vec::new(),
+                manual: true,
+                upgrade_target: Some(UpgradeGrabTarget {
+                    media_file_id,
+                    reason: String::new(),
+                }),
+            },
+            backoff_resource: (primary, movie.id, None),
+            backoff_resource_types: resource_types,
+            upgrade_filter: Some(filter),
+            expected_season: None,
+            expected_episode: None,
+            episode_count: None,
+            season_number: None,
+            search_type: None,
+            include_all_results: false,
+            episodes_included: None,
+            recheck_worker: &MOVIE_SEARCH,
+            recheck_args,
+            args,
+            record_backoff: true,
+        };
+        match search_and_grab(&self.state, &service, &ctx).await {
+            Ok(_) => Outcome::Ok,
+            Err(error) if is_download_grab_wiring_error(&error) => Outcome::Error(error),
+            Err(error) => {
+                tracing::warn!(media_item_id = %movie.id, %error, "Movie upgrade search failed");
+                Outcome::Ok
+            }
+        }
     }
 }
 
@@ -898,6 +1151,8 @@ impl Worker for MovieSearchWorker {
                         episode_id: None,
                         season_number: None,
                         episode_ids: Vec::new(),
+                        manual: false,
+                        upgrade_target: None,
                     };
                     match self
                         .search_movie(
@@ -973,6 +1228,8 @@ impl Worker for MovieSearchWorker {
                     episode_id: None,
                     season_number: None,
                     episode_ids: Vec::new(),
+                    manual: false,
+                    upgrade_target: None,
                 };
                 match self
                     .search_movie(
@@ -990,12 +1247,21 @@ impl Worker for MovieSearchWorker {
                 }
             }
             "upgrade" => {
-                // SIMPLIFIED(job:Mydia.Jobs.MovieSearch): upgrade mode needs Mydia.Upgrades
-                // candidate filtering and grab metadata (Phase 4 library/quality wiring).
-                Outcome::Error(
-                    "MovieSearch upgrade mode requires Mydia.Upgrades, which is not ported in this wave"
-                        .to_owned(),
-                )
+                let Some(movie_id) = job
+                    .arg("media_item_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid media_item_id".to_owned());
+                };
+                let Some(media_file_id) = job
+                    .arg("media_file_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid media_file_id".to_owned());
+                };
+                self.run_upgrade(movie_id, media_file_id, &args).await
             }
             other => Outcome::Error(format!("Unsupported mode: {other}")),
         }
@@ -1045,8 +1311,12 @@ impl TVShowSearchWorker {
                 episode_id: Some(episode.id),
                 season_number: Some(episode.season_number),
                 episode_ids: Vec::new(),
+                manual: false,
+                upgrade_target: None,
             },
             backoff_resource: ("episode", episode.id, None),
+            backoff_resource_types: vec!["episode"],
+            upgrade_filter: None,
             expected_season: Some(episode.season_number.max(0) as u32),
             expected_episode: Some(episode.episode_number.max(0) as u32),
             episode_count: None,
@@ -1093,8 +1363,12 @@ impl TVShowSearchWorker {
                 episode_id: None,
                 season_number: Some(season_number),
                 episode_ids,
+                manual: false,
+                upgrade_target: None,
             },
             backoff_resource: ("season", show.id, Some(season_number)),
+            backoff_resource_types: vec!["season"],
+            upgrade_filter: None,
             expected_season: Some(season_number.max(0) as u32),
             expected_episode: None,
             episode_count: (episode_count > 0).then_some(episode_count as u32),
@@ -1229,6 +1503,268 @@ impl TVShowSearchWorker {
         }
         Ok(outcome)
     }
+
+    async fn run_upgrade_episode(
+        &self,
+        episode_id: Uuid,
+        media_file_id: Uuid,
+        args: &SearchArgs,
+    ) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
+        let show_id = match library.episode_show(episode_id).await {
+            Ok(Some(id)) => id,
+            Ok(None) => {
+                tracing::info!(
+                    episode_id = %episode_id,
+                    media_file_id = %media_file_id,
+                    "Skipping upgrade search - episode or file no longer exists"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let items = match library.api_items(&[show_id]).await {
+            Ok(items) => items,
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let Some(show) = items.into_iter().next() else {
+            return Outcome::Ok;
+        };
+        let Some(episode) = show.episodes.iter().find(|e| e.id == episode_id).cloned() else {
+            tracing::info!(
+                episode_id = %episode_id,
+                media_file_id = %media_file_id,
+                "Skipping upgrade search - episode or file no longer exists"
+            );
+            return Outcome::Ok;
+        };
+        let file = match library.upgrade_media_file(media_file_id).await {
+            Ok(Some(file)) if !file.trashed => file,
+            Ok(_) => {
+                tracing::info!(
+                    episode_id = %episode_id,
+                    media_file_id = %media_file_id,
+                    "Skipping upgrade search - episode or file no longer exists"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        if args.recheck && (!episode.monitored || !show.monitored) {
+            tracing::info!(
+                episode_id = %episode_id,
+                media_file_id = %media_file_id,
+                "Skipping grab-delay re-check - episode is no longer monitored"
+            );
+            return Outcome::Ok;
+        }
+        let profile = match library.resolve_upgrade_profile(show_id).await {
+            Ok(Some(profile)) => profile,
+            Ok(None) => {
+                tracing::warn!(
+                    episode_id = %episode.id,
+                    "No quality profile resolved for upgrade search, skipping"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let policy = match library.upgrade_policy_for(show_id).await {
+            Ok(Some(policy)) => policy,
+            Ok(None) => return Outcome::Ok,
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let reasons = args.reasons.clone();
+        let resource_types = upgrades::reasons::buckets(ReasonKind::Episode, &reasons);
+        let primary = resource_types.first().copied().unwrap_or("episode_upgrade");
+        let recheck_args = json!({
+            "mode": "upgrade_episode",
+            "episode_id": episode.id,
+            "media_file_id": media_file_id,
+            "reasons": upgrades::reasons::encode(&reasons),
+            "recheck": true,
+        });
+        let filter = UpgradeFilter {
+            file: file.input,
+            profile: profile.as_comparator(),
+            media_type: MediaType::Episode,
+            audio_policy: policy,
+            reasons: reasons.clone(),
+            episode_count: None,
+        };
+        let query = episode_query(
+            &show.title,
+            episode.season_number.max(0) as u32,
+            episode.episode_number.max(0) as u32,
+        );
+        let ctx = SearchContext {
+            media: &show,
+            episode: Some(&episode),
+            media_type: MediaType::Episode,
+            query,
+            grab_target: GrabTarget {
+                media_item_id: Some(show.id),
+                episode_id: Some(episode.id),
+                season_number: Some(episode.season_number),
+                episode_ids: Vec::new(),
+                manual: true,
+                upgrade_target: Some(UpgradeGrabTarget {
+                    media_file_id,
+                    reason: String::new(),
+                }),
+            },
+            backoff_resource: (primary, episode.id, None),
+            backoff_resource_types: resource_types,
+            upgrade_filter: Some(filter),
+            expected_season: Some(episode.season_number.max(0) as u32),
+            expected_episode: Some(episode.episode_number.max(0) as u32),
+            episode_count: None,
+            season_number: Some(episode.season_number),
+            search_type: None,
+            include_all_results: true,
+            episodes_included: None,
+            recheck_worker: &TV_SHOW_SEARCH,
+            recheck_args,
+            args,
+            record_backoff: true,
+        };
+        match search_and_grab(&self.state, &service, &ctx).await {
+            Ok(_) => Outcome::Ok,
+            Err(error) if is_download_grab_wiring_error(&error) => Outcome::Error(error),
+            Err(error) => {
+                tracing::warn!(episode_id = %episode.id, %error, "Episode upgrade search failed");
+                Outcome::Ok
+            }
+        }
+    }
+
+    async fn run_upgrade_season(
+        &self,
+        media_item_id: Uuid,
+        season_number: i32,
+        media_file_id: Uuid,
+        args: &SearchArgs,
+    ) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
+        let items = match library.api_items(&[media_item_id]).await {
+            Ok(items) => items,
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let Some(show) = items.into_iter().next() else {
+            tracing::info!(
+                media_item_id = %media_item_id,
+                season_number,
+                media_file_id = %media_file_id,
+                "Skipping upgrade search - show or file no longer exists"
+            );
+            return Outcome::Ok;
+        };
+        if args.recheck && !show.monitored {
+            tracing::info!(
+                media_item_id = %media_item_id,
+                season_number,
+                "Skipping grab-delay re-check - show is no longer monitored"
+            );
+            return Outcome::Ok;
+        }
+        let file = match library.upgrade_media_file(media_file_id).await {
+            Ok(Some(file)) if !file.trashed => file,
+            Ok(_) => {
+                tracing::info!(
+                    media_item_id = %media_item_id,
+                    season_number,
+                    media_file_id = %media_file_id,
+                    "Skipping upgrade search - show or file no longer exists"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let profile = match library.resolve_upgrade_profile(media_item_id).await {
+            Ok(Some(profile)) => profile,
+            Ok(None) => {
+                tracing::warn!(
+                    media_item_id = %media_item_id,
+                    season_number,
+                    "No quality profile resolved for upgrade search, skipping"
+                );
+                return Outcome::Ok;
+            }
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let policy = match library.upgrade_policy_for(media_item_id).await {
+            Ok(Some(policy)) => policy,
+            Ok(None) => return Outcome::Ok,
+            Err(error) => return Outcome::Error(error.to_string()),
+        };
+        let reasons = args.reasons.clone();
+        let resource_types = upgrades::reasons::buckets(ReasonKind::Season, &reasons);
+        let primary = resource_types.first().copied().unwrap_or("season_upgrade");
+        let today = service.now().date_naive();
+        let season_episodes: Vec<&ApiEpisode> = show
+            .episodes
+            .iter()
+            .filter(|episode| episode.season_number == season_number)
+            .collect();
+        let episode_ids: Vec<Uuid> = season_episodes.iter().map(|episode| episode.id).collect();
+        let aired_count = aired_season_pack_episode_count(&show, season_number, today);
+        let recheck_args = json!({
+            "mode": "upgrade_season",
+            "media_item_id": media_item_id,
+            "season_number": season_number,
+            "media_file_id": media_file_id,
+            "reasons": upgrades::reasons::encode(&reasons),
+            "recheck": true,
+        });
+        let filter = UpgradeFilter {
+            file: file.input,
+            profile: profile.as_comparator(),
+            media_type: MediaType::Episode,
+            audio_policy: policy,
+            reasons: reasons.clone(),
+            episode_count: Some(aired_count),
+        };
+        let query = season_query(&show.title, season_number.max(0) as u32);
+        let ctx = SearchContext {
+            media: &show,
+            episode: None,
+            media_type: MediaType::Episode,
+            query,
+            grab_target: GrabTarget {
+                media_item_id: Some(show.id),
+                episode_id: None,
+                season_number: Some(season_number),
+                episode_ids,
+                manual: true,
+                upgrade_target: Some(UpgradeGrabTarget {
+                    media_file_id,
+                    reason: String::new(),
+                }),
+            },
+            backoff_resource: (primary, show.id, Some(season_number)),
+            backoff_resource_types: resource_types,
+            upgrade_filter: Some(filter),
+            expected_season: Some(season_number.max(0) as u32),
+            expected_episode: None,
+            episode_count: Some(aired_count as u32),
+            season_number: Some(season_number),
+            search_type: Some("season_pack_upgrade"),
+            include_all_results: true,
+            episodes_included: Some(season_episodes.len()),
+            recheck_worker: &TV_SHOW_SEARCH,
+            recheck_args,
+            args,
+            record_backoff: true,
+        };
+        match search_and_grab(&self.state, &service, &ctx).await {
+            Ok(_) => Outcome::Ok,
+            Err(error) if is_download_grab_wiring_error(&error) => Outcome::Error(error),
+            Err(error) => {
+                tracing::warn!(media_item_id = %show.id, season_number, %error, "Season upgrade search failed");
+                Outcome::Ok
+            }
+        }
+    }
 }
 
 static EPISODE_MARKER_RE: LazyLock<Option<regex::Regex>> =
@@ -1245,7 +1781,7 @@ fn season_pack_title(title: &str, season_number: u32) -> bool {
 }
 
 fn season_pack_season(ctx: &SearchContext<'_>) -> Option<u32> {
-    if ctx.search_type != Some("season_pack") {
+    if !matches!(ctx.search_type, Some("season_pack" | "season_pack_upgrade")) {
         return None;
     }
     ctx.season_number
@@ -1470,13 +2006,48 @@ impl Worker for TVShowSearchWorker {
                     Err(error) => Outcome::Error(error),
                 }
             }
-            "upgrade_episode" | "upgrade_season" => {
-                // SIMPLIFIED(job:Mydia.Jobs.TVShowSearch): upgrade modes need
-                // Mydia.Upgrades candidate filtering (not ported in this wave).
-                Outcome::Error(
-                    "TVShowSearch upgrade modes require Mydia.Upgrades, which is not ported in this wave"
-                        .to_owned(),
-                )
+            "upgrade_episode" => {
+                let Some(episode_id) = job
+                    .arg("episode_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid episode_id".to_owned());
+                };
+                let Some(media_file_id) = job
+                    .arg("media_file_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid media_file_id".to_owned());
+                };
+                self.run_upgrade_episode(episode_id, media_file_id, &args)
+                    .await
+            }
+            "upgrade_season" => {
+                let Some(media_item_id) = job
+                    .arg("media_item_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid media_item_id".to_owned());
+                };
+                let Some(season_number) = job
+                    .arg("season_number")
+                    .and_then(Value::as_i64)
+                    .and_then(|value| i32::try_from(value).ok())
+                else {
+                    return Outcome::Error("Invalid season_number".to_owned());
+                };
+                let Some(media_file_id) = job
+                    .arg("media_file_id")
+                    .and_then(Value::as_str)
+                    .and_then(|value| Uuid::parse_str(value).ok())
+                else {
+                    return Outcome::Error("Invalid media_file_id".to_owned());
+                };
+                self.run_upgrade_season(media_item_id, season_number, media_file_id, &args)
+                    .await
             }
             other => Outcome::Error(format!("Unsupported mode: {other}")),
         }
@@ -1493,6 +2064,314 @@ impl UpgradeSweepWorker {
     pub fn new(state: AppState) -> Self {
         Self { state }
     }
+
+    fn enabled(&self) -> bool {
+        self.state
+            .config
+            .current()
+            .typed(&crate::settings::UPGRADES_SWEEP_ENABLED)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true)
+    }
+
+    fn batch_size(&self) -> usize {
+        self.state
+            .config
+            .current()
+            .typed(&crate::settings::UPGRADES_SWEEP_BATCH_SIZE)
+            .and_then(|value| value.as_i64())
+            .filter(|size| *size > 0)
+            .and_then(|size| usize::try_from(size).ok())
+            .unwrap_or(50)
+    }
+
+    async fn insert_upgrade_job(
+        &self,
+        def: &WorkerDef,
+        args: Value,
+        media_item_id: Option<Uuid>,
+    ) -> bool {
+        let Some(jobs) = self.state.services.get::<mydia_jobs::Jobs>() else {
+            tracing::warn!(
+                ?media_item_id,
+                ?args,
+                "Failed to enqueue upgrade search: Jobs service unavailable"
+            );
+            return false;
+        };
+        match jobs.insert(def.new_job(args.clone())).await {
+            Ok(_) => true,
+            Err(error) => {
+                tracing::warn!(
+                    ?media_item_id,
+                    ?args,
+                    %error,
+                    "Failed to enqueue upgrade search"
+                );
+                false
+            }
+        }
+    }
+
+    // Like `ids_for/3`, but reads the reasons actually searched for each
+    // candidate (a season pack narrows its reasons to the ones the pack
+    // itself carried).
+    fn ids_for_searched(
+        attempted: &[(UpgradeCandidate, Vec<UpgradeReason>)],
+        reason: UpgradeReason,
+    ) -> Vec<Uuid> {
+        let mut ids = Vec::new();
+        for (candidate, searched) in attempted {
+            if searched.contains(&reason)
+                && let Some(episode_id) = candidate.episode_id
+                && !ids.contains(&episode_id)
+            {
+                ids.push(episode_id);
+            }
+        }
+        ids
+    }
+
+    async fn sweep_movies(
+        &self,
+        library: &Library,
+        budget: usize,
+        scope: Option<Uuid>,
+    ) -> Result<(usize, usize), String> {
+        if budget == 0 {
+            return Ok((0, 0));
+        }
+        let quality = if scope.is_none() {
+            library
+                .eligible_movies(budget as u64)
+                .await
+                .map_err(|error| error.to_string())?
+        } else {
+            Vec::new()
+        };
+        let language = library
+            .language_eligible_movies(budget as u64, scope)
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut candidates =
+            Library::merge_candidates(quality, language, |candidate| candidate.media_item_id);
+        candidates.truncate(budget);
+        let mut searches = 0_usize;
+        for candidate in &candidates {
+            let args = json!({
+                "mode": "upgrade",
+                "media_item_id": candidate.media_item_id,
+                "media_file_id": candidate.media_file_id,
+                "reasons": upgrades::reasons::encode(&candidate.reasons),
+            });
+            if self
+                .insert_upgrade_job(&MOVIE_SEARCH, args, Some(candidate.media_item_id))
+                .await
+            {
+                searches += 1;
+            }
+        }
+        let checked: Vec<Uuid> = candidates
+            .iter()
+            .filter(|candidate| candidate.reasons.contains(&UpgradeReason::Quality))
+            .map(|candidate| candidate.media_item_id)
+            .collect();
+        let language_checked: Vec<Uuid> = candidates
+            .iter()
+            .filter(|candidate| candidate.reasons.contains(&UpgradeReason::Language))
+            .map(|candidate| candidate.media_item_id)
+            .collect();
+        library
+            .stamp_checked(ReasonKind::Movie, &checked)
+            .await
+            .map_err(|error| error.to_string())?;
+        library
+            .stamp_language_checked(ReasonKind::Movie, &language_checked)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok((searches, candidates.len()))
+    }
+
+    /// Decides pack-vs-individual and returns `(plan, searched)`, without
+    /// enqueuing anything. A pack costs 1 regardless of how many episodes it
+    /// covers; the individual plan costs one job per episode.
+    async fn plan_group(
+        &self,
+        library: &Library,
+        item_id: Uuid,
+        season_number: i32,
+        group: &[UpgradeCandidate],
+    ) -> Result<(Vec<Value>, Vec<(UpgradeCandidate, Vec<UpgradeReason>)>), String> {
+        let total = library
+            .season_episode_total(item_id, season_number)
+            .await
+            .map_err(|error| error.to_string())?
+            .unwrap_or(group.len())
+            .max(1);
+        let prefer_pack = (group.len() as f64 / total as f64) * 100.0 >= 70.0;
+        let mut pack_reasons: Vec<UpgradeReason> = Vec::new();
+        if prefer_pack {
+            for candidate in group {
+                for reason in &candidate.reasons {
+                    if !pack_reasons.contains(reason) {
+                        pack_reasons.push(*reason);
+                    }
+                }
+            }
+            let mut open = Vec::new();
+            for reason in pack_reasons {
+                if library
+                    .bucket_open(ReasonKind::Season, reason, item_id, Some(season_number))
+                    .await
+                    .map_err(|error| error.to_string())?
+                {
+                    open.push(reason);
+                }
+            }
+            pack_reasons = open;
+        }
+        if pack_reasons.is_empty() {
+            let plan = group
+                .iter()
+                .map(|candidate| {
+                    json!({
+                        "mode": "upgrade_episode",
+                        "episode_id": candidate.episode_id,
+                        "media_file_id": candidate.media_file_id,
+                        "reasons": upgrades::reasons::encode(&candidate.reasons),
+                    })
+                })
+                .collect();
+            let searched = group
+                .iter()
+                .map(|candidate| (candidate.clone(), candidate.reasons.clone()))
+                .collect();
+            return Ok((plan, searched));
+        }
+        let mut target = &group[0];
+        for candidate in group.iter().skip(1) {
+            if candidate.score > target.score {
+                target = candidate;
+            }
+        }
+        let plan = vec![json!({
+            "mode": "upgrade_season",
+            "media_item_id": item_id,
+            "season_number": season_number,
+            "media_file_id": target.media_file_id,
+            "reasons": upgrades::reasons::encode(&pack_reasons),
+        })];
+        let searched = group
+            .iter()
+            .map(|candidate| {
+                let reasons = candidate
+                    .reasons
+                    .iter()
+                    .filter(|reason| pack_reasons.contains(reason))
+                    .copied()
+                    .collect();
+                (candidate.clone(), reasons)
+            })
+            .collect();
+        Ok((plan, searched))
+    }
+
+    async fn sweep_episodes(
+        &self,
+        library: &Library,
+        budget: usize,
+        scope: Option<Uuid>,
+    ) -> Result<usize, String> {
+        if budget == 0 {
+            return Ok(0);
+        }
+        let quality = if scope.is_none() {
+            library
+                .eligible_episodes(budget as u64)
+                .await
+                .map_err(|error| error.to_string())?
+        } else {
+            Vec::new()
+        };
+        let language = library
+            .language_eligible_episodes(budget as u64, scope)
+            .await
+            .map_err(|error| error.to_string())?;
+        let candidates = Library::merge_candidates(quality, language, |candidate| {
+            candidate.episode_id.unwrap_or(candidate.media_item_id)
+        });
+        let mut groups: std::collections::BTreeMap<(Uuid, i32), Vec<UpgradeCandidate>> =
+            std::collections::BTreeMap::new();
+        for candidate in candidates {
+            let key = (
+                candidate.media_item_id,
+                candidate.season_number.unwrap_or(0),
+            );
+            groups.entry(key).or_default().push(candidate);
+        }
+        let mut planned = Vec::with_capacity(groups.len());
+        for ((item_id, season_number), group) in groups {
+            let (plan, searched) = self
+                .plan_group(library, item_id, season_number, &group)
+                .await?;
+            planned.push((plan, searched));
+        }
+        let mut spent = 0_usize;
+        let mut attempted: Vec<(UpgradeCandidate, Vec<UpgradeReason>)> = Vec::new();
+        for (plan, searched) in planned {
+            if budget <= spent {
+                break;
+            }
+            let remaining = budget - spent;
+            let cost = plan.len();
+            if cost > remaining {
+                continue;
+            }
+            let mut enqueued = 0_usize;
+            for args in plan {
+                if self.insert_upgrade_job(&TV_SHOW_SEARCH, args, None).await {
+                    enqueued += 1;
+                }
+            }
+            spent += enqueued;
+            attempted.extend(searched);
+        }
+        let checked = Self::ids_for_searched(&attempted, UpgradeReason::Quality);
+        library
+            .stamp_checked(ReasonKind::Episode, &checked)
+            .await
+            .map_err(|error| error.to_string())?;
+        let language_checked = Self::ids_for_searched(&attempted, UpgradeReason::Language);
+        library
+            .stamp_language_checked(ReasonKind::Episode, &language_checked)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(spent)
+    }
+
+    async fn run(
+        &self,
+        budget: usize,
+        lead: &'static str,
+        scope: Option<Uuid>,
+    ) -> Result<(usize, usize), String> {
+        let library = Library::from_state(&self.state);
+        let (searches, movie_candidates) = if lead == "movies" {
+            let (movie_searches, movie_candidates) =
+                self.sweep_movies(&library, budget, scope).await?;
+            let episode_searches = self
+                .sweep_episodes(&library, budget.saturating_sub(movie_searches), scope)
+                .await?;
+            (movie_searches + episode_searches, movie_candidates)
+        } else {
+            let episode_searches = self.sweep_episodes(&library, budget, scope).await?;
+            let (movie_searches, movie_candidates) = self
+                .sweep_movies(&library, budget.saturating_sub(episode_searches), scope)
+                .await?;
+            (movie_searches + episode_searches, movie_candidates)
+        };
+        Ok((searches, movie_candidates))
+    }
 }
 
 #[mydia_jobs::async_trait]
@@ -1501,28 +2380,58 @@ impl Worker for UpgradeSweepWorker {
         &UPGRADE_SWEEP
     }
 
-    async fn perform(&self, _job: &Job) -> Outcome {
-        let config = self.state.config.current();
-        let enabled = config
-            .typed(&crate::settings::UPGRADES_SWEEP_ENABLED)
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        if !enabled {
+    async fn perform(&self, job: &Job) -> Outcome {
+        if !self.enabled() {
             tracing::debug!("Upgrade sweep disabled, skipping");
             return Outcome::Ok;
         }
-        let batch_size = config
-            .typed(&crate::settings::UPGRADES_SWEEP_BATCH_SIZE)
-            .and_then(|v| v.as_i64())
-            .unwrap_or(50);
-        // SIMPLIFIED(job:Mydia.Jobs.UpgradeSweep): Mydia.Upgrades candidate
-        // selection (quality cutoff and audio-language eligibility) plus the
-        // per-item upgrade enqueue is not ported in this wave.
-        tracing::warn!(batch_size, "UpgradeSweep is not ported in this wave");
-        Outcome::Error(
-            "UpgradeSweep requires Mydia.Upgrades candidate selection, which is not ported in this wave"
-                .to_owned(),
-        )
+        let budget = self.batch_size();
+        let scope = match job.arg("media_item_id") {
+            None => None,
+            Some(Value::String(raw)) => {
+                if let Ok(id) = Uuid::parse_str(raw) {
+                    Some(id)
+                } else {
+                    tracing::warn!(media_item_id = %raw, "Upgrade sweep scoped to an invalid media_item_id, skipping");
+                    return Outcome::Ok;
+                }
+            }
+            Some(_) => {
+                tracing::warn!("Upgrade sweep scoped to a non-string media_item_id, skipping");
+                return Outcome::Ok;
+            }
+        };
+        let lead = match job.arg("lead").and_then(Value::as_str) {
+            Some("movies") => "movies",
+            Some("episodes") => "episodes",
+            _ => {
+                // `Date.to_gregorian_days/1` counts from 0000-01-01;
+                // 1970-01-01 is day 719528 there.
+                let days = i64::from(self.state.clock.now().date_naive().to_epoch_days()) + 719_528;
+                if days.rem_euclid(2) == 0 {
+                    "movies"
+                } else {
+                    "episodes"
+                }
+            }
+        };
+        match self.run(budget, lead, scope).await {
+            Ok((searches, candidates)) => {
+                tracing::info!(
+                    candidates,
+                    searches,
+                    budget,
+                    lead,
+                    media_item_id = ?scope,
+                    "Upgrade sweep complete"
+                );
+                Outcome::Ok
+            }
+            Err(error) => {
+                tracing::error!(%error, "Upgrade sweep failed");
+                Outcome::Error(error)
+            }
+        }
     }
 }
 
@@ -1548,22 +2457,20 @@ impl Worker for UpgradeFinalizeWorker {
         let Some(media_file_id) = job
             .arg("media_file_id")
             .and_then(Value::as_str)
-            .and_then(|v| Uuid::parse_str(v).ok())
+            .and_then(|value| Uuid::parse_str(value).ok())
         else {
             return Outcome::Error("Invalid media_file_id".to_owned());
         };
-        if let Some(hook) = self.state.services.get::<dyn UpgradeFinalize>() {
-            return match hook.finalize(media_file_id).await {
-                Ok(()) => Outcome::Ok,
-                Err(error) => Outcome::Error(error),
-            };
+        let Some(hook) = self.state.services.get::<dyn UpgradeFinalize>() else {
+            return Outcome::Error(
+                "UpgradeFinalize hook is not registered (library_api provides it over Mydia.Upgrades)"
+                    .to_owned(),
+            );
+        };
+        match hook.finalize(media_file_id).await {
+            Ok(()) => Outcome::Ok,
+            Err(error) => Outcome::Error(error),
         }
-        // SIMPLIFIED(job:Mydia.Jobs.UpgradeFinalize): compare/trash/blacklist
-        // lives in Mydia.Upgrades, not ported in this wave.
-        Outcome::Error(
-            "UpgradeFinalize requires the UpgradeFinalize hook (Mydia.Upgrades.finalize_upgrade is not ported)"
-                .to_owned(),
-        )
     }
 }
 

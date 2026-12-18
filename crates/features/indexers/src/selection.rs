@@ -245,3 +245,57 @@ pub fn select_release(
     let decision = grab_delay::select(ranked.clone(), opts, now, bypass_delay);
     (decision, ranked)
 }
+
+/// Inputs for the manual-search ranking options
+/// (`MydiaWeb.MediaLive.Show.SearchHelpers.build_manual_ranking_opts/1`).
+pub struct ManualRankingInput<'a> {
+    pub state: &'a AppState,
+    /// `None` for a generic search with no media item context.
+    pub media_item: Option<&'a ApiItem>,
+    pub media_type: MediaType,
+    pub search_query: Option<String>,
+    pub min_seeders: i64,
+    pub expected_season: Option<u32>,
+    pub expected_episode: Option<u32>,
+    /// Only a season search sizes packs per episode
+    /// (`manual_episode_count/2`).
+    pub episode_count: Option<u32>,
+}
+
+/// `SearchHelpers.build_manual_ranking_opts/1` plus its dialog sort's
+/// intentional opt-outs: profile limits and identity removal stay off, so
+/// every release remains listed (violators below the rest, with
+/// `breakdown.limit_violation` set). A media item still threads its profile,
+/// custom formats, audio policy and identity target through for scoring.
+pub async fn build_manual_ranking_options(input: ManualRankingInput<'_>) -> RankingOptions {
+    let mut opts = match input.media_item {
+        Some(media_item) => {
+            build_ranking_options(ItemRankingInput {
+                state: input.state,
+                media_item,
+                media_type: input.media_type,
+                search_query: input.search_query.clone().unwrap_or_default(),
+                min_seeders: input.min_seeders,
+                size_range: None,
+                expected_season: input.expected_season,
+                expected_episode: input.expected_episode,
+                episode_count: input.episode_count,
+                blocked_tags: Vec::new(),
+                preferred_tags: Vec::new(),
+            })
+            .await
+        }
+        None => RankingOptions::from_input(RankingOptionsInput {
+            media_type: input.media_type,
+            min_seeders: Some(input.min_seeders),
+            search_query: input.search_query,
+            expected_season: input.expected_season,
+            expected_episode: input.expected_episode,
+            episode_count: input.episode_count,
+            ..RankingOptionsInput::default()
+        }),
+    };
+    opts.apply_profile_limits = false;
+    opts.apply_identity_removal = false;
+    opts
+}

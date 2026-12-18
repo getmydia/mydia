@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use mydia_quality::ParsedQuality;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 /// One tracker's terms for a release.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -115,9 +116,16 @@ pub struct SearchResultSource {
     pub info_url: Option<String>,
 }
 
-/// Extra release metadata.
+/// Extra release metadata (`Mydia.Indexers.Structs.SearchResultMetadata`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SearchResultMetadata {
+    /// Whether this is a season pack (`SearchResultMetadata.season_pack/3`).
+    pub season_pack: Option<bool>,
+    pub season_number: Option<i32>,
+    pub episode_count: Option<i64>,
+    pub episode_ids: Option<Vec<Uuid>>,
+    /// The download link a Cardigann row had when the built-in engine handed
+    /// out its info-hash magnet; the parity comparator reads it.
     pub source_download_url: Option<String>,
 }
 
@@ -320,4 +328,100 @@ pub struct IndexerSearchError {
     pub indexer: String,
     pub error: String,
     pub error_type: String,
+}
+
+/// The manual-search target context passed to the downloads slice's hooks
+/// (`Mydia.Downloads.blocking_downloads/2`,
+/// `Mydia.Downloads.prior_attempts_for_results/3`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ManualSearchContext {
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub season_number: Option<i32>,
+    /// `movie` or `tv_show` of `media_item_id`; a whole-show context dedupes
+    /// by release URL rather than blocking by target.
+    pub media_kind: Option<String>,
+}
+
+/// One download that would block a manual grab
+/// (`Mydia.Downloads.blocking_downloads/2`), database fields only.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct BlockingDownload {
+    pub id: Uuid,
+    pub title: String,
+    pub indexer: Option<String>,
+    pub download_url: Option<String>,
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    pub download_client: Option<String>,
+    pub download_client_id: Option<String>,
+    /// `grabbing`, `downloading` or `completed` (awaiting import).
+    pub status: String,
+    pub metadata: serde_json::Value,
+    pub inserted_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// A release already tried for this target (`Mydia.Downloads.PriorAttempt`):
+/// a failed download or an active release-blacklist row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PriorAttempt {
+    /// `failed` or `blacklisted`.
+    pub kind: String,
+    pub reason: Option<String>,
+    pub at: DateTime<Utc>,
+}
+
+/// Input to the manual-grab hook (`DownloadGrab::initiate_manual`): the
+/// release plus the target context the operator chose in the manual search
+/// dialog.
+#[derive(Debug, Clone)]
+pub struct ManualGrabInput {
+    pub result: SearchResult,
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub season_number: Option<i32>,
+    pub library_path_id: Option<Uuid>,
+    pub client_name: Option<String>,
+    pub category: Option<String>,
+    pub actor_type: Option<String>,
+    pub actor_id: Option<String>,
+}
+
+/// The download a manual grab created, without live client polling.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct GrabDownload {
+    pub id: Uuid,
+    pub title: String,
+    pub indexer: Option<String>,
+    pub download_url: Option<String>,
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    pub download_client: Option<String>,
+    pub download_client_id: Option<String>,
+    pub metadata: serde_json::Value,
+    pub inserted_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// The target a manual grab used, echoed back with the created download.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ManualGrabTarget {
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub season_number: Option<i32>,
+    /// True when the release was filed as a season pack.
+    pub season_pack: bool,
+    pub library_path_id: Option<Uuid>,
+    pub client_name: Option<String>,
+    pub category: Option<String>,
+}
+
+/// Result of a manual grab: the created download and its target.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ManualGrabOutcome {
+    pub download: GrabDownload,
+    pub target: ManualGrabTarget,
 }

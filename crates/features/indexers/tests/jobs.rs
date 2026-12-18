@@ -35,13 +35,13 @@ use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput}
 use mydia_indexers::definitions::{self, Definitions};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
 use mydia_indexers::hooks::{
-    DownloadGrab, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize,
+    DownloadGrab, GrabError, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize,
 };
 use mydia_indexers::jobs::{
     self, CARDIGANN_HEALTH_CHECK, DEFINITION_SYNC, INDEXER_STATS_CLEANUP, MOVIE_SEARCH,
     TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
 };
-use mydia_indexers::model::SearchResult;
+use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_indexers::service::IndexersService;
 use mydia_indexers::{IndexersFeature, stats};
 use mydia_jobs::{CronEntry, Job, JobState, UniqueStates, WorkerDef};
@@ -606,6 +606,15 @@ impl DownloadGrab for RecordingGrab {
             .push((result.title.clone(), target.clone()));
         Ok(())
     }
+
+    async fn initiate_manual(
+        &self,
+        _request: &ManualGrabInput,
+    ) -> Result<ManualGrabOutcome, GrabError> {
+        Err(GrabError::Internal(
+            "automatic search tests never grab manually".to_owned(),
+        ))
+    }
 }
 
 struct RecordingFinalize {
@@ -763,7 +772,7 @@ async fn movie_and_tv_search_jobs_search_and_use_the_grab_hook() {
 }
 
 #[tokio::test]
-async fn upgrade_jobs_report_unported_dependencies_and_use_hooks() {
+async fn upgrade_jobs_honour_the_sweep_switch_and_call_the_finalize_hook() {
     for backend in backends() {
         let env = common::test_env(backend, &[("UPGRADE_SWEEP_ENABLED", "false")], "").await;
         let state = build_state(&env, |_| {});
@@ -776,18 +785,18 @@ async fn upgrade_jobs_report_unported_dependencies_and_use_hooks() {
             mydia_jobs::Outcome::Ok
         );
 
+        // Enabled with an empty library: nothing eligible, a clean Ok rather
+        // than the old nightly error.
         let env_enabled = common::test_env(backend, &[("UPGRADE_SWEEP_ENABLED", "true")], "").await;
         let state = build_state(&env_enabled, |_| {});
         let sweep = jobs::workers(&state)
             .into_iter()
             .find(|w| w.def().name == UPGRADE_SWEEP.name)
             .unwrap();
-        match sweep.perform(&job(UPGRADE_SWEEP.name, json!({}))).await {
-            mydia_jobs::Outcome::Error(message) => {
-                assert!(message.contains("UpgradeSweep"), "{message}");
-            }
-            other => panic!("expected unported error, got {other:?}"),
-        }
+        assert_eq!(
+            sweep.perform(&job(UPGRADE_SWEEP.name, json!({}))).await,
+            mydia_jobs::Outcome::Ok
+        );
 
         let file_id = Uuid::new_v4();
         let finalize = jobs::workers(&state)
@@ -1033,6 +1042,13 @@ struct FailingGrab {
 impl DownloadGrab for FailingGrab {
     async fn initiate(&self, _result: &SearchResult, _target: &GrabTarget) -> Result<(), String> {
         Err(self.reason.clone())
+    }
+
+    async fn initiate_manual(
+        &self,
+        _request: &ManualGrabInput,
+    ) -> Result<ManualGrabOutcome, GrabError> {
+        Err(GrabError::Conflict(self.reason.clone()))
     }
 }
 

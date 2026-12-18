@@ -147,11 +147,12 @@ status = "verified"
 evidence = [
     "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
     "mydia-indexers::jobs::search_all_skips_capped_trackers_for_background_searches",
+    "mydia-indexers::manual::manual_search_ranks_with_profile_limits_and_identity_kept_and_reports_context",
     "mydia-downloads::grab_counts::grab_counts_counts_last_24h_by_tracker_key",
     "mydia-downloads::grab_counts::search_all_enforces_grab_caps_through_registered_downloads_hook",
     "mydia-downloads::grab_counts::search_all_does_not_count_grabs_older_than_24h",
 ]
-notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`, counting `downloads` rows from the last 24h with an indexer, keyed by tracker key). Tracker grab recency for `tracker_sightings` stale detection is still not consulted (tracked under table:tracker_sightings)."
+notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`, counting `downloads` rows from the last 24h with an indexer, keyed by tracker key). Manual search keeps capped rows and reports `limit_reason` (`daily grab limit reached (count/limit)`); a manual grab is not refused. Tracker grab recency for `tracker_sightings` stale detection is still not consulted (tracked under table:tracker_sightings)."
 
 [[entry]]
 id = "config:tracker_rules.private"
@@ -187,14 +188,20 @@ evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_a
 [[entry]]
 id = "config:upgrades.sweep_batch_size"
 status = "verified"
-evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with UPGRADE_SWEEP_BATCH_SIZE and default 50; UpgradeSweep does not select batches yet."
+evidence = [
+    "mydia-indexers::jobs::settings_definitions_cover_elixir_keys",
+    "mydia-indexers::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
+notes = "Registered with UPGRADE_SWEEP_BATCH_SIZE and default 50; UpgradeSweep reads it from the layered config to bound indexer searches per run, and treats a non-positive value as the default."
 
 [[entry]]
 id = "config:upgrades.sweep_enabled"
 status = "verified"
-evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Registered with UPGRADE_SWEEP_ENABLED and default true; UpgradeSweep honours it before reporting the unported candidate-selection dependency."
+evidence = [
+    "mydia-indexers::jobs::settings_definitions_cover_elixir_keys",
+    "mydia-indexers::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
+notes = "Registered with UPGRADE_SWEEP_ENABLED and default true; UpgradeSweep returns Ok without enqueuing or stamping when disabled."
 
 [[entry]]
 id = 'cron:*/30 * * * * Mydia.Jobs.TVShowSearch {"mode":"all_monitored"}'
@@ -209,7 +216,10 @@ evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_eli
 [[entry]]
 id = "cron:0 1 * * * Mydia.Jobs.UpgradeSweep"
 status = "verified"
-evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
+evidence = [
+    "mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir",
+    "mydia-indexers::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
 
 [[entry]]
 id = "cron:0 3 * * * Mydia.Jobs.DefinitionSync"
@@ -313,8 +323,10 @@ evidence = [
     "mydia-indexers::jobs::user_started_searches_ignore_and_do_not_record_backoff",
     "mydia-indexers::jobs::all_monitored_sweep_continues_after_a_failed_item_and_returns_ok",
     "mydia-downloads::grab::movie_search_job_grabs_through_the_registered_downloads_hook",
+    "mydia-indexers::upgrades::movie_search_upgrade_filters_and_grabs_with_target_metadata",
+    "mydia-downloads::grab::upgrade_grab_is_manual_and_stamps_target_and_reason",
 ]
-notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs and the shared MovieSearch/TVShowSearch selection pipeline: ReleaseValidator, the ReleaseBlacklist hook `downloads` registers in Services (backed by `Blacklists.reject_blacklisted/2`), downloads.min_seeders via background search and RankingOptions, QualityProfileResolver fallback, custom formats (PCRE lookaround/backreferences via fancy-regex), item audio policy from `AudioLanguagePolicy.effective/1` (metadata original language and the item's `download_audio_language` override read through `Library::item_for`, else `downloads.audio_language`), identity target, tags, ReleaseRanker/ProfileLimits/preferred resolutions/zero-title-match filtering, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events. Backoff applies only to `all_monitored` sweeps (user-started specific searches neither check nor record it), and a failed item is logged without retrying the sweep (a missing hook remains a wiring error). Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`); a hook grab failure emits download.failed and records no backoff. Minimum-availability gating uses library `MinimumAvailability.status/3`: `all_monitored` skips unavailable movies and a specific search records `search.skipped_unavailable` (with level and eligible_on) and searches nothing unless `ignore_availability` is true. Gaps: blocked_release_tokens config merge, alternate titles (ApiItem does not expose them, so identity uses the item title only), cron pending-recheck filtering, and Upgrades eligibility (so `media_file.upgraded`/`upgrade_rejected` are not recorded); upgrade mode returns an explicit unported error. SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
+notes = "SIMPLIFIED: all_monitored, specific and upgrade search sides run through Library public APIs and the shared MovieSearch/TVShowSearch selection pipeline: ReleaseValidator, the ReleaseBlacklist hook `downloads` registers in Services (backed by `Blacklists.reject_blacklisted/2`), downloads.min_seeders via background search and RankingOptions, QualityProfileResolver fallback, custom formats (PCRE lookaround/backreferences via fancy-regex), item audio policy from `AudioLanguagePolicy.effective/1` (metadata original language and the item's `download_audio_language` override read through `Library::item_for`, else `downloads.audio_language`), identity target, tags, ReleaseRanker/ProfileLimits/preferred resolutions/zero-title-match filtering, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events. Backoff applies only to `all_monitored` sweeps (user-started specific searches neither check nor record it), and a failed item is logged without retrying the sweep (a missing hook remains a wiring error). Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`); a hook grab failure emits download.failed and records no backoff. Minimum-availability gating uses library `MinimumAvailability.status/3`: `all_monitored` skips unavailable movies and a specific search records `search.skipped_unavailable` (with level and eligible_on) and searches nothing unless `ignore_availability` is true. Upgrade mode filters candidates through `Upgrades.filter_candidates/5` (Comparator.upgrade?/6 under `Upgrades.upgrade_policy/2` and the Reasons buckets), grabs with `manual: true` plus the `upgrade_target_media_file_id`/`upgrade_reason` metadata patch, rechecks as an upgrade and records/resets backoff in the reason buckets. Gaps: blocked_release_tokens config merge, alternate titles (ApiItem does not expose them, so identity uses the item title only), and cron pending-recheck filtering. SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
@@ -332,20 +344,42 @@ evidence = [
     "mydia-indexers::jobs::user_started_searches_ignore_and_do_not_record_backoff",
     "mydia-indexers::jobs::automatic_search_uses_item_original_language_and_show_audio_override",
     "mydia-downloads::grab::tv_season_pack_search_job_persists_the_targeted_episode_list",
+    "mydia-indexers::upgrades::tv_search_upgrade_episode_and_season_modes",
 ]
-notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, the season-pack preference heuristic, backoff (all_monitored sweeps only) and the shared MovieSearch/TVShowSearch selection pipeline (ReleaseValidator, ReleaseBlacklist hook, RankingOptions with expected season/episode identity penalty and per-episode season-pack size, ProfileLimits, custom formats, item audio policy from metadata original language and `download_audio_language`, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events). Season searches pre-filter to season packs (a single episode is never ranked as the pack), rank packs per episode over aired episodes and fall back to individual episodes when no pack exists or none survives ranking; pack grabs carry the missing aired episode ids and count to downloads. Sweeps skip episodes already in flight, episodes with no air date (and future ones), specials in all_monitored, and never check a season backoff. Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Gaps: active season-pack episode exclusion (`Queue.reject_episodes_in_active_season_packs` needs a downloads hook), `monitor_special_episodes` configuration, multi-episode rules, blocked_release_tokens, alternate titles, cron pending-recheck filtering and Upgrades modes (upgrade_* returns an explicit unported error). SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
+notes = "SIMPLIFIED: all_monitored/specific/season/show and upgrade search sides use Library public APIs, the season-pack preference heuristic, backoff (all_monitored sweeps only) and the shared MovieSearch/TVShowSearch selection pipeline (ReleaseValidator, ReleaseBlacklist hook, RankingOptions with expected season/episode identity penalty and per-episode season-pack size, ProfileLimits, custom formats, item audio policy from metadata original language and `download_audio_language`, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events). Season searches pre-filter to season packs (a single episode is never ranked as the pack), rank packs per episode over aired episodes and fall back to individual episodes when no pack exists or none survives ranking; pack grabs carry the missing aired episode ids and count to downloads. Sweeps skip episodes already in flight, episodes with no air date (and future ones), specials in all_monitored, and never check a season backoff. Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Upgrade modes (`upgrade_episode`, `upgrade_season`) filter candidates through `Upgrades.filter_candidates/5`, normalise a season pack's size per aired episode, grab with `manual: true` plus the upgrade target metadata patch (the pack carries every season episode), recheck as an upgrade, record/reset `episode_upgrade`/`season_upgrade` buckets, and never fall back from a season pack to individual episode searches. Gaps: active season-pack episode exclusion in the missing-file sweeps, `monitor_special_episodes` configuration, multi-episode rules, blocked_release_tokens, alternate titles and cron pending-recheck filtering. SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeFinalize"
-status = "ported"
-evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
-notes = "SIMPLIFIED: worker/unique definition registered; calls the new `UpgradeFinalize` hook seam when the owning slice registers one, otherwise returns an explicit unported error. Mydia.Upgrades.finalize_upgrade is not implemented in this wave."
+status = "verified"
+evidence = [
+    "mydia-indexers::jobs::upgrade_jobs_honour_the_sweep_switch_and_call_the_finalize_hook",
+    "mydia-indexers::upgrades::finalize_worker_device_and_provider_hook",
+    "mydia-library-api::upgrade_finalize::feature_provides_and_configures_the_hook",
+    "mydia-library-api::upgrade_finalize::unconfigured_provider_refuses_and_configured_delegates",
+    "mydia-library::upgrades::finalize_upgrade_matrix",
+    "mydia-library::upgrades::finalize_upgrade_language_decisions",
+    "mydia-library::upgrades::apply_analysis_enqueues_upgrade_finalize_only_for_superseding_files",
+    "mydia-downloads::upgrades::upgrade_release_blacklist_paths",
+]
+notes = "Queue media, max_attempts 5, unique 3600 s on media_file_id; resolves the `UpgradeFinalize` hook that `library_api` provides (delegating to `Library::finalize_upgrade` in the library slice's `Mydia.Upgrades` module: compare, apply/reject, trash, pointer clear, activity trail, release blacklist, media-server notify). Enqueued from `Library::apply_analysis` when a file with a non-null `supersedes_media_file_id` finishes analysis; every terminal branch clears the pointer so a re-run is a noop."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeSweep"
-status = "ported"
-evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
-notes = "SIMPLIFIED: worker/unique/cron registered and honours upgrades.sweep_enabled; when enabled it returns an explicit error because Mydia.Upgrades candidate selection is not ported in this wave."
+status = "verified"
+evidence = [
+    "mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir",
+    "mydia-indexers::jobs::upgrade_jobs_honour_the_sweep_switch_and_call_the_finalize_hook",
+    "mydia-indexers::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+    "mydia-indexers::upgrades::sweep_episode_pack_routing_target_and_backoff",
+    "mydia-indexers::upgrades::sweep_episode_budget_skips_oversized_group_unstamped",
+    "mydia-indexers::upgrades::sweep_movie_and_language_reasons_and_scope",
+    "mydia-indexers::upgrades::upgrade_sweep_reregisters_backoffs_and_job_factory_hooks",
+    "mydia-indexers::upgrades::upgrade_sweep_enqueues_finalize_through_job_factory",
+    "mydia-library::upgrades::eligible_movies_orders_filters_and_overfetches",
+    "mydia-library::upgrades::eligible_episodes_filters_seasons_and_keeps_whole_season",
+    "mydia-library::upgrades::language_eligibility_backoff_give_up_scope_and_stamping",
+]
+notes = "Queue search, max_attempts 3, unique 3600 s on worker+args over incomplete states, cron 0 1 * * *; reads upgrades.sweep_enabled/sweep_batch_size from layered config, alternates the lead by calendar day (or the lead arg), selects below-cutoff and audio-language candidates through the library slice's `Mydia.Upgrades` domain (`eligible_movies/1`, `eligible_episodes/1`, `language_eligible_movies/2`, `language_eligible_episodes/2`, `merge_candidates/3`), honours over-fetch, backoff buckets (including the language 90-day give-up) and active season packs, routes episodes through the 70% season-pack threshold and `bucket_open?/4`, enforces a search-cost budget while skipping unaffordable groups unstamped, enqueues MovieSearch `upgrade` / TVShowSearch `upgrade_episode`/`upgrade_season` jobs and stamps last_upgrade_check_at/last_language_check_at."
 
 [[entry]]
 id = "page:/admin/indexers"
@@ -355,7 +389,7 @@ notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, 
 [[entry]]
 id = "page:/search"
 status = "ported"
-notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Manual search fan-out is bounded concurrent (default 16, background 2) with a per-indexer deadline (`deadline_ms`, default 120s) and populations of adapter SearchOptions. Ranking treats results as generic search results (no movie identity penalty, matching Elixir's `rank_and_dedupe` which passes no media type), tied duplicates keep the first copy, and the score breakdown records the quality file-size component. Missing: grab/download action, year/season/episode or movie/show selection fields, language (not in search API); non-admin cannot list Cardigann definitions."
+notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Manual search fan-out is bounded concurrent (default 16, background 2) with a per-indexer deadline (`deadline_ms`, default 120s) and populations of adapter SearchOptions. Ranking treats results as generic search results (no movie identity penalty, matching Elixir's `rank_and_dedupe` which passes no media type), tied duplicates keep the first copy, and the score breakdown records the quality file-size component. Manual media-page search backend (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`, `ExistingFiles.summarize`, `blocking_downloads`, `PriorAttempts.for_results`, `TrackerLimitNote`) is implemented at `POST /api/v1/indexers/search/manual` (profile limits and identity removal kept visible, prior attempts, limit reasons, existing files, blocking downloads), and manual grab at `POST /api/v1/indexers/grab` through the `DownloadGrab::initiate_manual` hook (manual `Queue.initiate_download/2` semantics; tests in indexers/tests/manual.rs and downloads/tests/manual.rs). SIMPLIFIED: manual search answers one REST response with all rows rather than Elixir's streaming `on_start`/`on_indexer_result` progress messages, and manual grab runs `Queue.initiate_download/2` synchronously rather than `Grabber.grab_async/2`'s optimistic client-less row plus background task/PubSub events. Missing: grab/download action and release-add flow in the SPA `/search` page; year/season/episode or movie/show selection fields; language (not in search API); non-admin cannot list Cardigann definitions."
 
 [[entry]]
 id = "route:GET /api/v1/indexers"
@@ -395,7 +429,7 @@ evidence = [
 
 [[entry]]
 id = "table:cardigann_search_sessions"
-status = "verified"
+status = "ported"
 evidence = ["mydia-indexers::entities::entities_load_from_baseline"]
 notes = "Entity round-trips on both backends; no rows are written yet because built-in login flows/session persistence are not ported."
 

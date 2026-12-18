@@ -174,6 +174,19 @@ impl From<mydia_db::DbError> for IndexerError {
     }
 }
 
+impl From<crate::hooks::GrabError> for IndexerError {
+    fn from(error: crate::hooks::GrabError) -> Self {
+        use crate::hooks::GrabError;
+        match error {
+            GrabError::Invalid(message) => Self::InvalidConfig(message),
+            GrabError::NotFound(message) => Self::NotFound(message),
+            GrabError::Conflict(message) => Self::Conflict(message),
+            GrabError::Unavailable(message) => Self::ConnectionFailed(message),
+            GrabError::Internal(message) => Self::Internal(message),
+        }
+    }
+}
+
 impl From<sea_orm::DbErr> for IndexerError {
     fn from(error: sea_orm::DbErr) -> Self {
         Self::Internal(error.to_string())

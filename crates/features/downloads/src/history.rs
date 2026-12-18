@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_library::Library;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
@@ -183,6 +184,7 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         client_error_detail: None,
         db_completed_at: download.completed_at.as_ref().map(|v| v.get()),
         imported_at: download.imported_at.as_ref().map(|v| v.get()),
+        rematch_eligible: None,
         import_retry_count: download.import_retry_count,
         import_last_error: download.import_last_error.clone(),
         import_failure_reason: download.import_failure_reason.clone(),
@@ -871,6 +873,33 @@ impl Downloads {
         Ok(())
     }
 
+    /// `DownloadsLive.Rows.annotate_rematch_eligibility/1`: stamps
+    /// `rematch_eligible` on imported rows, true only when the row resolves
+    /// to exactly one non-trashed imported file (`Library::count_imported_files_by_download/1`).
+    async fn enrich_rematch_eligibility(&self, views: &mut [DownloadView]) {
+        let imported: Vec<Uuid> = views
+            .iter()
+            .filter(|view| view.imported_at.is_some())
+            .map(|view| view.id)
+            .collect();
+        if imported.is_empty() {
+            return;
+        }
+        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let counts = match library.count_imported_files_by_download(&imported).await {
+            Ok(counts) => counts,
+            Err(error) => {
+                tracing::warn!(%error, "Failed to count imported files for rematch eligibility");
+                return;
+            }
+        };
+        for view in views {
+            if view.imported_at.is_some() {
+                view.rematch_eligible = Some(counts.get(&view.id).copied().unwrap_or(0) == 1);
+            }
+        }
+    }
+
     /// `History.list_downloads_with_status/1`.
     pub async fn list_downloads_with_status(
         &self,
@@ -921,6 +950,7 @@ impl Downloads {
                 })
                 .collect();
             self.enrich_mapping_counts(&mut views).await?;
+            self.enrich_rematch_eligibility(&mut views).await;
             return Ok(filter_download_views(views, options.filter.as_deref()));
         }
 
@@ -1008,6 +1038,7 @@ impl Downloads {
             views.push(view);
         }
         self.enrich_mapping_counts(&mut views).await?;
+        self.enrich_rematch_eligibility(&mut views).await;
         Ok(filter_download_views(views, options.filter.as_deref()))
     }
 }

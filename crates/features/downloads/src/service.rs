@@ -13,6 +13,7 @@ use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_jobs::Jobs;
 use mydia_library::Library;
+use mydia_library::hooks::LibraryPathDirectory;
 use mydia_net::{Client, Egress};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -51,6 +52,9 @@ pub struct Downloads {
     pub(crate) seedbox: Arc<crate::seedbox::SeedboxState>,
     pub(crate) status_wait: Duration,
     pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    /// Library roots for re-match destination resolution (`TargetResolver`);
+    /// absent in tests that do not wire the settings slice.
+    pub(crate) library_paths: Option<Arc<dyn LibraryPathDirectory>>,
 }
 
 impl Downloads {
@@ -67,6 +71,7 @@ impl Downloads {
             seedbox: Arc::default(),
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             health_scheduler: Arc::default(),
+            library_paths: None,
         }
     }
 
@@ -89,6 +94,7 @@ impl Downloads {
             Some(service) => {
                 let mut service = (*service).clone();
                 service.jobs = jobs;
+                service.library_paths = state.services.get::<dyn LibraryPathDirectory>();
                 service
             }
             None => Self {
@@ -102,6 +108,7 @@ impl Downloads {
                 seedbox: Arc::default(),
                 status_wait: DEFAULT_CLIENT_STATUS_WAIT,
                 health_scheduler: Arc::default(),
+                library_paths: state.services.get::<dyn LibraryPathDirectory>(),
             },
         }
     }
@@ -109,6 +116,14 @@ impl Downloads {
     #[must_use]
     pub fn with_jobs(mut self, jobs: Jobs) -> Self {
         self.jobs = jobs;
+        self
+    }
+
+    /// Uses `paths` for re-match destination resolution
+    /// (`Mydia.Library.TargetResolver`).
+    #[must_use]
+    pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
+        self.library_paths = Some(paths);
         self
     }
 

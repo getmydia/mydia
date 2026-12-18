@@ -30,6 +30,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput};
+use mydia_indexers::hooks::DownloadGrab as _;
 use mydia_indexers::model::{SearchResult, TrackerTerms};
 use mydia_jobs::Outcome;
 use serde_json::{Value, json};
@@ -904,6 +905,55 @@ async fn tv_season_pack_search_job_persists_the_targeted_episode_list() {
             watch
                 .join(format!("{}.magnet", magnet_hash_upper()))
                 .is_file()
+        );
+    }
+}
+
+#[tokio::test]
+async fn upgrade_grab_is_manual_and_stamps_target_and_reason() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let (_dir, _watch) = create_blackhole(&ctx, "blackhole-main", 1, json!({}), None).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie_id, "movie", "The Matrix").await;
+        let file_id = Uuid::new_v4();
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, relative_path, size, inserted_at, updated_at) \
+                 VALUES ('{file_id}', '{movie_id}', 'f/old.mkv', 100, '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+        let mut result = search_result("The Matrix 1999 1080p BluRay x264", MAGNET);
+        result = result.with_quality("The Matrix 1999 1080p BluRay x264");
+        result.download_protocol = Some("torrent".to_owned());
+        result.guid = Some("guid-upgrade".to_owned());
+
+        let grab = mydia_downloads::DownloadsGrab::new(ctx.service.clone());
+        let target = mydia_indexers::hooks::GrabTarget {
+            media_item_id: Some(movie_id),
+            episode_id: None,
+            season_number: None,
+            episode_ids: Vec::new(),
+            manual: true,
+            upgrade_target: Some(mydia_indexers::hooks::UpgradeGrabTarget {
+                media_file_id: file_id,
+                reason: "language".to_owned(),
+            }),
+        };
+        grab.initiate(&result, &target).await.unwrap();
+        let rows = ctx.service.list_downloads().await.unwrap();
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        let metadata: Value = serde_json::from_str(rows[0].metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            metadata["upgrade_target_media_file_id"],
+            json!(file_id.to_string())
+        );
+        assert_eq!(metadata["upgrade_reason"], json!("language"));
+        assert_eq!(
+            rows[0].media_item_id.as_ref().map(|id| id.0),
+            Some(movie_id)
         );
     }
 }
