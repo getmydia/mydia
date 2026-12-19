@@ -25,6 +25,7 @@ sha2.workspace = true
 url.workspace = true
 async-graphql-parser = "7"
 clap = { version = "4", features = ["derive"] }
+mydia-release-parser = { path = "../crates/shared/mydia_release_parser" }
 serde.workspace = true
 serde_json.workspace = true
 # TLS for `relay-upstream --record` (real upstreams).

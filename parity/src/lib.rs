@@ -18,6 +18,7 @@ pub mod keys;
 pub mod ledger;
 pub mod relay_state;
 pub mod relay_upstream;
+pub mod release_parser;
 pub mod replay;
 pub mod report;
 pub mod slices;

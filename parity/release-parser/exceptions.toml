@@ -1,0 +1,11 @@
+# `parity release-diff`: differences between Elixir's
+# `Mydia.Library.ReleaseParser` and the Rust port that are documented and
+# accepted. `scripts/release-parser-diff.sh` runs both parsers on the same
+# release names and fails on any difference not listed here.
+#
+# Every [[exception]] needs the exact release name (`input`), a `reason`, and
+# optionally `fields` (dotted result paths the exception covers; omitted means
+# every field). An exception that matches no difference is stale and fails the
+# run.
+
+# No exceptions yet.

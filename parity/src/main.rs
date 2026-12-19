@@ -9,6 +9,7 @@ use mydia_parity::check::{Junit, check, check_relay};
 use mydia_parity::ledger::{self, load_all, sync, write_all};
 use mydia_parity::relay_state::{StateConfig, compare, fetch_counts};
 use mydia_parity::relay_upstream::{Options, serve_until_signal};
+use mydia_parity::release_parser::{self, Exceptions};
 use mydia_parity::replay::{Replay, RequestFile};
 use mydia_parity::slices::SliceMap;
 use mydia_parity::{BASELINE_SQL, Source, Surface, build_inventory, report, wiring};
@@ -103,6 +104,30 @@ struct RelayStateArgs {
     config: PathBuf,
 }
 
+/// `parity release-parse` arguments.
+#[derive(clap::Args)]
+struct ReleaseParseArgs {
+    /// JSON array of release-name strings.
+    inputs: PathBuf,
+    /// Write the normalized dump here instead of stdout.
+    #[arg(long)]
+    out: Option<PathBuf>,
+}
+
+/// `parity release-diff` arguments.
+#[derive(clap::Args)]
+struct ReleaseDiffArgs {
+    /// Elixir parser dump (scripts/release-parser-dump.exs).
+    #[arg(long)]
+    left: PathBuf,
+    /// Rust parser dump (`parity release-parse`).
+    #[arg(long)]
+    right: PathBuf,
+    /// Documented differences, each with a reason.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/release-parser/exceptions.toml"))]
+    exceptions: PathBuf,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Extract every Elixir surface into `parity/inventory.json`.
@@ -147,6 +172,12 @@ enum Command {
     /// Compare two relays' tables, file trees and upstream request counts
     /// after a replay. Exits non-zero on any difference.
     RelayState(RelayStateArgs),
+    /// Parse release names with the Rust parser and write the normalized dump
+    /// `release-diff` compares.
+    ReleaseParse(ReleaseParseArgs),
+    /// Compare the Elixir and Rust release-parser dumps. Exits non-zero on any
+    /// difference not listed in the exceptions file.
+    ReleaseDiff(ReleaseDiffArgs),
     /// Write the per-slice and per-kind summary to `docs/plan/parity.md`.
     Report {
         /// mydia-rs root holding `crates/` and `docs/`.
@@ -303,6 +334,106 @@ fn wiring_problems(root: &Path, ledgers: &ledger::Ledgers) -> Result<Vec<String>
     wiring::check_wiring(&sources, ledgers, &allow)
 }
 
+fn release_parse(out: &mut impl Write, args: &ReleaseParseArgs) -> Result<()> {
+    let text = std::fs::read_to_string(&args.inputs)
+        .with_context(|| format!("reading {}", args.inputs.display()))?;
+    let inputs = release_parser::parse_inputs(&text)
+        .with_context(|| format!("reading release names from {}", args.inputs.display()))?;
+    let dump = release_parser::dump(&inputs)?;
+    match &args.out {
+        Some(path) => {
+            std::fs::write(path, dump).with_context(|| format!("writing {}", path.display()))?;
+            writeln!(
+                out,
+                "release-parse: {} inputs -> {}",
+                inputs.len(),
+                path.display()
+            )?;
+        }
+        None => out.write_all(dump.as_bytes())?,
+    }
+    Ok(())
+}
+
+fn format_side(value: Option<&serde_json::Value>) -> String {
+    value.map_or_else(|| "<missing>".to_owned(), serde_json::Value::to_string)
+}
+
+fn release_diff(out: &mut impl Write, args: &ReleaseDiffArgs) -> Result<()> {
+    let read = |side: &str, path: &Path| {
+        std::fs::read_to_string(path)
+            .with_context(|| format!("reading the {side} dump {}", path.display()))
+    };
+    let left = read("Elixir", &args.left)?;
+    let right = read("Rust", &args.right)?;
+    let exceptions_text = std::fs::read_to_string(&args.exceptions)
+        .with_context(|| format!("reading {}", args.exceptions.display()))?;
+    let exceptions = Exceptions::parse(&exceptions_text)
+        .with_context(|| format!("parsing {}", args.exceptions.display()))?;
+    let comparison = release_parser::compare(&left, &right, &exceptions)?;
+
+    for exception in &comparison.stale {
+        writeln!(
+            out,
+            "warning: stale exception for {:?} ({})",
+            exception.input, exception.reason
+        )?;
+    }
+    for excepted in &comparison.excepted {
+        let difference = &excepted.difference;
+        writeln!(
+            out,
+            "excepted  {}  {} (elixir {}, rust {}): {}",
+            difference.input,
+            difference.path,
+            format_side(difference.left.as_ref()),
+            format_side(difference.right.as_ref()),
+            excepted.reason
+        )?;
+    }
+    for difference in &comparison.differences {
+        writeln!(
+            out,
+            "MISMATCH  {}  {}\n  elixir: {}\n  rust:   {}",
+            difference.input,
+            difference.path,
+            format_side(difference.left.as_ref()),
+            format_side(difference.right.as_ref())
+        )?;
+    }
+
+    let mismatched = comparison.mismatched_inputs().len();
+    let stale = comparison.stale.len();
+    if mismatched > 0 || stale > 0 {
+        bail!(
+            "{mismatched} of {} inputs differ ({} differences), {stale} stale exception(s)",
+            comparison.inputs,
+            comparison.differences.len()
+        );
+    }
+    let excepted_inputs = comparison
+        .excepted
+        .iter()
+        .map(|excepted| excepted.difference.input.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    if excepted_inputs == 0 {
+        writeln!(
+            out,
+            "release-parser-diff: {} inputs, all match",
+            comparison.inputs
+        )?;
+    } else {
+        writeln!(
+            out,
+            "release-parser-diff: {} inputs, all match apart from {} documented difference(s) in {excepted_inputs} input(s)",
+            comparison.inputs,
+            comparison.excepted.len()
+        )?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     match Cli::parse().command {
@@ -383,6 +514,8 @@ fn main() -> Result<()> {
         Command::Replay(args) => replay(&mut stdout, args)?,
         Command::RelayUpstream(args) => relay_upstream(args)?,
         Command::RelayState(args) => relay_state(&mut stdout, &args)?,
+        Command::ReleaseParse(args) => release_parse(&mut stdout, &args)?,
+        Command::ReleaseDiff(args) => release_diff(&mut stdout, &args)?,
         Command::Report { root } => {
             let ledgers = load_all(&root)?;
             let out = root.join("docs/plan/parity.md");
