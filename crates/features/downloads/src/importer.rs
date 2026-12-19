@@ -126,8 +126,8 @@ fn list_files_in_path(path: &str) -> Result<Vec<SourceEntry>, PathError> {
 }
 
 fn expanded(path: &str) -> String {
-    crate::path_mapping::normalize_absolute(path)
-        .map_or_else(|| path.to_owned(), |p| p.to_string_lossy().into_owned())
+    let stored = mydia_core::paths::to_stored(Path::new(path));
+    mydia_core::paths::expand(&stored).unwrap_or(stored)
 }
 
 fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {

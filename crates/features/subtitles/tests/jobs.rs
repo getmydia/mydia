@@ -130,7 +130,7 @@ impl JobEnv {
             &[&format!(
                 "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
                  VALUES ('{library}', '{}', 'series', '{TS}', '{TS}')",
-                dir.path().display()
+                mydia_core::paths::to_stored(dir.path())
             )],
         )
         .await;
@@ -196,7 +196,7 @@ impl JobEnv {
              file_path, format, hearing_impaired, forced, origin, inserted_at, updated_at) \
              VALUES ('{id}', '{file}', '{lang}', 'relay', '{id}', '{}', 'srt', FALSE, FALSE, \
              'sidecar', '{TS}', '{TS}')",
-            path.display()
+            mydia_core::paths::to_stored(&path)
         ))
         .await;
         id

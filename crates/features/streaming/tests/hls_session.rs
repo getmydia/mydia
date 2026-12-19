@@ -719,10 +719,7 @@ async fn boot_cleanup_removes_stale_dirs_and_jobs() {
             std::fs::write(dir.join("segment_00000.ts"), b"ts").unwrap();
         }
         let day_ago = SystemTime::now() - Duration::from_hours(25);
-        std::fs::File::open(&stale)
-            .unwrap()
-            .set_modified(day_ago)
-            .unwrap();
+        set_dir_modified(&stale, day_ago);
 
         StreamingFeature.after_start(&env.state).await;
 
@@ -930,4 +927,22 @@ async fn stream_route_hls_strategy_redirects_to_playlist() {
         env.hls.stop_all().await;
         assert!(!env.base.path().join(sid).exists());
     }
+}
+
+/// Sets a directory's modification time (Windows opens a directory only
+/// with backup semantics).
+fn set_dir_modified(dir: &std::path::Path, time: SystemTime) {
+    #[cfg(windows)]
+    let handle = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)
+            .unwrap()
+    };
+    #[cfg(not(windows))]
+    let handle = std::fs::File::open(dir).unwrap();
+    handle.set_modified(time).unwrap();
 }

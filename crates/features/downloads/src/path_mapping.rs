@@ -2,10 +2,11 @@
 //! (`Mydia.Settings.PathMappingConfig`, `Mydia.Library.PathMapping`).
 
 use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use mydia_core::paths;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use uuid::Uuid;
@@ -44,18 +45,23 @@ const SYSTEM_PREFIXES: &[&str] = &[
 
 pub const RUNTIME_PATH_MAPPING_PREFIX: &str = "runtime::path_mapping::";
 
-/// Normalizes a prefix: trim and strip one trailing slash (except `/`).
+/// Normalizes a prefix: trim, use `/` separators (a Windows local prefix
+/// may be typed with `\`) and strip trailing slashes, except from a root
+/// (`/`, or `D:/` on Windows).
 pub fn normalize_prefix(value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed == "/" {
+    let stored = paths::to_stored(Path::new(value.trim()));
+    let trimmed = stored.trim_end_matches('/');
+    if trimmed.is_empty() && !stored.is_empty() {
         "/".to_owned()
+    } else if trimmed.len() == 2 && trimmed.ends_with(':') && stored.len() > 2 {
+        format!("{trimmed}/")
     } else {
-        trimmed.trim_end_matches('/').to_owned()
+        trimmed.to_owned()
     }
 }
 
 fn absolute_prefix(value: &str) -> bool {
-    value.starts_with('/')
+    paths::split_root(value).is_some()
 }
 
 fn has_traversal(value: &str) -> bool {
@@ -411,32 +417,17 @@ pub fn under_prefix(path: &str, prefix: &str) -> bool {
     path == prefix || path.starts_with(&format!("{prefix}/"))
 }
 
-pub(crate) fn normalize_absolute(path: &str) -> Option<PathBuf> {
-    if !path.starts_with('/') {
-        return None;
-    }
-    let mut out = PathBuf::from("/");
-    for component in Path::new(path).components() {
-        match component {
-            Component::RootDir | Component::Prefix(_) => {}
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::Normal(part) => out.push(part),
-        }
-    }
-    Some(out)
-}
-
 fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
-    let candidate = format!("{}{}", local, &path[remote.len()..]);
-    let Some(normalized) = normalize_absolute(&candidate) else {
+    let joined = if local.ends_with('/') {
+        format!("{}{}", local, path[remote.len()..].trim_start_matches('/'))
+    } else {
+        format!("{}{}", local, &path[remote.len()..])
+    };
+    let Some(candidate) = paths::expand(&joined) else {
         return path.to_owned();
     };
-    let candidate = normalized.to_string_lossy().into_owned();
-    let under_local = if local == "/" {
-        candidate.starts_with('/')
+    let under_local = if local.ends_with('/') {
+        candidate.starts_with(local)
     } else {
         under_prefix(&candidate, local)
     };
@@ -587,7 +578,7 @@ fn suffix_match(reported_path: &str, roots: &[String]) -> Option<String> {
         candidates.sort();
         candidates.dedup();
         match candidates.as_slice() {
-            [single] => return Some(single.to_string_lossy().into_owned()),
+            [single] => return Some(paths::to_stored(single)),
             [] => {}
             _ => return None,
         }
@@ -599,9 +590,9 @@ fn mapping(reported_path: &str, local_dir: &str) -> (String, String) {
     let remote = Path::new(reported_path)
         .parent()
         .map_or_else(|| "/".to_owned(), |p| p.to_string_lossy().into_owned());
-    let local = Path::new(local_dir)
+    let local = paths::to_native(local_dir)
         .parent()
-        .map_or_else(|| "/".to_owned(), |p| p.to_string_lossy().into_owned());
+        .map_or_else(|| "/".to_owned(), paths::to_stored);
     (remote, local)
 }
 
@@ -668,7 +659,7 @@ fn find_dirs_named(
         let path = entry.path();
         if path.is_dir() {
             if entry.file_name().to_string_lossy() == name {
-                found.push(path.to_string_lossy().into_owned());
+                found.push(paths::to_stored(&path));
             }
             if !find_dirs_named(&path, name, depth - 1, budget, started, max_time, found) {
                 return false;
@@ -721,6 +712,41 @@ mod tests {
         );
     }
 
+    /// A Windows local prefix (typed with backslashes) is stored with `/`
+    /// and receives rewrites like a Unix one.
+    #[cfg(windows)]
+    #[test]
+    fn mapping_accepts_windows_local_prefix() {
+        let local = normalize_prefix(r"D:\Torrents\");
+        assert_eq!(local, "D:/Torrents");
+        assert!(validate_prefixes("/downloads/complete", &local).is_ok());
+        assert_eq!(
+            apply_mapping(
+                "/downloads/complete/Movie.mkv",
+                "/downloads/complete",
+                &local
+            ),
+            "D:/Torrents/Movie.mkv"
+        );
+        assert_eq!(
+            apply_mapping(
+                "/downloads/complete/../../etc/passwd",
+                "/downloads/complete",
+                &local
+            ),
+            "/downloads/complete/../../etc/passwd"
+        );
+        assert_eq!(normalize_prefix("D:/"), "D:/");
+        assert_eq!(
+            apply_mapping(
+                "/downloads/complete/Movie.mkv",
+                "/downloads/complete",
+                "D:/"
+            ),
+            "D:/Movie.mkv"
+        );
+    }
+
     #[test]
     fn suggestion_uses_suffix_join_then_walk() {
         let root = tempfile::tempdir().unwrap();
@@ -736,7 +762,7 @@ mod tests {
             suggestion,
             Some((
                 "/remote/downloads/complete".to_owned(),
-                format!("{}/downloads/complete", root.path().display())
+                format!("{}/downloads/complete", paths::to_stored(root.path()))
             ))
         );
     }

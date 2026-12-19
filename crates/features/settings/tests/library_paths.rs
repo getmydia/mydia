@@ -549,7 +549,7 @@ async fn path_change_refused_when_files_missing() {
         std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
         std::fs::write(&moved, b"x").unwrap();
         let updated = svc.update(&created.id, change()).await.unwrap();
-        assert_eq!(updated.path, new.path().to_string_lossy());
+        assert_eq!(updated.path, mydia_core::paths::to_stored(new.path()));
 
         // Other fields change without a path check; a blank name clears it.
         let i = LibraryPathInput {
@@ -1055,5 +1055,31 @@ async fn category_paths_and_display_name_for_the_directory_hook() {
                 .unwrap()
                 .is_empty()
         );
+    }
+}
+
+/// A Windows path typed with backslashes is stored with forward slashes, as
+/// every stored path is (`mydia_core::paths`).
+#[cfg(windows)]
+#[tokio::test]
+async fn library_path_saved_with_forward_slashes() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let svc = fixture(test_db.db(), &[], "").await.service;
+        let root = tempfile::tempdir().unwrap();
+        let movies = root.path().join("Movies");
+        std::fs::create_dir_all(&movies).unwrap();
+        let typed = movies.to_string_lossy().replace('/', "\\");
+        let created = svc
+            .create(LibraryPathInput {
+                path: Some(typed),
+                r#type: Some("movies".to_owned()),
+                ..LibraryPathInput::default()
+            })
+            .await
+            .unwrap();
+        assert!(!created.path.contains('\\'), "{}", created.path);
+        assert_eq!(created.path, mydia_core::paths::to_stored(&movies));
+        assert_eq!(created.display_name, "Movies");
     }
 }

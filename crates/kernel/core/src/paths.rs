@@ -93,6 +93,48 @@ pub fn relative(path: &str, root: &str) -> String {
     }
 }
 
+/// Splits an absolute stored path into its root (ending in `/`) and the
+/// rest: `/` everywhere, and on Windows also a drive (`D:/`) or a share
+/// (`//nas/share/`). `None` for a relative path.
+pub fn split_root(stored: &str) -> Option<(&str, &str)> {
+    #[cfg(windows)]
+    {
+        let bytes = stored.as_bytes();
+        if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/" {
+            return Some(stored.split_at(3));
+        }
+        if let Some(rest) = stored.strip_prefix("//") {
+            let mut parts = rest.splitn(3, '/');
+            let server = parts.next().unwrap_or_default();
+            let share = parts.next().unwrap_or_default();
+            if server.is_empty() || share.is_empty() {
+                return None;
+            }
+            let end = (2 + server.len() + 1 + share.len() + 1).min(stored.len());
+            return Some(stored.split_at(end));
+        }
+    }
+    stored.strip_prefix('/').map(|rest| ("/", rest))
+}
+
+/// Elixir's `Path.expand/1` on an absolute stored path: `.` and empty
+/// segments dropped, `..` removed with its parent (never above the root).
+/// `None` for a relative path.
+pub fn expand(stored: &str) -> Option<String> {
+    let (root, rest) = split_root(stored)?;
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in rest.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(format!("{root}{}", parts.join("/")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +149,24 @@ mod tests {
     fn relative_strips_root_or_returns_path() {
         assert_eq!(relative("/media/tv/Show/a.mkv", "/media/tv/"), "Show/a.mkv");
         assert_eq!(relative("/other/a.mkv", "/media/tv"), "/other/a.mkv");
+    }
+
+    #[test]
+    fn expand_resolves_dots_under_the_root() {
+        assert_eq!(expand("/a/./b/../c/").as_deref(), Some("/a/c"));
+        assert_eq!(expand("/../../etc").as_deref(), Some("/etc"));
+        assert_eq!(expand("/").as_deref(), Some("/"));
+        assert_eq!(expand("a/b"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_roots_are_drives_and_shares() {
+        assert_eq!(split_root("D:/x/y"), Some(("D:/", "x/y")));
+        assert_eq!(split_root("//nas/media/tv"), Some(("//nas/media/", "tv")));
+        assert_eq!(split_root("//nas/media"), Some(("//nas/media", "")));
+        assert_eq!(expand("D:/Torrents/../x").as_deref(), Some("D:/x"));
+        assert_eq!(expand("D:x"), None);
     }
 
     #[cfg(unix)]

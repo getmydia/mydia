@@ -78,10 +78,10 @@ async fn reconcile_adopts_owned_sidecars_and_reaps_vanished_rows() {
         let dir = env.dir.path().join(file.to_string());
         let sidecar = dir.join("film.en.srt");
         std::fs::write(&sidecar, SRT).unwrap();
-        let sidecar_path = sidecar.to_string_lossy().into_owned();
+        let sidecar_path = mydia_core::paths::to_stored(&sidecar);
 
         let vanished = dir.join("film.es.srt");
-        let vanished_path = vanished.to_string_lossy().into_owned();
+        let vanished_path = mydia_core::paths::to_stored(&vanished);
         let orphan =
             insert_sidecar_row(&env, file, &vanished_path, "old-hash", "relay", "provider").await;
         env.offset(file, &orphan.to_string(), 500).await;
@@ -120,7 +120,7 @@ async fn reconcile_keeps_provider_rows_skips_bad_and_duplicate_sidecars() {
         let existing = insert_sidecar_row(
             &env,
             file,
-            &path.to_string_lossy(),
+            &mydia_core::paths::to_stored(&path),
             "provider-hash",
             "opensubtitles",
             "provider",
@@ -175,7 +175,7 @@ async fn reconcile_uses_longest_prefix_ownership_and_file_ranking() {
         assert!(subtitle_rows(&env, movie_file).await.is_empty());
         let rows = subtitle_rows(&env, extended_file).await;
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].file_path, sidecar.to_string_lossy());
+        assert_eq!(rows[0].file_path, mydia_core::paths::to_stored(&sidecar));
 
         // Identical basenames (Movie.mkv beside Movie.mp4): FileRanking.best
         // wins the shared sidecar, the other adopts nothing.
@@ -226,7 +226,7 @@ async fn an_unreadable_directory_errors_and_reaps_nothing() {
         let row = insert_sidecar_row(
             &env,
             file,
-            &path.to_string_lossy(),
+            &mydia_core::paths::to_stored(&path),
             "survivor-hash",
             "opensubtitles",
             "provider",
@@ -256,7 +256,7 @@ async fn hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them() {
         let row = insert_sidecar_row(
             &env,
             file,
-            &old_path.to_string_lossy(),
+            &mydia_core::paths::to_stored(&old_path),
             "hash",
             "sidecar",
             "sidecar",
@@ -266,60 +266,61 @@ async fn hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them() {
 
         let tracked = hook
             .tracked_paths(&[
-                old_path.to_string_lossy().into_owned(),
+                mydia_core::paths::to_stored(&old_path),
                 "/untracked.srt".into(),
             ])
             .await
             .unwrap();
         assert_eq!(
             tracked,
-            std::collections::HashSet::from([old_path.to_string_lossy().into_owned()]),
+            std::collections::HashSet::from([mydia_core::paths::to_stored(&old_path)]),
             "{backend:?}"
         );
 
         // Scoped to another file: no change.
-        hook.repoint_paths(Some(other), &old_path.to_string_lossy(), "/other.srt")
-            .await
-            .unwrap();
+        hook.repoint_paths(
+            Some(other),
+            &mydia_core::paths::to_stored(&old_path),
+            "/other.srt",
+        )
+        .await
+        .unwrap();
         assert_eq!(
             subtitle_rows(&env, file).await[0].file_path,
-            old_path.to_string_lossy()
+            mydia_core::paths::to_stored(&old_path)
         );
         // Scoped to this file: the row follows the file.
         let new_path = dir.join("film.en.new.srt");
         hook.repoint_paths(
             Some(file),
-            &old_path.to_string_lossy(),
-            &new_path.to_string_lossy(),
+            &mydia_core::paths::to_stored(&old_path),
+            &mydia_core::paths::to_stored(&new_path),
         )
         .await
         .unwrap();
         assert_eq!(
             subtitle_rows(&env, file).await[0].file_path,
-            new_path.to_string_lossy()
+            mydia_core::paths::to_stored(&new_path)
         );
         // Unscoped repoints every row at the path.
         let final_path = dir.join("film.en.final.srt");
         hook.repoint_paths(
             None,
-            &new_path.to_string_lossy(),
-            &final_path.to_string_lossy(),
+            &mydia_core::paths::to_stored(&new_path),
+            &mydia_core::paths::to_stored(&final_path),
         )
         .await
         .unwrap();
         let rows = subtitle_rows(&env, file).await;
         assert_eq!(rows[0].id.0, row);
-        assert_eq!(rows[0].file_path, final_path.to_string_lossy());
+        assert_eq!(rows[0].file_path, mydia_core::paths::to_stored(&final_path));
 
         // `LibraryMove.Sidecars.move_all` repoints through the real hook when
         // a sidecar follows its video.
-        let source_video = dir.join("film.mkv").to_string_lossy().into_owned();
+        let source_video = mydia_core::paths::to_stored(&dir.join("film.mkv"));
         let dest_dir = env.dir.path().join("Moved");
-        let dest_video = dest_dir
-            .join("Film (2020).mkv")
-            .to_string_lossy()
-            .into_owned();
-        let final_path_str = final_path.to_string_lossy().into_owned();
+        let dest_video = mydia_core::paths::to_stored(&dest_dir.join("Film (2020).mkv"));
+        let final_path_str = mydia_core::paths::to_stored(&final_path);
         let moved_sidecar = sidecars::dest_for(&final_path_str, &source_video, &dest_video);
         std::fs::write(&source_video, b"video").unwrap();
         std::fs::write(&final_path, SRT).unwrap();
@@ -352,7 +353,7 @@ async fn sidecar_cleanup_excludes_tracked_subtitles() {
         insert_sidecar_row(
             &env,
             file,
-            &tracked.to_string_lossy(),
+            &mydia_core::paths::to_stored(&tracked),
             "tracked-hash",
             "sidecar",
             "sidecar",
@@ -360,7 +361,7 @@ async fn sidecar_cleanup_excludes_tracked_subtitles() {
         .await;
         let lp = mydia_library::hooks::LibraryPathData {
             id: env.library.to_string(),
-            path: env.dir.path().to_string_lossy().into_owned(),
+            path: mydia_core::paths::to_stored(env.dir.path()),
             r#type: "mixed".into(),
             monitored: true,
             scan_interval: None,

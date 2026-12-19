@@ -265,7 +265,7 @@ impl Env {
         env.sql(&[format!(
             "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
              VALUES ('{library}', '{}', 'mixed', '{TS}', '{TS}')",
-            env.dir.path().display()
+            mydia_core::paths::to_stored(env.dir.path())
         )])
         .await;
         env
@@ -464,7 +464,7 @@ impl Env {
              file_path, format, hearing_impaired, forced, origin, inserted_at, updated_at) \
              VALUES ('{id}', '{file}', 'en', 'relay', '{id}', '{}', '{format}', FALSE, FALSE, \
              'sidecar', '{TS}', '{TS}')",
-            path.display()
+            mydia_core::paths::to_stored(&path)
         )])
         .await;
         id
