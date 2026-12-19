@@ -9,25 +9,22 @@ argument-hint: "[PROJECT] [ISSUE-ID]"
 Run one board item end to end: fetch the briefing, choose the next workable
 priority item, claim it, do the change with proof, commit, and close it.
 
-The helper script calls any lific MCP tool:
-
-```bash
-LIFIC=".commandcode/skills/lific-next-board/scripts/lific_mcp.py"
-python3 "$LIFIC" <tool> '<json-arguments>'
-```
-
-It resolves credentials from `LIFIC_TOKEN`, `LIFIC_MCP_TOKEN`,
-`LIFIC_AUTHORIZATION`, or `mcpServers.lific` / `mcpServers.board` in
-`~/.claude.json`. Never print or commit the token. If credentials are missing,
-stop and tell the user what to configure.
+Use the lific MCP tools (`mcp__lific__*`). Never print or commit a token. If
+those tools are not loaded in the session, the lific MCP server is not
+configured for this agent: register the HTTP server at
+`https://board.mydia.dev/mcp` with its `Authorization` header (for Command Code:
+`cmd mcp add --transport http lific https://board.mydia.dev/mcp --header
+"Authorization: Bearer $TOKEN"`, or `/import claude`), restart the session, and
+retry. Do not shell out to curl as a workaround.
 
 ## 1. Open with the briefing
 
-Always call `get_briefing` first, with the default project `NEXT` unless the
-user named another project (for example the first positional argument):
+Always call `mcp__lific__get_briefing` first, with the default project `NEXT`
+unless the user named another project (for example the first positional
+argument):
 
-```bash
-python3 "$LIFIC" get_briefing '{"project":"NEXT","since":"last"}'
+```json
+{"project": "NEXT", "since": "last"}
 ```
 
 Read the project conventions in the briefing and follow them. Use the returned
@@ -40,8 +37,9 @@ If the user gave an issue identifier, use it directly.
 Otherwise list workable issues ordered by priority, and read the briefing's
 ordered list:
 
-```bash
-python3 "$LIFIC" list_issues '{"project":"NEXT","workable":true,"order_by":"priority","limit":100}'
+```json
+// mcp__lific__list_issues
+{"project": "NEXT", "workable": true, "order_by": "priority", "limit": 100}
 ```
 
 Pick the first item that:
@@ -59,9 +57,11 @@ work.
 
 Read the full issue and its comments before claiming it:
 
-```bash
-python3 "$LIFIC" get_issue '{"identifiers":["NEXT-5"]}'
-python3 "$LIFIC" list_comments '{"identifier":"NEXT-5","order":"asc"}'
+```json
+// mcp__lific__get_issue
+{"identifiers": ["NEXT-5"]}
+// mcp__lific__list_comments
+{"identifier": "NEXT-5", "order": "asc"}
 ```
 
 Note the `Done when`, `Proof`, module, any linked plan step, and any earlier
@@ -71,8 +71,9 @@ Note the `Done when`, `Proof`, module, any linked plan step, and any earlier
 
 Set the issue active and claim it to avoid duplicate work:
 
-```bash
-python3 "$LIFIC" update_issue '{"identifier":"NEXT-5","status":"active","claim":true,"claim_minutes":120}'
+```json
+// mcp__lific__update_issue
+{"identifier": "NEXT-5", "status": "active", "claim": true, "claim_minutes": 120}
 ```
 
 Tell the user concisely which issue you are taking and what its completion
@@ -85,8 +86,8 @@ proof is. If the claim is near expiry and the work continues, claim again.
 - Investigate the actual code and call sites. For parity work, compare against
   the Elixir reference implementation when available.
 - Keep the change scoped to the issue's `Done when` and `Proof`. Do not silently
-  expand scope; file unrelated findings as new issues with `create_issue` (one
-  issue, one change, in the owning module).
+  expand scope; file unrelated findings as new issues with
+  `mcp__lific__create_issue` (one issue, one change, in the owning module).
 - Add or update tests that directly prove the issue's `Proof`.
 - Remove stale `SIMPLIFIED` markers and update the slice `AGENTS.md` /
   `PARITY.toml` notes when this issue closes a declared gap.
@@ -132,23 +133,24 @@ Close only when the change is committed and the proof holds. Pass the commit
 hash, what changed, what was actually checked, and anything deliberately left
 out in the evidence field:
 
-```bash
-python3 "$LIFIC" update_issue - <<'EOF'
+```json
+// mcp__lific__update_issue
 {
   "identifier": "NEXT-5",
   "status": "done",
   "claim": false,
   "evidence": "Done in <sha>. Checked: <commands and counts>. Left out: <anything>."
 }
-EOF
 ```
 
 If the work is blocked or unfinished, do not mark it done. Add a comment with
 findings and what is left, then move it back to `todo` (releasing the claim):
 
-```bash
-python3 "$LIFIC" add_comment '{"identifier":"NEXT-5","content":"Blocked on ..."}'
-python3 "$LIFIC" update_issue '{"identifier":"NEXT-5","status":"todo","claim":false}'
+```json
+// mcp__lific__add_comment
+{"identifier": "NEXT-5", "content": "Blocked on ..."}
+// mcp__lific__update_issue
+{"identifier": "NEXT-5", "status": "todo", "claim": false}
 ```
 
 Finally, report to the user: the issue link, commit hash/branch, what changed,
