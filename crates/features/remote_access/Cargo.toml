@@ -10,6 +10,7 @@ axum.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
+rcgen.workspace = true
 # Only for the node id a keypair gives (`iroh::SecretKey`); the version and
 # features are `mydia_p2p_core`'s.
 iroh = { version = "1.7.0", default-features = false, features = ["tls-ring-ml-kem"] }

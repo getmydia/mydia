@@ -94,6 +94,7 @@ russh = { version = "0.66", default-features = false, features = [
     "hash-sha1",
 ] }
 russh-sftp = "4.0"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 scraper = "0.29"
 serde_yaml = "0.9"
