@@ -82,7 +82,11 @@ jobs:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       # The relay replay's recorded upstream answers have `?` in their file
-      # names, which Windows cannot check out; no test here reads them.
+      # names, which Windows cannot check out; no test here reads them. Git
+      # for Windows refuses such paths in the index even when sparse checkout
+      # leaves them out, unless core.protectNTFS is off.
+      - if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v4
         with:
           sparse-checkout-cone-mode: false
