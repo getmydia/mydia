@@ -485,6 +485,7 @@ async fn library_detail_and_edit_routes() {
     }
 }
 
+#[cfg(unix)]
 /// A library path rooted at `root` and a movie in it, for the delete routes.
 async fn movie_in_library(db: &mydia_db::Db, root: &str) -> (Uuid, Uuid) {
     let lp = Uuid::new_v4();
@@ -499,6 +500,7 @@ async fn movie_in_library(db: &mydia_db::Db, root: &str) -> (Uuid, Uuid) {
     (movie(db, "Film", None).await, lp)
 }
 
+#[cfg(unix)]
 async fn file_row(db: &mydia_db::Db, lp: Uuid, item: Uuid, relative_path: &str) -> Uuid {
     let id = Uuid::new_v4();
     execute_all(

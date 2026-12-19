@@ -1212,37 +1212,19 @@ fn local_same_size(a: &str, b: &str) -> bool {
     ma.len() == mb.len()
 }
 
-#[cfg(unix)]
 fn local_same_inode(a: &str, b: &str) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
-        return false;
-    };
-    ma.ino() == mb.ino() && ma.dev() == mb.dev()
+    crate::fs_identity::same_file(Path::new(a), Path::new(b))
 }
 
-#[cfg(not(unix))]
-fn local_same_inode(_a: &str, _b: &str) -> bool {
-    false
-}
-
-#[cfg(unix)]
 fn hardlink_blocker(source: &str, dest: &str) -> &'static str {
-    use std::os::unix::fs::MetadataExt as _;
-    let source_dev = std::fs::metadata(source).ok().map(|m| m.dev());
-    let dest_dev = Path::new(dest)
+    let same = Path::new(dest)
         .parent()
-        .and_then(|p| std::fs::metadata(p).ok())
-        .map(|m| m.dev());
-    match (source_dev, dest_dev) {
-        (Some(a), Some(b)) if a == b => "link_refused",
-        _ => "different_filesystems",
+        .is_some_and(|parent| crate::fs_identity::same_volume(Path::new(source), parent));
+    if same {
+        "link_refused"
+    } else {
+        "different_filesystems"
     }
-}
-
-#[cfg(not(unix))]
-fn hardlink_blocker(_source: &str, _dest: &str) -> &'static str {
-    "different_filesystems"
 }
 
 pub(crate) fn placement_summary(

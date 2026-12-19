@@ -47,6 +47,9 @@ unicode-normalization.workspace = true
 utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
+[target.'cfg(not(unix))'.dependencies]
+same-file.workspace = true
+
 [dev-dependencies]
 mydia-library = { path = ".", features = ["test-support"] }
 mydia-media = { path = "../../kernel/media", features = ["test-support"] }

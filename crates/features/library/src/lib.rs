@@ -19,6 +19,7 @@ pub mod export;
 pub mod files;
 pub mod filter;
 pub mod franchise;
+mod fs_identity;
 pub mod graphql;
 pub mod health_hooks;
 pub mod home;

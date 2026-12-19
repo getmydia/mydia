@@ -126,18 +126,8 @@ pub fn default_root(path: &str) -> String {
     }
 }
 
-#[cfg(unix)]
 fn same_filesystem(a: &Path, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    match (std::fs::metadata(a), std::fs::metadata(b)) {
-        (Ok(x), Ok(y)) => x.dev() == y.dev(),
-        _ => false,
-    }
-}
-
-#[cfg(not(unix))]
-fn same_filesystem(_a: &Path, _b: &Path) -> bool {
-    false
+    crate::fs_identity::same_volume(a, b)
 }
 
 fn basename(path: &str) -> &str {
