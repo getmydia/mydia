@@ -495,6 +495,7 @@ fn runtime_paths(config: &Config) -> Vec<LibraryPathView> {
         let Some(Value::String(path)) = config.typed(def) else {
             continue;
         };
+        let path = stored_path(&path);
         if path.is_empty() || paths.iter().any(|p| p.path == path) {
             continue;
         }
