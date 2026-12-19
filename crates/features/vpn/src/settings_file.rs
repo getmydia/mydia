@@ -184,6 +184,9 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
+    // SIMPLIFIED(vpn): Windows has no mode bits; the directory keeps the
+    // default ACL. A full port sets an owner-only ACL (the VPN itself runs
+    // only in the Linux container).
     #[cfg(not(unix))]
     let _ = dir;
     Ok(())
@@ -206,6 +209,8 @@ fn atomic_write(target: &Path, content: &[u8]) -> std::io::Result<()> {
     let result = (|| {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
+        // SIMPLIFIED(vpn): Windows has no mode bits; the file is created with
+        // the default ACL. A full port sets an owner-only ACL.
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt as _;

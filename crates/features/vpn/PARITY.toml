@@ -42,7 +42,8 @@ evidence = [
     "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
     "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
 ]
-notes = "Secret setting (never returned in clear), MYDIA_VPN_OPENVPN_PASSWORD; written to the gluetun settings file only when its env var is unset and never accepted when it contains a line break."
+notes = "Secret setting (never returned in clear), MYDIA_VPN_OPENVPN_PASSWORD; written to the gluetun settings file only when its env var is unset and never accepted when it contains a line break. SIMPLIFIED: on Windows the settings file and its directory keep the default ACL (no mode bits); a full port sets an owner-only ACL."
+unobservable = "Elixir ships only the Linux container; on Unix the file is still 600 in a 700 directory, and the built-in VPN does not run off Linux."
 
 [[entry]]
 id = "config:vpn.openvpn_user"
