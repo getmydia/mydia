@@ -5,14 +5,19 @@ description: >-
 runs:
   using: composite
   steps:
+    # Upstream Nix, not Determinate Nix: cache-nix-action merges store
+    # databases with a fixed ValidPaths schema, and Determinate Nix 3.25 added
+    # a column, so every restore failed ("table ValidPaths has 9 columns but
+    # 10 values were supplied", nix-community/cache-nix-action#372).
     - uses: DeterminateSystems/nix-installer-action@v23
-    # The key's version prefix drops caches whose store database another Nix
-    # wrote (restore fails with "table ValidPaths has 9 columns but 10 values
-    # were supplied"); bump it when the installer's Nix changes the schema.
+      with:
+        determinate: false
+    # The key's version prefix drops caches another Nix wrote (v2 holds
+    # Determinate Nix stores); bump it when the installed Nix changes.
     - uses: nix-community/cache-nix-action@v7
       with:
-        primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('devenv.lock', 'devenv.yaml', 'devenv.nix', 'rust-toolchain.toml') }}
-        restore-prefixes-first-match: nix-v2-${{ runner.os }}-
+        primary-key: nix-v3-${{ runner.os }}-${{ hashFiles('devenv.lock', 'devenv.yaml', 'devenv.nix', 'rust-toolchain.toml') }}
+        restore-prefixes-first-match: nix-v3-${{ runner.os }}-
         gc-max-store-size-linux: 6G
     # devenv from the nixpkgs revision devenv.lock pins, so CI's devenv moves
     # only with the lock.
