@@ -405,7 +405,11 @@ async fn env_paths_are_read_only() {
         let root = tempfile::tempdir().unwrap();
         let env_path = root.path().to_string_lossy().into_owned();
         let f = fixture(db, &[("MOVIES_PATH", &env_path)], "").await;
-        let id = format!("runtime::library_path::{env_path}");
+        // The id carries the stored path, as `list` returns it.
+        let id = format!(
+            "runtime::library_path::{}",
+            mydia_core::paths::to_stored(root.path())
+        );
         let svc = &f.service;
         assert_eq!(
             invalid(svc.update(&id, input(root.path(), "movies")).await),
