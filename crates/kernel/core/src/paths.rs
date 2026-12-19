@@ -178,6 +178,13 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn windows_to_stored_upper_cases_the_drive_letter() {
+        assert_eq!(to_stored(Path::new(r"d:\Media\a.mkv")), "D:/Media/a.mkv");
+        assert_eq!(to_stored(Path::new(r"\\?\d:\Media")), "D:/Media");
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn windows_to_stored_uses_forward_slashes() {
         assert_eq!(
             to_stored(Path::new(r"D:\Media\TV\a.mkv")),

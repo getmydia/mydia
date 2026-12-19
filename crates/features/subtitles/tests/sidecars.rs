@@ -193,6 +193,25 @@ async fn reconcile_uses_longest_prefix_ownership_and_file_ranking() {
     }
 }
 
+// The sidecar ownership guard looks siblings up by their stored directory.
+#[tokio::test]
+async fn files_in_dir_finds_a_file_by_its_stored_directory() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let movie = env.movie("movie").await;
+        let file = insert_file(&env, movie, "Movie/Movie.mkv", Some("720p")).await;
+        let dir = mydia_core::paths::to_stored(&env.dir.path().join("Movie"));
+        let lib = Library::from_state(&env.state);
+        let found = lib.files_in_dir(env.library, &dir).await.unwrap();
+        assert_eq!(
+            found.iter().map(|s| s.id).collect::<Vec<_>>(),
+            vec![file],
+            "{backend:?}"
+        );
+        assert_eq!(found[0].path, format!("{dir}/Movie.mkv"));
+    }
+}
+
 #[tokio::test]
 async fn a_trashed_sibling_still_claims_its_sidecar() {
     for backend in backends() {
