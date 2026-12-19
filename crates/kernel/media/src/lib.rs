@@ -13,4 +13,4 @@ mod tools;
 
 pub use error::MediaError;
 pub use probe::{Probe, SubtitleTrack, keyframe_before, probe, resolution_label};
-pub use tools::{ManagedChild, Tool, Tools};
+pub use tools::{ManagedChild, Tool, Tools, find_tool};
