@@ -60,6 +60,40 @@ jobs:
           name: junit
           path: target/nextest/ci/junit.xml
 
+  # Native macOS and Windows builds (docs/superpowers/specs/
+  # 2026-12-19-native-portability-design.md): clippy and the test suite on
+  # SQLite. No devenv (Linux only), so no Postgres, Redis or Node; the relay
+  # ships as a Linux image only and is excluded.
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            ffmpeg: brew install ffmpeg
+          - os: windows-latest
+            ffmpeg: choco install ffmpeg -y --no-progress
+    name: test-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # Installs the toolchain rust-toolchain.toml names.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: ${{ matrix.ffmpeg }}
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - name: Test
+        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
+
   # The relay replay (scripts/relay-replay.sh) is not a CI job: it needs Elixir,
   # mix and the pinned relay's Hex deps, which the dev shell does not carry. It
   # is a manual pre-cutover step (docs/relay/cutover.md).
