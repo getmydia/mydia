@@ -166,6 +166,21 @@ impl Db {
     }
 }
 
+/// Whether `connect` parses `url` before handing it to SeaORM: always, except
+/// a SQLite URL naming a Windows drive path (`sqlite://C:\x.db`), which no
+/// URL parser accepts (it reads `C:` as a host and port) but SQLite opens as a
+/// file name, and which carries no credentials to hide.
+fn needs_url_check(url: &str) -> bool {
+    let Some(path) = url.strip_prefix("sqlite://") else {
+        return true;
+    };
+    let bytes = path.as_bytes();
+    !(bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/'))
+}
+
 /// Opens a pool for `cfg.url`.
 ///
 /// On SQLite every pooled connection gets the pinned settings, overriding
@@ -179,7 +194,9 @@ impl Db {
 pub async fn connect(cfg: &DbConfig) -> Result<Db, DbError> {
     let backend = Backend::from_url(&cfg.url)?;
     // SeaORM's own parse failure echoes the whole URL, password included.
-    if let Err(err) = url::Url::parse(&cfg.url) {
+    if needs_url_check(&cfg.url)
+        && let Err(err) = url::Url::parse(&cfg.url)
+    {
         return Err(DbError::InvalidUrl {
             url: redact_url(&cfg.url),
             reason: err.to_string(),
@@ -278,6 +295,15 @@ mod tests {
         assert!(!scrubbed.contains("p@ss"), "{scrubbed}");
         assert!(!scrubbed.contains("p%40ss"), "{scrubbed}");
         assert!(scrubbed.contains("postgres://***@h/db"), "{scrubbed}");
+    }
+
+    #[test]
+    fn a_windows_drive_path_skips_the_url_parse_check() {
+        assert!(!needs_url_check(r"sqlite://C:\Users\me\mydia.db"));
+        assert!(!needs_url_check("sqlite://d:/data/mydia.db?mode=rwc"));
+        assert!(needs_url_check("sqlite://u:s3cretpw@host:notaport/x.db"));
+        assert!(needs_url_check("sqlite:///config/mydia.db"));
+        assert!(needs_url_check("postgres://u:p@C:5432/db"));
     }
 
     #[tokio::test]
