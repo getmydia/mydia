@@ -307,9 +307,17 @@ fn write_durably(dir: &Path, path: &Path, contents: &[u8]) -> std::io::Result<()
     result
 }
 
+#[cfg(unix)]
 fn sync_dir(dir: &Path) -> std::io::Result<()> {
     let handle = std::fs::File::open(dir)?;
     handle.sync_all()
+}
+
+/// Windows cannot open a directory as a file (`File::open` fails with access
+/// denied), and NTFS journals the rename itself: the flushed file is enough.
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
