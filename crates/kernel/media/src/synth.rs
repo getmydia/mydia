@@ -148,3 +148,49 @@ pub fn require_ffmpeg() -> Option<Tools> {
         }
     }
 }
+
+/// The pids of live (not zombie) processes whose command line contains
+/// `needle` (arguments joined with spaces), on every OS.
+#[must_use]
+pub fn live_pids(needle: &str) -> Vec<u32> {
+    use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new().expect("read the process table");
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    system
+        .processes()
+        .iter()
+        // Linux lists each thread as a process too: keep the processes.
+        .filter(|(_, process)| {
+            process.thread_kind().is_none() && process.status() != ProcessStatus::Zombie
+        })
+        .filter(|(_, process)| {
+            let cmd: Vec<String> = process
+                .cmd()
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            cmd.join(" ").contains(needle)
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect()
+}
+
+/// Whether the process `pid` is running (not exited, not a zombie).
+#[must_use]
+pub fn process_alive(pid: u32) -> bool {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+    let mut system = System::new().expect("read the process table");
+    let pid = Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system
+        .process(pid)
+        .is_some_and(|process| process.status() != ProcessStatus::Zombie)
+}

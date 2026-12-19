@@ -42,7 +42,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_media::Tools;
-use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::DownloadJobUpdated;
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::downloads::manager::Slot;
@@ -437,30 +437,6 @@ impl Env {
         errors::absinthe_compat(&mut resp);
         errors::to_json(&resp)
     }
-}
-
-/// The pids of live (not zombie) processes whose command line has `needle`.
-fn live_pids(needle: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
-        };
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
-            continue;
-        };
-        let zombie = stat
-            .rsplit(')')
-            .next()
-            .is_some_and(|rest| rest.trim_start().starts_with('Z'));
-        if !zombie && String::from_utf8_lossy(&cmdline).contains(needle) {
-            pids.push(pid);
-        }
-    }
-    pids
 }
 
 async fn eventually(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {

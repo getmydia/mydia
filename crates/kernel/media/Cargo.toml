@@ -7,13 +7,14 @@ license.workspace = true
 [features]
 # `synth` (test-media synthesis) and `require_ffmpeg`, for tests in this and
 # other crates.
-test-support = []
+test-support = ["dep:sysinfo"]
 
 [dependencies]
 axum.workspace = true
 mydia-core = { path = "../core" }
 serde.workspace = true
 serde_json.workspace = true
+sysinfo = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
 tokio-util.workspace = true
