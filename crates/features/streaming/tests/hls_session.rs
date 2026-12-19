@@ -444,9 +444,9 @@ async fn relocate_restarts_ffmpeg_once() {
 
         // Never more than one encoder for the session.
         let dir = env.hls.session_dir(info.id).unwrap();
-        assert!(live_pids(dir.to_str().unwrap()).len() <= 1);
+        assert!(live_pids(&mydia_core::paths::to_stored(&dir)).len() <= 1);
         env.hls.stop_all().await;
-        assert!(live_pids(dir.to_str().unwrap()).is_empty());
+        assert!(live_pids(&mydia_core::paths::to_stored(&dir)).is_empty());
     }
 }
 
@@ -537,7 +537,7 @@ async fn same_discriminators_reuse_session() {
         assert_ne!(replaced.id, first.id);
         assert!(replaced.started);
         assert!(!old_dir.exists());
-        assert!(live_pids(old_dir.to_str().unwrap()).is_empty());
+        assert!(live_pids(&mydia_core::paths::to_stored(&old_dir)).is_empty());
         assert!(env.hls.get(&p, first.id).is_none());
         let jobs = env.jobs().await;
         assert_eq!(jobs.len(), 1, "{jobs:?}");
@@ -595,7 +595,8 @@ async fn idle_session_is_reaped_and_dir_removed() {
         let file = env.playable(&p, file_id).await;
         let info = env.hls.start(&p, &file, full(0)).await.unwrap();
         let dir = env.hls.session_dir(info.id).unwrap();
-        let needle = dir.to_str().unwrap().to_owned();
+        // ffmpeg gets its output paths in stored form (`/` on Windows).
+        let needle = mydia_core::paths::to_stored(&dir);
         assert!(dir.is_dir());
         // Requests keep it alive past the timeout.
         for _ in 0..4 {
@@ -629,7 +630,8 @@ async fn end_kills_ffmpeg_and_deletes_job_row() {
         let file = env.playable(&p, file_id).await;
         let info = env.hls.start(&p, &file, full(0)).await.unwrap();
         let dir = env.hls.session_dir(info.id).unwrap();
-        let needle = dir.to_str().unwrap().to_owned();
+        // ffmpeg gets its output paths in stored form (`/` on Windows).
+        let needle = mydia_core::paths::to_stored(&dir);
         assert_eq!(live_pids(&needle).len(), 1, "one encoder while running");
         assert_eq!(env.jobs().await.len(), 1);
 
