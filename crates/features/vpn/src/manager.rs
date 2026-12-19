@@ -127,7 +127,15 @@ impl Manager {
             Ok((mut vpn_config, expected_hash)) => {
                 let mut warnings = vpn_config.warnings.clone();
                 let env = config.env_snapshot();
-                if let Err(error) = settings_file::write(&vpn_config, &env) {
+                // SIMPLIFIED(vpn): gluetun runs only in the Linux container, so
+                // off Linux the settings file is never written (Elixir has no
+                // native builds). A native VPN needs its own runtime.
+                let written = if cfg!(target_os = "linux") {
+                    settings_file::write(&vpn_config, &env).map(drop)
+                } else {
+                    Ok(())
+                };
+                if let Err(error) = written {
                     let posix = match &error {
                         SettingsWriteError::Write { posix } => posix.clone(),
                         SettingsWriteError::Render(render) => render.to_string(),

@@ -29,7 +29,7 @@ evidence = [
     "mydia-vpn::api::vpn_routes_handle_disabled_and_connected_states",
     "mydia-net::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
 ]
-notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. The manager writes the settings file for the root-side gluetun loop, runs the gate while enabled and clears proxy readiness when off; proxy.target = vpn routes through the gate. SIMPLIFIED: off Linux the gate reports the port-only reason unsupported_platform (the built-in VPN exists only in the Linux container image)."
+notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. The manager writes the settings file for the root-side gluetun loop, runs the gate while enabled and clears proxy readiness when off; proxy.target = vpn routes through the gate. SIMPLIFIED: off Linux the gate reports the port-only reason unsupported_platform and the manager writes no settings file (the built-in VPN exists only in the Linux container image)."
 unobservable = "Elixir ships only the Linux container; off Linux there is no Elixir behaviour to compare, and on Linux the gate is unchanged."
 
 [[entry]]

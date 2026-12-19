@@ -22,7 +22,13 @@ pub fn to_stored(path: &Path) -> String {
     } else {
         raw.into_owned()
     };
-    raw.replace('\\', "/")
+    let mut stored = raw.replace('\\', "/");
+    // `d:/x` and `D:/x` are one directory: store the drive letter upper-case
+    // so prefix checks on stored paths agree.
+    if stored.as_bytes().get(1) == Some(&b':') && stored.as_bytes()[0].is_ascii_lowercase() {
+        stored[..1].make_ascii_uppercase();
+    }
+    stored
 }
 
 /// A native path as a stored string (the identity on Unix).
