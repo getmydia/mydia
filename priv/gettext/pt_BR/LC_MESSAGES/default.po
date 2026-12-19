@@ -2417,7 +2417,7 @@ msgstr "Todos os downloads foram concluídos com sucesso"
 msgid "All libraries"
 msgstr "Todas as bibliotecas"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:469
+#: lib/mydia_web/live/dashboard_live/index.html.heex:418
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr "Todas as seções estão ocultas no momento. Escolha quais widgets exibir para personalizar seu painel."
 
@@ -2706,7 +2706,7 @@ msgstr "Adiciona este lançamento à lista de bloqueio, remove o download e seus
 msgid "Blocked"
 msgstr "Bloqueado"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:492
+#: lib/mydia_web/live/dashboard_live/index.html.heex:441
 msgid "Browse Discover"
 msgstr "Ir para Descobrir"
 
@@ -3096,7 +3096,7 @@ msgstr "Comédia"
 msgid "Comfortable"
 msgstr "Confortável"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:431
+#: lib/mydia_web/live/dashboard_live/index.html.heex:399
 msgid "Coming Soon"
 msgstr "Em breve"
 
@@ -3971,7 +3971,7 @@ msgid "Edit Collection"
 msgstr "Editar coleção"
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:478
+#: lib/mydia_web/live/dashboard_live/index.html.heex:427
 msgid "Edit Home"
 msgstr "Editar início"
 
@@ -4563,7 +4563,7 @@ msgid "Get the app"
 msgstr "Obter o app"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:488
+#: lib/mydia_web/live/dashboard_live/index.html.heex:437
 msgid "Getting Started"
 msgstr "Primeiros passos"
 
@@ -6478,7 +6478,7 @@ msgstr "Filmes adicionados recentemente"
 msgid "Recently Added TV Shows"
 msgstr "Séries adicionadas recentemente"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:392
+#: lib/mydia_web/live/dashboard_live/index.html.heex:391
 msgid "Recently Aired"
 msgstr "Exibidos recentemente"
 
@@ -8714,7 +8714,7 @@ msgstr "Você ainda não fez nenhuma solicitação. Comece buscando uma mídia p
 msgid "Your Activity"
 msgstr "Sua atividade"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:467
+#: lib/mydia_web/live/dashboard_live/index.html.heex:416
 msgid "Your Home is empty"
 msgstr "Sua página inicial está vazia"
 
@@ -8735,7 +8735,7 @@ msgstr "Seus dispositivos"
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr "Sua biblioteca de mídia está vazia. Comece adicionando filmes ou séries!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:490
+#: lib/mydia_web/live/dashboard_live/index.html.heex:439
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Sua biblioteca de mídia está vazia. Comece adicionando filmes ou séries."
 
