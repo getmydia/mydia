@@ -35,6 +35,8 @@ Every slice error enum implements `mydia_core::error::Classify`. Inject time thr
 
 Settings: a slice declares each key it owns as a `const SettingDef` in `src/settings.rs` (`SettingDef::new(key, stored category, Elixir label, kind).env(..).default(..)`, default copied from Elixir; add `.direct_lookup()` for a key in Elixir's `Schema.Paths` `@direct_keys`, which its runtime config never holds) and returns them from `settings()`; the kernel's `server.*`/`database.*` defs are `mydia_http::kernel_settings()`. Read a value per request with `config.current().typed(&DEF)` (env, database, YAML, kernel default, then the def default); write only through `mydia_settings::Settings`, which reloads the config. As in Elixir, a stored `config_settings` row that does not cast for its kernel section field is skipped with a warning (`Ignoring unusable config_settings row`, logged once per loaded config); an invalid environment value still fails.
 
+Paths: stored paths (database columns, strings passed between slices, API fields) use `/` on every OS. Convert at the filesystem boundary with `mydia_core::paths::{to_stored, to_native}` (`absolute`, `relative` and `expand` work on stored strings; all are the identity on Unix); never store `to_string_lossy()` of a native path.
+
 Array columns (`TextArray`) need the entity's `before_save` re-encode hook; bulk writes and filters on array columns go through a `mydia-db` dialect helper (to be added with the first consumer).
 
 Every `utoipa::path` sets an explicit, globally unique `operation_id` named `<slice>_<verb>_<noun>` (e.g. `accounts_get_me`, `settings_legacy_show`; kernel routes use `http_`). Generated TS types key operations by this id, so a duplicate silently mixes up slices; `every_operation_has_a_unique_operation_id` (crates/server/tests) enforces it.
@@ -100,6 +102,8 @@ Test and run switches for the player (Phase 2):
 - `MYDIA_TEST_P2P=1` enables `tests/p2p.rs::two_hosts_end_to_end_graphql` in `mydia-remote-access` (two real iroh hosts on loopback, no relay). Otherwise no test starts an iroh host or touches the network, and server tests set `ENABLE_REMOTE_ACCESS=false`.
 - `ENABLE_PLAYER` (default on; `false` or `0` turns off `/player`, `/api/graphql`, the stream, HLS, playback and download routes, thumbnails and `/api/player/v1`, answering 404) and `ENABLE_REMOTE_ACCESS` (default on, and only while the player is on). `MYDIA_PLAYER_WEB_DIR` is the Flutter web build `/player` serves (none: 404; the server ships no build). `P2P_KEYPAIR_PATH` (else `$MYDIA_DATA_DIR/p2p_keypair.bin`) is the p2p identity: reuse an Elixir install's file to keep its node id.
 - `scripts/replay.sh --requests parity/replay/player.toml` replays the player GraphQL and routes against Elixir (see "Differential replay").
+
+CI also runs the suite natively on macOS 14 and Windows (the `native` matrix job, `test-macos-14`/`test-windows-latest`): clippy and nextest over the workspace except `mydia-relay`, with ffmpeg installed. Gate a test that needs Unix-only APIs with `#[cfg(unix)]`; build expected stored paths with `mydia_core::paths::to_stored`, not `display()`.
 
 Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set and a server answers there. The dev shell sets it to the worktree's own server, which runs under `devenv up` (below); start it with `devenv up -d postgres` before running database tests. CI starts it and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL or server a failure.
 

@@ -113,6 +113,20 @@ cargo build --release -p mydia-server
 docker build -f Dockerfile.relay -t mydia-relay:local .
 ```
 
+### Building on macOS and Windows
+
+The server also builds and runs natively on macOS (arm64) and Windows (x64). devenv is Linux only, so install the tools directly:
+
+- Rust through [rustup](https://rustup.rs) (it reads `rust-toolchain.toml`), Node 24 and `pnpm` for the SPA.
+- `ffmpeg` and `ffprobe` on `PATH`: `brew install ffmpeg` on macOS, `choco install ffmpeg` or `winget install Gyan.FFmpeg` on Windows.
+
+```bash
+pnpm -C web install && pnpm -C web build
+cargo run --release -p mydia-server -- serve
+```
+
+The built-in VPN needs the Linux container image and reports `unsupported_platform` elsewhere. Hardware transcoding (VAAPI) is Linux only; other systems transcode in software. Without an `openssl` binary the server makes its self-signed HTTPS certificate itself.
+
 ### Checks
 
 ```bash
