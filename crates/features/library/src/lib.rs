@@ -32,6 +32,7 @@ pub mod library_path_sync;
 mod library_status;
 pub mod listing;
 pub mod maintenance;
+pub mod match_candidates;
 pub mod match_media;
 pub mod minimum_availability;
 pub mod nfo;

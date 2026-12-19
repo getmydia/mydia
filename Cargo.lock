@@ -3894,6 +3894,7 @@ dependencies = [
  "mydia-jobs",
  "mydia-library",
  "mydia-net",
+ "mydia-release-parser",
  "mydia-system",
  "quick-xml",
  "regex",

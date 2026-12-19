@@ -85,6 +85,24 @@ async fn imported_file_download_ids(
 }
 
 impl Library {
+    /// `DownloadImports.torrent_already_imported?/2`: whether any media file
+    /// carries this client torrent as its download provenance
+    /// (`metadata.download_client` and `metadata.download_client_id`).
+    pub async fn torrent_already_imported(
+        &self,
+        client_name: &str,
+        client_id: &str,
+    ) -> Result<bool, LibraryError> {
+        let backend = self.db.backend();
+        let metadata = || Expr::col((media_files::Entity, media_files::Column::Metadata));
+        let found = media_files::Entity::find()
+            .filter(json_text(backend, metadata(), &["download_client"]).eq(client_name))
+            .filter(json_text(backend, metadata(), &["download_client_id"]).eq(client_id))
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
+    }
+
     /// `DownloadImports.list_media_files_for_download/1`: the untrashed
     /// `media_files` ids whose `metadata.imported_from_download_id` is
     /// `download_id`.

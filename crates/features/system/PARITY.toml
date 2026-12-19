@@ -95,7 +95,7 @@ evidence = [
     "system.spec.ts::non_admin_redirected_from_admin_pages",
     "library.spec.ts::toggle_episode_monitoring_and_see_activity",
 ]
-notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (recorded by the jobs kernel and MovieSearch), the upgrade events (`media_file.upgraded`/`upgrade_rejected`), `media_item.duplicate_provider_id` and `download.auto_reject_suppressed`; `media_file.returned_to_review` is recorded by the duplicates send-to-review action; `download.adopted` (untracked-torrent adoption not ported) is never recorded yet. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
+notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (recorded by the jobs kernel and MovieSearch), the upgrade events (`media_file.upgraded`/`upgrade_rejected`), `media_item.duplicate_provider_id`, `download.auto_reject_suppressed` and `download.adopted` (recorded by the downloads monitor's untracked-torrent adoption); `media_file.returned_to_review` is recorded by the duplicates send-to-review action. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
 
 [[entry]]
 id = "page:/admin/dashboard"

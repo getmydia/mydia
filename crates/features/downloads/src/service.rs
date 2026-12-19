@@ -253,9 +253,6 @@ impl Downloads {
     /// untracked-torrent scan adopted into the library, attributed to
     /// `system`/`download_monitor`, resource the matched media item, with the
     /// match confidence next to the download metadata.
-    ///
-    /// The scan that calls it is not ported (`SIMPLIFIED(download_monitor)`),
-    /// so nothing records adoptions in production yet.
     pub async fn record_download_adopted(
         &self,
         download: &crate::entities::downloads::Model,

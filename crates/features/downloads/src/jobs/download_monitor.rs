@@ -1,17 +1,19 @@
 //! `Mydia.Jobs.DownloadMonitor`: polls clients, marks completions/failures,
-//! flags missing/stuck/stalled downloads, triggers imports and finishes
-//! deferred client removal.
+//! flags missing/stuck/stalled downloads, triggers imports, adopts untracked
+//! torrents matching the library and finishes deferred client removal.
 //!
-//! `SIMPLIFIED(download_monitor)`: rqbit early import, untracked-torrent
-//! matching, external-torrent scan, client adoption writes, built-in client
-//! seeding/disk-space/VPN policies and some metadata healing are not ported
-//! yet. Core completion, failure, missing, stale-grab, stuck, stall, bad-content
-//! rejection, post-import junk sweep, auto-reject cap and client-removal flows
-//! follow Elixir.
+//! `SIMPLIFIED(download_monitor)`: rqbit early import, external-torrent scan,
+//! client adoption writes, built-in client seeding/disk-space/VPN policies and
+//! some metadata healing are not ported yet. Core completion, failure, missing,
+//! stale-grab, stuck, stall, bad-content rejection, post-import junk sweep,
+//! auto-reject cap, untracked-torrent matching/adoption and client-removal
+//! flows follow Elixir.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use mydia_core::error_report::ErrorReporter;
 use mydia_events::activity::Severity;
 use mydia_indexers::backoff::SearchBackoffs;
 use mydia_jobs::{Job, NewJob, Outcome, Unique, UniqueStates, Worker, WorkerDef};
@@ -36,11 +38,23 @@ const STUCK_THRESHOLD_MINUTES: i64 = 60;
 
 pub struct DownloadMonitor {
     downloads: Downloads,
+    error_reporter: Option<Arc<dyn ErrorReporter>>,
 }
 
 impl DownloadMonitor {
     pub fn new(downloads: Downloads) -> Self {
-        Self { downloads }
+        Self {
+            downloads,
+            error_reporter: None,
+        }
+    }
+
+    /// The error tracker hook (`ErrorTracker.report/3`): a panic while matching
+    /// an untracked torrent is reported through it.
+    #[must_use]
+    pub fn with_error_reporter(mut self, reporter: Option<Arc<dyn ErrorReporter>>) -> Self {
+        self.error_reporter = reporter;
+        self
     }
 
     async fn enqueue_media_import(&self, download: &downloads::Model, save_path: Option<&str>) {
@@ -903,12 +917,22 @@ impl Worker for DownloadMonitor {
             .collect();
         let has_active = !active.is_empty();
         let (stalled, failures) = self.check_progress(active, &grace_map, now).await;
+        let untracked_matched = crate::untracked::find_and_match_untracked(
+            &self.downloads,
+            self.error_reporter.as_ref(),
+        )
+        .await;
+        tracing::info!(
+            count = untracked_matched.len(),
+            "Matched untracked torrent(s) to library items"
+        );
         self.finish_pending_removals().await;
 
         tracing::info!(
             completed_count = completed_len(&views),
             stalled_count = stalled,
             stall_update_failures = failures,
+            untracked_matched = untracked_matched.len(),
             "Download monitoring completed"
         );
         self.maybe_schedule_fast_followup(has_active, job).await;

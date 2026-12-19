@@ -73,8 +73,11 @@ pub const PATH_MAPPING_SUGGESTION_BACKFILL: WorkerDef =
 
 pub fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
     let downloads = Downloads::from_state(state);
+    let reporter = state
+        .services
+        .get::<dyn mydia_core::error_report::ErrorReporter>();
     vec![
-        Arc::new(DownloadMonitor::new(downloads.clone())),
+        Arc::new(DownloadMonitor::new(downloads.clone()).with_error_reporter(reporter)),
         Arc::new(BlacklistCleanup::new(downloads.clone())),
         Arc::new(RemoveClientTorrent::new(downloads.clone())),
         Arc::new(RemoveDownload::new(downloads.clone())),
