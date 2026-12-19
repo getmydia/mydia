@@ -25,10 +25,9 @@ use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::delete::DeleteMediaItemResult;
 use mydia_library::entities::media_items;
-use mydia_library::hooks::{
-    ActiveDownloads, ClientTorrentRef, DownloadActivity, PlannedSidecar, SubtitleRemoval,
-    TorrentRemoval,
-};
+use mydia_library::hooks::{ActiveDownloads, ClientTorrentRef, DownloadActivity, TorrentRemoval};
+#[cfg(unix)]
+use mydia_library::hooks::{PlannedSidecar, SubtitleRemoval};
 use mydia_library::test_support::FakeS3;
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
@@ -526,8 +525,10 @@ async fn s3_delete_of_an_empty_prefix_is_absent_and_candidate_rows_block_prefix_
     assert!(result.folders_kept.is_empty());
 }
 
+#[cfg(unix)]
 type Removal = (bool, Vec<String>);
 
+#[cfg(unix)]
 /// Records when the library plans and removes sidecars, relative to the
 /// delete: a `.srt` beside every planned video.
 #[derive(Clone)]
@@ -540,10 +541,12 @@ struct FakeSubtitles {
     removed: Arc<Mutex<Vec<Removal>>>,
 }
 
+#[cfg(unix)]
 fn sidecar_of(video: &str) -> String {
     format!("{}.en.srt", video.trim_end_matches(".mkv"))
 }
 
+#[cfg(unix)]
 async fn item_exists(db: &Db, id: Uuid) -> bool {
     media_items::Entity::find_by_id(DbUuid(id))
         .one(db.conn())
@@ -552,6 +555,7 @@ async fn item_exists(db: &Db, id: Uuid) -> bool {
         .is_some()
 }
 
+#[cfg(unix)]
 #[async_trait]
 impl SubtitleRemoval for FakeSubtitles {
     async fn plan_sidecars(&self, files: &[(Uuid, String)]) -> Result<Vec<PlannedSidecar>, String> {
@@ -584,6 +588,8 @@ impl SubtitleRemoval for FakeSubtitles {
     }
 }
 
+// Locks a directory with Unix mode bits, which Windows does not have.
+#[cfg(unix)]
 #[tokio::test]
 async fn delete_plans_sidecars_before_and_removes_them_after_only_for_removed_videos() {
     use std::os::unix::fs::PermissionsExt as _;

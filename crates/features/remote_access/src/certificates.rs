@@ -160,6 +160,10 @@ fn generate_certificate(
             },
         )?;
     }
+    // SIMPLIFIED(remote_access): Windows has no mode bits; the key is created
+    // with the default ACL. A full port sets an owner-only ACL.
+    #[cfg(not(unix))]
+    let _ = data_dir;
     tracing::info!("Self-signed certificate generated successfully");
     tracing::info!("Certificate: {}", cert_path.display());
     tracing::info!("Private key: {}", key_path.display());
