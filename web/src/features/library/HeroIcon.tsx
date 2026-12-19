@@ -21,7 +21,9 @@ export function HeroIcon({
 }) {
   const key = name.startsWith("hero-") ? name.slice(5) : name;
   const icon = HEROICONS[key];
-  if (!icon) return null;
+  if (!icon) {
+    return null;
+  }
   const [size, svg] = icon;
   const mask = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   const style: CSSProperties = {

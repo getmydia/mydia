@@ -89,7 +89,9 @@ async function unwrap<T>(
   request: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
   const { data, error, response } = await request;
-  if (!response.ok) throw new ApiFailure(errorMessage(error), error);
+  if (!response.ok) {
+    throw new ApiFailure(errorMessage(error), error);
+  }
   return data as T;
 }
 
@@ -101,7 +103,9 @@ const text = (value: unknown): string | null => (typeof value === "string" ? val
 const number = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
 function parseSourcePreview(body: unknown): SourcePreview {
-  if (!isRecord(body)) throw new Error("invalid source preview response");
+  if (!isRecord(body)) {
+    throw new Error("invalid source preview response");
+  }
   const url = text(body.url);
   const name = text(body.name);
   const publicKey = text(body.public_key);
@@ -114,7 +118,9 @@ function parseSourcePreview(body: unknown): SourcePreview {
 }
 
 function parseDeviceCode(body: unknown): DeviceCode {
-  if (!isRecord(body)) throw new Error("invalid device code response");
+  if (!isRecord(body)) {
+    throw new Error("invalid device code response");
+  }
   const userCode = text(body.user_code);
   const deviceCode = text(body.device_code);
   const interval = number(body.interval_ms);
@@ -132,14 +138,20 @@ function parseDeviceCode(body: unknown): DeviceCode {
 }
 
 function parsePollOutcome(body: unknown): PollOutcome {
-  if (!isRecord(body)) throw new Error("invalid poll response");
+  if (!isRecord(body)) {
+    throw new Error("invalid poll response");
+  }
   const status = text(body.status);
-  if (!status) throw new Error("invalid poll response");
+  if (!status) {
+    throw new Error("invalid poll response");
+  }
   return { status, error: text(body.error) };
 }
 
 function parsePageSession(body: unknown): PageSession {
-  if (!isRecord(body)) throw new Error("invalid page session response");
+  if (!isRecord(body)) {
+    throw new Error("invalid page session response");
+  }
   const slug = text(body.slug);
   const title = text(body.title);
   const icon = text(body.icon);
@@ -164,7 +176,9 @@ function parsePageSession(body: unknown): PageSession {
 }
 
 function parseActivation(body: unknown): Activation {
-  if (!isRecord(body)) return { status: "inactive" };
+  if (!isRecord(body)) {
+    return { status: "inactive" };
+  }
   const status = text(body.status) ?? "inactive";
   return {
     status,
@@ -358,7 +372,9 @@ export function undoJournalBatch(slug: string, batchId: string) {
 export function pluginErrorCode(error: unknown): string | undefined {
   const cause = error instanceof ApiFailure ? error.cause : error;
   const inner = (cause as { error?: unknown } | undefined)?.error;
-  if (inner && typeof inner === "object" && "code" in inner) return String(inner.code);
+  if (inner && typeof inner === "object" && "code" in inner) {
+    return String(inner.code);
+  }
   return undefined;
 }
 

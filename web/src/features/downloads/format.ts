@@ -13,34 +13,62 @@ function roundFloat(value: number, digits = 2): string {
 
 /** `MydiaWeb.Formatters.format_file_size/1`. */
 export function formatFileSize(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return "—";
-  if (bytes >= 1_099_511_627_776) return `${roundFloat(bytes / 1_099_511_627_776)} TB`;
-  if (bytes >= 1_073_741_824) return `${roundFloat(bytes / 1_073_741_824)} GB`;
-  if (bytes >= 1_048_576) return `${roundFloat(bytes / 1_048_576)} MB`;
-  if (bytes >= 1024) return `${roundFloat(bytes / 1024)} KB`;
+  if (bytes === null || bytes === undefined) {
+    return "—";
+  }
+  if (bytes >= 1_099_511_627_776) {
+    return `${roundFloat(bytes / 1_099_511_627_776)} TB`;
+  }
+  if (bytes >= 1_073_741_824) {
+    return `${roundFloat(bytes / 1_073_741_824)} GB`;
+  }
+  if (bytes >= 1_048_576) {
+    return `${roundFloat(bytes / 1_048_576)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${roundFloat(bytes / 1024)} KB`;
+  }
   return `${bytes} B`;
 }
 
 /** `DownloadsLive.Format.format_speed/1`. */
 export function formatSpeed(bytesPerSecond: number | null | undefined): string {
-  if (bytesPerSecond === null || bytesPerSecond === undefined) return "—";
-  if (bytesPerSecond >= 1_048_576) return `${roundFloat(bytesPerSecond / 1_048_576)} MB/s`;
-  if (bytesPerSecond >= 1024) return `${roundFloat(bytesPerSecond / 1024)} KB/s`;
+  if (bytesPerSecond === null || bytesPerSecond === undefined) {
+    return "—";
+  }
+  if (bytesPerSecond >= 1_048_576) {
+    return `${roundFloat(bytesPerSecond / 1_048_576)} MB/s`;
+  }
+  if (bytesPerSecond >= 1024) {
+    return `${roundFloat(bytesPerSecond / 1024)} KB/s`;
+  }
   return `${bytesPerSecond} B/s`;
 }
 
 /** `DownloadsLive.Format.format_eta/1` for an ETA in seconds. */
 export function formatEta(t: Translate, seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return "—";
-  if (seconds < 0) return t.pt("eta", "Now");
-  if (seconds < 60) return t("%{count}s", { count: seconds });
-  if (seconds < 3600) return t("%{count}m", { count: Math.floor(seconds / 60) });
-  if (seconds < 86400) return t("%{count}h", { count: Math.floor(seconds / 3600) });
+  if (seconds === null || seconds === undefined) {
+    return "—";
+  }
+  if (seconds < 0) {
+    return t.pt("eta", "Now");
+  }
+  if (seconds < 60) {
+    return t("%{count}s", { count: seconds });
+  }
+  if (seconds < 3600) {
+    return t("%{count}m", { count: Math.floor(seconds / 60) });
+  }
+  if (seconds < 86400) {
+    return t("%{count}h", { count: Math.floor(seconds / 3600) });
+  }
   return t("%{count}d", { count: Math.floor(seconds / 86400) });
 }
 
 export function progressValue(progress: number | null | undefined): number {
-  if (!progress || !Number.isFinite(progress)) return 0;
+  if (!progress || !Number.isFinite(progress)) {
+    return 0;
+  }
   return Math.max(0, Math.min(100, progress));
 }
 
@@ -50,7 +78,9 @@ export function formatProgress(progress: number | null | undefined): string {
 }
 
 export function formatRatio(ratio: number | null | undefined): string {
-  if (ratio === null || ratio === undefined) return "0.00";
+  if (ratio === null || ratio === undefined) {
+    return "0.00";
+  }
   return ratio.toFixed(2);
 }
 
@@ -62,17 +92,27 @@ export function formatDuration(t: Translate, totalSeconds: number): string {
   function unit(count: number, one: string, many: string) {
     return t.nt(`%{count} ${one}`, `%{count} ${many}`, count, { count });
   }
-  if (days > 0) return `${unit(days, "day", "days")} ${unit(hours, "hour", "hours")}`;
-  if (hours > 0) return `${unit(hours, "hour", "hours")} ${unit(minutes, "minute", "minutes")}`;
-  if (minutes > 0) return unit(minutes, "minute", "minutes");
+  if (days > 0) {
+    return `${unit(days, "day", "days")} ${unit(hours, "hour", "hours")}`;
+  }
+  if (hours > 0) {
+    return `${unit(hours, "hour", "hours")} ${unit(minutes, "minute", "minutes")}`;
+  }
+  if (minutes > 0) {
+    return unit(minutes, "minute", "minutes");
+  }
   return unit(seconds, "second", "seconds");
 }
 
 /** Relative time helpers (`format_relative_time/2`, `format_date_time/2`). */
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       dateStyle: "medium",
@@ -108,9 +148,13 @@ export function formatDisplayDateTime(
   iso: string | null | undefined,
   display: TimeDisplay,
 ): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: display.timeZone,
@@ -136,10 +180,18 @@ export function formatDisplayDateTime(
 export function formatRelativeTime(t: Translate, iso: string, display: TimeDisplay): string {
   const date = new Date(iso);
   const diff = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (diff < 60) return t("just now");
-  if (diff < 3600) return t("%{count}m ago", { count: Math.floor(diff / 60) });
-  if (diff < 86400) return t("%{count}h ago", { count: Math.floor(diff / 3600) });
-  if (diff < 604800) return t("%{count}d ago", { count: Math.floor(diff / 86400) });
+  if (diff < 60) {
+    return t("just now");
+  }
+  if (diff < 3600) {
+    return t("%{count}m ago", { count: Math.floor(diff / 60) });
+  }
+  if (diff < 86400) {
+    return t("%{count}h ago", { count: Math.floor(diff / 3600) });
+  }
+  if (diff < 604800) {
+    return t("%{count}d ago", { count: Math.floor(diff / 86400) });
+  }
   return new Intl.DateTimeFormat("en-US", {
     timeZone: display.timeZone,
     month: "short",
@@ -157,11 +209,17 @@ export function episodeDetails(t: Translate, download: DownloadView): string | n
     const id = `S${String(download.episode_season).padStart(2, "0")}E${String(download.episode_number).padStart(2, "0")}`;
     return download.episode_title ? `${id} - ${download.episode_title}` : id;
   }
-  if (download.media_type !== "tv_show") return null;
+  if (download.media_type !== "tv_show") {
+    return null;
+  }
   const season =
     /\.S(\d{1,2})(?:\.|E|$)/i.exec(download.title) ?? /Season[\s.]+(\d{1,2})/i.exec(download.title);
-  if (season) return t.pt("tv", "Season %{season}", { season: Number(season[1]) });
-  if (/(Complete|Series|Collection)/i.test(download.title)) return t("Complete Series");
+  if (season) {
+    return t.pt("tv", "Season %{season}", { season: Number(season[1]) });
+  }
+  if (/(Complete|Series|Collection)/i.test(download.title)) {
+    return t("Complete Series");
+  }
   return null;
 }
 
@@ -173,31 +231,57 @@ export function displayTitle(download: DownloadView): string {
 /** `Index.status_dot_class/1` and `row_status_dot_class/2`. */
 export function rowStatusDotClass(download: DownloadView): string {
   const issue = importIssue(download);
-  if (issue === "failed") return "status-error";
-  if (issue === "retrying") return "status-warning";
-  if (softStalled(download)) return "status-warning";
+  if (issue === "failed") {
+    return "status-error";
+  }
+  if (issue === "retrying") {
+    return "status-warning";
+  }
+  if (softStalled(download)) {
+    return "status-warning";
+  }
   const status = download.status;
-  if (["downloading", "seeding", "completed", "imported"].includes(status)) return "status-success";
-  if (["failed", "missing"].includes(status)) return "status-error";
-  if (["cancelled", "stalled", "paused"].includes(status)) return "status-warning";
-  if (["checking", "queued"].includes(status)) return "status-info";
+  if (["downloading", "seeding", "completed", "imported"].includes(status)) {
+    return "status-success";
+  }
+  if (["failed", "missing"].includes(status)) {
+    return "status-error";
+  }
+  if (["cancelled", "stalled", "paused"].includes(status)) {
+    return "status-warning";
+  }
+  if (["checking", "queued"].includes(status)) {
+    return "status-info";
+  }
   return "status-neutral";
 }
 
 /** `Format.format_protocol/1`. */
 export function formatProtocol(value: unknown): string | null {
-  if (value === "nzb") return "Usenet";
-  if (value === "torrent") return "Torrent";
+  if (value === "nzb") {
+    return "Usenet";
+  }
+  if (value === "torrent") {
+    return "Torrent";
+  }
   return null;
 }
 
 /** `DownloadsLive.Format.format_next_retry/1`. */
 export function formatNextRetry(t: Translate, iso: string): string {
   const diff = Math.floor((new Date(iso).getTime() - Date.now()) / 1000);
-  if (diff < 0) return t("Retrying soon...");
-  if (diff < 60) return t("in %{count}s", { count: diff });
-  if (diff < 3600) return t("in %{count}m", { count: Math.floor(diff / 60) });
-  if (diff < 86400) return t("in %{count}h", { count: Math.floor(diff / 3600) });
+  if (diff < 0) {
+    return t("Retrying soon...");
+  }
+  if (diff < 60) {
+    return t("in %{count}s", { count: diff });
+  }
+  if (diff < 3600) {
+    return t("in %{count}m", { count: Math.floor(diff / 60) });
+  }
+  if (diff < 86400) {
+    return t("in %{count}h", { count: Math.floor(diff / 3600) });
+  }
   return t("in %{count}d", { count: Math.floor(diff / 86400) });
 }
 
@@ -263,12 +347,21 @@ export function softStalled(download: DownloadView): boolean {
 }
 
 export function rowState(download: DownloadView): string | null {
-  if (softStalled(download)) return "stalled";
-  if (download.status === "downloading") return "downloading";
-  if (download.status === "paused") return "paused";
-  if (["queued", "checking", "grabbing"].includes(download.status)) return "queued";
-  if (["seeding", "completed"].includes(download.status) && download.imported_at == null)
+  if (softStalled(download)) {
+    return "stalled";
+  }
+  if (download.status === "downloading") {
+    return "downloading";
+  }
+  if (download.status === "paused") {
+    return "paused";
+  }
+  if (["queued", "checking", "grabbing"].includes(download.status)) {
+    return "queued";
+  }
+  if (["seeding", "completed"].includes(download.status) && download.imported_at == null) {
     return "importing";
+  }
   return null;
 }
 
@@ -276,8 +369,12 @@ export type ImportIssue = "failed" | "retrying" | null;
 
 /** `DownloadsLive.ListView.import_issue/1`. */
 export function importIssue(download: DownloadView): ImportIssue {
-  if (download.imported_at != null) return null;
-  if (download.import_failed_at == null && download.import_last_error == null) return null;
+  if (download.imported_at != null) {
+    return null;
+  }
+  if (download.import_failed_at == null && download.import_last_error == null) {
+    return null;
+  }
   return download.import_next_retry_at != null ? "retrying" : "failed";
 }
 
@@ -372,8 +469,12 @@ export function summaryOf(rows: DownloadView[]) {
   for (const row of rows) {
     downloadSpeed += row.download_speed ?? 0;
     uploadSpeed += row.upload_speed ?? 0;
-    if (row.size > 0) remainingBytes += Math.max(row.size - (row.downloaded ?? 0), 0);
-    if (softStalled(row)) stalled += 1;
+    if (row.size > 0) {
+      remainingBytes += Math.max(row.size - (row.downloaded ?? 0), 0);
+    }
+    if (softStalled(row)) {
+      stalled += 1;
+    }
     if (row.status === "downloading" && typeof row.eta === "number" && row.eta >= 0) {
       etaSeconds = etaSeconds === null ? row.eta : Math.max(etaSeconds, row.eta);
     }

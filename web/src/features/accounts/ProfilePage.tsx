@@ -120,6 +120,7 @@ function Segmented({
   onChange: (value: string) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div
       id={id}
       className="join join-vertical w-full sm:join-horizontal sm:w-auto"
@@ -284,7 +285,9 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
       const { data, error } = await api.PATCH("/api/v1/accounts/me", {
         body: { display_name: displayName.trim(), avatar_url: avatar },
       });
-      if (error || !data) throw new ApiFailure(errorMessage(error), error);
+      if (error || !data) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
       return data;
     },
     onSuccess: (user) => {
@@ -316,6 +319,7 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
           onChange={(e) => setDisplayName(e.target.value)}
         />
         <div className="form-control">
+          {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
           <label className="label">
             <span className="label-text font-medium">{t("Avatar Image")}</span>
           </label>
@@ -380,24 +384,31 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       const { error, response } = await api.POST("/api/v1/accounts/me/password", {
         body: { current_password: current, password: next, password_confirmation: confirm },
       });
-      if (!response.ok) throw new ApiFailure(errorMessage(error), error);
+      if (!response.ok) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
     },
     onSuccess: onDone,
     onError: (e: Error) => {
       // The API prefixes the field name; Elixir's flash does not.
-      if (e.message === "Current password is incorrect")
+      if (e.message === "Current password is incorrect") {
         setError(t("Current password is incorrect"));
-      else if (e.message.includes("does not match new password"))
+      } else if (e.message.includes("does not match new password")) {
         setError(t("does not match new password"));
-      else setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+      } else {
+        setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+      }
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!current || !next || !confirm) setError(t("can't be blank"));
-    else if (next.length < 8) setError(t("must be at least 8 characters"));
-    else if (next !== confirm) setError(t("does not match new password"));
-    else {
+    if (!current || !next || !confirm) {
+      setError(t("can't be blank"));
+    } else if (next.length < 8) {
+      setError(t("must be at least 8 characters"));
+    } else if (next !== confirm) {
+      setError(t("does not match new password"));
+    } else {
       setError(null);
       change.mutate();
     }
@@ -466,6 +477,8 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
           </div>
         </form>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
@@ -487,7 +500,9 @@ export function ProfilePage() {
   const savePrefs = useMutation({
     mutationFn: async (delta: Prefs) => {
       const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: delta });
-      if (error || !data) throw new Error(errorMessage(error) ?? "failed", { cause: error });
+      if (error || !data) {
+        throw new Error(errorMessage(error) ?? "failed", { cause: error });
+      }
       return data as Prefs;
     },
   });
@@ -497,7 +512,9 @@ export function ProfilePage() {
   }, [t]);
 
   const user = me.data;
-  if (!user) return null;
+  if (!user) {
+    return null;
+  }
   const prefs: Prefs = user.preferences;
 
   /** Saves a preference delta; on success caches the merged map (which re-applies theme and locale). */

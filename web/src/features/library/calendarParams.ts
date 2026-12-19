@@ -20,7 +20,9 @@ const TYPES: CalendarType[] = ["all", "movie", "tv_show"];
 /** A multiple of 14 between 14 and 56; anything else rounds down into range. */
 function parseDays(v: unknown): number {
   const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : NaN;
-  if (!Number.isInteger(n)) return DAYS_STEP;
+  if (!Number.isInteger(n)) {
+    return DAYS_STEP;
+  }
   return Math.min(Math.max(Math.floor(n / DAYS_STEP) * DAYS_STEP, DAYS_STEP), DAYS_MAX);
 }
 
@@ -40,11 +42,21 @@ export function parseCalendarParams(raw: Record<string, unknown>): CalendarParam
 /** The URL search for `p`, with values equal to their default left out (`/calendar` is the agenda for today). */
 export function calendarSearch(p: CalendarParams, today: string): Record<string, string> {
   const out: Record<string, string> = {};
-  if (p.view !== "agenda") out.view = p.view;
-  if (p.date && p.date !== today) out.date = p.date;
-  if (p.type !== "all") out.type = p.type;
-  if (p.monitored) out.monitored = "1";
-  if (p.days !== DAYS_STEP) out.days = String(p.days);
+  if (p.view !== "agenda") {
+    out.view = p.view;
+  }
+  if (p.date && p.date !== today) {
+    out.date = p.date;
+  }
+  if (p.type !== "all") {
+    out.type = p.type;
+  }
+  if (p.monitored) {
+    out.monitored = "1";
+  }
+  if (p.days !== DAYS_STEP) {
+    out.days = String(p.days);
+  }
   return out;
 }
 

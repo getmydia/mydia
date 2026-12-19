@@ -38,7 +38,9 @@ export function myRequestsQuery(status: StatusFilter, mediaType: MediaTypeFilter
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load requests");
+      if (!data) {
+        throw new Error("could not load requests");
+      }
       return data;
     },
   });
@@ -62,7 +64,9 @@ export function adminRequestsQuery(
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load requests");
+      if (!data) {
+        throw new Error("could not load requests");
+      }
       return data;
     },
   });
@@ -80,7 +84,9 @@ export function requestStatsQuery(userId?: string | null) {
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load request stats");
+      if (!data) {
+        throw new Error("could not load request stats");
+      }
       return data;
     },
   });
@@ -89,7 +95,9 @@ export function requestStatsQuery(userId?: string | null) {
 export async function createRequest(body: CreateRequestInput): Promise<MediaRequestView> {
   const { data, error, response } = await api.POST("/api/v1/requests", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not create request");
+  if (!data) {
+    throw new Error("could not create request");
+  }
   return data;
 }
 
@@ -109,7 +117,9 @@ export async function approveRequest(
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not approve request");
+  if (!data) {
+    throw new Error("could not approve request");
+  }
   return data;
 }
 
@@ -122,6 +132,8 @@ export async function rejectRequest(
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not reject request");
+  if (!data) {
+    throw new Error("could not reject request");
+  }
   return data;
 }

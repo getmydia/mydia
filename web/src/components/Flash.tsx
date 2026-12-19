@@ -15,7 +15,11 @@ type Entry = { kind: FlashKind; message: string; title?: string; seq: number };
 let entries: Entry[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const emit = () => {
+  for (const l of listeners) {
+    l();
+  }
+};
 
 export function flash(kind: FlashKind, message: string, title?: string) {
   entries = [...entries.filter((e) => e.kind !== kind), { kind, message, title, seq: ++seq }];
@@ -41,11 +45,13 @@ const DISMISS_AFTER: Record<FlashKind, number> = { info: 5_000, error: 10_000 };
 
 function Toast({ entry }: { entry: Entry }) {
   const t = useT();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a repeated flash (new seq) restarts the dismiss timer
   useEffect(() => {
     const timer = setTimeout(() => clearFlash(entry.kind), DISMISS_AFTER[entry.kind]);
     return () => clearTimeout(timer);
   }, [entry.kind, entry.seq]);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity)
     <div
       id={`flash-${entry.kind}`}
       role="alert"

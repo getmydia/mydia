@@ -49,8 +49,11 @@ export function SetupPage() {
         return;
       }
       signedIn(queryClient, data.user);
-      if (data.generated_password) setGenerated(data.generated_password);
-      else await router.navigate({ to: "/" });
+      if (data.generated_password) {
+        setGenerated(data.generated_password);
+      } else {
+        await router.navigate({ to: "/" });
+      }
     } catch {
       setError(authErrorMessage(t, "internal"));
     } finally {
@@ -185,6 +188,7 @@ export function SetupPage() {
           <div className="divider">{t("Password Setup")}</div>
 
           <div className="form-control" role="radiogroup" aria-labelledby="password-mode-label">
+            {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
             <label id="password-mode-label" className="label cursor-pointer">
               <span className="label-text">{t("Choose how to set your password")}</span>
             </label>

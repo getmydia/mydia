@@ -16,7 +16,9 @@ import {
 } from "./api";
 
 function rowDescriptor(t: ReturnType<typeof useT>, format: CustomFormat): string {
-  if (format.patterns.length === 0) return format.description ?? t("No patterns");
+  if (format.patterns.length === 0) {
+    return format.description ?? t("No patterns");
+  }
   return format.patterns.join("  ");
 }
 
@@ -204,7 +206,9 @@ function CustomFormatModal({
 
   const testMutation = useMutation({
     mutationFn: async ({ title, patterns }: { title: string; patterns: string[] }) => {
-      if (!title.trim() || patterns.length === 0) return [];
+      if (!title.trim() || patterns.length === 0) {
+        return [];
+      }
       const res = await scoreRelease({ release_name: title, patterns });
       return res.pattern_results ?? [];
     },
@@ -333,6 +337,7 @@ function CustomFormatModal({
         {testResults.length > 0 && (
           <ul className="space-y-1 text-sm">
             {testResults.map((r, idx) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: one result per entered pattern line, and lines can repeat; the list is recomputed as a whole on each test run
               <li key={`${r.pattern}-${idx}`} className="flex items-center gap-2 font-mono">
                 {r.status === "match" && (
                   <span className="custom-format-test-match text-success">

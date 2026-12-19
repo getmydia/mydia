@@ -55,7 +55,9 @@ export type AssertedCredential = {
 export function bufferToBase64url(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
@@ -64,7 +66,9 @@ export function base64urlToBuffer(value: string): ArrayBuffer {
   const padded = base + "=".repeat((4 - (base.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
   return bytes.buffer;
 }
 
@@ -155,8 +159,12 @@ export type PasskeyFailure = { reason: "cancelled" | "duplicate" | "failed" };
 
 export function passkeyErrorReason(error: unknown): PasskeyFailure["reason"] {
   const name = (error as { name?: unknown } | undefined)?.name;
-  if (name === "NotAllowedError" || name === "AbortError") return "cancelled";
-  if (name === "InvalidStateError") return "duplicate";
+  if (name === "NotAllowedError" || name === "AbortError") {
+    return "cancelled";
+  }
+  if (name === "InvalidStateError") {
+    return "duplicate";
+  }
   return "failed";
 }
 

@@ -42,7 +42,9 @@ export function TotpPage() {
     queryKey: ["pending-sign-in"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/accounts/session/pending");
-      if (!data) throw new PendingSignInError(errorCode(error));
+      if (!data) {
+        throw new PendingSignInError(errorCode(error));
+      }
       return data;
     },
     retry: false,
@@ -51,7 +53,9 @@ export function TotpPage() {
   });
   const abandoned = pending.error instanceof PendingSignInError ? pending.error : null;
   useEffect(() => {
-    if (!abandoned) return;
+    if (!abandoned) {
+      return;
+    }
     void router.navigate({
       to: "/auth/login",
       search: {
@@ -70,7 +74,9 @@ export function TotpPage() {
     try {
       await runPasskeyAssertion("/auth/login/totp/passkey-options", "/auth/login/totp/passkey");
       const { data } = await api.GET("/api/v1/accounts/me");
-      if (!data) throw new Error("could not load the signed-in user");
+      if (!data) {
+        throw new Error("could not load the signed-in user");
+      }
       signedIn(queryClient, data);
       await router.navigate({ href: safeNext(next) });
     } catch (e) {
@@ -158,6 +164,7 @@ export function TotpPage() {
                 spellCheck={false}
                 maxLength={24}
                 required
+                // biome-ignore lint/a11y/noAutofocus: mirrors Elixir markup (UI parity)
                 autoFocus
                 value={code}
                 onChange={(e) => setCode(e.target.value)}

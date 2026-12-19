@@ -13,15 +13,20 @@ import {
 } from "./api";
 import { formatJournalTime, journalStatusClass, journalStatusLabel } from "./presentation";
 
-function groupBatches(entries: PluginJournalEntry[]): PluginJournalEntry[][] {
-  const groups = new Map<string, PluginJournalEntry[]>();
+type Batch = { id: string; first: PluginJournalEntry; entries: PluginJournalEntry[] };
+
+function groupBatches(entries: PluginJournalEntry[]): Batch[] {
+  const groups = new Map<string, Batch>();
   for (const entry of entries) {
-    const list = groups.get(entry.batch_id) ?? [];
-    list.push(entry);
-    groups.set(entry.batch_id, list);
+    const batch = groups.get(entry.batch_id);
+    if (batch) {
+      batch.entries.push(entry);
+    } else {
+      groups.set(entry.batch_id, { id: entry.batch_id, first: entry, entries: [entry] });
+    }
   }
   return [...groups.values()].sort(
-    (a, b) => new Date(b[0]!.inserted_at).getTime() - new Date(a[0]!.inserted_at).getTime(),
+    (a, b) => new Date(b.first.inserted_at).getTime() - new Date(a.first.inserted_at).getTime(),
   );
 }
 
@@ -105,6 +110,7 @@ export function PluginActivityPage() {
       <FlashBanner flash={flash} />
 
       {journal.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {journal.isError && (
@@ -119,7 +125,7 @@ export function PluginActivityPage() {
       )}
 
       {batches.map((batch) => {
-        const batchId = batch[0]!.batch_id;
+        const batchId = batch.id;
         return (
           <div
             key={batchId}
@@ -129,21 +135,22 @@ export function PluginActivityPage() {
             <div className="card-body gap-2 p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-base-content/60">
-                  {formatJournalTime(batch[0]!.inserted_at)}
+                  {formatJournalTime(batch.first.inserted_at)}
                 </span>
-                {batch.length > 1 && batch.some((entry) => entry.status === "applied") && (
-                  <button
-                    id={`undo-batch-${batchId}`}
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    disabled={undoBatch.isPending}
-                    onClick={() => undoBatch.mutate(batchId)}
-                  >
-                    {t("Undo all")}
-                  </button>
-                )}
+                {batch.entries.length > 1 &&
+                  batch.entries.some((entry) => entry.status === "applied") && (
+                    <button
+                      id={`undo-batch-${batchId}`}
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      disabled={undoBatch.isPending}
+                      onClick={() => undoBatch.mutate(batchId)}
+                    >
+                      {t("Undo all")}
+                    </button>
+                  )}
               </div>
-              {batch.map((entry) => (
+              {batch.entries.map((entry) => (
                 <div
                   key={entry.id}
                   id={`journal-${entry.id}`}

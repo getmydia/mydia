@@ -15,14 +15,18 @@ const onRegister = new Set<(topic: string) => void>();
 /** Invalidate `queryKeys` whenever an event on `topic` arrives. */
 export function registerEventInvalidations(topic: string, queryKeys: QueryKey[]) {
   registry.set(topic, [...(registry.get(topic) ?? []), ...queryKeys]);
-  onRegister.forEach((fn) => fn(topic));
+  for (const fn of onRegister) {
+    fn(topic);
+  }
 }
 
 /** Calls `fn` with each event's payload on `topic`; returns the unsubscribe. */
 export function subscribeEvent(topic: string, fn: (payload: unknown) => void): () => void {
   const set = subscribers.get(topic) ?? new Set();
   subscribers.set(topic, set.add(fn));
-  onRegister.forEach((attach) => attach(topic));
+  for (const attach of onRegister) {
+    attach(topic);
+  }
   return () => {
     set.delete(fn);
   };
@@ -48,11 +52,15 @@ function payloadOf(e: Event): unknown {
 
 /** Opens the stream; returns a function that closes it. */
 export function startLiveEvents(queryClient: QueryClient): () => void {
-  if (typeof EventSource === "undefined") return () => {};
+  if (typeof EventSource === "undefined") {
+    return () => {};
+  }
   const source = new EventSource("/api/v1/events");
   const attached = new Set<string>();
   const attach = (topic: string) => {
-    if (attached.has(topic)) return;
+    if (attached.has(topic)) {
+      return;
+    }
     attached.add(topic);
     source.addEventListener(topic, (e) => {
       for (const queryKey of registry.get(topic) ?? []) {
@@ -61,12 +69,20 @@ export function startLiveEvents(queryClient: QueryClient): () => void {
       const fns = subscribers.get(topic);
       if (fns?.size) {
         const payload = payloadOf(e);
-        if (payload !== undefined) fns.forEach((fn) => fn(payload));
+        if (payload !== undefined) {
+          for (const fn of fns) {
+            fn(payload);
+          }
+        }
       }
     });
   };
-  registry.forEach((_, topic) => attach(topic));
-  subscribers.forEach((_, topic) => attach(topic));
+  for (const topic of registry.keys()) {
+    attach(topic);
+  }
+  for (const topic of subscribers.keys()) {
+    attach(topic);
+  }
   onRegister.add(attach);
   source.addEventListener("resync", () => void queryClient.invalidateQueries());
   return () => {

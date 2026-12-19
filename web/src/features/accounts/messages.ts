@@ -76,13 +76,17 @@ export function authErrorMessage(
 /** The `{"error": {"code"}}` of a kernel error body, if any. */
 export function errorCode(error: unknown): string | undefined {
   const inner = (error as { error?: unknown } | undefined)?.error;
-  if (inner && typeof inner === "object" && "code" in inner) return String(inner.code);
+  if (inner && typeof inner === "object" && "code" in inner) {
+    return String(inner.code);
+  }
   return undefined;
 }
 
 /** The `{"error": {"message"}}` of a kernel error body, if any. */
 export function errorMessage(error: unknown): string | undefined {
   const inner = (error as { error?: unknown } | undefined)?.error;
-  if (inner && typeof inner === "object" && "message" in inner) return String(inner.message);
+  if (inner && typeof inner === "object" && "message" in inner) {
+    return String(inner.message);
+  }
   return undefined;
 }

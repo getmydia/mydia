@@ -19,7 +19,9 @@ export const shellFlagsQuery = queryOptions({
   queryKey: ["nav", "flags"],
   queryFn: async (): Promise<ShellFlags> => {
     const { data, error } = await api.GET("/api/v1/shell/flags");
-    if (error || !data) throw new Error("could not load shell flags", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load shell flags", { cause: error });
+    }
     return data;
   },
   staleTime: 5 * 60_000,
@@ -36,7 +38,9 @@ export const libraryCountsQuery = queryOptions({
   queryKey: ["library", "counts"],
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/library/counts");
-    if (error || !data) throw new Error("could not load library counts", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load library counts", { cause: error });
+    }
     return data;
   },
   staleTime: 30_000,
@@ -49,7 +53,9 @@ const activeDownloadsQuery = queryOptions({
     const { data, error } = await api.GET("/api/v1/downloads/", {
       params: { query: { filter: "active" } },
     });
-    if (error || !data) throw new Error("could not load active downloads", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load active downloads", { cause: error });
+    }
     return data.data.length;
   },
 });
@@ -59,7 +65,9 @@ const pendingImportsQuery = queryOptions({
   queryKey: ["nav", "import-pending"],
   queryFn: async (): Promise<number> => {
     const { data, error } = await api.GET("/api/v1/library/import/pending");
-    if (error || !data) throw new Error("could not load pending imports", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load pending imports", { cause: error });
+    }
     return data.pending;
   },
 });
@@ -69,7 +77,9 @@ const pendingRequestsQuery = queryOptions({
   queryKey: ["nav", "requests-pending"],
   queryFn: async (): Promise<number> => {
     const { data, error } = await api.GET("/api/v1/requests/stats");
-    if (error || !data) throw new Error("could not load request stats", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load request stats", { cause: error });
+    }
     return data.pending;
   },
 });
@@ -87,7 +97,9 @@ const executingJobsQuery = queryOptions({
     const { data, error } = await api.GET("/api/v1/system/jobs", {
       params: { query: { limit: 1 } },
     });
-    if (error || !data) throw new Error("could not load jobs", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load jobs", { cause: error });
+    }
     return data.executing;
   },
 });
@@ -128,8 +140,9 @@ export const pluginPagesQuery = queryOptions({
   queryKey: ["plugins", "pages"],
   queryFn: async () => {
     const { data, error, response } = await api.GET("/api/v1/plugins/pages");
-    if (!response.ok || error || !data)
+    if (!response.ok || error || !data) {
       throw new Error("could not load plugin pages", { cause: error });
+    }
     return data;
   },
   staleTime: 30_000,

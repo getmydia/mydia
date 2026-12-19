@@ -65,6 +65,8 @@ export const countryName = (code: string): string => NAMES.get(code) ?? code;
 
 /** Flag emoji for an uppercase alpha-2 code (regional indicator symbols); anything else is empty. */
 export function countryFlag(code: string): string {
-  if (!/^[A-Z]{2}$/.test(code)) return "";
+  if (!/^[A-Z]{2}$/.test(code)) {
+    return "";
+  }
   return String.fromCodePoint(...[...code].map((c) => c.charCodeAt(0) - 65 + 0x1f1e6));
 }

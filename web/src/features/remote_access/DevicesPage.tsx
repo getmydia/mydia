@@ -39,12 +39,18 @@ function lastSeen(
   now = Date.now(),
 ): string {
   const diff = Math.floor((now - new Date(iso).getTime()) / 1000);
-  if (diff < 60) return t("just now");
-  if (diff < 3600) return t.nt("%{count} min ago", "%{count} min ago", Math.floor(diff / 60));
-  if (diff < 86_400)
+  if (diff < 60) {
+    return t("just now");
+  }
+  if (diff < 3600) {
+    return t.nt("%{count} min ago", "%{count} min ago", Math.floor(diff / 60));
+  }
+  if (diff < 86_400) {
     return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
-  if (diff < 604_800)
+  }
+  if (diff < 604_800) {
     return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
+  }
   return formatDisplay(iso, "datetime", display);
 }
 

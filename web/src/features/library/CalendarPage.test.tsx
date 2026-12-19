@@ -126,7 +126,7 @@ test("missing_panel_is_agenda_and_editors_only", async () => {
   expect(panel).toBeInTheDocument();
   expect(screen.getByText("Breaking Bad")).toBeInTheDocument();
   expect(screen.getByText("Showing 1 of 3 missing items.")).toBeInTheDocument();
-  first.router.navigate({ href: "/calendar?view=month" });
+  await first.router.navigate({ href: "/calendar?view=month" });
   await waitFor(() =>
     expect(
       screen.queryByText("Aired in the last 30 days, monitored, and not downloaded."),

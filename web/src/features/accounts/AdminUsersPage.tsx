@@ -43,7 +43,9 @@ function usersQuery(search: Search) {
       const { data, error } = await api.GET("/api/v1/accounts/users", {
         params: { query: { q: search.q, role: search.role } },
       });
-      if (error || !data) throw new Error("could not load users", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load users", { cause: error });
+      }
       return data;
     },
   };
@@ -76,7 +78,9 @@ export function AdminUsersPage() {
     }
   }, [search.q]);
   useEffect(() => {
-    if (q === pushed.current) return;
+    if (q === pushed.current) {
+      return;
+    }
     const timer = setTimeout(() => {
       pushed.current = q;
       void navigate({
@@ -94,7 +98,9 @@ export function AdminUsersPage() {
     retry: false,
     queryFn: async (): Promise<Record<string, RequestStats>> => {
       const { data, error } = await api.GET("/api/v1/requests/stats");
-      if (error || !data) throw new Error("could not load request statistics", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load request statistics", { cause: error });
+      }
       return Object.fromEntries(data.users.map((u) => [u.user_id, u]));
     },
   });
@@ -509,7 +515,9 @@ function PasswordModeToggle({
 }
 
 function ErrorLine({ text }: { text: string | null }) {
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
   return (
     <div role="alert" className="alert alert-error mb-4">
       <span>{text}</span>
@@ -550,8 +558,8 @@ function CreateUserModal({
       });
       check(response.ok && !!data, error);
       // The secret goes to component state, never into the mutation cache.
-      setGenerated(data!.generated_password ?? null);
-      return !!data!.generated_password;
+      setGenerated(data.generated_password ?? null);
+      return !!data.generated_password;
     },
     gcTime: 0,
     onSuccess: (hasPassword) => {
@@ -776,7 +784,9 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
     onError: (e: Error) => {
       if (e.message === "This user has no local password to reset") {
         onFail(t("This user has no local password to reset"));
-      } else setError(e.message || t("Failed to reset password"));
+      } else {
+        setError(e.message || t("Failed to reset password"));
+      }
     },
   });
 

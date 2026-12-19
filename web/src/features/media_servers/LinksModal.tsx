@@ -41,7 +41,9 @@ const linkName = (link: UserLinkView): string =>
 
 function suggestionFor(account: RemoteAccountView, users: AdminUser[], taken: Set<string>): string {
   const name = (account.name ?? "").trim().toLowerCase();
-  if (!name) return "";
+  if (!name) {
+    return "";
+  }
   const match = users.find((u) => (u.username ?? "").trim().toLowerCase() === name);
   return match && !taken.has(match.id) ? match.id : "";
 }
@@ -53,7 +55,9 @@ function initialMapping(
 ): Record<string, string> {
   const byAccount = new Map<string, string>();
   for (const link of links) {
-    if (link.remote_user_id) byAccount.set(link.remote_user_id, link.user_id);
+    if (link.remote_user_id) {
+      byAccount.set(link.remote_user_id, link.user_id);
+    }
   }
   const taken = new Set(byAccount.values());
   const result: Record<string, string> = {};
@@ -64,7 +68,9 @@ function initialMapping(
     } else {
       const suggestion = suggestionFor(account, users, taken);
       result[account.id] = suggestion;
-      if (suggestion) taken.add(suggestion);
+      if (suggestion) {
+        taken.add(suggestion);
+      }
     }
   }
   return result;
@@ -126,7 +132,9 @@ export function LinksModal({
   const userList = users.data ?? [];
 
   useEffect(() => {
-    if (!accounts.data) return;
+    if (!accounts.data) {
+      return;
+    }
     setMapping(initialMapping(accounts.data, links.data ?? [], users.data ?? []));
   }, [accounts.data, links.data, users.data]);
 
@@ -270,7 +278,9 @@ export function LinksModal({
 
   const onSubmitLink = (e: FormEvent) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form) {
+      return;
+    }
     if (!form.editing && !form.userId) {
       setFlash({ kind: "error", text: t("Choose a Mydia user for this link.") });
       return;
@@ -318,6 +328,7 @@ export function LinksModal({
             )}
           </div>
           {status.isPending && (
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
             <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
           )}
           {status.isError && (
@@ -462,6 +473,7 @@ export function LinksModal({
             </button>
           </div>
           {links.isPending && (
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
             <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
           )}
           {links.isError && (

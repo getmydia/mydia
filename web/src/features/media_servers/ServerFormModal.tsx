@@ -104,7 +104,9 @@ export function ServerFormModal({
       enabled,
       connection_settings: connectionSettings,
     };
-    if (token.trim()) input.token = token;
+    if (token.trim()) {
+      input.token = token;
+    }
     save.mutate(input);
   };
 
@@ -218,6 +220,7 @@ export function ServerFormModal({
                   </label>
 
                   <div>
+                    {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
                     <label className="label">
                       <span className="label-text text-sm">{t("Sync Direction")}</span>
                     </label>

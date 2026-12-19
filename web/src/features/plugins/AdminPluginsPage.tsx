@@ -86,9 +86,13 @@ export function AdminPluginsPage() {
 
   const approvalMutation = useMutation({
     mutationFn: async (next: Approval): Promise<unknown> => {
-      if (next.kind === "installed") return approvePlugin(next.slug);
+      if (next.kind === "installed") {
+        return approvePlugin(next.slug);
+      }
       const item = next.item;
-      if (!item) throw new Error("missing catalog item");
+      if (!item) {
+        throw new Error("missing catalog item");
+      }
       return installEntry({
         package_url: item.package_url,
         integrity: item.integrity,
@@ -144,10 +148,15 @@ export function AdminPluginsPage() {
   const pluginList = installed.data ?? [];
 
   const settingsDisabledReason = (plugin: PluginConfig): string | null => {
-    if (plugin.pending_approval) return t("Approve this plugin before editing its settings");
-    if (plugin.multi_instance && !plugin.has_settings)
+    if (plugin.pending_approval) {
+      return t("Approve this plugin before editing its settings");
+    }
+    if (plugin.multi_instance && !plugin.has_settings) {
       return t("Configured per server on Media servers");
-    if (!plugin.has_settings) return t("This plugin has no configurable settings");
+    }
+    if (!plugin.has_settings) {
+      return t("This plugin has no configurable settings");
+    }
     return null;
   };
 
@@ -177,6 +186,7 @@ export function AdminPluginsPage() {
       </p>
 
       {installed.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {installed.isError && (

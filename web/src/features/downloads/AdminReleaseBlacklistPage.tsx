@@ -73,8 +73,12 @@ export function AdminReleaseBlacklistPage() {
   };
 
   const expiresLabel = (row: ReleaseBlacklistView) => {
-    if (row.expires_at == null) return t("forever");
-    if (new Date(row.expires_at).getTime() < Date.now()) return t("expired");
+    if (row.expires_at == null) {
+      return t("forever");
+    }
+    if (new Date(row.expires_at).getTime() < Date.now()) {
+      return t("expired");
+    }
     return formatDisplayDateTime(row.expires_at, display);
   };
 
@@ -197,7 +201,9 @@ export function AdminReleaseBlacklistPage() {
                   icon="lock-closed"
                   title={t("Block forever")}
                   onClick={() => {
-                    if (window.confirm(t("Block this release forever?"))) blockForever.mutate(row);
+                    if (window.confirm(t("Block this release forever?"))) {
+                      blockForever.mutate(row);
+                    }
                   }}
                 />
               )}
@@ -207,8 +213,9 @@ export function AdminReleaseBlacklistPage() {
                 title={t("Remove")}
                 destructive
                 onClick={() => {
-                  if (window.confirm(t("Remove this release from the blacklist?")))
+                  if (window.confirm(t("Remove this release from the blacklist?"))) {
                     remove.mutate(row);
+                  }
                 }}
               />
             </>

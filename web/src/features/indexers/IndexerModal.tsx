@@ -17,7 +17,9 @@ import { errorText } from "./presentation";
 
 function parseOptionalInt(value: string): number | null {
   const trimmed = value.trim();
-  if (trimmed === "") return null;
+  if (trimmed === "") {
+    return null;
+  }
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
 }
@@ -26,7 +28,9 @@ function settingsRecord(detail: IndexerDetail | null): Record<string, unknown> {
   const record: Record<string, unknown> = {};
   const settings = detail?.connection_settings;
   if (typeof settings === "object" && settings !== null && !Array.isArray(settings)) {
-    for (const [key, value] of Object.entries(settings)) record[key] = value;
+    for (const [key, value] of Object.entries(settings)) {
+      record[key] = value;
+    }
   }
   return record;
 }
@@ -34,8 +38,12 @@ function settingsRecord(detail: IndexerDetail | null): Record<string, unknown> {
 function initialSettingsValue(detail: IndexerDetail | null, key: string): string {
   const settings = settingsRecord(detail);
   const value = settings[key];
-  if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return String(value);
+  }
   return "";
 }
 
@@ -62,6 +70,7 @@ export function IndexerModal({
     return (
       <Modal id="indexer-modal" title={title} subtitle={subtitle} onClose={onClose}>
         <div className="flex justify-center py-8">
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
           <span className="loading loading-spinner" aria-label={t("Loading...")} />
         </div>
       </Modal>
@@ -139,12 +148,16 @@ function IndexerForm({
 
   const buildBody = (): IndexerConfigInput => {
     const settings = settingsRecord(existing);
-    if (isNewznab) settings.api_path = apiPath.trim() || "/api";
+    if (isNewznab) {
+      settings.api_path = apiPath.trim() || "/api";
+    }
     if (timeout.trim() === "") {
       delete settings.timeout;
     } else {
       const parsed = Number(timeout);
-      if (Number.isFinite(parsed)) settings.timeout = parsed;
+      if (Number.isFinite(parsed)) {
+        settings.timeout = parsed;
+      }
     }
     const parsedCategories = categories
       .split(",")

@@ -50,6 +50,8 @@ function Modal({
         </h3>
         {children}
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
@@ -77,7 +79,9 @@ export function PasskeysSection({
     queryKey: ["profile", "passkeys"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/accounts/me/passkeys");
-      if (error || !data) throw new ApiFailure(message(error), error);
+      if (error || !data) {
+        throw new ApiFailure(message(error), error);
+      }
       return data;
     },
   });
@@ -89,8 +93,9 @@ export function PasskeysSection({
       const options = await api.POST("/api/v1/accounts/me/passkeys/options", {
         body: { password },
       });
-      if (options.error || !options.data)
+      if (options.error || !options.data) {
         throw new ApiFailure(message(options.error), options.error);
+      }
       if (typeof navigator === "undefined" || !navigator.credentials?.create) {
         throw new ApiFailure(t("Passkeys are not supported in this browser"), undefined);
       }
@@ -98,7 +103,9 @@ export function PasskeysSection({
       const created = (await navigator.credentials.create({
         publicKey: decodeCreationOptions(raw),
       })) as CreatedCredential | null;
-      if (!created) throw new ApiFailure(t("Passkey registration was cancelled"), undefined);
+      if (!created) {
+        throw new ApiFailure(t("Passkey registration was cancelled"), undefined);
+      }
       const { data, error } = await api.POST("/api/v1/accounts/me/passkeys", {
         body: {
           credential: encodeRegistration(
@@ -107,7 +114,9 @@ export function PasskeysSection({
           name: name.trim() || null,
         },
       });
-      if (error || !data) throw new ApiFailure(message(error), error);
+      if (error || !data) {
+        throw new ApiFailure(message(error), error);
+      }
       return data;
     },
     onSuccess: () => {
@@ -124,12 +133,16 @@ export function PasskeysSection({
 
   const rename = useMutation({
     mutationFn: async () => {
-      if (!renameTarget) return;
+      if (!renameTarget) {
+        return;
+      }
       const { error, response } = await api.PATCH("/api/v1/accounts/me/passkeys/{id}", {
         params: { path: { id: renameTarget.id } },
         body: { name: renameValue.trim() },
       });
-      if (!response.ok) throw new ApiFailure(message(error), error);
+      if (!response.ok) {
+        throw new ApiFailure(message(error), error);
+      }
     },
     onSuccess: () => {
       setRenameTarget(null);
@@ -142,12 +155,16 @@ export function PasskeysSection({
 
   const remove = useMutation({
     mutationFn: async () => {
-      if (!deleteTarget) return;
+      if (!deleteTarget) {
+        return;
+      }
       const { error, response } = await api.DELETE("/api/v1/accounts/me/passkeys/{id}", {
         params: { path: { id: deleteTarget.id } },
         body: { password: deletePassword },
       });
-      if (!response.ok) throw new ApiFailure(message(error), error);
+      if (!response.ok) {
+        throw new ApiFailure(message(error), error);
+      }
     },
     onSuccess: () => {
       setDeleteTarget(null);
@@ -391,7 +408,9 @@ export function OidcSection({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!oidcEnabled || user.auth_type === "oidc") return null;
+  if (!oidcEnabled || user.auth_type === "oidc") {
+    return null;
+  }
   const unlink = async () => {
     setBusy(true);
     setError(null);
@@ -402,7 +421,9 @@ export function OidcSection({
         credentials: "same-origin",
       });
       const response = await fetch(request);
-      if (!response.ok) throw new Error(t("Could not unlink your OpenID Connect account"));
+      if (!response.ok) {
+        throw new Error(t("Could not unlink your OpenID Connect account"));
+      }
       queryClient.setQueryData<User | null>(meQuery.queryKey, (current) =>
         current ? { ...current, auth_type: "local" } : current,
       );

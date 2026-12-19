@@ -21,6 +21,7 @@ export function PosterRail({
 }) {
   return (
     <div className="@container">
+      {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
       <div
         id={id}
         data-scroll-rail
@@ -70,6 +71,7 @@ export function PosterFigure({
         {overlay}
       </figure>
       {Array.from({ length: 8 }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
         <div key={i} />
       ))}
     </div>
@@ -103,6 +105,7 @@ export function PosterCardRailSkeleton({
     <PosterRail id={id} role="status" label={t("Loading titles")}>
       {Array.from({ length: count }, (_, i) => (
         <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: static skeleton cards with no identity beyond position
           key={i}
           data-skeleton-card
           className={`flex-shrink-0 ${variant === "backdrop" ? BACKDROP_CARD_FLUID : RAIL_CARD_FLUID}`}

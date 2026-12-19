@@ -25,7 +25,9 @@ const keysQuery = {
   queryKey: ["admin", "api-keys"],
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/accounts/api-keys");
-    if (error || !data) throw new Error("could not load API keys", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load API keys", { cause: error });
+    }
     return data;
   },
 };
@@ -245,15 +247,18 @@ function CreateKeyModal({
       });
       check(response.ok && !!data, error);
       // The secret goes to component state, never into the mutation cache.
-      onCreated(data!.plain_key);
+      onCreated(data.plain_key);
     },
     gcTime: 0,
     onError: () => setError(t("Could not create the key")),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) setError(t("can't be blank"));
-    else create.mutate();
+    if (!name.trim()) {
+      setError(t("can't be blank"));
+    } else {
+      create.mutate();
+    }
   };
 
   return (

@@ -27,9 +27,13 @@ export function formatDisplay(
   preset: Preset,
   display: TimeDisplay,
 ): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   let parts: Record<string, string>;
   try {
     parts = partsOf(date, display.timeZone, display.clock);
@@ -41,8 +45,12 @@ export function formatDisplay(
       ? `${parts.hour}:${parts.minute} ${parts.dayPeriod}`
       : `${parts.hour}:${parts.minute}`;
   const day = `${parts.month} ${parts.day}, ${parts.year}`;
-  if (preset === "date") return day;
-  if (preset === "time") return time;
+  if (preset === "date") {
+    return day;
+  }
+  if (preset === "time") {
+    return time;
+  }
   return `${day}, ${time}`;
 }
 
@@ -59,6 +67,8 @@ function partsOf(date: Date, timeZone: string, clock: "h12" | "h24"): Record<str
   }).formatToParts(date)) {
     out[part.type] = part.value;
   }
-  if (out.dayPeriod) out.dayPeriod = out.dayPeriod.toUpperCase();
+  if (out.dayPeriod) {
+    out.dayPeriod = out.dayPeriod.toUpperCase();
+  }
   return out;
 }

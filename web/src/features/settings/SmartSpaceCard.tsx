@@ -19,12 +19,16 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
     queryKey: ["admin", "smart-space-users"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/accounts/users", { params: { query: {} } });
-      if (error || !data) throw new Error("could not load users", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load users", { cause: error });
+      }
       return data;
     },
   });
   const [draft, setDraft] = useState<Record<string, string>>({});
-  if (!enabled || !unit || !grace || !watchedBy || !users) return null;
+  if (!enabled || !unit || !grace || !watchedBy || !users) {
+    return null;
+  }
   const usernames = (people.data ?? [])
     .map((u) => u.username)
     .filter((n): n is string => typeof n === "string" && n !== "")
@@ -37,7 +41,9 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     for (const row of [enabled, unit, grace, watchedBy, users]) {
-      if (!row.editable || draft[row.key] === undefined) continue;
+      if (!row.editable || draft[row.key] === undefined) {
+        continue;
+      }
       onSave(row.key, draft[row.key]);
     }
     setDraft({});
@@ -153,6 +159,7 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
             <span className="text-xs opacity-60">
               {t("Used when the rule above is Selected people.")}
             </span>
+            {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
             <div
               id="smart-space-selected-users"
               className="filter"

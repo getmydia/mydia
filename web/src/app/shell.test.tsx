@@ -177,7 +177,9 @@ class FakeEventSource {
     this.closed = true;
   }
   emit(type: string) {
-    for (const fn of this.listeners.get(type) ?? []) fn(new MessageEvent(type, { data: "{}" }));
+    for (const fn of this.listeners.get(type) ?? []) {
+      fn(new MessageEvent(type, { data: "{}" }));
+    }
   }
 }
 

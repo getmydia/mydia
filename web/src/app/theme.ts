@@ -53,9 +53,13 @@ function resolve() {
   root.dataset.themeMode = mode;
   root.dataset.theme = id;
   root.dataset.colorScheme = slot;
-  if (radius === "theme") delete root.dataset.radius;
-  else root.dataset.radius = radius;
-  root.style.backgroundColor = slot === "dark" ? DARK[id]! : LIGHT[id]!;
+  if (radius === "theme") {
+    delete root.dataset.radius;
+  } else {
+    root.dataset.radius = radius;
+  }
+  // `id` was picked from the keys of the slot's map, so the lookup always hits.
+  root.style.backgroundColor = (slot === "dark" ? DARK[id] : LIGHT[id]) ?? "";
 }
 
 const MIRROR = "mydia-theme";
@@ -68,12 +72,15 @@ const MIRROR = "mydia-theme";
 function readMirror(): ThemePrefs {
   try {
     const m = JSON.parse(localStorage.getItem(MIRROR) ?? "null") as Record<string, unknown> | null;
-    if (!m || !MODES.includes(m.mode as string)) return {};
+    if (!m || !MODES.includes(m.mode as string)) {
+      return {};
+    }
     if (
       !(typeof m.light === "string" && m.light in LIGHT) ||
       !(typeof m.dark === "string" && m.dark in DARK)
-    )
+    ) {
       return {};
+    }
     return { theme: m.mode, light_theme: m.light, dark_theme: m.dark, radius: m.radius };
   } catch {
     return {};
@@ -112,5 +119,7 @@ export function applyTheme(prefs: ThemePrefs, source: "user" | "default" = "user
     media.addEventListener?.("change", resolve);
   }
   resolve();
-  if (source === "user") writeMirror();
+  if (source === "user") {
+    writeMirror();
+  }
 }

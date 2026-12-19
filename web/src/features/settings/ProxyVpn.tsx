@@ -32,7 +32,9 @@ export function ProxySection({ rows, onSave }: { rows: Rows; onSave: Save }) {
   const urlRow = rows["proxy.url"];
   const bypassRow = rows["proxy.bypass"];
   const targetRow = rows["proxy.target"];
-  if (!urlRow) return null;
+  if (!urlRow) {
+    return null;
+  }
   const url = show(urlRow.value);
   const bypass = show(bypassRow?.value);
   const vpn = show(targetRow?.value) === "vpn";
@@ -140,10 +142,15 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
     ];
     for (const [key, value, current] of changes) {
       // The password shows as ****: submitted unchanged, the saved one is kept.
-      if (value !== current && !(key === "proxy.url" && value === mask(show(current))))
+      if (value !== current && !(key === "proxy.url" && value === mask(show(current)))) {
         onSave(key, value);
+      }
     }
     onClose();
+  };
+  const sourceBadge = (key: string) => {
+    const row = get(key);
+    return row ? <ConfigSourceBadge source={row.source} size="xs" /> : null;
   };
   const sourceHint = (key: string) =>
     locked(key) ? (
@@ -166,9 +173,7 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
         <div>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{t("Send requests through")}</span>
-            {get("proxy.target") && (
-              <ConfigSourceBadge source={get("proxy.target")!.source} size="xs" />
-            )}
+            {sourceBadge("proxy.target")}
             {sourceHint("proxy.target")}
           </div>
           <SelectField
@@ -214,7 +219,7 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
         <div>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{t("Proxy URL")}</span>
-            {get("proxy.url") && <ConfigSourceBadge source={get("proxy.url")!.source} size="xs" />}
+            {sourceBadge("proxy.url")}
             {sourceHint("proxy.url")}
           </div>
           <Field
@@ -233,9 +238,7 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
         <div>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{t("Bypass")}</span>
-            {get("proxy.bypass") && (
-              <ConfigSourceBadge source={get("proxy.bypass")!.source} size="xs" />
-            )}
+            {sourceBadge("proxy.bypass")}
             {sourceHint("proxy.bypass")}
           </div>
           <Field
@@ -269,7 +272,9 @@ export function VpnSection({ rows, onSave }: { rows: Rows; onSave: Save }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const enabled = rows["vpn.enabled"];
-  if (!enabled) return null;
+  if (!enabled) {
+    return null;
+  }
   const vpnRows = Object.values(rows).filter((r): r is Row => !!r && r.key.startsWith("vpn."));
   return (
     <AdminSection id="vpn-settings" title={t("Built-in VPN")} icon="shield-check">

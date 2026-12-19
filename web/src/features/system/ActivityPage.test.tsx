@@ -69,8 +69,9 @@ class FakeEventSource {
   }
   close() {}
   emit(type: string, data: unknown) {
-    for (const fn of this.listeners.get(type) ?? [])
+    for (const fn of this.listeners.get(type) ?? []) {
       fn(new MessageEvent(type, { data: JSON.stringify(data) }));
+    }
   }
 }
 

@@ -12,7 +12,9 @@ const MASK_CSS =
   "vertical-align:middle;display:inline-block;width:1.5rem;height:1.5rem}}";
 
 function ensureMaskStyle() {
-  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
+  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
+    return;
+  }
   const el = document.createElement("style");
   el.id = STYLE_ID;
   el.textContent = MASK_CSS;
@@ -26,7 +28,9 @@ function ensureMaskStyle() {
 export function HeroIcon({ name, className }: { name: string; className?: string }) {
   const key = name.startsWith("hero-") ? name.slice(5) : name;
   const svg = HEROICONS[key];
-  if (!svg) return null;
+  if (!svg) {
+    return null;
+  }
   ensureMaskStyle();
   const mask = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   // Longhands only: the `mask` shorthand would reset the layered `mask-repeat`.

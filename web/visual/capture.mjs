@@ -17,15 +17,30 @@ export function resolvePath(template, ids) {
 }
 
 function locatorFor(page, spec) {
-  if (typeof spec === "string") return page.locator(spec);
-  if (!spec || typeof spec !== "object") throw new Error(`bad locator ${JSON.stringify(spec)}`);
-  if (spec.role) return page.getByRole(spec.role, { name: spec.name, exact: Boolean(spec.exact) });
-  if (spec.label) return page.getByLabel(spec.label, { exact: Boolean(spec.exact) });
-  if (spec.text) return page.getByText(spec.text, { exact: Boolean(spec.exact) });
-  if (spec.placeholder)
+  if (typeof spec === "string") {
+    return page.locator(spec);
+  }
+  if (!spec || typeof spec !== "object") {
+    throw new Error(`bad locator ${JSON.stringify(spec)}`);
+  }
+  if (spec.role) {
+    return page.getByRole(spec.role, { name: spec.name, exact: Boolean(spec.exact) });
+  }
+  if (spec.label) {
+    return page.getByLabel(spec.label, { exact: Boolean(spec.exact) });
+  }
+  if (spec.text) {
+    return page.getByText(spec.text, { exact: Boolean(spec.exact) });
+  }
+  if (spec.placeholder) {
     return page.getByPlaceholder(spec.placeholder, { exact: Boolean(spec.exact) });
-  if (spec.testId) return page.getByTestId(spec.testId);
-  if (spec.css) return page.locator(spec.css);
+  }
+  if (spec.testId) {
+    return page.getByTestId(spec.testId);
+  }
+  if (spec.css) {
+    return page.locator(spec.css);
+  }
   throw new Error(`unknown locator ${JSON.stringify(spec)}`);
 }
 
@@ -37,7 +52,9 @@ export function maskSelectorsFor(screen, side) {
     }
     const selector =
       side === "elixir" ? mask.elixirSelector || mask.selector : mask.spaSelector || mask.selector;
-    if (selector) out.push(selector);
+    if (selector) {
+      out.push(selector);
+    }
   }
   return out;
 }
@@ -62,9 +79,13 @@ export function attachRequestTracker(page) {
   });
 
   const done = (request) => {
-    if (ignored.has(request)) return;
+    if (ignored.has(request)) {
+      return;
+    }
     inFlight = Math.max(0, inFlight - 1);
-    if (inFlight === 0) idleSince = Date.now();
+    if (inFlight === 0) {
+      idleSince = Date.now();
+    }
   };
 
   page.on("requestfinished", done);
@@ -74,7 +95,9 @@ export function attachRequestTracker(page) {
     async quiet({ quietMs = 450, timeoutMs = 12000 } = {}) {
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
-        if (inFlight === 0 && Date.now() - idleSince >= quietMs) return;
+        if (inFlight === 0 && Date.now() - idleSince >= quietMs) {
+          return;
+        }
         await page.waitForTimeout(50);
       }
     },
@@ -112,7 +135,9 @@ async function waitForImages(page) {
         }).length;
       })
       .catch(() => 0);
-    if (pending === 0) return;
+    if (pending === 0) {
+      return;
+    }
     await page.waitForTimeout(150);
   }
 }
@@ -135,7 +160,9 @@ export async function waitForReady(page, tracker) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page
     .evaluate(async () => {
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
     })
     .catch(() => {});
   await tracker.quiet();
@@ -153,7 +180,9 @@ export async function waitForReady(page, tracker) {
 }
 
 async function applyMasks(page, selectors) {
-  if (selectors.length === 0) return [];
+  if (selectors.length === 0) {
+    return [];
+  }
   return page
     .evaluate((list) => {
       const counts = [];
@@ -173,12 +202,18 @@ export async function extractModel(page) {
   return page.evaluate(() => {
     const visible = (el) => {
       const style = getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0)
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) === 0
+      ) {
         return false;
+      }
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     };
     const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
+    // biome-ignore lint/performance/useDomNodeTextContent: innerText is the rendered text (line breaks per block, hidden nodes skipped) that the model is split from; textContent would change the captured lines
     const raw = document.body.innerText || "";
     const lines = raw
       .split(/\n+/)
@@ -195,26 +230,41 @@ export async function extractModel(page) {
         const tag = el.tagName.toLowerCase();
         let role = el.getAttribute("role");
         if (!role) {
-          if (tag === "a") role = "link";
-          else if (tag === "button") role = "button";
-          else if (tag === "select") role = "combobox";
-          else if (tag === "input" || tag === "textarea") role = "textbox";
-          else role = "button";
+          if (tag === "a") {
+            role = "link";
+          } else if (tag === "button") {
+            role = "button";
+          } else if (tag === "select") {
+            role = "combobox";
+          } else if (tag === "input" || tag === "textarea") {
+            role = "textbox";
+          } else {
+            role = "button";
+          }
         }
         let name = el.getAttribute("aria-label") || el.getAttribute("title") || "";
-        if (!name && tag === "input") name = el.getAttribute("placeholder") || el.value || "";
-        if (!name && tag === "select")
+        if (!name && tag === "input") {
+          name = el.getAttribute("placeholder") || el.value || "";
+        }
+        if (!name && tag === "select") {
           name = (el.options[el.selectedIndex] && el.options[el.selectedIndex].text) || "";
-        if (!name) name = el.innerText || el.getAttribute("placeholder") || "";
+        }
+        if (!name) {
+          // biome-ignore lint/performance/useDomNodeTextContent: the accessible name is the rendered text; textContent would add hidden and <script>/<style> text to the captured model
+          name = el.innerText || el.getAttribute("placeholder") || "";
+        }
         const href = tag === "a" ? el.getAttribute("href") : null;
         const out = { role, name: norm(name) };
-        if (href) out.href = href;
+        if (href) {
+          out.href = href;
+        }
         return out;
       })
       .slice(0, 400);
 
     const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6"))
       .filter(visible)
+      // biome-ignore lint/performance/useDomNodeTextContent: headings are captured as rendered (CSS-hidden parts skipped); textContent would change the model
       .map((el) => ({ level: el.tagName.toLowerCase(), text: norm(el.innerText) }))
       .slice(0, 120);
 
@@ -244,7 +294,9 @@ export async function extractModel(page) {
       "data-radius",
       "data-theme-source",
     ]) {
-      if (root.hasAttribute(attr)) rootAttrs[attr] = root.getAttribute(attr);
+      if (root.hasAttribute(attr)) {
+        rootAttrs[attr] = root.getAttribute(attr);
+      }
     }
 
     return { title: document.title, rootAttrs, text, lines, controls, headings, landmarks };
@@ -256,7 +308,9 @@ export async function createContextForSide(
   { baseUrl, viewportName, colorScheme = "dark", storageState },
 ) {
   const viewport = VIEWPORTS[viewportName];
-  if (!viewport) throw new Error(`unknown viewport "${viewportName}"`);
+  if (!viewport) {
+    throw new Error(`unknown viewport "${viewportName}"`);
+  }
 
   const context = await browser.newContext({
     viewport,
@@ -271,15 +325,21 @@ export async function createContextForSide(
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
-    if (url.startsWith("data:") || url.startsWith("blob:")) return route.continue();
+    if (url.startsWith("data:") || url.startsWith("blob:")) {
+      return route.continue();
+    }
     let parsed;
     try {
       parsed = new URL(url);
     } catch {
       return route.abort();
     }
-    if (parsed.origin === baseOrigin) return route.continue();
-    if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") return route.continue();
+    if (parsed.origin === baseOrigin) {
+      return route.continue();
+    }
+    if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") {
+      return route.continue();
+    }
     if (request.resourceType() === "image") {
       return route.fulfill({
         status: 200,
@@ -365,7 +425,7 @@ export async function captureScreen({
     result.screenshots = { viewport: viewportPng, full: fullPng };
     result.model = model;
   } catch (error) {
-    result.errors.push(String(error && error.message ? error.message : error));
+    result.errors.push(String(error?.message ? error.message : error));
     try {
       const dir = path.join(outDir, side);
       fs.mkdirSync(dir, { recursive: true });

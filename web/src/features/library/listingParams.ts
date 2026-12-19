@@ -117,14 +117,20 @@ const sortKeys = (kind: ListingKind): SortKey[] =>
 
 /** The router parses `true` and `42` out of the query string; read them back as text. */
 function text(v: unknown): string | undefined {
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (typeof v === "string") {
+    return v;
+  }
+  if (typeof v === "number" || typeof v === "boolean") {
+    return String(v);
+  }
   return undefined;
 }
 
 function shown(v: unknown): number {
   const s = text(v);
-  if (s === undefined || !/^[+-]?\d+$/.test(s)) return FIRST_PAGE;
+  if (s === undefined || !/^[+-]?\d+$/.test(s)) {
+    return FIRST_PAGE;
+  }
   return Math.min(Math.max(Number.parseInt(s, 10), FIRST_PAGE), MAX_SHOWN);
 }
 
@@ -156,14 +162,30 @@ export function parseParams(raw: Record<string, unknown>, kind: ListingKind): Li
 /** `ListingParams.to_query/1` for the router: default values are left out. */
 export function toSearch(p: ListingParams): ListingSearch {
   const s: ListingSearch = {};
-  if (p.q !== "") s.q = p.q;
-  if (p.library) s.library = p.library;
-  if (p.progress) s.progress = p.progress;
-  if (p.monitored !== null) s.monitored = p.monitored;
-  if (p.quality) s.quality = p.quality;
-  if (p.sort !== DEFAULT_SORT) s.sort = p.sort;
-  if (p.letter) s.letter = p.letter;
-  if (p.shown !== FIRST_PAGE) s.shown = p.shown;
+  if (p.q !== "") {
+    s.q = p.q;
+  }
+  if (p.library) {
+    s.library = p.library;
+  }
+  if (p.progress) {
+    s.progress = p.progress;
+  }
+  if (p.monitored !== null) {
+    s.monitored = p.monitored;
+  }
+  if (p.quality) {
+    s.quality = p.quality;
+  }
+  if (p.sort !== DEFAULT_SORT) {
+    s.sort = p.sort;
+  }
+  if (p.letter) {
+    s.letter = p.letter;
+  }
+  if (p.shown !== FIRST_PAGE) {
+    s.shown = p.shown;
+  }
   return s;
 }
 
@@ -176,7 +198,9 @@ export function toRemembered(p: ListingParams): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of REMEMBERED_KEYS) {
     const v = s[key];
-    if (v !== undefined) out[key] = String(v);
+    if (v !== undefined) {
+      out[key] = String(v);
+    }
   }
   return out;
 }
@@ -201,7 +225,9 @@ function stringPairs(v: unknown): v is Record<string, string> {
 
 /** `LibraryListingState.get/2`: the saved pairs for a page, or `{}` when missing or malformed. */
 export function savedEntry(listing: unknown, kind: ListingKind): Record<string, string> {
-  if (typeof listing !== "object" || listing === null) return {};
+  if (typeof listing !== "object" || listing === null) {
+    return {};
+  }
   const entry = (listing as Record<string, unknown>)[pageKey(kind)];
   return stringPairs(entry) ? entry : {};
 }
@@ -214,7 +240,11 @@ export function savedEntry(listing: unknown, kind: ListingKind): Record<string, 
 export function withSavedEntry(listing: unknown, kind: ListingKind, pairs: Record<string, string>) {
   const out: Record<string, Record<string, string>> = {};
   if (typeof listing === "object" && listing !== null && !Array.isArray(listing)) {
-    for (const [key, entry] of Object.entries(listing)) if (stringPairs(entry)) out[key] = entry;
+    for (const [key, entry] of Object.entries(listing)) {
+      if (stringPairs(entry)) {
+        out[key] = entry;
+      }
+    }
   }
   out[pageKey(kind)] = pairs;
   return out;
@@ -231,11 +261,19 @@ export function restoreSearch(
   kind: ListingKind,
 ): ListingSearch | null {
   const saved = savedEntry(listing, kind);
-  if (Object.keys(saved).length === 0 || listingInUrl(raw)) return null;
+  if (Object.keys(saved).length === 0 || listingInUrl(raw)) {
+    return null;
+  }
   const merged: Record<string, unknown> = { ...raw };
-  for (const key of REMEMBERED_KEYS) if (saved[key] !== undefined) merged[key] = saved[key];
+  for (const key of REMEMBERED_KEYS) {
+    if (saved[key] !== undefined) {
+      merged[key] = saved[key];
+    }
+  }
   const restored = parseParams(merged, kind);
-  if (Object.keys(toRemembered(restored)).length === 0) return null;
+  if (Object.keys(toRemembered(restored)).length === 0) {
+    return null;
+  }
   return toSearch(restored);
 }
 
@@ -249,11 +287,15 @@ export function windowStart(
   letter: string | null,
   sort: SortKey,
 ): number {
-  if (!letter || !LETTERS.includes(letter) || Object.keys(offsets).length === 0) return 0;
+  if (!letter || !LETTERS.includes(letter) || Object.keys(offsets).length === 0) {
+    return 0;
+  }
   const order = sort === "title_desc" ? [...LETTERS].reverse() : LETTERS;
   for (const l of order.slice(order.indexOf(letter))) {
     const offset = offsets[l];
-    if (offset !== undefined) return offset;
+    if (offset !== undefined) {
+      return offset;
+    }
   }
   return 0;
 }

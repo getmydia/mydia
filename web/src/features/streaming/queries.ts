@@ -56,8 +56,9 @@ export const candidatesQuery = (type: PlayType, id: string) => ({
       params: { path: { content_type: type, id } },
       headers: { "X-Mydia-Device-Profile": await deviceProfileHeader() },
     });
-    if (error || !data)
+    if (error || !data) {
       throw new Error("could not load the streaming candidates", { cause: error });
+    }
     return data;
   },
 });
@@ -75,8 +76,9 @@ export const hlsSessionQuery = (type: PlayType, id: string, strategy: string) =>
         ? await api.GET("/api/v1/stream/movie/{id}", { params: { path: { id }, query } })
         : await api.GET("/api/v1/stream/episode/{id}", { params: { path: { id }, query } });
     const body = data as { hls_url?: string; duration?: number | null } | undefined;
-    if (error || !body?.hls_url)
+    if (error || !body?.hls_url) {
       throw new Error("could not start the HLS session", { cause: error });
+    }
     return { hls_url: body.hls_url, duration: body.duration };
   },
 });
@@ -88,8 +90,12 @@ export const episodeContextQuery = (id: string) => ({
     const { data, response } = await api.GET("/api/v1/playback/episode/{id}/context", {
       params: { path: { id } },
     });
-    if (response.status === 404) return null;
-    if (!data) throw new Error("could not load the episode");
+    if (response.status === 404) {
+      return null;
+    }
+    if (!data) {
+      throw new Error("could not load the episode");
+    }
     return data;
   },
 });

@@ -242,7 +242,9 @@ export type AdminNavGates = { playerEnabled: boolean };
 /** The page registered under `key`. Throws for an unknown key. */
 export function adminPage(key: AdminPageKey): AdminNavPage {
   const page = ADMIN_PAGES.find((p) => p.key === key);
-  if (!page) throw new Error(`unknown admin page ${key}`);
+  if (!page) {
+    throw new Error(`unknown admin page ${key}`);
+  }
   return page;
 }
 
@@ -261,7 +263,11 @@ export function visiblePages(hub: AdminHub, gates: AdminNavGates): AdminNavPage[
  * hub has an ungated page, so there always is one.
  */
 export function hubLandingPath(hub: AdminHub, gates: AdminNavGates): string {
-  return visiblePages(hub, gates)[0]!.path;
+  const [first] = visiblePages(hub, gates);
+  if (!first) {
+    throw new Error(`admin hub ${hub} has no visible page`);
+  }
+  return first.path;
 }
 
 /** The page whose path is exactly `path`, or undefined. */

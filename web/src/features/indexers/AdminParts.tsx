@@ -31,6 +31,7 @@ export function StatsWindowToggle({
     ["week", t("7d")],
   ];
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div id="indexer-stats-window" className="join" role="group" aria-label={t("Stats window")}>
       {windows.map(([value, label]) => (
         <button
@@ -59,9 +60,15 @@ function successPercent(summary: SearchStatsSummary): number | null {
 }
 
 function rateClass(percent: number | null): string {
-  if (percent === null) return "text-base-content/50";
-  if (percent >= HEALTHY_PERCENT) return "text-success";
-  if (percent >= DEGRADED_PERCENT) return "text-warning";
+  if (percent === null) {
+    return "text-base-content/50";
+  }
+  if (percent >= HEALTHY_PERCENT) {
+    return "text-success";
+  }
+  if (percent >= DEGRADED_PERCENT) {
+    return "text-warning";
+  }
   return "text-error";
 }
 
@@ -187,7 +194,9 @@ export function CooldownBadge({
   until: string | null | undefined;
 }) {
   const t = useT();
-  if (!until || Date.parse(until) <= Date.now()) return null;
+  if (!until || Date.parse(until) <= Date.now()) {
+    return null;
+  }
   const time = new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <span id={`indexer-cooldown-${indexerId}`} className="badge badge-warning badge-sm">
@@ -533,9 +542,13 @@ export function FlareSolverrModal({
   const save = useMutation({
     mutationFn: async () => {
       for (const key of FLARESOLVERR_KEYS) {
-        if (rows?.[key]?.source === "environment_variable") continue;
+        if (rows?.[key]?.source === "environment_variable") {
+          continue;
+        }
         const next = form?.[key] ?? "";
-        if (next !== String(rows?.[key]?.value ?? "")) await saveFlaresolverrSetting(key, next);
+        if (next !== String(rows?.[key]?.value ?? "")) {
+          await saveFlaresolverrSetting(key, next);
+        }
       }
     },
     onSuccess: async () => {

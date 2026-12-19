@@ -41,7 +41,9 @@ const dashboardQuery = {
   queryKey: dashboardKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/streaming/dashboard");
-    if (error || !data) throw new Error("could not load the dashboard", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load the dashboard", { cause: error });
+    }
     return data;
   },
   refetchInterval: REFRESH_MS,
@@ -53,7 +55,9 @@ const statsQuery = (days: number) => ({
     const { data, error } = await api.GET("/api/v1/system/playback-stats", {
       params: { query: { days } },
     });
-    if (error || !data) throw new Error("could not load the playback stats", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load the playback stats", { cause: error });
+    }
     return data;
   },
   refetchInterval: REFRESH_MS,
@@ -62,24 +66,38 @@ const statsQuery = (days: number) => ({
 /** `elapsed_label/1`. */
 function elapsed(t: T, iso: string, now = Date.now()): string {
   const diff = Math.floor((now - new Date(iso).getTime()) / 1000);
-  if (diff < 60) return t("under a minute");
-  if (diff < 3600) return t("%{count}m", { count: Math.floor(diff / 60) });
-  if (diff < 86_400) return t("%{count}h", { count: Math.floor(diff / 3600) });
+  if (diff < 60) {
+    return t("under a minute");
+  }
+  if (diff < 3600) {
+    return t("%{count}m", { count: Math.floor(diff / 60) });
+  }
+  if (diff < 86_400) {
+    return t("%{count}h", { count: Math.floor(diff / 3600) });
+  }
   return t("%{count}d", { count: Math.floor(diff / 86_400) });
 }
 
 /** `relative_time/1`. */
 function ago(t: T, iso: string, now = Date.now()): string {
   const diff = Math.floor((now - new Date(iso).getTime()) / 1000);
-  if (diff < 60) return t("Just now");
-  if (diff < 3600) return t("%{count}m ago", { count: Math.floor(diff / 60) });
-  if (diff < 86_400) return t("%{count}h ago", { count: Math.floor(diff / 3600) });
+  if (diff < 60) {
+    return t("Just now");
+  }
+  if (diff < 3600) {
+    return t("%{count}m ago", { count: Math.floor(diff / 60) });
+  }
+  if (diff < 86_400) {
+    return t("%{count}h ago", { count: Math.floor(diff / 3600) });
+  }
   return t("%{count}d ago", { count: Math.floor(diff / 86_400) });
 }
 
 /** `format_clock/1`. */
 function clock(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return "--:--";
+  if (seconds === null || seconds === undefined) {
+    return "--:--";
+  }
   const total = Math.trunc(seconds);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
@@ -118,6 +136,27 @@ function DashSection({
   );
 }
 
+/** One stat tile of `kpi_row/1`. */
+function Tile({
+  id,
+  title,
+  value,
+  desc,
+}: {
+  id: string;
+  title: string;
+  value: number;
+  desc?: string | false;
+}) {
+  return (
+    <div id={id} className="stat rounded-box bg-base-200 shadow-sm">
+      <div className="stat-title">{title}</div>
+      <div className="stat-value text-2xl">{value}</div>
+      {desc && <div className="stat-desc">{desc}</div>}
+    </div>
+  );
+}
+
 /** `kpi_row/1`. */
 function Kpis({
   active,
@@ -134,23 +173,6 @@ function Kpis({
   const yesterday = plays(stat.at(-2));
   const week = stat.slice(-7).reduce((n, d) => n + plays(d), 0);
   const prior = stat.slice(-14, -7).reduce((n, d) => n + plays(d), 0);
-  const Tile = ({
-    id,
-    title,
-    value,
-    desc,
-  }: {
-    id: string;
-    title: string;
-    value: number;
-    desc?: string | false;
-  }) => (
-    <div id={id} className="stat rounded-box bg-base-200 shadow-sm">
-      <div className="stat-title">{title}</div>
-      <div className="stat-value text-2xl">{value}</div>
-      {desc && <div className="stat-desc">{desc}</div>}
-    </div>
-  );
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <Tile
@@ -187,13 +209,17 @@ const statusLabel = (t: T, s: string) =>
 
 /** `mode_label`: what the stream costs the server; a direct play has no plan. */
 function modeLabel(t: T, s: Session): string {
-  if (s.mode === "direct" || !s.plan) return t.pt("playback mode", "Direct Play");
+  if (s.mode === "direct" || !s.plan) {
+    return t.pt("playback mode", "Direct Play");
+  }
   return s.plan.encode_video ? t.pt("playback mode", "Transcode") : t.pt("playback mode", "Remux");
 }
 
 /** `mode_class/1`: direct play is green, a copy blue, an encode warning. */
 function modeClass(s: Session): string {
-  if (s.mode === "direct" || !s.plan) return "badge-success";
+  if (s.mode === "direct" || !s.plan) {
+    return "badge-success";
+  }
   return s.plan.encode_video ? "badge-warning" : "badge-info";
 }
 
@@ -204,7 +230,9 @@ function planLines(t: T, s: Session) {
     res: t.pt("resolution abbreviation", "Res"),
     audio: t("Audio"),
   };
-  if (!p) return { video: null, resolution: null, audio: null, label };
+  if (!p) {
+    return { video: null, resolution: null, audio: null, label };
+  }
   const video = p.video_codec
     ? p.encode_video
       ? p.video_codec
@@ -339,8 +367,10 @@ export function PlaysChart({
     : [];
   const stride = Math.max(Math.floor((days.length - 1) / (X_TICK_COUNT - 1)), 1);
   const xTicks: { label: string; x: number }[] = [];
-  for (let i = 0; days.length && i <= days.length - 1; i += stride) {
-    xTicks.push({ label: dayLabel(days[i]!.date), x: round2(i * slot + slot / 2) });
+  for (const [i, day] of days.entries()) {
+    if (i % stride === 0) {
+      xTicks.push({ label: dayLabel(day.date), x: round2(i * slot + slot / 2) });
+    }
   }
   return (
     <AdminSection
@@ -374,6 +404,7 @@ export function PlaysChart({
             ))}
           </div>
           <div className="min-w-0 flex-1">
+            {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
             <svg
               viewBox={`0 0 ${CHART_W} ${CHART_H}`}
               preserveAspectRatio="none"
@@ -485,8 +516,12 @@ export function AdminDashboardPage() {
       const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", {
         params: { path: { id } },
       });
-      if (response.status === 404) throw new Error("not found");
-      if (!response.ok) throw new Error("failed");
+      if (response.status === 404) {
+        throw new Error("not found");
+      }
+      if (!response.ok) {
+        throw new Error("failed");
+      }
     },
     onSuccess: () => setFlash({ kind: "info", text: t("Transcode job cancelled") }),
     onError: (e) =>
@@ -503,7 +538,9 @@ export function AdminDashboardPage() {
     queries: recentPlays.map((p) => ({
       queryKey: ["library", "item-title", p.resource_type, p.resource_id] as const,
       queryFn: async (): Promise<string | null> => {
-        if (p.resource_type !== "media_item") return null;
+        if (p.resource_type !== "media_item") {
+          return null;
+        }
         const { data } = await api.GET("/api/v1/library/items/{id}", {
           params: { path: { id: p.resource_id } },
         });
@@ -641,9 +678,12 @@ const ROW = "p-3 flex items-center gap-3 hover:bg-base-200/50 transition-colors"
 
 /** `job_status_tone/1`: the icon, its colour and the badge of a transcode job's status. */
 function jobTone(status: string): { icon: HeroName; text: string; badge: string } {
-  if (status === "ready")
+  if (status === "ready") {
     return { icon: "check-circle", text: "text-success", badge: "badge-success" };
-  if (status === "failed") return { icon: "x-circle", text: "text-error", badge: "badge-error" };
+  }
+  if (status === "failed") {
+    return { icon: "x-circle", text: "text-error", badge: "badge-error" };
+  }
   return { icon: "arrow-path", text: "text-info", badge: "badge-info" };
 }
 
@@ -660,7 +700,9 @@ function RecentJob({ job }: { job: Job }) {
       const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", {
         params: { path: { id: job.id } },
       });
-      if (!response.ok && response.status !== 404) throw new Error("failed");
+      if (!response.ok && response.status !== 404) {
+        throw new Error("failed");
+      }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: dashboardKey }),
   });
@@ -691,7 +733,9 @@ function RecentJob({ job }: { job: Job }) {
           title={label}
           aria-label={label}
           onClick={() => {
-            if (job.status === "ready" && !window.confirm(t("Delete this file?"))) return;
+            if (job.status === "ready" && !window.confirm(t("Delete this file?"))) {
+              return;
+            }
             remove.mutate();
           }}
         >

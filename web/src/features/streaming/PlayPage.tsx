@@ -57,7 +57,9 @@ function useProgressSaver(type: PlayType, id: string) {
         type === "movie"
           ? await api.POST("/api/v1/playback/movie/{id}", init)
           : await api.POST("/api/v1/playback/episode/{id}", init);
-      if (error) throw new Error("could not save the progress", { cause: error });
+      if (error) {
+        throw new Error("could not save the progress", { cause: error });
+      }
     },
     // Bars on the detail page and the listing follow what was just watched.
     onSuccess: () => {
@@ -98,8 +100,12 @@ const detailQuery = (id: string) => ({
     const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
       params: { path: { id } },
     });
-    if (response.status === 404) return null;
-    if (error || !data) throw new Error("could not load the media item", { cause: error });
+    if (response.status === 404) {
+      return null;
+    }
+    if (error || !data) {
+      throw new Error("could not load the media item", { cause: error });
+    }
     return data;
   },
 });
@@ -120,7 +126,9 @@ type PlayInfo = {
 /** `get_subtitle("movie", …)`: the year and the runtime, "2021 • 2h 10m". */
 function movieSubtitle(item: Detail): string {
   const parts: string[] = [];
-  if (item.year) parts.push(String(item.year));
+  if (item.year) {
+    parts.push(String(item.year));
+  }
   const runtime = item.runtime ?? 0;
   if (runtime > 0) {
     const hours = Math.floor(runtime / 60);
@@ -142,9 +150,13 @@ function usePlayInfo(type: PlayType, id: string): PlayLookup {
   const show = useQuery({ ...detailQuery(showId ?? ""), enabled: type === "episode" && !!showId });
 
   if (type === "movie") {
-    if (movie.isPending && !movie.isError) return { state: "loading" };
+    if (movie.isPending && !movie.isError) {
+      return { state: "loading" };
+    }
     const item = movie.data;
-    if (!item) return { state: "missing" };
+    if (!item) {
+      return { state: "missing" };
+    }
     return {
       state: "ready",
       info: {
@@ -159,16 +171,21 @@ function usePlayInfo(type: PlayType, id: string): PlayLookup {
       },
     };
   }
-  if (context.data === null) return { state: "missing" };
-  if (!context.data || !show.data)
+  if (context.data === null) {
+    return { state: "missing" };
+  }
+  if (!context.data || !show.data) {
     return show.isError || context.isError ? { state: "missing" } : { state: "loading" };
+  }
   const item = show.data;
   const episodes = item.seasons
     .flatMap((season) => season.episodes)
     .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
   const index = episodes.findIndex((episode) => episode.id === id);
   const episode = episodes[index];
-  if (!episode) return { state: "missing" };
+  if (!episode) {
+    return { state: "missing" };
+  }
   const label = `S${episode.season_number}E${episode.episode_number}`;
   const upcoming = episodes[index + 1];
   return {
@@ -228,7 +245,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   // The first candidate this browser can play, once the server's list is in.
   const list = candidates.data?.candidates;
   useEffect(() => {
-    if (!list) return;
+    if (!list) {
+      return;
+    }
     let cancelled = false;
     void pickCandidate(list).then((picked) => !cancelled && setCandidate(picked));
     return () => {
@@ -295,7 +314,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
     Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (knownDuration ?? 0);
   const saveNow = (video: HTMLVideoElement, keepalive = false) => {
     const duration = durationOf(video);
-    if (duration <= 0 || video.currentTime <= 0 || !state.current.resumed) return;
+    if (duration <= 0 || video.currentTime <= 0 || !state.current.resumed) {
+      return;
+    }
     state.current.lastSaved = video.currentTime;
     save.mutate({ position: video.currentTime, duration, keepalive });
   };
@@ -304,9 +325,12 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   saveRef.current = saveNow;
 
   // Attach the source: hls.js for HLS strategies, else the element itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new source (or the saved position arriving) restarts playback
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !source || savedPosition === undefined) return;
+    if (!video || !source || savedPosition === undefined) {
+      return;
+    }
     state.current.resumed = false;
     state.current.lastSaved = 0;
     startPosition.current = savedPosition;
@@ -314,7 +338,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
     const sessionId = hls ? sessionIdOf(source) : null;
     if (sessionId) {
       const pending = pendingTerminations.get(sessionId);
-      if (pending) clearTimeout(pending);
+      if (pending) {
+        clearTimeout(pending);
+      }
       pendingTerminations.delete(sessionId);
     }
     if (hls && Hls.isSupported()) {
@@ -327,10 +353,14 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
         setLevel(-1);
       });
       player.on(Hls.Events.ERROR, (_event, data) => {
-        if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) player?.startLoad();
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) player?.recoverMediaError();
-        else {
+        if (!data.fatal) {
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          player?.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          player?.recoverMediaError();
+        } else {
           setFailure(t("Fatal error playing video"));
           player?.destroy();
         }
@@ -358,18 +388,24 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   }, [source, hls, savedPosition === undefined]);
 
   // Progress: every 10 s while playing, on pause and end, and when leaving the page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listeners attach once per source; the handlers read live state through refs
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     const stop = () => {
-      if (state.current.timer) clearInterval(state.current.timer);
+      if (state.current.timer) {
+        clearInterval(state.current.timer);
+      }
       state.current.timer = null;
     };
     const onPlay = () => {
       stop();
       state.current.timer = setInterval(() => {
-        if (!video.paused && shouldSaveProgress(video.currentTime, state.current.lastSaved))
+        if (!video.paused && shouldSaveProgress(video.currentTime, state.current.lastSaved)) {
           saveRef.current(video);
+        }
       }, PROGRESS_INTERVAL_MS);
     };
     const onPause = () => {
@@ -403,7 +439,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   // Autoplay starts muted (as browsers require); the saved volume and speed come back from localStorage.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     const savedVolume = Number(localStorage.getItem(VOLUME_KEY));
     if (localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(savedVolume)) {
       video.volume = Math.min(1, Math.max(0, savedVolume / 100));
@@ -418,12 +456,18 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
 
   // Seek to the saved position once, when the video can play (`canplay`).
   const onCanPlay = (video: HTMLVideoElement) => {
-    if (state.current.resumed) return;
+    if (state.current.resumed) {
+      return;
+    }
     const duration = durationOf(video);
-    if (duration <= 0) return;
+    if (duration <= 0) {
+      return;
+    }
     state.current.resumed = true;
     const position = resumePosition(startPosition.current, duration);
-    if (position > 0) video.currentTime = position;
+    if (position > 0) {
+      video.currentTime = position;
+    }
     setReady(true);
     void video.play().catch(() => undefined);
   };
@@ -431,25 +475,36 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   // === Control bar actions ===
   const withVideo = (action: (video: HTMLVideoElement) => void) => () => {
     const video = videoRef.current;
-    if (video) action(video);
+    if (video) {
+      action(video);
+    }
   };
   const togglePlay = () => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     interacted.current = true;
     // Unmute on the first interaction when the autoplay started muted.
     if (video.muted && !video.paused) {
       video.muted = false;
       setMuted(false);
     }
-    if (video.paused) void video.play().catch(() => undefined);
-    else video.pause();
+    if (video.paused) {
+      void video.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
   };
   const skip = (seconds: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     if (seconds > 0) {
-      if (hasMetadata) video.currentTime = Math.min(video.currentTime + seconds, duration);
+      if (hasMetadata) {
+        video.currentTime = Math.min(video.currentTime + seconds, duration);
+      }
     } else {
       video.currentTime = Math.max(video.currentTime + seconds, 0);
     }
@@ -461,7 +516,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   });
   const changeVolume = (value: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     interacted.current = true;
     setVolume(value);
     video.volume = value / 100;
@@ -471,23 +528,31 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   };
   const seekPercent = (value: number) => {
     const video = videoRef.current;
-    if (video && hasMetadata && duration) video.currentTime = (value / 100) * duration;
+    if (video && hasMetadata && duration) {
+      video.currentTime = (value / 100) * duration;
+    }
   };
   const changeSpeed = (speed: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     video.playbackRate = speed;
     setPlaybackRate(speed);
     localStorage.setItem(SPEED_KEY, String(speed));
   };
   const changeQuality = (next: number) => {
-    if (hlsRef.current) hlsRef.current.currentLevel = next;
+    if (hlsRef.current) {
+      hlsRef.current.currentLevel = next;
+    }
     setLevel(next);
   };
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement)
+    if (!document.fullscreenElement) {
       void frameRef.current?.requestFullscreen?.().catch(() => undefined);
-    else void document.exitFullscreen();
+    } else {
+      void document.exitFullscreen();
+    }
   };
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
@@ -498,14 +563,18 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   // Controls hide after three seconds of playing without the pointer moving.
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHide = () => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (hideTimer.current) {
+      clearTimeout(hideTimer.current);
+    }
     hideTimer.current = null;
   };
   const resetHide = (isPlaying: boolean) => {
     clearHide();
-    if (isPlaying)
+    if (isPlaying) {
       hideTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
+    }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear the hide timer on unmount only
   useEffect(() => clearHide, []);
 
   // === TV show features ===
@@ -518,9 +587,13 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   const [countdownLeft, setCountdownLeft] = useState(COUNTDOWN_SECONDS);
 
   const playNext = () => {
-    if (!next) return;
+    if (!next) {
+      return;
+    }
     const video = videoRef.current;
-    if (video) saveRef.current(video);
+    if (video) {
+      saveRef.current(video);
+    }
     void router.navigate({ to: "/play/$type/$id", params: { type: "episode", id: next.id } });
   };
   const cancelNext = () => {
@@ -529,12 +602,16 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   };
 
   const checkShowFeatures = (video: HTMLVideoElement) => {
-    if (type !== "episode" || !info || !video.duration) return;
+    if (type !== "episode" || !info || !video.duration) {
+      return;
+    }
     const time = video.currentTime;
     if (info.introStart !== null && info.introEnd !== null) {
       setIntroVisible(time >= info.introStart && time < info.introEnd);
     }
-    if (info.creditsStart !== null) setCreditsVisible(time >= info.creditsStart);
+    if (info.creditsStart !== null) {
+      setCreditsVisible(time >= info.creditsStart);
+    }
     if (next && !shownNext.current) {
       const pastCredits = info.creditsStart !== null && time >= info.creditsStart;
       if ((time / video.duration) * 100 > 90 || pastCredits) {
@@ -552,13 +629,19 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   };
   const skipCredits = () => {
     const video = videoRef.current;
-    if (next) playNext();
-    else if (video) video.currentTime = video.duration;
+    if (next) {
+      playNext();
+    } else if (video) {
+      video.currentTime = video.duration;
+    }
     setCreditsVisible(false);
   };
   // The countdown to the next episode starts when the video ends.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the countdown restarts only when it starts again
   useEffect(() => {
-    if (countdownStart === null) return;
+    if (countdownStart === null) {
+      return;
+    }
     const tick = setInterval(() => {
       const left = Math.max(0, COUNTDOWN_SECONDS * 1000 - (Date.now() - countdownStart));
       setCountdownLeft(Math.ceil(left / 1000));
@@ -575,9 +658,13 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
+        return;
+      }
       const video = videoRef.current;
-      if (!video || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!video || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
       switch (event.key) {
         case " ":
         case "k":
@@ -629,6 +716,7 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
 
   return (
     <div className="flex-1 flex items-center justify-center">
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div
         ref={frameRef}
         id={`video-player-${type}-${id}`}
@@ -666,14 +754,20 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
           onLoadedMetadata={(e) => {
             setHasMetadata(true);
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setBrowserDuration(d);
+            if (Number.isFinite(d) && d > 0) {
+              setBrowserDuration(d);
+            }
           }}
           onDurationChange={(e) => {
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setBrowserDuration(d);
+            if (Number.isFinite(d) && d > 0) {
+              setBrowserDuration(d);
+            }
           }}
           onVolumeChange={(e) => {
-            if (!interacted.current) return;
+            if (!interacted.current) {
+              return;
+            }
             setMuted(e.currentTarget.muted);
             setVolume(e.currentTarget.volume * 100);
           }}
@@ -681,7 +775,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
           onPlaying={() => setBuffering(false)}
           onRateChange={(e) => setPlaybackRate(e.currentTarget.playbackRate)}
           onEnded={() => {
-            if (next) setCountdownStart(Date.now());
+            if (next) {
+              setCountdownStart(Date.now());
+            }
           }}
         >
           {t("Your browser does not support video playback.")}
@@ -759,7 +855,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
 /** `/play/:type/:id`, `playback_live/show.ex`: the immersive browser player for a movie or an episode. */
 export function PlayPage() {
   const { type, id } = useParams({ strict: false }) as { type?: string; id?: string };
-  if (!isPlayType(type) || !id) return <NotFound />;
+  if (!isPlayType(type) || !id) {
+    return <NotFound />;
+  }
   return <PlayScreen key={`${type}:${id}`} type={type} id={id} />;
 }
 
@@ -770,7 +868,9 @@ function PlayScreen({ type, id }: { type: PlayType; id: string }) {
     // Elixir's `page_title` is not translated: "Playing: <title>".
     document.title = `Playing: ${info?.playing ?? ""} · Mydia`;
   }, [info?.playing]);
-  if (lookup.state === "missing") return <NotFound />;
+  if (lookup.state === "missing") {
+    return <NotFound />;
+  }
   return (
     <div className="fixed inset-0 bg-black flex flex-col">
       <div className="absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent p-4 flex items-center gap-4">

@@ -71,6 +71,7 @@ function NameSentence({
     <>
       {lead}
       {rest.map((segment, idx) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: segments of one translated sentence split at the name marker; their position is their identity
         <span key={idx}>
           <strong title={email ?? undefined}>{name}</strong>
           {segment}
@@ -150,6 +151,7 @@ export function AdminRequestsPage() {
       />
 
       {requests.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {requests.isError && (
@@ -459,14 +461,18 @@ function ApproveRequestModal({
           request.media_type === "movie" ? lp.default_for_movies : lp.default_for_series,
         ) ??
         matchingPaths[0];
-      if (def) setLibraryPathId(def.id);
+      if (def) {
+        setLibraryPathId(def.id);
+      }
     }
   }, [libraryPathId, matchingPaths, preferredLibrary, request.media_type]);
 
   useEffect(() => {
     if (!qualityProfileId && profiles.length > 0) {
       const def = profiles.find((qp) => qp.is_default) ?? profiles[0];
-      if (def) setQualityProfileId(def.id);
+      if (def) {
+        setQualityProfileId(def.id);
+      }
     }
   }, [qualityProfileId, profiles]);
 
@@ -614,7 +620,9 @@ function RejectRequestModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = reason.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      return;
+    }
     onSubmit({
       rejection_reason: trimmed,
       admin_notes: adminNotes.trim() || null,

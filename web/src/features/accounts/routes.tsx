@@ -24,7 +24,9 @@ export const accountsRoutes = (parent: AnyRoute) => [
     }),
     beforeLoad: async ({ context }: Ctx) => {
       const bootstrap = await context.queryClient.fetchQuery(bootstrapQuery);
-      if (bootstrap.needs_setup) throw redirect({ to: "/setup" });
+      if (bootstrap.needs_setup) {
+        throw redirect({ to: "/setup" });
+      }
     },
     component: LoginPage,
   }),
@@ -42,7 +44,9 @@ export const accountsRoutes = (parent: AnyRoute) => [
     path: "/setup",
     beforeLoad: async ({ context }: Ctx) => {
       const bootstrap = await context.queryClient.fetchQuery(bootstrapQuery);
-      if (bootstrap.needs_setup) return;
+      if (bootstrap.needs_setup) {
+        return;
+      }
       const me = await context.queryClient.fetchQuery(meQuery);
       throw redirect(me ? { to: "/" } : { to: "/auth/login" });
     },

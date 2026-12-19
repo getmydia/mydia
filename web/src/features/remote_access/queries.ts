@@ -19,7 +19,9 @@ export const devicesQuery = {
   queryKey: devicesKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/remote-access/devices");
-    if (error || !data) throw new Error("could not load the devices", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load the devices", { cause: error });
+    }
     return data;
   },
   refetchInterval: REFRESH_MS,
@@ -29,8 +31,9 @@ export const statusQuery = {
   queryKey: statusKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/remote-access/status");
-    if (error || !data)
+    if (error || !data) {
       throw new Error("could not load the remote access status", { cause: error });
+    }
     return data;
   },
   refetchInterval: REFRESH_MS,
@@ -40,8 +43,9 @@ export const configQuery = {
   queryKey: configKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/remote-access/config");
-    if (error || !data)
+    if (error || !data) {
       throw new Error("could not load the remote access settings", { cause: error });
+    }
     return data;
   },
   refetchInterval: REFRESH_MS,

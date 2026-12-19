@@ -111,7 +111,9 @@ function queryRow(name: string): HTMLElement | null {
 
 function getRow(name: string): HTMLElement {
   const row = queryRow(name);
-  if (!row) throw new Error(`no plugin row named ${name}`);
+  if (!row) {
+    throw new Error(`no plugin row named ${name}`);
+  }
   return row;
 }
 
@@ -688,7 +690,9 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
 
   const sourcesCard = await waitFor(() => {
     const el = document.getElementById("plugin-sources");
-    if (!el) throw new Error("no sources");
+    if (!el) {
+      throw new Error("no sources");
+    }
     return el;
   });
   await within(sourcesCard).findByText("Mydia plugin index");

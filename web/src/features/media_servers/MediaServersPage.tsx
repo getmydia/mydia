@@ -161,8 +161,9 @@ export function MediaServersPage() {
     serverList.map((server, i) => [server.id, linkQueries[i]?.data?.length ?? 0]),
   );
   const confirmDelete = (server: MediaServerConfigView) => {
-    if (window.confirm(t("Are you sure you want to delete this media server?")))
+    if (window.confirm(t("Are you sure you want to delete this media server?"))) {
       deleteMutation.mutate(server);
+    }
   };
 
   return (
@@ -171,10 +172,12 @@ export function MediaServersPage() {
       count={serverList.length}
       actions={
         <div id="add-server-menu" className="dropdown dropdown-end w-full sm:w-auto">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div tabIndex={0} role="button" className="btn btn-sm btn-primary">
             <Hero name="plus" className="w-4 h-4" /> {t("Add server")}
           </div>
           <ul
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
             tabIndex={0}
             className="dropdown-content menu bg-base-100 rounded-box z-10 w-56 p-2 shadow border border-base-300"
           >
@@ -197,6 +200,7 @@ export function MediaServersPage() {
       <FlashBanner flash={flash} />
 
       {configs.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {configs.isError && (

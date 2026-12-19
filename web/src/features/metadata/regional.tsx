@@ -22,7 +22,9 @@ export type Source = {
 
 /** `RegionalSources.sources_for/3`: cinemas for movies, then the user's services. */
 export function sourcesFor(country: string | null, services: Service[], type: TitleType): Source[] {
-  if (!country) return [];
+  if (!country) {
+    return [];
+  }
   const out: Source[] = [];
   if (type === "movie") {
     out.push(
@@ -30,7 +32,9 @@ export function sourcesFor(country: string | null, services: Service[], type: Ti
       { param: "coming_soon", kind: "coming_soon" },
     );
   }
-  for (const s of services) out.push({ param: `service-${s.id}`, kind: "service", name: s.name });
+  for (const s of services) {
+    out.push({ param: `service-${s.id}`, kind: "service", name: s.name });
+  }
   return out;
 }
 
@@ -43,7 +47,9 @@ export const sourceLabel = (t: T, s: Source): string =>
 
 /** The saved `discover_streaming_services` preference, ignoring malformed entries. */
 export function savedServices(value: unknown): Service[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   return value.flatMap((v) => {
     const id = (v as { id?: unknown } | null)?.id;
     const name = (v as { name?: unknown } | null)?.name;
@@ -193,14 +199,18 @@ export function CountrySettings({
       const { data, error } = await api.GET("/api/v1/metadata/regional/services", {
         params: { query: { country: country ?? "" } },
       });
-      if (error || !data) throw new Error("services failed");
+      if (error || !data) {
+        throw new Error("services failed");
+      }
       return data;
     },
   });
   // A new country's services replace the ticks that it does not offer.
   const offered = providers.data;
   useEffect(() => {
-    if (!offered) return;
+    if (!offered) {
+      return;
+    }
     setSelected((prev) => new Set([...prev].filter((id) => offered.some((p) => p.id === id))));
   }, [offered]);
   useEffect(() => {
@@ -211,7 +221,9 @@ export function CountrySettings({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!country) return;
+    if (!country) {
+      return;
+    }
     const ticked = (offered ?? [])
       .filter((p) => selected.has(p.id))
       .map((p) => ({ id: p.id, name: p.name }));
@@ -283,8 +295,11 @@ export function CountrySettings({
                       onChange={(e) =>
                         setSelected((prev) => {
                           const next = new Set(prev);
-                          if (e.target.checked) next.add(p.id);
-                          else next.delete(p.id);
+                          if (e.target.checked) {
+                            next.add(p.id);
+                          } else {
+                            next.delete(p.id);
+                          }
                           return next;
                         })
                       }
@@ -329,6 +344,8 @@ export function CountrySettings({
           </div>
         </form>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );

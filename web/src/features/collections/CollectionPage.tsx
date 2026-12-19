@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { FlashBanner } from "../accounts/adminUi";
 import {
   type Collection,
+  checkedData,
   checkStatus,
   collectionQuery,
   collectionsKey,
@@ -57,14 +58,20 @@ export function CollectionPage() {
   }, [query.isSuccess, collection, navigate, t]);
 
   useEffect(() => {
-    if (collection) document.title = `${collection.name} · Mydia`;
+    if (collection) {
+      document.title = `${collection.name} · Mydia`;
+    }
   }, [collection]);
 
   // `?edit=true` opens the edit dialog for an owner (the cards' pencil).
   const owned = collection?.owned ?? false;
   useEffect(() => {
-    if (!search.edit || !collection) return;
-    if (owned && !collection.is_system) setEditing(true);
+    if (!search.edit || !collection) {
+      return;
+    }
+    if (owned && !collection.is_system) {
+      setEditing(true);
+    }
     // Once: saving must not reopen it.
     void navigate({ to: "/collections/$id", params: { id }, search: {}, replace: true });
   }, [search.edit, collection, owned, navigate, id]);
@@ -76,8 +83,7 @@ export function CollectionPage() {
       const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
         params: { path: { id }, query: { offset: pageParam, limit: PAGE } },
       });
-      checkStatus(response, error);
-      return { ...data!, offset: pageParam };
+      return { ...checkedData(response, data, error), offset: pageParam };
     },
     getNextPageParam: (last) => (last.items.length === PAGE ? last.offset + PAGE : undefined),
     enabled: !!collection,
@@ -92,10 +98,13 @@ export function CollectionPage() {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || !bottomRef.current) return;
+    if (typeof IntersectionObserver === "undefined" || !bottomRef.current) {
+      return;
+    }
     const o = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage)
+      if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage) {
         void items.fetchNextPage();
+      }
     });
     o.observe(bottomRef.current);
     return () => o.disconnect();
@@ -135,8 +144,7 @@ export function CollectionPage() {
       const { data, error, response } = pinned
         ? await api.DELETE("/api/v1/collections/{id}/pin", { params: { path: { id } } })
         : await api.POST("/api/v1/collections/{id}/pin", { params: { path: { id } }, body: {} });
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
     onSuccess: (updated: Collection) => {
       refresh();
@@ -200,8 +208,11 @@ export function CollectionPage() {
   const playAll = async () => {
     try {
       const url = await playAllUrl(id);
-      if (url) window.location.assign(url);
-      else setFlash({ kind: "error", text: t("No playable items in this collection") });
+      if (url) {
+        window.location.assign(url);
+      } else {
+        setFlash({ kind: "error", text: t("No playable items in this collection") });
+      }
     } catch {
       setFlash({ kind: "error", text: t("No playable items in this collection") });
     }
@@ -286,6 +297,7 @@ export function CollectionPage() {
               id="collection-actions-dropdown"
               className="dropdown dropdown-end z-20 ml-auto shrink-0"
             >
+              {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
               <div
                 id="collection-actions-trigger"
                 tabIndex={0}
@@ -295,6 +307,7 @@ export function CollectionPage() {
                 <HeroIcon name="ellipsis-vertical" className="h-5 w-5" />
               </div>
               <ul
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
                 tabIndex={0}
                 className="dropdown-content menu w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
               >
@@ -482,11 +495,14 @@ function AddItemsDialog({
         const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
           params: { path: { id: collectionId }, query: { offset, limit: 500 } },
         });
-        checkStatus(response, error);
-        const page = data!;
-        for (const item of page.items) ids.add(item.id);
+        const page = checkedData(response, data, error);
+        for (const item of page.items) {
+          ids.add(item.id);
+        }
         offset += page.items.length;
-        if (page.items.length === 0 || offset >= page.total) break;
+        if (page.items.length === 0 || offset >= page.total) {
+          break;
+        }
       }
       return ids;
     },
@@ -502,17 +518,17 @@ function AddItemsDialog({
         ),
       );
       const out: Result[] = [];
-      pages.forEach(({ data }, i) =>
-        (data?.rows ?? []).forEach((r) =>
+      kinds.forEach((type, i) => {
+        for (const r of pages[i]?.data?.rows ?? []) {
           out.push({
             id: r.id,
             title: r.title,
             year: r.year ?? null,
-            type: kinds[i]!,
+            type,
             poster: r.poster_path ?? null,
-          }),
-        ),
-      );
+          });
+        }
+      });
       return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20);
     },
   });

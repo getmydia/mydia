@@ -126,7 +126,9 @@ test("status_shows_loading_then_flags_a_failed_path_count", async () => {
   const gate = new Promise<void>((r) => (release = r));
   const stubbed = globalThis.fetch;
   vi.stubGlobal("fetch", async (input: Request) => {
-    if (new URL(input.url).pathname === "/api/v1/system/status") await gate;
+    if (new URL(input.url).pathname === "/api/v1/system/status") {
+      await gate;
+    }
     return stubbed(input);
   });
   renderApp("/admin/status");

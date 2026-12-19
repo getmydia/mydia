@@ -63,10 +63,16 @@ const ROUTE_TITLES: Record<string, () => string> = {
 export function routeTitle(pathname: string): string | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const fixed = ROUTE_TITLES[path];
-  if (fixed) return fixed();
+  if (fixed) {
+    return fixed();
+  }
   // The sign-in pages render under the auth layout, titled "Mydia".
-  if (path.startsWith("/auth/")) return "Mydia";
-  if (/^\/plugins\/[^/]+\/activity$/.test(path)) return t("Activity");
+  if (path.startsWith("/auth/")) {
+    return "Mydia";
+  }
+  if (/^\/plugins\/[^/]+\/activity$/.test(path)) {
+    return t("Activity");
+  }
   return null;
 }
 
@@ -76,6 +82,7 @@ export function routeTitle(pathname: string): string | null {
  * (a passive effect) and never overwrites it.
  */
 export function useRouteTitle(pathname: string, locale: string) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-title when the locale changes, since routeTitle translates
   useLayoutEffect(() => {
     document.title = formatTitle(routeTitle(pathname));
   }, [pathname, locale]);
@@ -88,6 +95,8 @@ export function useRouteTitle(pathname: string, locale: string) {
  */
 export function usePageTitle(title: string | null | undefined) {
   useEffect(() => {
-    if (title) document.title = formatTitle(title);
+    if (title) {
+      document.title = formatTitle(title);
+    }
   }, [title]);
 }

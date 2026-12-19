@@ -7,7 +7,9 @@ const DESCRIPTION_TOGGLE_CHARS = 120;
 export function PluginDescription({ id, text }: { id: string; text: string | null | undefined }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
   const toggle = text.length > DESCRIPTION_TOGGLE_CHARS;
   return (
     <div id={id} className="text-sm text-base-content/70">

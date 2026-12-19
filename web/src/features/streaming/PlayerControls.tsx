@@ -17,7 +17,9 @@ export type NextEpisode = {
 
 /** `formatTime`: `m:ss`, or `h:mm:ss` from an hour up. */
 export function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds)) return "0:00";
+  if (!Number.isFinite(seconds)) {
+    return "0:00";
+  }
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const secs = Math.floor(seconds % 60);
@@ -94,11 +96,15 @@ export function PlayerControls(props: ControlsProps) {
     setMenu(null);
   };
   // `@click.outside="closeSettings"`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attach the outside-click listener while the settings menu is open
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen) {
+      return;
+    }
     const onDown = (event: MouseEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".settings-container"))
+      if (!(event.target instanceof Element) || !event.target.closest(".settings-container")) {
         closeSettings();
+      }
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -298,6 +304,7 @@ export function PlayerControls(props: ControlsProps) {
                     </button>
                   </li>
                   {props.levels.map((height, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the level index is the HLS level id passed to onQuality; heights can repeat
                     <li key={index}>
                       <button
                         type="button"

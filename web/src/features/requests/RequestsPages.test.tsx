@@ -106,7 +106,9 @@ test("my_requests_lists_opens_details_and_filters", async () => {
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/requests/me": (call: Call) => {
-        if (call.path.includes("status=approved")) return { body: [approvedReq] };
+        if (call.path.includes("status=approved")) {
+          return { body: [approvedReq] };
+        }
         return { body: [pendingReq, approvedReq] };
       },
     }),
@@ -329,7 +331,9 @@ test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
   renderRequestsApp("/admin/requests");
   const row = await waitFor(() => {
     const el = document.getElementById(`request-${r1.id}`);
-    if (!el) throw new Error("request row not rendered");
+    if (!el) {
+      throw new Error("request row not rendered");
+    }
     return el;
   });
   fireEvent.click(within(row).getByRole("button", { name: "Approve" }));

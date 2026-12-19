@@ -34,7 +34,9 @@ type Collection = components["schemas"]["CollectionBody"];
 
 function formErrorLines(t: Translate, e: unknown, listType: string): string[] {
   const message = e instanceof ApiFailure ? e.message : "";
-  if (!message) return [t("An error occurred")];
+  if (!message) {
+    return [t("An error occurred")];
+  }
   const fields: [string, string][] = [
     ["name ", t("Name")],
     ["list_url ", configFieldLabel(t, listType) || t("Feed URL")],
@@ -144,7 +146,9 @@ export function ImportListFormModal({
     e.preventDefault();
     setErrors(null);
     const problems: string[] = [];
-    if (!name.trim()) problems.push(`${t("Name")}: ${t("can't be blank")}`);
+    if (!name.trim()) {
+      problems.push(`${t("Name")}: ${t("can't be blank")}`);
+    }
     if (!existing && !type.trim()) {
       problems.push(`${t("List Source")}: ${t("can't be blank")}`);
     }
@@ -211,12 +215,14 @@ export function ImportListFormModal({
                   setType(next);
                   const compatible = compatibleMediaTypes(next);
                   const only = compatible.length === 1 ? compatible[0] : undefined;
-                  if (only && only !== mediaType) setMediaType(only);
+                  if (only && only !== mediaType) {
+                    setMediaType(only);
+                  }
                 }}
               >
-                {SOURCE_OPTIONS.map((option, index) =>
+                {SOURCE_OPTIONS.map((option) =>
                   option.group ? (
-                    <option key={`group-${index}`} value="" disabled>
+                    <option key={`group-${option.label}`} value="" disabled>
                       {t(option.label)}
                     </option>
                   ) : (

@@ -32,7 +32,9 @@ test("activity_lists_media_update", async ({ page }) => {
   // with no reload or refetch of the feed.
   let refetched = false;
   page.on("request", (r) => {
-    if (r.url().includes("/api/v1/system/activity")) refetched = true;
+    if (r.url().includes("/api/v1/system/activity")) {
+      refetched = true;
+    }
   });
   await setMonitored(page.request, false);
   try {

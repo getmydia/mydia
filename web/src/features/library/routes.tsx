@@ -29,10 +29,14 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
     path,
     validateSearch: (s: Record<string, unknown>) => toSearch(parseParams(s, kind)),
     beforeLoad: async ({ context, search, cause }: Ctx) => {
-      if (cause !== "enter") return;
+      if (cause !== "enter") {
+        return;
+      }
       const me = await context.queryClient.fetchQuery(meQuery);
       const restored = restoreSearch(search, me?.preferences.library_listing, kind);
-      if (restored) throw redirect({ to: path, search: restored as never, replace: true });
+      if (restored) {
+        throw redirect({ to: path, search: restored as never, replace: true });
+      }
     },
     component: () => <ListingPage kind={kind} />,
   });

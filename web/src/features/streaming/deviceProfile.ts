@@ -77,12 +77,16 @@ export const browserProbe: Probe = async (kind, contentType) => {
               video: { contentType, width: 1920, height: 1080, bitrate: 10_000_000, framerate: 30 },
             }
           : { type: "file" as const, audio: { contentType } };
-      if ((await capabilities.decodingInfo(config)).supported) return true;
+      if ((await capabilities.decodingInfo(config)).supported) {
+        return true;
+      }
     } catch {
       // Fall through to the older checks.
     }
   }
-  if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported?.(contentType)) return true;
+  if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported?.(contentType)) {
+    return true;
+  }
   try {
     const answer = document.createElement("video").canPlayType(contentType);
     return answer === "probably" || answer === "maybe";
@@ -103,7 +107,9 @@ export async function buildDeviceProfile(probe: Probe = browserProbe): Promise<D
   const codecProfiles: CodecProfile[] = [];
   const containers = new Set<string>();
   for (const codec of VIDEO) {
-    if (!(await probe("video", codec.type))) continue;
+    if (!(await probe("video", codec.type))) {
+      continue;
+    }
     videoCodecs.push(...codec.tokens);
     containers.add(codec.type.startsWith("video/webm") ? "webm" : "mp4");
     if (!(await probe("video", codec.tenBit))) {
@@ -116,7 +122,9 @@ export async function buildDeviceProfile(probe: Probe = browserProbe): Promise<D
       });
     }
   }
-  if (containers.has("mp4")) containers.add("m4v");
+  if (containers.has("mp4")) {
+    containers.add("m4v");
+  }
   const audioCodecs: string[] = [];
   for (const codec of AUDIO) {
     for (const type of codec.types) {
@@ -133,7 +141,9 @@ export async function buildDeviceProfile(probe: Probe = browserProbe): Promise<D
     hdrFormats: hdrFormats(),
   };
   // Omitted when empty, as the Dart client does.
-  if (codecProfiles.length > 0) profile.codecProfiles = codecProfiles;
+  if (codecProfiles.length > 0) {
+    profile.codecProfiles = codecProfiles;
+  }
   return profile;
 }
 

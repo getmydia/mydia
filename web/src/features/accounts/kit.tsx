@@ -31,7 +31,9 @@ const SIZING = /(^|\s)(max-)?[a-z0-9]*:?(w|h|size)-/;
 export function HeroIcon({ name, className }: { name: string; className?: string }) {
   const key = name.startsWith("hero-") ? name.slice(5) : name;
   const icon = HEROICONS[key];
-  if (!icon) return null;
+  if (!icon) {
+    return null;
+  }
   const [size, svg] = icon;
   const mask = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   const style: CSSProperties = {
@@ -58,8 +60,9 @@ export function AppLink({
 }: { to: string; children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   const router = useRouter();
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
+    }
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -236,6 +239,7 @@ export function AdminPage({
       {/* Below xl the current page is one lifted tab that opens the hub's pages. */}
       <nav id="admin-page-switcher" aria-label={navLabel} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}
@@ -522,7 +526,9 @@ export function AdminModal({
 }) {
   const t = useT();
   useEffect(() => {
-    if (!onClose) return;
+    if (!onClose) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -572,6 +578,8 @@ export function AdminModal({
         </div>
         {actions && <AdminModalActions>{actions}</AdminModalActions>}
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );

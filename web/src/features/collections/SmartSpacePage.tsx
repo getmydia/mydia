@@ -7,7 +7,7 @@ import { getLocale, useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { formatFileSize } from "../system/StatusPage";
 import { AdministrationPage } from "./AdminHubChrome";
-import { checkStatus, collectionsKey } from "./api";
+import { checkedData, checkStatus, collectionsKey } from "./api";
 import { HeroIcon } from "./heroIcons";
 
 type Cleanup = components["schemas"]["CleanupBody"];
@@ -50,8 +50,7 @@ export function SmartSpacePage() {
     queryKey: [...smartSpaceKey],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/collections/smart-space");
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: smartSpaceKey });
@@ -89,7 +88,9 @@ export function SmartSpacePage() {
       : episodeCode(c.season_number, c.episode_number);
   const dueLabel = (eligibleAt: string) => {
     const seconds = (new Date(eligibleAt).getTime() - now) / 1000;
-    if (seconds <= 0) return t("next run");
+    if (seconds <= 0) {
+      return t("next run");
+    }
     const days = Math.max(Math.ceil(seconds / 86_400), 1);
     return t.nt("in %{count} day", "in %{count} days", days);
   };

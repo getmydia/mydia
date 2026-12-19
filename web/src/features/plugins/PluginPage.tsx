@@ -19,8 +19,12 @@ const MAX_IDS = 50;
 
 function themeMessage(root: Element | null): { mydia: "theme"; theme: string } | null {
   const scheme = root?.getAttribute("data-color-scheme");
-  if (scheme === "dark") return { mydia: "theme", theme: "mydia-dark" };
-  if (scheme === "light") return { mydia: "theme", theme: "mydia-light" };
+  if (scheme === "dark") {
+    return { mydia: "theme", theme: "mydia-dark" };
+  }
+  if (scheme === "light") {
+    return { mydia: "theme", theme: "mydia-light" };
+  }
   return null;
 }
 
@@ -53,14 +57,18 @@ export function PluginPage() {
 
   const postTheme = () => {
     const message = themeMessage(document.documentElement);
-    if (message) frameRef.current?.contentWindow?.postMessage(message, "*");
+    if (message) {
+      frameRef.current?.contentWindow?.postMessage(message, "*");
+    }
   };
 
   const pendingQuery = useMutation({
     mutationFn: (vars: { ids: string[]; sessionId: string }) =>
       getPending(slug, vars.sessionId, vars.ids),
     onSuccess: (rows) => {
-      if (rows.length > 0) setPending(rows);
+      if (rows.length > 0) {
+        setPending(rows);
+      }
     },
     onError: (_error, vars) => {
       postToFrame({ mydia: "expired", ids: vars.ids });
@@ -115,22 +123,34 @@ export function PluginPage() {
   frameApi.current = {
     pendingOpen: pending !== null && pending.length > 0,
     onConfirm: (ids) => {
-      if (!session) return;
+      if (!session) {
+        return;
+      }
       pendingQuery.mutate({ ids, sessionId: session.session_id });
     },
     postTheme,
   };
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      return;
+    }
     const onMessage = (event: MessageEvent) => {
       const frame = frameRef.current;
-      if (!frame || event.source !== frame.contentWindow) return;
+      if (!frame || event.source !== frame.contentWindow) {
+        return;
+      }
       const data = event.data as { mydia?: unknown; ids?: unknown } | null | undefined;
-      if (!data || data.mydia !== "confirm" || !Array.isArray(data.ids)) return;
-      if (frameApi.current.pendingOpen) return;
+      if (data?.mydia !== "confirm" || !Array.isArray(data.ids)) {
+        return;
+      }
+      if (frameApi.current.pendingOpen) {
+        return;
+      }
       const ids = data.ids.filter((id): id is string => typeof id === "string").slice(0, MAX_IDS);
-      if (ids.length > 0) frameApi.current.onConfirm(ids);
+      if (ids.length > 0) {
+        frameApi.current.onConfirm(ids);
+      }
     };
     window.addEventListener("message", onMessage);
     const observer =
@@ -150,6 +170,7 @@ export function PluginPage() {
   if (sessionQuery.isPending) {
     return (
       <div className="flex items-center justify-center p-10">
+        {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       </div>
     );

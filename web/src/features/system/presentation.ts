@@ -215,9 +215,9 @@ export const PRESENTATION: Record<string, Entry> = {
 };
 
 /** `Presentation.feed_hidden_types/0`. */
-export const FEED_HIDDEN_TYPES = Object.keys(PRESENTATION).filter(
-  (type) => PRESENTATION[type]!.hidden,
-);
+export const FEED_HIDDEN_TYPES = Object.entries(PRESENTATION)
+  .filter(([, presentation]) => presentation.hidden)
+  .map(([type]) => type);
 
 type Metadata = Record<string, unknown>;
 export type EventLike = {
@@ -240,7 +240,7 @@ const humanizeType = (type: string) => capitalize(type.replace(/\./g, " ").repla
 
 /** Elixir `String.capitalize/1`. */
 function capitalize(s: string): string {
-  return s ? s[0]!.toUpperCase() + s.slice(1).toLowerCase() : s;
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
 }
 
 /** `for_event/1` without the detail: the entry, or the severity fallback for an unregistered type. */
@@ -280,9 +280,12 @@ function mediaTypeLabel(t: unknown): string | null {
 }
 
 function episodePart(m: Metadata): string {
-  if (truthy(m.season_number) && truthy(m.episode_number))
+  if (truthy(m.season_number) && truthy(m.episode_number)) {
     return ` S${pad(m.season_number)}E${pad(m.episode_number)}`;
-  if (truthy(m.season_number)) return ` S${pad(m.season_number)}`;
+  }
+  if (truthy(m.season_number)) {
+    return ` S${pad(m.season_number)}`;
+  }
   return "";
 }
 
@@ -293,8 +296,12 @@ function episodeTitleLabel(title: unknown): string {
 }
 
 function humanizeBytes(bytes: number): string {
-  if (bytes >= 1_073_741_824) return `${roundFloat(bytes / 1_073_741_824, 1)} GB`;
-  if (bytes >= 1_048_576) return `${roundFloat(bytes / 1_048_576, 1)} MB`;
+  if (bytes >= 1_073_741_824) {
+    return `${roundFloat(bytes / 1_073_741_824, 1)} GB`;
+  }
+  if (bytes >= 1_048_576) {
+    return `${roundFloat(bytes / 1_048_576, 1)} MB`;
+  }
   return `${bytes} B`;
 }
 
@@ -309,13 +316,23 @@ const resolutionOf = (m: Metadata, prefix: string) => str(or(m[`${prefix}_resolu
 
 /** `RelativeTime.describe/1`: "in 3 days" for a future ISO 8601 timestamp. */
 export function describeFuture(iso: unknown, now: Date = new Date()): string {
-  if (typeof iso !== "string") return "unknown";
+  if (typeof iso !== "string") {
+    return "unknown";
+  }
   const at = Date.parse(iso);
-  if (Number.isNaN(at)) return iso;
+  if (Number.isNaN(at)) {
+    return iso;
+  }
   const diff = Math.trunc((at - now.getTime()) / 1000);
-  if (diff <= 0) return "now";
-  if (diff < 60) return `in ${pluralizeUnit(diff, "second")}`;
-  if (diff < 3600) return `in ${pluralizeUnit(Math.floor(diff / 60), "minute")}`;
+  if (diff <= 0) {
+    return "now";
+  }
+  if (diff < 60) {
+    return `in ${pluralizeUnit(diff, "second")}`;
+  }
+  if (diff < 3600) {
+    return `in ${pluralizeUnit(Math.floor(diff / 60), "minute")}`;
+  }
   if (diff < 86_400) {
     const rounded = Math.round((diff / 3600) * 10) / 10;
     return Number.isInteger(rounded)
@@ -326,14 +343,22 @@ export function describeFuture(iso: unknown, now: Date = new Date()): string {
 }
 
 function backoffReason(reason: unknown): string {
-  if (reason === "no_results") return "no results found";
-  if (reason === "all_filtered") return "all results filtered out";
+  if (reason === "no_results") {
+    return "no results found";
+  }
+  if (reason === "all_filtered") {
+    return "all results filtered out";
+  }
   return typeof reason === "string" ? reason : "search failed";
 }
 
 function backoffResourceType(m: Metadata): string {
-  if (truthy(m.episode_id)) return "episode";
-  if (truthy(m.season_number) && !truthy(m.episode_number)) return `season ${str(m.season_number)}`;
+  if (truthy(m.episode_id)) {
+    return "episode";
+  }
+  if (truthy(m.season_number) && !truthy(m.episode_number)) {
+    return `season ${str(m.season_number)}`;
+  }
   return "show";
 }
 
@@ -391,7 +416,9 @@ const isMap = (v: unknown): v is Metadata =>
 
 /** `Changes.summary/1`. */
 function changesSummary(changes: unknown): string | null {
-  if (!isMap(changes) || Object.keys(changes).length === 0) return null;
+  if (!isMap(changes) || Object.keys(changes).length === 0) {
+    return null;
+  }
   const parts: string[] = [];
   const fields = changes.metadata_fields;
   if (Array.isArray(fields)) {
@@ -403,8 +430,11 @@ function changesSummary(changes: unknown): string | null {
     const remaining = fields.length - 3;
     parts.push(remaining > 0 ? `${names.join(", ")} +${remaining} more` : names.join(", "));
   }
-  for (const key of sortedKeys(changes))
-    if (SIMPLE_CHANGE_FIELDS.includes(key)) parts.push(fieldLabel(key));
+  for (const key of sortedKeys(changes)) {
+    if (SIMPLE_CHANGE_FIELDS.includes(key)) {
+      parts.push(fieldLabel(key));
+    }
+  }
   return parts.length ? parts.join(", ") : null;
 }
 
@@ -463,7 +493,9 @@ export function detail(event: EventLike, now: Date = new Date()): string | null 
         const c = changes[0];
         return `${titleOf(m)}, S${pad(c.season)}E${pad(c.episode)} "${episodeTitleLabel(c.old)}" → "${episodeTitleLabel(c.new)}"`;
       }
-      if (isInt(m.count) && m.count > 1) return `${titleOf(m)}, ${m.count} episode titles updated`;
+      if (isInt(m.count) && m.count > 1) {
+        return `${titleOf(m)}, ${m.count} episode titles updated`;
+      }
       return titleOf(m);
     }
     case "media_file.imported": {
@@ -474,8 +506,9 @@ export function detail(event: EventLike, now: Date = new Date()): string | null 
         : `${title} ${str(descriptor)}`;
     }
     case "media_file.upgraded": {
-      if (m.reason === "language")
+      if (m.reason === "language") {
         return `${titleOf(m)}, audio ${audioOf(m, "old")} to ${audioOf(m, "new")}`;
+      }
       const base = `${titleOf(m)}, ${resolutionOf(m, "old")} to ${resolutionOf(m, "new")}`;
       return truthy(m.delta) ? `${base} (score +${str(m.delta)})` : base;
     }
@@ -574,7 +607,9 @@ export function detail(event: EventLike, now: Date = new Date()): string | null 
     case "plugin.update_available":
       return `${str(or(m.slug, "unknown"))} ${str(or(m.current_version, "unknown"))} to ${str(or(m.latest_version, "unknown"))}`;
   }
-  if (PLAIN_DOWNLOAD_TYPES.includes(event.type)) return titleOf(m);
+  if (PLAIN_DOWNLOAD_TYPES.includes(event.type)) {
+    return titleOf(m);
+  }
   if (PLAYBACK_TYPES.includes(event.type)) {
     const parts = joinPresent([
       truthy(m.completion_percentage) ? `${str(m.completion_percentage)}% watched` : null,

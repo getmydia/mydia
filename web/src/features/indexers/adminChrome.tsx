@@ -85,7 +85,10 @@ export function AdminPage({
   children: ReactNode;
 }) {
   const t = useT();
-  const current = CONFIGURATION_TABS.find((tab) => tab.key === page)!;
+  const current = CONFIGURATION_TABS.find((tab) => tab.key === page);
+  if (!current) {
+    throw new Error(`no Configuration tab for page ${page}`);
+  }
   const hub = t("Configuration");
   const pagesLabel = t("%{hub} pages", { hub });
   return (
@@ -132,6 +135,7 @@ export function AdminPage({
 
       <nav id="admin-page-switcher" aria-label={pagesLabel} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}

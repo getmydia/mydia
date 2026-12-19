@@ -158,7 +158,9 @@ export const qualityProfilesQuery = {
       "/api/v1/quality/profiles",
     );
     check(response.ok, error);
-    if (!data) throw new Error("could not load quality profiles");
+    if (!data) {
+      throw new Error("could not load quality profiles");
+    }
     return data;
   },
 };
@@ -170,7 +172,9 @@ export const customFormatsQuery = {
       "/api/v1/quality/custom-formats",
     );
     check(response.ok, error);
-    if (!data) throw new Error("could not load custom formats");
+    if (!data) {
+      throw new Error("could not load custom formats");
+    }
     return data;
   },
 };
@@ -180,7 +184,9 @@ export async function createQualityProfile(body: QualityProfileInput): Promise<Q
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not create quality profile");
+  if (!data) {
+    throw new Error("could not create quality profile");
+  }
   return data;
 }
 
@@ -196,7 +202,9 @@ export async function updateQualityProfile(
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not update quality profile");
+  if (!data) {
+    throw new Error("could not update quality profile");
+  }
   return data;
 }
 
@@ -219,7 +227,9 @@ export async function setProfileScores(
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not update custom format scores");
+  if (!data) {
+    throw new Error("could not update custom format scores");
+  }
   return data;
 }
 
@@ -237,7 +247,9 @@ export async function createCustomFormat(body: CustomFormatInput): Promise<Custo
     { body },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not create custom format");
+  if (!data) {
+    throw new Error("could not create custom format");
+  }
   return data;
 }
 
@@ -253,7 +265,9 @@ export async function updateCustomFormat(
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not update custom format");
+  if (!data) {
+    throw new Error("could not update custom format");
+  }
   return data;
 }
 
@@ -270,6 +284,8 @@ export async function scoreRelease(body: ScoreReleaseRequest): Promise<ScoreRele
     { body },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not score release");
+  if (!data) {
+    throw new Error("could not score release");
+  }
   return data;
 }

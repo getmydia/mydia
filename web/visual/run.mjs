@@ -47,9 +47,15 @@ const allScreens = catalogScreens.map((screen) => ({ ...defaults, ...screen }));
 const filters = { slice: str(args.slice), screen: str(args.screen) };
 
 function screenMatches(screen) {
-  if (screen.exclude) return false;
-  if (filters.slice && screen.slice !== filters.slice) return false;
-  if (filters.screen && screen.id !== filters.screen) return false;
+  if (screen.exclude) {
+    return false;
+  }
+  if (filters.slice && screen.slice !== filters.slice) {
+    return false;
+  }
+  if (filters.screen && screen.id !== filters.screen) {
+    return false;
+  }
   return true;
 }
 
@@ -89,7 +95,9 @@ for (const screen of selectedScreens) {
   const states = [{ name: "default", steps: [] }, ...(screen.states || [])];
   for (const state of states) {
     for (const viewport of screen.viewports) {
-      if (state.viewports && !state.viewports.includes(viewport)) continue;
+      if (state.viewports && !state.viewports.includes(viewport)) {
+        continue;
+      }
       for (const theme of screen.themes) {
         const slug = `${screen.id}__${state.name}__${viewport}__${theme}`.replace(
           /[^A-Za-z0-9_.-]+/g,
@@ -211,11 +219,17 @@ const browser = await chromium.launch({
 const authCache = new Map();
 
 async function storageStateFor(side, baseUrl, auth) {
-  if (!auth || auth === "none") return undefined;
+  if (!auth || auth === "none") {
+    return undefined;
+  }
   const cacheKey = `${side}|${baseUrl}|${auth}`;
-  if (authCache.has(cacheKey)) return authCache.get(cacheKey);
+  if (authCache.has(cacheKey)) {
+    return authCache.get(cacheKey);
+  }
   const creds = credentials[auth];
-  if (!creds) throw new Error(`no seed credentials for auth "${auth}"`);
+  if (!creds) {
+    throw new Error(`no seed credentials for auth "${auth}"`);
+  }
   const context = await browser.newContext({
     viewport: VIEWPORTS.desktop,
     deviceScaleFactor: 1,
@@ -350,10 +364,12 @@ try {
       modelDiff: null,
     });
 
-    if (elixirResult.errors.length > 0)
+    if (elixirResult.errors.length > 0) {
       result.errors.push(...elixirResult.errors.map((e) => `elixir: ${e}`));
-    if (spaResult.errors.length > 0)
+    }
+    if (spaResult.errors.length > 0) {
       result.errors.push(...spaResult.errors.map((e) => `spa: ${e}`));
+    }
 
     if (result.errors.length === 0) {
       const diffDir = path.join(outDir, "diff");

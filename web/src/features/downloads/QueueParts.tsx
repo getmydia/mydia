@@ -23,7 +23,7 @@ import {
   rowStatusDotClass,
   softStalled,
   statusLabel,
-  summaryOf,
+  type summaryOf,
   type TimeDisplay,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
@@ -90,7 +90,9 @@ export function ClientChip({ id, name, url }: { id: string; name: string; url?: 
 export function ClientShortcut({ urls }: { urls: Record<string, string> }) {
   const t = useT();
   const names = Object.keys(urls).sort();
-  if (names.length === 0) return null;
+  if (names.length === 0) {
+    return null;
+  }
   if (names.length === 1) {
     const name = names[0] as string;
     const label = t("Open %{name}", { name });
@@ -122,6 +124,7 @@ export function ClientShortcut({ urls }: { urls: Record<string, string> }) {
         <span className="hidden sm:inline ml-1">{t("Open client")}</span>
       </button>
       <ul
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
         tabIndex={0}
         className="dropdown-content menu bg-base-100 rounded-box shadow-lg border border-base-300 w-52 p-2"
       >
@@ -146,7 +149,9 @@ export function ClientShortcut({ urls }: { urls: Record<string, string> }) {
 /** `ListComponents.stats_bar/1`. */
 export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> }) {
   const t = useT();
-  if (summary.active <= 0) return null;
+  if (summary.active <= 0) {
+    return null;
+  }
   return (
     <div
       id="downloads-stats"
@@ -315,9 +320,12 @@ export function FilterBar({
   // `/` focuses the search box, as the Elixir `.FocusSearch` hook does.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if ((event.target as Element | null)?.closest("input, textarea, select, [contenteditable]"))
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
         return;
+      }
+      if ((event.target as Element | null)?.closest("input, textarea, select, [contenteditable]")) {
+        return;
+      }
       event.preventDefault();
       searchRef.current?.focus();
     };
@@ -327,7 +335,9 @@ export function FilterBar({
 
   const search = (value: string) => {
     setQ(value);
-    if (timer.current) clearTimeout(timer.current);
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
     timer.current = setTimeout(
       () => onChange({ q: value.trim() === "" ? null : value.trim() }),
       300,
@@ -340,7 +350,9 @@ export function FilterBar({
       className="flex flex-wrap items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (timer.current) clearTimeout(timer.current);
+        if (timer.current) {
+          clearTimeout(timer.current);
+        }
         onChange({ q: q.trim() === "" ? null : q.trim() });
       }}
     >
@@ -451,7 +463,9 @@ export function ActiveFilters({
   onClear: () => void;
 }) {
   const t = useT();
-  if (chips.length === 0) return null;
+  if (chips.length === 0) {
+    return null;
+  }
   return (
     <div id="downloads-active-filters" className="flex flex-wrap items-center gap-2 mb-3">
       {chips.map((chip) => (
@@ -643,6 +657,7 @@ export function DownloadRow({
       <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
           <span
             className={`status status-md shrink-0 ${rowStatusDotClass(download)}`}
             title={dotLabel}
@@ -873,7 +888,9 @@ export function DownloadRow({
 
 function UploadedMetric({ download }: { download: DownloadView }) {
   const t = useT();
-  if (!download.in_client) return null;
+  if (!download.in_client) {
+    return null;
+  }
   return (
     <span
       id={`download-uploaded-${download.id}`}
@@ -936,6 +953,7 @@ export function IssueRow({
       <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
           <span
             className={`status status-md shrink-0 ${statusClass(issue.kind)}`}
             title={kindLabel}

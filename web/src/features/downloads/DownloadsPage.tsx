@@ -195,8 +195,12 @@ function metadataValue(metadata: unknown, key: string): unknown {
 }
 
 function showValue(value: unknown): string | null {
-  if (value === null || value === undefined || value === false || value === "") return null;
-  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (value === null || value === undefined || value === false || value === "") {
+    return null;
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
   return JSON.stringify(value);
 }
 
@@ -251,12 +255,15 @@ export function DownloadsPage() {
 
   const actionError = (e: unknown, fallback: string) => {
     const message = e instanceof ApiFailure ? e.message : "";
-    if (message === "Download not found") dirtyFlash("error", t("That download no longer exists."));
-    else if (message === "removal_in_progress")
+    if (message === "Download not found") {
+      dirtyFlash("error", t("That download no longer exists."));
+    } else if (message === "removal_in_progress") {
       dirtyFlash("info", t("The last removal attempt is still finishing. Try again shortly."));
-    else if (message === "already_imported")
+    } else if (message === "already_imported") {
       dirtyFlash("error", t("That download was already imported"));
-    else dirtyFlash("error", fallback);
+    } else {
+      dirtyFlash("error", fallback);
+    }
   };
 
   const pause = useMutation({
@@ -376,6 +383,10 @@ export function DownloadsPage() {
       void refresh();
     },
   });
+  /** The "apply suggested mapping" action for a download, when it has a suggestion. */
+  const applyMappingAction = (
+    suggestion: { remote_prefix: string; local_prefix: string } | null | undefined,
+  ) => (suggestion ? () => applyMapping.mutate(suggestion) : undefined);
 
   const reject = useMutation({
     mutationFn: rejectDownload,
@@ -387,7 +398,9 @@ export function DownloadsPage() {
           : t("Mydia is removing the download and will search again."),
       );
       setRejectTarget(null);
-      if (detailId === id) setDetailId(null);
+      if (detailId === id) {
+        setDetailId(null);
+      }
       void refresh();
     },
     onError: (e) => {
@@ -402,7 +415,9 @@ export function DownloadsPage() {
     onSuccess: (_, id) => {
       dirtyFlash("info", t("Download removed from history"));
       setDismissTarget(null);
-      if (detailId === id) setDetailId(null);
+      if (detailId === id) {
+        setDetailId(null);
+      }
       void refresh();
     },
     onError: (e) => {
@@ -448,8 +463,11 @@ export function DownloadsPage() {
   const clients = useQuery(clientsQuery());
   const clientUrls = useMemo(() => {
     const urls: Record<string, string> = {};
-    for (const client of clients.data ?? [])
-      if (client.web_ui_url) urls[client.name] = client.web_ui_url;
+    for (const client of clients.data ?? []) {
+      if (client.web_ui_url) {
+        urls[client.name] = client.web_ui_url;
+      }
+    }
     return urls;
   }, [clients.data]);
 
@@ -458,22 +476,36 @@ export function DownloadsPage() {
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
   const viewRows = useMemo(() => {
-    if (view === "active") return activeRows;
-    if (view === "imported") return allRows.filter((row) => row.imported_at != null);
+    if (view === "active") {
+      return activeRows;
+    }
+    if (view === "imported") {
+      return allRows.filter((row) => row.imported_at != null);
+    }
     return [...activeRows, ...allRows.filter((row) => row.imported_at != null)];
   }, [allRows, activeRows, view]);
 
   const clientOptions = useMemo(() => {
     const names = new Set<string>();
-    for (const row of allRows) if (row.download_client) names.add(row.download_client);
+    for (const row of allRows) {
+      if (row.download_client) {
+        names.add(row.download_client);
+      }
+    }
     return [...names].sort();
   }, [allRows]);
 
   const filteredRows = useMemo(() => {
     const filtered = viewRows.filter((row) => {
-      if (!matchesQuery([displayTitle(row), row.title], state.q)) return false;
-      if (state.client && row.download_client !== state.client) return false;
-      if (state.status && rowState(row) !== state.status) return false;
+      if (!matchesQuery([displayTitle(row), row.title], state.q)) {
+        return false;
+      }
+      if (state.client && row.download_client !== state.client) {
+        return false;
+      }
+      if (state.status && rowState(row) !== state.status) {
+        return false;
+      }
       return true;
     });
     return sortRows(filtered, sortBy);
@@ -519,9 +551,12 @@ export function DownloadsPage() {
   const clearFilters = () => go({ q: null, client: null, status: null, kind: null });
 
   const filterChips: { key: string; label: string }[] = [];
-  if (state.q) filterChips.push({ key: "q", label: `"${state.q}"` });
-  if (state.client)
+  if (state.q) {
+    filterChips.push({ key: "q", label: `"${state.q}"` });
+  }
+  if (state.client) {
     filterChips.push({ key: "client", label: t("Client: %{client}", { client: state.client }) });
+  }
   if (state.status) {
     filterChips.push({
       key: "status",
@@ -609,7 +644,9 @@ export function DownloadsPage() {
   };
   const toggleSelect = (id: string) => {
     const next = new Set(selectedIds);
-    if (!next.delete(id)) next.add(id);
+    if (!next.delete(id)) {
+      next.add(id);
+    }
     setSelectedIds(next);
     setSelectionMode(true);
   };
@@ -636,14 +673,18 @@ export function DownloadsPage() {
       (count) => t.nt("Retried %{count} issue", "Retried %{count} issues", count, { count }),
     );
   const batchDismiss = () => {
-    if (!window.confirm(t("Dismiss selected issues?"))) return;
+    if (!window.confirm(t("Dismiss selected issues?"))) {
+      return;
+    }
     void batch(
       (row) => dismissDownload(row.id),
       (count) => t.nt("Dismissed %{count} issue", "Dismissed %{count} issues", count, { count }),
     );
   };
   const batchDelete = () => {
-    if (!window.confirm(t("Delete selected downloads?"))) return;
+    if (!window.confirm(t("Delete selected downloads?"))) {
+      return;
+    }
     void batch(
       (row) => removeDownload(row.id, "clear", true),
       (count) =>
@@ -652,7 +693,9 @@ export function DownloadsPage() {
   };
 
   const dismissIssue = (id: string) => {
-    if (window.confirm(t("Dismiss this issue?"))) dismiss.mutate(id);
+    if (window.confirm(t("Dismiss this issue?"))) {
+      dismiss.mutate(id);
+    }
   };
 
   const openRematch = (download: DownloadView) => {
@@ -661,7 +704,9 @@ export function DownloadsPage() {
   };
 
   const actionsFor = (download: DownloadView, context: "row" | "drawer") => {
-    if (isRemoving(download)) return null;
+    if (isRemoving(download)) {
+      return null;
+    }
     const issue = importIssue(download);
     const queue = download.imported_at == null;
     const failed = ["failed", "missing"].includes(download.status) || issue != null;
@@ -1077,7 +1122,9 @@ export function DownloadsPage() {
                     group.count,
                     { count: group.count, client: group.client },
                   );
-                  if (window.confirm(message)) clearRemoved.mutate(group.client);
+                  if (window.confirm(message)) {
+                    clearRemoved.mutate(group.client);
+                  }
                 }}
               />
             ))}
@@ -1098,8 +1145,8 @@ export function DownloadsPage() {
                   onRetryDownload={() => retry.mutate({ id: issue.id, kind: "regrab" })}
                   onRetryRemoval={() => retryRemove.mutate(issue.id)}
                   onApplyMapping={
-                    issue.kind === "import_failed" && issue.download.path_mapping_suggestion
-                      ? () => applyMapping.mutate(issue.download.path_mapping_suggestion!)
+                    issue.kind === "import_failed"
+                      ? applyMappingAction(issue.download.path_mapping_suggestion)
                       : undefined
                   }
                   applyingMapping={applyMapping.isPending}
@@ -1122,11 +1169,7 @@ export function DownloadsPage() {
             t={t}
             download={detailDownload}
             actions={actionsFor(detailDownload, "drawer")}
-            onApplyMapping={
-              detailDownload.path_mapping_suggestion
-                ? () => applyMapping.mutate(detailDownload.path_mapping_suggestion!)
-                : undefined
-            }
+            onApplyMapping={applyMappingAction(detailDownload.path_mapping_suggestion)}
             applyingMapping={applyMapping.isPending}
             onClose={() => setDetailId(null)}
           />
@@ -1591,7 +1634,9 @@ function DetailRow({
   value: string | null | undefined;
   mono?: boolean;
 }) {
-  if (value === null || value === undefined || value === "" || value === "false") return null;
+  if (value === null || value === undefined || value === "" || value === "false") {
+    return null;
+  }
   return (
     <>
       <dt className="text-base-content/60">{label}</dt>

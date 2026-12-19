@@ -50,8 +50,12 @@ function mediaTypeIcon(mediaType: string) {
 function syncEventPayload(
   payload: unknown,
 ): { ok: boolean; newItems: number; totalItems: number; error: string } | null {
-  if (!payload || typeof payload !== "object") return null;
-  if (!("ok" in payload) || typeof payload.ok !== "boolean") return null;
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+  if (!("ok" in payload) || typeof payload.ok !== "boolean") {
+    return null;
+  }
   const newItems =
     "new_items" in payload && typeof payload.new_items === "number" ? payload.new_items : 0;
   const totalItems =
@@ -83,7 +87,9 @@ export function AdminImportListsPage() {
 
   useEventPayload("import_lists.sync_completed", (payload) => {
     const event = syncEventPayload(payload);
-    if (!event) return;
+    if (!event) {
+      return;
+    }
     setSyncingId(null);
     if (event.ok) {
       setFlash({
@@ -254,6 +260,7 @@ export function AdminImportListsPage() {
         </div>
       )}
 
+      {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
       {lists.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
 
       {lists.isSuccess && (
@@ -404,8 +411,9 @@ export function AdminImportListsPage() {
                           onClick={() => {
                             if (
                               window.confirm(t("Are you sure you want to delete this import list?"))
-                            )
+                            ) {
                               remove.mutate(list);
+                            }
                           }}
                         />
                       </RowActions>

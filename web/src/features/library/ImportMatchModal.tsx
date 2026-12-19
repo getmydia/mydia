@@ -46,7 +46,9 @@ export function ImportMatchModal({
       const { data, error, response } = await api.GET("/api/v1/metadata/discover", {
         params: { query: { type: mediaType, q: trimmed, page: "1" } },
       });
-      if (!response.ok || !data) throw new Error("search failed", { cause: error });
+      if (!response.ok || !data) {
+        throw new Error("search failed", { cause: error });
+      }
       return data;
     },
     enabled: trimmed !== "",
@@ -60,7 +62,9 @@ export function ImportMatchModal({
   const results = trimmed === "" ? [] : (search.data?.results ?? []);
 
   async function choose(result: SearchResult) {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setBusy(true);
     const { data, error, response } = await api.POST(
       "/api/v1/library/import/groups/{anchor_key}/match",
@@ -103,6 +107,7 @@ export function ImportMatchModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("Search by title…")}
             className="input input-bordered w-full pl-10"
+            // biome-ignore lint/a11y/noAutofocus: mirrors Elixir markup (UI parity)
             autoFocus
           />
         </div>

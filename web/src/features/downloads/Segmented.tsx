@@ -27,6 +27,7 @@ export function SegmentedControl<V extends string>({
   className?: string;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div
       className={["join", className].filter(Boolean).join(" ")}
       id={id}

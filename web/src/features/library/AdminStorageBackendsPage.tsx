@@ -17,7 +17,9 @@ const storageBackendsQuery = {
   queryKey: storageBackendsKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/library/storage-backends");
-    if (error || !data) throw new Error("could not load storage backends", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load storage backends", { cause: error });
+    }
     return data;
   },
 };
@@ -68,11 +70,15 @@ function fieldErrors(t: Translate, e: unknown): FieldErrors | null {
     e instanceof ApiFailure
       ? (e.cause as { errors?: Record<string, string[]> } | undefined)
       : undefined;
-  if (!cause?.errors) return null;
+  if (!cause?.errors) {
+    return null;
+  }
   const out: FieldErrors = {};
   for (const field of FIELDS) {
     const first = cause.errors[field]?.[0];
-    if (first) out[field] = fieldMessage(t, first);
+    if (first) {
+      out[field] = fieldMessage(t, first);
+    }
   }
   return out;
 }

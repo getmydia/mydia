@@ -51,13 +51,23 @@ export function LibraryBrowserModal({
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return all.filter((d) => {
-      if (filterType !== "all" && d.type !== filterType) return false;
-      if (filterLanguage !== "all" && d.language !== filterLanguage) return false;
-      if (filterAdded === "added" && !d.in_library) return false;
-      if (filterAdded === "not_added" && d.in_library) return false;
+      if (filterType !== "all" && d.type !== filterType) {
+        return false;
+      }
+      if (filterLanguage !== "all" && d.language !== filterLanguage) {
+        return false;
+      }
+      if (filterAdded === "added" && !d.in_library) {
+        return false;
+      }
+      if (filterAdded === "not_added" && d.in_library) {
+        return false;
+      }
       if (needle) {
         const haystack = `${d.name} ${d.description ?? ""}`.toLowerCase();
-        if (!haystack.includes(needle)) return false;
+        if (!haystack.includes(needle)) {
+          return false;
+        }
       }
       return true;
     });
@@ -151,6 +161,7 @@ export function LibraryBrowserModal({
           )}
         </button>
       </div>
+      {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
       {loading && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {error !== null && error !== undefined && (
         <div role="alert" className="alert alert-error mb-4">
@@ -248,8 +259,12 @@ export function LibraryBrowserModal({
 
 function initialConfigValue(definition: IndexerCardigannDefinition, key: string): string {
   const config = definition.config;
-  if (typeof config !== "object" || config === null || Array.isArray(config)) return "";
-  if (!(key in config)) return "";
+  if (typeof config !== "object" || config === null || Array.isArray(config)) {
+    return "";
+  }
+  if (!(key in config)) {
+    return "";
+  }
   const value = config[key as keyof typeof config];
   return typeof value === "string" ? value : "";
 }

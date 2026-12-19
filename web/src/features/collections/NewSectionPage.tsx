@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
 import { FlashBanner } from "../accounts/adminUi";
-import { checkStatus, collectionsKey, refreshAll, StatusFailure } from "./api";
+import { checkedData, collectionsKey, refreshAll, StatusFailure } from "./api";
 import { useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import { sectionPresetDescription, sectionPresetName } from "./labels";
@@ -24,8 +24,7 @@ export function NewSectionPage() {
     queryKey: [...collectionsKey, "section-presets"],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/collections/sections/presets");
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
     staleTime: 60_000,
   });
@@ -36,8 +35,7 @@ export function NewSectionPage() {
       const { data, error, response } = await api.POST("/api/v1/collections/sections", {
         body: { preset },
       });
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
     onSuccess: (section) => {
       refreshAll(queryClient);

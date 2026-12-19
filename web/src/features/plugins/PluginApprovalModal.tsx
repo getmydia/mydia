@@ -147,8 +147,12 @@ function publisherLabel(name: string | null | undefined, url: string | null | un
       host = null;
     }
   }
-  if (name && host) return `${name} (${host})`;
-  if (name) return name;
+  if (name && host) {
+    return `${name} (${host})`;
+  }
+  if (name) {
+    return name;
+  }
   return host ?? "";
 }
 

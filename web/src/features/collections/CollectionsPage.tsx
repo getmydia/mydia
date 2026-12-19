@@ -7,7 +7,7 @@ import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   type Collection,
-  checkStatus,
+  checkedData,
   collectionsKey,
   collectionsQuery,
   type PresetCard,
@@ -72,8 +72,11 @@ export function CollectionsPage() {
   const play = async (id: string) => {
     try {
       const url = await playAllUrl(id);
-      if (url) window.location.assign(url);
-      else setFlash({ kind: "error", text: t("No playable items in this collection") });
+      if (url) {
+        window.location.assign(url);
+      } else {
+        setFlash({ kind: "error", text: t("No playable items in this collection") });
+      }
     } catch (e) {
       setFlash({
         kind: "error",
@@ -458,8 +461,7 @@ function PresetGallery({ onClose, onFlash }: { onClose: () => void; onFlash: (f:
     queryKey: [...collectionsKey, "presets"],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/collections/presets");
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
   });
   const add = useMutation({
@@ -467,8 +469,7 @@ function PresetGallery({ onClose, onFlash }: { onClose: () => void; onFlash: (f:
       const { data, error, response } = await api.POST("/api/v1/collections/presets/{key}", {
         params: { path: { key } },
       });
-      checkStatus(response, error);
-      return { key, collection: data! };
+      return { key, collection: checkedData(response, data, error) };
     },
     onSuccess: ({ key, collection }) => {
       setAdded((s) => new Set(s).add(key));
@@ -513,7 +514,9 @@ function PresetGallery({ onClose, onFlash }: { onClose: () => void; onFlash: (f:
       <div className="space-y-6">
         {(catalog.data?.groups ?? []).map((group) => {
           const inGroup = presets.filter((p) => p.group === group);
-          if (inGroup.length === 0) return null;
+          if (inGroup.length === 0) {
+            return null;
+          }
           return (
             <div key={group}>
               <h3 className="mb-3 text-sm font-semibold text-base-content/70">

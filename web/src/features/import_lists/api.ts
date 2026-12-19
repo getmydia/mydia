@@ -99,7 +99,9 @@ const itemParam = (id: string, itemId: string) => ({ params: { path: { id, item_
 export async function createImportList(body: CreateImportListInput): Promise<ImportList> {
   const { data, error, response } = await api.POST("/api/v1/import-lists", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not create import list");
+  if (!data) {
+    throw new Error("could not create import list");
+  }
   return data;
 }
 
@@ -112,7 +114,9 @@ export async function updateImportList(
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not update import list");
+  if (!data) {
+    throw new Error("could not update import list");
+  }
   return data;
 }
 
@@ -127,7 +131,9 @@ export async function toggleImportList(id: string): Promise<ImportList> {
     listParam(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not toggle import list");
+  if (!data) {
+    throw new Error("could not toggle import list");
+  }
   return data;
 }
 
@@ -151,7 +157,9 @@ export async function createImportListFromPreset(
     body: { auto_add: autoAdd },
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not enable preset");
+  if (!data) {
+    throw new Error("could not enable preset");
+  }
   return data;
 }
 
@@ -162,7 +170,9 @@ export async function testImportListConnection(
     body: input,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not test import list");
+  if (!data) {
+    throw new Error("could not test import list");
+  }
   return data;
 }
 
@@ -172,7 +182,9 @@ export async function addImportListItem(listId: string, itemId: string): Promise
     itemParam(listId, itemId),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not add item");
+  if (!data) {
+    throw new Error("could not add item");
+  }
   return data;
 }
 
@@ -182,7 +194,9 @@ export async function resetImportListItem(listId: string, itemId: string): Promi
     itemParam(listId, itemId),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not reset item");
+  if (!data) {
+    throw new Error("could not reset item");
+  }
   return data;
 }
 
@@ -195,7 +209,9 @@ export async function ignoreImportListItem(
     itemParam(listId, itemId),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not ignore item");
+  if (!data) {
+    throw new Error("could not ignore item");
+  }
   return data;
 }
 

@@ -28,7 +28,9 @@ export function episodeChunks(
   episodes: Episode[],
 ): { label: string | null; episodes: Episode[] }[] {
   const sorted = [...episodes].sort((a, b) => b.episode_number - a.episode_number);
-  if (sorted.length <= CHUNK) return [{ label: null, episodes: sorted }];
+  if (sorted.length <= CHUNK) {
+    return [{ label: null, episodes: sorted }];
+  }
   const groups = new Map<number, Episode[]>();
   for (const e of sorted) {
     const index = Math.floor((e.episode_number - 1) / CHUNK);
@@ -44,9 +46,13 @@ export function episodeChunks(
 
 /** `Formatters.format_date/1`: `Jan 20, 2008`. */
 export function formatDate(iso: string | null | undefined, t: T): string {
-  if (!iso) return t("N/A");
+  if (!iso) {
+    return t("N/A");
+  }
   const d = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return iso;
+  if (Number.isNaN(d.getTime())) {
+    return iso;
+  }
   return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
     month: "short",
     day: "numeric",
@@ -98,7 +104,9 @@ function today(timeZone?: string | null): string {
       const year = part("year");
       const month = part("month");
       const day = part("day");
-      if (year && month && day) return `${year}-${month}-${day}`;
+      if (year && month && day) {
+        return `${year}-${month}-${day}`;
+      }
     } catch {
       // An invalid stored zone falls back to the browser's date.
     }
@@ -110,7 +118,9 @@ function today(timeZone?: string | null): string {
 
 /** The episodes each preset would monitor (`Monitoring`): season 0 is never included. */
 function wanted(p: Preset, e: Episode, now: string): boolean {
-  if (e.season_number === 0) return false;
+  if (e.season_number === 0) {
+    return false;
+  }
   const future = !!e.air_date && e.air_date > now;
   switch (p) {
     case "all":
@@ -131,9 +141,13 @@ const count = (p: Preset, eps: Episode[], now: string) =>
 
 /** What the episode rows read back as; `custom` once none of the presets match. */
 function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
-  if (eps.every((e) => !e.monitored)) return "none";
+  if (eps.every((e) => !e.monitored)) {
+    return "none";
+  }
   for (const p of ["all", "missing", "existing", "future"] as const) {
-    if (eps.every((e) => e.monitored === wanted(p, e, now))) return p;
+    if (eps.every((e) => e.monitored === wanted(p, e, now))) {
+      return p;
+    }
   }
   return "custom";
 }
@@ -166,6 +180,7 @@ export function EpisodeMonitoringMenu({
       </button>
       {open && (
         <ul
+          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: mirrors Elixir markup (UI parity)
           role="menu"
           aria-label={t("Episode monitoring preset")}
           className="menu absolute right-0 z-20 mt-1 w-60 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
@@ -208,8 +223,11 @@ export function EpisodeMonitoringMenu({
 function bestResolution(files: File[]): string | null {
   const h = (r: string) => Number(/(\d{3,4})p/i.exec(r)?.[1] ?? (/4k/i.test(r) ? 2160 : 0));
   let best: string | null = null;
-  for (const f of files)
-    if (f.resolution && (best === null || h(f.resolution) > h(best))) best = f.resolution;
+  for (const f of files) {
+    if (f.resolution && (best === null || h(f.resolution) > h(best))) {
+      best = f.resolution;
+    }
+  }
   return best;
 }
 
@@ -449,10 +467,11 @@ function Chunks({
   const chunks = episodeChunks(list);
   // Keys toggled away from their default: the newest chunk starts open, the rest closed.
   const [toggled, setToggled] = useState<Set<string>>(new Set());
-  if (chunks.length === 1 && chunks[0]!.label === null) {
+  const only = chunks.length === 1 ? chunks[0] : undefined;
+  if (only && only.label === null) {
     return (
       <EpisodeList
-        episodes={chunks[0]!.episodes}
+        episodes={only.episodes}
         canEdit={canEdit}
         autoSearchingEpisode={autoSearchingEpisode}
         onToggle={onToggle}
@@ -476,8 +495,11 @@ function Chunks({
               aria-expanded={open}
               onClick={() => {
                 const next = new Set(toggled);
-                if (next.has(key)) next.delete(key);
-                else next.add(key);
+                if (next.has(key)) {
+                  next.delete(key);
+                } else {
+                  next.add(key);
+                }
                 setToggled(next);
               }}
             >
@@ -745,8 +767,11 @@ export function SeasonList({
           expanded={open.has(s.season_number)}
           onExpand={() => {
             const next = new Set(open);
-            if (next.has(s.season_number)) next.delete(s.season_number);
-            else next.add(s.season_number);
+            if (next.has(s.season_number)) {
+              next.delete(s.season_number);
+            } else {
+              next.add(s.season_number);
+            }
             setToggled(next);
           }}
           canEdit={canEdit}

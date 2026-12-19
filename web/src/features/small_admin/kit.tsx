@@ -28,8 +28,9 @@ export function AppLink({
   const router = useRouter();
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
+    }
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -322,7 +323,9 @@ export function AdminModal({
 }) {
   const t = useT();
   useEffect(() => {
-    if (!onClose) return;
+    if (!onClose) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -379,6 +382,8 @@ export function AdminModal({
         </div>
         {actions && <AdminModalActions>{actions}</AdminModalActions>}
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
@@ -408,6 +413,7 @@ export function SegmentedControl<V extends string>({
   onChange: (value: V) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div className="join" id={id} role="group" aria-label={label}>
       {options.map((option) => {
         const selected = option.value === value;
@@ -556,7 +562,9 @@ export function Dialog({
 }) {
   const t = useT();
   useEffect(() => {
-    if (!onCancel) return;
+    if (!onCancel) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

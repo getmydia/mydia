@@ -51,7 +51,9 @@ const connectionTypeClass = (kind: string | null | undefined) =>
 /** `:erlang.phash2/1` stand-in: a stable DOM id suffix for a URL. */
 function urlKey(url: string): number {
   let h = 0;
-  for (const ch of url) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  for (const ch of url) {
+    h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  }
   return h;
 }
 
@@ -72,7 +74,9 @@ function DirectUrlModal({
   const [url, setUrl] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (url.trim()) onAdd(url.trim());
+    if (url.trim()) {
+      onAdd(url.trim());
+    }
   };
   return (
     <AdminModal

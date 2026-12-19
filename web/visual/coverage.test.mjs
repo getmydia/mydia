@@ -63,7 +63,9 @@ describe("UI parity catalog", () => {
         expect(["desktop", "phone"].includes(viewport), `${screen.id}:${viewport}`).toBe(true);
       }
       expect(screen.themes.length).toBeGreaterThan(0);
-      for (const theme of screen.themes) expect(typeof theme).toBe("string");
+      for (const theme of screen.themes) {
+        expect(typeof theme).toBe("string");
+      }
     }
   });
 

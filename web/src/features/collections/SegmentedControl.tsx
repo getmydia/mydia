@@ -61,6 +61,7 @@ export function SegmentedControl<V extends string>({
     );
   };
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div
       id={id}
       role="group"

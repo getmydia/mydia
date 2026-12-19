@@ -1,5 +1,5 @@
 import type { components } from "../../api/schema";
-import { useT } from "../../i18n";
+import type { useT } from "../../i18n";
 import { ApiFailure } from "../accounts/adminUi";
 
 export type Translate = ReturnType<typeof useT>;
@@ -108,54 +108,88 @@ export function libraryTypeBadgeClass(type: string): string {
 }
 
 export function needsLibraryConfig(definition: CardigannDefinition): boolean {
-  if (definition.type === "public") return false;
-  if (definition.type !== "private" && definition.type !== "semi-private") return false;
+  if (definition.type === "public") {
+    return false;
+  }
+  if (definition.type !== "private" && definition.type !== "semi-private") {
+    return false;
+  }
   const config = definition.config;
-  if (config === null || config === undefined) return true;
+  if (config === null || config === undefined) {
+    return true;
+  }
   return typeof config === "object" && !Array.isArray(config) && Object.keys(config).length === 0;
 }
 
 /** `Health.health_result` details' version, when present. */
 export function healthVersion(health: IndexerHealth | null | undefined): string | null {
-  if (!health || typeof health.details !== "object" || health.details === null) return null;
-  if (!("version" in health.details)) return null;
+  if (!health || typeof health.details !== "object" || health.details === null) {
+    return null;
+  }
+  if (!("version" in health.details)) {
+    return null;
+  }
   const { version } = health.details;
   return typeof version === "string" && version !== "" ? version : null;
 }
 
 export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 export function healthScore(result: Pick<SearchResult, "seeders" | "leechers">): number {
-  if (result.seeders === null || result.seeders === undefined) return 0;
+  if (result.seeders === null || result.seeders === undefined) {
+    return 0;
+  }
   const leechers = result.leechers ?? 0;
   const total = result.seeders + leechers;
-  if (total <= 0) return 0;
-  if (result.seeders === 0) return 0.1;
+  if (total <= 0) {
+    return 0;
+  }
+  if (result.seeders === 0) {
+    return 0.1;
+  }
   return Math.min(1, result.seeders / total + result.seeders / 100);
 }
 
 /** `SearchResult.info_page_url/1`: only absolute http(s) URLs without credential or download path segments. */
 export function infoPageUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
     return null;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (!url.hostname) return null;
-  if (url.username !== "" || url.password !== "") return null;
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return null;
+  }
+  if (!url.hostname) {
+    return null;
+  }
+  if (url.username !== "" || url.password !== "") {
+    return null;
+  }
   const segments = url.pathname.toLowerCase().split(/[/.]+/);
   const blocked = ["rss", "download", "dl", "passkey", "rsskey", "torrent_pass", "authkey"];
-  if (segments.some((segment) => blocked.includes(segment))) return null;
+  if (segments.some((segment) => blocked.includes(segment))) {
+    return null;
+  }
   return trimmed;
 }
 
@@ -163,22 +197,39 @@ export type QualityBadge = { text: string; color: string };
 
 /** `MydiaWeb.SearchLive.QualityBadges.get_quality_badges/1`. */
 export function qualityBadges(quality: ParsedQuality | null | undefined): QualityBadge[] {
-  if (!quality) return [];
+  if (!quality) {
+    return [];
+  }
   const badges: QualityBadge[] = [];
-  if (quality.resolution) badges.push({ text: quality.resolution, color: "badge-primary" });
-  if (quality.source) badges.push({ text: quality.source, color: "badge-secondary" });
-  if (quality.codec) badges.push({ text: quality.codec, color: "badge-accent" });
-  if (quality.audio) badges.push({ text: quality.audio, color: "badge-ghost" });
-  if (quality.hdr_format || quality.dolby_vision)
+  if (quality.resolution) {
+    badges.push({ text: quality.resolution, color: "badge-primary" });
+  }
+  if (quality.source) {
+    badges.push({ text: quality.source, color: "badge-secondary" });
+  }
+  if (quality.codec) {
+    badges.push({ text: quality.codec, color: "badge-accent" });
+  }
+  if (quality.audio) {
+    badges.push({ text: quality.audio, color: "badge-ghost" });
+  }
+  if (quality.hdr_format || quality.dolby_vision) {
     badges.push({ text: "HDR", color: "badge-warning" });
-  if (quality.proper) badges.push({ text: "PROPER", color: "badge-success" });
-  if (quality.repack) badges.push({ text: "REPACK", color: "badge-info" });
+  }
+  if (quality.proper) {
+    badges.push({ text: "PROPER", color: "badge-success" });
+  }
+  if (quality.repack) {
+    badges.push({ text: "REPACK", color: "badge-info" });
+  }
   return badges;
 }
 
 /** `SearchResult.quality_description/1`, or null when there is no quality information. */
 export function qualityDescription(quality: ParsedQuality | null | undefined): string | null {
-  if (!quality) return null;
+  if (!quality) {
+    return null;
+  }
   const parts = [
     quality.resolution,
     quality.source,
@@ -193,7 +244,9 @@ export function qualityDescription(quality: ParsedQuality | null | undefined): s
 
 /** `Mydia.Indexers.QualityParser.quality_score/1`. */
 export function qualityScore(quality: ParsedQuality | null | undefined): number {
-  if (!quality) return 0;
+  if (!quality) {
+    return 0;
+  }
   return (
     resolutionScore(quality.resolution) +
     sourceScore(quality.source) +
@@ -250,7 +303,9 @@ function codecScore(codec: string | null | undefined): number {
 }
 
 function audioScore(audio: string | null | undefined): number {
-  if (!audio) return 0;
+  if (!audio) {
+    return 0;
+  }
   const tier = audio.replace(/ \d\.\d$/, "");
   return (
     {
@@ -280,14 +335,20 @@ export function detectResultType(result: Pick<SearchResult, "title" | "category"
 } {
   const category = result.category;
   if (category !== null && category !== undefined) {
-    if (category >= 2000 && category < 3000) return { kind: "movies", source: "category" };
-    if (category >= 5000 && category < 6000) return { kind: "series", source: "category" };
+    if (category >= 2000 && category < 3000) {
+      return { kind: "movies", source: "category" };
+    }
+    if (category >= 5000 && category < 6000) {
+      return { kind: "series", source: "category" };
+    }
   }
   const title = result.title ?? "";
   if (/\bS\d{1,2}E\d{1,2}\b|\b\d{1,2}x\d{1,2}\b|\bSeason\s+\d+\b/i.test(title)) {
     return { kind: "series", source: "title" };
   }
-  if (title.trim() !== "") return { kind: "movies", source: "title" };
+  if (title.trim() !== "") {
+    return { kind: "movies", source: "title" };
+  }
   return { kind: "unknown", source: "none" };
 }
 
@@ -329,20 +390,30 @@ export function formatRatio(ratio: number): string {
 }
 
 export function formatSeedTime(t: Translate, seconds: number): string {
-  if (seconds < 60) return t("%{count}s", { count: seconds });
-  if (seconds > 0 && seconds % 86_400 === 0)
+  if (seconds < 60) {
+    return t("%{count}s", { count: seconds });
+  }
+  if (seconds > 0 && seconds % 86_400 === 0) {
     return t("%{count}d", { count: Math.floor(seconds / 86_400) });
-  if (seconds > 0 && seconds % 3600 === 0)
+  }
+  if (seconds > 0 && seconds % 3600 === 0) {
     return t("%{count}h", { count: Math.floor(seconds / 3600) });
+  }
   return t("%{count}m", { count: Math.floor(seconds / 60) });
 }
 
 /** `TrackerTermsComponents.terms_summary/1`. */
 export function termsSummary(t: Translate, terms: TrackerTerms | null | undefined): string {
-  if (!terms) return t("No seeding rules reported");
+  if (!terms) {
+    return t("No seeding rules reported");
+  }
   const parts: string[] = [];
-  if (terms.private === true) parts.push(t("Private"));
-  if (terms.private === false) parts.push(t("Public"));
+  if (terms.private === true) {
+    parts.push(t("Private"));
+  }
+  if (terms.private === false) {
+    parts.push(t("Public"));
+  }
   if (terms.minimum_ratio !== null && terms.minimum_ratio !== undefined) {
     parts.push(t("Ratio %{ratio}", { ratio: formatRatio(terms.minimum_ratio) }));
   }
@@ -354,7 +425,9 @@ export function termsSummary(t: Translate, terms: TrackerTerms | null | undefine
 
 /** `TrackerTermsComponents.limits_summary/1`. */
 export function limitsSummary(t: Translate, rule: TrackerRule | null | undefined): string | null {
-  if (!rule) return null;
+  if (!rule) {
+    return null;
+  }
   const parts: string[] = [];
   if (rule.grab_limit !== null && rule.grab_limit !== undefined) {
     parts.push(t("%{count} grabs/day", { count: rule.grab_limit }));

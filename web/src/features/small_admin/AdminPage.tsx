@@ -3,7 +3,7 @@
  * renders. The hub is the `<h1>`, the hub's pages are lifted tabs (a switcher
  * below `xl`) and a bordered panel holds the page's description and body.
  */
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useT } from "../../i18n";
 import { Hero, type HeroName } from "./Hero";
 import { AppLink } from "./kit";
@@ -215,6 +215,7 @@ export function AdminPage({
 
       <nav id="admin-page-switcher" aria-label={pagesLabel} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}

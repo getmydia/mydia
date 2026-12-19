@@ -58,12 +58,15 @@ export const defaultKeys = (role: string | null | undefined): WidgetKey[] =>
  * order; no list at all means the defaults, and an empty list stays empty.
  */
 export function resolveWidgets(role: string | null | undefined, stored: unknown): WidgetKey[] {
-  if (!Array.isArray(stored)) return defaultKeys(role);
+  if (!Array.isArray(stored)) {
+    return defaultKeys(role);
+  }
   const allowed = new Set(available(role).map((w) => w.key as string));
   const out: WidgetKey[] = [];
   for (const key of stored) {
-    if (typeof key === "string" && allowed.has(key) && !out.includes(key as WidgetKey))
+    if (typeof key === "string" && allowed.has(key) && !out.includes(key as WidgetKey)) {
       out.push(key as WidgetKey);
+    }
   }
   return out;
 }

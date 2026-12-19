@@ -39,25 +39,35 @@ function normalizeResolution(value: string): string {
 
 function optionalFloat(value: string): number | null {
   const trimmed = value.trim();
-  if (trimmed === "") return null;
+  if (trimmed === "") {
+    return null;
+  }
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 function timestamp(value: string | null | undefined): number {
-  if (!value) return 0;
+  if (!value) {
+    return 0;
+  }
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function healthColorClass(score: number): string {
-  if (score >= 0.7) return "text-success";
-  if (score >= 0.4) return "text-warning";
+  if (score >= 0.7) {
+    return "text-success";
+  }
+  if (score >= 0.4) {
+    return "text-warning";
+  }
   return "text-error";
 }
 
 function indexerTypeLabelForSearch(t: Translate, type: string): string {
-  if (type === "cardigann") return "Cardigann";
+  if (type === "cardigann") {
+    return "Cardigann";
+  }
   return indexerTypeLabel(t, type);
 }
 
@@ -74,20 +84,32 @@ function filterAndSort(
 ): IndexerSearchResult[] {
   const filtered = results.filter((result) => {
     if (filters.minSeeders > 0 && result.seeders !== null && result.seeders !== undefined) {
-      if (result.seeders < filters.minSeeders) return false;
+      if (result.seeders < filters.minSeeders) {
+        return false;
+      }
     }
     if (filters.quality !== "") {
       const resolution = result.quality?.resolution;
-      if (!resolution) return false;
-      if (normalizeResolution(resolution) !== normalizeResolution(filters.quality)) return false;
+      if (!resolution) {
+        return false;
+      }
+      if (normalizeResolution(resolution) !== normalizeResolution(filters.quality)) {
+        return false;
+      }
     }
     if (filters.libraryType !== "all") {
-      if (detectResultType(result).kind !== filters.libraryType) return false;
+      if (detectResultType(result).kind !== filters.libraryType) {
+        return false;
+      }
     }
     if (filters.minSize !== null || filters.maxSize !== null) {
       const sizeGb = result.size / (1024 * 1024 * 1024);
-      if (filters.minSize !== null && sizeGb < filters.minSize) return false;
-      if (filters.maxSize !== null && sizeGb > filters.maxSize) return false;
+      if (filters.minSize !== null && sizeGb < filters.minSize) {
+        return false;
+      }
+      if (filters.maxSize !== null && sizeGb > filters.maxSize) {
+        return false;
+      }
     }
     return true;
   });
@@ -103,6 +125,8 @@ function filterAndSort(
         return b.size - a.size;
       case "date":
         return timestamp(b.published_at) - timestamp(a.published_at);
+      default:
+        return sortBy satisfies never;
     }
   });
 }
@@ -195,8 +219,11 @@ export function SearchPage() {
 
   const toggleIndexer = (id: string) => {
     const next = new Set(effectiveSelected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
     setSelected(next);
   };
 
@@ -230,6 +257,7 @@ export function SearchPage() {
       </div>
 
       {indexers.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {indexers.isError && (
@@ -455,6 +483,7 @@ export function SearchPage() {
             <p className="font-medium">{t("Some indexers failed")}</p>
             <ul className="list-inside list-disc text-sm">
               {indexerErrors.map((failure, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: one indexer can report several failures; the list is a read-only snapshot of the search response, so the position is its identity
                 <li key={`${failure.indexer}-${index}`}>
                   {failure.indexer}: {failure.error}{" "}
                   <span className="badge badge-xs">{failure.error_type}</span>

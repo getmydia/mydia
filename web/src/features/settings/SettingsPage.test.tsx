@@ -473,7 +473,9 @@ test("themes_section_imports_renames_and_deletes", async () => {
     (document.getElementById("custom-themes") as HTMLElement | null) ??
     (await waitFor(() => {
       const el = document.getElementById("custom-themes");
-      if (!el) throw new Error("no themes section");
+      if (!el) {
+        throw new Error("no themes section");
+      }
       return el;
     }));
   expect(await within(section).findByText("Dracula")).toBeInTheDocument();

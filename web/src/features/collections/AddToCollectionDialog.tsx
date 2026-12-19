@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import {
   allCollectionsQuery,
   type Collection,
-  checkStatus,
+  checkedData,
   refreshAll,
   StatusFailure,
 } from "./api";
@@ -38,8 +38,7 @@ export function AddToCollectionDialog({
         params: { path: { id: c.id } },
         body: { media_item_ids: ids },
       });
-      checkStatus(response, error);
-      return { count: data!.added, name: c.name };
+      return { count: checkedData(response, data, error).added, name: c.name };
     },
     onSuccess: ({ count, name }) => {
       refreshAll(queryClient);

@@ -80,42 +80,72 @@ function grabRequest(target: ManualSearchTarget, result: SearchResult): ManualGr
 
 function relativeShort(t: Translate, iso: string): string {
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diff < 60) return t.pt("relative time", "now");
-  if (diff < 3600) return t("%{count}m", { count: Math.floor(diff / 60) });
-  if (diff < 86_400) return t("%{count}h", { count: Math.floor(diff / 3600) });
-  if (diff < 2_592_000) return t("%{count}d", { count: Math.floor(diff / 86_400) });
-  if (diff < 31_536_000) return t("%{count}mo", { count: Math.floor(diff / 2_592_000) });
+  if (diff < 60) {
+    return t.pt("relative time", "now");
+  }
+  if (diff < 3600) {
+    return t("%{count}m", { count: Math.floor(diff / 60) });
+  }
+  if (diff < 86_400) {
+    return t("%{count}h", { count: Math.floor(diff / 3600) });
+  }
+  if (diff < 2_592_000) {
+    return t("%{count}d", { count: Math.floor(diff / 86_400) });
+  }
+  if (diff < 31_536_000) {
+    return t("%{count}mo", { count: Math.floor(diff / 2_592_000) });
+  }
   return t("%{count}y", { count: Math.floor(diff / 31_536_000) });
 }
 
 function failedAgoText(t: Translate, ago: string): string {
-  if (ago === t.pt("relative time", "now")) return t("Failed just now");
+  if (ago === t.pt("relative time", "now")) {
+    return t("Failed just now");
+  }
   return t("Failed %{ago} ago", { ago });
 }
 
 function priorAttemptReason(t: Translate, attempt: PriorAttempt): string | null {
-  if (!attempt.reason) return null;
-  if (attempt.kind === "blacklisted") return failureReasonLabel(t, attempt.reason);
+  if (!attempt.reason) {
+    return null;
+  }
+  if (attempt.kind === "blacklisted") {
+    return failureReasonLabel(t, attempt.reason);
+  }
   return attempt.reason;
 }
 
 function publishedAge(t: Translate, iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   return relativeShort(t, iso);
 }
 
 function seederTitle(t: Translate, seeders: number | null | undefined): string {
-  if (seeders === null || seeders === undefined) return t("No seeder count (Usenet)");
+  if (seeders === null || seeders === undefined) {
+    return t("No seeder count (Usenet)");
+  }
   return t.nt("%{count} seeder", "%{count} seeders", seeders, { count: seeders });
 }
 
 function formatSeeders(seeders: number | null | undefined): string {
-  if (seeders === null || seeders === undefined) return "—";
-  if (seeders < 10_000) return String(seeders);
-  if (seeders < 100_000) return `${Math.floor(seeders / 1_000)}k`;
-  if (seeders < 1_000_000) return `${seeders / 1_000}k`;
+  if (seeders === null || seeders === undefined) {
+    return "—";
+  }
+  if (seeders < 10_000) {
+    return String(seeders);
+  }
+  if (seeders < 100_000) {
+    return `${Math.floor(seeders / 1_000)}k`;
+  }
+  if (seeders < 1_000_000) {
+    return `${seeders / 1_000}k`;
+  }
   return `${seeders / 1_000_000}M`;
 }
 
@@ -259,7 +289,9 @@ function BlockingBanner({
 }) {
   const t = useT();
   const first = blocking[0];
-  if (!first) return null;
+  if (!first) {
+    return null;
+  }
   const more = blocking.length - 1;
   const targeted =
     target.kind === "episode"
@@ -403,13 +435,15 @@ export function ManualSearchModal({
   };
 
   const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run one search when the dialog opens for this target
   useEffect(() => {
     // StrictMode invokes mount effects twice; open one search, as Elixir does.
-    if (started.current) return;
+    if (started.current) {
+      return;
+    }
     started.current = true;
     search.mutate(searchRequest(target, initialQuery));
     // Run once when the dialog opens for this target.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const closeMutation = useMutation({
@@ -417,7 +451,9 @@ export function ManualSearchModal({
       const { data, error, response } = await api.PATCH("/api/v1/accounts/me/preferences", {
         body: { close_manual_search_after_grab: next },
       });
-      if (error || !response.ok) throw new ApiFailure(errorMessage(error), error);
+      if (error || !response.ok) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
       return (
         (data as { close_manual_search_after_grab?: boolean } | undefined)
           ?.close_manual_search_after_grab ?? next
@@ -601,6 +637,7 @@ export function ManualSearchModal({
                 <p className="font-medium">{t("Some indexers failed")}</p>
                 <ul className="list-inside list-disc text-sm">
                   {indexerErrors.map((failure, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one indexer can report several failures; the list is a read-only snapshot of the search response, so the position is its identity
                     <li key={`${failure.indexer}-${index}`}>
                       {failure.indexer}: {failure.error}{" "}
                       <span className="badge badge-xs">{failure.error_type}</span>
@@ -858,6 +895,8 @@ export function ManualSearchModal({
           />
         </label>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );

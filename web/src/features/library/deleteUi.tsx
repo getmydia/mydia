@@ -11,14 +11,22 @@ type T = ReturnType<typeof useT>;
 export type DeleteMode = "library_only" | "trash" | "permanent";
 
 function confirmLabel(t: T, mode: DeleteMode): string {
-  if (mode === "permanent") return t("Delete permanently");
-  if (mode === "library_only") return t("Remove from library");
+  if (mode === "permanent") {
+    return t("Delete permanently");
+  }
+  if (mode === "library_only") {
+    return t("Remove from library");
+  }
   return t("Move to trash");
 }
 
 function confirmClass(mode: DeleteMode): string {
-  if (mode === "permanent") return "btn-error";
-  if (mode === "library_only") return "btn-primary";
+  if (mode === "permanent") {
+    return "btn-error";
+  }
+  if (mode === "library_only") {
+    return "btn-primary";
+  }
   return "btn-warning";
 }
 
@@ -136,6 +144,8 @@ export function FileDeleteModal({
           </button>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -179,7 +189,9 @@ export function seasonFilePlan(seasons: Season[], seasonNumber: number): SeasonF
       }
       entry.seasons.add(episode.season_number);
       entry.episodes.push(episode.id);
-      if (targetIds.has(episode.id)) entry.inTarget = true;
+      if (targetIds.has(episode.id)) {
+        entry.inTarget = true;
+      }
     }
   }
   const files: File[] = [];
@@ -187,10 +199,15 @@ export function seasonFilePlan(seasons: Season[], seasonNumber: number): SeasonF
   const fileEpisodes: Record<string, string[]> = {};
   for (const [id, entry] of entries) {
     fileEpisodes[id] = [...new Set(entry.episodes)];
-    if (!entry.inTarget) continue;
+    if (!entry.inTarget) {
+      continue;
+    }
     const onlyTarget = [...entry.seasons].every((s) => s === seasonNumber);
-    if (onlyTarget) files.push(entry.file);
-    else blocked.push(entry.file);
+    if (onlyTarget) {
+      files.push(entry.file);
+    } else {
+      blocked.push(entry.file);
+    }
   }
   const blockedIds = new Set(blocked.map((f) => f.id));
   const blockedEpisodeIds = target
@@ -217,7 +234,9 @@ export function heldSeasonEpisodeIds(
   const target = new Set(plan.episodeIds);
   for (const fileId of failedFileIds) {
     for (const episodeId of plan.fileEpisodes[fileId] ?? []) {
-      if (target.has(episodeId)) held.add(episodeId);
+      if (target.has(episodeId)) {
+        held.add(episodeId);
+      }
     }
   }
   return held;
@@ -311,6 +330,8 @@ export function SeasonDeleteModal({
           </button>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -432,6 +453,8 @@ export function ItemDeleteModal({
           </button>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -490,6 +513,8 @@ export function BatchDeleteModal({
           </button>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -537,7 +562,9 @@ function itemsText(t: T, n: number): string {
 
 /** `DiskRemovalFlash.kind/1`: a failed file or folder is an error; a blocked folder only informs. */
 function removalKind(removal: DiskRemoval): "info" | "error" {
-  if (removal.files_failed > 0) return "error";
+  if (removal.files_failed > 0) {
+    return "error";
+  }
   return removal.folders_kept.some((k) => k.reason === "error") ? "error" : "info";
 }
 
@@ -548,8 +575,9 @@ function folderSentences(t: T, removal: DiskRemoval): string[] {
     .filter((k) => k.reason === "error")
     .map((k) => t("Couldn't remove %{path} (%{reason}).", { path: k.path, reason: k.error ?? "" }));
   let blockedSentence: string[] = [];
-  if (blocked.length === 1) {
-    blockedSentence = [t("Kept %{path} because it holds other media.", { path: blocked[0]! })];
+  const [onlyBlocked] = blocked;
+  if (blocked.length === 1 && onlyBlocked !== undefined) {
+    blockedSentence = [t("Kept %{path} because it holds other media.", { path: onlyBlocked })];
   } else if (blocked.length > 1) {
     const folders = blocked.slice(0, NAMED_FOLDERS).join(", ");
     const more = blocked.length - NAMED_FOLDERS;

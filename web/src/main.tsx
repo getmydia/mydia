@@ -8,7 +8,12 @@ import "./styles/app.css";
 const queryClient = new QueryClient();
 const router = createAppRouter(queryClient);
 
-createRoot(document.getElementById("root")!).render(
+const rootElement = document.getElementById("root");
+if (!rootElement) {
+  throw new Error("mydia: index.html has no #root element to mount the app into");
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <App router={router} queryClient={queryClient} />
   </StrictMode>,

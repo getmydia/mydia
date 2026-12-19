@@ -21,9 +21,13 @@ const GENERATOR_URL = "https://daisyui.com/theme-generator/";
 /** The theme's own colours, set inline so the swatches work for any saved theme (`custom_theme_declarations/2`). */
 function themeStyle(theme: Theme): CSSProperties {
   const style: Record<string, string> = {};
-  if (theme.scheme === "light" || theme.scheme === "dark") style.colorScheme = theme.scheme;
+  if (theme.scheme === "light" || theme.scheme === "dark") {
+    style.colorScheme = theme.scheme;
+  }
   for (const [name, value] of Object.entries(theme.variables)) {
-    if (name.startsWith("--") && typeof value === "string") style[name] = value;
+    if (name.startsWith("--") && typeof value === "string") {
+      style[name] = value;
+    }
   }
   return style as CSSProperties;
 }
@@ -38,7 +42,9 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
     queryKey: ["admin", "themes"] as const,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/accounts/themes");
-      if (error || !data) throw new Error("could not load themes", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load themes", { cause: error });
+      }
       return data;
     },
   });
@@ -154,8 +160,9 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                     destructive
                     disabled={remove.isPending}
                     onClick={() => {
-                      if (window.confirm(t("Delete %{label}?", { label: theme.label })))
+                      if (window.confirm(t("Delete %{label}?", { label: theme.label }))) {
                         remove.mutate(theme);
+                      }
                     }}
                   />
                 </RowActions>

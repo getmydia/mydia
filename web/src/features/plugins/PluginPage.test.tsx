@@ -210,7 +210,9 @@ test("deny_posts_denied_and_expired_pending_posts_expired", async () => {
     base({
       "POST /api/v1/plugins/demo/pending": () => {
         pendingCount += 1;
-        if (pendingCount === 1) return { body: [pendingWrite()] };
+        if (pendingCount === 1) {
+          return { body: [pendingWrite()] };
+        }
         return {
           status: 422,
           body: { error: { code: "invalid", message: "pending writes expired or not found" } },

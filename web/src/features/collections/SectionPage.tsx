@@ -35,7 +35,9 @@ export function SectionPage() {
       </div>
     );
   }
-  if (!page) return query.isPending ? <div className="skeleton h-10 w-64" /> : null;
+  if (!page) {
+    return query.isPending ? <div className="skeleton h-10 w-64" /> : null;
+  }
   const section = page.collection;
 
   return (

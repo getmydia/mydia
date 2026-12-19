@@ -59,12 +59,16 @@ export function formatRequestDate(
   iso: string | null | undefined,
   display: TimeDisplay,
 ): string {
-  if (!iso) return t("N/A");
+  if (!iso) {
+    return t("N/A");
+  }
   return formatDisplay(iso, "datetime", display);
 }
 
 export function userDisplayLabel(t: T, user: RequestUserView | null | undefined): string {
-  if (!user) return t("Unknown");
+  if (!user) {
+    return t("Unknown");
+  }
   return user.display_name || user.username || user.email || t("Unknown");
 }
 

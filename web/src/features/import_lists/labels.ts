@@ -38,8 +38,12 @@ export function requiresConfig(listType: string): boolean {
 }
 
 export function compatibleMediaTypes(listType: string): string[] {
-  if (MOVIE_ONLY_TYPES.includes(listType)) return ["movie"];
-  if (TV_ONLY_TYPES.includes(listType)) return ["tv_show"];
+  if (MOVIE_ONLY_TYPES.includes(listType)) {
+    return ["movie"];
+  }
+  if (TV_ONLY_TYPES.includes(listType)) {
+    return ["tv_show"];
+  }
   return ["movie", "tv_show"];
 }
 
@@ -64,8 +68,12 @@ export function isMediaType(value: string): value is "movie" | "tv_show" {
 }
 
 export function mediaTypeLabel(t: Translate, mediaType: string): string {
-  if (mediaType === "movie") return t("Movies");
-  if (mediaType === "tv_show") return t("TV Shows");
+  if (mediaType === "movie") {
+    return t("Movies");
+  }
+  if (mediaType === "tv_show") {
+    return t("TV Shows");
+  }
   return mediaType;
 }
 
@@ -108,14 +116,22 @@ export function syncIntervalLabel(t: Translate, minutes: number): string {
 }
 
 export function configFieldLabel(t: Translate, listType: string): string {
-  if (listType === "tmdb_list") return t("TMDB List ID");
-  if (listType === "custom_url") return t("Feed URL");
+  if (listType === "tmdb_list") {
+    return t("TMDB List ID");
+  }
+  if (listType === "custom_url") {
+    return t("Feed URL");
+  }
   return "";
 }
 
 export function configFieldPlaceholder(t: Translate, listType: string): string | undefined {
-  if (listType === "tmdb_list") return t("e.g., 12345 or full URL");
-  if (listType === "custom_url") return t("e.g., https://example.com/feed.json");
+  if (listType === "tmdb_list") {
+    return t("e.g., 12345 or full URL");
+  }
+  if (listType === "custom_url") {
+    return t("e.g., https://example.com/feed.json");
+  }
   return undefined;
 }
 
@@ -124,11 +140,17 @@ export function formatLastSynced(
   iso: string | null | undefined,
   now = Date.now(),
 ): string {
-  if (!iso) return t("Never");
+  if (!iso) {
+    return t("Never");
+  }
   const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return t("Never");
+  if (!Number.isFinite(then)) {
+    return t("Never");
+  }
   const diff = Math.max(0, Math.floor((now - then) / 1000));
-  if (diff < 60) return t("Just now");
+  if (diff < 60) {
+    return t("Just now");
+  }
   if (diff < 3600) {
     return t.nt("%{count} min ago", "%{count} min ago", Math.floor(diff / 60));
   }
@@ -224,17 +246,23 @@ export function groupItemsByStatus<T extends { effective_status: string; discove
 ): T[] {
   return [...items].sort((a, b) => {
     const order = (STATUS_ORDER[a.effective_status] ?? 3) - (STATUS_ORDER[b.effective_status] ?? 3);
-    if (order !== 0) return order;
+    if (order !== 0) {
+      return order;
+    }
     return new Date(a.discovered_at).getTime() - new Date(b.discovered_at).getTime();
   });
 }
 
 export function listUrlOf(list: { list_url?: string | null; config?: unknown }): string {
-  if (list.list_url) return list.list_url;
+  if (list.list_url) {
+    return list.list_url;
+  }
   const config = list.config;
   if (config && typeof config === "object" && "list_url" in config) {
     const value = config.list_url;
-    if (typeof value === "string") return value;
+    if (typeof value === "string") {
+      return value;
+    }
   }
   return "";
 }

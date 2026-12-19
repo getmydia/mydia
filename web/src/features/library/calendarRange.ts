@@ -14,7 +14,9 @@ const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** The ISO string as a UTC midnight, or `null` for anything that is not a real date. */
 export function parseIso(value: string): Date | null {
   const m = ISO.exec(value);
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return toIso(d) === value ? d : null;
 }
@@ -26,7 +28,9 @@ export function toIso(d: Date): string {
 
 const mustParse = (iso: string): Date => {
   const d = parseIso(iso);
-  if (!d) throw new RangeError(`invalid date: ${iso}`);
+  if (!d) {
+    throw new RangeError(`invalid date: ${iso}`);
+  }
   return d;
 };
 
@@ -69,7 +73,9 @@ export function endOfMonth(iso: string): string {
 /** All the days from `from` to `to`, inclusive. */
 export function eachDay(from: string, to: string): string[] {
   const out: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    out.push(d);
+  }
   return out;
 }
 
@@ -82,7 +88,9 @@ export function monthGrid(iso: string, weekStart: WeekStart) {
   const to = endOfWeek(endOfMonth(iso), weekStart);
   const days = eachDay(from, to);
   const weeks: string[][] = [];
-  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  for (let i = 0; i < days.length; i += 7) {
+    weeks.push(days.slice(i, i + 7));
+  }
   return {
     range: { from, to },
     weeks,
@@ -110,8 +118,12 @@ export function calendarRange(
 /** Moves the focus date one step: agenda 14 days, week 7, month one calendar month (the day is clamped). */
 export function step(view: CalendarView, date: string, direction: "prev" | "next"): string {
   const sign = direction === "next" ? 1 : -1;
-  if (view === "agenda") return addDays(date, sign * 14);
-  if (view === "week") return addDays(date, sign * 7);
+  if (view === "agenda") {
+    return addDays(date, sign * 14);
+  }
+  if (view === "week") {
+    return addDays(date, sign * 7);
+  }
   const d = mustParse(date);
   const index = d.getUTCFullYear() * 12 + d.getUTCMonth() + sign;
   const year = Math.floor(index / 12);
@@ -126,7 +138,9 @@ export function step(view: CalendarView, date: string, direction: "prev" | "next
  * falling back to Monday.
  */
 export function resolveWeekStart(pref: unknown, locale: string): WeekStart {
-  if (pref === "monday" || pref === "sunday") return pref;
+  if (pref === "monday" || pref === "sunday") {
+    return pref;
+  }
   try {
     const l = new Intl.Locale(locale.replace("_", "-")) as Intl.Locale & {
       weekInfo?: { firstDay: number };
@@ -148,7 +162,13 @@ export function todayIn(zone: string | null | undefined, now: Date = new Date())
       month: "2-digit",
       day: "2-digit",
     });
-    const get = (type: string) => f.formatToParts(now).find((p) => p.type === type)!.value;
+    const get = (type: string) => {
+      const part = f.formatToParts(now).find((p) => p.type === type);
+      if (!part) {
+        throw new Error(`no ${type} in the formatted date`);
+      }
+      return part.value;
+    };
     return `${get("year").padStart(4, "0")}-${get("month")}-${get("day")}`;
   };
   try {

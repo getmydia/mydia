@@ -83,7 +83,9 @@ test("home_renders_recently_added_with_new_episode_badge", async () => {
   expect(screen.getByRole("button", { name: "Edit Home" })).toBeInTheDocument();
   const rail = await waitFor(() => {
     const el = document.getElementById("recently-added-rail");
-    if (!el) throw new Error("rail missing");
+    if (!el) {
+      throw new Error("rail missing");
+    }
     return el;
   });
   expect(within(rail).getByRole("heading", { name: "Recently Added" })).toBeInTheDocument();
@@ -144,7 +146,9 @@ test("home_quick_actions_route_to_discover_and_requests", async () => {
   renderApp("/");
   const addMovie = await waitFor(() => {
     const el = document.getElementById("qa-add-movie");
-    if (!el) throw new Error("quick actions missing");
+    if (!el) {
+      throw new Error("quick actions missing");
+    }
     return el;
   });
   expect(addMovie).toHaveAttribute("href", "/discover?type=movie");
@@ -169,7 +173,9 @@ test("home_guest_quick_actions_route_to_discover_and_my_requests", async () => {
   renderApp("/");
   const requestMovie = await waitFor(() => {
     const el = document.getElementById("qa-request-movie");
-    if (!el) throw new Error("guest quick actions missing");
+    if (!el) {
+      throw new Error("guest quick actions missing");
+    }
     return el;
   });
   expect(requestMovie).toHaveAttribute("href", "/discover?type=movie");

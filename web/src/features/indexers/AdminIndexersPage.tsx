@@ -273,13 +273,15 @@ export function AdminIndexersPage() {
     libraryDefinitions.length === 0;
 
   const fs = flaresolverr.data;
-  const flaresolverrAvailable = Boolean(fs && fs.configured && fs.status !== "disabled");
+  const flaresolverrAvailable = Boolean(fs?.configured && fs.status !== "disabled");
   const engineStatus = engine.data;
   const libraryVisible = libraryDefinitions.length > 0 || Boolean(engineStatus?.enabled);
   const statsFor = (id: string) => stats.data?.[id] ?? [];
   const closeDropdown = () => {
     const active = document.activeElement;
-    if (active instanceof HTMLElement) active.blur();
+    if (active instanceof HTMLElement) {
+      active.blur();
+    }
   };
 
   return (
@@ -288,11 +290,13 @@ export function AdminIndexersPage() {
       count={loaded ? indexerRows.length + libraryDefinitions.length : null}
       actions={
         <div className="dropdown dropdown-end">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div tabIndex={0} role="button" className="btn btn-sm btn-primary">
             <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("Add Indexer")}
             <HeroIcon name="hero-chevron-down" className="w-3 h-3" />
           </div>
           <ul
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
             tabIndex={0}
             className="dropdown-content z-[1] menu p-2 shadow bg-base-200 rounded-box w-64"
           >

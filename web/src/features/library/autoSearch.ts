@@ -12,7 +12,9 @@ export function alreadySearchingMessage(t: T): string {
 
 /** `SearchEvents.auto_search_download/2`'s flash; a deduped repeat names the existing job. */
 export function itemSearchMessage(t: T, type: string, title: string, conflict: boolean): string {
-  if (conflict) return alreadySearchingMessage(t);
+  if (conflict) {
+    return alreadySearchingMessage(t);
+  }
   return type === "movie"
     ? t("Searching indexers for %{title}...", { title })
     : t("Searching for all missing episodes of %{title}...", { title });
@@ -20,7 +22,9 @@ export function itemSearchMessage(t: T, type: string, title: string, conflict: b
 
 /** `SearchEvents.auto_search_season/2`'s flash. */
 export function seasonSearchMessage(t: T, season: number, conflict: boolean): string {
-  if (conflict) return alreadySearchingMessage(t);
+  if (conflict) {
+    return alreadySearchingMessage(t);
+  }
   return t("Searching for season %{season} (preferring season pack)...", { season });
 }
 
@@ -31,14 +35,20 @@ export function episodeSearchMessage(
   episode: number,
   conflict: boolean,
 ): string {
-  if (conflict) return alreadySearchingMessage(t);
+  if (conflict) {
+    return alreadySearchingMessage(t);
+  }
   return t("Searching for S%{season}E%{episode}...", { season, episode });
 }
 
 /** `MediaLive.Index.Messages.auto_search_flash/2`, with conflicts reported by the batch route. */
 export function batchAutoSearchFlash(t: T, result: BatchSearch): string {
-  if (result.queued === 0 && result.already_queued > 0) return alreadySearchingMessage(t);
-  if (result.queued === 0 && result.skipped === 0) return t("Nothing to search");
+  if (result.queued === 0 && result.already_queued > 0) {
+    return alreadySearchingMessage(t);
+  }
+  if (result.queued === 0 && result.skipped === 0) {
+    return t("Nothing to search");
+  }
   if (result.queued === 0 && result.skipped === 1) {
     return t("Nothing to search. The selected item does not need a search.");
   }
@@ -67,14 +77,20 @@ export function batchAutoSearchFlash(t: T, result: BatchSearch): string {
 
 /** `CalendarLive.Index.queue_all_missing/2` and `queue_missing_entry/2`. */
 export function missingEntrySearchMessage(t: T, title: string, conflict: boolean): string {
-  if (conflict) return alreadySearchingMessage(t);
+  if (conflict) {
+    return alreadySearchingMessage(t);
+  }
   return t("Searching for %{title}", { title });
 }
 
 /** `CalendarLive.Index.queue_all_missing/2`'s flash. */
 export function missingSearchAllMessage(t: T, result: MissingSearchAll): string {
-  if (result.total === 0) return t("Nothing is missing");
-  if (result.queued === 0) return alreadySearchingMessage(t);
+  if (result.total === 0) {
+    return t("Nothing is missing");
+  }
+  if (result.queued === 0) {
+    return alreadySearchingMessage(t);
+  }
   return t.nt(
     "Searching for 1 missing item",
     "Searching for %{count} missing items",

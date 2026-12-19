@@ -94,6 +94,7 @@ export function AdminPage({
         className="flex xl:hidden"
       >
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}

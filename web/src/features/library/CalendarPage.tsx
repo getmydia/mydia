@@ -8,6 +8,7 @@ import { backdropUrl, posterUrl, stillUrl } from "../../app/media";
 import { flash as toastFlash } from "../../components/Flash";
 import { getLocale, useT } from "../../i18n";
 import { check, Modal } from "../accounts/adminUi";
+import { checkData } from "./adminChrome";
 import { missingEntrySearchMessage, missingSearchAllMessage } from "./autoSearch";
 import {
   type CalendarParams,
@@ -57,7 +58,9 @@ function Nav({
       {...rest}
       href={href}
       onClick={(e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+          return;
+        }
         e.preventDefault();
         void router.navigate({ href });
       }}
@@ -99,6 +102,7 @@ function StatusDot({
 }) {
   const t = useT();
   return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
     <span
       className={`status shrink-0 ${DOT[status]} ${className}`}
       role={labelled ? "img" : undefined}
@@ -123,7 +127,9 @@ const dim = (e: Entry) => (e.monitored ? "" : "opacity-60");
 
 /** `S01E03 - Episode title`, `S01E03`, or `Movie`. */
 function subtitle(t: T, e: Entry): string {
-  if (e.type !== "episode") return t("Movie");
+  if (e.type !== "episode") {
+    return t("Movie");
+  }
   return e.title ? `${episodeCode(e)} - ${e.title}` : episodeCode(e);
 }
 
@@ -388,7 +394,7 @@ function MonthGrid({
   return (
     <div id="calendar-month" className="hidden md:block">
       <div className="mb-1.5 grid grid-cols-7 gap-1.5">
-        {grid.weeks[0]!.map((date) => (
+        {(grid.weeks[0] ?? []).map((date) => (
           <div
             key={date}
             className="py-1 text-center text-xs font-medium tracking-wide text-base-content/60 uppercase"
@@ -462,7 +468,9 @@ const missingKey = (e: Entry) => `${e.type}-${e.id}`;
 /** `CalendarLive.Index.entry_title/1`: the media item's title, else the entry's. */
 function missingTitle(e: Entry): string {
   const media = e.media_item_title?.trim();
-  if (media) return media;
+  if (media) {
+    return media;
+  }
   return e.title?.trim() ?? "";
 }
 
@@ -587,7 +595,9 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
     queryKey: feedStatusKey,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/accounts/me/calendar-feed");
-      if (error || !data) throw new Error("could not load the calendar feed", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the calendar feed", { cause: error });
+      }
       return data;
     },
   });
@@ -597,8 +607,7 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
   const issue = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/accounts/me/calendar-feed");
-      check(response.ok && !!data, error);
-      setUrl(browserFeedUrl(data!.url));
+      setUrl(browserFeedUrl(checkData(response.ok, data, error).url));
       setCopied(false);
       setEnabled(true);
     },
@@ -719,7 +728,7 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /** `/calendar`: agenda, week and month views; the whole state lives in the URL. */
 export function CalendarPage() {
@@ -755,7 +764,9 @@ export function CalendarPage() {
           },
         },
       });
-      if (error || !data) throw new Error("could not load the calendar", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the calendar", { cause: error });
+      }
       return data;
     },
     placeholderData: keepPreviousData,
@@ -765,7 +776,9 @@ export function CalendarPage() {
     enabled: params.view === "agenda" && canEdit,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/library/calendar/missing");
-      if (error || !data) throw new Error("could not load the missing items", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the missing items", { cause: error });
+      }
       return data;
     },
   });
@@ -773,7 +786,9 @@ export function CalendarPage() {
   const markMissingQueued = (entries: Entry[]) =>
     setMissingQueued((current) => {
       const next = new Set(current);
-      for (const entry of entries) next.add(missingKey(entry));
+      for (const entry of entries) {
+        next.add(missingKey(entry));
+      }
       return next;
     });
   const searchMissing = useMutation({
@@ -781,7 +796,9 @@ export function CalendarPage() {
       const { data, error, response } = await api.POST("/api/v1/library/calendar/missing/search", {
         body: { type: entry.type, id: entry.id },
       });
-      if (response.status === 404) return { entry, notFound: true as const };
+      if (response.status === 404) {
+        return { entry, notFound: true as const };
+      }
       if (error || !data || !response.ok) {
         throw new Error("could not queue the search", { cause: error });
       }
@@ -811,15 +828,18 @@ export function CalendarPage() {
       return { data, entries };
     },
     onSuccess: ({ data, entries }) => {
-      if (data.total > 0 && entries.length > 0) markMissingQueued(entries);
+      if (data.total > 0 && entries.length > 0) {
+        markMissingQueued(entries);
+      }
       toastFlash("info", missingSearchAllMessage(t, data));
     },
     onError: () => toastFlash("error", t("Could not queue the search")),
   });
 
   const byDate = new Map<string, Entry[]>();
-  for (const e of entries.data ?? [])
+  for (const e of entries.data ?? []) {
     byDate.set(e.air_date, [...(byDate.get(e.air_date) ?? []), e]);
+  }
 
   const views: [CalendarView, string, "list-bullet" | "view-columns" | "calendar"][] = [
     ["agenda", t("Agenda"), "list-bullet"],
@@ -848,6 +868,7 @@ export function CalendarPage() {
           <h1 id="calendar-heading" className="text-3xl font-bold">
             {t("Calendar")}
           </h1>
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="calendar-view-switcher"
             className="join"

@@ -42,7 +42,9 @@ function roleLabel(t: ReturnType<typeof useT>, role: string): string {
 }
 
 function parseEventSetting(value: unknown): string[] | null {
-  if (Array.isArray(value)) return asStringList(value);
+  if (Array.isArray(value)) {
+    return asStringList(value);
+  }
   if (typeof value === "string") {
     return value
       .split(",")
@@ -69,7 +71,9 @@ function visibleField(
   values: Record<string, string | string[]>,
 ): boolean {
   const visible = field.visible_when;
-  if (!isMap(visible)) return true;
+  if (!isMap(visible)) {
+    return true;
+  }
   return Object.entries(visible).every(([key, allowed]) => {
     const value = String(values[key] ?? "");
     const list = Array.isArray(allowed) ? allowed.map(String) : [String(allowed)];
@@ -80,13 +84,17 @@ function visibleField(
 function fieldLabel(field: Record<string, unknown>): string {
   const label = field.label;
   const key = field.key;
-  if (typeof label === "string" && label !== "") return label;
+  if (typeof label === "string" && label !== "") {
+    return label;
+  }
   return typeof key === "string" ? key : "";
 }
 
 function urlHint(t: ReturnType<typeof useT>, field: Record<string, unknown>): string | undefined {
   const parts: string[] = [];
-  if (typeof field.hint === "string" && field.hint !== "") parts.push(field.hint);
+  if (typeof field.hint === "string" && field.hint !== "") {
+    parts.push(field.hint);
+  }
   if (field.allow_private === true) {
     parts.push(
       t(
@@ -127,8 +135,12 @@ export function PluginSettingsModal({
     const current = asMap(plugin.settings);
     for (const field of fields) {
       const key = typeof field.key === "string" ? field.key : "";
-      if (!key) continue;
-      if (field.type === "secret") continue;
+      if (!key) {
+        continue;
+      }
+      if (field.type === "secret") {
+        continue;
+      }
       if (field.type === "events") {
         initial[key] = selectedEvents(plugin, field);
         continue;
@@ -178,17 +190,25 @@ export function PluginSettingsModal({
     event.preventDefault();
     const settings: Record<string, unknown> = {};
     for (const field of fields) {
-      if (!visibleField(field, values)) continue;
+      if (!visibleField(field, values)) {
+        continue;
+      }
       const key = typeof field.key === "string" ? field.key : "";
-      if (!key) continue;
+      if (!key) {
+        continue;
+      }
       const value = values[key];
-      if (value === undefined) continue;
+      if (value === undefined) {
+        continue;
+      }
       if (field.type === "events") {
         const selected = Array.isArray(value) ? value : [];
         settings[key] = subscribedEvents.filter((item) => selected.includes(item));
         continue;
       }
-      if (field.type === "secret" && value === "") continue;
+      if (field.type === "secret" && value === "") {
+        continue;
+      }
       settings[key] = value;
     }
     saveSettings.mutate(settings);

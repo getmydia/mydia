@@ -70,13 +70,17 @@ function readAutoImport(): boolean {
 
 async function fetchLibraries(): Promise<LibraryCounts> {
   const { data, error, response } = await api.GET("/api/v1/library/import/libraries");
-  if (!response.ok || !data) throw new Error("could not load import libraries", { cause: error });
+  if (!response.ok || !data) {
+    throw new Error("could not load import libraries", { cause: error });
+  }
   return data;
 }
 
 async function fetchActiveRuns(): Promise<ImportRun[]> {
   const { data, error, response } = await api.GET("/api/v1/library/import/runs/active");
-  if (!response.ok || !data) throw new Error("could not load active import runs", { cause: error });
+  if (!response.ok || !data) {
+    throw new Error("could not load active import runs", { cause: error });
+  }
   return data;
 }
 
@@ -97,7 +101,9 @@ async function fetchCandidates(
       },
     },
   });
-  if (!response.ok || !data) throw new Error("could not load import candidates", { cause: error });
+  if (!response.ok || !data) {
+    throw new Error("could not load import candidates", { cause: error });
+  }
   return data;
 }
 
@@ -112,8 +118,12 @@ type DeleteConfirm = {
 };
 
 function cloneSelection(selection: Selection): Selection {
-  if (selection.mode === "none") return selection;
-  if (selection.mode === "page") return { mode: "page", keys: new Set(selection.keys) };
+  if (selection.mode === "none") {
+    return selection;
+  }
+  if (selection.mode === "page") {
+    return { mode: "page", keys: new Set(selection.keys) };
+  }
   return { mode: "filter", excluded: new Set(selection.excluded) };
 }
 
@@ -150,7 +160,9 @@ export function ImportPage() {
     queryKey: ["library", "import", "library-options"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
-      if (error || !data) throw new Error("could not load libraries", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load libraries", { cause: error });
+      }
       return data;
     },
     staleTime: 60_000,
@@ -179,16 +191,22 @@ export function ImportPage() {
 
   useEventPayload("library.import_run_updated", (payload) => {
     const run = (payload as { run?: ImportRun } | null)?.run;
-    if (!run) return;
+    if (!run) {
+      return;
+    }
     if (run.status === "done" && selectedIdRef.current === run.library_path_id) {
       setScanCompleteRunId(run.id);
-      if (scanTimer.current) window.clearTimeout(scanTimer.current);
+      if (scanTimer.current) {
+        window.clearTimeout(scanTimer.current);
+      }
       scanTimer.current = window.setTimeout(() => setScanCompleteRunId(null), 5000);
     }
   });
   useEffect(
     () => () => {
-      if (scanTimer.current) window.clearTimeout(scanTimer.current);
+      if (scanTimer.current) {
+        window.clearTimeout(scanTimer.current);
+      }
     },
     [],
   );
@@ -198,10 +216,15 @@ export function ImportPage() {
   const lastRunQuery = useQuery({
     queryKey: [...importKey, "runs", "last", selectedId],
     queryFn: async () => {
+      if (!selectedId) {
+        throw new Error("no library selected");
+      }
       const { data, error, response } = await api.GET("/api/v1/library/import/runs/last", {
-        params: { query: { library_path_id: selectedId! } },
+        params: { query: { library_path_id: selectedId } },
       });
-      if (!response.ok) throw new Error("could not load last run", { cause: error });
+      if (!response.ok) {
+        throw new Error("could not load last run", { cause: error });
+      }
       return data ?? null;
     },
     enabled: !!selectedId && runScopedReady && activeRunsQuery.isSuccess,
@@ -217,8 +240,12 @@ export function ImportPage() {
       statusInfo.band,
       debouncedSearch,
     ],
-    queryFn: () =>
-      fetchCandidates(selectedId!, statusInfo.status, statusInfo.band, debouncedSearch),
+    queryFn: () => {
+      if (!selectedId) {
+        throw new Error("no library selected");
+      }
+      return fetchCandidates(selectedId, statusInfo.status, statusInfo.band, debouncedSearch);
+    },
     enabled: !!selectedId && runScopedReady && activeRunsQuery.isSuccess,
   });
 
@@ -241,7 +268,9 @@ export function ImportPage() {
 
   const lastDebouncedSearch = useRef(debouncedSearch);
   useEffect(() => {
-    if (lastDebouncedSearch.current === debouncedSearch) return;
+    if (lastDebouncedSearch.current === debouncedSearch) {
+      return;
+    }
     lastDebouncedSearch.current = debouncedSearch;
     setPageIndex(0);
     setSelection(emptySelection());
@@ -251,23 +280,31 @@ export function ImportPage() {
   }, [debouncedSearch]);
 
   useEffect(() => {
-    if (!candidatesQuery.data) return;
+    if (!candidatesQuery.data) {
+      return;
+    }
     const pageKeys = new Set(pageGroups.map((g) => g.anchor_key));
     const prevKeys = prevPageKeys.current;
     setExpandedIds((prev) => {
       const next = new Set<string>();
       for (const group of pageGroups) {
         if (prevKeys.has(group.anchor_key)) {
-          if (prev.has(group.anchor_key)) next.add(group.anchor_key);
+          if (prev.has(group.anchor_key)) {
+            next.add(group.anchor_key);
+          }
         } else if (group.band !== "ready") {
           next.add(group.anchor_key);
         }
       }
-      if (next.size === prev.size && [...next].every((k) => prev.has(k))) return prev;
+      if (next.size === prev.size && [...next].every((k) => prev.has(k))) {
+        return prev;
+      }
       return next;
     });
     prevPageKeys.current = pageKeys;
-    if (expandedGroup && !pageKeys.has(expandedGroup)) setExpandedGroup(null);
+    if (expandedGroup && !pageKeys.has(expandedGroup)) {
+      setExpandedGroup(null);
+    }
   }, [pageGroups, candidatesQuery.data, expandedGroup]);
 
   function refreshAll() {
@@ -285,7 +322,9 @@ export function ImportPage() {
   }
 
   function selectLibrary(id: string) {
-    if (id === selectedId) return;
+    if (id === selectedId) {
+      return;
+    }
     setSelectedChoice(id);
     setPageIndex(0);
     setSelection(emptySelection());
@@ -330,7 +369,9 @@ export function ImportPage() {
   }
 
   async function startRun() {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     const { data, error, response } = await api.POST("/api/v1/library/import/runs", {
       body: {
         library_path_id: selectedId,
@@ -359,7 +400,9 @@ export function ImportPage() {
   }
 
   async function stopRun() {
-    if (!activeRunForSelected) return;
+    if (!activeRunForSelected) {
+      return;
+    }
     const { data, error, response } = await api.POST("/api/v1/library/import/runs/{id}/stop", {
       params: { path: { id: activeRunForSelected.id } },
     });
@@ -371,11 +414,15 @@ export function ImportPage() {
       return;
     }
     refreshAll();
-    if (response.status !== 422) flashError(error);
+    if (response.status !== 422) {
+      flashError(error);
+    }
   }
 
   async function importAll() {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     if (
       !window.confirm(
         t("Import every matched result for this library? This includes lower-confidence matches."),
@@ -397,7 +444,9 @@ export function ImportPage() {
   }
 
   async function clearResults() {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     if (
       !window.confirm(
         t(
@@ -428,7 +477,9 @@ export function ImportPage() {
   }
 
   async function runBulk(action: "accept" | "dismiss" | "restore" | "rematch" | "cancel") {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     const payload = selectionPayload(selection, {
       libraryPathId: selectedId,
       status: statusInfo.status,
@@ -446,7 +497,9 @@ export function ImportPage() {
       if (response.ok && data) {
         setFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
         done();
-      } else flashError(error);
+      } else {
+        flashError(error);
+      }
       return;
     }
     if (action === "dismiss") {
@@ -460,7 +513,9 @@ export function ImportPage() {
           text: t.nt("Dismissed %{count} group.", "Dismissed %{count} groups.", data.updated),
         });
         done();
-      } else flashError(error);
+      } else {
+        flashError(error);
+      }
       return;
     }
     if (action === "restore") {
@@ -478,7 +533,9 @@ export function ImportPage() {
           ),
         });
         done();
-      } else flashError(error);
+      } else {
+        flashError(error);
+      }
       return;
     }
     if (action === "rematch") {
@@ -496,7 +553,9 @@ export function ImportPage() {
           ),
         });
         done();
-      } else flashError(error);
+      } else {
+        flashError(error);
+      }
       return;
     }
     const { data, error, response } = await api.POST("/api/v1/library/import/candidates/cancel", {
@@ -512,11 +571,15 @@ export function ImportPage() {
         ),
       });
       done();
-    } else flashError(error);
+    } else {
+      flashError(error);
+    }
   }
 
   async function openDeleteConfirm() {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     const payload = selectionPayload(selection, {
       libraryPathId: selectedId,
       status: statusInfo.status,
@@ -548,7 +611,9 @@ export function ImportPage() {
   }
 
   async function confirmDelete() {
-    if (!deleteConfirm) return;
+    if (!deleteConfirm) {
+      return;
+    }
     const confirm = deleteConfirm;
     const payload = selectionPayload(confirm.selection, {
       libraryPathId: confirm.libraryPathId,
@@ -613,7 +678,9 @@ export function ImportPage() {
   }
 
   async function restoreGroup(group: Group) {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     const payload = selectionPayload(
       { mode: "page", keys: new Set([group.anchor_key]) },
       {
@@ -638,7 +705,9 @@ export function ImportPage() {
   }
 
   async function createLocalShow(group: Group) {
-    if (!selectedId) return;
+    if (!selectedId) {
+      return;
+    }
     const before = group.file_count;
     const { data, error, response } = await api.POST(
       "/api/v1/library/import/groups/{anchor_key}/local-show",
@@ -654,7 +723,9 @@ export function ImportPage() {
       const members = await api.GET("/api/v1/library/import/groups/{anchor_key}/members", {
         params: { path: { anchor_key: group.anchor_key }, query: { library_path_id: selectedId } },
       });
-      if (members.response.ok && members.data) remaining = members.data.total;
+      if (members.response.ok && members.data) {
+        remaining = members.data.total;
+      }
       const title = group.display_title;
       const linked = Math.max(0, before - remaining);
       const text =
@@ -711,6 +782,7 @@ export function ImportPage() {
         </div>
       ) : librariesQuery.isPending || (!!selectedId && activeRunsQuery.isPending) ? (
         <div className="flex justify-center p-8">
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
           <span className="loading loading-spinner loading-lg" aria-label={t("Loading...")} />
         </div>
       ) : (
@@ -748,6 +820,7 @@ export function ImportPage() {
                       {labelOf(library)}
                     </span>
                     {activeRunsByLibrary.has(library.library_path_id) && (
+                      // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
                       <span
                         className="loading loading-spinner loading-xs text-primary"
                         aria-label={t("Scan in progress")}
@@ -1141,8 +1214,9 @@ export function ImportPage() {
                 id="groups"
                 className="list divide-base-200 overflow-hidden divide-y rounded-box border border-base-200 bg-base-100 shadow-md"
               >
-                {candidatesQuery.isPending && !!selectedId ? (
+                {candidatesQuery.isPending && selectedId ? (
                   <div className="p-12 text-center">
+                    {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
                     <span
                       className="loading loading-spinner loading-md"
                       aria-label={t("Loading...")}

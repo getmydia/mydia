@@ -38,17 +38,23 @@ export function ThemeToggle({ id = "theme-toggle" }: { id?: string }) {
       const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
         body: { theme: next },
       });
-      if (error || !data) throw new Error("could not save the theme", { cause: error });
+      if (error || !data) {
+        throw new Error("could not save the theme", { cause: error });
+      }
       return data;
     },
     onMutate: (next) => {
       const before = me.data?.preferences;
-      if (before) setPrefs({ ...before, theme: next });
+      if (before) {
+        setPrefs({ ...before, theme: next });
+      }
       return before;
     },
     onSuccess: (prefs) => setPrefs(prefs as User["preferences"]),
     onError: (_err, _next, before) => {
-      if (before) setPrefs(before);
+      if (before) {
+        setPrefs(before);
+      }
       flash("error", t("Could not save your theme"));
     },
   });

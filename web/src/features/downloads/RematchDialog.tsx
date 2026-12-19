@@ -21,10 +21,12 @@ const RESULT_LIMIT = 10;
  */
 export function seedRematchQuery(title: string): string {
   const raw = title.trim();
-  if (raw === "") return raw;
+  if (raw === "") {
+    return raw;
+  }
   const base = raw
     .replace(/\.[a-z0-9]{2,4}$/i, "")
-    .replace(/[\[(][^\])]*[\])]/g, " ")
+    .replace(/[[(][^\])]*[\])]/g, " ")
     .replace(/[._]+/g, " ");
   const tokens = base.split(/\s+/).filter(Boolean);
   const stop = tokens.findIndex((token) =>
@@ -32,7 +34,7 @@ export function seedRematchQuery(title: string): string {
       token,
     ),
   );
-  const picked = stop > 0 ? tokens.slice(0, stop) : stop === 0 ? [tokens[0]!] : tokens;
+  const picked = stop === -1 ? tokens : tokens.slice(0, Math.max(stop, 1));
   const titleText = picked.join(" ").trim();
   return titleText || raw;
 }
@@ -40,9 +42,15 @@ export function seedRematchQuery(title: string): string {
 /** `DownloadsLive.MatchDialog.seed_type/2`: episode marker, then the download's item type. */
 export function seedRematchType(download: Pick<DownloadView, "title" | "media_type">): MediaType {
   const title = download.title ?? "";
-  if (/\bS\d{1,2}E\d{1,2}\b|\b\d{1,2}x\d{1,2}\b|\bSeason\s+\d+\b/i.test(title)) return "tv_show";
-  if (download.media_type === "tv_show") return "tv_show";
-  if (download.media_type === "movie") return "movie";
+  if (/\bS\d{1,2}E\d{1,2}\b|\b\d{1,2}x\d{1,2}\b|\bSeason\s+\d+\b/i.test(title)) {
+    return "tv_show";
+  }
+  if (download.media_type === "tv_show") {
+    return "tv_show";
+  }
+  if (download.media_type === "movie") {
+    return "movie";
+  }
   return "movie";
 }
 
@@ -100,6 +108,7 @@ export function RematchDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new query or type clears the selection and error
   useEffect(() => {
     setSelected(null);
     setError(null);
@@ -113,14 +122,17 @@ export function RematchDialog({
       const { data, error, response } = await api.GET("/api/v1/library/items", {
         params: { query: { type, q: trimmed, limit: RESULT_LIMIT } },
       });
-      if (error || !response.ok || !data)
+      if (error || !response.ok || !data) {
         throw new Error("could not search the library", { cause: error });
+      }
       return data.rows;
     },
   });
 
   async function submit(mediaItemId: string, episodeId: string | null) {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -150,7 +162,9 @@ export function RematchDialog({
   }
 
   async function pick(item: Row) {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setError(null);
     if (type === "movie") {
       await submit(item.id, null);
@@ -161,8 +175,9 @@ export function RematchDialog({
       const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
         params: { path: { id: item.id } },
       });
-      if (error || !response.ok || !data)
+      if (error || !response.ok || !data) {
         throw new Error("could not load episodes", { cause: error });
+      }
       const episodes = sortEpisodes(data.seasons.flatMap((season) => season.episodes));
       setSelected({ id: item.id, title: item.title, episodes });
     } catch {
@@ -242,6 +257,7 @@ export function RematchDialog({
               onChange={(event) => setQuery(event.target.value)}
               className="input input-bordered w-full"
               autoComplete="off"
+              // biome-ignore lint/a11y/noAutofocus: mirrors Elixir markup (UI parity)
               autoFocus
               placeholder={t("Search your library or add a new title...")}
               aria-label={t("Search your library or add a new title...")}

@@ -110,9 +110,12 @@ function providerLabel(provider: string | null | undefined): string {
 
 /** `Components.endpoint_label/1`. */
 function endpointLabel(t: Translate, client: ClientSummary): string {
-  if (client.type === "blackhole") return client.watch_folder || t("No watch folder");
-  if (client.type === "debrid")
+  if (client.type === "blackhole") {
+    return client.watch_folder || t("No watch folder");
+  }
+  if (client.type === "debrid") {
     return client.provider ? providerLabel(client.provider) : t("No provider");
+  }
   return `${client.use_ssl ? "https://" : "http://"}${client.host ?? ""}:${client.port ?? ""}`;
 }
 
@@ -129,12 +132,17 @@ function categorySummary(t: Translate, client: ClientSummary): string {
     ["music", t("Music")],
   ] as const) {
     const value = present(categories[key]) ?? legacy;
-    if (value) resolved.push([label, value]);
+    if (value) {
+      resolved.push([label, value]);
+    }
   }
   const unique = new Set(resolved.map(([, value]) => value));
-  if (unique.size === 0) return t("No category");
-  if (unique.size === 1 && resolved.length === 3)
+  if (unique.size === 0) {
+    return t("No category");
+  }
+  if (unique.size === 1 && resolved.length === 3) {
     return t("Category: %{category}", { category: resolved[0][1] });
+  }
   return resolved
     .map(([label, value]) =>
       t("%{content_type}: %{category}", { content_type: label, category: value }),
@@ -576,11 +584,15 @@ function ClientForm({
       }
       const cleanedCategories: Record<string, string> = {};
       for (const [key, value] of Object.entries(categories)) {
-        if (value.trim()) cleanedCategories[key] = value.trim();
+        if (value.trim()) {
+          cleanedCategories[key] = value.trim();
+        }
       }
       const cleanedProfile: Record<string, string> = {};
       for (const [key, value] of Object.entries(priorityProfile)) {
-        if (value.trim()) cleanedProfile[key] = value.trim();
+        if (value.trim()) {
+          cleanedProfile[key] = value.trim();
+        }
       }
       const parsedPriority = Number.parseInt(priority, 10);
       const parsedPort = Number.parseInt(port, 10);

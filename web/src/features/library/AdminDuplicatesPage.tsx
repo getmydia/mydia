@@ -3,8 +3,16 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { AdminList, AdminPage, AdminRow, AdminSection, RowAction, RowActions } from "./adminChrome";
+import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import {
+  AdminList,
+  AdminPage,
+  AdminRow,
+  AdminSection,
+  checkData,
+  RowAction,
+  RowActions,
+} from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
 import { formatFileSize } from "./PosterCard";
 
@@ -28,21 +36,24 @@ function planQuery(keepers: Keepers) {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", {
         body: { keepers },
       });
-      check(response.ok && !!data, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
   };
 }
 
 function basename(path: string | null | undefined): string {
-  if (!path) return "";
+  if (!path) {
+    return "";
+  }
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1);
 }
 
 /** `Components.folder_of/1`: the folder, or nothing at the library root. */
 function folderOf(path: string | null | undefined): string | null {
-  if (!path) return null;
+  if (!path) {
+    return null;
+  }
   const i = path.lastIndexOf("/");
   return i <= 0 ? null : path.slice(0, i);
 }
@@ -97,7 +108,9 @@ export function AdminDuplicatesPage() {
     });
 
   const keepFile = (d: Decision, file: DupFile) => {
-    if (d.losers.some((f) => f.id === file.id)) update((s) => s.add(file.id));
+    if (d.losers.some((f) => f.id === file.id)) {
+      update((s) => s.add(file.id));
+    }
   };
 
   // Trashing the keeper promotes a successor: the first loser set to Keep,
@@ -108,7 +121,9 @@ export function AdminDuplicatesPage() {
       return;
     }
     const successor = d.losers.find((f) => kept.has(f.id)) ?? d.losers[0];
-    if (!successor) return;
+    if (!successor) {
+      return;
+    }
     update((s) => {
       s.delete(successor.id);
       s.delete(file.id);
@@ -118,16 +133,25 @@ export function AdminDuplicatesPage() {
 
   const toggleGroup = (d: Decision) => {
     const keepAll = marked(d).length > 0;
-    update((s) => d.losers.forEach((f) => (keepAll ? s.add(f.id) : s.delete(f.id))));
+    update((s) => {
+      for (const f of d.losers) {
+        if (keepAll) {
+          s.add(f.id);
+        } else {
+          s.delete(f.id);
+        }
+      }
+    });
   };
 
   const report = (outcome: Outcome, label: (count: number, size: string) => string) => {
     const problems: string[] = [];
-    if (outcome.failed.length > 0)
+    if (outcome.failed.length > 0) {
       problems.push(
         t.nt("%{count} could not be moved.", "%{count} could not be moved.", outcome.failed.length),
       );
-    if (outcome.aborted.length > 0)
+    }
+    if (outcome.aborted.length > 0) {
       problems.push(
         t.nt(
           "%{count} was skipped by re-verification.",
@@ -135,6 +159,7 @@ export function AdminDuplicatesPage() {
           outcome.aborted.length,
         ),
       );
+    }
     setFlash(problems.length > 0 ? { kind: "error", text: problems.join(" ") } : null);
     setLastRun(
       outcome.trashed.length > 0
@@ -158,8 +183,7 @@ export function AdminDuplicatesPage() {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/execute", {
         body: { file_ids: ids, keepers },
       });
-      check(response.ok && !!data, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
     onSuccess: (outcome, { label }) => report(outcome, label),
     onError: (_, { ids }) =>
@@ -208,11 +232,14 @@ export function AdminDuplicatesPage() {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/undo", {
         body: { file_ids: ids },
       });
-      check(response.ok && !!data, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
     onSuccess: (outcome) => {
-      update((s) => outcome.restored.forEach((f) => s.add(f.id)));
+      update((s) => {
+        for (const f of outcome.restored) {
+          s.add(f.id);
+        }
+      });
       setFlash(
         outcome.failed.length > 0
           ? {
@@ -666,8 +693,7 @@ function Misfiled() {
   const scan = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/misfiled/scan");
-      check(response.ok && !!data, error);
-      return data!.findings;
+      return checkData(response.ok, data, error).findings;
     },
   });
   const findings = scan.data;

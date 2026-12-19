@@ -38,6 +38,8 @@ function Modal({
         </h3>
         {children}
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
@@ -81,7 +83,9 @@ function SetupModal({
   const start = useMutation({
     mutationFn: async () => {
       const { data, error } = await api.POST("/api/v1/accounts/me/2fa/setup");
-      if (error || !data) throw new ApiFailure(message(error), error);
+      if (error || !data) {
+        throw new ApiFailure(message(error), error);
+      }
       return data;
     },
     onSuccess: (data) => {
@@ -93,11 +97,11 @@ function SetupModal({
       setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the enrolment secret is generated once when the modal opens, as Elixir's start_enroll/2
   useEffect(() => {
     start.mutate();
     // The enrolment secret is generated once when the modal opens, as
     // Elixir's TwoFactorComponent.start_enroll/2 does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const confirm = useMutation({
@@ -105,7 +109,9 @@ function SetupModal({
       const { data, error } = await api.POST("/api/v1/accounts/me/2fa/confirm", {
         body: { code: code.trim() },
       });
-      if (error || !data) throw new ApiFailure(message(error), error);
+      if (error || !data) {
+        throw new ApiFailure(message(error), error);
+      }
       return data;
     },
     onSuccess: (data) => {
@@ -120,8 +126,11 @@ function SetupModal({
   const submitCode = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!code.trim()) setError(t("can't be blank"));
-    else confirm.mutate();
+    if (!code.trim()) {
+      setError(t("can't be blank"));
+    } else {
+      confirm.mutate();
+    }
   };
 
   return (
@@ -205,11 +214,15 @@ function SecondFactorActionModal({
     mutationFn: async () => {
       if (isDisable) {
         const { error } = await api.POST(path, { body: { password, code: code.trim() } });
-        if (error) throw new ApiFailure(message(error), error);
+        if (error) {
+          throw new ApiFailure(message(error), error);
+        }
         return null;
       }
       const { data, error } = await api.POST(path, { body: { code: code.trim() } });
-      if (error || !data) throw new ApiFailure(message(error), error);
+      if (error || !data) {
+        throw new ApiFailure(message(error), error);
+      }
       return data.recovery_codes;
     },
     onSuccess: (codes) => onDone(codes),
@@ -219,9 +232,13 @@ function SecondFactorActionModal({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (isDisable && !password) setError(t("can't be blank"));
-    else if (!code.trim()) setError(t("can't be blank"));
-    else action.mutate();
+    if (isDisable && !password) {
+      setError(t("can't be blank"));
+    } else if (!code.trim()) {
+      setError(t("can't be blank"));
+    } else {
+      action.mutate();
+    }
   };
   return (
     <Modal title={title} id={id} onClose={onClose}>

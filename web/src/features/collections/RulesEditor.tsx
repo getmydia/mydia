@@ -37,14 +37,20 @@ export function valueList(value: string): string[] {
 }
 
 function valueString(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (Array.isArray(value)) return value.map(String).join(", ");
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (Array.isArray(value)) {
+    return value.map(String).join(", ");
+  }
   return String(value);
 }
 
 /** `parse_existing_rules/2`: a stored rules map as editor state. */
 export function rulesFromStored(stored: unknown): Rules {
-  if (!stored || typeof stored !== "object") return DEFAULT_RULES;
+  if (!stored || typeof stored !== "object") {
+    return DEFAULT_RULES;
+  }
   const r = stored as Record<string, unknown>;
   const conds = Array.isArray(r.conditions) ? r.conditions : [];
   const sort = (r.sort && typeof r.sort === "object" ? r.sort : {}) as Record<string, unknown>;
@@ -104,19 +110,26 @@ export function RulesEditor({
     set({ conditions: rules.conditions.map((c, i) => (i === index ? next : c)) });
 
   const changeField = (index: number, field: string) => {
-    const old = rules.conditions[index]!;
-    if (field === old.field) return;
+    const old = rules.conditions[index];
+    if (!old || field === old.field) {
+      return;
+    }
     // A new field resets the value and takes its first operator.
-    if (field !== "")
+    if (field !== "") {
       setCondition(index, {
         field,
         operator: operatorsFor(fields.data, field)[0] ?? "eq",
         value: "",
       });
-    else setCondition(index, { ...old, field });
+    } else {
+      setCondition(index, { ...old, field });
+    }
   };
   const changeOperator = (index: number, operator: string) => {
-    const old = rules.conditions[index]!;
+    const old = rules.conditions[index];
+    if (!old) {
+      return;
+    }
     // A list cannot follow a switch to a single-value operator: keep its first entry.
     const narrow = MULTI.includes(old.operator) && !MULTI.includes(operator);
     setCondition(index, {
@@ -163,6 +176,7 @@ export function RulesEditor({
           <div className="space-y-2">
             {rules.conditions.map((c, index) => (
               <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no identity; every edit addresses a row by its position
                 key={index}
                 className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-3 shadow-sm sm:flex"
               >
@@ -229,6 +243,7 @@ export function RulesEditor({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="form-control">
+              {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
               <label className="label py-1">
                 <span className="label-text text-xs">{t("Sort by")}</span>
               </label>
@@ -245,6 +260,7 @@ export function RulesEditor({
               </select>
             </div>
             <div className="form-control">
+              {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
               <label className="label py-1">
                 <span className="label-text text-xs">{t("Direction")}</span>
               </label>
@@ -258,6 +274,7 @@ export function RulesEditor({
               </select>
             </div>
             <div className="form-control">
+              {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
               <label className="label py-1">
                 <span className="label-text text-xs">{t("Max items")}</span>
               </label>

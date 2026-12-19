@@ -36,7 +36,9 @@ export function AddConfigModal({
     queryKey: ["settings", "library-paths", "options"],
     queryFn: async (): Promise<LibraryOption[]> => {
       const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
-      if (error || !data) throw new Error("could not load library paths", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load library paths", { cause: error });
+      }
       return data;
     },
     retry: false,
@@ -45,7 +47,9 @@ export function AddConfigModal({
     queryKey: ["quality", "profiles"],
     queryFn: async (): Promise<QualityProfile[]> => {
       const { data, error } = await api.GET("/api/v1/quality/profiles");
-      if (error || !data) throw new Error("could not load quality profiles", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load quality profiles", { cause: error });
+      }
       return data;
     },
     retry: false,
@@ -73,17 +77,22 @@ export function AddConfigModal({
   );
 
   useEffect(() => {
-    if (libraryPathId || libraries.length === 0) return;
+    const [firstLibrary] = libraries;
+    if (libraryPathId || !firstLibrary) {
+      return;
+    }
     const prefKey =
       mediaType === "movie" ? "add_movie_library_path_id" : "add_series_library_path_id";
     const preferred = typeof prefs[prefKey] === "string" ? (prefs[prefKey] as string) : null;
     const chosen =
-      preferred && libraries.some((l) => l.id === preferred) ? preferred : libraries[0]!.id;
+      preferred && libraries.some((l) => l.id === preferred) ? preferred : firstLibrary.id;
     setLibraryPathId(chosen);
   }, [libraryPathId, libraries, mediaType, prefs]);
 
   useEffect(() => {
-    if (qualityProfileId || profiles.length === 0) return;
+    if (qualityProfileId || profiles.length === 0) {
+      return;
+    }
     const preferred =
       typeof prefs.add_quality_profile_id === "string"
         ? (prefs.add_quality_profile_id as string)
@@ -268,6 +277,8 @@ export function AddConfigModal({
           </div>
         </form>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );

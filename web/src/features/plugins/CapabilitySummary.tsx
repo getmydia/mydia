@@ -27,6 +27,7 @@ export function CapabilitySummaryView({ id, summary }: { id: string; summary: Ca
           <ul className="mt-1 ml-6 space-y-0.5 text-sm">
             {group.lines.map((line, index) => (
               <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: lines are derived from the plugin manifest, have no id and labels may repeat; the list is read-only and re-rendered as a whole
                 key={index}
                 className="flex items-center gap-2"
                 data-new={line.isNew ? "true" : undefined}
@@ -42,6 +43,7 @@ export function CapabilitySummaryView({ id, summary }: { id: string; summary: Ca
         <p id={`${id}-also`} className="text-xs text-base-content/60">
           {t("Also:")}{" "}
           {summary.also.map((line, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines are derived from the plugin manifest, have no id and labels may repeat; the list is read-only and re-rendered as a whole
             <span key={index} data-new={line.isNew ? "true" : undefined}>
               {line.label}
               {line.isNew && <span className="font-medium text-warning"> {t("(new)")}</span>}

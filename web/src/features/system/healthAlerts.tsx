@@ -20,7 +20,9 @@ export const healthAlertsQuery = queryOptions({
   queryKey: ["nav", "health-alerts"],
   queryFn: async (): Promise<HealthAlert[]> => {
     const { data, error } = await api.GET("/api/v1/system/health-alerts");
-    if (error || !data) throw new Error("could not load health alerts", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load health alerts", { cause: error });
+    }
     return data.alerts;
   },
 });
@@ -38,7 +40,9 @@ export function useHealthAlerts(enabled: boolean): { alerts: HealthAlert[]; now:
   const alerts = useQuery({ ...healthAlertsQuery, enabled });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
     return () => clearInterval(timer);
   }, [enabled]);
@@ -73,8 +77,12 @@ export function alertTitle(t: T, alert: HealthAlert): string {
 export function alertDuration(t: T, alert: HealthAlert, now: number): string {
   const seconds = Math.trunc((now - Date.parse(alert.since)) / 1000);
   const minutes = Math.max(Math.floor((seconds + 59) / 60), 1);
-  if (minutes < 60) return t("for %{count}m", { count: minutes });
-  if (minutes < 48 * 60) return t("for %{count}h", { count: Math.floor(minutes / 60) });
+  if (minutes < 60) {
+    return t("for %{count}m", { count: minutes });
+  }
+  if (minutes < 48 * 60) {
+    return t("for %{count}h", { count: Math.floor(minutes / 60) });
+  }
   return t("for %{count}d", { count: Math.floor(minutes / (24 * 60)) });
 }
 
@@ -85,7 +93,9 @@ export function alertDuration(t: T, alert: HealthAlert, now: number): string {
 export function HealthAlertBanner({ alerts, now }: { alerts: HealthAlert[]; now: number }) {
   const t = useT();
   const [only] = alerts;
-  if (!only) return null;
+  if (!only) {
+    return null;
+  }
   return (
     <div id="sidebar-health-alert" className="px-2 pt-3">
       {alerts.length === 1 ? (
@@ -121,7 +131,9 @@ export function HealthAlertBanner({ alerts, now }: { alerts: HealthAlert[]; now:
 /** The card at the top of Home: every alert with its detail, duration and a link to the fix. */
 export function FatalAlertsCard({ alerts, now }: { alerts: HealthAlert[]; now: number }) {
   const t = useT();
-  if (alerts.length === 0) return null;
+  if (alerts.length === 0) {
+    return null;
+  }
   return (
     <section
       id="home-health-alerts"

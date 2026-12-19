@@ -70,24 +70,33 @@ export function sortValues(type: TitleType): string[] {
 
 /** `RegionalSources.default_sort/2`: what a country source sorts by when the user has not picked one. */
 export function defaultSourceSort(source: string | undefined, type: TitleType): string {
-  if (source === "coming_soon") return "primary_release_date.asc";
-  if (source?.startsWith("service-"))
+  if (source === "coming_soon") {
+    return "primary_release_date.asc";
+  }
+  if (source?.startsWith("service-")) {
     return type === "tv_show" ? "first_air_date.desc" : "primary_release_date.desc";
+  }
   return DEFAULT_SORT;
 }
 
 const categories = (type: TitleType) => (type === "tv_show" ? TV_CATEGORIES : MOVIE_CATEGORIES);
 
 function text(v: unknown): string | undefined {
-  if (typeof v === "number") return String(v);
-  if (typeof v !== "string") return undefined;
+  if (typeof v === "number") {
+    return String(v);
+  }
+  if (typeof v !== "string") {
+    return undefined;
+  }
   const s = v.trim();
   return s === "" ? undefined : s;
 }
 
 function year(v: unknown): number | undefined {
   const s = text(v);
-  if (!s || !/^\d+$/.test(s)) return undefined;
+  if (!s || !/^\d+$/.test(s)) {
+    return undefined;
+  }
   const n = Number(s);
   return n >= 1900 && n < 2100 ? n : undefined;
 }
@@ -97,11 +106,17 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
   const type: MediaType =
     raw.type === "tv_show" ? "tv_show" : raw.type === "person" ? "person" : "movie";
   const out: DiscoverSearch = {};
-  if (type !== "movie") out.type = type;
+  if (type !== "movie") {
+    out.type = type;
+  }
   const q = text(raw.q);
-  if (q) out.q = q;
+  if (q) {
+    out.q = q;
+  }
   // People has a query and nothing else: no categories, filters or sources.
-  if (type === "person") return out;
+  if (type === "person") {
+    return out;
+  }
   const category = text(raw.category);
   if (
     category &&
@@ -109,30 +124,46 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
     (category === "discover" ||
       category === "home" ||
       categories(type).includes(category as Category))
-  )
+  ) {
     out.category = category as DiscoverSearch["category"];
+  }
   const source = text(raw.source);
-  if (source && out.category === "home") out.source = source;
+  if (source && out.category === "home") {
+    out.source = source;
+  }
   const genre = text(raw.genre)
     ?.split(",")
     .map((g) => g.trim())
     .filter((g) => g !== "")
     .join(",");
-  if (genre) out.genre = /^\d+$/.test(genre) ? Number(genre) : genre;
+  if (genre) {
+    out.genre = /^\d+$/.test(genre) ? Number(genre) : genre;
+  }
   const language = text(raw.language);
-  if (language) out.language = language;
+  if (language) {
+    out.language = language;
+  }
   let from = year(raw.year_from);
   let to = year(raw.year_to);
-  if (from !== undefined && to !== undefined && from > to) [from, to] = [to, from];
-  if (from !== undefined) out.year_from = from;
-  if (to !== undefined) out.year_to = to;
+  if (from !== undefined && to !== undefined && from > to) {
+    [from, to] = [to, from];
+  }
+  if (from !== undefined) {
+    out.year_from = from;
+  }
+  if (to !== undefined) {
+    out.year_to = to;
+  }
   const rating = Number(text(raw.rating));
-  if (text(raw.rating) && Number.isFinite(rating) && rating >= 0 && rating <= 10)
+  if (text(raw.rating) && Number.isFinite(rating) && rating >= 0 && rating <= 10) {
     out.rating = rating;
+  }
   const sort = text(raw.sort);
   // A country source has its own default sort, so popularity is explicit there.
   const defaultSort = defaultSourceSort(out.source, type);
-  if (sort && sort !== defaultSort && sortValues(type).includes(sort)) out.sort = sort;
+  if (sort && sort !== defaultSort && sortValues(type).includes(sort)) {
+    out.sort = sort;
+  }
   return out;
 }
 
@@ -156,10 +187,18 @@ export function effectiveCategory(
 ): Category | "search" {
   if (s.category === "home") {
     // A saved country opens the tab; without one the link is an unknown category.
-    if (homeCountry && !s.q) return "home";
-    if (!homeCountry) return filtersActive(s) ? "discover" : "trending";
+    if (homeCountry && !s.q) {
+      return "home";
+    }
+    if (!homeCountry) {
+      return filtersActive(s) ? "discover" : "trending";
+    }
   }
-  if (s.q) return "search";
-  if (filtersActive(s) || s.category === "discover") return "discover";
+  if (s.q) {
+    return "search";
+  }
+  if (filtersActive(s) || s.category === "discover") {
+    return "discover";
+  }
   return s.category ?? "trending";
 }

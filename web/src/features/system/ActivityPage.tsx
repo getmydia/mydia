@@ -123,7 +123,9 @@ const actorIcon = (actor: string | null | undefined): IconName =>
 /** `EventText.title/2`. */
 function eventTitle(t: T, event: ActivityView): string {
   const p = presentation(event);
-  if (p.untranslated) return p.title;
+  if (p.untranslated) {
+    return p.title;
+  }
   return p.context ? t.pt(p.context, p.title) : t(p.title);
 }
 
@@ -138,13 +140,18 @@ function summary(t: T, event: ActivityView): string {
 function relativeTime(t: T, iso: string, zone: string | null, now: Date): string {
   const at = new Date(iso);
   const diff = Math.floor((now.getTime() - at.getTime()) / 1000);
-  if (diff < 60) return t("just now");
-  if (diff < 3600)
+  if (diff < 60) {
+    return t("just now");
+  }
+  if (diff < 3600) {
     return t.nt("%{count} minute ago", "%{count} minutes ago", Math.floor(diff / 60));
-  if (diff < 86_400)
+  }
+  if (diff < 86_400) {
     return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
-  if (diff < 604_800)
+  }
+  if (diff < 604_800) {
     return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
+  }
   return shortDateUnpadded(t, todayIn(zone, at));
 }
 
@@ -172,7 +179,9 @@ function matchesFilters(
   date: DatePreset,
   zone: string | null,
 ): boolean {
-  if (FEED_HIDDEN_TYPES.includes(event.type)) return false;
+  if (FEED_HIDDEN_TYPES.includes(event.type)) {
+    return false;
+  }
   const inCategory =
     category === "all"
       ? true
@@ -201,15 +210,20 @@ const CHANGED_FIELD_CONTEXT = new Set([
 
 /** `EventText.field_label/1`. */
 function changedFieldLabel(t: T, field: unknown): string {
-  if (typeof field !== "string") return fieldLabel(field);
+  if (typeof field !== "string") {
+    return fieldLabel(field);
+  }
   const label = fieldLabel(field);
-  if (CHANGED_FIELD_CONTEXT.has(field)) return t.pt("changed field", label);
+  if (CHANGED_FIELD_CONTEXT.has(field)) {
+    return t.pt("changed field", label);
+  }
   if (
     ["original_title", "monitor_new_seasons", "category_override", "tmdb_id", "tvdb_id"].includes(
       field,
     )
-  )
+  ) {
     return t(label);
+  }
   return label;
 }
 
@@ -217,18 +231,24 @@ type ChangeValue = { text: string; none: boolean };
 
 /** `format_change_value/2`. */
 function changeValue(t: T, field: string, value: unknown): ChangeValue {
-  if (field === "monitored" && typeof value === "boolean")
+  if (field === "monitored" && typeof value === "boolean") {
     return {
       text: value ? t.pt("monitoring", "monitored") : t.pt("monitoring", "not monitored"),
       none: false,
     };
-  if (field === "monitor_new_seasons" && value === "all")
+  }
+  if (field === "monitor_new_seasons" && value === "all") {
     return { text: t("all seasons"), none: false };
-  if (field === "monitor_new_seasons" && value === "none")
+  }
+  if (field === "monitor_new_seasons" && value === "none") {
     return { text: t("no seasons"), none: false };
-  if (field === "poster_override" && typeof value === "string")
+  }
+  if (field === "poster_override" && typeof value === "string") {
     return { text: t("custom poster"), none: false };
-  if (value === null || value === undefined) return { text: t("none"), none: true };
+  }
+  if (value === null || value === undefined) {
+    return { text: t("none"), none: true };
+  }
   return { text: String(value), none: false };
 }
 
@@ -236,14 +256,24 @@ function changeValue(t: T, field: string, value: unknown): ChangeValue {
 function metadataChangeValue(t: T, field: unknown, value: unknown): ChangeValue {
   const none = { text: t("none"), none: true };
   const isInt = typeof value === "number" && Number.isInteger(value);
-  if (field === "rating" && typeof value === "number") return { text: `${value}/10`, none: false };
-  if (field === "genres" && isInt)
+  if (field === "rating" && typeof value === "number") {
+    return { text: `${value}/10`, none: false };
+  }
+  if (field === "genres" && isInt) {
     return { text: t.nt("%{count} genre", "%{count} genres", value), none: false };
-  if ((field === "cast" || field === "crew") && value === 0) return none;
-  if ((field === "cast" || field === "crew") && isInt)
+  }
+  if ((field === "cast" || field === "crew") && value === 0) {
+    return none;
+  }
+  if ((field === "cast" || field === "crew") && isInt) {
     return { text: t.nt("%{count} member", "%{count} members", value), none: false };
-  if (value === true) return { text: t("added"), none: false };
-  if (value === null || value === undefined) return none;
+  }
+  if (value === true) {
+    return { text: t("added"), none: false };
+  }
+  if (value === null || value === undefined) {
+    return none;
+  }
   return { text: String(value), none: false };
 }
 
@@ -358,6 +388,7 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
                 </thead>
                 <tbody>
                   {changeDetails(t, changes).map((c, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: rows of one entry's stored change list, read-only and in a fixed order; the position is their identity
                     <tr key={i}>
                       <td className="font-medium">{c.field}</td>
                       <td className="text-base-content/50">
@@ -409,7 +440,9 @@ export function ActivityPage() {
           },
         },
       });
-      if (error || !data) throw new Error("could not load the activity feed", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the activity feed", { cause: error });
+      }
       return data;
     },
     getNextPageParam: (last, pages) => (last.has_more ? pages.length * PAGE_SIZE : undefined),
@@ -421,13 +454,20 @@ export function ActivityPage() {
   const onCreated = useCallback(
     (payload: unknown) => {
       const event = (payload as { event?: ActivityView } | null)?.event;
-      if (!event?.id || !matchesFilters(event, category, date, zone)) return;
+      if (!event?.id || !matchesFilters(event, category, date, zone)) {
+        return;
+      }
       queryClient.setQueryData<InfiniteData<ActivityPage, number>>(
         activityKey(category, date),
         (old) => {
-          if (!old || old.pages.some((p) => p.items.some((i) => i.id === event.id))) return old;
+          if (!old || old.pages.some((p) => p.items.some((i) => i.id === event.id))) {
+            return old;
+          }
           const [first, ...rest] = old.pages;
-          return { ...old, pages: [{ ...first!, items: [event, ...first!.items] }, ...rest] };
+          if (!first) {
+            return old;
+          }
+          return { ...old, pages: [{ ...first, items: [event, ...first.items] }, ...rest] };
         },
       );
     },
@@ -472,6 +512,7 @@ export function ActivityPage() {
                   {t("Category")}
                 </span>
               </div>
+              {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
               <div role="group" aria-label={t("Category")} className="flex flex-wrap gap-1">
                 {CHIPS.filter((c) => chips.includes(c.value)).map((c) => (
                   <button
@@ -497,6 +538,7 @@ export function ActivityPage() {
                   {t("Time Period")}
                 </span>
               </div>
+              {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
               <div
                 id="activity-date-filter"
                 role="group"

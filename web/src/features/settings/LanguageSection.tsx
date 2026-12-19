@@ -113,6 +113,7 @@ function SubtitleChips({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 justify-start">
+      {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
       <div className="filter" role="group" aria-label={label}>
         {chips.map(([code, name]) => (
           <input
@@ -177,7 +178,9 @@ export function LanguageSection({
   const savePlayback = (next: { preferred?: string; fallback?: string }) => {
     const p = next.preferred ?? preferred ?? "";
     const f = next.fallback ?? fallback ?? "";
-    if (p === "") return;
+    if (p === "") {
+      return;
+    }
     onSave("streaming.audio_language", (f === "" || f === p ? [p] : [p, f]).join(","));
   };
   const hidden = list(playbackAudio).length - playback.length;

@@ -53,7 +53,9 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
     queryKey: ["settings", "library-paths", "options"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
-      if (error || !data) throw new Error("could not load library paths", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load library paths", { cause: error });
+      }
       return data;
     },
   });
@@ -61,7 +63,9 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
     queryKey: ["quality", "profiles"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/quality/profiles");
-      if (error || !data) throw new Error("could not load quality profiles", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load quality profiles", { cause: error });
+      }
       return data;
     },
   });

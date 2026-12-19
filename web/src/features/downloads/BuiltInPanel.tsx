@@ -19,7 +19,9 @@ export function builtInQuery() {
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/downloads/built-in");
       check(response.ok, error);
-      if (!data) throw new Error("could not load the built-in client");
+      if (!data) {
+        throw new Error("could not load the built-in client");
+      }
       return data.data;
     },
   };
@@ -30,7 +32,9 @@ function generalQuery() {
     queryKey: GENERAL_KEY,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/settings/general");
-      if (error || !data) throw new Error("could not load settings", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load settings", { cause: error });
+      }
       return data;
     },
   };
@@ -82,7 +86,9 @@ export function BuiltInPanel() {
       ),
   });
 
-  if (!panel.data) return null;
+  if (!panel.data) {
+    return null;
+  }
   const { running, off_reason: offReason, enable_locked: enableLocked } = panel.data;
 
   return (
@@ -196,7 +202,9 @@ function BuiltInSettingsModal({ onClose }: { onClose: () => void }) {
   const general = useQuery(generalQuery());
   const rows = new Map<string, SettingRow>();
   for (const category of general.data?.categories ?? []) {
-    for (const row of category.rows) rows.set(row.key, row);
+    for (const row of category.rows) {
+      rows.set(row.key, row);
+    }
   }
   return (
     <AdminModal
@@ -260,13 +268,17 @@ function BuiltInSettingsForm({
     const out: Partial<Record<Field, string>> = {};
     const number = (field: Field, min: number, max?: number) => {
       const raw = values[field].trim();
-      if (raw === "" || locked(field)) return;
+      if (raw === "" || locked(field)) {
+        return;
+      }
       const n = Number(raw);
-      if (!Number.isInteger(n)) out[field] = t("is invalid");
-      else if (n < min)
+      if (!Number.isInteger(n)) {
+        out[field] = t("is invalid");
+      } else if (n < min) {
         out[field] = t("must be greater than or equal to %{number}", { number: min });
-      else if (max !== undefined && n > max)
+      } else if (max !== undefined && n > max) {
         out[field] = t("must be less than or equal to %{number}", { number: max });
+      }
     };
     number("listen_port", 1, 65535);
     number("api_port", 1, 65535);
@@ -289,9 +301,13 @@ function BuiltInSettingsForm({
   const save = useMutation({
     mutationFn: async () => {
       for (const field of FIELDS) {
-        if (locked(field)) continue;
+        if (locked(field)) {
+          continue;
+        }
         const next = values[field].trim();
-        if (next === initial(field)) continue;
+        if (next === initial(field)) {
+          continue;
+        }
         const value = field === "enabled" && next === "automatic" ? "" : next;
         const { error, response } = await api.PUT("/api/v1/settings/general/{key}", {
           params: { path: { key: keyOf(field) } },
@@ -311,7 +327,9 @@ function BuiltInSettingsForm({
     e.preventDefault();
     const found = validate();
     setErrors(found);
-    if (Object.keys(found).length === 0) save.mutate();
+    if (Object.keys(found).length === 0) {
+      save.mutate();
+    }
   };
 
   const fieldRow = (field: Field, label: string, body: React.ReactNode, hint?: string) => (

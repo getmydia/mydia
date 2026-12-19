@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import type { Flash } from "../accounts/adminUi";
-import { type Collection, checkStatus, refreshAll, StatusFailure } from "./api";
+import { type Collection, checkedData, refreshAll, StatusFailure } from "./api";
 import { HeroIcon } from "./heroIcons";
 import { invalidRulesMessage, serverMessage, typeLabel } from "./labels";
 import { DEFAULT_RULES, type Rules, RulesEditor, rulesFromStored, toForm } from "./RulesEditor";
@@ -144,15 +144,16 @@ export function CollectionDialog({
             rules,
           },
         });
-        checkStatus(response, error);
-        return data!;
+        return checkedData(response, data, error);
       }
       if (rules) {
         // Elixir validates the rules before saving and flashes every error.
         const { data: preview } = await api.POST("/api/v1/collections/rules/preview", {
           body: rules,
         });
-        if (preview && preview.errors.length > 0) throw new RulesInvalid(preview.errors);
+        if (preview && preview.errors.length > 0) {
+          throw new RulesInvalid(preview.errors);
+        }
       }
       const { data, error, response } = await api.PATCH("/api/v1/collections/{id}", {
         params: { path: { id: collection.id } },
@@ -163,8 +164,7 @@ export function CollectionDialog({
           rules,
         },
       });
-      checkStatus(response, error);
-      return data!;
+      return checkedData(response, data, error);
     },
     onSuccess: (saved) => {
       refreshAll(queryClient);
@@ -178,10 +178,13 @@ export function CollectionDialog({
   });
 
   function saveError(e: unknown): string {
-    if (e instanceof RulesInvalid) return invalidRulesMessage(t, e.errors);
+    if (e instanceof RulesInvalid) {
+      return invalidRulesMessage(t, e.errors);
+    }
     const status = e instanceof StatusFailure ? e.status : 0;
-    if (!collection && status === 403)
+    if (!collection && status === 403) {
       return t("You don't have permission to create shared collections");
+    }
     if (collection && status === 403) {
       return collection.is_system
         ? t("System collections cannot be edited")
@@ -248,6 +251,7 @@ export function CollectionDialog({
           {!collection && <TypeSelector value={draft.type} onChange={(type) => set({ type })} />}
           <div className={`grid gap-3 ${admin ? "sm:grid-cols-2" : ""}`}>
             <div className="form-control">
+              {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
               <label className="label py-1">
                 <span className="label-text text-sm font-medium">{t("Name")}</span>
               </label>
@@ -263,6 +267,7 @@ export function CollectionDialog({
             </div>
             {admin && (
               <div className="form-control">
+                {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
                 <label className="label py-1">
                   <span className="label-text text-sm font-medium">{t("Visibility")}</span>
                 </label>
@@ -279,6 +284,7 @@ export function CollectionDialog({
             )}
           </div>
           <div className="form-control">
+            {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
             <label className="label py-1">
               <span className="label-text text-sm font-medium">{t("Description")}</span>
               <span className="label-text-alt text-xs">{t("Optional")}</span>
@@ -348,6 +354,7 @@ function TypeSelector({ value, onChange }: { value: string; onChange: (type: str
   };
   return (
     <div className="flex flex-col gap-2">
+      {/** biome-ignore lint/a11y/noLabelWithoutControl: mirrors Elixir markup (UI parity) */}
       <label className="label">
         <span className="label-text font-medium">{t("Collection Type")}</span>
       </label>

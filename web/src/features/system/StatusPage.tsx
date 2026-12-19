@@ -17,11 +17,21 @@ const REFRESH_MS = 5_000;
 
 /** `MydiaWeb.Formatters.format_file_size/1`. */
 export function formatFileSize(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return "—";
-  if (bytes >= 1_099_511_627_776) return `${roundFloat(bytes / 1_099_511_627_776, 2)} TB`;
-  if (bytes >= 1_073_741_824) return `${roundFloat(bytes / 1_073_741_824, 2)} GB`;
-  if (bytes >= 1_048_576) return `${roundFloat(bytes / 1_048_576, 2)} MB`;
-  if (bytes >= 1024) return `${roundFloat(bytes / 1024, 2)} KB`;
+  if (bytes === null || bytes === undefined) {
+    return "—";
+  }
+  if (bytes >= 1_099_511_627_776) {
+    return `${roundFloat(bytes / 1_099_511_627_776, 2)} TB`;
+  }
+  if (bytes >= 1_073_741_824) {
+    return `${roundFloat(bytes / 1_073_741_824, 2)} GB`;
+  }
+  if (bytes >= 1_048_576) {
+    return `${roundFloat(bytes / 1_048_576, 2)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${roundFloat(bytes / 1024, 2)} KB`;
+  }
   return `${bytes} B`;
 }
 
@@ -31,9 +41,15 @@ function formatUptime(t: T, total: number): string {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (days > 0) return t("%{days}d %{hours}h", { days, hours: hours % 24 });
-  if (hours > 0) return t("%{hours}h %{minutes}m", { hours, minutes: minutes % 60 });
-  if (minutes > 0) return t("%{minutes}m %{seconds}s", { minutes, seconds: seconds % 60 });
+  if (days > 0) {
+    return t("%{days}d %{hours}h", { days, hours: hours % 24 });
+  }
+  if (hours > 0) {
+    return t("%{hours}h %{minutes}m", { hours, minutes: minutes % 60 });
+  }
+  if (minutes > 0) {
+    return t("%{minutes}m %{seconds}s", { minutes, seconds: seconds % 60 });
+  }
   return t("%{seconds}s", { seconds });
 }
 
@@ -73,7 +89,9 @@ export function StatusPage() {
     queryKey: ["system", "status"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/system/status");
-      if (error || !data) throw new Error("could not load the server status", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the server status", { cause: error });
+      }
       return data;
     },
     refetchInterval: REFRESH_MS,
@@ -91,6 +109,7 @@ export function StatusPage() {
   return (
     <AdminPage page="status">
       {status.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {status.isError && (

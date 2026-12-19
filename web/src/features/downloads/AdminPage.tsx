@@ -81,7 +81,9 @@ export function AdminLink({
 }) {
   const router = useRouter();
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -203,6 +205,7 @@ export function AdminPage({
 
       <nav id="admin-page-switcher" aria-label={navLabel} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}

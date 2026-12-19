@@ -121,9 +121,12 @@ export function IntegrationsPage() {
     },
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bumping pollToken schedules the next device-code poll
   useEffect(() => {
     const state = connect;
-    if (!state || state.error || !state.user_code) return;
+    if (!state || state.error || !state.user_code) {
+      return;
+    }
     if ((state.expires_at ?? 0) <= Date.now()) {
       setConnect({
         slug: state.slug,
@@ -140,7 +143,9 @@ export function IntegrationsPage() {
           device_code: state.device_code ?? null,
         });
         const current = connectRef.current;
-        if (!current || current.slug !== slug || current.error) return;
+        if (!current || current.slug !== slug || current.error) {
+          return;
+        }
         switch (outcome.status) {
           case "connected":
             setConnect(null);
@@ -173,7 +178,9 @@ export function IntegrationsPage() {
         }
       } catch {
         const current = connectRef.current;
-        if (current && current.slug === slug && !current.error) setPollToken((value) => value + 1);
+        if (current && current.slug === slug && !current.error) {
+          setPollToken((value) => value + 1);
+        }
       }
     }, state.interval_ms ?? 5000);
     return () => clearTimeout(timer);
@@ -206,6 +213,7 @@ export function IntegrationsPage() {
 
           <div className="space-y-4">
             {connectable.isPending && (
+              // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
               <span className="loading loading-spinner" aria-label={t("Loading...")} />
             )}
             {connectable.isError && (

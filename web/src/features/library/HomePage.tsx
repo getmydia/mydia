@@ -48,7 +48,9 @@ export const homeQuery = {
   queryKey: ["library", "home"],
   queryFn: async (): Promise<Home> => {
     const { data, error } = await api.GET("/api/v1/library/home");
-    if (error || !data) throw new Error("could not load home", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load home", { cause: error });
+    }
     return data;
   },
 } as const;
@@ -62,10 +64,18 @@ function formatBytes(bytes: number): string {
     const s = String(Math.round(n * 10 ** d) / 10 ** d);
     return s.includes(".") ? s : `${s}.0`;
   };
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${round(bytes / 1024, 1)} KB`;
-  if (bytes < 1024 ** 3) return `${round(bytes / 1024 ** 2, 1)} MB`;
-  if (bytes < 1024 ** 4) return `${round(bytes / 1024 ** 3, 1)} GB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 ** 2) {
+    return `${round(bytes / 1024, 1)} KB`;
+  }
+  if (bytes < 1024 ** 3) {
+    return `${round(bytes / 1024 ** 2, 1)} MB`;
+  }
+  if (bytes < 1024 ** 4) {
+    return `${round(bytes / 1024 ** 3, 1)} GB`;
+  }
   return `${round(bytes / 1024 ** 4, 2)} TB`;
 }
 
@@ -77,6 +87,7 @@ function addedCaption(t: T, count: number, fallback: string) {
 const Hover3dZones = () => (
   <>
     {Array.from({ length: 8 }, (_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
       <div key={i} />
     ))}
   </>
@@ -136,7 +147,9 @@ function useDownloadActivity(): Activity {
     queryKey: ["library", "home", "downloads"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/downloads/", { fetch: withoutTrailingSlash });
-      if (error || !data) throw new Error("could not load downloads", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load downloads", { cause: error });
+      }
       return data.data;
     },
     refetchInterval: (q) => ((q.state.data ?? []).some(isActive) ? 5000 : false),
@@ -160,7 +173,9 @@ function isActive(d: components["schemas"]["DownloadView"]): boolean {
 }
 
 function downloadsCaption(t: T, a: Activity): string {
-  if (a.active === 0) return t("Nothing downloading");
+  if (a.active === 0) {
+    return t("Nothing downloading");
+  }
   const count = t.nt("%{count} downloading", "%{count} downloading", a.active, { count: a.active });
   return a.speed === null
     ? count
@@ -192,14 +207,18 @@ function storageSegments(t: T, storage: Storage): Segment[] {
       seg("free", t("Free"), "bg-base-300", cap.free, cap.total),
     ].filter((s) => s.percent !== 0);
   }
-  if (b.total === 0) return [];
+  if (b.total === 0) {
+    return [];
+  }
   return library(b.total).filter((s) => s.percent !== 0);
 }
 
 function StorageBar({ storage }: { storage: Storage }) {
   const t = useT();
   const segments = storageSegments(t, storage);
-  if (segments.length === 0) return null;
+  if (segments.length === 0) {
+    return null;
+  }
   return (
     <div id="storage-bar" className="mt-3">
       <div className="flex h-2 w-full overflow-hidden rounded-full bg-base-200">
@@ -232,7 +251,9 @@ function LibraryStats({ stats, admin }: { stats: Home["stats"]; admin: boolean }
     queryKey: ["library", "home", "storage"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/library/storage");
-      if (error || !data) throw new Error("could not load storage", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load storage", { cause: error });
+      }
       return data;
     },
     retry: false,
@@ -323,14 +344,19 @@ function rollupOf(statuses: string[]): Rollup {
 
 /** `StatusLabels.rollup/1`. */
 function rollupLabel(t: T, r: Rollup): string {
-  if (r.state === "none") return "";
-  if (r.state === "checking") return t("Checking…");
-  if (r.unknown > 0)
+  if (r.state === "none") {
+    return "";
+  }
+  if (r.state === "checking") {
+    return t("Checking…");
+  }
+  if (r.unknown > 0) {
     return t("%{healthy}/%{total} healthy, %{unknown} checking", {
       healthy: r.healthy,
       total: r.total,
       unknown: r.unknown,
     });
+  }
   return t("%{healthy}/%{total} healthy", { healthy: r.healthy, total: r.total });
 }
 
@@ -378,7 +404,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
     queryKey: ["library", "home", "clients"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/downloads/clients");
-      if (error || !data) throw new Error("could not load clients", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load clients", { cause: error });
+      }
       return data.data;
     },
     retry: false,
@@ -387,7 +415,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
     queryKey: ["library", "home", "indexers"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/indexers/", { fetch: withoutTrailingSlash });
-      if (error || !data) throw new Error("could not load indexers", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load indexers", { cause: error });
+      }
       return data.data;
     },
     retry: false,
@@ -396,7 +426,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
     queryKey: ["library", "home", "media-servers"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/media-servers/health");
-      if (error || !data) throw new Error("could not load media servers", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load media servers", { cause: error });
+      }
       return data;
     },
     retry: false,
@@ -405,7 +437,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
     queryKey: ["library", "home", "trash"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/library/trash");
-      if (error || !data) throw new Error("could not load the trash", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the trash", { cause: error });
+      }
       return data.summary;
     },
     retry: false,
@@ -416,8 +450,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", {
         body: { keepers: {} },
       });
-      if (!response.ok || error || !data)
+      if (!response.ok || error || !data) {
         throw new Error("could not plan duplicates", { cause: error });
+      }
       return data.decisions.length;
     },
     retry: false,
@@ -583,7 +618,9 @@ function QuickActions({ role, compact }: { role: string | undefined; compact: bo
     enabled: role === "admin",
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/requests/stats");
-      if (error || !data) throw new Error("could not load request stats", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load request stats", { cause: error });
+      }
       return data;
     },
     retry: false,
@@ -688,7 +725,9 @@ function RecentlyAddedRail({
   entries: Added[];
 }) {
   const t = useT();
-  if (entries.length === 0) return null;
+  if (entries.length === 0) {
+    return null;
+  }
   return (
     <div id={id} className="mb-6 md:mb-8">
       <div className="mb-3 flex items-center gap-3">
@@ -740,7 +779,9 @@ function trendingQuery(type: "movie" | "tv_show") {
       const { data, error } = await api.GET("/api/v1/metadata/discover", {
         params: { query: { type, category: "trending", page: "1" } },
       });
-      if (error || !data) throw new Error("could not load trending", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load trending", { cause: error });
+      }
       return data.results;
     },
     // A failed lookup is retried with backoff, as a slow relay is; the rail shows its skeleton meanwhile.
@@ -938,7 +979,9 @@ function Hero() {
   const tvSlides = tvLoading ? [] : slidesOf(tv.data);
   const movieSide = moviesLoading || movieSlides.length > 0;
   const tvSide = tvLoading || tvSlides.length > 0;
-  if (!movieSide && !tvSide) return null;
+  if (!movieSide && !tvSide) {
+    return null;
+  }
   const single = !(movieSide && tvSide);
   return (
     <div id="hero-widget" className="mb-6 grid grid-cols-1 gap-3 md:mb-8 md:gap-4 lg:grid-cols-2">
@@ -1021,7 +1064,9 @@ function EpisodeList({
 
 function Episodes({ home }: { home: Home }) {
   const t = useT();
-  if (home.episodes_recent.length === 0 && home.episodes_upcoming.length === 0) return null;
+  if (home.episodes_recent.length === 0 && home.episodes_upcoming.length === 0) {
+    return null;
+  }
   return (
     <div id="episodes-widget" className="mb-6 md:mb-8">
       <h2 className="mb-3 text-lg font-semibold md:mb-4 md:text-xl">{t("Your Activity")}</h2>
@@ -1083,7 +1128,9 @@ function EditHomeModal({
   const move = (key: WidgetKey, delta: number) => {
     const i = visible.indexOf(key);
     const j = i + delta;
-    if (j < 0 || j >= visible.length) return;
+    if (j < 0 || j >= visible.length) {
+      return;
+    }
     const next = [...visible];
     next.splice(i, 1);
     next.splice(j, 0, key);
@@ -1195,6 +1242,8 @@ function EditHomeModal({
           </div>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </dialog>
   );
@@ -1281,7 +1330,9 @@ export function HomePage() {
       const { data: merged, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
         body: { home_widgets: keys },
       });
-      if (error || !merged) throw new Error("could not save preferences", { cause: error });
+      if (error || !merged) {
+        throw new Error("could not save preferences", { cause: error });
+      }
       return merged as Record<string, unknown>;
     },
     onMutate: (keys) => {
@@ -1299,7 +1350,9 @@ export function HomePage() {
       const { error } = await api.PATCH("/api/v1/accounts/me/preferences", {
         body: { player_banner_dismissed: true },
       });
-      if (error) throw new Error("could not dismiss the banner", { cause: error });
+      if (error) {
+        throw new Error("could not dismiss the banner", { cause: error });
+      }
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
   });

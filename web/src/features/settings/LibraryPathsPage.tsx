@@ -27,7 +27,9 @@ export const libraryPathsQuery = {
   queryKey: libraryPathsKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/settings/library-paths");
-    if (error || !data) throw new Error("could not load library paths", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load library paths", { cause: error });
+    }
     return data;
   },
 };
@@ -103,7 +105,9 @@ type Failure = { fields: Partial<Record<Field, string>>; general: string | null 
 /** Splits a changeset error (`<field> <message>`) from a whole-sentence one. */
 function classify(t: Translate, e: unknown): Failure {
   const message = e instanceof Error ? e.message : "";
-  if (!message) return { fields: {}, general: t("An error occurred") };
+  if (!message) {
+    return { fields: {}, general: t("An error occurred") };
+  }
   for (const field of FIELDS) {
     if (message.startsWith(`${field} `)) {
       return {
@@ -203,6 +207,7 @@ export function LibraryPathsPage() {
       actions={
         <div className="flex items-center gap-2">
           <div className="dropdown md:dropdown-end">
+            {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
             <div
               tabIndex={0}
               role="button"
@@ -212,6 +217,7 @@ export function LibraryPathsPage() {
               <HeroIcon name="arrow-down-tray" className="w-4 h-4" /> {t("Export")}
             </div>
             <ul
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
               tabIndex={0}
               className="dropdown-content menu bg-base-200 rounded-box z-10 w-40 p-2 shadow"
             >
@@ -415,12 +421,14 @@ function MaintenanceMenu({
   };
   return (
     <div className="dropdown dropdown-end">
+      {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
       <div tabIndex={0} role="button" className="btn btn-sm btn-ghost gap-1">
         <HeroIcon name="cog-6-tooth" className="w-4 h-4" />
         <span className="hidden sm:inline">{t("Actions")}</span>
         <HeroIcon name="chevron-down" className="w-3 h-3" />
       </div>
       <ul
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
         tabIndex={0}
         className="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-56"
       >
@@ -551,7 +559,9 @@ function LibraryPathModal({
           ),
         ),
       };
-      if (isSeries) body.tv_metadata_source = source;
+      if (isSeries) {
+        body.tv_metadata_source = source;
+      }
       const { error, response } = existing
         ? await api.PATCH("/api/v1/settings/library-paths/{id}", { ...idParam(existing.id), body })
         : await api.POST("/api/v1/settings/library-paths", { body });
@@ -575,7 +585,9 @@ function LibraryPathModal({
     ["43200", t("Every 12 hours")],
     ["86400", t("Daily")],
   ];
-  if (scan !== "" && !SCAN_PRESETS.includes(Number(scan))) scanOptions.push([scan, `${scan}s`]);
+  if (scan !== "" && !SCAN_PRESETS.includes(Number(scan))) {
+    scanOptions.push([scan, `${scan}s`]);
+  }
 
   const fieldError = (f: Field) =>
     failure?.fields[f] && (

@@ -30,7 +30,9 @@ export const providersQuery = {
   queryKey: providersKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/subtitles/providers");
-    if (error || !data) throw new Error("could not load subtitle providers", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load subtitle providers", { cause: error });
+    }
     return data;
   },
 };
@@ -39,7 +41,9 @@ const typesQuery = {
   queryKey: ["admin", "subtitle-provider-types"] as const,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/subtitles/provider-types");
-    if (error || !data) throw new Error("could not load provider types", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load provider types", { cause: error });
+    }
     return data;
   },
   staleTime: Number.POSITIVE_INFINITY,
@@ -92,7 +96,9 @@ function errorText(t: Translate, message: string): string {
 
 function failure(t: Translate, e: unknown, fallback: string): string[] {
   const message = e instanceof ApiFailure ? e.message : "";
-  if (!message) return [fallback];
+  if (!message) {
+    return [fallback];
+  }
   return message.split("; ").map((m) => errorText(t, m));
 }
 
@@ -134,8 +140,11 @@ export function SubtitleProvidersPage() {
       return data;
     },
     onSuccess: (result) => {
-      if (result?.valid) setFlash({ kind: "info", text: t("Provider configuration is valid") });
-      else setFlash({ kind: "error", text: errorText(t, result?.message ?? "") });
+      if (result?.valid) {
+        setFlash({ kind: "info", text: t("Provider configuration is valid") });
+      } else {
+        setFlash({ kind: "error", text: errorText(t, result?.message ?? "") });
+      }
     },
     onError: (e) =>
       setFlash({ kind: "error", text: failure(t, e, t("An error occurred")).join(" ") }),
@@ -160,8 +169,9 @@ export function SubtitleProvidersPage() {
   });
 
   const confirmDelete = (p: Provider) => {
-    if (window.confirm(t("Are you sure you want to delete this subtitle provider?")))
+    if (window.confirm(t("Are you sure you want to delete this subtitle provider?"))) {
       remove.mutate(p);
+    }
   };
 
   return (
@@ -330,9 +340,12 @@ function ProviderRow({
 }
 
 function credentialsHint(t: Translate, type: string): string {
-  if (type === "subdl") return t("SubDL requires an API key.");
-  if (type === "opensubtitles")
+  if (type === "subdl") {
+    return t("SubDL requires an API key.");
+  }
+  if (type === "opensubtitles") {
     return t("OpenSubtitles requires an API key, a username and a password.");
+  }
   return t("This provider needs no credentials. Leave these fields blank.");
 }
 
@@ -366,8 +379,12 @@ function ProviderModal({
         username,
       };
       // A stored secret is never shown: a blank field keeps it.
-      if (apiKey !== "" || !existing) body.api_key = apiKey;
-      if (password !== "" || !existing) body.password = password;
+      if (apiKey !== "" || !existing) {
+        body.api_key = apiKey;
+      }
+      if (password !== "" || !existing) {
+        body.password = password;
+      }
       const { error, response } = existing
         ? await api.PATCH("/api/v1/subtitles/providers/{id}", { ...idParam(existing.id), body })
         : await api.POST("/api/v1/subtitles/providers", { body });

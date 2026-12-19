@@ -61,10 +61,14 @@ function toggleValue(list: string[], value: string): string[] {
 // create/edit/duplicate/delete, default profile select and custom format score
 // assignment are ported.
 function yamlScalar(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value === null || value === undefined) {
+    return "null";
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
   const text = String(value);
-  return /^[A-Za-z0-9_][A-Za-z0-9_.\/+-]*$/.test(text) &&
+  return /^[A-Za-z0-9_][A-Za-z0-9_./+-]*$/.test(text) &&
     !/^(true|false|null|yes|no|~)$/i.test(text) &&
     !/^[-+]?[0-9.]+$/.test(text)
     ? text
@@ -74,7 +78,9 @@ function yamlScalar(value: unknown): string {
 function toYaml(value: unknown, indent = 0): string {
   const pad = "  ".repeat(indent);
   if (Array.isArray(value)) {
-    if (value.length === 0) return `${pad}[]\n`;
+    if (value.length === 0) {
+      return `${pad}[]\n`;
+    }
     return value
       .map((item) =>
         item !== null && typeof item === "object"
@@ -85,7 +91,9 @@ function toYaml(value: unknown, indent = 0): string {
   }
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.length === 0) return `${pad}{}\n`;
+    if (entries.length === 0) {
+      return `${pad}{}\n`;
+    }
     return entries
       .map(([key, item]) =>
         item !== null &&
@@ -360,6 +368,7 @@ export function QualityProfilesPage() {
                         />
                       </RowActions>
                       <div className="dropdown dropdown-end">
+                        {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
                         <div
                           tabIndex={0}
                           role="button"
@@ -371,6 +380,7 @@ export function QualityProfilesPage() {
                           <HeroIcon name="hero-arrow-down-tray" className="w-4 h-4" />
                         </div>
                         <ul
+                          // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
                           tabIndex={0}
                           className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-32"
                         >

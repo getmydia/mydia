@@ -46,8 +46,8 @@ export function AdminErrorsPage() {
           },
         },
       });
-      check(response.ok, error);
-      return data!;
+      check(response.ok && !!data, error);
+      return data;
     },
   });
 
@@ -59,7 +59,9 @@ export function AdminErrorsPage() {
         const { response } = await api.DELETE("/api/v1/system/errors/{id}", {
           params: { path: { id: row.id } },
         });
-        if (!response.ok) throw new Error("delete failed");
+        if (!response.ok) {
+          throw new Error("delete failed");
+        }
         return;
       }
       if (kind === "resolve") {
@@ -138,6 +140,7 @@ export function AdminErrorsPage() {
         </select>
       </div>
 
+      {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
       {list.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {list.isError && (
         <div role="alert" className="alert alert-error">
@@ -302,8 +305,8 @@ function ErrorDetailModal({
       const { data, error, response } = await api.GET("/api/v1/system/errors/{id}", {
         params: { path: { id: row.id }, query: { limit: 20, offset: 0 } },
       });
-      check(response.ok, error);
-      return data!;
+      check(response.ok && !!data, error);
+      return data;
     },
     retry: false,
   });
@@ -330,6 +333,7 @@ function ErrorDetailModal({
             {t("Occurrences")} ({detail.data?.occurrences_total ?? error.occurrences_count})
           </div>
           {detail.isPending && (
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
             <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
           )}
           {occurrences.length === 0 && !detail.isPending && (

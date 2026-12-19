@@ -75,7 +75,9 @@ export function downloadsListQuery(view: DownloadViewFilter) {
         params: { query: { filter: view } },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load downloads");
+      if (!data) {
+        throw new Error("could not load downloads");
+      }
       return data.data;
     },
     // Row changes arrive live as `download.*` events; the client's synthesized
@@ -102,7 +104,9 @@ export function clientsQuery() {
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/downloads/clients");
       check(response.ok, error);
-      if (!data) throw new Error("could not load download clients");
+      if (!data) {
+        throw new Error("could not load download clients");
+      }
       return data.data;
     },
   });
@@ -116,7 +120,9 @@ export function clientQuery(id: string) {
         params: { path: { id } },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load download client");
+      if (!data) {
+        throw new Error("could not load download client");
+      }
       return data.data;
     },
   });
@@ -128,7 +134,9 @@ export function pathMappingsQuery() {
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/v1/downloads/path-mappings");
       check(response.ok, error);
-      if (!data) throw new Error("could not load path mappings");
+      if (!data) {
+        throw new Error("could not load path mappings");
+      }
       return data.data;
     },
   });
@@ -162,7 +170,9 @@ export function blacklistQuery(failureReason: string, page: number) {
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load release blacklist");
+      if (!data) {
+        throw new Error("could not load release blacklist");
+      }
       return data;
     },
   });
@@ -179,7 +189,9 @@ export async function pauseDownload(id: string): Promise<DownloadView> {
     downloadPath(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not pause download");
+  if (!data) {
+    throw new Error("could not pause download");
+  }
   return data.data;
 }
 
@@ -189,7 +201,9 @@ export async function resumeDownload(id: string): Promise<DownloadView> {
     downloadPath(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not resume download");
+  if (!data) {
+    throw new Error("could not resume download");
+  }
   return data.data;
 }
 
@@ -203,7 +217,9 @@ export async function removeDownload(
     body: { kind, delete_files: deleteFiles },
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not request removal");
+  if (!data) {
+    throw new Error("could not request removal");
+  }
   return data.data;
 }
 
@@ -213,7 +229,9 @@ export async function rejectDownload(id: string): Promise<DownloadView> {
     body: {},
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not reject release");
+  if (!data) {
+    throw new Error("could not reject release");
+  }
   return data.data;
 }
 
@@ -223,7 +241,9 @@ export async function retryDownload(id: string, kind: RetryKind): Promise<Downlo
     body: { kind },
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not retry download");
+  if (!data) {
+    throw new Error("could not retry download");
+  }
   return data.data;
 }
 
@@ -233,7 +253,9 @@ export async function retryRemoval(id: string): Promise<DownloadView> {
     downloadPath(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not retry removal");
+  if (!data) {
+    throw new Error("could not retry removal");
+  }
   return data.data;
 }
 
@@ -262,7 +284,9 @@ export async function clearRemovedClient(client: string): Promise<number> {
 export async function createClient(input: ClientConfigInput): Promise<ClientView> {
   const { data, error, response } = await api.POST("/api/v1/downloads/clients", { body: input });
   check(response.ok, error);
-  if (!data) throw new Error("could not create download client");
+  if (!data) {
+    throw new Error("could not create download client");
+  }
   return data.data;
 }
 
@@ -272,7 +296,9 @@ export async function updateClient(id: string, input: ClientConfigInput): Promis
     body: input,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not update download client");
+  if (!data) {
+    throw new Error("could not update download client");
+  }
   return data.data;
 }
 
@@ -287,7 +313,9 @@ export async function testClient(id: string): Promise<HealthResult> {
     clientPath(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not test download client");
+  if (!data) {
+    throw new Error("could not test download client");
+  }
   return data.data;
 }
 
@@ -302,7 +330,9 @@ export async function createPathMapping(input: PathMappingInput): Promise<PathMa
     body: input,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not create path mapping");
+  if (!data) {
+    throw new Error("could not create path mapping");
+  }
   return data.data;
 }
 
@@ -326,7 +356,9 @@ export async function applyPathMapping(input: PathMappingInput): Promise<ApplyPa
   const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings/apply", {
     body: input,
   });
-  if (!response.ok || !data) throw new StatusFailure(response.status, errorMessage(error), error);
+  if (!response.ok || !data) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
   return data;
 }
 
@@ -339,7 +371,9 @@ export async function updatePathMapping(
     body: input,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not update path mapping");
+  if (!data) {
+    throw new Error("could not update path mapping");
+  }
   return data.data;
 }
 
@@ -356,7 +390,9 @@ export async function createBlacklist(input: ReleaseBlacklistInput): Promise<Rel
     body: input,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not add release to blacklist");
+  if (!data) {
+    throw new Error("could not add release to blacklist");
+  }
   return data.data;
 }
 
@@ -374,7 +410,9 @@ export async function blockBlacklistForever(id: string): Promise<ReleaseBlacklis
     blacklistPath(id),
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not block release forever");
+  if (!data) {
+    throw new Error("could not block release forever");
+  }
   return data.data;
 }
 
@@ -396,6 +434,8 @@ export async function rematchDownload(
     ...downloadPath(id),
     body,
   });
-  if (!response.ok || !data) throw new StatusFailure(response.status, errorMessage(error), error);
+  if (!response.ok || !data) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
   return data;
 }

@@ -8,7 +8,7 @@
   "files": {
     "includes": [
       "**",
-      "!src/api/schema.d.ts",
+      "!!src/api/schema.d.ts",
       "!**/*.generated.ts",
       "!src/i18n/locales",
       "!openapi.json",
@@ -17,7 +17,8 @@
       "!playwright-report",
       "!visual/out",
       "!src/styles/themes",
-      "!e2e/.auth"
+      "!e2e/.auth",
+      "!public"
     ]
   },
   "formatter": {

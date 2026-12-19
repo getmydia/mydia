@@ -10,8 +10,12 @@ export const NO_POSTER = "/images/no-poster.svg";
 type Path = string | null | undefined;
 
 function imageUrl(path: Path, size: string): string | null {
-  if (!path) return null;
-  if (path.startsWith("http") || path.startsWith("/generated/")) return path;
+  if (!path) {
+    return null;
+  }
+  if (path.startsWith("http") || path.startsWith("/generated/")) {
+    return path;
+  }
   return `${TMDB}${size}${path}`;
 }
 

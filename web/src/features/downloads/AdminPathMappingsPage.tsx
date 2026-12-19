@@ -123,8 +123,9 @@ export function AdminPathMappingsPage() {
                       mapping.runtime ? t("Cannot delete environment-configured mappings") : null
                     }
                     onClick={() => {
-                      if (window.confirm(t("Are you sure you want to delete this path mapping?")))
+                      if (window.confirm(t("Are you sure you want to delete this path mapping?"))) {
                         remove.mutate(mapping);
+                      }
                     }}
                   />
                 </RowActions>
@@ -167,8 +168,12 @@ function PathMappingModal({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!remotePrefix.trim()) throw new Error(t("remote_prefix can't be blank"));
-      if (!localPrefix.trim()) throw new Error(t("local_prefix can't be blank"));
+      if (!remotePrefix.trim()) {
+        throw new Error(t("remote_prefix can't be blank"));
+      }
+      if (!localPrefix.trim()) {
+        throw new Error(t("local_prefix can't be blank"));
+      }
       const input = {
         remote_prefix: remotePrefix.trim(),
         local_prefix: localPrefix.trim(),

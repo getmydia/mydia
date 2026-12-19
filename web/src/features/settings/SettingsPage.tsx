@@ -27,7 +27,9 @@ const generalQuery = {
   queryKey: settingsKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/settings/general");
-    if (error || !data) throw new Error("could not load settings", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load settings", { cause: error });
+    }
     return data;
   },
 };
@@ -119,8 +121,11 @@ export function SettingsPage() {
 
   const onSave = (key: string, value: string) => save.mutate({ key, value });
   const byKey: Record<string, Row | undefined> = {};
-  for (const category of general.data?.categories ?? [])
-    for (const row of category.rows) byKey[row.key] = row;
+  for (const category of general.data?.categories ?? []) {
+    for (const row of category.rows) {
+      byKey[row.key] = row;
+    }
+  }
   const sections = Object.keys(PAGE_KEYS)
     .map(
       (name) =>

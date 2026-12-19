@@ -56,10 +56,16 @@ export type SearchRequest = {
 
 /** The `{data: HealthResult}` wrapper of `POST /{id}/test` (the schema types it `unknown`). */
 export function healthFromTestResponse(body: unknown): IndexerHealth | null {
-  if (typeof body !== "object" || body === null || !("data" in body)) return null;
+  if (typeof body !== "object" || body === null || !("data" in body)) {
+    return null;
+  }
   const { data } = body;
-  if (typeof data !== "object" || data === null || !("status" in data)) return null;
-  if (typeof data.status !== "string") return null;
+  if (typeof data !== "object" || data === null || !("status" in data)) {
+    return null;
+  }
+  if (typeof data.status !== "string") {
+    return null;
+  }
   const checkedAt =
     "checked_at" in data && typeof data.checked_at === "string" ? data.checked_at : null;
   const details = "details" in data ? data.details : {};
@@ -73,7 +79,9 @@ export function indexersQuery() {
     queryFn: async (): Promise<IndexerListItem[]> => {
       const { data, error, response } = await api.GET("/api/v1/indexers/");
       check(response.ok, error);
-      if (!data) throw new Error("could not load indexers");
+      if (!data) {
+        throw new Error("could not load indexers");
+      }
       return data.data;
     },
   });
@@ -87,7 +95,9 @@ export function indexerDetailQuery(id: string) {
         params: { path: { id } },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load indexer");
+      if (!data) {
+        throw new Error("could not load indexer");
+      }
       return data.data;
     },
   });
@@ -101,7 +111,9 @@ export function definitionsQuery(enabledOnly = false) {
         params: { query: enabledOnly ? { enabled: true } : {} },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load Cardigann definitions");
+      if (!data) {
+        throw new Error("could not load Cardigann definitions");
+      }
       return data;
     },
   });
@@ -113,7 +125,9 @@ export function trackersQuery() {
     queryFn: async (): Promise<IndexerTrackerRow[]> => {
       const { data, error, response } = await api.GET("/api/v1/indexers/trackers");
       check(response.ok, error);
-      if (!data) throw new Error("could not load trackers");
+      if (!data) {
+        throw new Error("could not load trackers");
+      }
       return data;
     },
   });
@@ -125,7 +139,9 @@ export function flaresolverrQuery() {
     queryFn: async (): Promise<FlareSolverrSummary> => {
       const { data, error, response } = await api.GET("/api/v1/indexers/flaresolverr");
       check(response.ok, error);
-      if (!data) throw new Error("could not load FlareSolverr");
+      if (!data) {
+        throw new Error("could not load FlareSolverr");
+      }
       return data;
     },
   });
@@ -137,7 +153,9 @@ export function cardigannEngineQuery() {
     queryFn: async (): Promise<CardigannEngineStatus> => {
       const { data, error, response } = await api.GET("/api/v1/indexers/cardigann/engine");
       check(response.ok, error);
-      if (!data) throw new Error("could not load the Cardigann engine");
+      if (!data) {
+        throw new Error("could not load the Cardigann engine");
+      }
       return data;
     },
   });
@@ -152,7 +170,9 @@ export function searchStatsQuery(window: StatsWindow) {
         params: { query: { window } },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load search stats");
+      if (!data) {
+        throw new Error("could not load search stats");
+      }
       return data;
     },
   });
@@ -167,7 +187,9 @@ export function prowlarrIndexersQuery(id: string, enabled: boolean) {
         params: { path: { id } },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load Prowlarr indexers");
+      if (!data) {
+        throw new Error("could not load Prowlarr indexers");
+      }
       return data;
     },
   });
@@ -194,7 +216,9 @@ export function searchQuery(params: SearchRequest) {
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not search indexers");
+      if (!data) {
+        throw new Error("could not search indexers");
+      }
       return data;
     },
   });
@@ -204,7 +228,9 @@ export function searchQuery(params: SearchRequest) {
 export async function manualSearch(body: ManualSearchRequest): Promise<ManualSearchResponse> {
   const { data, error, response } = await api.POST("/api/v1/indexers/search/manual", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not search indexers");
+  if (!data) {
+    throw new Error("could not search indexers");
+  }
   return data;
 }
 
@@ -212,14 +238,18 @@ export async function manualSearch(body: ManualSearchRequest): Promise<ManualSea
 export async function manualGrab(body: ManualGrabRequest): Promise<ManualGrabOutcome> {
   const { data, error, response } = await api.POST("/api/v1/indexers/grab", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not start download");
+  if (!data) {
+    throw new Error("could not start download");
+  }
   return data;
 }
 
 export async function createIndexer(body: IndexerConfigInput): Promise<IndexerConfig> {
   const { data, error, response } = await api.POST("/api/v1/indexers/", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not create indexer");
+  if (!data) {
+    throw new Error("could not create indexer");
+  }
   return data;
 }
 
@@ -229,7 +259,9 @@ export async function updateIndexer(id: string, body: IndexerConfigInput): Promi
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not update indexer");
+  if (!data) {
+    throw new Error("could not update indexer");
+  }
   return data;
 }
 
@@ -271,7 +303,9 @@ export async function refreshIndexers(): Promise<string> {
 export async function createTrackerRule(body: TrackerRuleInput): Promise<TrackerRuleConfig> {
   const { data, error, response } = await api.POST("/api/v1/indexers/tracker-rules", { body });
   check(response.ok, error);
-  if (!data) throw new Error("could not create tracker rule");
+  if (!data) {
+    throw new Error("could not create tracker rule");
+  }
   return data;
 }
 
@@ -284,7 +318,9 @@ export async function updateTrackerRule(
     body,
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not update tracker rule");
+  if (!data) {
+    throw new Error("could not update tracker rule");
+  }
   return data;
 }
 
@@ -298,7 +334,9 @@ export async function deleteTrackerRule(id: string): Promise<void> {
 export async function syncDefinitions(): Promise<IndexerDefinitionSyncStats> {
   const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/sync");
   check(response.ok, error);
-  if (!data) throw new Error("could not sync definitions");
+  if (!data) {
+    throw new Error("could not sync definitions");
+  }
   return data;
 }
 
@@ -310,7 +348,9 @@ export async function addDefinition(id: string): Promise<IndexerCardigannDefinit
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not add definition");
+  if (!data) {
+    throw new Error("could not add definition");
+  }
   return data;
 }
 
@@ -322,7 +362,9 @@ export async function removeDefinition(id: string): Promise<IndexerCardigannDefi
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not remove definition");
+  if (!data) {
+    throw new Error("could not remove definition");
+  }
   return data;
 }
 
@@ -334,7 +376,9 @@ export async function enableDefinition(id: string): Promise<IndexerCardigannDefi
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not enable definition");
+  if (!data) {
+    throw new Error("could not enable definition");
+  }
   return data;
 }
 
@@ -346,7 +390,9 @@ export async function disableDefinition(id: string): Promise<IndexerCardigannDef
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not disable definition");
+  if (!data) {
+    throw new Error("could not disable definition");
+  }
   return data;
 }
 
@@ -362,7 +408,9 @@ export async function configureDefinition(
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not configure definition");
+  if (!data) {
+    throw new Error("could not configure definition");
+  }
   return data;
 }
 
@@ -378,7 +426,9 @@ export async function setDefinitionFlaresolverr(
     },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not update FlareSolverr flags");
+  if (!data) {
+    throw new Error("could not update FlareSolverr flags");
+  }
   return data;
 }
 
@@ -388,7 +438,9 @@ export async function testDefinition(id: string): Promise<IndexerCardigannTestRe
     { params: { path: { id } } },
   );
   check(response.ok, error);
-  if (!data) throw new Error("could not test definition");
+  if (!data) {
+    throw new Error("could not test definition");
+  }
   return data;
 }
 
@@ -412,7 +464,9 @@ export function flaresolverrSettingsQuery() {
       const rows: Record<string, SettingRow> = {};
       for (const category of data?.categories ?? []) {
         for (const row of category.rows) {
-          if ((FLARESOLVERR_KEYS as readonly string[]).includes(row.key)) rows[row.key] = row;
+          if ((FLARESOLVERR_KEYS as readonly string[]).includes(row.key)) {
+            rows[row.key] = row;
+          }
         }
       }
       return rows;
@@ -425,7 +479,9 @@ export async function testFlaresolverr(url: string): Promise<FlareSolverrTestRes
     body: { url },
   });
   check(response.ok, error);
-  if (!data) throw new Error("could not test FlareSolverr");
+  if (!data) {
+    throw new Error("could not test FlareSolverr");
+  }
   return data;
 }
 

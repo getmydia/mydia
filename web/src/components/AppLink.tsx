@@ -14,8 +14,9 @@ export function AppLink({
   const router = useRouter();
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
+    }
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -31,7 +32,9 @@ export function navActive(
   path: string,
   exact = false,
 ): boolean {
-  if (!current) return false;
+  if (!current) {
+    return false;
+  }
   return exact ? current === path : current === path || current.startsWith(`${path}/`);
 }
 

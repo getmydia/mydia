@@ -87,6 +87,7 @@ export function RequestsPage() {
       </div>
 
       {requests.isPending && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
       {requests.isError && (

@@ -29,7 +29,9 @@ export function ChangelogPage() {
     queryKey: ["system", "changelog"] as const,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/system/changelog");
-      if (error || !data) throw new Error("could not load the changelog", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the changelog", { cause: error });
+      }
       return data;
     },
   });
@@ -90,7 +92,7 @@ export function ChangelogPage() {
               </summary>
               <div
                 className={BODY}
-                // The server renders the bundled Markdown subset to escaped HTML.
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders the bundled changelog Markdown subset to escaped HTML
                 dangerouslySetInnerHTML={{ __html: entry.html }}
               />
             </details>

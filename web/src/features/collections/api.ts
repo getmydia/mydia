@@ -2,7 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
-import { ApiFailure, check } from "../accounts/adminUi";
+import { ApiFailure } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 
 export type Collection = components["schemas"]["CollectionBody"];
@@ -39,8 +39,10 @@ export const collectionsQuery = (f: ListFilters) =>
           },
         },
       });
-      check(response.ok && !!data, error);
-      return data!;
+      if (!response.ok || !data) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
+      return data;
     },
   });
 
@@ -54,9 +56,13 @@ export const collectionQuery = (id: string) =>
       const { data, error, response } = await api.GET("/api/v1/collections/{id}", {
         params: { path: { id } },
       });
-      if (response.status === 404) return null;
-      check(response.ok && !!data, error);
-      return data!;
+      if (response.status === 404) {
+        return null;
+      }
+      if (!response.ok || !data) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
+      return data;
     },
   });
 
@@ -64,8 +70,10 @@ export const ruleFieldsQuery = queryOptions({
   queryKey: [...collectionsKey, "rule-fields"],
   queryFn: async (): Promise<RuleFields> => {
     const { data, error, response } = await api.GET("/api/v1/collections/rules/fields");
-    check(response.ok && !!data, error);
-    return data!;
+    if (!response.ok || !data) {
+      throw new ApiFailure(errorMessage(error), error);
+    }
+    return data;
   },
   staleTime: 60_000,
 });
@@ -74,8 +82,10 @@ export const sectionsQuery = queryOptions({
   queryKey: [...sectionsKey],
   queryFn: async (): Promise<SectionBody[]> => {
     const { data, error, response } = await api.GET("/api/v1/collections/sections");
-    check(response.ok && !!data, error);
-    return data!;
+    if (!response.ok || !data) {
+      throw new ApiFailure(errorMessage(error), error);
+    }
+    return data;
   },
   staleTime: 30_000,
 });
@@ -87,9 +97,13 @@ export const sectionQuery = (id: string) =>
       const { data, error, response } = await api.GET("/api/v1/collections/sections/{id}", {
         params: { path: { id } },
       });
-      if (response.status === 404) return null;
-      check(response.ok && !!data, error);
-      return data!;
+      if (response.status === 404) {
+        return null;
+      }
+      if (!response.ok || !data) {
+        throw new ApiFailure(errorMessage(error), error);
+      }
+      return data;
     },
   });
 
@@ -117,7 +131,17 @@ export class StatusFailure extends ApiFailure {
 
 /** Throws a `StatusFailure` with the server's message unless the response is a success. */
 export function checkStatus(response: Response, error: unknown) {
-  if (!response.ok) throw new StatusFailure(response.status, errorMessage(error), error);
+  if (!response.ok) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
+}
+
+/** `checkStatus`, then the success body: a success without one fails the same way. */
+export function checkedData<T>(response: Response, data: T | undefined, error: unknown): T {
+  if (!response.ok || data === undefined) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
+  return data;
 }
 
 export type PlayableItem = { type: string; id: string; file_id: string; title: string };
@@ -133,7 +157,9 @@ export function queuePlayerUrl(items: PlayableItem[]): string {
   );
   const bytes = new TextEncoder().encode(json);
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
   const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_");
   return `/player#/player/queue?items=${encoded}`;
 }

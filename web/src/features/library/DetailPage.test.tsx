@@ -70,7 +70,7 @@ function routes(role: "admin" | "readonly" | "guest", item: unknown | unknown[],
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user(role) },
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 1 } },
-    ["GET /api/v1/library/items/" + SHOW]: Array.isArray(item)
+    [`GET /api/v1/library/items/${SHOW}`]: Array.isArray(item)
       ? item.map((body) => ({ body }))
       : { body: item },
     ...extra,
@@ -122,7 +122,7 @@ test("renders_seasons_desc_with_chunks_over_50", async () => {
 test("monitor_toggle_calls_api_and_updates", async () => {
   const calls = stubApi(
     routes("admin", [detail(), detail({ monitored: false })], {
-      ["PATCH /api/v1/library/items/" + SHOW]: { body: detail({ monitored: false }) },
+      [`PATCH /api/v1/library/items/${SHOW}`]: { body: detail({ monitored: false }) },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -181,7 +181,7 @@ test("episode_toggle_and_preset_menu_call_api", async () => {
 test("season_subtitles_fetch_queues_the_season_job", async () => {
   const calls = stubApi(
     routes("admin", detail(), {
-      [`POST /api/v1/subtitles/seasons/2/fetch`]: {
+      "POST /api/v1/subtitles/seasons/2/fetch": {
         status: 202,
         body: { job_id: 1, conflict: false },
       },
@@ -227,7 +227,7 @@ test("missing_item_renders_not_found", async () => {
       "admin",
       {},
       {
-        ["GET /api/v1/library/items/" + SHOW]: {
+        [`GET /api/v1/library/items/${SHOW}`]: {
           status: 404,
           body: { error: "Media item not found" },
         },
@@ -241,7 +241,7 @@ test("missing_item_renders_not_found", async () => {
 test("category_editor_sets_and_resets", async () => {
   const calls = stubApi(
     routes("admin", detail({ category: "anime_series", category_override: true }), {
-      ["PATCH /api/v1/library/items/" + SHOW]: { body: detail() },
+      [`PATCH /api/v1/library/items/${SHOW}`]: { body: detail() },
       [`POST /api/v1/library/items/${SHOW}/category/reset`]: { body: detail() },
     }),
   );
@@ -268,7 +268,7 @@ test("category_editor_sets_and_resets", async () => {
 test("failed_edit_shows_elixir_message_and_can_be_dismissed", async () => {
   stubApi(
     routes("admin", detail(), {
-      ["PATCH /api/v1/library/items/" + SHOW]: { status: 500, body: { error: "x" } },
+      [`PATCH /api/v1/library/items/${SHOW}`]: { status: 500, body: { error: "x" } },
     }),
   );
   renderApp(`/tv/${SHOW}`);

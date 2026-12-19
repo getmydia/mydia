@@ -47,7 +47,9 @@ export function GroupMembers({
           params: { path: { anchor_key: anchorKey }, query: { library_path_id: libraryPathId } },
         },
       );
-      if (!response.ok || !data) throw new Error("could not load members", { cause: error });
+      if (!response.ok || !data) {
+        throw new Error("could not load members", { cause: error });
+      }
       return data;
     },
   });
@@ -96,6 +98,7 @@ export function GroupMembers({
   if (query.isPending) {
     return (
       <div className="rounded-box bg-base-200/50 p-3">
+        {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
         <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
       </div>
     );
@@ -149,18 +152,21 @@ function MemberRow({
   const [season, setSeason] = useState(serverSeason);
   const [episode, setEpisode] = useState(serverEpisode);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different candidate resets the inputs to the server values
   useEffect(() => {
     setSeason(serverSeason);
     setEpisode(serverEpisode);
   }, [candidate.id, serverSeason, serverEpisode]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: save only when the user edits season or episode
   useEffect(() => {
-    if (season === serverSeason && episode === serverEpisode) return;
+    if (season === serverSeason && episode === serverEpisode) {
+      return;
+    }
     const id = setTimeout(() => {
       void saveEpisode(candidate.id, season, episode);
     }, 400);
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [season, episode, serverSeason, serverEpisode]);
 
   async function saveEpisode(id: string, s: string, e: string) {
@@ -172,7 +178,9 @@ function MemberRow({
       params: { path: { id } },
       body,
     });
-    if (response.ok && data) onUpdated(data);
+    if (response.ok && data) {
+      onUpdated(data);
+    }
   }
 
   return (

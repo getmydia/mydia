@@ -4,9 +4,13 @@ import type { HealthView, SyncRunView } from "./api";
 export type Translate = (msgid: string, vars?: Record<string, string | number>) => string;
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       dateStyle: "medium",
@@ -18,7 +22,9 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function serverTypeLabel(type: string): string {
-  if (type === "jellyfin") return "Jellyfin";
+  if (type === "jellyfin") {
+    return "Jellyfin";
+  }
   return type ? type.charAt(0).toUpperCase() + type.slice(1) : type;
 }
 
@@ -141,8 +147,12 @@ export function runCounts(run: SyncRunView): { imported: number; exported: numbe
 }
 
 export function runLabel(t: Translate, run: SyncRunView): string {
-  if (run.status === "skipped" && run.skip_reason) return skipReasonLabel(t, run.skip_reason);
-  if (run.status === "skipped") return t("Skipped");
+  if (run.status === "skipped" && run.skip_reason) {
+    return skipReasonLabel(t, run.skip_reason);
+  }
+  if (run.status === "skipped") {
+    return t("Skipped");
+  }
   if (run.status === "ok") {
     const { imported, exported } = runCounts(run);
     return t("Synced %{imported} in, %{exported} out", { imported, exported });
@@ -166,7 +176,9 @@ export function runStatusBadgeClass(status: string): string {
 }
 
 export function watchSyncEnabled(settings: unknown): boolean {
-  if (!settings || typeof settings !== "object") return false;
+  if (!settings || typeof settings !== "object") {
+    return false;
+  }
   const value = (settings as Record<string, unknown>).sync_watched;
   return value === true || value === "true";
 }
@@ -174,7 +186,9 @@ export function watchSyncEnabled(settings: unknown): boolean {
 export function watchSyncDirection(settings: unknown): string {
   if (settings && typeof settings === "object") {
     const value = (settings as Record<string, unknown>).sync_watched_direction;
-    if (typeof value === "string" && value) return value;
+    if (typeof value === "string" && value) {
+      return value;
+    }
   }
   return "bidirectional";
 }
@@ -182,7 +196,9 @@ export function watchSyncDirection(settings: unknown): string {
 export function lastSyncedAt(settings: unknown): string | null {
   if (settings && typeof settings === "object") {
     const value = (settings as Record<string, unknown>).last_watched_sync_at;
-    if (typeof value === "string" && value) return value;
+    if (typeof value === "string" && value) {
+      return value;
+    }
   }
   return null;
 }

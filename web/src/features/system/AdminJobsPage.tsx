@@ -90,10 +90,16 @@ function filterStateLabel(t: T, state: string): string {
 
 /** `format_job_duration_ms/1`. */
 function durationMs(t: T, ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms)) return t("N/A");
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) {
+    return t("N/A");
+  }
   const round1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
-  if (ms >= 60_000) return `${round1(ms / 60_000)}m`;
-  if (ms >= 1_000) return `${round1(ms / 1_000)}s`;
+  if (ms >= 60_000) {
+    return `${round1(ms / 60_000)}m`;
+  }
+  if (ms >= 1_000) {
+    return `${round1(ms / 1_000)}s`;
+  }
   return `${ms}ms`;
 }
 
@@ -103,7 +109,9 @@ function jobDuration(
   attemptedAt: string | null | undefined,
   completedAt: string | null | undefined,
 ): string {
-  if (!attemptedAt || !completedAt) return t("N/A");
+  if (!attemptedAt || !completedAt) {
+    return t("N/A");
+  }
   return durationMs(t, new Date(completedAt).getTime() - new Date(attemptedAt).getTime());
 }
 
@@ -122,7 +130,9 @@ function LocalTime({
   display: TimeDisplay;
   full?: boolean;
 }) {
-  if (!at) return <span>—</span>;
+  if (!at) {
+    return <span>—</span>;
+  }
   return (
     <time
       dateTime={new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z")}
@@ -352,7 +362,9 @@ export function AdminJobsPage() {
     queryKey: scheduleKey,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/system/jobs/schedule");
-      if (error || !data) throw new Error("could not load the scheduled jobs", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the scheduled jobs", { cause: error });
+      }
       return data.items;
     },
   });
@@ -362,7 +374,9 @@ export function AdminJobsPage() {
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<Pick<JobListResponse, "items" | "has_more">> => {
       // No job has the state "failed" (Elixir's filter offers it anyway), so it lists nothing.
-      if (stateFilter === "failed") return { items: [], has_more: false };
+      if (stateFilter === "failed") {
+        return { items: [], has_more: false };
+      }
       const { data, error, response } = await api.GET("/api/v1/system/jobs", {
         params: {
           query: {
@@ -374,7 +388,9 @@ export function AdminJobsPage() {
         },
       });
       check(response.ok, error);
-      if (!data) throw new Error("could not load background jobs");
+      if (!data) {
+        throw new Error("could not load background jobs");
+      }
       return data;
     },
     getNextPageParam: (last, all) =>
@@ -662,7 +678,9 @@ export function AdminJobsPage() {
                   title={t("Cancel job")}
                   destructive
                   onClick={() => {
-                    if (window.confirm(t("Cancel this job?"))) cancel.mutate(job.id);
+                    if (window.confirm(t("Cancel this job?"))) {
+                      cancel.mutate(job.id);
+                    }
                   }}
                 />
               )}

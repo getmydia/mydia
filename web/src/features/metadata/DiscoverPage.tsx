@@ -88,22 +88,34 @@ function categoryLabel(t: T, c: Category): string {
 }
 
 function sortLabel(t: T, value: string): string {
-  if (value === DEFAULT_SORT) return t("Most Popular");
-  if (value === "vote_average.desc") return t("Highest Rated");
+  if (value === DEFAULT_SORT) {
+    return t("Most Popular");
+  }
+  if (value === "vote_average.desc") {
+    return t("Highest Rated");
+  }
   return value.endsWith(".desc") ? t("Newest First") : t("Oldest First");
 }
 
 const ignoreKey = (mediaType: string, ref: string) => `${mediaType}|${ref}`;
 
 function subtitle(t: T, type: MediaType): string {
-  if (type === "tv_show") return t("Find new TV shows to add to your library");
-  if (type === "person") return t("Find people and the titles they appear in");
+  if (type === "tv_show") {
+    return t("Find new TV shows to add to your library");
+  }
+  if (type === "person") {
+    return t("Find people and the titles they appear in");
+  }
   return t("Find new movies to add to your library");
 }
 
 function placeholder(t: T, type: MediaType): string {
-  if (type === "tv_show") return t("Search for a show to add");
-  if (type === "person") return t("Search people");
+  if (type === "tv_show") {
+    return t("Search for a show to add");
+  }
+  if (type === "person") {
+    return t("Search people");
+  }
   return t("Search for a movie to add");
 }
 
@@ -132,7 +144,9 @@ function requestErrorMessage(
 ): string {
   const text = (message ?? "").toLowerCase();
   if (status === 409) {
-    if (text.includes("already in the library")) return t("That title is already in the library.");
+    if (text.includes("already in the library")) {
+      return t("That title is already in the library.");
+    }
     if (text.includes("already pending") || text.includes("already been requested")) {
       return t("Someone has already requested that title.");
     }
@@ -173,7 +187,9 @@ async function fetchPage(
       },
     },
   });
-  if (error || !data) throw new Error("discover failed");
+  if (error || !data) {
+    throw new Error("discover failed");
+  }
   return data;
 }
 
@@ -225,16 +241,23 @@ export function DiscoverPage() {
   }, [t]);
   useEffect(() => setQuery(search.q ?? ""), [search.q]);
   useEffect(() => {
-    if (!prefs || prefsLoaded) return;
+    if (!prefs || prefsLoaded) {
+      return;
+    }
     setPrefsLoaded(true);
-    if (typeof prefs.discover_hide_owned === "boolean") setHideOwned(prefs.discover_hide_owned);
-    if (typeof prefs.discover_show_ignored === "boolean")
+    if (typeof prefs.discover_hide_owned === "boolean") {
+      setHideOwned(prefs.discover_hide_owned);
+    }
+    if (typeof prefs.discover_show_ignored === "boolean") {
       setShowIgnored(prefs.discover_show_ignored);
+    }
   }, [prefs, prefsLoaded]);
   const savePrefs = useMutation({
     mutationFn: async (delta: Record<string, unknown>) => {
       const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: delta });
-      if (error || !data) throw new Error("could not save preferences", { cause: error });
+      if (error || !data) {
+        throw new Error("could not save preferences", { cause: error });
+      }
       return data;
     },
     onSuccess: (merged) => {
@@ -244,18 +267,24 @@ export function DiscoverPage() {
     },
   });
   useEffect(() => {
-    if (!toast) return;
+    if (!toast) {
+      return;
+    }
     const id = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(id);
   }, [toast]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape") {
+        return;
+      }
       if (addConfigFor) {
         setAddConfigFor(null);
         return;
       }
-      if (selected) setSelected(null);
+      if (selected) {
+        setSelected(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -277,7 +306,9 @@ export function DiscoverPage() {
       const { data, error } = await api.GET("/api/v1/metadata/people", {
         params: { query: { q: search.q, page: String(pageParam) } },
       });
-      if (error || !data) throw new Error("people failed");
+      if (error || !data) {
+        throw new Error("people failed");
+      }
       return data;
     },
     initialPageParam: 1,
@@ -302,7 +333,9 @@ export function DiscoverPage() {
             query: { type, category: "home", source: s.param, country: homeCountry ?? undefined },
           },
         });
-        if (error || !data) throw new Error("row failed");
+        if (error || !data) {
+          throw new Error("row failed");
+        }
         return data;
       },
     })),
@@ -332,16 +365,22 @@ export function DiscoverPage() {
     retry: false,
     queryFn: async () => {
       const { data, response } = await api.GET("/api/v1/requests/me");
-      if (!response.ok) return [];
+      if (!response.ok) {
+        return [];
+      }
       return data ?? [];
     },
   });
   const requestedSet = useMemo(() => {
     const keys = new Set<string>(requestedKeys);
     for (const request of myRequests.data ?? []) {
-      if (request.status !== "pending" && request.status !== "approved") continue;
+      if (request.status !== "pending" && request.status !== "approved") {
+        continue;
+      }
       const key = requestStatusKey(request);
-      if (key) keys.add(key);
+      if (key) {
+        keys.add(key);
+      }
     }
     return keys;
   }, [myRequests.data, requestedKeys]);
@@ -356,11 +395,15 @@ export function DiscoverPage() {
     enabled: !!selected,
     retry: false,
     queryFn: async () => {
-      if (!selected) return null;
+      if (!selected) {
+        return null;
+      }
       const { data, error } = await api.GET("/api/v1/metadata/details/{ref}", {
         params: { path: { ref: refOf(selected) }, query: { type: selected.media_type } },
       });
-      if (error || !data) throw new Error("details failed", { cause: error });
+      if (error || !data) {
+        throw new Error("details failed", { cause: error });
+      }
       return data;
     },
   });
@@ -372,7 +415,9 @@ export function DiscoverPage() {
   const ignore = useMutation({
     mutationFn: async ({ key }: { key: Ignored; title: string }) => {
       const { error } = await api.POST("/api/v1/metadata/ignores", { body: key });
-      if (error) throw new Error("ignore failed");
+      if (error) {
+        throw new Error("ignore failed");
+      }
     },
     onSuccess: (_d, v) => {
       setToast({ title: v.title, key: v.key });
@@ -384,7 +429,9 @@ export function DiscoverPage() {
       const { error } = await api.DELETE("/api/v1/metadata/ignores/{media_type}/{ref}", {
         params: { path: { media_type: key.media_type, ref: key.ref } },
       });
-      if (error) throw new Error("unignore failed");
+      if (error) {
+        throw new Error("unignore failed");
+      }
     },
     onSuccess: () => {
       setToast(null);
@@ -398,12 +445,18 @@ export function DiscoverPage() {
 
   /** Flips every cached Discover page and the open modal to owned (`update_library_status_map/2`). */
   const markAdded = (source: Item, mediaId: string | undefined) => {
-    if (!mediaId) return;
+    if (!mediaId) {
+      return;
+    }
     setAddedOverrides((prev) => ({ ...prev, [itemKey(source)]: mediaId }));
     queryClient.setQueriesData({ queryKey: discoverKey }, (data: unknown) => {
-      if (!data || typeof data !== "object") return data;
+      if (!data || typeof data !== "object") {
+        return data;
+      }
       const page = data as { results?: unknown };
-      if (!Array.isArray(page.results)) return data;
+      if (!Array.isArray(page.results)) {
+        return data;
+      }
       let changed = false;
       const results = page.results.map((entry) => {
         const candidate = entry as Item;
@@ -512,7 +565,9 @@ export function DiscoverPage() {
     for (const page of results.data?.pages ?? []) {
       for (const item of page.results) {
         const ref = refOf(item);
-        if (seen.has(ref)) continue;
+        if (seen.has(ref)) {
+          continue;
+        }
         seen.add(ref);
         const mediaId = addedOverrides[itemKey(item)];
         all.push(item.library_item_id || !mediaId ? item : { ...item, library_item_id: mediaId });
@@ -551,11 +606,14 @@ export function DiscoverPage() {
   // Fixed lists take no filters; Custom and the country tab keep them.
   const switchCategory = (next: Category) => {
     const base = baseSearch(type);
-    if (next === "trending") go(base);
-    else if (next === "discover" || next === "home") {
+    if (next === "trending") {
+      go(base);
+    } else if (next === "discover" || next === "home") {
       const { q: _q, source: _source, category: _category, ...rest } = search;
       go({ ...rest, category: next });
-    } else go({ ...base, category: next });
+    } else {
+      go({ ...base, category: next });
+    }
   };
   // Against the latest search, so two quick changes both land.
   const setFilter = (patch: Partial<DiscoverSearch>) =>
@@ -568,8 +626,11 @@ export function DiscoverPage() {
           category: rest.category === "home" ? "home" : "discover",
           ...patch,
         };
-        for (const k of Object.keys(next))
-          if (next[k] === undefined || next[k] === "") delete next[k];
+        for (const k of Object.keys(next)) {
+          if (next[k] === undefined || next[k] === "") {
+            delete next[k];
+          }
+        }
         return next;
       }) as never,
     });
@@ -589,8 +650,11 @@ export function DiscoverPage() {
       return;
     }
     setSettingsOpen(false);
-    if (country) go({ ...baseSearch(shownType), category: "home" } as DiscoverSearch);
-    else if (search.category === "home") go(baseSearch(shownType));
+    if (country) {
+      go({ ...baseSearch(shownType), category: "home" } as DiscoverSearch);
+    } else if (search.category === "home") {
+      go(baseSearch(shownType));
+    }
   };
 
   return (

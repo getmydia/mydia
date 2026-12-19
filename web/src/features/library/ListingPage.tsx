@@ -123,7 +123,9 @@ async function fetchSlice(
         },
       },
     });
-    if (error || !data) throw new Error("could not load the section", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load the section", { cause: error });
+    }
     return data;
   }
   const { data, error } = await api.GET("/api/v1/library/items", {
@@ -141,7 +143,9 @@ async function fetchSlice(
       },
     },
   });
-  if (error || !data) throw new Error("could not load the library", { cause: error });
+  if (error || !data) {
+    throw new Error("could not load the library", { cause: error });
+  }
   return data;
 }
 
@@ -165,7 +169,9 @@ async function fetchPage(
   }
   const top = await fetchSlice(kind, f, 0, param.limit, sectionId);
   const start = windowStart(top.letter_offsets, f.letter, f.sort);
-  if (start === 0) return { ...top, offset: 0, initial: true };
+  if (start === 0) {
+    return { ...top, offset: 0, initial: true };
+  }
   return {
     ...(await fetchSlice(kind, f, start, param.limit, sectionId)),
     offset: start,
@@ -177,7 +183,9 @@ const optionsQuery = {
   queryKey: [...libraryKey, "library-options"],
   queryFn: async (): Promise<LibraryOption[]> => {
     const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
-    if (error || !data) throw new Error("could not load libraries", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load libraries", { cause: error });
+    }
     return data;
   },
   staleTime: 60_000,
@@ -189,7 +197,9 @@ function usePreferenceSaver(onError: () => void) {
   const mutation = useMutation({
     mutationFn: async (delta: Prefs) => {
       const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: delta });
-      if (error || !data) throw new Error("could not save preferences", { cause: error });
+      if (error || !data) {
+        throw new Error("could not save preferences", { cause: error });
+      }
       return data as Prefs;
     },
     onSuccess: (merged) => setPrefs(queryClient, () => merged),
@@ -275,7 +285,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         : undefined;
     },
     getPreviousPageParam: (first) => {
-      if (first.offset <= 0) return undefined;
+      if (first.offset <= 0) {
+        return undefined;
+      }
       const from = Math.max(first.offset - PREVIOUS_BATCH, 0);
       return { offset: from, limit: first.offset - from };
     },
@@ -290,7 +302,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     const out: { row: Row; index: number }[] = [];
     for (const page of items.data?.pages ?? []) {
       page.rows.forEach((row, i) => {
-        if (seen.has(row.id)) return;
+        if (seen.has(row.id)) {
+          return;
+        }
         seen.add(row.id);
         out.push({ row, index: page.offset + i });
       });
@@ -303,10 +317,15 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const initial = pages.find((p) => p.initial);
   const last = pages[pages.length - 1];
   const loadedFromLetter = initial && last ? last.offset + last.rows.length - initial.offset : 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change in the rows loaded patches `shown`; `go` reads this render's params
   useEffect(() => {
-    if (!initial || items.isPlaceholderData) return;
+    if (!initial || items.isPlaceholderData) {
+      return;
+    }
     const shown = Math.min(Math.max(loadedFromLetter, FIRST_PAGE), MAX_SHOWN);
-    if (shown !== params.shown) go({ ...params, shown }, false);
+    if (shown !== params.shown) {
+      go({ ...params, shown }, false);
+    }
     // Only a change in the rows loaded patches `shown`; `go` reads this render's params.
   }, [loadedFromLetter]);
 
@@ -319,14 +338,18 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   function go(next: ListingParams, remember: boolean, forget = false) {
     void navigate({ to: basePath as never, search: toSearch(next) as never, replace: true });
     // Sections keep no remembered listing.
-    if (!remember || section) return;
+    if (!remember || section) {
+      return;
+    }
     // `RememberedListing.remember/3`: write only when the sort or filters on
     // screen change; Clear filters always writes.
     const pairs = toRemembered(next);
     const saved = savedEntry(prefs.library_listing, kind);
     const same = (a: Record<string, string>, b: Record<string, string>) =>
       JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
-    if (!forget && (same(pairs, saved) || same(pairs, toRemembered(params)))) return;
+    if (!forget && (same(pairs, saved) || same(pairs, toRemembered(params)))) {
+      return;
+    }
     saveListing({ library_listing: withSavedEntry(prefs.library_listing, kind, pairs) });
   }
   /** A new listing starts at the top: no letter, the first page. */
@@ -342,8 +365,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       setQ(params.q);
     }
   }, [params.q]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: push the debounced query only when it changes
   useEffect(() => {
-    if (q === pushed.current) return;
+    if (q === pushed.current) {
+      return;
+    }
     const timer = setTimeout(() => {
       pushed.current = q;
       change({ q });
@@ -359,11 +385,20 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   useEffect(() => {
     const mark = () => (userScrolled.current = true);
     const events = ["wheel", "touchmove", "keydown"] as const;
-    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
-    return () => events.forEach((e) => window.removeEventListener(e, mark));
+    for (const e of events) {
+      window.addEventListener(e, mark, { passive: true });
+    }
+    return () => {
+      for (const e of events) {
+        window.removeEventListener(e, mark);
+      }
+    };
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the sentinels whenever the rendered row count changes
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
+    if (typeof IntersectionObserver === "undefined") {
+      return;
+    }
     const observers: IntersectionObserver[] = [];
     if (bottomRef.current) {
       const o = new IntersectionObserver(
@@ -397,13 +432,20 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       o.observe(topRef.current);
       observers.push(o);
     }
-    return () => observers.forEach((o) => o.disconnect());
+    return () => {
+      for (const o of observers) {
+        o.disconnect();
+      }
+    };
   }, [items, rows.length]);
 
   // A jump scrolls the list to the letter's first row once it has loaded.
   const pendingScroll = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a letter jump scrolls once its page has loaded
   useEffect(() => {
-    if (!pendingScroll.current || items.isPlaceholderData || !items.isSuccess) return;
+    if (!pendingScroll.current || items.isPlaceholderData || !items.isSuccess) {
+      return;
+    }
     pendingScroll.current = false;
     userScrolled.current = false;
     listRef.current?.scrollIntoView?.({ block: "start" });
@@ -427,7 +469,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         params: { path: { id: row.id } },
         body: { monitored },
       });
-      if (error || !response.ok) throw new Error("could not update", { cause: error });
+      if (error || !response.ok) {
+        throw new Error("could not update", { cause: error });
+      }
       return monitored;
     },
     onSuccess: (monitored) => {
@@ -444,7 +488,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const { data, error } = await api.POST("/api/v1/library/items/batch/monitored", {
         body: { ids: [...selected], monitored },
       });
-      if (error || !data) throw new Error("could not update", { cause: error });
+      if (error || !data) {
+        throw new Error("could not update", { cause: error });
+      }
       return { count: data.updated, monitored };
     },
     onSuccess: ({ count, monitored }) => {
@@ -468,10 +514,16 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const body: { ids: string[]; monitored?: boolean; quality_profile_id?: string } = {
         ids: [...selected],
       };
-      if (change.monitored !== null) body.monitored = change.monitored;
-      if (change.quality_profile_id) body.quality_profile_id = change.quality_profile_id;
+      if (change.monitored !== null) {
+        body.monitored = change.monitored;
+      }
+      if (change.quality_profile_id) {
+        body.quality_profile_id = change.quality_profile_id;
+      }
       const { data, error } = await api.POST("/api/v1/library/items/batch/edit", { body });
-      if (error || !data) throw new Error("could not update", { cause: error });
+      if (error || !data) {
+        throw new Error("could not update", { cause: error });
+      }
       return data.updated;
     },
     onSuccess: (count) => {
@@ -498,7 +550,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const { data, error } = await api.POST("/api/v1/library/items/batch/reclassify", {
         body: { ids: [...selected] },
       });
-      if (error || !data) throw new Error("could not reclassify", { cause: error });
+      if (error || !data) {
+        throw new Error("could not reclassify", { cause: error });
+      }
       return data;
     },
     onSuccess: (summary) => {
@@ -514,8 +568,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const { data, error, response } = await api.POST("/api/v1/library/items/batch/search", {
         body: { ids },
       });
-      if (error || !data || !response.ok)
+      if (error || !data || !response.ok) {
         throw new Error("could not queue searches", { cause: error });
+      }
       return data;
     },
     onSuccess: (result) => {
@@ -576,8 +631,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const toggleSelect = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
       return next;
     });
   // Every id of the filtered listing, read page by page.
@@ -587,7 +645,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       for (let offset = 0; offset < total; offset += MAX_SHOWN) {
         const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN, sectionId);
         ids.push(...slice.rows.map((r) => r.id));
-        if (slice.rows.length === 0) break;
+        if (slice.rows.length === 0) {
+          break;
+        }
       }
       return ids;
     },
@@ -601,7 +661,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   };
   // Esc leaves selection mode, as in Elixir.
   useEffect(() => {
-    if (!selecting) return;
+    if (!selecting) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelecting(false);
@@ -613,6 +675,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   }, [selecting]);
   // A different listing drops the selection's meaning; a letter jump keeps it.
   const filtersKey = JSON.stringify({ ...filters, letter: null });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different listing (filters key) clears the selection
   useEffect(() => setSelected(new Set()), [filtersKey]);
 
   usePageTitle(heading);
@@ -621,8 +684,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const startScan = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/scan");
-      if (response.status === 409) return { job_id: 0, conflict: true };
-      if (!response.ok || error || !data) throw new Error("scan failed", { cause: error });
+      if (response.status === 409) {
+        return { job_id: 0, conflict: true };
+      }
+      if (!response.ok || error || !data) {
+        throw new Error("scan failed", { cause: error });
+      }
       return data;
     },
     onSuccess: (data) => {
@@ -649,7 +716,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     });
   });
   useEventPayload("library.scan_completed", (p) => {
-    if (!matchesScan(p)) return;
+    if (!matchesScan(p)) {
+      return;
+    }
     const c = p as {
       new_files: number;
       modified_files: number;
@@ -933,6 +1002,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       {loading && (
         <div className={`grid gap-3 md:gap-4 ${gridColumnsClass(density)}`} aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: static skeleton placeholders with no identity beyond position
             <div key={i} className="skeleton aspect-[2/3] w-full" />
           ))}
         </div>
@@ -1043,9 +1113,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
                   aria-label={t("Auto Search")}
                   disabled={selected.size === 0 || batchAutoSearch.isPending}
                   onClick={() => {
-                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD)
+                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD) {
                       setAutoSearchConfirmOpen(true);
-                    else batchAutoSearch.mutate([...selected]);
+                    } else {
+                      batchAutoSearch.mutate([...selected]);
+                    }
                   }}
                 >
                   <Icon name="magnifying-glass" className="h-4 w-4" />
@@ -1188,6 +1260,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               </button>
             </div>
           </div>
+          {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+          {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
           <div className="modal-backdrop" onClick={() => setAutoSearchConfirmOpen(false)} />
         </div>
       )}
@@ -1234,8 +1308,9 @@ function reclassifyFlash(
       { skipped: s.skipped },
     );
   }
-  if (s.updated > 0)
+  if (s.updated > 0) {
     return t.nt("Reclassified %{count} item", "Reclassified %{count} items", s.updated);
+  }
   if (s.skipped > 0) {
     return t.nt(
       "No changes - %{count} item has category override",
@@ -1328,6 +1403,8 @@ function BatchEditModal({
           </button>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -1336,8 +1413,12 @@ function BatchEditModal({
 /** A section mixes movies and shows: the category picks the detail path. */
 function sectionHref(row: Row): string {
   const c = row.category ?? "";
-  if (c.endsWith("_movie") || c === "movie") return `/movies/${row.id}`;
-  if (c.endsWith("_series") || c === "tv_show") return `/tv/${row.id}`;
+  if (c.endsWith("_movie") || c === "movie") {
+    return `/movies/${row.id}`;
+  }
+  if (c.endsWith("_series") || c === "tv_show") {
+    return `/tv/${row.id}`;
+  }
   return `/media/${row.id}`;
 }
 
@@ -1348,6 +1429,8 @@ function sortKeys(o: Record<string, string>): [string, string][] {
 function DescriptionDivider() {
   const t = useT();
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
+    // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: mirrors Elixir markup (UI parity)
     <li role="separator" className="divider col-span-full text-sm text-base-content/60">
       {t("Matched in description")}
     </li>
@@ -1471,6 +1554,7 @@ function PosterFieldsMenu({
   return (
     <div className="dropdown dropdown-end">
       <div className="tooltip tooltip-left" data-tip={t("Poster display")}>
+        {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
         <div
           tabIndex={0}
           role="button"
@@ -1481,6 +1565,7 @@ function PosterFieldsMenu({
         </div>
       </div>
       <div
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
         tabIndex={0}
         className="dropdown-content z-30 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
       >

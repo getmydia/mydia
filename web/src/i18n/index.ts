@@ -40,12 +40,16 @@ export async function setLocale(code: string): Promise<void> {
   const token = ++loadToken;
   const load = loaders[code];
   const next = load ? (await load()).default : {};
-  if (token !== loadToken) return; // a newer setLocale superseded this one
+  if (token !== loadToken) {
+    return; // a newer setLocale superseded this one
+  }
   locale = load ? code : "en";
   catalog = next;
   rules = new Intl.PluralRules(intlTag(locale));
   version++;
-  listeners.forEach((l) => l());
+  for (const l of listeners) {
+    l();
+  }
 }
 
 export function getLocale(): string {
@@ -53,7 +57,9 @@ export function getLocale(): string {
 }
 
 function interpolate(s: string, vars?: Vars): string {
-  if (!vars) return s;
+  if (!vars) {
+    return s;
+  }
   return s.replace(/%\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
@@ -66,7 +72,8 @@ export function t(msgid: string, vars?: Vars): string {
 /** Context-aware lookup (gettext `pgettext`): `context` is the Elixir msgctxt. */
 export function pt(context: string, msgid: string, vars?: Vars): string {
   const e = catalog[context ? context + CTX + msgid : msgid];
-  const s = typeof e === "string" ? e : Array.isArray(e) ? e[0]! : msgid;
+  const first = Array.isArray(e) ? e[0] : undefined;
+  const s = typeof e === "string" ? e : (first ?? msgid);
   return interpolate(s, vars);
 }
 
@@ -86,7 +93,10 @@ export function npt(
   if (Array.isArray(e) && e.length > 0) {
     const order = PLURAL_ORDER[locale] ?? ["one", "other"];
     const idx = order.indexOf(rules.select(n));
-    return interpolate(e[idx === -1 ? e.length - 1 : Math.min(idx, e.length - 1)]!, all);
+    const form = e[idx === -1 ? e.length - 1 : Math.min(idx, e.length - 1)];
+    if (form !== undefined) {
+      return interpolate(form, all);
+    }
   }
   return interpolate(n === 1 ? singular : plural, all);
 }
@@ -94,9 +104,17 @@ export function npt(
 function normalize(tag: string): string | null {
   const t0 = tag.replace("-", "_");
   const exact = SUPPORTED_LOCALES.find((l) => l.toLowerCase() === t0.toLowerCase());
-  if (exact) return exact;
-  const lang = t0.split("_")[0]!.toLowerCase();
-  return SUPPORTED_LOCALES.find((l) => l.split("_")[0]!.toLowerCase() === lang) ?? null;
+  if (exact) {
+    return exact;
+  }
+  const lang = language(t0);
+  return SUPPORTED_LOCALES.find((l) => language(l) === lang) ?? null;
+}
+
+/** The lowercased language part of a `ll_CC` tag (the whole tag when it has no `_`). */
+function language(tag: string): string {
+  const cut = tag.indexOf("_");
+  return (cut === -1 ? tag : tag.slice(0, cut)).toLowerCase();
 }
 
 export function resolveLocale(o: {
@@ -106,11 +124,15 @@ export function resolveLocale(o: {
 }): string {
   if (o.preference && o.preference !== "auto") {
     const p = normalize(o.preference);
-    if (p) return p;
+    if (p) {
+      return p;
+    }
   }
   for (const b of o.browser) {
     const m = normalize(b);
-    if (m) return m;
+    if (m) {
+      return m;
+    }
   }
   return (o.instanceDefault && normalize(o.instanceDefault)) || "en";
 }

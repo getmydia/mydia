@@ -19,7 +19,9 @@ createServer(async (req, res) => {
   const name = `${url.pathname.replace(/^\/+/, "")}${page > 1 ? `@page${page}` : ""}.json`;
   const file = normalize(join(root, name));
   try {
-    if (!file.startsWith(root)) throw new Error("outside fixtures");
+    if (!file.startsWith(root)) {
+      throw new Error("outside fixtures");
+    }
     const body = await readFile(file);
     res.writeHead(200, { "content-type": "application/json" }).end(body);
   } catch {

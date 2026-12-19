@@ -17,8 +17,12 @@ export type QueueSearch = {
 };
 
 function text(value: unknown): string | null {
-  if (typeof value === "number") return String(value);
-  if (typeof value !== "string") return null;
+  if (typeof value === "number") {
+    return String(value);
+  }
+  if (typeof value !== "string") {
+    return null;
+  }
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 }
@@ -28,7 +32,9 @@ export function validateQueueSearch(raw: Record<string, unknown>): Record<string
   const out: Record<string, string> = {};
   for (const key of ["tab", "view", "q", "client", "status", "kind", "download"]) {
     const value = text(raw[key]);
-    if (value != null) out[key] = value;
+    if (value != null) {
+      out[key] = value;
+    }
   }
   return out;
 }
@@ -42,7 +48,9 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
   let tab = text(raw.tab);
   let view = text(raw.view);
   let status = text(raw.status);
-  if (tab === "queue") tab = null;
+  if (tab === "queue") {
+    tab = null;
+  }
   if (tab === "completed") {
     tab = null;
     view = "imported";
@@ -81,7 +89,11 @@ export function queuePath(state: QueueSearch, overrides: Partial<QueueSearch> = 
     ["download", values.download],
   ];
   const params = new URLSearchParams();
-  for (const [key, value] of entries) if (value != null) params.set(key, value);
+  for (const [key, value] of entries) {
+    if (value != null) {
+      params.set(key, value);
+    }
+  }
   const query = params.toString();
   return query ? `/downloads?${query}` : "/downloads";
 }

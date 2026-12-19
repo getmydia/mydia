@@ -16,12 +16,16 @@ export async function browserSupports(mime: string): Promise<boolean> {
         type: "media-source",
         video: { contentType: mime, width: 1920, height: 1080, bitrate: 10_000_000, framerate: 30 },
       });
-      if (info.supported) return true;
+      if (info.supported) {
+        return true;
+      }
     } catch {
       // Not every browser accepts a combined codec string here; try the others.
     }
   }
-  if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported?.(mime)) return true;
+  if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported?.(mime)) {
+    return true;
+  }
   try {
     const answer = document.createElement("video").canPlayType(mime);
     return answer === "probably" || answer === "maybe";
@@ -40,14 +44,18 @@ export async function pickCandidate(
   supported: (mime: string) => Promise<boolean> = browserSupports,
 ): Promise<Candidate | null> {
   for (const candidate of candidates) {
-    if (candidate.strategy === "TRANSCODE" || (await supported(candidate.mime))) return candidate;
+    if (candidate.strategy === "TRANSCODE" || (await supported(candidate.mime))) {
+      return candidate;
+    }
   }
   return null;
 }
 
 /** Where to start: the saved position, unless there is none or it is past the end (`canplay`). */
 export function resumePosition(saved: number | null | undefined, duration: number): number {
-  if (!saved || !Number.isFinite(duration)) return 0;
+  if (!saved || !Number.isFinite(duration)) {
+    return 0;
+  }
   return saved > 0 && saved < duration ? saved : 0;
 }
 

@@ -34,7 +34,9 @@ export const DEFAULT_POSTER_FIELDS: PosterField[] = [
 
 /** `PosterFields.resolve/1`: a list gives its known keys in catalog order; anything else the defaults. */
 export function resolvePosterFields(stored: unknown): PosterField[] {
-  if (!Array.isArray(stored)) return DEFAULT_POSTER_FIELDS;
+  if (!Array.isArray(stored)) {
+    return DEFAULT_POSTER_FIELDS;
+  }
   return POSTER_FIELDS.filter((key) => stored.includes(key));
 }
 
@@ -61,7 +63,9 @@ export function posterFieldLabel(t: T, key: PosterField): string {
 
 /** `MydiaWeb.Formatters.format_file_size/1`: binary units, two decimals, Elixir float text. */
 export function formatFileSize(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return "—";
+  if (bytes === null || bytes === undefined) {
+    return "—";
+  }
   const units: [number, string][] = [
     [1024 ** 4, "TB"],
     [1024 ** 3, "GB"],
@@ -80,16 +84,26 @@ export function formatFileSize(bytes: number | null | undefined): string {
 /** `DownloadService.parse_resolution_height/1`, enough to rank the listing's resolutions. */
 function height(resolution: string): number {
   const p = /(\d{3,4})p/i.exec(resolution);
-  if (p) return Number(p[1]);
-  if (/4k/i.test(resolution)) return 2160;
-  if (/8k/i.test(resolution)) return 4320;
+  if (p) {
+    return Number(p[1]);
+  }
+  if (/4k/i.test(resolution)) {
+    return 2160;
+  }
+  if (/8k/i.test(resolution)) {
+    return 4320;
+  }
   return 0;
 }
 
 /** The card's quality badge: the tallest resolution, ranked by height, not lexically. */
 export function qualityBadge(resolutions: string[]): string | null {
   let best: string | null = null;
-  for (const r of resolutions) if (best === null || height(r) > height(best)) best = r;
+  for (const r of resolutions) {
+    if (best === null || height(r) > height(best)) {
+      best = r;
+    }
+  }
   return best;
 }
 
@@ -113,7 +127,9 @@ const MUTED = "badge-outline opacity-60";
 
 /** `AvailabilityStatus.color/1`: an unmonitored item keeps its hue, faded. */
 function statusColor(s: Availability): string {
-  if (s.monitored) return STATE_COLOR[s.state];
+  if (s.monitored) {
+    return STATE_COLOR[s.state];
+  }
   return s.state === "upcoming" ? MUTED : `${STATE_COLOR[s.state]} ${MUTED}`;
 }
 
@@ -236,7 +252,9 @@ const percent = (p: Progress) => p.completion_percentage ?? 0;
 
 /** `progress_bar/1`: only between 0 and 90 %. Not gated by the playback field, as in Elixir. */
 export function ProgressBar({ progress }: { progress: Progress | null | undefined }) {
-  if (!progress || percent(progress) <= 0 || percent(progress) >= 90) return null;
+  if (!progress || percent(progress) <= 0 || percent(progress) >= 90) {
+    return null;
+  }
   return (
     <div
       className="absolute right-0 bottom-0 left-0 z-10 h-1 bg-base-300"
@@ -253,28 +271,35 @@ export function ProgressBar({ progress }: { progress: Progress | null | undefine
 /** `poster_badges/1`'s playback badge: Continue for a started, unwatched title; Watched once watched. */
 export function PlaybackBadge({ progress }: { progress: Progress | null | undefined }) {
   const t = useT();
-  if (!progress) return null;
-  if (progress.watched)
+  if (!progress) {
+    return null;
+  }
+  if (progress.watched) {
     return (
       <span className="badge badge-success badge-sm gap-1 shadow-md">
         <Icon name="check" className="h-3 w-3" /> {t("Watched")}
       </span>
     );
-  if (percent(progress) > 0)
+  }
+  if (percent(progress) > 0) {
     return <span className="badge badge-primary badge-sm shadow-md">{t("Continue")}</span>;
+  }
   return null;
 }
 
 /** The list view's progress badge: Watched, else the rounded percentage. */
 export function ListProgressBadge({ progress }: { progress: Progress | null | undefined }) {
   const t = useT();
-  if (!progress) return null;
-  if (progress.watched)
+  if (!progress) {
+    return null;
+  }
+  if (progress.watched) {
     return (
       <span className="badge badge-success badge-sm shrink-0 gap-1">
         <Icon name="check" className="h-3 w-3" /> {t("Watched")}
       </span>
     );
+  }
   return (
     <span className="badge badge-primary badge-sm shrink-0">{Math.round(percent(progress))}%</span>
   );
@@ -310,7 +335,9 @@ export function DetailLink({
       onActivate();
       return;
     }
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
     e.preventDefault();
     void router.navigate({ href });
   };

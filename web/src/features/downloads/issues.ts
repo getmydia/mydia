@@ -40,11 +40,21 @@ export function issueKindLabel(t: Translate, kind: IssueKind): string {
  * it. A client error on an imported download is not an issue.
  */
 export function issueKind(download: DownloadView): IssueKind | null {
-  if (download.match_status === "unresolved_files") return "unresolved";
-  if (download.removal_error != null) return "removal_failed";
-  if (download.import_failed_at != null) return "import_failed";
-  if (download.status === "failed" && download.imported_at == null) return "download_failed";
-  if (download.status === "missing") return "missing";
+  if (download.match_status === "unresolved_files") {
+    return "unresolved";
+  }
+  if (download.removal_error != null) {
+    return "removal_failed";
+  }
+  if (download.import_failed_at != null) {
+    return "import_failed";
+  }
+  if (download.status === "failed" && download.imported_at == null) {
+    return "download_failed";
+  }
+  if (download.status === "missing") {
+    return "missing";
+  }
   return null;
 }
 
@@ -101,7 +111,9 @@ export function buildIssues(t: Translate, downloads: DownloadView[]): Issue[] {
   const issues: Issue[] = [];
   for (const download of downloads) {
     const kind = issueKind(download);
-    if (kind == null) continue;
+    if (kind == null) {
+      continue;
+    }
     const title = displayTitle(download);
     issues.push({
       kind,
@@ -129,14 +141,18 @@ export function issueCounts(issues: Issue[]): Record<IssueKind, number> {
     IssueKind,
     number
   >;
-  for (const issue of issues) counts[issue.kind] += 1;
+  for (const issue of issues) {
+    counts[issue.kind] += 1;
+  }
   return counts;
 }
 
 export function matchesQuery(fields: (string | null)[], q: string | null): boolean {
-  if (!q) return true;
+  if (!q) {
+    return true;
+  }
   const needle = q.toLowerCase();
-  return fields.some((field) => field != null && field.toLowerCase().includes(needle));
+  return fields.some((field) => field?.toLowerCase().includes(needle));
 }
 
 /** `Downloads.removed_client_groups/0`: orphaned rows (`no_client`) grouped by the client they name. */

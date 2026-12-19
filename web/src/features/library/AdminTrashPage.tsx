@@ -9,6 +9,7 @@ import {
   AdminList,
   AdminPage,
   AdminRow,
+  checkData,
   RowAction,
   RowActions,
   SegmentedControl,
@@ -69,24 +70,38 @@ function reasonLabel(t: Translate, reason: string | null | undefined): string {
 }
 
 function daysSince(iso: string | null | undefined): number | null {
-  if (!iso) return null;
+  if (!iso) {
+    return null;
+  }
   return Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
 }
 
 function relativeAge(t: Translate, iso: string | null | undefined): string {
   const n = daysSince(iso);
-  if (n === null) return t("at an unknown time");
-  if (n <= 0) return t("today");
-  if (n === 1) return t("yesterday");
+  if (n === null) {
+    return t("at an unknown time");
+  }
+  if (n <= 0) {
+    return t("today");
+  }
+  if (n === 1) {
+    return t("yesterday");
+  }
   return t.nt("%{count} day ago", "%{count} days ago", n, { count: n });
 }
 
 function purgeDue(t: Translate, iso: string | null | undefined, retention: number): string {
   const since = daysSince(iso);
-  if (since === null) return t("on an unknown date");
+  if (since === null) {
+    return t("on an unknown date");
+  }
   const n = retention - since;
-  if (n <= 0) return t("on the next cleanup run");
-  if (n === 1) return t("tomorrow");
+  if (n <= 0) {
+    return t("on the next cleanup run");
+  }
+  if (n === 1) {
+    return t("tomorrow");
+  }
   return t.nt("in %{count} day", "in %{count} days", n, { count: n });
 }
 
@@ -94,7 +109,7 @@ function doneMessage(t: Translate, action: string, r: BulkResult): string {
   const parts: string[] = [];
   if (action === "restore") {
     parts.push(t.nt("Restored %{count} file.", "Restored %{count} files.", r.ok, { count: r.ok }));
-    if (r.retained > 0)
+    if (r.retained > 0) {
       parts.push(
         t.nt(
           "%{count} had an occupied library path, so the trashed copy was kept.",
@@ -103,24 +118,27 @@ function doneMessage(t: Translate, action: string, r: BulkResult): string {
           { count: r.retained },
         ),
       );
-    if (r.failed > 0)
+    }
+    if (r.failed > 0) {
       parts.push(
         t.nt("%{count} could not be restored.", "%{count} could not be restored.", r.failed, {
           count: r.failed,
         }),
       );
+    }
   } else {
     parts.push(
       t.nt("Deleted %{count} file permanently.", "Deleted %{count} files permanently.", r.ok, {
         count: r.ok,
       }),
     );
-    if (r.failed > 0)
+    if (r.failed > 0) {
       parts.push(
         t.nt("%{count} could not be deleted.", "%{count} could not be deleted.", r.failed, {
           count: r.failed,
         }),
       );
+    }
   }
   return parts.join(" ");
 }
@@ -135,7 +153,9 @@ function sweepMessage(t: Translate, r: SweepResult): string {
       size: formatFileSize(r.bytes),
     },
   );
-  if (r.skipped === 0) return swept;
+  if (r.skipped === 0) {
+    return swept;
+  }
   return `${swept} ${t.nt(
     "Skipped %{count}, either too recently written to be safe or not removable.",
     "Skipped %{count}, either too recently written to be safe or not removable.",
@@ -167,7 +187,9 @@ export function AdminTrashPage() {
       const { data, error } = await api.GET("/api/v1/library/trash", {
         params: { query: { reason: filter ?? undefined, page } },
       });
-      if (error || !data) throw new Error("could not load the trash", { cause: error });
+      if (error || !data) {
+        throw new Error("could not load the trash", { cause: error });
+      }
       return data;
     },
     placeholderData: keepPreviousData,
@@ -186,10 +208,15 @@ export function AdminTrashPage() {
   const isSelected = (id: string) => selection.kind === "all" || selection.ids.has(id);
   const toggle = (id: string) =>
     setSelection((s) => {
-      if (s.kind === "all") return { kind: "ids", ids: new Set([id]) };
+      if (s.kind === "all") {
+        return { kind: "ids", ids: new Set([id]) };
+      }
       const ids = new Set(s.ids);
-      if (ids.has(id)) ids.delete(id);
-      else ids.add(id);
+      if (ids.has(id)) {
+        ids.delete(id);
+      } else {
+        ids.add(id);
+      }
       return { kind: "ids", ids };
     });
 
@@ -202,8 +229,7 @@ export function AdminTrashPage() {
         "/api/v1/library/trash/{id}/restore",
         idParam(f.id),
       );
-      check(response.ok, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
     onSuccess: (r) => {
       setFlash(
@@ -258,8 +284,7 @@ export function AdminTrashPage() {
   const empty = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/trash/empty");
-      check(response.ok, error);
-      return data!.count;
+      return checkData(response.ok, data, error).count;
     },
     onSuccess: (count) => {
       setConfirmEmpty(false);
@@ -302,8 +327,7 @@ export function AdminTrashPage() {
   const scan = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/trash/audit");
-      check(response.ok, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
     onSuccess: setAudit,
     onError: (e) =>
@@ -318,8 +342,7 @@ export function AdminTrashPage() {
       const { data, error, response } = await api.POST("/api/v1/library/trash/sweep", {
         body: shown,
       });
-      check(response.ok, error);
-      return data!;
+      return checkData(response.ok, data, error);
     },
     onMutate: () => setAudit(null),
     onSuccess: (r) => setFlash({ kind: "info", text: sweepMessage(t, r) }),
@@ -487,8 +510,9 @@ export function AdminTrashPage() {
                   window.confirm(
                     t("Permanently delete every selected file? This cannot be undone."),
                   )
-                )
+                ) {
                   bulk.mutate("purge");
+                }
               }}
             >
               <HeroIcon name="hero-x-mark" className="h-4 w-4" /> {t("Delete permanently")}
@@ -563,8 +587,11 @@ export function AdminTrashPage() {
                     title={t("Delete permanently")}
                     destructive
                     onClick={() => {
-                      if (window.confirm(t("Permanently delete this file? This cannot be undone.")))
+                      if (
+                        window.confirm(t("Permanently delete this file? This cannot be undone."))
+                      ) {
                         purge.mutate(f);
+                      }
                     }}
                   />
                 </RowActions>

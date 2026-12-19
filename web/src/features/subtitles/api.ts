@@ -51,8 +51,12 @@ export function subtitleTracksQuery(fileId: string) {
       const { data, error, response } = await api.GET("/api/player/v1/subtitles/{type}/{id}", {
         params: { path: { type: "file", id: fileId } },
       });
-      if (response.status === 404) return [];
-      if (!response.ok || !data) checkStatus(response, error);
+      if (response.status === 404) {
+        return [];
+      }
+      if (!response.ok || !data) {
+        checkStatus(response, error);
+      }
       return data.data as SubtitleTrack[];
     },
   });
@@ -65,7 +69,9 @@ export async function searchSubtitles(
   const { data, error, response } = await api.POST("/api/v1/subtitles/search", {
     body: { media_file_id: fileId, languages },
   });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data;
 }
 
@@ -73,7 +79,9 @@ export async function downloadSubtitle(fileId: string, token: string): Promise<S
   const { data, error, response } = await api.POST("/api/v1/subtitles/download", {
     body: { media_file_id: fileId, token },
   });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data as SubtitleTrack;
 }
 
@@ -85,7 +93,9 @@ export async function uploadSubtitle(body: {
   hearing_impaired: boolean;
 }): Promise<SubtitleTrack> {
   const { data, error, response } = await api.POST("/api/v1/subtitles/upload", { body });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data as SubtitleTrack;
 }
 
@@ -93,7 +103,9 @@ export async function deleteSubtitle(id: string): Promise<void> {
   const { error, response } = await api.DELETE("/api/v1/subtitles/{id}", {
     params: { path: { id } },
   });
-  if (!response.ok) checkStatus(response, error);
+  if (!response.ok) {
+    checkStatus(response, error);
+  }
 }
 
 export async function setSubtitleOffset(body: {
@@ -102,7 +114,9 @@ export async function setSubtitleOffset(body: {
   offset_ms: number;
 }): Promise<SubtitleOffsetResponse> {
   const { data, error, response } = await api.PUT("/api/v1/subtitles/offset", { body });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data;
 }
 
@@ -111,7 +125,9 @@ export async function resyncSubtitle(body: {
   track_ref: string;
 }): Promise<components["schemas"]["SubtitlesJobEnqueued"]> {
   const { data, error, response } = await api.POST("/api/v1/subtitles/resync", { body });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data;
 }
 
@@ -119,7 +135,9 @@ export async function rescanSubtitles(fileId: string): Promise<SubtitleRescanRes
   const { data, error, response } = await api.POST("/api/v1/subtitles/rescan", {
     body: { media_file_id: fileId },
   });
-  if (!response.ok || !data) checkStatus(response, error);
+  if (!response.ok || !data) {
+    checkStatus(response, error);
+  }
   return data;
 }
 

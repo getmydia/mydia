@@ -123,7 +123,9 @@ export function operatorLabel(t: T, op: string, field: string): string {
       lt: t("before"),
       lte: t("on or before"),
     };
-    if (date[op]) return date[op];
+    if (date[op]) {
+      return date[op];
+    }
   }
   const known: Record<string, string> = {
     eq: t("equals"),
@@ -144,8 +146,12 @@ export function operatorLabel(t: T, op: string, field: string): string {
 /** `RuleLabels.value_option/2`: fixed vocabularies translate, data (genres, languages) does not. */
 export function valueOptionLabel(t: T, field: string, value: string, label: string): string {
   if (field === "type") {
-    if (value === "movie") return t("Movie");
-    if (value === "tv_show") return t("TV Show");
+    if (value === "movie") {
+      return t("Movie");
+    }
+    if (value === "tv_show") {
+      return t("TV Show");
+    }
   }
   if (field === "category") {
     const known: Record<string, string> = {
@@ -156,18 +162,28 @@ export function valueOptionLabel(t: T, field: string, value: string, label: stri
       anime_series: t.pt("media category", "Anime Series"),
       cartoon_series: t.pt("media category", "Cartoon Series"),
     };
-    if (known[value]) return known[value];
+    if (known[value]) {
+      return known[value];
+    }
   }
   if (field === "monitored") {
-    if (value === "true") return t("Yes (Monitored)");
-    if (value === "false") return t("No (Not Monitored)");
+    if (value === "true") {
+      return t("Yes (Monitored)");
+    }
+    if (value === "false") {
+      return t("No (Not Monitored)");
+    }
   }
   return label;
 }
 
 export function valuePlaceholder(t: T, op: string): string {
-  if (op === "in" || op === "not_in" || op === "contains_any") return t("value1, value2, ...");
-  if (op === "between") return t("min, max");
+  if (op === "in" || op === "not_in" || op === "contains_any") {
+    return t("value1, value2, ...");
+  }
+  if (op === "between") {
+    return t("min, max");
+  }
   return t("Value...");
 }
 
@@ -187,7 +203,7 @@ function conditionPatterns(t: T): Pattern[] {
     [/^field is required$/, (_m, i) => t("conditions[%{index}]: field is required", { index: i })],
     [
       /^unknown field '(.*)'$/s,
-      ([f], i) => t("conditions[%{index}]: unknown field '%{field}'", { index: i, field: f! }),
+      ([f = ""], i) => t("conditions[%{index}]: unknown field '%{field}'", { index: i, field: f }),
     ],
     [
       /^operator is required$/,
@@ -195,16 +211,16 @@ function conditionPatterns(t: T): Pattern[] {
     ],
     [
       /^unknown operator '(.*)'$/s,
-      ([o], i) =>
-        t("conditions[%{index}]: unknown operator '%{operator}'", { index: i, operator: o! }),
+      ([o = ""], i) =>
+        t("conditions[%{index}]: unknown operator '%{operator}'", { index: i, operator: o }),
     ],
     [/^value is required$/, (_m, i) => t("conditions[%{index}]: value is required", { index: i })],
     [
       /^value must be a list for operator '(.*)'$/s,
-      ([o], i) =>
+      ([o = ""], i) =>
         t("conditions[%{index}]: value must be a list for operator '%{operator}'", {
           index: i,
-          operator: o!,
+          operator: o,
         }),
     ],
     [
@@ -219,85 +235,85 @@ function conditionPatterns(t: T): Pattern[] {
     ],
     [
       /^(.*) within_last requires a positive whole number of days, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t(
           "conditions[%{index}]: %{field} within_last requires a positive whole number of days, got: %{value}",
           {
             index: i,
-            field: f!,
-            value: v!,
+            field: f,
+            value: v,
           },
         ),
     ],
     [
       /^invalid type value\(s\): (.*)\. Valid values: (.*)$/s,
-      ([bad, valid], i) =>
+      ([bad = "", valid = ""], i) =>
         t("conditions[%{index}]: invalid type value(s): %{invalid}. Valid values: %{valid}", {
           index: i,
-          invalid: bad!,
-          valid: valid!,
+          invalid: bad,
+          valid: valid,
         }),
     ],
     [
       /^invalid type value '(.*)'\. Valid values: (.*)$/s,
-      ([bad, valid], i) =>
+      ([bad = "", valid = ""], i) =>
         t("conditions[%{index}]: invalid type value '%{invalid}'. Valid values: %{valid}", {
           index: i,
-          invalid: bad!,
-          valid: valid!,
+          invalid: bad,
+          valid: valid,
         }),
     ],
     [
       /^(.*) requires text values, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t("conditions[%{index}]: %{field} requires text values, got: %{value}", {
           index: i,
-          field: f!,
-          value: v!,
+          field: f,
+          value: v,
         }),
     ],
     [
       /^(.*) requires a text value, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t("conditions[%{index}]: %{field} requires a text value, got: %{value}", {
           index: i,
-          field: f!,
-          value: v!,
+          field: f,
+          value: v,
         }),
     ],
     [
       /^(.*) between requires two numeric values$/s,
-      ([f], i) =>
+      ([f = ""], i) =>
         t("conditions[%{index}]: %{field} between requires two numeric values", {
           index: i,
-          field: f!,
+          field: f,
         }),
     ],
     [
       /^(.*) requires numeric values, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t("conditions[%{index}]: %{field} requires numeric values, got: %{value}", {
           index: i,
-          field: f!,
-          value: v!,
+          field: f,
+          value: v,
         }),
     ],
     [
       /^(.*) requires a numeric value, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t("conditions[%{index}]: %{field} requires a numeric value, got: %{value}", {
           index: i,
-          field: f!,
-          value: v!,
+          field: f,
+          value: v,
         }),
     ],
     [
       /^(.*) requires true or false, got: (.*)$/s,
-      ([f, v], i) =>
+      ([f = "", v = ""], i) =>
         t("conditions[%{index}]: %{field} requires true or false, got: %{value}", {
           index: i,
-          field: f!,
-          value: v!,
+          field: f,
+          value: v,
         }),
     ],
   ];
@@ -305,17 +321,24 @@ function conditionPatterns(t: T): Pattern[] {
 
 /** `RuleLabels.validation_error/1`: one `SmartRules.validate/1` sentence, translated when known. */
 export function validationError(t: T, error: string): string {
-  if (FIXED_ERRORS.includes(error)) return t(error);
-  let m = /^sort\.field '(.*)' is invalid$/s.exec(error);
-  if (m) return t("sort.field '%{value}' is invalid", { value: m[1]! });
-  m = /^sort\.direction '(.*)' is invalid$/s.exec(error);
-  if (m) return t("sort.direction '%{value}' is invalid", { value: m[1]! });
-  m = /^conditions\[(\d+)\]: (.*)$/s.exec(error);
-  if (m) {
-    const [, index, detail] = m;
+  if (FIXED_ERRORS.includes(error)) {
+    return t(error);
+  }
+  const sortField = /^sort\.field '(.*)' is invalid$/s.exec(error)?.[1];
+  if (sortField !== undefined) {
+    return t("sort.field '%{value}' is invalid", { value: sortField });
+  }
+  const sortDirection = /^sort\.direction '(.*)' is invalid$/s.exec(error)?.[1];
+  if (sortDirection !== undefined) {
+    return t("sort.direction '%{value}' is invalid", { value: sortDirection });
+  }
+  const [, index, detail] = /^conditions\[(\d+)\]: (.*)$/s.exec(error) ?? [];
+  if (index !== undefined && detail !== undefined) {
     for (const [re, build] of conditionPatterns(t)) {
-      const c = re.exec(detail!);
-      if (c) return build(c.slice(1), index!);
+      const c = re.exec(detail);
+      if (c) {
+        return build(c.slice(1), index);
+      }
     }
   }
   return error;
@@ -333,8 +356,12 @@ export function invalidRulesMessage(t: T, errors: string[]): string {
  * first message (`translate_error/1`'s msgid) or `Invalid rules: <errors>`.
  */
 export function serverMessage(t: T, message: string | undefined, fallback: string): string {
-  if (!message) return fallback;
-  const rules = /^Invalid rules: (.*)$/s.exec(message);
-  if (rules) return invalidRulesMessage(t, [rules[1]!]);
+  if (!message) {
+    return fallback;
+  }
+  const rules = /^Invalid rules: (.*)$/s.exec(message)?.[1];
+  if (rules !== undefined) {
+    return invalidRulesMessage(t, [rules]);
+  }
   return t(validationError(t, message));
 }

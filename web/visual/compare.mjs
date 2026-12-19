@@ -6,7 +6,9 @@ import { PNG } from "pngjs";
 const TILE = 32;
 
 function padPng(img, width, height) {
-  if (img.width === width && img.height === height) return img;
+  if (img.width === width && img.height === height) {
+    return img;
+  }
   const out = new PNG({ width, height });
   for (let y = 0; y < img.height; y += 1) {
     for (let x = 0; x < img.width; x += 1) {
@@ -43,7 +45,9 @@ function clustersFromMask(mask, width, height) {
   const queue = [];
 
   for (let index = 0; index < counts.length; index += 1) {
-    if (counts[index] === 0 || visited[index]) continue;
+    if (counts[index] === 0 || visited[index]) {
+      continue;
+    }
     queue.length = 0;
     queue.push(index);
     visited[index] = 1;
@@ -58,18 +62,30 @@ function clustersFromMask(mask, width, height) {
       pixels += counts[current];
       const col = current % cols;
       const row = Math.floor(current / cols);
-      if (col < minCol) minCol = col;
-      if (col > maxCol) maxCol = col;
-      if (row < minRow) minRow = row;
-      if (row > maxRow) maxRow = row;
+      if (col < minCol) {
+        minCol = col;
+      }
+      if (col > maxCol) {
+        maxCol = col;
+      }
+      if (row < minRow) {
+        minRow = row;
+      }
+      if (row > maxRow) {
+        maxRow = row;
+      }
 
       for (let dy = -1; dy <= 1; dy += 1) {
         for (let dx = -1; dx <= 1; dx += 1) {
           const nc = col + dx;
           const nr = row + dy;
-          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) {
+            continue;
+          }
           const next = nr * cols + nc;
-          if (visited[next] || counts[next] === 0) continue;
+          if (visited[next] || counts[next] === 0) {
+            continue;
+          }
           visited[next] = 1;
           queue.push(next);
         }
@@ -156,12 +172,17 @@ function multisetDiff(elixirValues, spaValues, keyFn) {
   for (const value of spaValues) {
     const key = keyFn(value);
     const count = remaining.get(key) || 0;
-    if (count > 0) remaining.set(key, count - 1);
-    else extra.push(key);
+    if (count > 0) {
+      remaining.set(key, count - 1);
+    } else {
+      extra.push(key);
+    }
   }
   const missing = [];
   for (const [key, count] of remaining) {
-    for (let i = 0; i < count; i += 1) missing.push(key);
+    for (let i = 0; i < count; i += 1) {
+      missing.push(key);
+    }
   }
   return { missing, extra };
 }
@@ -298,9 +319,15 @@ export function writeReport({ outDir, results, meta }) {
     const elixirShot = result.screenshotPaths?.elixir?.viewport;
     const spaShot = result.screenshotPaths?.spa?.viewport;
     const diffShot = result.diffPaths?.viewport;
-    if (elixirShot) imgs.push(`<div><div>Elixir</div><img src="${rel(elixirShot)}" /></div>`);
-    if (spaShot) imgs.push(`<div><div>SPA</div><img src="${rel(spaShot)}" /></div>`);
-    if (diffShot) imgs.push(`<div><div>Diff</div><img src="${rel(diffShot)}" /></div>`);
+    if (elixirShot) {
+      imgs.push(`<div><div>Elixir</div><img src="${rel(elixirShot)}" /></div>`);
+    }
+    if (spaShot) {
+      imgs.push(`<div><div>SPA</div><img src="${rel(spaShot)}" /></div>`);
+    }
+    if (diffShot) {
+      imgs.push(`<div><div>Diff</div><img src="${rel(diffShot)}" /></div>`);
+    }
     return `<h2>${result.status}: ${result.screenId} / ${result.state} / ${result.viewport} / ${result.theme}</h2><pre>${(result.failures || []).join("\n")}</pre><div class="row">${imgs.join("")}</div>`;
   });
   const html = `<!doctype html><meta charset="utf-8"><title>UI parity ${meta.runId}</title><style>body{font-family:sans-serif;background:#111;color:#ddd;padding:16px}h2{font-size:16px}.row{display:flex;gap:16px;overflow:auto}img{max-width:600px;border:1px solid #444}</style><h1>UI parity ${meta.runId} (seed ${meta.seed})</h1>${rows.join("\n")}`;

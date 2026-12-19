@@ -149,12 +149,17 @@ function RunningJobs({ jobs: executing }: { jobs: ExecutingJob[] }) {
   const jobs = visibleJobs(executing, now);
   // Re-check when the next job reaches the show-after delay.
   const hidden = executing.length - jobs.length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new executing list restarts the show-after timer
   useEffect(() => {
-    if (hidden === 0) return;
+    if (hidden === 0) {
+      return;
+    }
     const timer = setTimeout(() => setNow(Date.now()), JOB_SHOW_AFTER_MS);
     return () => clearTimeout(timer);
   }, [hidden, executing]);
-  if (jobs.length === 0) return null;
+  if (jobs.length === 0) {
+    return null;
+  }
   return (
     <div id="sidebar-running-jobs-panel" className="px-4 py-1.5 border-t border-base-content/10">
       <button
@@ -223,6 +228,7 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
       className="px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] border-t border-base-content/10"
     >
       <div className="dropdown dropdown-top w-full">
+        {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
         <div
           id="sidebar-user-menu"
           tabIndex={0}
@@ -247,6 +253,7 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
         </div>
 
         <div
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
           tabIndex={0}
           className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg"
         >

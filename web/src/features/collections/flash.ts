@@ -20,8 +20,11 @@ export function useFlash(carry = true) {
   // mount effect consumes it.
   const state = useState<Flash | null>(() => (carry ? pending : null));
   const carried = state[0];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the first render's value is the carried-over flash
   useEffect(() => {
-    if (carried && pending === carried) pending = null;
+    if (carried && pending === carried) {
+      pending = null;
+    }
     // Only the first render's value is the carried-over one.
   }, []);
   return state;

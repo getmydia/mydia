@@ -10,8 +10,10 @@ export class ApiFailure extends Error {
 }
 
 /** Throws an `ApiFailure` carrying the server's message unless `ok`. */
-export function check(ok: boolean, error: unknown): void {
-  if (!ok) throw new ApiFailure(errorMessage(error), error);
+export function check(ok: boolean, error: unknown): asserts ok {
+  if (!ok) {
+    throw new ApiFailure(errorMessage(error), error);
+  }
 }
 
 /**
@@ -26,7 +28,9 @@ export function failureText(e: unknown, known: Record<string, string>, fallback:
 export type Flash = { kind: "info" | "error"; text: string };
 
 export function FlashBanner({ flash }: { flash: Flash | null }) {
-  if (!flash) return null;
+  if (!flash) {
+    return null;
+  }
   return (
     <div
       role={flash.kind === "error" ? "alert" : "status"}
@@ -52,7 +56,9 @@ export function Modal({
   children: ReactNode;
 }) {
   useEffect(() => {
-    if (!onClose) return;
+    if (!onClose) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -71,13 +77,17 @@ export function Modal({
         {subtitle && <p className="mb-4 text-sm text-base-content/70">{subtitle}</p>}
         <div className={subtitle ? "" : "mt-4"}>{children}</div>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
     </div>
   );
 }
 
 export function formatDate(iso: string | null | undefined): string | null {
-  if (!iso) return null;
+  if (!iso) {
+    return null;
+  }
   const date = new Date(iso);
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), { dateStyle: "medium" }).format(
@@ -93,7 +103,9 @@ export function formatDateTime(
   iso: string | null | undefined,
   prefs: Record<string, unknown>,
 ): string | null {
-  if (!iso) return null;
+  if (!iso) {
+    return null;
+  }
   const date = new Date(iso);
   const clock = typeof prefs.clock_format === "string" ? prefs.clock_format : "auto";
   const zone = typeof prefs.time_zone === "string" ? prefs.time_zone : "";

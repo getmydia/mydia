@@ -91,14 +91,18 @@ export function SubtitleBadges({ tracks, id }: { tracks: SubtitleTrack[]; id: st
     const reason = declinedReason(t, track);
     const existing = entries.find((entry) => entry.language === language);
     if (existing) {
-      if (!existing.declined && reason) existing.declined = reason;
+      if (!existing.declined && reason) {
+        existing.declined = reason;
+      }
     } else {
       entries.push({ language, declined: reason });
     }
   }
   const visible = entries.slice(0, MAX_VISIBLE_CODES);
   const overflow = Math.max(entries.length - MAX_VISIBLE_CODES, 0);
-  if (visible.length === 0) return null;
+  if (visible.length === 0) {
+    return null;
+  }
   return (
     <div id={`subtitle-badges-${id}`} className="flex flex-wrap items-center gap-1">
       <HeroIcon name="hero-language" className="h-3.5 w-3.5 shrink-0 opacity-50" />
@@ -149,8 +153,12 @@ function originClass(origin: string): string {
 }
 
 function scoreBadgeClass(score: number): string {
-  if (score >= 95) return "badge-success";
-  if (score >= 75) return "badge-warning";
+  if (score >= 95) {
+    return "badge-success";
+  }
+  if (score >= 75) {
+    return "badge-warning";
+  }
   return "badge-ghost";
 }
 
@@ -374,7 +382,9 @@ function SubtitleManager({
                   canEdit={canEdit}
                   resyncing={resync.isPending && resync.variables === displayRef(track)}
                   onDelete={(trackRef) => {
-                    if (window.confirm(t("Delete this subtitle file?"))) remove.mutate(trackRef);
+                    if (window.confirm(t("Delete this subtitle file?"))) {
+                      remove.mutate(trackRef);
+                    }
                   }}
                   onResync={(trackRef) => resync.mutate(trackRef)}
                   onFlash={setFlash}
@@ -424,6 +434,8 @@ function SubtitleManager({
           </div>
         )}
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -663,7 +675,9 @@ function SubtitleSearchModal({
   });
 
   const performSearch = () => {
-    if (selected.length === 0 || search.isPending) return;
+    if (selected.length === 0 || search.isPending) {
+      return;
+    }
     setDownloadError(null);
     setState({ kind: "searching" });
     search.mutate(selected);
@@ -719,6 +733,7 @@ function SubtitleSearchModal({
               performSearch();
             }}
           >
+            {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
             <div className="filter" role="group" aria-label={t("Subtitle languages")}>
               <button
                 type="button"
@@ -810,6 +825,7 @@ function SubtitleSearchModal({
           {state.kind === "searching" && (
             <div className="flex flex-col gap-3">
               {Array.from({ length: 5 }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder skeletons; the position is their only identity
                 <div key={i} className="skeleton h-16 w-full" />
               ))}
             </div>
@@ -849,6 +865,8 @@ function SubtitleSearchModal({
           )}
         </div>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -862,7 +880,9 @@ function ProviderFailureBanner({
   total: number;
 }) {
   const t = useT();
-  if (failed.length === 0) return null;
+  if (failed.length === 0) {
+    return null;
+  }
   return (
     <div className="alert alert-warning mb-4">
       <HeroIcon name="hero-exclamation-triangle" className="size-5 shrink-0" />
@@ -965,6 +985,7 @@ function SearchResults({
           const name = subtitleLanguageName(result.language);
           return (
             <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: providers can return the same token twice; the results list is a read-only snapshot of one search
               key={`${result.token}-${index}`}
               className="list-row transition-colors hover:bg-base-200/50"
             >
@@ -1066,9 +1087,12 @@ function SubtitleUploadModal({
 
   const upload = useMutation({
     mutationFn: async () => {
-      if (!uploadFile) return Promise.reject(new Error(t("Choose a file first")));
-      if (uploadFile.size > MAX_UPLOAD_BYTES)
+      if (!uploadFile) {
+        return Promise.reject(new Error(t("Choose a file first")));
+      }
+      if (uploadFile.size > MAX_UPLOAD_BYTES) {
         return Promise.reject(new Error(t("That file is larger than 2 MB")));
+      }
       const content = await fileToBase64(uploadFile);
       return uploadSubtitle({
         media_file_id: file.id,
@@ -1187,6 +1211,8 @@ function SubtitleUploadModal({
           </div>
         </form>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );

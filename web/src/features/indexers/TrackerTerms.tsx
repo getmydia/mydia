@@ -28,7 +28,9 @@ type EditingRule = { mode: "new" | "edit"; tracker: string; rule: TrackerRuleCon
 
 function numOrNull(value: string): number | null {
   const trimmed = value.trim();
-  if (trimmed === "") return null;
+  if (trimmed === "") {
+    return null;
+  }
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -72,6 +74,7 @@ export function TrackerTermsSection({
   const rowId = (row: IndexerTrackerRow) => `tracker-${row.key.replace(/[^a-z0-9]+/gi, "-")}`;
   const isRuntime = (rule: TrackerRuleConfig | null | undefined) =>
     Boolean(rule && (rule.runtime || rule.id.startsWith("runtime::")));
+  const deletingRule = deleting?.rule;
 
   return (
     <AdminSection
@@ -96,6 +99,7 @@ export function TrackerTermsSection({
           { days: 30 },
         )}
       </p>
+      {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
       {loading && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {error !== null && error !== undefined && (
         <div role="alert" className="alert alert-error">
@@ -205,14 +209,14 @@ export function TrackerTermsSection({
           }}
         />
       )}
-      {deleting?.rule && (
+      {deletingRule && (
         <ConfirmDialog
           id="tracker-rule-delete"
           title={t("Remove the override for this tracker?")}
           confirmLabel={t("Remove")}
           pending={remove.isPending}
           onClose={() => setDeleting(null)}
-          onConfirm={() => remove.mutate(deleting.rule!.id)}
+          onConfirm={() => remove.mutate(deletingRule.id)}
         />
       )}
     </AdminSection>

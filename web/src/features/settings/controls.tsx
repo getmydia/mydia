@@ -13,13 +13,15 @@ export const list = (row: Row | undefined): string[] =>
 
 /** `Mydia.Config.Schema.AuthChangeset.oidc_default_roles/0` and `MinimumAvailabilityLabels`, by msgid. */
 function optionLabel(key: string, value: string, t: (msgid: string) => string): string {
-  if (key === "auth.oidc_default_role")
+  if (key === "auth.oidc_default_role") {
     return { guest: t("Guest"), readonly: t("Read Only"), user: t("User") }[value] ?? value;
-  if (key === "media.minimum_availability")
+  }
+  if (key === "media.minimum_availability") {
     return (
       { announced: t("Announced"), in_cinemas: t("In cinemas"), released: t("Released") }[value] ??
       value
     );
+  }
   return value;
 }
 
@@ -63,7 +65,9 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
     return <span className="badge badge-ghost badge-sm">{t("Not set")}</span>;
   }
   if (row.kind === "select" && row.options) {
-    if (!editable) return <kbd className="kbd kbd-sm">{optionLabel(row.key, value, t)}</kbd>;
+    if (!editable) {
+      return <kbd className="kbd kbd-sm">{optionLabel(row.key, value, t)}</kbd>;
+    }
     return (
       <form
         id={`setting-form-${row.key.replaceAll(".", "-")}`}
@@ -85,7 +89,9 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
       </form>
     );
   }
-  if (!editable) return <kbd className="kbd kbd-sm font-mono">{value}</kbd>;
+  if (!editable) {
+    return <kbd className="kbd kbd-sm font-mono">{value}</kbd>;
+  }
   return (
     <label className="input input-sm input-bordered flex items-center gap-2 w-full sm:w-44">
       <input

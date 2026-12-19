@@ -56,17 +56,22 @@ function MobileDock({ me, current }: { me: User; current: string }) {
   const indicator = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure the dock indicator whenever the active link changes
   useLayoutEffect(() => {
     const move = (animate: boolean) => {
       const el = indicator.current;
       const active = nav.current?.querySelector<HTMLElement>("[data-dock-link][data-active]");
-      if (!el) return;
+      if (!el) {
+        return;
+      }
       if (!active) {
         el.style.opacity = "0";
         return;
       }
       const rect = active.getBoundingClientRect();
-      if (!animate) el.style.transition = "none";
+      if (!animate) {
+        el.style.transition = "none";
+      }
       el.style.left = `${rect.left}px`;
       el.style.top = `${rect.top}px`;
       el.style.width = `${rect.width}px`;
@@ -150,6 +155,7 @@ export function Shell() {
   // Each LiveView mount reloads the navigation counts; so does each
   // navigation here (the first load fetches them anyway).
   const firstPath = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: invalidate the nav counts on each navigation, as each LiveView mount reloads them
   useEffect(() => {
     if (firstPath.current) {
       firstPath.current = false;
@@ -168,7 +174,9 @@ export function Shell() {
       redirected.current = false;
       return;
     }
-    if (redirected.current) return;
+    if (redirected.current) {
+      return;
+    }
     redirected.current = true;
     void navigate({ to: "/auth/login", search: { next: href } });
   }, [signedOut, navigate, href]);

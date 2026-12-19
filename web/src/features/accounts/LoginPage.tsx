@@ -32,7 +32,9 @@ export function LoginPage() {
     try {
       await runPasskeyAssertion("/auth/passkey/options", "/auth/passkey/login");
       const { data } = await api.GET("/api/v1/accounts/me");
-      if (!data) throw new Error("could not load the signed-in user");
+      if (!data) {
+        throw new Error("could not load the signed-in user");
+      }
       signedIn(queryClient, data);
       await router.navigate({ href: safeNext(next) });
     } catch (e) {
@@ -97,6 +99,7 @@ export function LoginPage() {
               className="input input-bordered w-full"
               autoComplete="username webauthn"
               required
+              // biome-ignore lint/a11y/noAutofocus: mirrors Elixir markup (UI parity)
               autoFocus
               value={username}
               onChange={(e) => setUsername(e.target.value)}

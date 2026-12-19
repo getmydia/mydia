@@ -12,16 +12,26 @@ export const asStringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 export function formatBytes(bytes: unknown): string {
-  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
-  if (bytes >= 1_024) return `${(bytes / 1_024).toFixed(1)} KB`;
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) {
+    return "—";
+  }
+  if (bytes >= 1_048_576) {
+    return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  }
+  if (bytes >= 1_024) {
+    return `${(bytes / 1_024).toFixed(1)} KB`;
+  }
   return `${bytes} B`;
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       dateStyle: "medium",
@@ -34,7 +44,9 @@ export function formatDateTime(iso: string | null | undefined): string {
 
 export function formatJournalTime(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       dateStyle: "medium",
@@ -47,7 +59,9 @@ export function formatJournalTime(iso: string): string {
 
 export function formatLogTime(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       timeStyle: "medium",
@@ -59,7 +73,9 @@ export function formatLogTime(iso: string): string {
 
 export function formatLogFullTime(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
   try {
     return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
       dateStyle: "medium",
@@ -175,10 +191,14 @@ export function eventPhrase(event: string): string {
 }
 
 function joinAnd(items: string[]): string {
-  if (items.length === 0) return "";
-  if (items.length === 1) return items[0]!;
+  const last = items.at(-1);
+  if (last === undefined) {
+    return "";
+  }
+  if (items.length === 1) {
+    return last;
+  }
   const init = items.slice(0, -1).join(", ");
-  const last = items[items.length - 1]!;
   return t("%{list} and %{last}", { list: init, last });
 }
 
@@ -187,7 +207,9 @@ function renderValue(value: unknown): string {
 }
 
 function values(payload: unknown): string[] {
-  if (payload === null || payload === undefined) return [];
+  if (payload === null || payload === undefined) {
+    return [];
+  }
   const list = Array.isArray(payload) ? payload : [payload];
   return list.map(renderValue);
 }
@@ -204,12 +226,14 @@ function perValue(
 ): Entry[] {
   return list.map((value) => [
     group,
-    { label: labelFor(value), isNew: newValues !== undefined && newValues.includes(value) },
+    { label: labelFor(value), isNew: newValues?.includes(value) ?? false },
   ]);
 }
 
 function eventLine(events: string[], kind: "reacts" | "also_reacts", isNew: boolean): Entry[] {
-  if (events.length === 0) return [];
+  if (events.length === 0) {
+    return [];
+  }
   const phrases = joinAnd(events.map(eventPhrase));
   const label =
     kind === "reacts"
@@ -259,7 +283,9 @@ function entriesFor(cls: string, payload: unknown, newValues: string[] | undefin
 function fieldName(field: Record<string, unknown>): string {
   for (const name of ["label", "key"]) {
     const value = field[name];
-    if (typeof value === "string" && value !== "") return value;
+    if (typeof value === "string" && value !== "") {
+      return value;
+    }
   }
   return "settings";
 }
@@ -267,8 +293,12 @@ function fieldName(field: Record<string, unknown>): string {
 function hostFieldEntries(schema: unknown[]): Entry[] {
   const entries: Entry[] = [];
   for (const item of schema) {
-    if (!isMap(item)) continue;
-    if (item.type !== "url" || item.grants_host !== true) continue;
+    if (!isMap(item)) {
+      continue;
+    }
+    if (item.type !== "url" || item.grants_host !== true) {
+      continue;
+    }
     entries.push([
       "talks_to",
       { label: t("The server you enter in %{field}", { field: fieldName(item) }), isNew: false },
@@ -364,8 +394,12 @@ export function shelfFailureSummary(failing: number): string {
 export function shelfFailureText(failing: number, lastError: string | null): string {
   const summary = shelfFailureSummary(failing);
   const message = (lastError ?? "").trim();
-  if (message === "") return summary;
-  if (message.length <= 160) return t("%{summary}: %{message}", { summary, message });
+  if (message === "") {
+    return summary;
+  }
+  if (message.length <= 160) {
+    return t("%{summary}: %{message}", { summary, message });
+  }
   return t("%{summary}: %{message}...", { summary, message: message.slice(0, 160) });
 }
 
@@ -460,7 +494,11 @@ export function pageWriteSurface(surface: string): string {
 /** `Presentation.title_for_type/1`, for the event-selection chips. */
 export function eventTypeTitle(eventType: string): string {
   const entry = PRESENTATION[eventType];
-  if (!entry) return eventType;
-  if (entry.untranslated) return entry.title;
+  if (!entry) {
+    return eventType;
+  }
+  if (entry.untranslated) {
+    return entry.title;
+  }
   return entry.context ? pt(entry.context, entry.title) : t(entry.title);
 }

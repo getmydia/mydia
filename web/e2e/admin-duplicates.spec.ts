@@ -45,7 +45,9 @@ test.beforeAll(() => {
       1_000_000,
     ],
   ];
-  for (const [, , rel] of files) writeFileSync(join(root, rel), rel);
+  for (const [, , rel] of files) {
+    writeFileSync(join(root, rel), rel);
+  }
   withDb((db) => {
     db.prepare(
       "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) VALUES (?, ?, 'movies', ?, ?)",
@@ -78,7 +80,9 @@ test.afterAll(() => {
       "DELETE FROM events WHERE type IN ('media_file.pruned', 'media_file.prune_undone')",
     ).run();
   });
-  if (root) rmSync(root, { recursive: true, force: true });
+  if (root) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("duplicates_trash_and_undo_a_redundant_copy", async ({ page }) => {

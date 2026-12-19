@@ -22,8 +22,12 @@ export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async (): Promise<User | null> => {
     const { data, error, response } = await api.GET("/api/v1/accounts/me");
-    if (response.status === 401) return null;
-    if (error || !data) throw new Error("could not load the signed-in user", { cause: error });
+    if (response.status === 401) {
+      return null;
+    }
+    if (error || !data) {
+      throw new Error("could not load the signed-in user", { cause: error });
+    }
     return data;
   },
   retry: false,
@@ -34,7 +38,9 @@ export const bootstrapQuery = queryOptions({
   queryKey: ["bootstrap"],
   queryFn: async (): Promise<Bootstrap> => {
     const { data, error } = await api.GET("/api/v1/accounts/bootstrap");
-    if (error || !data) throw new Error("could not load bootstrap", { cause: error });
+    if (error || !data) {
+      throw new Error("could not load bootstrap", { cause: error });
+    }
     return data;
   },
   staleTime: 60_000,
@@ -94,14 +100,18 @@ export function requireAuth(minRole?: Role) {
     const me = await queryClient.fetchQuery(meQuery);
     if (!me) {
       const bootstrap = await queryClient.fetchQuery(bootstrapQuery);
-      if (bootstrap.needs_setup) throw redirect({ to: "/setup" });
+      if (bootstrap.needs_setup) {
+        throw redirect({ to: "/setup" });
+      }
       const error = (location.search as { error?: unknown } | undefined)?.error;
       throw redirect({
         to: "/auth/login",
         search: { next: location.href, ...(typeof error === "string" ? { error } : {}) },
       });
     }
-    if (minRole && !atLeast(me.role, minRole)) throw redirect({ to: "/" });
+    if (minRole && !atLeast(me.role, minRole)) {
+      throw redirect({ to: "/" });
+    }
     return { me };
   };
 }

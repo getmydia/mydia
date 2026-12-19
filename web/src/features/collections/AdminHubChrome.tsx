@@ -6,9 +6,17 @@ import { HeroIcon } from "./heroIcons";
 type T = ReturnType<typeof useT>;
 type Page = { key: string; icon: string; to: string; label: (t: T) => string };
 
+/** The first page, shown for an unknown `page`. */
+const REQUESTS: Page = {
+  key: "requests",
+  icon: "inbox-stack",
+  to: "/admin/requests",
+  label: (t) => t("Requests"),
+};
+
 /** The `administration` hub's pages (`MydiaWeb.AdminNav`), in sidebar order. */
 const ADMINISTRATION: Page[] = [
-  { key: "requests", icon: "inbox-stack", to: "/admin/requests", label: (t) => t("Requests") },
+  REQUESTS,
   { key: "jobs", icon: "queue-list", to: "/admin/jobs", label: (t) => t("Background Jobs") },
   {
     key: "release_blacklist",
@@ -46,7 +54,7 @@ export function AdministrationPage({
   children: ReactNode;
 }) {
   const t = useT();
-  const current = ADMINISTRATION.find((p) => p.key === page) ?? ADMINISTRATION[0]!;
+  const current = ADMINISTRATION.find((p) => p.key === page) ?? REQUESTS;
   const hub = t("Administration");
   const pagesLabel = t("%{hub} pages", { hub });
   return (
@@ -81,6 +89,7 @@ export function AdministrationPage({
 
       <nav id="admin-page-switcher" aria-label={pagesLabel} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}

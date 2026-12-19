@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
+import { ApiFailure } from "../accounts/adminUi";
+import { errorMessage } from "../accounts/messages";
 import { HeroIcon } from "./HeroIcon";
 import { DetailLink } from "./PosterCard";
 
 type Translate = ReturnType<typeof useT>;
+
+/** `check` for a call whose body the caller needs: the body, else the `ApiFailure` `check` throws. */
+export function checkData<T>(ok: boolean, data: T | undefined, error: unknown): T {
+  if (!ok || data === undefined) {
+    throw new ApiFailure(errorMessage(error), error);
+  }
+  return data;
+}
 
 export type AdminKey =
   | "quality"
@@ -221,6 +231,7 @@ export function AdminPage({
 
       <nav id="admin-page-switcher" aria-label={aria} className="flex xl:hidden">
         <div className="dropdown z-20 -mb-px">
+          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
           <div
             id="admin-page-switcher-trigger"
             tabIndex={0}
@@ -423,6 +434,7 @@ export function SegmentedControl({
   size?: "sm" | "md";
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
     <div id={id} role="group" aria-label={label} className="join">
       {options.map((o) => {
         const selected = o.value === value;

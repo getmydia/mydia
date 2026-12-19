@@ -27,9 +27,13 @@ export function formatDisplay(
   preset: Preset,
   display: TimeDisplay,
 ): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   let parts: Record<string, string>;
   try {
     parts = partsOf(date, display.timeZone, display.clock);
@@ -41,8 +45,12 @@ export function formatDisplay(
       ? `${parts.hour}:${parts.minute} ${parts.dayPeriod}`
       : `${parts.hour}:${parts.minute}`;
   const day = `${parts.month} ${parts.day}, ${parts.year}`;
-  if (preset === "date") return day;
-  if (preset === "time") return time;
+  if (preset === "date") {
+    return day;
+  }
+  if (preset === "time") {
+    return time;
+  }
   return `${day}, ${time}`;
 }
 
@@ -59,7 +67,9 @@ function partsOf(date: Date, timeZone: string, clock: "h12" | "h24"): Record<str
   }).formatToParts(date)) {
     out[part.type] = part.value;
   }
-  if (out.dayPeriod) out.dayPeriod = out.dayPeriod.toUpperCase();
+  if (out.dayPeriod) {
+    out.dayPeriod = out.dayPeriod.toUpperCase();
+  }
   return out;
 }
 
@@ -71,7 +81,9 @@ export function fromNow(
   iso: string | null | undefined,
   now: number = Date.now(),
 ): string {
-  if (!iso) return t("Never");
+  if (!iso) {
+    return t("Never");
+  }
   const diff = Math.trunc((new Date(iso).getTime() - now) / 1000);
   const minute = 60;
   const hour = 3600;
@@ -79,31 +91,51 @@ export function fromNow(
   const month = 30 * day;
   const year = 365 * day;
   if (diff > 0) {
-    if (diff < minute) return t.nt("in %{count} second", "in %{count} seconds", diff);
-    if (diff < hour)
+    if (diff < minute) {
+      return t.nt("in %{count} second", "in %{count} seconds", diff);
+    }
+    if (diff < hour) {
       return t.nt("in %{count} minute", "in %{count} minutes", Math.floor(diff / minute));
-    if (diff < day) return t.nt("in %{count} hour", "in %{count} hours", Math.floor(diff / hour));
-    if (diff < month) return t.nt("in %{count} day", "in %{count} days", Math.floor(diff / day));
-    if (diff < year)
+    }
+    if (diff < day) {
+      return t.nt("in %{count} hour", "in %{count} hours", Math.floor(diff / hour));
+    }
+    if (diff < month) {
+      return t.nt("in %{count} day", "in %{count} days", Math.floor(diff / day));
+    }
+    if (diff < year) {
       return t.nt("in %{count} month", "in %{count} months", Math.floor(diff / month));
+    }
     return t.nt("in %{count} year", "in %{count} years", Math.floor(diff / year));
   }
   const past = -diff;
-  if (past < minute) return t("just now");
-  if (past < hour)
+  if (past < minute) {
+    return t("just now");
+  }
+  if (past < hour) {
     return t.nt("%{count} minute ago", "%{count} minutes ago", Math.floor(past / minute));
-  if (past < day) return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(past / hour));
-  if (past < month) return t.nt("%{count} day ago", "%{count} days ago", Math.floor(past / day));
-  if (past < year)
+  }
+  if (past < day) {
+    return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(past / hour));
+  }
+  if (past < month) {
+    return t.nt("%{count} day ago", "%{count} days ago", Math.floor(past / day));
+  }
+  if (past < year) {
     return t.nt("%{count} month ago", "%{count} months ago", Math.floor(past / month));
+  }
   return t.nt("%{count} year ago", "%{count} years ago", Math.floor(past / year));
 }
 
 /** `MydiaWeb.DateTimeFormat` `:datetime_full` (`%b %-d, %Y, %H:%M:%S %Z`). */
 export function formatFull(iso: string | null | undefined, display: TimeDisplay): string {
-  if (!iso) return "—";
+  if (!iso) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   const parts = (zone: string) => {
     const out: Record<string, string> = {};
     for (const part of new Intl.DateTimeFormat("en-US", {
@@ -116,8 +148,9 @@ export function formatFull(iso: string | null | undefined, display: TimeDisplay)
       second: "2-digit",
       hourCycle: display.clock === "h12" ? "h12" : "h23",
       timeZoneName: "short",
-    }).formatToParts(date))
+    }).formatToParts(date)) {
       out[part.type] = part.value;
+    }
     return out;
   };
   let p: Record<string, string>;

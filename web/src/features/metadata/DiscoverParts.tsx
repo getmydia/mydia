@@ -75,7 +75,9 @@ export function ItemActions({
       </Link>
     );
   }
-  if (!actions) return null;
+  if (!actions) {
+    return null;
+  }
   if (actions.role === "guest") {
     const requesting = actions.isRequesting(item);
     const requested = actions.isRequested(item);
@@ -103,7 +105,9 @@ export function ItemActions({
       </button>
     );
   }
-  if (actions.role !== "user" && actions.role !== "admin") return null;
+  if (actions.role !== "user" && actions.role !== "admin") {
+    return null;
+  }
   const adding = actions.isAdding(item);
   return (
     <div className={`join ${className}`}>
@@ -159,6 +163,7 @@ export function GridSkeleton({
       aria-label={t("Loading titles")}
     >
       {Array.from({ length: count }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder skeletons; the position is their only identity
         <div key={i} className="card h-full bg-base-100 shadow-lg">
           <div className="skeleton aspect-[2/3] rounded-t-box rounded-b-none" />
           <div className="card-body p-3">
@@ -201,6 +206,7 @@ export function RailSkeleton({ id, count = 10 }: { id: string; count?: number })
   return (
     <PosterRail id={id} role="status" aria-label={t("Loading titles")}>
       {Array.from({ length: count }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder skeletons; the position is their only identity
         <div key={i} data-skeleton-card className="w-36 flex-shrink-0">
           <div className="card h-full bg-base-100 shadow-lg">
             <div className="skeleton aspect-[2/3] rounded-t-box rounded-b-none" />
@@ -346,7 +352,9 @@ export function MediaRail({
   onUnignore: (item: Item) => void;
   onSelect?: (item: Item) => void;
 }) {
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return null;
+  }
   return (
     <div id={id} className="mb-6 md:mb-8">
       <PosterRail id={`${id}-items`}>
@@ -377,11 +385,17 @@ function formatRuntime(
   t: ReturnType<typeof useT>,
   minutes: number | null | undefined,
 ): string | null {
-  if (!minutes || minutes <= 0) return null;
+  if (!minutes || minutes <= 0) {
+    return null;
+  }
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
-  if (hours > 0 && mins > 0) return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
-  if (hours > 0) return t.pt("runtime", "%{hours}h", { hours });
+  if (hours > 0 && mins > 0) {
+    return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
+  }
+  if (hours > 0) {
+    return t.pt("runtime", "%{hours}h", { hours });
+  }
   return t.pt("runtime", "%{mins}m", { mins });
 }
 
@@ -561,6 +575,7 @@ export function DiscoverDetailModal({
                         const photo = profileUrl(member.profile_path);
                         return (
                           <div
+                            // biome-ignore lint/suspicious/noArrayIndexKey: cast entries carry no id and name/character can repeat; the index disambiguates a fixed, read-only slice
                             key={`${member.name ?? ""}|${member.character ?? ""}|${index}`}
                             className="min-w-0 text-center text-xs"
                           >
@@ -591,6 +606,8 @@ export function DiscoverDetailModal({
           </div>
         </div>
       </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/70" onClick={onClose} />
     </div>
   );
@@ -620,10 +637,14 @@ export function LoadMoreSentinel({
   more.current = onMore;
   useEffect(() => {
     const el = ref.current;
-    if (!el || !armed || typeof IntersectionObserver === "undefined") return;
+    if (!el || !armed || typeof IntersectionObserver === "undefined") {
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) more.current();
+        if (entries.some((e) => e.isIntersecting)) {
+          more.current();
+        }
       },
       { rootMargin: "150% 0px" },
     );
@@ -664,13 +685,14 @@ export function PeopleResults({
   onRetry: () => void;
 }) {
   const t = useT();
-  if (loading)
+  if (loading) {
     return (
       <div id="discover-people-loading" className="flex justify-center py-16">
         <span className="loading loading-spinner loading-lg text-primary" />
       </div>
     );
-  if (error)
+  }
+  if (error) {
     return (
       <div
         id="discover-people-error"
@@ -684,7 +706,8 @@ export function PeopleResults({
         </button>
       </div>
     );
-  if (people.length === 0)
+  }
+  if (people.length === 0) {
     return (
       <div
         id="discover-people-empty"
@@ -696,6 +719,7 @@ export function PeopleResults({
         <p className="text-lg font-medium text-base-content/80">{t("No people found")}</p>
       </div>
     );
+  }
   return (
     <div
       id="discover-people-results"

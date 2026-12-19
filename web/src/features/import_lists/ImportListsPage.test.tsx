@@ -423,8 +423,12 @@ test("import_list_items_filters_add_reset_and_ignore", async () => {
       "GET /api/v1/import-lists": { body: [sampleList()] },
       "GET /api/v1/import-lists/presets": { body: [] },
       [`GET /api/v1/import-lists/${LIST_ID}/items`]: (call: Call) => {
-        if (call.path.includes("status=all")) return { body: [pending, failed, inLibrary] };
-        if (call.path.includes("status=in_library")) return { body: [inLibrary] };
+        if (call.path.includes("status=all")) {
+          return { body: [pending, failed, inLibrary] };
+        }
+        if (call.path.includes("status=in_library")) {
+          return { body: [inLibrary] };
+        }
         return { body: [pending] };
       },
       [`GET /api/v1/import-lists/${LIST_ID}/items/count`]: { body: { count: 3 } },
@@ -511,7 +515,9 @@ test("import_lists_handles_all_owned_items_and_empty_items_states", async () => 
       "GET /api/v1/import-lists": { body: [list] },
       "GET /api/v1/import-lists/presets": { body: [] },
       [`GET /api/v1/import-lists/${LIST_ID}/items`]: (call: Call) => {
-        if (call.path.includes("status=to_add")) return { body: [] };
+        if (call.path.includes("status=to_add")) {
+          return { body: [] };
+        }
         return { body: [] };
       },
       [`GET /api/v1/import-lists/${LIST_ID}/items/count`]: { body: { count: 2 } },

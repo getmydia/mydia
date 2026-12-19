@@ -57,8 +57,12 @@ const detailQuery = (id: string) => ({
     const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
       params: { path: { id } },
     });
-    if (response.status === 404) return null;
-    if (error || !data) throw new Error("could not load the media item", { cause: error });
+    if (response.status === 404) {
+      return null;
+    }
+    if (error || !data) {
+      throw new Error("could not load the media item", { cause: error });
+    }
     return data;
   },
 });
@@ -78,10 +82,14 @@ const SHOW_STATUS: Record<string, ShowStatus> = {
 
 /** `Helpers.get_runtime/1`: `2h 15m`, `2h`, `45m`. */
 export function formatRuntime(minutes: number | null | undefined): string | null {
-  if (!minutes || minutes <= 0) return null;
+  if (!minutes || minutes <= 0) {
+    return null;
+  }
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0 && m > 0) {
+    return `${h}h ${m}m`;
+  }
   return h > 0 ? `${h}h` : `${m}m`;
 }
 
@@ -168,7 +176,9 @@ function CategoryModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (value) onSave(value, lock);
+            if (value) {
+              onSave(value, lock);
+            }
           }}
         >
           <label htmlFor={select} className="label font-medium">
@@ -222,6 +232,8 @@ function CategoryModal({
           </div>
         </form>
       </div>
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop" onClick={onClose} />
     </div>
   );
@@ -248,7 +260,9 @@ function useEdits(id: string) {
   ): UseMutationOptions<R | undefined, Error, V> => ({
     mutationFn: async (v: V) => {
       const { data, error, response } = await fn(v);
-      if (error || !response.ok) throw new Error("edit failed", { cause: error });
+      if (error || !response.ok) {
+        throw new Error("edit failed", { cause: error });
+      }
       return data;
     },
     onMutate: () => {
@@ -256,12 +270,16 @@ function useEdits(id: string) {
       setNotice(null);
     },
     onSuccess: (data, v) => {
-      if (notice) setNotice(notice(data, v));
+      if (notice) {
+        setNotice(notice(data, v));
+      }
     },
     onError: () => setFailure(failureText),
     onSettled: () => {
       // Queueing a search does not change what the detail response holds.
-      if (invalidate) refresh(queryClient);
+      if (invalidate) {
+        void refresh(queryClient);
+      }
     },
   });
   const category = useMutation(
@@ -296,7 +314,7 @@ function useEdits(id: string) {
   );
   const reset = useMutation(
     options(
-      (_: void) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }),
+      (_: undefined) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }),
       t("Failed to reset category"),
       (data) => {
         const updated = data as Detail | undefined;
@@ -432,8 +450,12 @@ function apiErrorMessage(error: unknown): string | undefined {
 }
 
 function fileDeleteSuccessMessage(t: ReturnType<typeof useT>, mode: DeleteMode): string {
-  if (mode === "permanent") return t("Media file deleted, including the file on disk");
-  if (mode === "library_only") return t("Media file removed from library, file kept on disk");
+  if (mode === "permanent") {
+    return t("Media file deleted, including the file on disk");
+  }
+  if (mode === "library_only") {
+    return t("Media file removed from library, file kept on disk");
+  }
   return t("Moved to trash. Restore it from Configuration > Trash until it's purged.");
 }
 
@@ -474,7 +496,9 @@ function useDeletes(item: Detail) {
       const { data, error, response } = await api.DELETE("/api/v1/library/items/{id}", {
         params: { path: { id: item.id }, query: { delete_files: deleteFiles } },
       });
-      if (error || !response.ok) throw new Error("delete failed", { cause: error });
+      if (error || !response.ok) {
+        throw new Error("delete failed", { cause: error });
+      }
       return data ?? NO_REMOVAL;
     },
     onSuccess: (removal, deleteFiles) => {
@@ -554,7 +578,9 @@ function useDeletes(item: Detail) {
             const { error, response } = await api.DELETE("/api/v1/library/files/{id}", {
               params: { path: { id: file.id }, query: { mode } },
             });
-            if (error || !response.ok) failed.add(file.id);
+            if (error || !response.ok) {
+              failed.add(file.id);
+            }
           } catch {
             failed.add(file.id);
           }
@@ -599,7 +625,9 @@ function useDeletes(item: Detail) {
   const openSeasonDelete = (seasonNumber: number) => {
     const plan = seasonFilePlan(item.seasons, seasonNumber);
     // `show_season_delete_confirm`: a season with no files at all opens nothing.
-    if (plan.files.length === 0 && plan.blockedCount === 0) return;
+    if (plan.files.length === 0 && plan.blockedCount === 0) {
+      return;
+    }
     setSeasonPlan(plan);
   };
 
@@ -652,13 +680,17 @@ function nextLabel(t: ReturnType<typeof useT>, state: NextState): string {
 /** The episode to play next (`load_next_episode/2`): one server read for the whole show. */
 function useNextEpisode(item: Detail) {
   const next = useQuery({ ...nextUpQuery(item.id), enabled: item.type === "tv_show" }).data;
-  if (item.type !== "tv_show" || !next) return null;
+  if (item.type !== "tv_show" || !next) {
+    return null;
+  }
   const episode = item.seasons.flatMap((s) => s.episodes).find((e) => e.id === next.episode_id);
   return episode ? { episode, state: next.state } : null;
 }
 
 function todayInZone(timeZone: unknown): string | undefined {
-  if (typeof timeZone !== "string" || timeZone.trim() === "") return undefined;
+  if (typeof timeZone !== "string" || timeZone.trim() === "") {
+    return undefined;
+  }
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -918,6 +950,7 @@ function Detail({ item }: { item: Detail }) {
           </div>
 
           {item.crew.length > 0 && (
+            // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
             <div
               id="crew-list"
               aria-label={t("Crew")}
@@ -925,6 +958,7 @@ function Detail({ item }: { item: Detail }) {
               className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
             >
               {item.crew.map((c) => (
+                // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
                 <div key={`${c.name}|${c.job}`} role="listitem">
                   <span className="font-medium">{c.name}</span>
                   <span className="text-base-content/60"> · {c.job}</span>
@@ -1146,7 +1180,9 @@ function Detail({ item }: { item: Detail }) {
           onConfirm={(mode) => {
             const file = deletes.fileToDelete;
             deletes.setFileToDelete(null);
-            if (file) deletes.deleteFile.mutate({ file, mode });
+            if (file) {
+              deletes.deleteFile.mutate({ file, mode });
+            }
           }}
         />
       )}
@@ -1158,7 +1194,9 @@ function Detail({ item }: { item: Detail }) {
           onConfirm={({ mode, unmonitor }) => {
             const plan = deletes.seasonPlan;
             deletes.setSeasonPlan(null);
-            if (plan) deletes.deleteSeason.mutate({ plan, mode, unmonitor });
+            if (plan) {
+              deletes.deleteSeason.mutate({ plan, mode, unmonitor });
+            }
           }}
         />
       )}
@@ -1180,13 +1218,18 @@ export function DetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const t = useT();
   const { data, isPending, isError } = useQuery(detailQuery(id));
-  if (isPending) return <span className="loading loading-spinner loading-lg" role="status" />;
-  if (isError)
+  if (isPending) {
+    return <span className="loading loading-spinner loading-lg" role="status" />;
+  }
+  if (isError) {
     return (
       <div role="alert" className="alert alert-error">
         {t("An error occurred")}
       </div>
     );
-  if (!data) return <NotFound />;
+  }
+  if (!data) {
+    return <NotFound />;
+  }
   return <Detail item={data} />;
 }

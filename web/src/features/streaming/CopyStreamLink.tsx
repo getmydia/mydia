@@ -26,7 +26,9 @@ export function CopyStreamLink({
       const { data, error } = await api.POST("/api/v1/streaming/stream-link", {
         body: { media_file_id: fileId },
       });
-      if (error || !data) throw new Error("could not create the stream link", { cause: error });
+      if (error || !data) {
+        throw new Error("could not create the stream link", { cause: error });
+      }
       await navigator.clipboard.writeText(new URL(data.url, window.location.origin).href);
     },
     onMutate: () => setFailed(false),
@@ -34,7 +36,9 @@ export function CopyStreamLink({
     onError: () => setFailed(true),
   });
   useEffect(() => {
-    if (!copied) return;
+    if (!copied) {
+      return;
+    }
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);

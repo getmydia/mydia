@@ -45,8 +45,12 @@ export const MAX_ID_BINDS = 500;
 
 /** `ImportMediaLive.Index.status_for_band/1`: queued and ignored are statuses, not bands. */
 export function statusForBand(band: BandKey): { status: CandidateStatus; band: ReviewBand } {
-  if (band === "queued") return { status: "queued", band: "all" };
-  if (band === "ignored") return { status: "ignored", band: "all" };
+  if (band === "queued") {
+    return { status: "queued", band: "all" };
+  }
+  if (band === "ignored") {
+    return { status: "ignored", band: "all" };
+  }
   return { status: "pending", band };
 }
 
@@ -68,21 +72,35 @@ export function bandChipLabel(t: T, band: BandKey): string {
 }
 
 export function bandCount(counts: BandCounts | undefined, band: BandKey): number {
-  if (!counts) return 0;
+  if (!counts) {
+    return 0;
+  }
   return band === "all" ? counts.total : counts[band];
 }
 
 export function bandBadgeLabel(t: T, band: string): string {
-  if (band === "ready") return t.pt("import band badge", "ready");
-  if (band === "needs_attention") return t.pt("import band badge", "needs attention");
-  if (band === "no_match") return t.pt("import band badge", "no match");
+  if (band === "ready") {
+    return t.pt("import band badge", "ready");
+  }
+  if (band === "needs_attention") {
+    return t.pt("import band badge", "needs attention");
+  }
+  if (band === "no_match") {
+    return t.pt("import band badge", "no match");
+  }
   return band;
 }
 
 export function bandBadgeClass(band: string): string {
-  if (band === "ready") return "badge-success";
-  if (band === "needs_attention") return "badge-warning";
-  if (band === "no_match") return "badge-error";
+  if (band === "ready") {
+    return "badge-success";
+  }
+  if (band === "needs_attention") {
+    return "badge-warning";
+  }
+  if (band === "no_match") {
+    return "badge-error";
+  }
   return "badge-ghost";
 }
 
@@ -95,7 +113,9 @@ export function resolveLibraryId(
   const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
   const explicit = str(search.library_path_id) ?? str(search.library_id) ?? str(search.library);
   if (explicit) {
-    if (libraries.some((l) => l.library_path_id === explicit)) return explicit;
+    if (libraries.some((l) => l.library_path_id === explicit)) {
+      return explicit;
+    }
     return first;
   }
   const type = str(search.type) ?? str(search.library_type);
@@ -119,7 +139,7 @@ export function resolveLibraryId(
 /** The picker label: the path's last segment (the API has no `name`). */
 export function libraryLabel(library: LibraryCount): string {
   const parts = library.path.split("/").filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1]! : library.path;
+  return parts.at(-1) ?? library.path;
 }
 
 /** `SelectionScope`: none, explicit page anchors, or a filter plus exclusions. */
@@ -133,15 +153,23 @@ export const emptySelection = (): Selection => ({ mode: "none" });
 export function toggleSelection(sel: Selection, anchorKey: string): Selection {
   if (sel.mode === "filter") {
     const excluded = new Set(sel.excluded);
-    if (excluded.has(anchorKey)) excluded.delete(anchorKey);
-    else if (excluded.size < MAX_ID_BINDS) excluded.add(anchorKey);
-    else return sel;
+    if (excluded.has(anchorKey)) {
+      excluded.delete(anchorKey);
+    } else if (excluded.size < MAX_ID_BINDS) {
+      excluded.add(anchorKey);
+    } else {
+      return sel;
+    }
     return { mode: "filter", excluded };
   }
   const keys = new Set(sel.mode === "page" ? sel.keys : []);
-  if (keys.has(anchorKey)) keys.delete(anchorKey);
-  else if (keys.size < MAX_ID_BINDS) keys.add(anchorKey);
-  else return sel;
+  if (keys.has(anchorKey)) {
+    keys.delete(anchorKey);
+  } else if (keys.size < MAX_ID_BINDS) {
+    keys.add(anchorKey);
+  } else {
+    return sel;
+  }
   return keys.size === 0 ? emptySelection() : { mode: "page", keys };
 }
 
@@ -155,14 +183,22 @@ export function selectAllMatchingSelection(): Selection {
 }
 
 export function isSelected(sel: Selection, anchorKey: string): boolean {
-  if (sel.mode === "none") return false;
-  if (sel.mode === "page") return sel.keys.has(anchorKey);
+  if (sel.mode === "none") {
+    return false;
+  }
+  if (sel.mode === "page") {
+    return sel.keys.has(anchorKey);
+  }
   return !sel.excluded.has(anchorKey);
 }
 
 export function selectionCount(sel: Selection, groups: Group[]): number {
-  if (sel.mode === "none") return 0;
-  if (sel.mode === "page") return sel.keys.size;
+  if (sel.mode === "none") {
+    return 0;
+  }
+  if (sel.mode === "page") {
+    return sel.keys.size;
+  }
   return groups.filter((g) => !sel.excluded.has(g.anchor_key)).length;
 }
 
@@ -181,7 +217,9 @@ export function selectionPayload(
     library_path_id: opts.libraryPathId,
     status: opts.status,
   };
-  if (opts.expectedFiles !== undefined) base.expected_files = opts.expectedFiles;
+  if (opts.expectedFiles !== undefined) {
+    base.expected_files = opts.expectedFiles;
+  }
   if (sel.mode === "page") {
     return { ...base, anchor_keys: [...sel.keys].sort() };
   }
@@ -198,15 +236,23 @@ export function selectionPayload(
 }
 
 export function providerLabel(t: T, provider: string | null | undefined): string {
-  if (provider === "tvdb") return "TVDB";
-  if (provider === "tmdb") return "TMDB";
+  if (provider === "tvdb") {
+    return "TVDB";
+  }
+  if (provider === "tmdb") {
+    return "TMDB";
+  }
   return t("Provider");
 }
 
 /** `Labels.suggestion_line/1`. */
 export function suggestionLine(t: T, group: Group): string {
-  if (!group.provider_id) return t("No provider match");
-  if (group.provider_type === "local" && !group.suggested_title) return t("→ Local show");
+  if (!group.provider_id) {
+    return t("No provider match");
+  }
+  if (group.provider_type === "local" && !group.suggested_title) {
+    return t("→ Local show");
+  }
   if (!group.suggested_title) {
     return t("→ %{provider} %{id}", {
       provider: providerLabel(t, group.provider_type),
@@ -254,7 +300,9 @@ export function deleteSummary(t: T, files: number, groups: number): string {
 
 /** `Messages.cleared_message/1`. */
 export function clearedMessage(t: T, candidates: number): string {
-  if (candidates === 0) return t("Nothing to clear. Dismissed decisions are preserved.");
+  if (candidates === 0) {
+    return t("Nothing to clear. Dismissed decisions are preserved.");
+  }
   return t.nt(
     "Cleared %{count} scan result. Dismissed decisions are preserved.",
     "Cleared %{count} scan results. Dismissed decisions are preserved.",
@@ -287,7 +335,9 @@ export function groupDomKey(anchorKey: string): string {
   try {
     const bytes = new TextEncoder().encode(anchorKey);
     let bin = "";
-    for (const b of bytes) bin += String.fromCharCode(b);
+    for (const b of bytes) {
+      bin += String.fromCharCode(b);
+    }
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   } catch {
     return anchorKey.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -295,15 +345,21 @@ export function groupDomKey(anchorKey: string): string {
 }
 
 export function basename(path: string | null | undefined): string {
-  if (!path) return "";
+  if (!path) {
+    return "";
+  }
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1);
 }
 
 export function folderOf(path: string | null | undefined): string | null {
-  if (!path) return null;
+  if (!path) {
+    return null;
+  }
   const i = path.lastIndexOf("/");
-  if (i <= 0) return null;
+  if (i <= 0) {
+    return null;
+  }
   const dir = path.slice(0, i);
   return dir === "/" || dir === "." ? null : dir;
 }
@@ -321,15 +377,25 @@ export function episodeBadge(
   if (season !== null && episode !== null) {
     return { known: true, label: `S${pad2(season)}E${pad2(episode)}` };
   }
-  if (season !== null) return { known: true, label: `S${pad2(season)}` };
-  if (episode !== null) return { known: true, label: `E${pad2(episode)}` };
+  if (season !== null) {
+    return { known: true, label: `S${pad2(season)}` };
+  }
+  if (episode !== null) {
+    return { known: true, label: `E${pad2(episode)}` };
+  }
   return { known: false, label: t("No episode") };
 }
 
 export function phaseLabel(t: T, phase: string): string {
-  if (phase === "scanning") return t("Finding files");
-  if (phase === "matching") return t("Identifying files");
-  if (phase === "finished") return t("Finished");
+  if (phase === "scanning") {
+    return t("Finding files");
+  }
+  if (phase === "matching") {
+    return t("Identifying files");
+  }
+  if (phase === "finished") {
+    return t("Finished");
+  }
   return phase;
 }
 
@@ -350,8 +416,12 @@ export function outcomeIcon(status: string): "exclamation-triangle" | "stop-circ
 }
 
 export function mediaTypeLabel(t: T, mediaType: string | null | undefined): string {
-  if (mediaType === "tv_show") return t("TV Show");
-  if (mediaType === "movie") return t("Movie");
+  if (mediaType === "tv_show") {
+    return t("TV Show");
+  }
+  if (mediaType === "movie") {
+    return t("Movie");
+  }
   return t("Unknown");
 }
 
@@ -366,10 +436,18 @@ export function searchMediaType(
   libraryType: string,
   groupMediaType: string | null | undefined,
 ): "movie" | "tv_show" {
-  if (libraryType === "movies") return "movie";
-  if (libraryType === "series") return "tv_show";
-  if (groupMediaType === "tv_show") return "tv_show";
-  if (groupMediaType === "movie") return "movie";
+  if (libraryType === "movies") {
+    return "movie";
+  }
+  if (libraryType === "series") {
+    return "tv_show";
+  }
+  if (groupMediaType === "tv_show") {
+    return "tv_show";
+  }
+  if (groupMediaType === "movie") {
+    return "movie";
+  }
   return "movie";
 }
 
