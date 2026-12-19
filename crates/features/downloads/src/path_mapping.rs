@@ -16,6 +16,7 @@ use crate::error::DownloadsError;
 use crate::model::{PathMappingInput, PathMappingView};
 use crate::service::Downloads;
 
+#[cfg(target_os = "linux")]
 const VIRTUAL_FILESYSTEMS: &[&str] = &[
     "proc",
     "sysfs",
@@ -39,6 +40,7 @@ const VIRTUAL_FILESYSTEMS: &[&str] = &[
     "rpc_pipefs",
     "nsfs",
 ];
+#[cfg(target_os = "linux")]
 const SYSTEM_PREFIXES: &[&str] = &[
     "/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/var",
 ];
@@ -465,6 +467,20 @@ pub fn search_roots(override_roots: Option<&str>) -> Vec<String> {
             return roots;
         }
     }
+    mount_roots()
+}
+
+/// No mount table off Linux: no roots are detected.
+// SIMPLIFIED(path_mapping): no mount table off Linux; a full port reads
+// getmntinfo (macOS) / GetLogicalDriveStrings (Windows).
+#[cfg(not(target_os = "linux"))]
+fn mount_roots() -> Vec<String> {
+    Vec::new()
+}
+
+/// Data-like mount points from `/proc/mounts`.
+#[cfg(target_os = "linux")]
+fn mount_roots() -> Vec<String> {
     let Ok(contents) = std::fs::read_to_string("/proc/mounts") else {
         return Vec::new();
     };
@@ -491,6 +507,7 @@ pub fn search_roots(override_roots: Option<&str>) -> Vec<String> {
     roots
 }
 
+#[cfg(target_os = "linux")]
 fn unescape_octal(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = String::with_capacity(value.len());
@@ -684,6 +701,12 @@ mod tests {
         assert!(validate_prefixes("/downloads/complete", "/downloads/complete").is_err());
         assert!(validate_prefixes("/downloads/../etc", "/data").is_err());
         assert!(validate_prefixes("downloads/complete", "/data").is_err());
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn search_roots_empty_without_proc_mounts() {
+        assert!(search_roots(None).is_empty());
     }
 
     #[test]
