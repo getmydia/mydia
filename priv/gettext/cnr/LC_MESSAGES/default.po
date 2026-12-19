@@ -10,14 +10,14 @@
 #
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-09 16:51+0000\n"
+"PO-Revision-Date: 2026-12-19 00:56+0000\n"
 "Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Montenegrin <https://hosted.weblate.org/projects/mydia/default/cnr/>\n"
 "Language: cnr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
-"X-Generator: Weblate 2026.12.2.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: lib/mydia_web/components/admin_list_components.ex:235
 #: lib/mydia_web/components/core_components.ex:332
@@ -2469,7 +2469,7 @@ msgstr "Sva preuzimanja su uspješno završena"
 msgid "All libraries"
 msgstr "Sve biblioteke"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:469
+#: lib/mydia_web/live/dashboard_live/index.html.heex:418
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr "Sve sekcije su trenutno skrivene. Izaberite koje vidžete želite da prikažete kako biste prilagodili kontrolnu tablu."
 
@@ -2760,7 +2760,7 @@ msgstr "Stavite ovo izdanje na crnu listu, uklonite preuzimanje i njegove podatk
 msgid "Blocked"
 msgstr "Blokirano"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:492
+#: lib/mydia_web/live/dashboard_live/index.html.heex:441
 msgid "Browse Discover"
 msgstr "Pregledaj pretragu"
 
@@ -3156,7 +3156,7 @@ msgstr "Komedija"
 msgid "Comfortable"
 msgstr "Udobno"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:431
+#: lib/mydia_web/live/dashboard_live/index.html.heex:399
 msgid "Coming Soon"
 msgstr "Uskoro"
 
@@ -4036,7 +4036,7 @@ msgid "Edit Collection"
 msgstr "Uredi kolekciju"
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:478
+#: lib/mydia_web/live/dashboard_live/index.html.heex:427
 msgid "Edit Home"
 msgstr "Uredi početnu"
 
@@ -4630,7 +4630,7 @@ msgid "Get the app"
 msgstr "Preuzmi aplikaciju"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:488
+#: lib/mydia_web/live/dashboard_live/index.html.heex:437
 msgid "Getting Started"
 msgstr "Početak rada"
 
@@ -6561,7 +6561,7 @@ msgstr "Nedavno dodati filmovi"
 msgid "Recently Added TV Shows"
 msgstr "Nedavno dodate serije"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:392
+#: lib/mydia_web/live/dashboard_live/index.html.heex:391
 msgid "Recently Aired"
 msgstr "Nedavno emitovano"
 
@@ -8818,7 +8818,7 @@ msgstr "Još uvijek nijeste poslali nijedan zahtjev. Započnite pretragom medija
 msgid "Your Activity"
 msgstr "Vaša aktivnost"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:467
+#: lib/mydia_web/live/dashboard_live/index.html.heex:416
 msgid "Your Home is empty"
 msgstr "Vaša početna stranica je prazna"
 
@@ -8839,7 +8839,7 @@ msgstr "Vaši uređaji"
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr "Vaša biblioteka medija je prazna. Započnite dodavanjem filmova ili serija!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:490
+#: lib/mydia_web/live/dashboard_live/index.html.heex:439
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Vaša biblioteka medija je prazna. Započnite dodavanjem filmova ili serija."
 
@@ -19643,177 +19643,177 @@ msgstr "Fajl nije UTF-8 tekst."
 #: lib/mydia_web/live/dashboard_live/components.ex:159
 msgid "%{count} added this week"
 msgid_plural "%{count} added this week"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%{count} dodat ove sedmice"
+msgstr[1] "%{count} dodata ove sedmice"
+msgstr[2] "%{count} dodato ove sedmice"
 
 #: lib/mydia_web/live/dashboard_live/components.ex:171
 msgid "%{speed}/s"
-msgstr ""
+msgstr "%{speed}/s"
 
 #: lib/mydia_web/live/dashboard_live/components.ex:190
 msgid "Free"
-msgstr ""
+msgstr "Slobodno"
 
 #: lib/mydia_web/live/dashboard_live/components.ex:164
 msgid "Nothing downloading"
-msgstr ""
+msgstr "Ništa se ne preuzima"
 
 #: lib/mydia_web/live/dashboard_live/components.ex:189
 msgid "Other files"
-msgstr ""
+msgstr "Ostale datoteke"
 
 #: lib/mydia_web/live/dashboard_live/components.ex:176
 msgid "of %{size} (%{percent}%)"
-msgstr ""
+msgstr "od %{size} (%{percent}%)"
 
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:125
 msgid "Trending hero"
-msgstr ""
+msgstr "Istaknuto u trendu"
 
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:140
 msgid "Trending movies and TV shows with trailers"
-msgstr ""
+msgstr "Filmovi i serije u trendu sa trejlerima"
 
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:213
 msgid "Show slide %{number}"
-msgstr ""
+msgstr "Prikaži slajd %{number}"
 
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:108
 msgid "Unmute trailer"
-msgstr ""
+msgstr "Uključi zvuk na trejleru"
 
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:201
 msgid "Pause rotation"
-msgstr ""
+msgstr "Pauziraj rotaciju"
 
 #: lib/mydia_web/live/calendar_live/components.ex:304
 msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
-msgstr ""
+msgstr "Dodaj svoj kalendar izlazaka u Google Kalendar, Apple Kalendar ili bilo koju aplikaciju koja može da se pretplati na iCal link."
 
 #: lib/mydia_web/live/calendar_live/components.ex:34
 msgid "Agenda"
-msgstr ""
+msgstr "Raspored"
 
 #: lib/mydia_web/live/calendar_live/missing_components.ex:38
 msgid "Aired in the last 30 days, monitored, and not downloaded."
-msgstr ""
+msgstr "Emitovano u posljednjih 30 dana, praćeno i nije preuzeto."
 
 #: lib/mydia_web/live/calendar_live/components.ex:348
 msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
-msgstr ""
+msgstr "Svako ko ima ovaj link može da vidi tvoj kalendar. Ponovo ga generiši ako procuri."
 
 #: lib/mydia_web/live/calendar_live/components.ex:317
 msgid "Calendar feed URL"
-msgstr ""
+msgstr "URL kalendarskog fida"
 
 #: lib/mydia_web/live/calendar_live/components.ex:40
 msgid "Calendar view"
-msgstr ""
+msgstr "Prikaz kalendara"
 
 #: lib/mydia_web/live/calendar_live/index.ex:228
 msgid "Could not queue the search"
-msgstr ""
+msgstr "Nije bilo moguće ubaciti pretragu u red čekanja"
 
 #: lib/mydia_web/live/calendar_live/components.ex:360
 msgid "Generate link"
-msgstr ""
+msgstr "Generiši link"
 
 #: lib/mydia_web/live/calendar_live/components.ex:131
 msgid "Monitored only"
-msgstr ""
+msgstr "Samo praćeno"
 
 #: lib/mydia_web/live/calendar_live/components.ex:36
 msgid "Month"
-msgstr ""
+msgstr "Mjesec"
 
 #: lib/mydia_web/live/calendar_live/agenda_components.ex:42
 msgid "No episodes or movies are dated in this period. Try another range or filter."
-msgstr ""
+msgstr "Nema epizoda ni filmova za ovaj period. Probaj drugi opseg ili filter."
 
 #: lib/mydia_web/live/calendar_live/components.ex:154
 msgid "Not monitored (dimmed)"
-msgstr ""
+msgstr "Nije praćeno (zatamnjeno)"
 
 #: lib/mydia_web/live/calendar_live/agenda_components.ex:63
 msgid "Nothing airing today"
-msgstr ""
+msgstr "Danas nema emitovanja"
 
 #: lib/mydia_web/live/calendar_live/agenda_components.ex:39
 msgid "Nothing scheduled"
-msgstr ""
+msgstr "Nema ničeg zakazanog"
 
 #: lib/mydia_web/live/calendar_live/components.ex:370
 msgid "Regenerate"
-msgstr ""
+msgstr "Generiši ponovo"
 
 #: lib/mydia_web/live/calendar_live/missing_components.ex:47
 msgid "Search all missing"
-msgstr ""
+msgstr "Pretraži sve što nedostaje"
 
 #: lib/mydia_web/live/calendar_live/index.ex:225
 msgid "Searching for %{title}"
-msgstr ""
+msgstr "Pretražujem %{title}"
 
 #: lib/mydia_web/live/calendar_live/index.ex:208
 msgid "Searching for 1 missing item"
 msgid_plural "Searching for %{count} missing items"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Pretražujem stavku koja nedostaje"
+msgstr[1] "Pretražujem %{count} stavke koje nedostaju"
+msgstr[2] "Pretražujem %{count} stavki koje nedostaju"
 
 #: lib/mydia_web/live/calendar_live/agenda_components.ex:76
 msgid "Show two more weeks"
-msgstr ""
+msgstr "Prikaži još dvije sedmice"
 
 #: lib/mydia_web/live/calendar_live/missing_components.ex:100
 msgid "Showing %{shown} of %{total} missing items."
-msgstr ""
+msgstr "Prikazano %{shown} od %{total} stavki koje nedostaju."
 
 #: lib/mydia_web/live/calendar_live/index.html.heex:27
 msgid "Subscribe"
-msgstr ""
+msgstr "Pretplati se"
 
 #: lib/mydia_web/live/calendar_live/components.ex:301
 msgid "Subscribe to this calendar"
-msgstr ""
+msgstr "Pretplati se na ovaj kalendar"
 
 #: lib/mydia_web/live/calendar_live/index.ex:218
 msgid "That item is no longer missing"
-msgstr ""
+msgstr "Ta stavka više ne nedostaje"
 
 #: lib/mydia_web/live/calendar_live/components.ex:368
 msgid "The current link will stop working. Continue?"
-msgstr ""
+msgstr "Trenutni link će prestati da radi. Nastaviti?"
 
 #: lib/mydia_web/live/calendar_live/components.ex:342
 msgid "The feed is off. Generate a link to turn it on."
-msgstr ""
+msgstr "Fid je isključen. Generiši link da ga uključiš."
 
 #: lib/mydia_web/live/calendar_live/components.ex:333
 msgid "This link is shown only once. Copy it now."
-msgstr ""
+msgstr "Ovaj link se prikazuje samo jednom. Kopiraj ga sad."
 
 #: lib/mydia_web/live/calendar_live/components.ex:35
 msgid "Week"
-msgstr ""
+msgstr "Sedmica"
 
 #: lib/mydia_web/live/profile_live/index.html.heex:315
 msgid "Week starts on"
-msgstr ""
+msgstr "Sedmica počinje na"
 
 #: lib/mydia_web/live/calendar_live/components.ex:337
 msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
-msgstr ""
+msgstr "Tvoj fid je uključen. Link se prikazuje samo kad se napravi, pa ga generiši ponovo da dobiješ novi."
 
 #: lib/mydia_web/live/calendar_live/index.ex:202
 msgid "Already searching for these items"
-msgstr ""
+msgstr "Već pretražujem ove stavke"
 
 #: lib/mydia_web/live/calendar_live/index.ex:195
 msgid "Nothing is missing"
-msgstr ""
+msgstr "Ništa ne nedostaje"
 
 #: lib/mydia_web/live/calendar_live/missing_components.ex:90
 msgid "Search again"
-msgstr ""
+msgstr "Pretraži ponovo"
