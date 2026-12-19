@@ -1,0 +1,11 @@
+# Link with mold on Linux. The flag lives here rather than in a devenv
+# environment variable so that every cargo run, in the devenv shell or out of
+# it, hashes artifacts the same way: a run without the flag rebuilt every crate
+# into new files next to the old ones, doubling target/. mold comes from the
+# devenv shell (devenv.nix); outside it, install mold. The relay image
+# (Dockerfile.relay) builds without this file (.dockerignore).
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]

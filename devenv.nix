@@ -38,15 +38,13 @@ let
   isCI = builtins.getEnv "CI" != "";
 
   rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
-  rustTarget = pkgs.stdenv.hostPlatform.rust.rustcTarget;
-  targetEnv = lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] rustTarget);
 in
 {
   packages = [
     rustToolchain
     pkgs.cargo-nextest
     pkgs.pkg-config
-    pkgs.mold
+    pkgs.mold # the linker, set in .cargo/config.toml
 
     pkgs.nodejs_24
     pkgs.pnpm
@@ -85,8 +83,6 @@ in
     PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
     PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
     MYDIA_NIX_PLAYWRIGHT_VERSION = pkgs.playwright-driver.version;
-
-    "CARGO_TARGET_${targetEnv}_RUSTFLAGS" = "-C link-arg=-fuse-ld=mold";
   } // lib.optionalAttrs (!isCI) {
     # Every worktree of this project shares one kache store (in ~/.cache/kache),
     # so a build in one warms the others; kache's own Cargo shim also seeds a

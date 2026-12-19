@@ -12,7 +12,7 @@
     reason = "test: setup and assertion failures must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};

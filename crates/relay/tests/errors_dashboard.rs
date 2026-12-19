@@ -9,7 +9,7 @@
     reason = "test code"
 )]
 
-mod support;
+use crate::support;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};

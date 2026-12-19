@@ -3,6 +3,7 @@ name = "mydia-release-parser"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [dependencies]
 fancy-regex = "0.19.2"
@@ -18,3 +19,7 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

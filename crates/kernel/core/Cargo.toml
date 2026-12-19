@@ -3,6 +3,7 @@ name = "mydia-core"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [dependencies]
 base64.workspace = true
@@ -20,3 +21,7 @@ tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

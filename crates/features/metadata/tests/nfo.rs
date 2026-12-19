@@ -10,7 +10,7 @@
     reason = "test: a setup or assertion failure must fail the test; one test walks the full writer flow"
 )]
 
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};

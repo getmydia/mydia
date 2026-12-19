@@ -15,7 +15,7 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
-mod support;
+use crate::support;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

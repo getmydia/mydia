@@ -93,6 +93,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+Each crate builds its integration tests as one binary, `integration`: `Cargo.toml` sets `autotests = false` and a `[[test]]` with `path = "tests/main.rs"`, and `tests/main.rs` lists every `tests/*.rs` as `#[path = "<file>.rs"] mod <file>;` (so `include_str!` paths stay relative to `tests/`) and declares the shared helpers (`mod common;`, `mod support;`) once, which the files reach as `use crate::common;`. One binary per file linked a full copy of the dependencies per file, hundreds of GB of `target/` over time. A new test file must be added to `tests/main.rs`; `integration_tests_are_one_binary` (mydia-server) fails otherwise. Run one file's tests with `cargo nextest run -p <crate> --test integration <file>::`.
+
 Test and run switches for the player (Phase 2):
 
 - `MYDIA_REQUIRE_FFMPEG=1` makes missing ffmpeg a failure instead of a skip (CI and the dev shell set it); run the full suite with it.
@@ -150,7 +152,7 @@ Each allowance fails once it is stale (the setting is read, the worker enqueued,
 
 A ledger entry marked `verified` lists evidence tests, and `parity check --junit <file>` (repeatable; reports are merged, worst outcome wins) requires each to have passed. An evidence string is `<classname>::<name>` exactly as the JUnit reporter writes it:
 
-- Rust (nextest): `mydia-indexers::api::lists_indexers` (binary id, then test path).
+- Rust (nextest): `mydia-indexers::integration::api::lists_indexers` (binary id, then test path): an integration test's binary id is `<package>::integration` and its path starts with its file's module (`api` for `tests/api.rs`); a unit test's binary id is the package alone (`mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir`).
 - Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname. Playwright projects (`setup`, which creates the first admin, `seed`, which loads `e2e/fixtures/library.sql`, then `app`, signed in as the admin via `e2e/.auth/admin.json`) do not change the format: the project name only appears as the suite's `hostname`, so a spec must run in one project only.
 
 CI runs `check --junit junit.xml --junit e2e/junit.xml`. Locally: `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml --junit web/test-results/junit.xml` after `cargo nextest run --workspace --profile ci` and `pnpm -C web e2e`.

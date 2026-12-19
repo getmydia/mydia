@@ -100,9 +100,9 @@ evidence = [
 id = "config:download_clients.api_key"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -110,9 +110,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.category"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -120,9 +120,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.connection_settings"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -130,9 +130,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.download_directory"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -140,9 +140,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.enabled"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -150,9 +150,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.external_torrents"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -160,9 +160,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.host"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -170,9 +170,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.name"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -180,9 +180,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.password"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -190,9 +190,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.port"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -200,9 +200,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.priority"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -210,9 +210,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.type"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -220,9 +220,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.url_base"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -230,9 +230,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.use_ssl"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -240,9 +240,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.username"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -250,9 +250,9 @@ notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped wit
 id = "config:download_clients.web_ui_url"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
 
@@ -290,7 +290,7 @@ id = "config:downloads.release_blacklist_default_ttl_days"
 status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
-    "mydia-downloads::service::release_blacklist_crud_cleanup_and_lookup",
+    "mydia-downloads::integration::service::release_blacklist_crud_cleanup_and_lookup",
 ]
 
 [[entry]]
@@ -304,9 +304,9 @@ evidence = [
 id = "config:path_mappings.local_prefix"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
-    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+    "mydia-downloads::integration::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
 
@@ -314,9 +314,9 @@ notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a war
 id = "config:path_mappings.remote_prefix"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
-    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
-    "mydia-downloads::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+    "mydia-downloads::integration::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
 ]
 notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
 
@@ -338,14 +338,14 @@ evidence = [
 id = "integration:download_client:blackhole"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::blackhole_adapter_writes_and_lists_files",
+    "mydia-downloads::integration::adapters::blackhole_adapter_writes_and_lists_files",
 ]
 
 [[entry]]
 id = "integration:download_client:debrid"
 status = "ported"
 evidence = [
-    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
 notes = "SIMPLIFIED: credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
@@ -353,7 +353,7 @@ notes = "SIMPLIFIED: credential checks, magnet/file submission, polling/status s
 id = "integration:download_client:debrid.all_debrid"
 status = "ported"
 evidence = [
-    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
 notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
@@ -361,7 +361,7 @@ notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks
 id = "integration:download_client:debrid.premiumize"
 status = "ported"
 evidence = [
-    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
 notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
@@ -369,7 +369,7 @@ notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks
 id = "integration:download_client:debrid.real_debrid"
 status = "ported"
 evidence = [
-    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
 notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
@@ -377,7 +377,7 @@ notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks
 id = "integration:download_client:debrid.tor_box"
 status = "ported"
 evidence = [
-    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
 notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
@@ -385,16 +385,16 @@ notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks
 id = "integration:download_client:nzbget"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::nzbget_adapter_uses_json_rpc",
+    "mydia-downloads::integration::adapters::nzbget_adapter_uses_json_rpc",
 ]
 
 [[entry]]
 id = "integration:download_client:qbittorrent"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::qbittorrent_adapter_logs_in_and_parses_torrents",
-    "mydia-downloads::adapters::qbittorrent_add_verifies_torrent_present_on_retry",
-    "mydia-downloads::adapters::qbittorrent_add_fails_when_torrent_never_lands",
+    "mydia-downloads::integration::adapters::qbittorrent_adapter_logs_in_and_parses_torrents",
+    "mydia-downloads::integration::adapters::qbittorrent_add_verifies_torrent_present_on_retry",
+    "mydia-downloads::integration::adapters::qbittorrent_add_fails_when_torrent_never_lands",
 ]
 notes = "add_torrent verifies the torrent actually landed by polling `/api/v2/torrents/info?hashes=<hash>` (defaults 5 attempts / 250ms, configurable through connection_settings `post_add_poll_attempts` and `post_add_poll_interval_ms`) and returns Elixir's `Torrent not present in qBittorrent after add (may have been silently rejected)` api_error when it never appears."
 
@@ -402,29 +402,29 @@ notes = "add_torrent verifies the torrent actually landed by polling `/api/v2/to
 id = "integration:download_client:rqbit"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::rqbit_adapter_uses_info_hash_and_mbps_stats",
+    "mydia-downloads::integration::adapters::rqbit_adapter_uses_info_hash_and_mbps_stats",
 ]
 
 [[entry]]
 id = "integration:download_client:rtorrent"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::rtorrent_adapter_speaks_xml_rpc",
+    "mydia-downloads::integration::adapters::rtorrent_adapter_speaks_xml_rpc",
 ]
 
 [[entry]]
 id = "integration:download_client:sabnzbd"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::sabnzbd_adapter_reads_queue_and_controls_jobs",
+    "mydia-downloads::integration::adapters::sabnzbd_adapter_reads_queue_and_controls_jobs",
 ]
 
 [[entry]]
 id = "integration:download_client:transmission"
 status = "verified"
 evidence = [
-    "mydia-downloads::adapters::transmission_adapter_handles_session_and_rpc",
-    "mydia-downloads::adapters::transmission_add_url_does_not_fetch_locally_and_records_rpc_hash",
+    "mydia-downloads::integration::adapters::transmission_adapter_handles_session_and_rpc",
+    "mydia-downloads::integration::adapters::transmission_add_url_does_not_fetch_locally_and_records_rpc_hash",
 ]
 notes = "add_torrent sends magnet/URL/metainfo to `torrent-add` and records the hash from `torrent-added`/`torrent-duplicate`; the adapter itself never fetches URLs locally (matching Elixir, which never calls TorrentHash.extract for Transmission); TorrentFetch prepares indexer URLs before any client, as Elixir Queue does."
 
@@ -432,24 +432,24 @@ notes = "add_torrent sends magnet/URL/metainfo to `torrent-add` and records the 
 id = "job:Mydia.Jobs.BlacklistCleanup"
 status = "verified"
 evidence = [
-    "mydia-downloads::service::blacklist_cleanup_job_deletes_only_expired_rows",
+    "mydia-downloads::integration::service::blacklist_cleanup_job_deletes_only_expired_rows",
 ]
 
 [[entry]]
 id = "job:Mydia.Jobs.DownloadMonitor"
 status = "ported"
 evidence = [
-    "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
-    "mydia-downloads::monitor::download_monitor_does_not_mark_missing_when_client_unreachable",
-    "mydia-downloads::monitor::download_monitor_flags_stuck_download_and_enqueues_retry",
-    "mydia-downloads::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
-    "mydia-downloads::monitor::download_monitor_stall_escalation_emits_only_download_failed",
-    "mydia-downloads::monitor::download_monitor_removes_imported_download_when_remove_completed",
-    "mydia-downloads::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
-    "mydia-downloads::monitor::download_monitor_suppresses_auto_reject_at_cap_and_leaves_download_alone",
-    "mydia-downloads::monitor::download_monitor_sweeps_completed_junk_downloads",
-    "mydia-downloads::untracked::download_monitor_adopts_untracked_torrents_and_records_activity",
-    "mydia-downloads::untracked::download_monitor_ignores_untracked_torrent_below_adoption_confidence",
+    "mydia-downloads::integration::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
+    "mydia-downloads::integration::monitor::download_monitor_does_not_mark_missing_when_client_unreachable",
+    "mydia-downloads::integration::monitor::download_monitor_flags_stuck_download_and_enqueues_retry",
+    "mydia-downloads::integration::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
+    "mydia-downloads::integration::monitor::download_monitor_stall_escalation_emits_only_download_failed",
+    "mydia-downloads::integration::monitor::download_monitor_removes_imported_download_when_remove_completed",
+    "mydia-downloads::integration::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
+    "mydia-downloads::integration::monitor::download_monitor_suppresses_auto_reject_at_cap_and_leaves_download_alone",
+    "mydia-downloads::integration::monitor::download_monitor_sweeps_completed_junk_downloads",
+    "mydia-downloads::integration::untracked::download_monitor_adopts_untracked_torrents_and_records_activity",
+    "mydia-downloads::integration::untracked::download_monitor_ignores_untracked_torrent_below_adoption_confidence",
 ]
 notes = "SIMPLIFIED(download_monitor): rqbit early import, external-torrent scan, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
 
@@ -457,7 +457,7 @@ notes = "SIMPLIFIED(download_monitor): rqbit early import, external-torrent scan
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
 status = "ported"
 evidence = [
-    "mydia-downloads::service::path_mapping_suggestions_and_backfill_job",
+    "mydia-downloads::integration::service::path_mapping_suggestions_and_backfill_job",
 ]
 notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/mounts` entries (or MYDIA_PATH_MAPPING_ROOTS), not intersected with configured library paths owned by the settings slice; a full port intersects with the configured library top-level directories."
 
@@ -465,14 +465,14 @@ notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/
 id = "job:Mydia.Jobs.RemoveClientTorrent"
 status = "ported"
 evidence = [
-    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+    "mydia-downloads::integration::monitor::remove_download_and_remove_client_torrent_jobs",
 ]
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveDownload"
 status = "verified"
 evidence = [
-    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+    "mydia-downloads::integration::monitor::remove_download_and_remove_client_torrent_jobs",
 ]
 
 [[entry]]
@@ -499,73 +499,73 @@ notes = "SIMPLIFIED: SPA `/downloads` follows the Elixir LiveView: Downloads/Iss
 id = "route:GET /api/v1/downloads/clients"
 status = "verified"
 evidence = [
-    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+    "mydia-server::integration::downloads_api::client_routes_legacy_shape_and_gating",
 ]
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients/:id"
 status = "verified"
 evidence = [
-    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+    "mydia-server::integration::downloads_api::client_routes_legacy_shape_and_gating",
 ]
 
 [[entry]]
 id = "route:POST /api/v1/downloads/clients/:id/test"
 status = "verified"
 evidence = [
-    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+    "mydia-server::integration::downloads_api::client_routes_legacy_shape_and_gating",
 ]
 
 [[entry]]
 id = "route:POST /api/v1/downloads/clients/refresh"
 status = "verified"
 evidence = [
-    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+    "mydia-server::integration::downloads_api::client_routes_legacy_shape_and_gating",
 ]
 
 [[entry]]
 id = "table:download_client_configs"
 status = "verified"
 evidence = [
-    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
-    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+    "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
 ]
 
 [[entry]]
 id = "table:downloads"
 status = "ported"
 evidence = [
-    "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
-    "mydia-downloads::service::retry_import_enqueues_media_import_and_clears_failure_fields",
-    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
-    "mydia-downloads::monitor::download_monitor_stall_escalation_emits_only_download_failed",
-    "mydia-downloads::grab::initiate_download_rejects_active_duplicates_by_target_and_url",
-    "mydia-downloads::grab::initiate_download_checks_existing_media_files",
-    "mydia-downloads::grab::initiate_download_adds_to_client_persists_metadata_and_emits_event",
-    "mydia-downloads::queue::cancel_and_reject_attribute_both_user_and_library_api_key",
-    "mydia-downloads::history::bounded_poll_falls_back_to_cached_status_and_dates_it",
-    "mydia-downloads::history::bounded_poll_without_cache_is_unreachable_and_absent_snapshot_is_unknown",
-    "mydia-downloads::history::client_polls_run_in_parallel",
-    "mydia-downloads::grab_counts::grab_counts_counts_last_24h_by_tracker_key",
-    "mydia-downloads::grab_counts::search_all_enforces_grab_caps_through_registered_downloads_hook",
-    "mydia-downloads::grab_counts::search_all_does_not_count_grabs_older_than_24h",
-    "mydia-downloads::torrent_fetch::torrent_fetch_downloads_bytes_with_cookies_and_ensures_trackers",
-    "mydia-downloads::torrent_fetch::banned_info_hash_refuses_automatic_grabs_and_aliases_the_ban",
-    "mydia-downloads::queue::regrab_goes_through_initiate_with_duplicate_and_client_semantics",
-    "mydia-downloads::queue::reject_queues_replacement_search_by_media_type_and_skips_deleted_items",
-    "mydia-downloads::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
-    "mydia-downloads::monitor::download_monitor_sweeps_completed_junk_downloads",
-    "mydia-downloads::monitor::download_events_carry_media_context_and_publish_on_the_bus",
-    "mydia-downloads::importer::real_download_to_import_handoff_imports_file_and_emits_imported_event",
-    "mydia-downloads::rematch::rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility",
-    "mydia-downloads::rematch::rematch_imported_download_refuses_unimported_and_multi_target_rows",
-    "mydia-downloads::rematch::rematch_imported_download_refuses_bad_files_destinations_and_types",
-    "mydia-downloads::manual::manual_grab_skips_existing_files_and_blacklist_and_files_season_packs",
-    "mydia-downloads::manual::manual_search_hook_reports_blocking_downloads_and_prior_attempts",
+    "mydia-downloads::integration::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
+    "mydia-downloads::integration::service::retry_import_enqueues_media_import_and_clears_failure_fields",
+    "mydia-downloads::integration::monitor::remove_download_and_remove_client_torrent_jobs",
+    "mydia-downloads::integration::monitor::download_monitor_stall_escalation_emits_only_download_failed",
+    "mydia-downloads::integration::grab::initiate_download_rejects_active_duplicates_by_target_and_url",
+    "mydia-downloads::integration::grab::initiate_download_checks_existing_media_files",
+    "mydia-downloads::integration::grab::initiate_download_adds_to_client_persists_metadata_and_emits_event",
+    "mydia-downloads::integration::queue::cancel_and_reject_attribute_both_user_and_library_api_key",
+    "mydia-downloads::integration::history::bounded_poll_falls_back_to_cached_status_and_dates_it",
+    "mydia-downloads::integration::history::bounded_poll_without_cache_is_unreachable_and_absent_snapshot_is_unknown",
+    "mydia-downloads::integration::history::client_polls_run_in_parallel",
+    "mydia-downloads::integration::grab_counts::grab_counts_counts_last_24h_by_tracker_key",
+    "mydia-downloads::integration::grab_counts::search_all_enforces_grab_caps_through_registered_downloads_hook",
+    "mydia-downloads::integration::grab_counts::search_all_does_not_count_grabs_older_than_24h",
+    "mydia-downloads::integration::torrent_fetch::torrent_fetch_downloads_bytes_with_cookies_and_ensures_trackers",
+    "mydia-downloads::integration::torrent_fetch::banned_info_hash_refuses_automatic_grabs_and_aliases_the_ban",
+    "mydia-downloads::integration::queue::regrab_goes_through_initiate_with_duplicate_and_client_semantics",
+    "mydia-downloads::integration::queue::reject_queues_replacement_search_by_media_type_and_skips_deleted_items",
+    "mydia-downloads::integration::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
+    "mydia-downloads::integration::monitor::download_monitor_sweeps_completed_junk_downloads",
+    "mydia-downloads::integration::monitor::download_events_carry_media_context_and_publish_on_the_bus",
+    "mydia-downloads::integration::importer::real_download_to_import_handoff_imports_file_and_emits_imported_event",
+    "mydia-downloads::integration::rematch::rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility",
+    "mydia-downloads::integration::rematch::rematch_imported_download_refuses_unimported_and_multi_target_rows",
+    "mydia-downloads::integration::rematch::rematch_imported_download_refuses_bad_files_destinations_and_types",
+    "mydia-downloads::integration::manual::manual_grab_skips_existing_files_and_blacklist_and_files_season_packs",
+    "mydia-downloads::integration::manual::manual_search_hook_reports_blocking_downloads_and_prior_attempts",
     "mydia-downloads::seedbox::tests::remote_fetch_intercepts_statuses_like_elixir",
-    "mydia-downloads::upgrades::occupying_downloads_and_active_season_packs",
-    "mydia-downloads::upgrades::upgrade_release_blacklist_paths",
-    "mydia-downloads::grab::upgrade_grab_is_manual_and_stamps_target_and_reason",
+    "mydia-downloads::integration::upgrades::occupying_downloads_and_active_season_packs",
+    "mydia-downloads::integration::upgrades::upgrade_release_blacklist_paths",
+    "mydia-downloads::integration::grab::upgrade_grab_is_manual_and_stamps_target_and_reason",
 ]
 notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), deferred remove-after-import seeding guards use frozen tracker terms and client-reported ratio/seeding counters instead of the built-in client's operator seeding target and observed counters, and reject_release supports Elixir's event option (`RejectEvent::None` suppresses `download.cancelled`, used by the monitor's stall escalation which emits `download.failed`); monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. `History.list_downloads_with_status` supports Elixir's `bounded: true` mode (default per-client wait 2 s, polls clients in parallel capped at 10, falls back to a last-known-status cache keyed by client name and dates stale rows with `status_as_of`; an absent or uncached client reads as unknown, never missing), and queue actions take `actor_type`/`actor_id` from callers (REST `user`/<user id>, Library API `user`/<user id> or `system`/`library_api_key`, DownloadMonitor `system`/`download_monitor`). Reads also back `DownloadsTrackerGrabCounts` (the indexers `TrackerGrabCounts` hook, registered by `provide`): last-24h `downloads` rows with an indexer, counted by `tracker_key`, feeding `skip_capped_trackers`; `tracker_sightings` stale detection still does not consult grab recency. Ported and tested: TorrentFetch (indexers egress client, redirects/magnet redirects, scoped cookies, Cardigann download blocks, HTML magnet scraping, FlareSolverr, body classification, tracker enrichment, banned info-hash refusal + ban aliasing), regrab through `Queue.initiate_download/2` (duplicate checks, no silent client fallback, per-content-type categories), replacement search by library item type (deleted items skipped), seedbox remote-fetch interception/SFTP pull, path-mapping retry/apply and download lifecycle events (`download.started`/`updated`/`completed`/`failed`/`imported`). SIMPLIFIED(initiate_download): WantedFiles file selection, DiskGuard, the initial SeedingLimits push, FilePreview/only_files and default priority pass-through are not ported; every file is added and effective tracker terms are only recorded in metadata; presence/undo uses the prepared info hash for magnets and torrent files, so NZB/unknown URL adds are never undone. Re-match (`Queue.rematch_imported_download/3`) is exposed at `POST /api/v1/downloads/:id/rematch`: it validates the imported single-target row, the single imported file and the destination library, updates the target and enqueues `Mydia.Jobs.MediaRematch` (the worker's own ledger entry belongs to the library slice), and list views annotate `rematch_eligible` through `Library::count_imported_files_by_download/1`; tests in downloads/tests/rematch.rs. Manual search context reads `downloads` and `release_blacklist` through the `ManualSearchDownloads` hook (`blocking_downloads`, `prior_attempts`), and manual grabs go through `DownloadGrab::initiate_manual` (`manual: true`, category/target/season-pack options, no release-blacklist refusal or existing-files check); tests in downloads/tests/manual.rs. `DownloadsUpgradeHooks` implements the library `UpgradeDownloads` hook (`downloads`/`release_blacklist` occupying state, active season-pack filtering, download title/season-pack info, `upgrade_rejected` blacklist for single releases and redundant upgrades with season packs skipped); `DownloadGrab::initiate` honours `GrabTarget.manual` and stamps `upgrade_target_media_file_id`/`upgrade_reason`; tests in downloads/tests/upgrades.rs and grab.rs. SIMPLIFIED: the manual grab endpoint is synchronous `Queue.initiate_download/2` rather than Elixir `Grabber.grab_async/2`'s optimistic client-less row plus background task and PubSub events."
 
@@ -573,14 +573,14 @@ notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, asyn
 id = "table:path_mapping_configs"
 status = "verified"
 evidence = [
-    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
-    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+    "mydia-downloads::integration::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::integration::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
 ]
 
 [[entry]]
 id = "table:release_blacklist"
 status = "verified"
 evidence = [
-    "mydia-downloads::service::release_blacklist_crud_cleanup_and_lookup",
-    "mydia-downloads::upgrades::upgrade_release_blacklist_paths",
+    "mydia-downloads::integration::service::release_blacklist_crud_cleanup_and_lookup",
+    "mydia-downloads::integration::upgrades::upgrade_release_blacklist_paths",
 ]

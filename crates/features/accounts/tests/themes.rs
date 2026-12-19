@@ -6,7 +6,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use axum::http::StatusCode;
 use common::{App, backends_or_sqlite};

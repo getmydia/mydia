@@ -13,7 +13,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::FakeServer;
 use mydia_indexers::adapters::cardigann::{CardigannConfig, DEFAULT_USER_AGENT, search_defined};

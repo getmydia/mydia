@@ -2,6 +2,7 @@
 name = "mydia_p2p_core"
 version = "0.1.0"
 edition = "2021"
+autotests = false
 
 [features]
 default = ["host"]
@@ -154,3 +155,7 @@ print_stdout = "warn"
 print_stderr = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

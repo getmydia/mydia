@@ -3,6 +3,7 @@ name = "mydia-jobs"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [dependencies]
 async-trait.workspace = true
@@ -27,3 +28,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

@@ -5,7 +5,7 @@
     reason = "integration test crate"
 )]
 
-mod support;
+use crate::support;
 
 use mydia_p2p_core::{
     Event, HostConfig, MydiaRequest, MydiaResponse, PeerFilesRequest, PeerFilesResponse,

@@ -8,8 +8,8 @@ tracked_mydia_commit = "870a9ecb0"
 id = "cron:5 0 * * * Mydia.Jobs.LibraryRevisionClock"
 status = "verified"
 evidence = [
-    "mydia-library-api::clock::revision_clock_cron_schedules_at_00_05_utc_and_dedupes",
-    "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
+    "mydia-library-api::integration::clock::revision_clock_cron_schedules_at_00_05_utc_and_dedupes",
+    "mydia-library-api::integration::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
 notes = "Runs at 00:05 UTC via `mydia-jobs`, plus startup bootstrap in `after_start` (startup failure is logged and does not abort boot)."
 
@@ -17,8 +17,8 @@ notes = "Runs at 00:05 UTC via `mydia-jobs`, plus startup bootstrap in `after_st
 id = "job:Mydia.Jobs.LibraryRevisionClock"
 status = "verified"
 evidence = [
-    "mydia-library-api::clock::revision_clock_worker_runs_catch_up",
-    "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
+    "mydia-library-api::integration::clock::revision_clock_worker_runs_catch_up",
+    "mydia-library-api::integration::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
 notes = "Runs on `maintenance` with `max_attempts: 5`, calling `revisions::catch_up` for today's UTC date."
 
@@ -26,20 +26,20 @@ notes = "Runs on `maintenance` with `max_attempts: 5`, calling `revisions::catch
 id = "libgql:AddMediaPayload.mediaItem"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
-    "mydia-library-api::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
-    "mydia-library-api::add::rest_add_auth_gates_guests_readonly_and_anonymous",
-    "mydia-library-api::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
+    "mydia-library-api::integration::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
+    "mydia-library-api::integration::add::rest_add_auth_gates_guests_readonly_and_anonymous",
+    "mydia-library-api::integration::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -47,14 +47,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMediaPayload.userErrors"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -62,14 +62,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMovieInput.libraryPathId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -77,14 +77,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMovieInput.monitored"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -92,14 +92,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMovieInput.qualityProfileId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -107,14 +107,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMovieInput.searchNow"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -122,14 +122,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddMovieInput.tmdbId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -137,14 +137,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.libraryPathId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -152,14 +152,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.monitored"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -167,14 +167,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.qualityProfileId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -182,14 +182,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.searchNow"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -197,14 +197,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.seasonMonitoring"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -212,14 +212,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.tmdbId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -227,14 +227,14 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AddTvShowInput.tvdbId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -242,64 +242,64 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:AvailabilityStatus.downloaded"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:AvailabilityStatus.fileCount"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:AvailabilityStatus.monitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:AvailabilityStatus.state"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:AvailabilityStatus.total"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Download.addedAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -307,14 +307,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.downloadClient"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -322,14 +322,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.downloadedBytes"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -337,14 +337,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.episode"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -352,14 +352,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.errorMessage"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -367,14 +367,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.etaSeconds"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -382,14 +382,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -397,14 +397,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.importFailedAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -412,14 +412,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.importFailureReason"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -427,14 +427,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.indexer"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -442,14 +442,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.mediaItem"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -457,14 +457,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.progress"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -472,14 +472,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.sizeBytes"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -487,14 +487,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.status"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -502,14 +502,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Download.title"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -517,14 +517,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:DownloadClient.name"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -532,14 +532,14 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:DownloadClient.state"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -547,201 +547,201 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Episode.airDate"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.episodeNumber"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.hasFile"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.monitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.seasonNumber"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Episode.title"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:EpisodePayload.episode"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:EpisodePayload.userErrors"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Event.data"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.occurredAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.resourceId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.resourceType"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.severity"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Event.type"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:EventConnection.edges"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:EventConnection.pageInfo"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:EventEdge.cursor"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:EventEdge.node"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:Indexer.name"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -749,348 +749,348 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:LibraryPath.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
 ]
 
 [[entry]]
 id = "libgql:LibraryPath.path"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
 ]
 
 [[entry]]
 id = "libgql:LibraryPath.type"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.imdbId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.inLibrary"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.overview"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.posterUrl"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.provider"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.providerId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.title"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.type"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:LookupResult.year"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.addedAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.episodes"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.imdbId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.monitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.qualityProfile"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.status"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.title"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.tmdbId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.tvdbId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.type"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.updatedAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItem.year"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChange.changedAt"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChange.deleted"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChange.mediaItem"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChange.mediaItemId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChangeConnection.edges"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChangeConnection.pageInfo"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChangeEdge.cursor"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemChangeEdge.node"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
 ]
 
 [[entry]]
 id = "libgql:MediaItemPayload.mediaItem"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:MediaItemPayload.userErrors"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Mutation.addMovie"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
-    "mydia-library-api::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
-    "mydia-library-api::add::rest_add_auth_gates_guests_readonly_and_anonymous",
-    "mydia-library-api::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
+    "mydia-library-api::integration::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
+    "mydia-library-api::integration::add::rest_add_auth_gates_guests_readonly_and_anonymous",
+    "mydia-library-api::integration::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -1098,20 +1098,20 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:Mutation.addTvShow"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
-    "mydia-library-api::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
-    "mydia-library-api::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
-    "mydia-library-api::add::rest_add_auth_gates_guests_readonly_and_anonymous",
-    "mydia-library-api::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::add::graphql_add_inputs_flow_omitted_fields_through_instance_defaults",
+    "mydia-library-api::integration::add::rest_add_movie_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win",
+    "mydia-library-api::integration::add::rest_add_reports_duplicates_as_conflict_with_the_existing_item",
+    "mydia-library-api::integration::add::rest_add_auth_gates_guests_readonly_and_anonymous",
+    "mydia-library-api::integration::add::rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes",
 ]
 notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fetch_by_ref (as Media.Add) and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow). A new item's content rating is stored with its derived age immediately. A movie added with no libraryPathId is placed beside its franchise through Library::franchise_library after a bounded 3 s TMDB collection lookup. When enqueueing EpisodeFetch fails, addTvShow fetches the episodes inline (`mydia_metadata::jobs::fetch_episodes_inline`) before queueing the requested show search. Remaining work: the franchise lookup uses one 3 s deadline around the TMDB calls rather than Elixir's per-call timeout, and its sibling query reads only the first TMDB result page."
 
@@ -1119,24 +1119,24 @@ notes = "addMovie/addTvShow resolve full metadata through uncached Metadata::fet
 id = "libgql:Mutation.applyEpisodeMonitoring"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Mutation.cancelDownload"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::downloads::download_control_attributes_env_key_and_database_user_actors",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::downloads::download_control_attributes_env_key_and_database_user_actors",
 ]
 notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
@@ -1144,15 +1144,15 @@ notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT
 id = "libgql:Mutation.rejectRelease"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::downloads::download_control_attributes_env_key_and_database_user_actors",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::downloads::download_control_attributes_env_key_and_database_user_actors",
 ]
 notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
@@ -1160,14 +1160,14 @@ notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT
 id = "libgql:Mutation.removeMediaItem"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1175,14 +1175,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:Mutation.searchEpisode"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure. The same helpers in `src/search.rs` back the REST search routes on `/api/v1/library/*` (detail item/season/episode, batch selection via `Library::partition_for_auto_search`, and calendar missing single/all), tested in mydia-library-api::search and mydia-library::auto_search."
 
@@ -1190,14 +1190,14 @@ notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/
 id = "libgql:Mutation.searchMediaItem"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure. The same helpers in `src/search.rs` back the REST search routes on `/api/v1/library/*` (detail item/season/episode, batch selection via `Library::partition_for_auto_search`, and calendar missing single/all), tested in mydia-library-api::search and mydia-library::auto_search."
 
@@ -1205,14 +1205,14 @@ notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/
 id = "libgql:Mutation.searchSeason"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure. The same helpers in `src/search.rs` back the REST search routes on `/api/v1/library/*` (detail item/season/episode, batch selection via `Library::partition_for_auto_search`, and calendar missing single/all), tested in mydia-library-api::search and mydia-library::auto_search."
 
@@ -1220,82 +1220,82 @@ notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/
 id = "libgql:Mutation.setEpisodeMonitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Mutation.setMediaItemMonitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:Mutation.setSeasonMonitored"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:PageInfo.endCursor"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:PageInfo.hasNextPage"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
-    "mydia-server::library_graphql::library_api_events_feed",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
 ]
 
 [[entry]]
 id = "libgql:QualityProfile.id"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
 ]
 
 [[entry]]
 id = "libgql:QualityProfile.name"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
 ]
 
 [[entry]]
 id = "libgql:Query.downloads"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
-    "mydia-library-api::downloads::downloads_query_uses_bounded_polling_and_cached_status",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::downloads::downloads_query_uses_bounded_polling_and_cached_status",
 ]
 notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
@@ -1303,72 +1303,72 @@ notes = "Query.downloads delegates to Downloads::list_downloads_with_status with
 id = "libgql:Query.events"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_events_feed",
-    "mydia-server::library_graphql::library_api_complexity_budget",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_events_feed",
+    "mydia-server::integration::library_graphql::library_api_complexity_budget",
 ]
 
 [[entry]]
 id = "libgql:Query.libraryPaths"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
 ]
 
 [[entry]]
 id = "libgql:Query.lookup"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
-    "mydia-library-api::lookup::lookup_returns_metadata_unavailable_when_relay_errors_and_requires_admin",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-library-api::integration::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::integration::lookup::lookup_returns_metadata_unavailable_when_relay_errors_and_requires_admin",
 ]
 
 [[entry]]
 id = "libgql:Query.mediaItem"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_by_id_and_external_id",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_by_id_and_external_id",
 ]
 
 [[entry]]
 id = "libgql:Query.mediaItemChanges"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
-    "mydia-server::library_graphql::library_api_complexity_budget",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-server::integration::library_graphql::library_api_complexity_budget",
 ]
 
 [[entry]]
 id = "libgql:Query.qualityProfiles"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_reference_queries",
-    "mydia-server::library_graphql::library_api_auth_accepts_only_admin_keys_in_the_header",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
+    "mydia-server::integration::library_graphql::library_api_auth_accepts_only_admin_keys_in_the_header",
 ]
 
 [[entry]]
 id = "libgql:RemoveDownloadPayload.removedId"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
@@ -1376,14 +1376,14 @@ notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT
 id = "libgql:RemoveDownloadPayload.userErrors"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
@@ -1391,14 +1391,14 @@ notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT
 id = "libgql:RemoveMediaItemInput.deleteFiles"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1406,14 +1406,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:RemoveMediaItemInput.id"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1421,14 +1421,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:RemoveMediaItemPayload.filesNotDeleted"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1436,14 +1436,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:RemoveMediaItemPayload.removedId"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1451,14 +1451,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:RemoveMediaItemPayload.userErrors"
 status = "ported"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
 
@@ -1466,14 +1466,14 @@ notes = "removeMediaItem validates the id and deletes through Library::delete_me
 id = "libgql:SearchPayload.queued"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure. The same helpers in `src/search.rs` back the REST search routes on `/api/v1/library/*` (detail item/season/episode, batch selection via `Library::partition_for_auto_search`, and calendar missing single/all), tested in mydia-library-api::search and mydia-library::auto_search."
 
@@ -1481,14 +1481,14 @@ notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/
 id = "libgql:SearchPayload.userErrors"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
-    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
-    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
-    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
-    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
-    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::integration::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::integration::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::integration::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
 notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure. The same helpers in `src/search.rs` back the REST search routes on `/api/v1/library/*` (detail item/season/episode, batch selection via `Library::partition_for_auto_search`, and calendar missing single/all), tested in mydia-library-api::search and mydia-library::auto_search."
 
@@ -1496,43 +1496,43 @@ notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/
 id = "libgql:UserError.code"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:UserError.field"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "libgql:UserError.message"
 status = "verified"
 evidence = [
-    "mydia-library-api::sdl::sdl_equals_elixir",
-    "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_monitoring_mutations",
+    "mydia-library-api::integration::sdl::sdl_equals_elixir",
+    "mydia-library-api::integration::sdl::descriptions_equal_elixir",
+    "mydia-server::integration::library_graphql::library_api_monitoring_mutations",
 ]
 
 [[entry]]
 id = "route:FORWARD /api/library/graphql"
 status = "verified"
 evidence = [
-    "mydia-server::library_graphql::library_api_auth_accepts_only_admin_keys_in_the_header",
-    "mydia-server::library_graphql::library_api_reference_queries",
-    "mydia-server::library_graphql::library_api_complexity_budget",
+    "mydia-server::integration::library_graphql::library_api_auth_accepts_only_admin_keys_in_the_header",
+    "mydia-server::integration::library_graphql::library_api_reference_queries",
+    "mydia-server::integration::library_graphql::library_api_complexity_budget",
 ]
 
 [[entry]]
 id = "table:library_revision_clock"
 status = "verified"
 evidence = [
-    "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
+    "mydia-library-api::integration::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
 notes = "The Rust baseline does not seed the singleton row; the first sweep inserts it with today, as Elixir's migration does."
 
@@ -1540,7 +1540,7 @@ notes = "The Rust baseline does not seed the singleton row; the first sweep inse
 id = "table:media_item_revisions"
 status = "verified"
 evidence = [
-    "mydia-library-api::revisions::trigger_written_changed_at_reads",
-    "mydia-server::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
-    "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
+    "mydia-library-api::integration::revisions::trigger_written_changed_at_reads",
+    "mydia-server::integration::library_graphql::library_api_media_item_changes_pages_by_revision_with_tombstones",
+    "mydia-library-api::integration::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]

@@ -11,7 +11,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Env, movie, now, restricted, show, sorted};
 use mydia_collections::fields;

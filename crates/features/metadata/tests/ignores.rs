@@ -4,7 +4,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::collections::HashSet;
 

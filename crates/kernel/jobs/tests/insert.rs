@@ -7,7 +7,7 @@
     reason = "tests"
 )]
 
-mod common;
+use crate::common;
 
 use chrono::TimeDelta;
 use common::{env, t0};

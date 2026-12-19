@@ -24,13 +24,13 @@ notes = "SPA page (web/src/features/quality/QualityProfilesPage.tsx), router rou
 id = "table:custom_formats"
 status = "ported"
 evidence = [
-    "mydia-quality::entities::entities_load_from_baseline",
-    "mydia-quality::service::custom_formats_builtins_overrides_scores_and_release_scoring",
-    "mydia-quality::scoring::custom_formats_match_pcre_lookaround_and_backreferences",
-    "mydia-quality::scoring::catastrophic_custom_format_pattern_is_bounded_and_misses",
-    "mydia-quality::scoring::custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp",
-    "mydia-quality::service::custom_format_pcre_lookaround_rejects_a_release",
-    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::integration::scoring::custom_formats_match_pcre_lookaround_and_backreferences",
+    "mydia-quality::integration::scoring::catastrophic_custom_format_pattern_is_bounded_and_misses",
+    "mydia-quality::integration::scoring::custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp",
+    "mydia-quality::integration::service::custom_format_pcre_lookaround_rejects_a_release",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
 ]
 notes = "Full CRUD, built-in manifest merge, overrides, resets, and PCRE-compatible regex validation/matching (fancy-regex: lookaround, lookbehind and backreferences, case-insensitive, Elixir's 10,000 match limit with aborts treated as a miss) verified on SQLite and Postgres. Invalid patterns are rejected with Elixir's `reason at position N` message shape (the position is mapped back to the pattern as typed). `\\d`, `\\w`, `\\s`, `\\b` and their negations are ASCII-only like Elixir's `[:unicode, :caseless]` compile without `:ucp` (rewritten to explicit ASCII classes/lookarounds before fancy-regex, so its Unicode-aware `regex` fast path cannot widen them). SIMPLIFIED: PCRE-only constructs fancy-regex lacks (recursion/subroutine calls such as `(?R)`, `\\Q..\\E`, callouts) are rejected as invalid patterns, and `backtrack_limit` 10,000 bounds backtracking where PCRE's `match_limit` bounds match() calls, so a pathological pattern aborts at a different point; a full port needs a PCRE2 engine."
 
@@ -38,9 +38,9 @@ notes = "Full CRUD, built-in manifest merge, overrides, resets, and PCRE-compati
 id = "table:quality_profile_custom_formats"
 status = "verified"
 evidence = [
-    "mydia-quality::entities::entities_load_from_baseline",
-    "mydia-quality::service::custom_formats_builtins_overrides_scores_and_release_scoring",
-    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
 ]
 notes = "Per-profile score and reject assignments verified on SQLite and Postgres."
 
@@ -48,12 +48,12 @@ notes = "Per-profile score and reject assignments verified on SQLite and Postgre
 id = "table:quality_profiles"
 status = "verified"
 evidence = [
-    "mydia-quality::entities::entities_load_from_baseline",
-    "mydia-quality::service::quality_profiles_crud_validation_and_seeding_on_all_backends",
-    "mydia-quality::service::quality_directory_and_default_profile_from_config",
-    "mydia-quality::service::null_upgrade_until_score_preserves_null_on_read_and_update",
-    "mydia-quality::scoring::comparator_language_verdicts_and_reasons",
-    "mydia-quality::scoring::release_and_file_languages_match_elixir_vocabulary",
-    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::quality_profiles_crud_validation_and_seeding_on_all_backends",
+    "mydia-quality::integration::service::quality_directory_and_default_profile_from_config",
+    "mydia-quality::integration::service::null_upgrade_until_score_preserves_null_on_read_and_update",
+    "mydia-quality::integration::scoring::comparator_language_verdicts_and_reasons",
+    "mydia-quality::integration::scoring::release_and_file_languages_match_elixir_vocabulary",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
 ]
 notes = "Full CRUD, legacy source folding, standards validation, default profile seeding, scoring, and upgrade cutoff/margin checks verified on SQLite and Postgres. A NULL `upgrade_until_score` stays NULL on read and when other fields are patched (Elixir keeps the Ecto nil; grab delay treats a missing cutoff as below it); an explicit `null` in a PATCH clears the cutoff while an omitted key keeps it (`QualityProfilePatch.upgrade_until_score` is tri-state). The comparator also evaluates the audio-language verdict first (AudioLanguagePolicy/ReleaseLanguages/FileLanguages): language wins return UpgradeVerdict::LanguageUpgrade, worse candidates DropsLanguage, equal ranks fall through to quality only when :quality is a reason and otherwise SameLanguage, with assumed detections discounted unless the file carries none of the preferred languages."

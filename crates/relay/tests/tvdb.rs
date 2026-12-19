@@ -11,7 +11,7 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

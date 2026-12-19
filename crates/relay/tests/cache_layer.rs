@@ -13,7 +13,7 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

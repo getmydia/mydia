@@ -25,7 +25,7 @@ use mydia_remote_access::graphql::{RemoteAccessMutation, RemoteAccessQuery};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-mod common;
+use crate::common;
 
 use common::{Env, closed_port};
 use mydia_db::harness::backends;

@@ -8,8 +8,8 @@ tracked_mydia_commit = "870a9ecb0"
 id = "config:media_servers.enabled"
 status = "ported"
 evidence = [
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
-    "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
 notes = "SIMPLIFIED: valid `media_servers:` YAML and `MEDIA_SERVER_<N>_*` env entries are cast (name/type/url required, type jellyfin, enabled defaults true) and merged as read-only entries; an invalid declared entry is skipped with a warning instead of refusing boot as Elixir does. No SettingDef is registered because Elixir's media_servers section is an embedded list, not a scalar settings key."
 
@@ -17,8 +17,8 @@ notes = "SIMPLIFIED: valid `media_servers:` YAML and `MEDIA_SERVER_<N>_*` env en
 id = "config:media_servers.name"
 status = "ported"
 evidence = [
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
-    "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
 notes = "SIMPLIFIED: invalid declared entries (including a missing or blank name) are skipped with a warning instead of failing boot."
 
@@ -26,8 +26,8 @@ notes = "SIMPLIFIED: invalid declared entries (including a missing or blank name
 id = "config:media_servers.token"
 status = "ported"
 evidence = [
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
-    "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
 notes = "SIMPLIFIED: invalid declared entries are skipped with a warning instead of failing boot."
 
@@ -35,8 +35,8 @@ notes = "SIMPLIFIED: invalid declared entries are skipped with a warning instead
 id = "config:media_servers.type"
 status = "ported"
 evidence = [
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
-    "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
 notes = "SIMPLIFIED: only `jellyfin` is accepted; an invalid declared type is skipped with a warning instead of refusing boot. Deprecated `plex` entries are translated into Plex plugin instances by the plugins slice (config:plugin_instances.legacy_source) and excluded here without a warning."
 
@@ -44,8 +44,8 @@ notes = "SIMPLIFIED: only `jellyfin` is accepted; an invalid declared type is sk
 id = "config:media_servers.url"
 status = "ported"
 evidence = [
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
-    "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
 notes = "SIMPLIFIED: a declared entry without an addressable url is skipped with a warning instead of refusing boot."
 
@@ -53,8 +53,8 @@ notes = "SIMPLIFIED: a declared entry without an addressable url is skipped with
 id = 'cron:*/30 * * * * Mydia.Jobs.MediaServerWatchedSync {"mode":"all_enabled"}'
 status = "verified"
 evidence = [
-    "mydia-media-servers::jobs::feature_registers_workers_and_cron",
-    "mydia-media-servers::jobs::watched_sync_worker_fanout_skips_and_real_sync",
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_fanout_skips_and_real_sync",
 ]
 notes = "Registered on MediaServersFeature::cron with args {\"mode\":\"all_enabled\"}."
 
@@ -62,17 +62,17 @@ notes = "Registered on MediaServersFeature::cron with args {\"mode\":\"all_enabl
 id = "cron:0 4 * * * Mydia.Jobs.SyncRunCleanup"
 status = "verified"
 evidence = [
-    "mydia-media-servers::jobs::feature_registers_workers_and_cron",
-    "mydia-media-servers::jobs::sync_run_cleanup_prunes_only_old_runs",
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
 ]
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaServerLinkSeed"
 status = "verified"
 evidence = [
-    "mydia-media-servers::jobs::feature_registers_workers_and_cron",
-    "mydia-media-servers::jobs::link_seed_worker_seeds_and_records_outcomes",
-    "mydia-media-servers::jobs::link_seed_worker_noop_for_runtime_and_missing_token",
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::link_seed_worker_seeds_and_records_outcomes",
+    "mydia-media-servers::integration::jobs::link_seed_worker_noop_for_runtime_and_missing_token",
 ]
 notes = "Queue integrations, max_attempts 3, unique period 120 on config_id. Seeds by case-insensitive username, stamps plex_links_seeded_at on conclusive passes, records no_matching_users/link_seeding_failed skips and enqueues server-mode watched sync after links are added."
 
@@ -80,13 +80,13 @@ notes = "Queue integrations, max_attempts 3, unique period 120 on config_id. See
 id = "job:Mydia.Jobs.MediaServerWatchedSync"
 status = "verified"
 evidence = [
-    "mydia-media-servers::jobs::feature_registers_workers_and_cron",
-    "mydia-media-servers::jobs::watched_sync_worker_fanout_skips_and_real_sync",
-    "mydia-media-servers::jobs::watched_sync_worker_restores_mapping_refresh_on_failure_and_skips_misconfigured",
-    "mydia-media-servers::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
-    "mydia-media-servers::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
-    "mydia-media-servers::watch_sync::mapping_refresh_crawl_rules_and_cursor",
-    "mydia-media-servers::watch_sync::imported_progress_is_authoritative_with_remote_timestamp_and_duration",
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_fanout_skips_and_real_sync",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_restores_mapping_refresh_on_failure_and_skips_misconfigured",
+    "mydia-media-servers::integration::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
+    "mydia-media-servers::integration::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+    "mydia-media-servers::integration::watch_sync::imported_progress_is_authoritative_with_remote_timestamp_and_duration",
 ]
 notes = "Individual modes, skip reasons, fan-out, mapping-refresh claim/restore, Jellyfin HTTP sync and local writes mirror Elixir: `Playback::save_authoritative` keeps the remote watched flag (no 90% auto-mark) and remote `last_watched_at`, and `duration_for` reads any user's stored progress duration (`Playback::progress_duration`) before falling back to the position."
 
@@ -94,8 +94,8 @@ notes = "Individual modes, skip reasons, fan-out, mapping-refresh claim/restore,
 id = "job:Mydia.Jobs.SyncRunCleanup"
 status = "verified"
 evidence = [
-    "mydia-media-servers::jobs::feature_registers_workers_and_cron",
-    "mydia-media-servers::jobs::sync_run_cleanup_prunes_only_old_runs",
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
 ]
 notes = "Queue maintenance, max_attempts 3; prunes sync_runs inserted more than 30 days ago (default retention, with_retention_days for non-default; Elixir's Application env hook is not exposed through config)."
 
@@ -108,42 +108,42 @@ notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, els
 id = "table:media_server_configs"
 status = "verified"
 evidence = [
-    "mydia-media-servers::entities::entities_load_from_baseline",
-    "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
 ]
 
 [[entry]]
 id = "table:media_server_user_links"
 status = "verified"
 evidence = [
-    "mydia-media-servers::entities::entities_load_from_baseline",
-    "mydia-media-servers::config_links::user_links_claim_rules_replace_and_runtime_refusal",
-    "mydia-media-servers::config_links::apply_mapping_and_discovery",
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::config_links::user_links_claim_rules_replace_and_runtime_refusal",
+    "mydia-media-servers::integration::config_links::apply_mapping_and_discovery",
 ]
 
 [[entry]]
 id = "table:remote_item_mappings"
 status = "verified"
 evidence = [
-    "mydia-media-servers::entities::entities_load_from_baseline",
-    "mydia-media-servers::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
-    "mydia-media-servers::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
 ]
 
 [[entry]]
 id = "table:sync_runs"
 status = "verified"
 evidence = [
-    "mydia-media-servers::entities::entities_load_from_baseline",
-    "mydia-media-servers::jobs::sync_run_cleanup_prunes_only_old_runs",
-    "mydia-server::media_servers_api::media_servers_api_gates_and_operations",
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
+    "mydia-server::integration::media_servers_api::media_servers_api_gates_and_operations",
 ]
 
 [[entry]]
 id = "table:watch_sync_states"
 status = "verified"
 evidence = [
-    "mydia-media-servers::entities::entities_load_from_baseline",
-    "mydia-media-servers::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
-    "mydia-media-servers::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
 ]

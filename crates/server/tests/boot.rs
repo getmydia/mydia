@@ -577,7 +577,11 @@ async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
     let source_line: String = first.try_get_by_index(2).unwrap();
     let source_function: String = first.try_get_by_index(3).unwrap();
     let context_raw: String = first.try_get_by_index(4).unwrap();
-    assert_eq!(kind, "boot.ProbeError", "kind is the error type's name");
+    // The type's crate (this test binary, `integration`) and name.
+    assert_eq!(
+        kind, "integration.ProbeError",
+        "kind is the error type's name"
+    );
     assert_eq!(reason, "database exploded");
     assert_eq!(source_line, "HTTP 500");
     assert_eq!(source_function, "GET /api/v1/errprobe/boom");

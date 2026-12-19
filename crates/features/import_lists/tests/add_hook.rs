@@ -6,7 +6,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Env, insert_movie, movie_metadata, now, season_metadata, show_metadata};
 use mydia_collections::entities::{collection_items, collections};

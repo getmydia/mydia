@@ -5,7 +5,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use async_graphql::{EmptySubscription, Schema};
 use common::Env;

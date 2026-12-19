@@ -9,7 +9,7 @@
     reason = "test code"
 )]
 
-mod support;
+use crate::support;
 
 use std::future::Future;
 use std::io::{Read as _, Write as _};

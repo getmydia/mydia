@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 build = "build.rs"
 default-run = "mydia"
+autotests = false
 
 [lib]
 name = "mydia_server"
@@ -81,3 +82,7 @@ uuid.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

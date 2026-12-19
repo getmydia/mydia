@@ -10,7 +10,7 @@
     reason = "test code: setup failures must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
