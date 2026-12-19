@@ -408,7 +408,6 @@ function RequestOutcome({
   return null;
 }
 
-// SIMPLIFIED(page:/admin/requests): Approval passes optional library_path_id, quality_profile_id, and monitored fields to POST /api/v1/requests/{id}/approve and the library, quality profile and monitoring controls are a reduced form of Elixir's `add_config_fields` (no season monitoring, no search-on-add).
 function ApproveRequestModal({
   request,
   submitting,
@@ -422,9 +421,19 @@ function ApproveRequestModal({
 }) {
   const t = useT();
   const me = useMe();
+  const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
   const [monitored, setMonitored] = useState(true);
+  const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
+    () => {
+      const value = prefs.add_season_monitoring;
+      return value === "first" || value === "future" || value === "none" ? value : "all";
+    },
+  );
+  const [searchOnAdd, setSearchOnAdd] = useState(() =>
+    typeof prefs.add_search_on_add === "boolean" ? prefs.add_search_on_add : true,
+  );
   const [adminNotes, setAdminNotes] = useState("");
 
   const libraryPaths = useQuery({ ...libraryPathsQuery, retry: false });
@@ -483,6 +492,8 @@ function ApproveRequestModal({
       library_path_id: libraryPathId || null,
       quality_profile_id: qualityProfileId || null,
       monitored,
+      ...(request.media_type === "tv_show" ? { season_monitoring: seasonMonitoring } : {}),
+      search_on_add: searchOnAdd,
     });
   };
 
@@ -567,6 +578,45 @@ function ApproveRequestModal({
               </span>
               <p className="text-xs text-base-content/60">
                 {t("Automatically search for and download new releases")}
+              </p>
+            </div>
+          </label>
+        </div>
+
+        {request.media_type === "tv_show" && (
+          <div className="form-control mb-4">
+            <label className="label" htmlFor="approve-season-monitoring">
+              <span className="label-text font-semibold">{t("Season Monitoring")}</span>
+            </label>
+            <select
+              id="approve-season-monitoring"
+              className="select select-bordered"
+              value={seasonMonitoring}
+              onChange={(e) =>
+                setSeasonMonitoring(e.target.value as "all" | "first" | "future" | "none")
+              }
+            >
+              <option value="all">{t("Monitor All Seasons")}</option>
+              <option value="first">{t("Monitor First Season Only")}</option>
+              <option value="future">{t("Monitor Future Seasons")}</option>
+              <option value="none">{t("Don't Monitor Any Seasons")}</option>
+            </select>
+          </div>
+        )}
+
+        <div className="form-control mb-4">
+          <label className="label cursor-pointer justify-start gap-4 whitespace-normal">
+            <input
+              type="checkbox"
+              className="toggle toggle-primary"
+              aria-label={t("Search on Add")}
+              checked={searchOnAdd}
+              onChange={(e) => setSearchOnAdd(e.target.checked)}
+            />
+            <div>
+              <span className="label-text font-semibold">{t("Search on Add")}</span>
+              <p className="text-xs text-base-content/60">
+                {t("Trigger an immediate search for this media after adding")}
               </p>
             </div>
           </label>

@@ -257,6 +257,9 @@ test("admin_requests_filters_approves_and_rejects", async () => {
   fireEvent.change(within(approveDialog).getByLabelText("Admin Notes (Optional)"), {
     target: { value: "Enjoy!" },
   });
+  expect(
+    within(approveDialog).queryByRole("combobox", { name: "Season Monitoring" }),
+  ).not.toBeInTheDocument();
   fireEvent.click(within(approveDialog).getByRole("button", { name: "Approve & Add to Library" }));
   expect(
     await screen.findByText("Request approved! Dune: Part Two has been added to the library."),
@@ -266,7 +269,11 @@ test("admin_requests_filters_approves_and_rejects", async () => {
     library_path_id: "00000000-0000-4000-8000-00000000lp01",
     quality_profile_id: "00000000-0000-4000-8000-00000000qp01",
     monitored: true,
+    search_on_add: true,
   });
+  expect(calls.find((c) => c.path.includes("/approve"))?.body).not.toHaveProperty(
+    "season_monitoring",
+  );
 
   // Reject r2
   const r2Row = document.getElementById(`request-${r2.id}`)!;
@@ -343,6 +350,92 @@ test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
       "00000000-0000-4000-8000-00000000lp02",
     ),
   );
+});
+
+test("admin_approve_modal_sends_season_monitoring_and_search_on_add", async () => {
+  const r1 = sampleRequest({
+    title: "Severance",
+    media_type: "tv_show",
+    tmdb_id: null,
+    tvdb_id: 371980,
+  });
+  const admin = user("admin");
+  const adminWithPrefs = {
+    ...admin,
+    preferences: {
+      ...admin.preferences,
+      add_season_monitoring: "future",
+      add_search_on_add: false,
+    },
+  };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/accounts/me": { body: adminWithPrefs },
+      "GET /api/v1/requests": { body: [r1] },
+      "GET /api/v1/requests/stats": {
+        body: { total: 1, pending: 1, approved: 0, rejected: 0, users: [] },
+      },
+      "GET /api/v1/settings/library-paths": {
+        body: [
+          {
+            id: "00000000-0000-4000-8000-00000000lp01",
+            name: "Shows",
+            path: "/shows",
+            type: "series",
+            default_for_series: true,
+          },
+        ],
+      },
+      "GET /api/v1/quality/profiles": {
+        body: [{ id: "00000000-0000-4000-8000-00000000qp01", name: "HD-1080p", is_default: true }],
+      },
+      "POST /api/v1/requests/00000000-0000-4000-8000-0000000000r1/approve": {
+        body: { ...r1, status: "approved" },
+      },
+    }),
+  );
+
+  renderRequestsApp("/admin/requests");
+  const row = await waitFor(() => {
+    const el = document.getElementById(`request-${r1.id}`);
+    if (!el) {
+      throw new Error("request row not rendered");
+    }
+    return el;
+  });
+  fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() =>
+    expect(within(dialog).getByLabelText(/^Library/)).toHaveValue(
+      "00000000-0000-4000-8000-00000000lp01",
+    ),
+  );
+
+  const seasonMonitoring = within(dialog).getByRole("combobox", { name: "Season Monitoring" });
+  expect(seasonMonitoring).toHaveValue("future");
+  expect(within(dialog).getByRole("option", { name: "Monitor First Season Only" })).toHaveValue(
+    "first",
+  );
+  const searchOnAdd = within(dialog).getByRole("checkbox", { name: "Search on Add" });
+  expect(searchOnAdd).not.toBeChecked();
+  expect(
+    within(dialog).getByText("Trigger an immediate search for this media after adding"),
+  ).toBeInTheDocument();
+
+  fireEvent.change(seasonMonitoring, { target: { value: "first" } });
+  fireEvent.click(searchOnAdd);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Approve & Add to Library" }));
+
+  expect(
+    await screen.findByText("Request approved! Severance has been added to the library."),
+  ).toBeInTheDocument();
+  expect(calls.find((c) => c.path.includes("/approve"))?.body).toMatchObject({
+    library_path_id: "00000000-0000-4000-8000-00000000lp01",
+    quality_profile_id: "00000000-0000-4000-8000-00000000qp01",
+    monitored: true,
+    season_monitoring: "first",
+    search_on_add: true,
+  });
 });
 
 test("admin_requests_requires_admin_role", async () => {
