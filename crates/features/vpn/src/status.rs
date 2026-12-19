@@ -237,6 +237,7 @@ pub fn describe_reason(code: &str, detail: Option<&str>) -> Option<String> {
                 .to_owned()
         }
         "mydia_is_root" => "Mydia runs as root (PUID=0)".to_owned(),
+        "unsupported_platform" => "the built-in VPN needs the Linux container image".to_owned(),
         "reserved_variable" => format!("MYDIA_VPN_{detail_text} is set by Mydia itself"),
         "vpn_auth_failed" => format!("the VPN provider rejected the login ({detail_text})"),
         "vpn_settings_write_failed" => {
@@ -281,6 +282,7 @@ pub fn describe_known(reason: &Reason) -> Option<String> {
         "missing_sys_admin" => "The built-in VPN now needs the SYS_ADMIN capability. Add `SYS_ADMIN` under `cap_add` (next to `NET_ADMIN`), or pass `--cap-add SYS_ADMIN`, then recreate the container. Torrents that go through the VPN are stopped until then.".to_owned(),
         "missing_pasta" => "The VPN needs pasta, which this image is missing. Recreate the container from the official image.".to_owned(),
         "vpn_exec_unusable" => "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PUID or PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then.".to_owned(),
+        "unsupported_platform" => "The built-in VPN needs the Linux container image. It is not available on this operating system.".to_owned(),
         "mydia_is_root" => "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then.".to_owned(),
         "reserved_variable" => format!("MYDIA_VPN_{detail} is set by Mydia itself. Remove it from the container environment."),
         "vpn_auth_failed" => format!("The VPN provider rejected the login: {detail}. Check the MYDIA_VPN_ credentials."),
@@ -368,6 +370,21 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "test code")]
 
     use super::*;
+    use crate::preflight::PreflightReason;
+
+    #[test]
+    fn unsupported_platform_has_code_and_message() {
+        assert_eq!(
+            PreflightReason::UnsupportedPlatform.code(),
+            "unsupported_platform"
+        );
+        assert!(PreflightReason::ALL.contains(&PreflightReason::UnsupportedPlatform));
+        assert!(
+            describe_known(&Reason::new("unsupported_platform"))
+                .unwrap()
+                .contains("Linux container")
+        );
+    }
 
     fn up_status(leak: LeakStatus) -> StatusSnapshot {
         StatusSnapshot {

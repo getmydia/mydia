@@ -14,17 +14,23 @@ pub enum PreflightReason {
     MissingPasta,
     VpnExecUnusable,
     MydiaIsRoot,
+    /// Off Linux: the built-in VPN exists only in the Linux container image.
+    UnsupportedPlatform,
 }
 
 impl PreflightReason {
-    /// Every reason `blocking_reason` can return (`reasons/0`).
-    pub const ALL: [Self; 6] = [
+    /// Every reason the preflight can block with (`reasons/0`), plus
+    /// [`Self::UnsupportedPlatform`].
+    // SIMPLIFIED(vpn): Elixir has no native builds; unsupported_platform is a
+    // port-only reason.
+    pub const ALL: [Self; 7] = [
         Self::MissingNetAdmin,
         Self::MissingTun,
         Self::MissingSysAdmin,
         Self::MissingPasta,
         Self::VpnExecUnusable,
         Self::MydiaIsRoot,
+        Self::UnsupportedPlatform,
     ];
 
     /// The reason code used internally and in log descriptions.
@@ -36,6 +42,7 @@ impl PreflightReason {
             Self::MissingPasta => "missing_pasta",
             Self::VpnExecUnusable => "vpn_exec_unusable",
             Self::MydiaIsRoot => "mydia_is_root",
+            Self::UnsupportedPlatform => "unsupported_platform",
         }
     }
 }

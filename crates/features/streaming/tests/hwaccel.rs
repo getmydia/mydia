@@ -314,3 +314,15 @@ async fn hwaccel_env_is_case_insensitive() {
         assert_eq!(ProbeConfig::from_config(&config).mode, mode, "{raw:?}");
     }
 }
+
+/// No VAAPI off Linux: auto mode encodes in software.
+#[cfg(not(target_os = "linux"))]
+#[tokio::test]
+async fn auto_mode_is_software_off_linux() {
+    let caps = mydia_streaming::hls::hwaccel::probe(
+        &mydia_streaming::hls::hwaccel::SystemRunner,
+        &config(Mode::Auto, None),
+    )
+    .await;
+    assert!(caps.backend.is_none(), "{caps:?}");
+}
