@@ -7,7 +7,8 @@ argument-hint: "[PROJECT] [ISSUE-ID]"
 # Work the next lific board item
 
 Run one board item end to end: fetch the briefing, choose the next workable
-priority item, claim it, do the change with proof, commit, and close it.
+priority item, claim it, do the change with proof, commit, merge it back into
+`main`, and close it.
 
 Use the lific MCP tools (`mcp__lific__*`). Never print or commit a token. If
 those tools are not loaded in the session, the lific MCP server is not
@@ -109,7 +110,7 @@ workspace suite for broad changes). For SPA changes, also run the checks from
 root `AGENTS.md` (`pnpm -C web test`, `pnpm -C web build`, and `gen:api` when
 the OpenAPI schema changed). Record exactly which checks ran and passed.
 
-## 6. Commit
+## 6. Commit and merge into `main`
 
 Commit only the files for this issue, using Conventional Commits and the
 co-author trailer required by the active runtime:
@@ -125,7 +126,17 @@ Co-authored-by: <agent trailer required by the runtime>
 EOF
 ```
 
-Do not push, open a PR, or merge unless the user asks.
+After the commit, merge it back into `main`:
+
+```bash
+git checkout main
+git merge --ff-only <branch>
+```
+
+If `main` is checked out in another worktree (as in a T3 or Claude worktree),
+run the merge there instead (`git -C <main-worktree> merge --ff-only <branch>`).
+If the branch cannot be fast-forwarded, merge without `--ff-only` and resolve
+any conflicts before continuing. Do not push or open a PR unless the user asks.
 
 ## 7. Close the issue
 
@@ -153,9 +164,9 @@ findings and what is left, then move it back to `todo` (releasing the claim):
 {"identifier": "NEXT-5", "status": "todo", "claim": false}
 ```
 
-Finally, report to the user: the issue link, commit hash/branch, what changed,
-which checks passed, and any follow-ups. Mention that nothing was pushed or
-merged unless that was requested.
+Finally, report to the user: the issue link, commit hash/branch and merge into
+`main`, what changed, which checks passed, and any follow-ups. Mention that
+nothing was pushed unless that was requested.
 
 ## Worked example (this repo)
 
@@ -170,5 +181,5 @@ A typical run on this board:
    tests for original-title-only and alternative-title-only matches, update the
    indexers `AGENTS.md` and `PARITY.toml` notes, then run clippy, fmt, the
    indexers and library suites, and `parity check`.
-5. Commit with `feat(indexers): ...`, then close `NEXT-5` with the commit hash
-   and verification evidence.
+5. Commit with `feat(indexers): ...`, merge it into `main`, then close `NEXT-5`
+   with the commit hash and verification evidence.
