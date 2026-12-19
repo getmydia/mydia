@@ -6,7 +6,7 @@
     reason = "test: setup failures must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

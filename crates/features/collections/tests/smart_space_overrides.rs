@@ -10,7 +10,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test; one port of Elixir's describe block"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Env, show};
 use mydia_collections::CollectionsError;

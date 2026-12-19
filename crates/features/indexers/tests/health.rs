@@ -8,7 +8,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};

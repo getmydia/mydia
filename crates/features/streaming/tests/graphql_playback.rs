@@ -7,7 +7,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod support;
+use crate::support;
 
 use std::net::{IpAddr, Ipv4Addr};
 

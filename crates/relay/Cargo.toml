@@ -3,6 +3,7 @@ name = "mydia-relay"
 version = "1.0.0"
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [lib]
 name = "mydia_relay"
@@ -59,3 +60,7 @@ scraper = "0.29.0"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

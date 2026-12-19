@@ -9,7 +9,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

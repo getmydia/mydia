@@ -6,7 +6,6 @@
     clippy::too_many_lines,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
-#![recursion_limit = "256"]
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};

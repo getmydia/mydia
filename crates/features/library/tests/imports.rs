@@ -9,8 +9,6 @@
     reason = "test code: setup failures must fail the test"
 )]
 
-mod common;
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

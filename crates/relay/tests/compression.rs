@@ -10,7 +10,7 @@
     reason = "test code"
 )]
 
-mod support;
+use crate::support;
 
 use std::collections::VecDeque;
 use std::io::Read as _;

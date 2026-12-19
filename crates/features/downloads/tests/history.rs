@@ -12,7 +12,7 @@
     reason = "test: a setup or assertion failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

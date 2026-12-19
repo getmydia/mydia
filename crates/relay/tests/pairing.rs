@@ -13,9 +13,8 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
-#[path = "support/own_redis.rs"]
-mod own_redis;
-mod support;
+use crate::own_redis;
+use crate::support;
 
 use std::net::SocketAddr;
 use std::sync::Arc;

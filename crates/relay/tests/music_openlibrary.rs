@@ -10,7 +10,7 @@
     reason = "tests are named <area>__<behaviour>"
 )]
 
-mod support;
+use crate::support;
 
 use axum::http::StatusCode;
 use bytes::Bytes;

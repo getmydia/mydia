@@ -7,7 +7,7 @@
     reason = "test: setup and assertion failures must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use chrono::Duration;
 use common::ctx;

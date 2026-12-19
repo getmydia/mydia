@@ -8,8 +8,8 @@ tracked_mydia_commit = "870a9ecb0"
 id = "cron:*/15 * * * * Mydia.Jobs.ImportListScheduler"
 status = "verified"
 evidence = [
-    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
-    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+    "mydia-import-lists::integration::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::integration::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
 ]
 notes = "Cron `*/15 * * * *` registered as `CronEntry` for the maintenance worker; the worker exits without enqueueing when ENABLE_IMPORT_LISTS is off."
 
@@ -17,13 +17,13 @@ notes = "Cron `*/15 * * * *` registered as `CronEntry` for the maintenance worke
 id = "job:Mydia.Jobs.ImportListAutoAdd"
 status = "ported"
 evidence = [
-    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
-    "mydia-import-lists::jobs::auto_add_worker_handles_missing_list_and_processes_pending",
-    "mydia-import-lists::add_hook::auto_add_creates_movie_with_targets_and_collection",
-    "mydia-import-lists::add_hook::duplicates_link_existing_and_failed_items_continue",
-    "mydia-import-lists::add_hook::tv_show_creates_episodes_and_monitoring",
-    "mydia-import-lists::add_hook::tv_season_failure_still_adds_the_show",
-    "mydia-import-lists::add_hook::target_collection_only_accepts_manual_collections",
+    "mydia-import-lists::integration::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::integration::jobs::auto_add_worker_handles_missing_list_and_processes_pending",
+    "mydia-import-lists::integration::add_hook::auto_add_creates_movie_with_targets_and_collection",
+    "mydia-import-lists::integration::add_hook::duplicates_link_existing_and_failed_items_continue",
+    "mydia-import-lists::integration::add_hook::tv_show_creates_episodes_and_monitoring",
+    "mydia-import-lists::integration::add_hook::tv_season_failure_still_adds_the_show",
+    "mydia-import-lists::integration::add_hook::target_collection_only_accepts_manual_collections",
 ]
 notes = "Queue `import_lists`, max_attempts 3, unique 120s on `import_list_id`; missing list is Ok and pending items go through `auto_add_items`. The `TmdbImportListAddHook` (registered in `ImportListsFeature::provide`) fetches TMDB metadata, adds the item and its TMDB episodes through `Library::add_media_trusting_library_path`, stores the content rating and derived age, stamps `seasons_refreshed_at` when every season loaded, and appends the created item to a manual target collection through `mydia_collections::entities`. SIMPLIFIED: TV adds use TMDB metadata only (not Elixir's default TVDB enrichment) and do not pick a franchise library when `library_path_id` is unset; the target-collection insert bypasses the collections service because it has no internal add-by-id API."
 
@@ -31,8 +31,8 @@ notes = "Queue `import_lists`, max_attempts 3, unique 120s on `import_list_id`; 
 id = "job:Mydia.Jobs.ImportListScheduler"
 status = "verified"
 evidence = [
-    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
-    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+    "mydia-import-lists::integration::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::integration::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
 ]
 notes = "Queue `maintenance`, max_attempts 1; enqueues `ImportListSync` for every `list_sync_due_lists` entry when the feature flag is enabled."
 
@@ -40,10 +40,10 @@ notes = "Queue `maintenance`, max_attempts 1; enqueues `ImportListSync` for ever
 id = "job:Mydia.Jobs.ImportListSync"
 status = "ported"
 evidence = [
-    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
-    "mydia-import-lists::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
-    "mydia-import-lists::jobs::sync_worker_records_failure_backoff_and_skips_missing_or_disabled",
-    "mydia-import-lists::jobs::enqueue_helpers_apply_unique_and_scheduling_options",
+    "mydia-import-lists::integration::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::integration::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
+    "mydia-import-lists::integration::jobs::sync_worker_records_failure_backoff_and_skips_missing_or_disabled",
+    "mydia-import-lists::integration::jobs::enqueue_helpers_apply_unique_and_scheduling_options",
 ]
 notes = "Queue `import_lists`, max_attempts 3, unique 60s on `import_list_id`; args `import_list_id` + `auto_add`; missing/disabled skip as Ok; success publishes `ImportListSyncCompleted` and enqueues `ImportListAutoAdd` when `auto_add` is true or the list opts in; provider failures record backoff and return an error for Oban retry. SIMPLIFIED: custom_url list fetches do not retry transient failures or `Retry-After`, and accept any 2xx body where Elixir returns on the first non-success status. Redirects are followed manually (max 5) and every hop is revalidated by the SSRF guard."
 
@@ -56,11 +56,11 @@ notes = "SPA `/admin/import-lists` page ported: list rows with toggle/sync/backo
 id = "table:import_list_items"
 status = "verified"
 evidence = [
-    "mydia-import-lists::entities::entities_load_from_baseline",
-    "mydia-import-lists::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
-    "mydia-import-lists::add_hook::duplicates_link_existing_and_failed_items_continue",
-    "mydia-server::import_lists_api::import_lists_api_items_filters_actions_and_add",
-    "mydia-server::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
+    "mydia-import-lists::integration::entities::entities_load_from_baseline",
+    "mydia-import-lists::integration::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
+    "mydia-import-lists::integration::add_hook::duplicates_link_existing_and_failed_items_continue",
+    "mydia-server::integration::import_lists_api::import_lists_api_items_filters_actions_and_add",
+    "mydia-server::integration::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
 ]
 notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds items and adds all pending; jobs write and link items; the TMDB add hook marks added/failed. The SPA page is ported. A service built without the add hook links only existing rows."
 
@@ -68,10 +68,10 @@ notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds
 id = "table:import_lists"
 status = "ported"
 evidence = [
-    "mydia-import-lists::entities::entities_load_from_baseline",
-    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
-    "mydia-server::import_lists_api::import_lists_api_gates_crud_presets_and_sync_routes",
-    "mydia-server::import_lists_api::import_lists_api_is_disabled_by_flag",
-    "mydia-server::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
+    "mydia-import-lists::integration::entities::entities_load_from_baseline",
+    "mydia-import-lists::integration::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+    "mydia-server::integration::import_lists_api::import_lists_api_gates_crud_presets_and_sync_routes",
+    "mydia-server::integration::import_lists_api::import_lists_api_is_disabled_by_flag",
+    "mydia-server::integration::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
 ]
 notes = "CRUD, presets, test connection, sync enqueue and toggle are exposed on the admin-only REST API under `/api/v1/import-lists`; the scheduler reads due lists and sync/auto-add workers update sync state and backoff config. The SPA page is ported."

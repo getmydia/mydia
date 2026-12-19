@@ -10,7 +10,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::{ADDED, Env, manual, movie, show, smart};
 use mydia_collections::manage::{CollectionAttrs, ListFilter};

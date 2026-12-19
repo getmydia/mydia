@@ -7,7 +7,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::ctx_with_env;
 use mydia_db::harness::backends;

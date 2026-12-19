@@ -5,7 +5,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Env, show};
 use mydia_collections::smart_space::{SmartSpace, Target};

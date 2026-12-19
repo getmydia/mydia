@@ -6,7 +6,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use chrono::TimeDelta;
 use common::{Env, insert_movie, now, trending_movies};

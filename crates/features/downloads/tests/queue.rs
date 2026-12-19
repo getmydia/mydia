@@ -11,7 +11,7 @@
     reason = "test: a setup or assertion failure must fail the test"
 )]
 
-mod common;
+use crate::common;
 
 use axum::Router;
 use axum::http::StatusCode;

@@ -11,7 +11,7 @@
     reason = "integration test crate: helpers outside #[test] fns are test code too"
 )]
 
-mod support;
+use crate::support;
 
 use mydia_p2p_core::{Event, Host, HostConfig, MydiaRequest, MydiaResponse};
 use std::time::Duration;

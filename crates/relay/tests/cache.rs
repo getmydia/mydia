@@ -19,8 +19,7 @@ use chrono::NaiveDate;
 use mydia_relay::cache::redis::{RedisCache, RedisHandle, RedisOpts, parse_url};
 use mydia_relay::cache::{Cache, CacheAdapter, CachedResponse, InMemory, etf, settling, ttl};
 
-#[path = "support/own_redis.rs"]
-mod own_redis;
+use crate::own_redis;
 use own_redis::OwnRedis;
 
 const MIN: Duration = Duration::from_mins(1);

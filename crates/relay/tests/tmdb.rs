@@ -10,7 +10,7 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
-mod support;
+use crate::support;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
