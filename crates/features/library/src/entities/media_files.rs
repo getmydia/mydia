@@ -101,4 +101,23 @@ pub struct Model {
     pub media_segments: HasMany<super::media_segments::Entity>,
 }
 
+#[cfg(not(windows))]
 impl ActiveModelBehavior for ActiveModel {}
+
+/// On Windows a debug build checks that every `relative_path` written was
+/// converted to its stored form (`/` separators, `mydia_core::paths`).
+#[cfg(windows)]
+#[async_trait::async_trait]
+impl ActiveModelBehavior for ActiveModel {
+    async fn before_save<C: ConnectionTrait>(self, _db: &C, _insert: bool) -> Result<Self, DbErr> {
+        if let sea_orm::ActiveValue::Set(Some(path)) | sea_orm::ActiveValue::Unchanged(Some(path)) =
+            &self.relative_path
+        {
+            debug_assert!(
+                !path.contains('\\'),
+                "media_files.relative_path stored with a backslash: {path}"
+            );
+        }
+        Ok(self)
+    }
+}

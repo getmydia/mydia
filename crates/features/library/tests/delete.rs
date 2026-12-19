@@ -345,7 +345,7 @@ async fn local_case(
     let foreign_remains = foreign_media && folder.join("Other Movie.mkv").exists();
     (
         result,
-        folder.display().to_string(),
+        mydia_core::paths::to_stored(&folder),
         folder_exists,
         foreign_remains,
     )

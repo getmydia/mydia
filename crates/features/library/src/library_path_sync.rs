@@ -87,6 +87,7 @@ impl Library {
                 stats.orphaned += 1;
                 continue;
             };
+            let path = stored(&path);
             let Some(lp) = matching_library_path(&path, &paths) else {
                 let file_path = row
                     .path
@@ -98,7 +99,7 @@ impl Library {
                 continue;
             };
             let relative = row.relative_path.clone().unwrap_or_else(|| {
-                path.strip_prefix(&lp.path)
+                path.strip_prefix(&stored(&lp.path))
                     .unwrap_or(&path)
                     .trim_start_matches('/')
                     .to_owned()
@@ -162,6 +163,12 @@ impl Library {
     }
 }
 
+/// A local path with `/` separators, so roots and legacy paths saved with
+/// native Windows separators compare (the identity on Unix and for `s3://`).
+fn stored(path: &str) -> String {
+    mydia_core::paths::to_stored(std::path::Path::new(path))
+}
+
 /// `LibraryPathSync.find_matching_library_path/2`: longest root that is a
 /// prefix of `path`.
 fn matching_library_path<'a>(
@@ -170,6 +177,6 @@ fn matching_library_path<'a>(
 ) -> Option<&'a LibraryPathData> {
     paths
         .iter()
-        .filter(|lp| path.starts_with(&lp.path))
+        .filter(|lp| path.starts_with(&stored(&lp.path)))
         .max_by_key(|lp| lp.path.chars().count())
 }

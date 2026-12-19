@@ -184,7 +184,7 @@ async fn local_trash_restore_and_purge() {
         assert_eq!(reason.as_deref(), Some("manual"));
         assert_eq!(
             trashed_path(meta.as_deref()).as_deref(),
-            Some(in_trash.to_str().unwrap())
+            Some(mydia_core::paths::to_stored(&in_trash).as_str())
         );
 
         let listed = e
@@ -302,7 +302,7 @@ async fn missing_files_and_occupied_restores() {
         assert!(at.is_none());
         assert_eq!(
             trashed_path(meta.as_deref()).as_deref(),
-            Some(in_trash.to_str().unwrap())
+            Some(mydia_core::paths::to_stored(&in_trash).as_str())
         );
 
         // The audit sees the retained copy and an orphan nobody tracks.
@@ -358,7 +358,10 @@ async fn sweep_acts_on_the_audit_shown_and_leaves_new_orphans_alone() {
             .unwrap();
         let after = e.library.trash_audit().await.unwrap();
         assert_eq!(after.orphaned.len(), 1);
-        assert_eq!(after.orphaned[0].path, container.display().to_string());
+        assert_eq!(
+            after.orphaned[0].path,
+            mydia_core::paths::to_stored(&container)
+        );
 
         // Sweeping the audit the page showed leaves the new orphan alone.
         let swept = e.library.trash_sweep(&audit).await.unwrap();

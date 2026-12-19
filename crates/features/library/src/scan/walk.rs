@@ -2,7 +2,7 @@
 //! directory and `detect_changes/3`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
@@ -125,7 +125,7 @@ fn walk(dir: &Path, files: &mut Vec<FoundFile>) {
                 .and_then(|t| DateTime::from_timestamp(t.timestamp(), 0))
                 .unwrap_or_default();
             files.push(FoundFile {
-                path: path.to_string_lossy().into_owned(),
+                path: mydia_core::paths::to_stored(&path),
                 size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
                 modified_at: mtime,
             });
@@ -139,10 +139,7 @@ pub fn absolute(root: &str, relative: &str) -> String {
     if root.starts_with("s3://") {
         return crate::maintenance::dirs::join_storage(root, relative);
     }
-    PathBuf::from(root)
-        .join(relative.trim_start_matches('/'))
-        .to_string_lossy()
-        .into_owned()
+    mydia_core::paths::absolute(root, relative)
 }
 
 /// `Path.relative_to(path, root)`: `path` with the root prefix removed, or
@@ -151,9 +148,7 @@ pub fn relative(path: &str, root: &str) -> String {
     if path.starts_with("s3://") || root.starts_with("s3://") {
         return crate::maintenance::dirs::relative_to(path, root);
     }
-    Path::new(path)
-        .strip_prefix(root)
-        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned())
+    mydia_core::paths::relative(path, root)
 }
 
 /// `Scanner.detect_changes/3` against a library's active rows.

@@ -2592,6 +2592,9 @@ fn normalize_fs_path(path: &str) -> String {
     if path.starts_with("s3://") {
         return path.trim_end_matches('/').to_owned();
     }
+    // A root saved with native Windows separators compares like a stored one.
+    let stored = mydia_core::paths::to_stored(std::path::Path::new(path));
+    let path = stored.as_str();
     let mut out = String::new();
     for part in path.split('/') {
         match part {

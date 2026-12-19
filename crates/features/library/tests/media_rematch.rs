@@ -245,12 +245,9 @@ async fn movie_rematch_moves_relinks_and_stamps_provenance() {
         // `MediaRematch` notifies with the destination path (`notify_all(path: dest_path)`).
         assert_eq!(
             e.notifier.calls(),
-            vec![Some(
-                e.library_root
-                    .join("Right Movie (2021)/movie.mkv")
-                    .display()
-                    .to_string()
-            )],
+            vec![Some(mydia_core::paths::to_stored(
+                &e.library_root.join("Right Movie (2021)/movie.mkv")
+            ))],
             "{backend:?}"
         );
         assert_eq!(

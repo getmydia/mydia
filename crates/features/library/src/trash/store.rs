@@ -83,7 +83,7 @@ pub fn root_for_library(root: &str, trash_dir: Option<&Path>) -> String {
         return join(root, TRASH_DIR_NAME);
     }
     match trash_dir {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.display().to_string(),
+        Some(dir) if !dir.as_os_str().is_empty() => mydia_core::paths::to_stored(dir),
         _ => default_root(root),
     }
 }
@@ -96,14 +96,19 @@ fn expand(path: &str) -> PathBuf {
     } else {
         std::env::current_dir().unwrap_or_default().join(p)
     };
-    let mut out = PathBuf::from("/");
+    // The prefix (a Windows drive or share) and root are kept as they are;
+    // `..` never climbs above them.
+    let mut out = PathBuf::new();
     for c in abs.components() {
         match c {
             Component::ParentDir => {
-                out.pop();
+                if out.parent().is_some() {
+                    out.pop();
+                }
             }
             Component::Normal(s) => out.push(s),
-            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+            Component::Prefix(_) | Component::RootDir => out.push(c),
+            Component::CurDir => {}
         }
     }
     out
@@ -117,12 +122,12 @@ pub fn default_root(path: &str) -> String {
     match parent {
         Some(parent)
             if parent != expanded
-                && parent != Path::new("/")
+                && parent.parent().is_some()
                 && same_filesystem(&expanded, &parent) =>
         {
-            parent.join(TRASH_DIR_NAME).display().to_string()
+            mydia_core::paths::to_stored(&parent.join(TRASH_DIR_NAME))
         }
-        _ => expanded.join(TRASH_DIR_NAME).display().to_string(),
+        _ => mydia_core::paths::to_stored(&expanded.join(TRASH_DIR_NAME)),
     }
 }
 
@@ -429,7 +434,7 @@ pub(crate) async fn containers_in(root: &str) -> Vec<Container> {
         if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_dir()) {
             out.push(Container {
                 id: entry.file_name().to_string_lossy().into_owned(),
-                path: path.display().to_string(),
+                path: mydia_core::paths::to_stored(&path),
                 bytes: bytes_in(&path).await,
             });
         }
@@ -546,6 +551,7 @@ mod tests {
 
     #[test]
     fn default_root_of_a_mount_root_is_inside() {
+        #[cfg(unix)]
         assert_eq!(
             default_root("/nonexistent-root"),
             "/nonexistent-root/.mydia-trash"
@@ -554,9 +560,19 @@ mod tests {
         let lib = dir.path().join("movies");
         std::fs::create_dir(&lib).unwrap();
         assert_eq!(
-            default_root(&lib.display().to_string()),
-            dir.path().join(".mydia-trash").display().to_string()
+            default_root(&mydia_core::paths::to_stored(&lib)),
+            mydia_core::paths::to_stored(&dir.path().join(".mydia-trash"))
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn default_root_keeps_the_drive() {
+        assert_eq!(
+            default_root(r"Q:\nonexistent\movies"),
+            "Q:/nonexistent/movies/.mydia-trash"
+        );
+        assert_eq!(default_root("Q:/a/../b"), "Q:/b/.mydia-trash");
     }
 
     #[test]
