@@ -318,12 +318,73 @@ async fn missing_files_and_occupied_restores() {
         assert_eq!(audit.orphaned.len(), 1);
         assert_eq!(audit.orphaned[0].bytes, 5);
 
-        let swept = e.library.trash_sweep().await.unwrap();
+        let swept = e.library.trash_sweep(&audit).await.unwrap();
         assert_eq!((swept.swept, swept.skipped), (2, 0));
         assert_eq!(swept.bytes, 8);
         assert!(!in_trash.exists());
         assert!(!orphan.exists());
         assert!(e.library.trash_audit().await.unwrap().orphaned.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn sweep_acts_on_the_audit_shown_and_leaves_new_orphans_alone() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("library");
+        std::fs::create_dir_all(&root).unwrap();
+        let fx = Fixture::new(db.db());
+        let lib_id = fx.insert_library_path(root.to_str().unwrap()).await;
+        let e = env(db.db(), &[(lib_id, root.display().to_string())], None, None);
+
+        let id = movie_file(db.db(), lib_id, 5).await;
+        write(&root, id, b"hello");
+        e.library
+            .trash_media_file(id, Some(TrashReason::Manual), true)
+            .await
+            .unwrap();
+        let container = dir.path().join(".mydia-trash").join(id.to_string());
+        assert!(container.exists());
+
+        // The audit sees the container as tracked (no entries)...
+        let audit = e.library.trash_audit().await.unwrap();
+        assert_eq!(audit, mydia_library::trash::store::Audit::default());
+
+        // ...then the row vanishes, making the container orphaned.
+        media_files::Entity::delete_by_id(DbUuid(id))
+            .exec(db.db().conn())
+            .await
+            .unwrap();
+        let after = e.library.trash_audit().await.unwrap();
+        assert_eq!(after.orphaned.len(), 1);
+        assert_eq!(after.orphaned[0].path, container.display().to_string());
+
+        // Sweeping the audit the page showed leaves the new orphan alone.
+        let swept = e.library.trash_sweep(&audit).await.unwrap();
+        assert_eq!((swept.swept, swept.bytes, swept.skipped), (0, 0, 0));
+        assert!(container.exists());
+
+        // A path outside the trash roots is never swept either.
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("keep.mkv"), b"keep").unwrap();
+        let forged = mydia_library::trash::store::Audit {
+            retained: vec![],
+            orphaned: vec![mydia_library::trash::store::AuditEntry {
+                path: outside.display().to_string(),
+                media_file_id: None,
+                bytes: 4,
+            }],
+        };
+        let swept = e.library.trash_sweep(&forged).await.unwrap();
+        assert_eq!((swept.swept, swept.skipped), (0, 0));
+        assert!(outside.join("keep.mkv").exists());
+
+        // Sweeping the fresh audit it appeared in removes it.
+        let swept = e.library.trash_sweep(&after).await.unwrap();
+        assert_eq!((swept.swept, swept.bytes, swept.skipped), (1, 5, 0));
+        assert!(!container.exists());
     }
 }
 

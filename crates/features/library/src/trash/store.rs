@@ -368,7 +368,7 @@ fn rootname(path: &str) -> &str {
 }
 
 /// One `<root>/<id>` container the audit found that nothing will purge.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct AuditEntry {
     pub path: String,
     /// The row that keeps it (`retained`), else `None`.
@@ -377,10 +377,41 @@ pub struct AuditEntry {
 }
 
 /// `TrashStore.audit/0`'s result.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 pub struct Audit {
     pub retained: Vec<AuditEntry>,
     pub orphaned: Vec<AuditEntry>,
+}
+
+/// Both entries of an audit in the order [`sweep`] acts on them.
+impl Audit {
+    pub fn entries(&self) -> impl Iterator<Item = &AuditEntry> {
+        self.retained.iter().chain(&self.orphaned)
+    }
+}
+
+/// The container at `path` when it is still a direct child directory of
+/// one of `roots`: the only paths [`sweep`] may delete. Its byte count is
+/// read from disk now.
+pub(crate) async fn container_at(roots: &[String], path: &str) -> Option<Container> {
+    let parent = dirname(path);
+    if !roots.iter().any(|root| root == parent) {
+        return None;
+    }
+    let container = Path::new(path);
+    if !tokio::fs::metadata(container)
+        .await
+        .is_ok_and(|m| m.is_dir())
+    {
+        return None;
+    }
+    Some(Container {
+        id: basename(path).to_owned(),
+        path: path.to_owned(),
+        bytes: bytes_in(container).await,
+    })
 }
 
 /// A container on disk.

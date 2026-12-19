@@ -482,13 +482,13 @@ async fn trash_api_lists_restores_purges_and_bulk() {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["count"], 1);
-        let (status, body, _) = app
+        let (status, audit, _) = app
             .call("POST", &format!("{TRASH}/audit"), None, &admin)
             .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body, json!({"retained": [], "orphaned": []}));
+        assert_eq!(status, StatusCode::OK, "{audit}");
+        assert_eq!(audit, json!({"retained": [], "orphaned": []}));
         let (status, body, _) = app
-            .call("POST", &format!("{TRASH}/sweep"), None, &admin)
+            .call("POST", &format!("{TRASH}/sweep"), Some(audit), &admin)
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body, json!({"swept": 0, "bytes": 0, "skipped": 0}));

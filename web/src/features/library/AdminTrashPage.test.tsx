@@ -86,12 +86,11 @@ test("trash_restore_and_bulk_purge", async () => {
 });
 
 test("trash_empty_and_audit_sweep", async () => {
-  stubApi(
+  const shown = { retained: [{ path: "/t/x", media_file_id: A, bytes: 1024 }], orphaned: [{ path: "/t/y", bytes: 1024 }] };
+  const calls = stubApi(
     base({
       "POST /api/v1/library/trash/empty": { body: { count: 2 } },
-      "POST /api/v1/library/trash/audit": {
-        body: { retained: [{ path: "/t/x", media_file_id: A, bytes: 1024 }], orphaned: [{ path: "/t/y", bytes: 1024 }] },
-      },
+      "POST /api/v1/library/trash/audit": { body: shown },
       "POST /api/v1/library/trash/sweep": { body: { swept: 2, bytes: 2048, skipped: 0 } },
     }),
   );
@@ -101,6 +100,8 @@ test("trash_empty_and_audit_sweep", async () => {
   expect(await screen.findByText("2 files in the trash directory that nothing will purge")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Sweep them" }));
   expect(await screen.findByText("Swept 2 items, reclaiming 2.0 KB.")).toBeInTheDocument();
+  const sent = calls.find((c) => c.method === "POST" && c.path.endsWith("/sweep"))?.body;
+  expect(sent).toEqual(shown);
   fireEvent.click(screen.getByRole("button", { name: "Empty trash" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("Empty the trash?")).toBeInTheDocument();

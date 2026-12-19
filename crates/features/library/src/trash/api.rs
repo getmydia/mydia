@@ -2,8 +2,9 @@
 //! `AdminTrashLive`): the page of trashed files with its reason counts,
 //! single restore and purge, emptying, bulk actions in the background, and
 //! the trash directory audit and sweep. Thin: everything goes through
-//! [`Library`]. The sweep takes no path from the client: the server re-runs
-//! the audit and sweeps what it reports.
+//! [`Library`]. The sweep acts on the audit the page showed: the client
+//! sends back that audit, and the server sweeps only paths still in a trash
+//! root.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -362,13 +363,14 @@ pub(crate) async fn audit(
     Ok(Json(Library::from_state(&state).trash_audit().await?))
 }
 
-/// Re-runs the audit and deletes what it reports, skipping containers
+/// Deletes the containers of the audit the page showed, skipping containers
 /// written in the last hour.
 #[utoipa::path(
     post,
     path = "/trash/sweep",
     operation_id = "library_sweep_trash",
     tag = "library",
+    request_body = Audit,
     responses(
         (status = 200, description = "Swept", body = SweepResult),
         (status = 403, description = "Not an admin")
@@ -377,9 +379,7 @@ pub(crate) async fn audit(
 pub(crate) async fn sweep(
     State(state): State<AppState>,
     _admin: AdminUser,
+    Json(audit): Json<Audit>,
 ) -> Result<Json<SweepResult>, ApiError> {
-    // SIMPLIFIED(page:/admin/trash): Elixir sweeps the audit the page
-    // showed; this re-runs the audit, so containers that became orphaned
-    // since the scan (older than an hour) are swept too.
-    Ok(Json(Library::from_state(&state).trash_sweep().await?))
+    Ok(Json(Library::from_state(&state).trash_sweep(&audit).await?))
 }

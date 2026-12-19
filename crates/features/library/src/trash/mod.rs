@@ -840,12 +840,12 @@ impl Library {
         Ok(result)
     }
 
-    /// Trash containers nothing will purge on its own: `retained` (kept by a
-    /// restore that found the path occupied) and `orphaned` (no row points
-    /// there). Walks only local roots (`TrashStore.audit/0`).
-    pub async fn trash_audit(&self) -> Result<store::Audit, LibraryError> {
-        let roots: Vec<String> = match self.trash_dir() {
-            Some(dir) if !dir.as_os_str().is_empty() => vec![dir.display().to_string()],
+    /// Every distinct local trash root (`TrashStore.roots/0`): the
+    /// `MYDIA_TRASH_DIR` override when set, else one default root per local
+    /// library path; S3 roots are skipped.
+    async fn trash_roots(&self) -> Result<Vec<String>, LibraryError> {
+        match self.trash_dir() {
+            Some(dir) if !dir.as_os_str().is_empty() => Ok(vec![dir.display().to_string()]),
             _ => {
                 let all = match &self.paths {
                     Some(paths) => paths
@@ -862,9 +862,16 @@ impl Library {
                     .collect();
                 let mut seen = HashSet::new();
                 roots.retain(|r| seen.insert(r.clone()));
-                roots
+                Ok(roots)
             }
-        };
+        }
+    }
+
+    /// Trash containers nothing will purge on its own: `retained` (kept by a
+    /// restore that found the path occupied) and `orphaned` (no row points
+    /// there). Walks only local roots (`TrashStore.audit/0`).
+    pub async fn trash_audit(&self) -> Result<store::Audit, LibraryError> {
+        let roots = self.trash_roots().await?;
         let mut containers = Vec::new();
         for root in &roots {
             containers.extend(store::containers_in(root).await);
@@ -908,12 +915,30 @@ impl Library {
         Ok(audit)
     }
 
-    /// Re-runs the audit and sweeps what it reports (never a path from a
-    /// caller), skipping containers younger than an hour.
-    pub async fn trash_sweep(&self) -> Result<store::SweepResult, LibraryError> {
-        let audit = self.trash_audit().await?;
-        let entries: Vec<store::AuditEntry> =
-            audit.retained.into_iter().chain(audit.orphaned).collect();
+    /// Sweeps the containers the given audit reported (`TrashStore.sweep/1`
+    /// on the audit the page showed), skipping containers younger than an
+    /// hour. A path is swept only when it is still a container directly under
+    /// a trash root, and its size is read from disk now, so a caller cannot
+    /// name an arbitrary path.
+    pub async fn trash_sweep(
+        &self,
+        audit: &store::Audit,
+    ) -> Result<store::SweepResult, LibraryError> {
+        let roots = self.trash_roots().await?;
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        for entry in audit.entries() {
+            if !seen.insert(entry.path.as_str()) {
+                continue;
+            }
+            if let Some(container) = store::container_at(&roots, &entry.path).await {
+                entries.push(store::AuditEntry {
+                    path: container.path,
+                    media_file_id: entry.media_file_id.clone(),
+                    bytes: container.bytes,
+                });
+            }
+        }
         Ok(store::sweep(&entries, self.clock.now()).await)
     }
 

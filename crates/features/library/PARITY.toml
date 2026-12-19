@@ -2896,7 +2896,7 @@ evidence = [
     "mydia-library::trash::missing_files_and_occupied_restores",
     "mydia-library::trash::s3_trash_restore_and_purge",
 ]
-notes = "REST under `/api/v1/library/trash`. Bulk restore and purge enqueue `Mydia.Jobs.TrashAction`, which reports `library.trash_action_progress` and `library.trash_action_done` (admins); SIMPLIFIED: when `Jobs` is absent from `Services` (lightweight router tests) the route falls back to an unpersisted background task. SIMPLIFIED: the sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports, not the audit the page showed."
+notes = "REST under `/api/v1/library/trash`. Bulk restore and purge enqueue `Mydia.Jobs.TrashAction`, which reports `library.trash_action_progress` and `library.trash_action_done` (admins); SIMPLIFIED: when `Jobs` is absent from `Services` (lightweight router tests) the route falls back to an unpersisted background task."
 
 [[entry]]
 id = "page:/calendar"

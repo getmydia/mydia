@@ -264,8 +264,8 @@ export function AdminTrashPage() {
   });
 
   const sweep = useMutation({
-    mutationFn: async () => {
-      const { data, error, response } = await api.POST("/api/v1/library/trash/sweep");
+    mutationFn: async (shown: Audit) => {
+      const { data, error, response } = await api.POST("/api/v1/library/trash/sweep", { body: shown });
       check(response.ok, error);
       return data!;
     },
@@ -368,7 +368,7 @@ export function AdminTrashPage() {
                 {t("Total %{size}.", { size: formatFileSize(auditBytes) })}
               </div>
             </div>
-            <button id="trash-sweep" type="button" className="btn btn-sm" disabled={sweep.isPending} onClick={() => sweep.mutate()}>
+            <button id="trash-sweep" type="button" className="btn btn-sm" disabled={sweep.isPending} onClick={() => sweep.mutate(audit)}>
               {t("Sweep them")}
             </button>
           </div>

@@ -3802,7 +3802,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Re-runs the audit and deletes what it reports, skipping containers
+         * Deletes the containers of the audit the page showed, skipping containers
          *     written in the last hour.
          */
         post: operations["library_sweep_trash"];
@@ -21149,7 +21149,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Audit"];
+            };
+        };
         responses: {
             /** @description Swept */
             200: {
