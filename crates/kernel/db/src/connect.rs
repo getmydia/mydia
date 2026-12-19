@@ -1,5 +1,6 @@
 //! Opening a pool against SQLite or Postgres, with SQLite settings pinned.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
@@ -166,19 +167,25 @@ impl Db {
     }
 }
 
-/// Whether `connect` parses `url` before handing it to SeaORM: always, except
-/// a SQLite URL naming a Windows drive path (`sqlite://C:\x.db`), which no
-/// URL parser accepts (it reads `C:` as a host and port) but SQLite opens as a
-/// file name, and which carries no credentials to hide.
-fn needs_url_check(url: &str) -> bool {
+/// `url` with a Windows drive path in the opaque form `sqlite:C:\x.db`: as
+/// `sqlite://C:\x.db` no URL parser accepts it (it reads `C:` as a host and
+/// port), so neither this module's check nor SeaORM's would pass it, while
+/// sqlx strips either prefix and opens the same file. Any other URL is
+/// returned unchanged.
+fn sqlite_drive_url(url: &str) -> Cow<'_, str> {
     let Some(path) = url.strip_prefix("sqlite://") else {
-        return true;
+        return Cow::Borrowed(url);
     };
     let bytes = path.as_bytes();
-    !(bytes.len() >= 3
+    let drive = bytes.len() >= 3
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
-        && matches!(bytes[2], b'\\' | b'/'))
+        && matches!(bytes[2], b'\\' | b'/');
+    if drive {
+        Cow::Owned(format!("sqlite:{path}"))
+    } else {
+        Cow::Borrowed(url)
+    }
 }
 
 /// Opens a pool for `cfg.url`.
@@ -193,16 +200,15 @@ fn needs_url_check(url: &str) -> bool {
 /// scrubbed of it.
 pub async fn connect(cfg: &DbConfig) -> Result<Db, DbError> {
     let backend = Backend::from_url(&cfg.url)?;
+    let url = sqlite_drive_url(&cfg.url);
     // SeaORM's own parse failure echoes the whole URL, password included.
-    if needs_url_check(&cfg.url)
-        && let Err(err) = url::Url::parse(&cfg.url)
-    {
+    if let Err(err) = url::Url::parse(&url) {
         return Err(DbError::InvalidUrl {
             url: redact_url(&cfg.url),
             reason: err.to_string(),
         });
     }
-    let mut opts = ConnectOptions::new(cfg.url.clone());
+    let mut opts = ConnectOptions::new(url.into_owned());
     opts.max_connections(cfg.pool_size).sqlx_logging(false);
     if backend == Backend::Sqlite {
         opts.map_sqlx_sqlite_opts(|o| {
@@ -298,12 +304,27 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_drive_path_skips_the_url_parse_check() {
-        assert!(!needs_url_check(r"sqlite://C:\Users\me\mydia.db"));
-        assert!(!needs_url_check("sqlite://d:/data/mydia.db?mode=rwc"));
-        assert!(needs_url_check("sqlite://u:s3cretpw@host:notaport/x.db"));
-        assert!(needs_url_check("sqlite:///config/mydia.db"));
-        assert!(needs_url_check("postgres://u:p@C:5432/db"));
+    fn a_windows_drive_path_becomes_an_opaque_sqlite_url() {
+        let url = sqlite_drive_url(r"sqlite://C:\Users\me\mydia.db");
+        assert_eq!(url, r"sqlite:C:\Users\me\mydia.db");
+        assert!(url::Url::parse(&url).is_ok());
+        let opts: sea_orm::sqlx::sqlite::SqliteConnectOptions = url.parse().unwrap();
+        assert_eq!(
+            opts.get_filename(),
+            std::path::Path::new(r"C:\Users\me\mydia.db")
+        );
+        assert_eq!(
+            sqlite_drive_url("sqlite://d:/data/mydia.db?mode=rwc"),
+            "sqlite:d:/data/mydia.db?mode=rwc"
+        );
+        for unchanged in [
+            "sqlite://u:s3cretpw@host:notaport/x.db",
+            "sqlite:///config/mydia.db",
+            "sqlite://mydia_dev.db",
+            "postgres://u:p@C:5432/db",
+        ] {
+            assert_eq!(sqlite_drive_url(unchanged), unchanged);
+        }
     }
 
     #[tokio::test]
