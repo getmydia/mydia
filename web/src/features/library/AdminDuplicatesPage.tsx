@@ -14,18 +14,27 @@ import {
   RowActions,
 } from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
-import { formatFileSize } from "./PosterCard";
+import { DetailLink, formatFileSize } from "./PosterCard";
 
 type Decision = components["schemas"]["DuplicateDecision"];
 type Refusal = components["schemas"]["DuplicateRefusal"];
 type DupFile = components["schemas"]["DuplicateFile"];
 type Outcome = components["schemas"]["ExecuteOutcome"];
+type SendOutcome = components["schemas"]["SendToReviewOutcome"];
 type Finding = components["schemas"]["MisfiledFinding"];
 type Keepers = Record<string, string>;
+type ReviewDisposition = "leave" | "review";
 type T = ReturnType<typeof useT>;
 
-/** The last trash run, offered for undo until the page is left. */
-type Run = { label: string; ids: string[] };
+/** A completed run on the page: trash offers Undo, a send links to Review. */
+type Run = { kind: "trash"; label: string; ids: string[] } | { kind: "review"; label: string };
+
+type SendVars = {
+  ids: string[];
+  misfiled?: boolean;
+  label: (count: number) => string;
+  onDone?: (outcome: SendOutcome) => void;
+};
 
 const planKey = ["admin", "duplicates", "plan"] as const;
 
@@ -74,6 +83,46 @@ const fileCount = (t: T, n: number) => t.nt("%{count} file", "%{count} files", n
 const itemCount = (t: T, n: number) => t.nt("%{count} item", "%{count} items", n);
 const trashFilesLabel = (t: T, n: number, size: string) =>
   t.nt("Trash %{count} file (%{size})", "Trash %{count} files (%{size})", n, { size });
+const sendToReviewLabel = (t: T, n: number) =>
+  t.nt("Send %{count} file to Review", "Send %{count} files to Review", n);
+
+function reviewSelected(
+  file: DupFile,
+  suspects: Set<string>,
+  anchored: boolean,
+  overrides: Record<string, ReviewDisposition>,
+): boolean {
+  const disposition = overrides[file.id];
+  if (disposition !== undefined) {
+    return disposition === "review";
+  }
+  return anchored && suspects.has(file.id);
+}
+
+/** The only file of a group still set to Leave cannot be put on Review. */
+function isLastLeft(files: DupFile[], returning: Set<string>, fileId: string): boolean {
+  const left = files.filter((f) => !returning.has(f.id));
+  return left.length === 1 && left[0].id === fileId;
+}
+
+function problemsFlash(t: T, outcome: { failed: unknown[]; aborted: unknown[] }): Flash | null {
+  const problems: string[] = [];
+  if (outcome.failed.length > 0) {
+    problems.push(
+      t.nt("%{count} could not be moved.", "%{count} could not be moved.", outcome.failed.length),
+    );
+  }
+  if (outcome.aborted.length > 0) {
+    problems.push(
+      t.nt(
+        "%{count} was skipped by re-verification.",
+        "%{count} were skipped by re-verification.",
+        outcome.aborted.length,
+      ),
+    );
+  }
+  return problems.length > 0 ? { kind: "error", text: problems.join(" ") } : null;
+}
 
 export function AdminDuplicatesPage() {
   const t = useT();
@@ -84,6 +133,8 @@ export function AdminDuplicatesPage() {
   const [lastRun, setLastRun] = useState<Run | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [reviewOverrides, setReviewOverrides] = useState<Record<string, ReviewDisposition>>({});
+  const [confirmingReview, setConfirmingReview] = useState(false);
 
   useEffect(() => {
     document.title = `${t("Configuration - Duplicates")} · Mydia`;
@@ -91,7 +142,7 @@ export function AdminDuplicatesPage() {
 
   const plan = useQuery({ ...planQuery(keepers), placeholderData: keepPreviousData });
   const decisions = useMemo(() => plan.data?.decisions ?? [], [plan.data]);
-  const refusals = plan.data?.refusals ?? [];
+  const refusals = useMemo(() => plan.data?.refusals ?? [], [plan.data]);
   const retention = plan.data?.retention_days ?? 30;
 
   const marked = (d: Decision) => d.losers.filter((f) => !kept.has(f.id));
@@ -99,6 +150,69 @@ export function AdminDuplicatesPage() {
   const reclaimable = sizeOf(selected);
   const totalLosers = decisions.reduce((acc, d) => acc + d.losers.length, 0);
   const affectedItems = decisions.filter((d) => marked(d).length > 0).length;
+
+  const refusalInfo = useMemo(
+    () =>
+      refusals.map((r) => {
+        const suspects = new Set(r.suspects);
+        const anchored = r.files.some((f) => f.extra_kind == null && !suspects.has(f.id));
+        return { refusal: r, suspects, anchored };
+      }),
+    [refusals],
+  );
+
+  // Overrides live only while their file is on the page, as in Elixir.
+  const presentIds = useMemo(
+    () => new Set(refusals.flatMap((r) => r.files.map((f) => f.id))),
+    [refusals],
+  );
+  useEffect(() => {
+    setReviewOverrides((prev) => {
+      const kept = Object.entries(prev).filter(([id]) => presentIds.has(id));
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+    });
+  }, [presentIds]);
+
+  const overrides = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(reviewOverrides).filter(([id]) => presentIds.has(id)),
+      ) as Record<string, ReviewDisposition>,
+    [reviewOverrides, presentIds],
+  );
+  const overridden = Object.keys(overrides).length > 0;
+
+  const returningByGroup = useMemo(() => {
+    const map = new Map<string, DupFile[]>();
+    for (const { refusal, suspects, anchored } of refusalInfo) {
+      if (refusal.reason === "duplicate_registration") {
+        continue;
+      }
+      map.set(
+        refusal.subject_id,
+        refusal.files.filter((f) => reviewSelected(f, suspects, anchored, overrides)),
+      );
+    }
+    return map;
+  }, [refusalInfo, overrides]);
+
+  const returningIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const { refusal } of refusalInfo) {
+      if (refusal.reason === "duplicate_registration") {
+        continue;
+      }
+      for (const f of returningByGroup.get(refusal.subject_id) ?? []) {
+        ids.push(f.id);
+      }
+    }
+    return ids;
+  }, [refusalInfo, returningByGroup]);
+  const returningSet = useMemo(() => new Set(returningIds), [returningIds]);
+  const returningItems = useMemo(
+    () => [...returningByGroup.values()].filter((files) => files.length > 0).length,
+    [returningByGroup],
+  );
 
   const update = (fn: (s: Set<string>) => void) =>
     setKept((prev) => {
@@ -145,25 +259,11 @@ export function AdminDuplicatesPage() {
   };
 
   const report = (outcome: Outcome, label: (count: number, size: string) => string) => {
-    const problems: string[] = [];
-    if (outcome.failed.length > 0) {
-      problems.push(
-        t.nt("%{count} could not be moved.", "%{count} could not be moved.", outcome.failed.length),
-      );
-    }
-    if (outcome.aborted.length > 0) {
-      problems.push(
-        t.nt(
-          "%{count} was skipped by re-verification.",
-          "%{count} were skipped by re-verification.",
-          outcome.aborted.length,
-        ),
-      );
-    }
-    setFlash(problems.length > 0 ? { kind: "error", text: problems.join(" ") } : null);
+    setFlash(problemsFlash(t, outcome));
     setLastRun(
       outcome.trashed.length > 0
         ? {
+            kind: "trash",
             label: label(outcome.trashed.length, formatFileSize(outcome.bytes)),
             ids: outcome.trashed.map((f) => f.id),
           }
@@ -268,6 +368,79 @@ export function AdminDuplicatesPage() {
     },
   });
 
+  const send = useMutation({
+    mutationFn: async ({ ids, misfiled }: SendVars) => {
+      const path = misfiled
+        ? "/api/v1/library/duplicates/misfiled/send-to-review"
+        : "/api/v1/library/duplicates/send-to-review";
+      const { data, error, response } = await api.POST(path, {
+        body: { file_ids: ids },
+      });
+      return checkData(response.ok, data, error);
+    },
+    onSuccess: (outcome, { label, onDone }) => {
+      setFlash(problemsFlash(t, outcome));
+      if (outcome.returned.length > 0) {
+        setLastRun({ kind: "review", label: label(outcome.returned.length) });
+      }
+      onDone?.(outcome);
+    },
+    onError: (_, { ids }) =>
+      setFlash({
+        kind: "error",
+        text: t.nt("%{count} could not be moved.", "%{count} could not be moved.", ids.length),
+      }),
+    onSettled: () => {
+      setConfirmingReview(false);
+      void refresh();
+    },
+  });
+
+  const putReviewOverride = (subjectId: string, fileId: string, disposition: ReviewDisposition) => {
+    const group = refusalInfo.find(
+      (g) => g.refusal.subject_id === subjectId && g.refusal.reason !== "duplicate_registration",
+    );
+    if (!group?.refusal.files.some((f) => f.id === fileId)) {
+      return;
+    }
+    if (disposition === "review" && isLastLeft(group.refusal.files, returningSet, fileId)) {
+      return;
+    }
+    setReviewOverrides((prev) => ({ ...prev, [fileId]: disposition }));
+  };
+
+  const sendGroupToReview = (r: Refusal) => {
+    const ids = (returningByGroup.get(r.subject_id) ?? []).map((f) => f.id);
+    if (ids.length === 0) {
+      return;
+    }
+    send.mutate({
+      ids,
+      label: (count) =>
+        t.nt(
+          "Sent %{count} file from %{name} to Review",
+          "Sent %{count} files from %{name} to Review",
+          count,
+          { name: r.label },
+        ),
+    });
+  };
+
+  const confirmReview = () => {
+    const ids = returningIds;
+    const items = returningItems;
+    send.mutate({
+      ids,
+      label: (count) =>
+        t.nt(
+          "Sent %{count} file across %{items} to Review",
+          "Sent %{count} files across %{items} to Review",
+          count,
+          { items: itemCount(t, items) },
+        ),
+    });
+  };
+
   const headerActions = (
     <div className="join">
       {selected.length !== totalLosers && (
@@ -339,8 +512,21 @@ export function AdminDuplicatesPage() {
         />
       )}
 
-      {refusals.length > 0 && <NeedsAttention refusals={refusals} />}
-      <Misfiled />
+      {refusals.length > 0 && (
+        <NeedsAttention
+          refusals={refusals}
+          returningByGroup={returningByGroup}
+          returningSet={returningSet}
+          returningCount={returningIds.length}
+          overridden={overridden}
+          sending={send.isPending}
+          onReset={() => setReviewOverrides({})}
+          onOpenReview={() => setConfirmingReview(returningIds.length > 0)}
+          onSendGroup={sendGroupToReview}
+          onOverride={putReviewOverride}
+        />
+      )}
+      <Misfiled sending={send.isPending} onSend={send.mutate} />
 
       {confirming && (
         <Modal
@@ -386,22 +572,75 @@ export function AdminDuplicatesPage() {
         </Modal>
       )}
 
+      {confirmingReview && (
+        <Modal
+          id="duplicates-review-modal"
+          title={t("Send %{files} from %{items} to Review?", {
+            files: fileCount(t, returningIds.length),
+            items: itemCount(t, returningItems),
+          })}
+          onClose={() => setConfirmingReview(false)}
+        >
+          <p className="py-2">
+            {t(
+              "They stay on disk and wait in Review until someone matches them. Nothing is re-attached automatically.",
+            )}
+          </p>
+          <div className="modal-action">
+            <button
+              id="duplicates-review-cancel"
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setConfirmingReview(false)}
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              id="duplicates-review-confirm"
+              type="button"
+              className="btn btn-primary"
+              disabled={send.isPending}
+              onClick={confirmReview}
+            >
+              {send.isPending ? (
+                t("Sending...")
+              ) : (
+                <>
+                  <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />{" "}
+                  {t("Send to Review")}
+                </>
+              )}
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {lastRun && (
         <div id="duplicates-undo-toast" className="toast toast-bottom toast-end z-50" role="status">
           <div className="alert alert-success w-80 max-w-80 text-wrap sm:w-96 sm:max-w-96">
             <HeroIcon name="hero-check-circle" className="size-5 shrink-0" />
             <span className="text-sm">{lastRun.label}</span>
             <div className="flex-1" />
-            <button
-              id="duplicates-undo"
-              type="button"
-              className="btn btn-sm btn-ghost"
-              disabled={undo.isPending}
-              onClick={() => undo.mutate(lastRun.ids)}
-            >
-              <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />{" "}
-              {undo.isPending ? t("Undoing...") : t("Undo")}
-            </button>
+            {lastRun.kind === "trash" ? (
+              <button
+                id="duplicates-undo"
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={undo.isPending}
+                onClick={() => undo.mutate(lastRun.ids)}
+              >
+                <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />{" "}
+                {undo.isPending ? t("Undoing...") : t("Undo")}
+              </button>
+            ) : (
+              <DetailLink
+                id="duplicates-open-review"
+                href="/review"
+                className="btn btn-sm btn-ghost"
+              >
+                <HeroIcon name="hero-inbox-arrow-down" className="h-4 w-4" /> {t("Open Review")}
+              </DetailLink>
+            )}
             <button
               id="duplicates-undo-dismiss"
               type="button"
@@ -589,114 +828,323 @@ function refusalExplanation(t: T, r: Refusal): string {
   }
 }
 
-/**
- * Refused groups. Elixir lets an operator send stray files to Review from
- * here; the send_to_review action is not ported yet, so the section only
- * explains what is wrong.
- */
-// SIMPLIFIED(page:/admin/duplicates): display only. Elixir's Leave/Review radios,
-// "Send N files to Review" buttons, review modal and "Mark flagged" reset need
-// send_to_review, whose action is not ported.
-function NeedsAttention({ refusals }: { refusals: Refusal[] }) {
+function NeedsAttention({
+  refusals,
+  returningByGroup,
+  returningSet,
+  returningCount,
+  overridden,
+  sending,
+  onReset,
+  onOpenReview,
+  onSendGroup,
+  onOverride,
+}: {
+  refusals: Refusal[];
+  returningByGroup: Map<string, DupFile[]>;
+  returningSet: Set<string>;
+  returningCount: number;
+  overridden: boolean;
+  sending: boolean;
+  onReset: () => void;
+  onOpenReview: () => void;
+  onSendGroup: (r: Refusal) => void;
+  onOverride: (subjectId: string, fileId: string, disposition: ReviewDisposition) => void;
+}) {
   const t = useT();
   return (
-    <section id="duplicates-needs-attention" className="space-y-2">
-      <h2 className="flex items-center gap-2 text-xl font-semibold">
-        {t("Needs Attention")}
-        <span className="badge badge-outline badge-warning">{refusals.length}</span>
-      </h2>
-      <p className="text-sm text-base-content/60">
-        {t("These are matching or scanning problems rather than duplicates.")}
-      </p>
-      <ul id="duplicates-refusals" className="divide-y divide-base-300 rounded-box bg-base-200">
-        {refusals.map((r) => (
-          <li
-            key={r.subject_id}
-            id={`duplicates-refusal-${r.subject_id}`}
-            className="space-y-2 p-4"
+    <AdminSection
+      id="duplicates-needs-attention"
+      title={t("Needs Attention")}
+      icon="hero-exclamation-triangle"
+      count={refusals.length}
+      actions={
+        <>
+          {overridden && (
+            <button
+              id="duplicates-review-reset"
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={onReset}
+            >
+              <HeroIcon name="hero-arrow-path" className="h-4 w-4" /> {t("Mark flagged")}
+            </button>
+          )}
+          <button
+            id="duplicates-review-selected"
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={returningCount === 0}
+            onClick={onOpenReview}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-semibold">{r.label}</div>
-                <div className="text-sm text-base-content/70">{fileCount(t, r.files.length)}</div>
-              </div>
-              <span className="badge badge-sm badge-outline badge-warning">
-                {refusalLabel(t, r.reason)}
-              </span>
-            </div>
-            <p className="text-sm text-base-content/60">{refusalExplanation(t, r)}</p>
-            {r.reason === "duplicate_registration" ? (
-              <ul className="list-disc pl-5 text-xs opacity-60">
-                {r.files.map((f) => (
-                  <li key={f.id}>{f.relative_path}</li>
-                ))}
-              </ul>
-            ) : (
-              <FileList
-                files={r.files}
-                suspects={new Set(r.suspects)}
-                idPrefix="duplicates"
-                suspectText={t("Doesn't match")}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+            <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />
+            {sendToReviewLabel(t, returningCount)}
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-base-content/60">
+        {t("These are matching or scanning problems rather than duplicates.")}{" "}
+        {t("Files whose names don't match their item start on %{review}.", {
+          review: t.pt("review disposition", "Review"),
+        })}{" "}
+        {t(
+          "Sending a file to Review detaches it from the item, leaves it on disk, and holds it there until someone matches it.",
+        )}{" "}
+        {t("Every item always keeps at least one file.")}
+      </p>
+      <AdminList
+        id="duplicates-refusals"
+        items={refusals}
+        empty={t("Nothing needs attention.")}
+        row={(r) => {
+          const controls = r.reason !== "duplicate_registration";
+          const suspects = new Set(r.suspects);
+          const groupReturningCount = (returningByGroup.get(r.subject_id) ?? []).length;
+          const leftCount = r.files.length - groupReturningCount;
+          return (
+            <AdminRow
+              key={r.subject_id}
+              id={`duplicates-refusal-${r.subject_id}`}
+              title={r.label}
+              descriptor={fileCount(t, r.files.length)}
+              details={<p className="text-base-content/60">{refusalExplanation(t, r)}</p>}
+              badges={
+                <>
+                  <span className="badge badge-sm badge-outline badge-warning">
+                    {refusalLabel(t, r.reason)}
+                  </span>
+                  {controls && groupReturningCount > 0 && (
+                    <span className="badge badge-sm badge-outline">
+                      {t.nt("%{count} to Review", "%{count} to Review", groupReturningCount)}
+                    </span>
+                  )}
+                </>
+              }
+              actions={
+                controls && (
+                  <RowActions>
+                    <RowAction
+                      id={`duplicates-review-group-${r.subject_id}`}
+                      icon="hero-arrow-uturn-left"
+                      title={sendToReviewLabel(t, groupReturningCount)}
+                      disabled={groupReturningCount === 0}
+                      loading={sending}
+                      onClick={() => onSendGroup(r)}
+                    />
+                  </RowActions>
+                )
+              }
+              body={
+                controls ? (
+                  <div className="divide-y divide-base-300 rounded-box bg-base-100">
+                    {r.files.map((f) => (
+                      <ReviewFileRow
+                        key={f.id}
+                        file={f}
+                        subjectId={r.subject_id}
+                        idPrefix="duplicates"
+                        suspect={suspects.has(f.id)}
+                        returning={returningSet.has(f.id)}
+                        lastLeft={leftCount === 1 && !returningSet.has(f.id)}
+                        onOverride={onOverride}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <ul className="list-disc pl-5 text-xs opacity-60">
+                    {r.files.map((f) => (
+                      <li key={f.id}>{f.relative_path}</li>
+                    ))}
+                  </ul>
+                )
+              }
+            />
+          );
+        }}
+      />
+    </AdminSection>
   );
 }
 
-function FileList({
-  files,
-  suspects,
+/** `review_file_row/1`: one file with a Leave/Review radio pair. */
+function ReviewFileRow({
+  file,
+  subjectId,
   idPrefix,
+  suspect,
   suspectText,
+  returning,
+  lastLeft,
+  onOverride,
 }: {
-  files: DupFile[];
-  suspects: Set<string> | Map<string, string>;
+  file: DupFile;
+  subjectId: string;
   idPrefix: string;
-  suspectText: string | ((id: string) => string);
+  suspect: boolean;
+  suspectText?: string;
+  returning: boolean;
+  lastLeft: boolean;
+  onOverride: (subjectId: string, fileId: string, disposition: ReviewDisposition) => void;
 }) {
+  const t = useT();
+  const folder = folderOf(file.relative_path);
+  const relativePath = file.relative_path ?? "";
+  const pathLabel = relativePath !== "" ? relativePath : t("file %{id}", { id: file.id });
   return (
-    <div className="divide-y divide-base-300 rounded-box bg-base-100">
-      {files.map((f) => {
-        const folder = folderOf(f.relative_path);
-        return (
-          <div key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-            <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-              <div className="truncate text-sm">{basename(f.relative_path)}</div>
-              {folder && <div className="truncate text-xs opacity-50">{folder}</div>}
-            </div>
-            {suspects.has(f.id) && (
-              <span
-                id={`${idPrefix}-suspect-${f.id}`}
-                className="badge badge-sm badge-warning badge-outline ml-auto shrink-0 sm:ml-0"
-              >
-                {typeof suspectText === "string" ? suspectText : suspectText(f.id)}
-              </span>
-            )}
-          </div>
-        );
-      })}
+    <div className="flex items-center gap-3 px-3 py-2 flex-wrap">
+      <div className="basis-full sm:basis-auto sm:flex-1 min-w-0">
+        <div className={`truncate text-sm ${returning ? "opacity-60" : ""}`}>
+          {basename(relativePath)}
+        </div>
+        {folder && <div className="truncate text-xs opacity-50">{folder}</div>}
+      </div>
+      <div className="flex items-center gap-3 ml-auto sm:ml-0">
+        {suspect && (
+          <span
+            id={`${idPrefix}-suspect-${file.id}`}
+            className="badge badge-sm badge-warning badge-outline shrink-0"
+          >
+            {suspectText ?? t("Doesn't match")}
+          </span>
+        )}
+        <div
+          className="join shrink-0"
+          role="radiogroup"
+          aria-label={t("What to do with %{path}", { path: pathLabel })}
+        >
+          <input
+            type="radio"
+            className="join-item btn btn-xs"
+            id={`${idPrefix}-leave-${file.id}`}
+            name={`${idPrefix}-review-${file.id}`}
+            aria-label={t("Leave")}
+            checked={!returning}
+            onChange={() => onOverride(subjectId, file.id, "leave")}
+          />
+          <input
+            type="radio"
+            className={`join-item btn btn-xs ${
+              returning
+                ? "[--btn-color:var(--color-warning)] [--btn-fg:var(--color-warning-content)]"
+                : ""
+            }`}
+            id={`${idPrefix}-review-${file.id}`}
+            name={`${idPrefix}-review-${file.id}`}
+            aria-label={t.pt("review disposition", "Review")}
+            checked={returning}
+            disabled={lastLeft}
+            onChange={() => onOverride(subjectId, file.id, "review")}
+          />
+        </div>
+      </div>
     </div>
   );
 }
 
 /**
  * The Misfiled section: an on-demand scan for files whose own name and folder
- * point to another title or episode. Display only, as Needs Attention.
+ * point to another title or episode.
  */
-// SIMPLIFIED(page:/admin/duplicates): display only. Elixir's per-file Leave/Review
-// radios and "Send to Review" actions need send_to_review, whose action is not ported.
-function Misfiled() {
+function Misfiled({ sending, onSend }: { sending: boolean; onSend: (vars: SendVars) => void }) {
   const t = useT();
+  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [overrides, setOverrides] = useState<Record<string, ReviewDisposition>>({});
   const scan = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/misfiled/scan");
       return checkData(response.ok, data, error).findings;
     },
+    onSuccess: (data) => {
+      setFindings(data);
+      setOverrides({});
+    },
   });
-  const findings = scan.data;
+
+  const returning = useMemo(() => {
+    const set = new Set<string>();
+    for (const finding of findings ?? []) {
+      for (const suspect of finding.suspects) {
+        const disposition = overrides[suspect.file.id];
+        const chosen =
+          disposition !== undefined ? disposition === "review" : !finding.nothing_binds;
+        if (chosen) {
+          set.add(suspect.file.id);
+        }
+      }
+    }
+    return set;
+  }, [findings, overrides]);
+
+  const lastLeft = (finding: Finding, fileId: string) => {
+    const others = finding.suspects.filter(
+      (s) => s.file.id !== fileId && returning.has(s.file.id),
+    ).length;
+    return finding.file_count - others <= 1;
+  };
+
+  const putOverride = (itemId: string, fileId: string, disposition: ReviewDisposition) => {
+    const finding = findings?.find((f) => f.media_item_id === itemId);
+    if (!finding?.suspects.some((s) => s.file.id === fileId)) {
+      return;
+    }
+    if (disposition === "review" && lastLeft(finding, fileId)) {
+      return;
+    }
+    setOverrides((prev) => ({ ...prev, [fileId]: disposition }));
+  };
+
+  const itemReturning = (finding: Finding) =>
+    finding.suspects.filter((s) => returning.has(s.file.id)).length;
+
+  const sendFiles = (ids: string[]) => {
+    if (ids.length === 0) {
+      return;
+    }
+    onSend({
+      ids,
+      misfiled: true,
+      label: (count) =>
+        t.nt(
+          "Sent %{count} file from Misfiled to Review",
+          "Sent %{count} files from Misfiled to Review",
+          count,
+        ),
+      onDone: (outcome) => {
+        const sent = new Set(outcome.returned.map((f) => f.id));
+        setFindings(
+          (prev) =>
+            prev?.flatMap((finding) => {
+              const left = finding.suspects.filter((s) => !sent.has(s.file.id));
+              if (left.length === 0) {
+                return [];
+              }
+              const gone = finding.suspects.length - left.length;
+              return [{ ...finding, suspects: left, file_count: finding.file_count - gone }];
+            }) ?? null,
+        );
+      },
+    });
+  };
+
+  const sendAll = () => {
+    const ids = [...returning];
+    if (ids.length === 0) {
+      return;
+    }
+    const message = t.nt(
+      "Send %{count} file to Review? They stay on disk and wait in Review until someone matches them.",
+      "Send %{count} files to Review? They stay on disk and wait in Review until someone matches them.",
+      ids.length,
+    );
+    if (window.confirm(message)) {
+      sendFiles(ids);
+    }
+  };
+
+  const sendItem = (finding: Finding) =>
+    sendFiles(finding.suspects.filter((s) => returning.has(s.file.id)).map((s) => s.file.id));
+
   return (
     <div id="misfiled">
       <AdminSection
@@ -705,20 +1153,34 @@ function Misfiled() {
         icon="hero-document-magnifying-glass"
         count={findings ? findings.length : null}
         actions={
-          <button
-            id="misfiled-scan"
-            type="button"
-            className="btn btn-sm"
-            disabled={scan.isPending}
-            onClick={() => scan.mutate()}
-          >
-            {scan.isPending ? (
-              <span className="loading loading-spinner loading-xs" />
-            ) : (
-              <HeroIcon name="hero-arrow-path" className="h-4 w-4" />
+          <>
+            <button
+              id="misfiled-scan"
+              type="button"
+              className="btn btn-sm"
+              disabled={scan.isPending}
+              onClick={() => scan.mutate()}
+            >
+              {scan.isPending ? (
+                <span className="loading loading-spinner loading-xs" />
+              ) : (
+                <HeroIcon name="hero-arrow-path" className="h-4 w-4" />
+              )}
+              {findings ? t("Scan again") : t("Scan for misfiled files")}
+            </button>
+            {findings && findings.length > 0 && (
+              <button
+                id="misfiled-send-all"
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={returning.size === 0 || sending}
+                onClick={sendAll}
+              >
+                <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />
+                {sending ? t("Sending...") : sendToReviewLabel(t, returning.size)}
+              </button>
             )}
-            {findings ? t("Scan again") : t("Scan for misfiled files")}
-          </button>
+          </>
         }
       >
         <p className="text-sm text-base-content/60">
@@ -748,7 +1210,18 @@ function Misfiled() {
             id="misfiled-items"
             items={findings}
             empty={t("No misfiled files found.")}
-            row={(f) => <MisfiledItem key={f.media_item_id} finding={f} />}
+            row={(finding) => (
+              <MisfiledItem
+                key={finding.media_item_id}
+                finding={finding}
+                returningCount={itemReturning(finding)}
+                returning={returning}
+                sending={sending}
+                lastLeft={(fileId) => lastLeft(finding, fileId)}
+                onOverride={putOverride}
+                onSend={() => sendItem(finding)}
+              />
+            )}
           />
         )}
       </AdminSection>
@@ -756,43 +1229,76 @@ function Misfiled() {
   );
 }
 
-function MisfiledItem({ finding }: { finding: Finding }) {
+function MisfiledItem({
+  finding,
+  returningCount,
+  returning,
+  sending,
+  lastLeft,
+  onOverride,
+  onSend,
+}: {
+  finding: Finding;
+  returningCount: number;
+  returning: Set<string>;
+  sending: boolean;
+  lastLeft: (fileId: string) => boolean;
+  onOverride: (itemId: string, fileId: string, disposition: ReviewDisposition) => void;
+  onSend: () => void;
+}) {
   const t = useT();
-  const reasons = new Map(finding.suspects.map((s) => [s.file.id, s.reason]));
   return (
-    <div id={`misfiled-item-${finding.media_item_id}`} className="space-y-2 p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold">{finding.title}</div>
-          <div className="text-sm text-base-content/70">
-            {t.nt(
-              "%{count} file of %{total} flagged",
-              "%{count} files of %{total} flagged",
-              finding.suspects.length,
-              {
-                total: finding.file_count,
-              },
-            )}
-          </div>
-        </div>
-        {finding.nothing_binds && (
-          <span className="badge badge-sm badge-outline badge-warning">{t("Nothing matches")}</span>
-        )}
-      </div>
-      {finding.nothing_binds && (
-        <p className="text-sm text-base-content/60">
-          {t("None of this item's files match its title, so nothing says which one is right.")}{" "}
-          {t("Check the item's match before sending anything.")}
-        </p>
+    <AdminRow
+      id={`misfiled-item-${finding.media_item_id}`}
+      title={finding.title}
+      descriptor={t.nt(
+        "%{count} file of %{total} flagged",
+        "%{count} files of %{total} flagged",
+        finding.suspects.length,
+        { total: finding.file_count },
       )}
-      <FileList
-        files={finding.suspects.map((s) => s.file)}
-        suspects={reasons}
-        idPrefix="misfiled"
-        suspectText={(id) =>
-          reasons.get(id) === "wrong_episode" ? t("Wrong episode") : t("Doesn't match")
-        }
-      />
-    </div>
+      details={
+        finding.nothing_binds ? (
+          <p className="text-base-content/60">
+            {t("None of this item's files match its title, so nothing says which one is right.")}{" "}
+            {t("Check the item's match before sending anything.")}
+          </p>
+        ) : undefined
+      }
+      badges={
+        finding.nothing_binds ? (
+          <span className="badge badge-sm badge-outline badge-warning">{t("Nothing matches")}</span>
+        ) : undefined
+      }
+      actions={
+        <RowActions>
+          <RowAction
+            id={`misfiled-send-item-${finding.media_item_id}`}
+            icon="hero-arrow-uturn-left"
+            title={t("Send to Review")}
+            disabled={returningCount === 0}
+            loading={sending}
+            onClick={onSend}
+          />
+        </RowActions>
+      }
+      body={
+        <div className="divide-y divide-base-300 rounded-box bg-base-100">
+          {finding.suspects.map((s) => (
+            <ReviewFileRow
+              key={s.file.id}
+              file={s.file}
+              subjectId={finding.media_item_id}
+              idPrefix="misfiled"
+              suspect
+              suspectText={s.reason === "wrong_episode" ? t("Wrong episode") : t("Doesn't match")}
+              returning={returning.has(s.file.id)}
+              lastLeft={!returning.has(s.file.id) && lastLeft(s.file.id)}
+              onOverride={onOverride}
+            />
+          ))}
+        </div>
+      }
+    />
   );
 }

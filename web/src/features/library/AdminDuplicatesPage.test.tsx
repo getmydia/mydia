@@ -281,3 +281,257 @@ test("duplicates_page_is_admin_only", async () => {
   await waitFor(() => expect(screen.queryByText("Mark all for trash")).not.toBeInTheDocument());
   expect(document.getElementById("duplicates-groups")).toBeNull();
 });
+
+const SECOND_REFUSAL = {
+  ...REFUSAL,
+  subject_id: "00000000-0000-4000-8000-00000000e002",
+  label: "Other Show S01E05",
+  files: [
+    { ...REFUSAL.files[0], id: "00000000-0000-4000-8000-00000000f020" },
+    { ...REFUSAL.files[1], id: "00000000-0000-4000-8000-00000000f021" },
+  ],
+  suspects: ["00000000-0000-4000-8000-00000000f021"],
+};
+
+const reviewRadio = (id: string, kind: "leave" | "review", prefix = "duplicates") =>
+  document.getElementById(`${prefix}-${kind}-${id}`) as HTMLInputElement;
+
+test("duplicates_page_review_defaults_and_mark_flagged", async () => {
+  stubApi(base({ "POST /api/v1/library/duplicates/plan": plan([], [REFUSAL]) }));
+  renderApp("/admin/duplicates");
+  await screen.findByText("Show S01E02");
+
+  const attention = document.getElementById("duplicates-needs-attention")!;
+  expect(attention).toHaveTextContent("Files whose names don't match their item start on Review.");
+  expect(attention).toHaveTextContent(
+    "Sending a file to Review detaches it from the item, leaves it on disk, and holds it there until someone matches it.",
+  );
+  const own = REFUSAL.files[0].id;
+  const stray = REFUSAL.files[1].id;
+  expect(reviewRadio(stray, "review").checked).toBe(true);
+  expect(reviewRadio(stray, "leave").checked).toBe(false);
+  expect(reviewRadio(own, "leave").checked).toBe(true);
+  expect(reviewRadio(own, "review").disabled).toBe(true);
+  expect(document.getElementById(`duplicates-review-group-${EPISODE}`)).toHaveAttribute(
+    "title",
+    "Send 1 file to Review",
+  );
+  expect(document.getElementById("duplicates-review-selected")).toHaveTextContent(
+    "Send 1 file to Review",
+  );
+  expect(document.getElementById("duplicates-review-reset")).toBeNull();
+  expect(screen.getByText("1 to Review")).toBeInTheDocument();
+
+  fireEvent.click(reviewRadio(stray, "leave"));
+  expect(reviewRadio(stray, "leave").checked).toBe(true);
+  expect(document.getElementById("duplicates-review-reset")).not.toBeNull();
+  expect(document.getElementById(`duplicates-review-group-${EPISODE}`)).toBeDisabled();
+  expect(document.getElementById(`duplicates-review-group-${EPISODE}`)).toHaveAttribute(
+    "title",
+    "Send 0 files to Review",
+  );
+  expect(document.getElementById("duplicates-review-selected")).toBeDisabled();
+  expect(document.getElementById("duplicates-review-selected")).toHaveTextContent(
+    "Send 0 files to Review",
+  );
+  // With nothing returning, the group's other file may move onto Review.
+  expect(reviewRadio(own, "review").disabled).toBe(false);
+
+  fireEvent.click(document.getElementById("duplicates-review-reset")!);
+  expect(reviewRadio(stray, "review").checked).toBe(true);
+  expect(document.getElementById("duplicates-review-reset")).toBeNull();
+  expect(document.getElementById("duplicates-review-selected")).not.toBeDisabled();
+});
+
+test("duplicates_page_sends_a_refused_group_to_review", async () => {
+  let sent = false;
+  const calls = stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": () => (sent ? plan([]) : plan([], [REFUSAL])),
+      "POST /api/v1/library/duplicates/send-to-review": () => {
+        sent = true;
+        return { body: { returned: [REFUSAL.files[1]], failed: [], aborted: [] } };
+      },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  await screen.findByText("Show S01E02");
+
+  fireEvent.click(document.getElementById(`duplicates-review-group-${EPISODE}`)!);
+  expect(await screen.findByText("Sent 1 file from Show S01E02 to Review")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/library/duplicates/send-to-review")?.body).toEqual({
+    file_ids: [REFUSAL.files[1].id],
+  });
+  expect(document.getElementById("duplicates-open-review")).toHaveAttribute("href", "/review");
+  expect(document.getElementById("duplicates-undo")).toBeNull();
+  await waitFor(() => expect(document.getElementById(`duplicates-refusal-${EPISODE}`)).toBeNull());
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(document.getElementById("duplicates-undo-toast")).toBeNull();
+});
+
+test("duplicates_page_sends_partial_problems_with_a_flash", async () => {
+  stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": plan([], [REFUSAL]),
+      "POST /api/v1/library/duplicates/send-to-review": {
+        body: {
+          returned: [REFUSAL.files[1]],
+          failed: [{ id: REFUSAL.files[1].id, reason: "not_in_any_group" }],
+          aborted: [{ id: REFUSAL.files[0].id, reason: "would_leave_no_file" }],
+        },
+      },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  await screen.findByText("Show S01E02");
+  fireEvent.click(document.getElementById(`duplicates-review-group-${EPISODE}`)!);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "1 could not be moved. 1 was skipped by re-verification.",
+  );
+  expect(screen.getByText("Sent 1 file from Show S01E02 to Review")).toBeInTheDocument();
+});
+
+test("duplicates_page_review_modal_confirms_and_sends_all", async () => {
+  const calls = stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": plan([], [REFUSAL, SECOND_REFUSAL]),
+      "POST /api/v1/library/duplicates/send-to-review": {
+        body: {
+          returned: [REFUSAL.files[1], SECOND_REFUSAL.files[1]],
+          failed: [],
+          aborted: [],
+        },
+      },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  await screen.findByText("Show S01E02");
+  expect(document.getElementById("duplicates-review-selected")).toHaveTextContent(
+    "Send 2 files to Review",
+  );
+
+  fireEvent.click(document.getElementById("duplicates-review-selected")!);
+  const modal = await screen.findByRole("dialog");
+  expect(within(modal).getByText("Send 2 files from 2 items to Review?")).toBeInTheDocument();
+  expect(
+    within(modal).getByText(
+      "They stay on disk and wait in Review until someone matches them. Nothing is re-attached automatically.",
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(document.getElementById("duplicates-review-cancel")!);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/library/duplicates/send-to-review")).toBeUndefined();
+
+  fireEvent.click(document.getElementById("duplicates-review-selected")!);
+  await screen.findByRole("dialog");
+  fireEvent.click(document.getElementById("duplicates-review-confirm")!);
+  expect(await screen.findByText("Sent 2 files across 2 items to Review")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/library/duplicates/send-to-review")?.body).toEqual({
+    file_ids: [REFUSAL.files[1].id, SECOND_REFUSAL.files[1].id],
+  });
+  expect(document.getElementById("duplicates-open-review")).toHaveAttribute("href", "/review");
+  expect(document.getElementById("duplicates-undo")).toBeNull();
+});
+
+const MISFILED_ANCHORED = {
+  media_item_id: MOVIE,
+  title: "Garden",
+  file_count: 2,
+  nothing_binds: false,
+  suspects: [{ file: file(WORSE, "Other.Picture.1999.mkv", "720p", 10), reason: "unbound" }],
+};
+
+test("duplicates_page_sends_a_misfiled_item_to_review", async () => {
+  const calls = stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": plan([]),
+      "POST /api/v1/library/duplicates/misfiled/scan": { body: { findings: [MISFILED_ANCHORED] } },
+      "POST /api/v1/library/duplicates/misfiled/send-to-review": {
+        body: { returned: [MISFILED_ANCHORED.suspects[0].file], failed: [], aborted: [] },
+      },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  fireEvent.click(await screen.findByRole("button", { name: "Scan for misfiled files" }));
+  await screen.findByText("Garden");
+
+  expect(reviewRadio(WORSE, "review", "misfiled").checked).toBe(true);
+  expect(reviewRadio(WORSE, "leave", "misfiled").checked).toBe(false);
+  expect(document.getElementById("misfiled-send-all")).toHaveTextContent("Send 1 file to Review");
+  expect(document.getElementById(`misfiled-send-item-${MOVIE}`)).not.toBeDisabled();
+
+  fireEvent.click(reviewRadio(WORSE, "leave", "misfiled"));
+  expect(reviewRadio(WORSE, "leave", "misfiled").checked).toBe(true);
+  expect(document.getElementById(`misfiled-send-item-${MOVIE}`)).toBeDisabled();
+  expect(document.getElementById("misfiled-send-all")).toBeDisabled();
+  expect(document.getElementById("misfiled-send-all")).toHaveTextContent("Send 0 files to Review");
+  fireEvent.click(reviewRadio(WORSE, "review", "misfiled"));
+  expect(document.getElementById(`misfiled-send-item-${MOVIE}`)).not.toBeDisabled();
+
+  fireEvent.click(document.getElementById(`misfiled-send-item-${MOVIE}`)!);
+  expect(await screen.findByText("Sent 1 file from Misfiled to Review")).toBeInTheDocument();
+  expect(
+    calls.find((c) => c.path === "/api/v1/library/duplicates/misfiled/send-to-review")?.body,
+  ).toEqual({ file_ids: [WORSE] });
+  expect(document.getElementById("duplicates-open-review")).toHaveAttribute("href", "/review");
+  await waitFor(() => expect(document.getElementById(`misfiled-item-${MOVIE}`)).toBeNull());
+  expect(await screen.findByText("No misfiled files found.")).toBeInTheDocument();
+});
+
+test("duplicates_page_confirms_and_sends_all_misfiled_files", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  const calls = stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": plan([]),
+      "POST /api/v1/library/duplicates/misfiled/scan": { body: { findings: [MISFILED_ANCHORED] } },
+      "POST /api/v1/library/duplicates/misfiled/send-to-review": {
+        body: { returned: [MISFILED_ANCHORED.suspects[0].file], failed: [], aborted: [] },
+      },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  fireEvent.click(await screen.findByRole("button", { name: "Scan for misfiled files" }));
+  await screen.findByText("Garden");
+
+  fireEvent.click(document.getElementById("misfiled-send-all")!);
+  expect(confirm).toHaveBeenCalledWith(
+    "Send 1 file to Review? They stay on disk and wait in Review until someone matches them.",
+  );
+  expect(
+    calls.find((c) => c.path === "/api/v1/library/duplicates/misfiled/send-to-review"),
+  ).toBeUndefined();
+
+  fireEvent.click(document.getElementById("misfiled-send-all")!);
+  expect(await screen.findByText("Sent 1 file from Misfiled to Review")).toBeInTheDocument();
+  expect(
+    calls.filter((c) => c.path === "/api/v1/library/duplicates/misfiled/send-to-review"),
+  ).toHaveLength(1);
+  confirm.mockRestore();
+});
+
+test("duplicates_page_a_misfiled_item_that_nothing_binds_starts_on_leave", async () => {
+  const unbound = {
+    media_item_id: MOVIE,
+    title: "Garden",
+    file_count: 1,
+    nothing_binds: true,
+    suspects: [{ file: file(WORSE, "Other.Picture.1999.mkv", "720p", 10), reason: "unbound" }],
+  };
+  stubApi(
+    base({
+      "POST /api/v1/library/duplicates/plan": plan([]),
+      "POST /api/v1/library/duplicates/misfiled/scan": { body: { findings: [unbound] } },
+    }),
+  );
+  renderApp("/admin/duplicates");
+  fireEvent.click(await screen.findByRole("button", { name: "Scan for misfiled files" }));
+  await screen.findByText("Garden");
+  expect(reviewRadio(WORSE, "leave", "misfiled").checked).toBe(true);
+  expect(reviewRadio(WORSE, "review", "misfiled").disabled).toBe(true);
+  expect(document.getElementById(`misfiled-send-item-${MOVIE}`)).toBeDisabled();
+  expect(document.getElementById("misfiled-send-all")).toBeDisabled();
+  expect(reviewRadio(WORSE, "review", "misfiled").checked).toBe(false);
+});
