@@ -20,11 +20,16 @@ import { useT } from "../../../i18n";
 import { Hero, type HeroName } from "./Hero";
 
 /** A client-side link to any path, registered as a route or not; modified clicks keep the browser's behaviour. */
-export function AppLink({ to, onClick, ...rest }: { to: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
+export function AppLink({
+  to,
+  onClick,
+  ...rest
+}: { to: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   const router = useRouter();
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -44,7 +49,10 @@ export function AdminHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div id="admin-page-header" className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+    <div
+      id="admin-page-header"
+      className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
+    >
       <div>
         <h1 id="admin-page-title" className="text-3xl font-bold flex items-center gap-3">
           {title}
@@ -125,7 +133,10 @@ export function AdminList<T>({
     );
   }
   return (
-    <div id={id} className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300">
+    <div
+      id={id}
+      className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300"
+    >
       {items.map((item) => row(item))}
     </div>
   );
@@ -155,7 +166,9 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">{title}</div>
+          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">
+            {title}
+          </div>
           {descriptor && <div className="text-xs opacity-60 mt-1 truncate">{descriptor}</div>}
           {details && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
@@ -193,7 +206,15 @@ type RowActionProps = {
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "disabled" | "className" | "type">;
 
 /** `row_action/1`: an icon-only action; a disabled one with a reason sits in a tooltip wrapper. */
-export function RowAction({ icon, title, disabled, disabledReason, destructive, loading, ...rest }: RowActionProps) {
+export function RowAction({
+  icon,
+  title,
+  disabled,
+  disabledReason,
+  destructive,
+  loading,
+  ...rest
+}: RowActionProps) {
   const off = Boolean(disabled || loading);
   const button = (
     <button
@@ -209,12 +230,19 @@ export function RowAction({ icon, title, disabled, disabledReason, destructive, 
       disabled={off}
       {...rest}
     >
-      {loading ? <span className="loading loading-spinner loading-xs" /> : <Hero name={icon} className="w-4 h-4" />}
+      {loading ? (
+        <span className="loading loading-spinner loading-xs" />
+      ) : (
+        <Hero name={icon} className="w-4 h-4" />
+      )}
     </button>
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );
@@ -247,11 +275,24 @@ export function EnvLockBadge({ tip }: { tip?: string }) {
 }
 
 /** `config_source_badge/1`: the ENV / DB / YAML / Default badge beside a configurable value. */
-export function ConfigSourceBadge({ source, size = "sm" }: { source: "env" | "database" | "yaml" | "default"; size?: "sm" | "xs" }) {
+export function ConfigSourceBadge({
+  source,
+  size = "sm",
+}: {
+  source: "env" | "database" | "yaml" | "default";
+  size?: "sm" | "xs";
+}) {
   const t = useT();
-  const tone = { env: "badge-info", database: "badge-primary", yaml: "badge-secondary", default: "badge-ghost" }[source];
+  const tone = {
+    env: "badge-info",
+    database: "badge-primary",
+    yaml: "badge-secondary",
+    default: "badge-ghost",
+  }[source];
   const label = { env: "ENV", database: "DB", yaml: "YAML", default: t("Default") }[source];
-  return <span className={`badge ${size === "xs" ? "badge-xs" : "badge-sm"} ${tone}`}>{label}</span>;
+  return (
+    <span className={`badge ${size === "xs" ? "badge-xs" : "badge-sm"} ${tone}`}>{label}</span>
+  );
 }
 
 /** `admin_modal/1`: the one modal shell every admin page uses. */
@@ -289,7 +330,13 @@ export function AdminModal({
   const tile = tone === "error" ? "bg-error/20" : "bg-primary/20";
   const iconTone = tone === "error" ? "text-error" : "text-primary";
   return (
-    <div id={id} className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+    <div
+      id={id}
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+    >
       <div
         className={[
           "modal-box flex flex-col overflow-hidden",
@@ -300,7 +347,9 @@ export function AdminModal({
       >
         <div className="flex items-center justify-between gap-3 mb-5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tile}`}>
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tile}`}
+            >
               <Hero name={icon} className={`w-5 h-5 ${iconTone}`} />
             </div>
             <div className="min-w-0">
@@ -337,7 +386,11 @@ export function AdminModal({
 
 /** `admin_modal_actions/1`: the bordered, sticky button row at the bottom of an `AdminModal`. */
 export function AdminModalActions({ children }: { children: ReactNode }) {
-  return <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">{children}</div>;
+  return (
+    <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">
+      {children}
+    </div>
+  );
 }
 
 /** `segmented_control/1`: a join of toggle buttons. */
@@ -378,8 +431,10 @@ export function SegmentedControl<V extends string>({
 }
 
 const INPUT_CLASS = "w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
-const SELECT_CLASS = "w-full select bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
-const TEXTAREA_CLASS = "w-full textarea bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
+const SELECT_CLASS =
+  "w-full select bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
+const TEXTAREA_CLASS =
+  "w-full textarea bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
 const LABEL_CLASS = "label mb-1 text-sm font-medium text-base-content/80 whitespace-normal";
 
 function FieldErrors({ errors }: { errors?: readonly string[] }) {
@@ -395,7 +450,12 @@ function FieldErrors({ errors }: { errors?: readonly string[] }) {
   );
 }
 
-type CommonField = { label?: string; errors?: readonly string[]; hint?: string; containerClass?: string };
+type CommonField = {
+  label?: string;
+  errors?: readonly string[];
+  hint?: string;
+  containerClass?: string;
+};
 
 /** Core components' `input/1` for text, number, password, url and the like. */
 export function FormInput({
@@ -410,7 +470,12 @@ export function FormInput({
     <div className={containerClass}>
       <label>
         {label && <span className={LABEL_CLASS}>{label}</span>}
-        <input className={[className ?? INPUT_CLASS, errors?.length ? "input-error" : ""].filter(Boolean).join(" ")} {...rest} />
+        <input
+          className={[className ?? INPUT_CLASS, errors?.length ? "input-error" : ""]
+            .filter(Boolean)
+            .join(" ")}
+          {...rest}
+        />
       </label>
       {hint && !errors?.length && <p className="mt-1.5 text-xs text-base-content/50">{hint}</p>}
       <FieldErrors errors={errors} />
@@ -432,7 +497,12 @@ export function FormSelect({
     <div className={containerClass}>
       <label>
         {label && <span className={LABEL_CLASS}>{label}</span>}
-        <select className={[className ?? SELECT_CLASS, errors?.length ? "select-error" : ""].filter(Boolean).join(" ")} {...rest}>
+        <select
+          className={[className ?? SELECT_CLASS, errors?.length ? "select-error" : ""]
+            .filter(Boolean)
+            .join(" ")}
+          {...rest}
+        >
           {children}
         </select>
       </label>
@@ -455,7 +525,12 @@ export function FormTextarea({
     <div className={containerClass}>
       <label>
         {label && <span className={LABEL_CLASS}>{label}</span>}
-        <textarea className={[className ?? TEXTAREA_CLASS, errors?.length ? "textarea-error" : ""].filter(Boolean).join(" ")} {...rest} />
+        <textarea
+          className={[className ?? TEXTAREA_CLASS, errors?.length ? "textarea-error" : ""]
+            .filter(Boolean)
+            .join(" ")}
+          {...rest}
+        />
       </label>
       {hint && !errors?.length && <p className="mt-1.5 text-xs text-base-content/50">{hint}</p>}
       <FieldErrors errors={errors} />

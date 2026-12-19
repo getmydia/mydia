@@ -71,7 +71,8 @@ export function sortValues(type: TitleType): string[] {
 /** `RegionalSources.default_sort/2`: what a country source sorts by when the user has not picked one. */
 export function defaultSourceSort(source: string | undefined, type: TitleType): string {
   if (source === "coming_soon") return "primary_release_date.asc";
-  if (source?.startsWith("service-")) return type === "tv_show" ? "first_air_date.desc" : "primary_release_date.desc";
+  if (source?.startsWith("service-"))
+    return type === "tv_show" ? "first_air_date.desc" : "primary_release_date.desc";
   return DEFAULT_SORT;
 }
 
@@ -93,7 +94,8 @@ function year(v: unknown): number | undefined {
 
 /** Normalises a raw search; unknown values are dropped, a reversed year range is swapped. */
 export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
-  const type: MediaType = raw.type === "tv_show" ? "tv_show" : raw.type === "person" ? "person" : "movie";
+  const type: MediaType =
+    raw.type === "tv_show" ? "tv_show" : raw.type === "person" ? "person" : "movie";
   const out: DiscoverSearch = {};
   if (type !== "movie") out.type = type;
   const q = text(raw.q);
@@ -104,7 +106,9 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
   if (
     category &&
     category !== "trending" &&
-    (category === "discover" || category === "home" || categories(type).includes(category as Category))
+    (category === "discover" ||
+      category === "home" ||
+      categories(type).includes(category as Category))
   )
     out.category = category as DiscoverSearch["category"];
   const source = text(raw.source);
@@ -123,7 +127,8 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
   if (from !== undefined) out.year_from = from;
   if (to !== undefined) out.year_to = to;
   const rating = Number(text(raw.rating));
-  if (text(raw.rating) && Number.isFinite(rating) && rating >= 0 && rating <= 10) out.rating = rating;
+  if (text(raw.rating) && Number.isFinite(rating) && rating >= 0 && rating <= 10)
+    out.rating = rating;
   const sort = text(raw.sort);
   // A country source has its own default sort, so popularity is explicit there.
   const defaultSort = defaultSourceSort(out.source, type);
@@ -131,7 +136,8 @@ export function discoverSearch(raw: Record<string, unknown>): DiscoverSearch {
   return out;
 }
 
-export const mediaType = (s: DiscoverSearch): TitleType => (s.type === "tv_show" ? "tv_show" : "movie");
+export const mediaType = (s: DiscoverSearch): TitleType =>
+  s.type === "tv_show" ? "tv_show" : "movie";
 
 export const isPeople = (s: DiscoverSearch): boolean => s.type === "person";
 
@@ -144,7 +150,10 @@ export const filtersActive = (s: DiscoverSearch) =>
   s.rating !== undefined;
 
 /** The category shown: search, discover when filtered, else the tab. */
-export function effectiveCategory(s: DiscoverSearch, homeCountry: string | null = null): Category | "search" {
+export function effectiveCategory(
+  s: DiscoverSearch,
+  homeCountry: string | null = null,
+): Category | "search" {
   if (s.category === "home") {
     // A saved country opens the tab; without one the link is an unknown category.
     if (homeCountry && !s.q) return "home";

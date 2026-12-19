@@ -14,7 +14,10 @@ test("play_movie_direct_and_record_progress", async ({ page }) => {
   // The file is H.264 and AAC in mp4, which this browser plays as is.
   const video = page.locator(`video#video-movie-${MATRIX}`);
   await expect(page.getByText("Direct", { exact: true })).toBeVisible();
-  await expect(video).toHaveAttribute("src", new RegExp(`/api/v1/stream/movie/${MATRIX}\\?strategy=DIRECT_PLAY$`));
+  await expect(video).toHaveAttribute(
+    "src",
+    new RegExp(`/api/v1/stream/movie/${MATRIX}\\?strategy=DIRECT_PLAY$`),
+  );
   await page.waitForFunction((id) => {
     const v = document.querySelector<HTMLVideoElement>(`video#video-movie-${id}`);
     return !!v && v.currentTime > 1;
@@ -22,7 +25,10 @@ test("play_movie_direct_and_record_progress", async ({ page }) => {
 
   // Leaving the page saves where it got to; the listing's card shows the bar.
   await page.locator(`a[href="/media/${MATRIX}"]`).click();
-  await page.getByRole("link", { name: /^Movies/ }).first().click();
+  await page
+    .getByRole("link", { name: /^Movies/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/movies/);
   const card = page.locator(`#grid-item-${MATRIX}`);
   await expect(card.getByTestId("progress-bar")).toBeVisible();
@@ -34,7 +40,11 @@ test("dashboard_shows_active_hls_session", async ({ page }) => {
   // session an earlier test left behind counts: compare against the count
   // before the HLS session starts.
   const listed = async () =>
-    ((await (await page.request.get("/api/v1/streaming/dashboard")).json()) as { sessions: unknown[] }).sessions.length;
+    (
+      (await (await page.request.get("/api/v1/streaming/dashboard")).json()) as {
+        sessions: unknown[];
+      }
+    ).sessions.length;
   const before = await listed();
 
   const started = await page.request.post("/api/v1/hls/start", {

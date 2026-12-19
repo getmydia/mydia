@@ -11,13 +11,21 @@ const COPIED_MS = 2_000;
  * "Copy stream link": asks for a signed link to the file and puts its absolute
  * URL on the clipboard, for VLC, mpv or Infuse.
  */
-export function CopyStreamLink({ fileId, className = "btn btn-ghost btn-sm gap-1" }: { fileId: string; className?: string }) {
+export function CopyStreamLink({
+  fileId,
+  className = "btn btn-ghost btn-sm gap-1",
+}: {
+  fileId: string;
+  className?: string;
+}) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const link = useMutation({
     mutationFn: async () => {
-      const { data, error } = await api.POST("/api/v1/streaming/stream-link", { body: { media_file_id: fileId } });
+      const { data, error } = await api.POST("/api/v1/streaming/stream-link", {
+        body: { media_file_id: fileId },
+      });
       if (error || !data) throw new Error("could not create the stream link", { cause: error });
       await navigator.clipboard.writeText(new URL(data.url, window.location.origin).href);
     },
@@ -36,11 +44,15 @@ export function CopyStreamLink({ fileId, className = "btn btn-ghost btn-sm gap-1
       id={`stream-link-${fileId}`}
       className={className}
       disabled={link.isPending}
-      title={t("Copy a link to paste into VLC, mpv or Infuse. Anyone with it can stream this file.")}
+      title={t(
+        "Copy a link to paste into VLC, mpv or Infuse. Anyone with it can stream this file.",
+      )}
       onClick={() => link.mutate()}
     >
       <Icon name={copied ? "check" : "link"} className="h-4 w-4" />
-      <span aria-live="polite">{copied ? t("Copied") : failed ? t("Could not copy the link") : t("Copy stream link")}</span>
+      <span aria-live="polite">
+        {copied ? t("Copied") : failed ? t("Could not copy the link") : t("Copy stream link")}
+      </span>
     </button>
   );
 }

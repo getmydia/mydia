@@ -57,7 +57,9 @@ export function SectionPage() {
             <div id="section-rules-error" role="alert" className="alert alert-warning mt-3">
               <HeroIcon name="exclamation-triangle" className="h-5 w-5" />
               <span>
-                {t("This section's rules can't be read, so it has nothing to show. Edit the collection to fix them.")}
+                {t(
+                  "This section's rules can't be read, so it has nothing to show. Edit the collection to fix them.",
+                )}
               </span>
               <Link to="/collections/$id" params={{ id: section.id }} className="btn btn-sm">
                 {t("Edit rules")}
@@ -78,7 +80,9 @@ export function SectionPage() {
           ),
         }}
       />
-      {settings && <SectionSettings section={section} onClose={() => setSettings(false)} onFlash={setFlash} />}
+      {settings && (
+        <SectionSettings section={section} onClose={() => setSettings(false)} onFlash={setFlash} />
+      )}
     </>
   );
 }
@@ -106,7 +110,11 @@ function SectionSettings({
     mutationFn: async () => {
       const { error, response } = await api.PATCH("/api/v1/collections/sections/{id}", {
         params: { path: { id: section.id } },
-        body: { name, sidebar_icon: icon || null, exclusive: exclusive && section.exclusive_eligible },
+        body: {
+          name,
+          sidebar_icon: icon || null,
+          exclusive: exclusive && section.exclusive_eligible,
+        },
       });
       checkStatus(response, error);
     },
@@ -119,7 +127,9 @@ function SectionSettings({
   });
   const unpin = useMutation({
     mutationFn: async () => {
-      const { error, response } = await api.DELETE("/api/v1/collections/{id}/pin", { params: { path: { id: section.id } } });
+      const { error, response } = await api.DELETE("/api/v1/collections/{id}/pin", {
+        params: { path: { id: section.id } },
+      });
       checkStatus(response, error);
     },
     onSuccess: () => {
@@ -141,13 +151,24 @@ function SectionSettings({
       title={t("Section settings")}
       actions={
         <>
-          <button id="unpin-section" type="button" className="btn btn-ghost text-error" disabled={unpin.isPending} onClick={() => unpin.mutate()}>
+          <button
+            id="unpin-section"
+            type="button"
+            className="btn btn-ghost text-error"
+            disabled={unpin.isPending}
+            onClick={() => unpin.mutate()}
+          >
             {t("Remove from sidebar")}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" form="section-settings-form" className="btn btn-primary" disabled={save.isPending}>
+          <button
+            type="submit"
+            form="section-settings-form"
+            className="btn btn-primary"
+            disabled={save.isPending}
+          >
             {t("Save")}
           </button>
         </>
@@ -156,11 +177,20 @@ function SectionSettings({
       <form id="section-settings-form" onSubmit={submit} className="space-y-3">
         <label className="form-control">
           <span className="label py-1 text-sm font-medium">{t("Name")}</span>
-          <input type="text" className="input input-bordered w-full" value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            type="text"
+            className="input input-bordered w-full"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label className="form-control">
           <span className="label py-1 text-sm font-medium">{t("Icon")}</span>
-          <select className="select select-bordered w-full" value={icon} onChange={(e) => setIcon(e.target.value)}>
+          <select
+            className="select select-bordered w-full"
+            value={icon}
+            onChange={(e) => setIcon(e.target.value)}
+          >
             {!icons.includes(icon) && <option value={icon}>{icon}</option>}
             {icons.map((i) => (
               <option key={i} value={i}>

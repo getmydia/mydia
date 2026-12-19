@@ -48,15 +48,19 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
     view = "imported";
     status = null;
   }
-  const parsedTab: QueueTab = tab === "issues" ? "issues" : tab === "external" ? "external" : "downloads";
-  const parsedView: QueueView = view === "imported" ? "imported" : view === "all" ? "all" : "active";
+  const parsedTab: QueueTab =
+    tab === "issues" ? "issues" : tab === "external" ? "external" : "downloads";
+  const parsedView: QueueView =
+    view === "imported" ? "imported" : view === "all" ? "all" : "active";
   return {
     tab: parsedTab,
     view: parsedView,
     q: text(raw.q),
     client: text(raw.client),
     status:
-      parsedTab === "downloads" && parsedView === "active" && (STATUS_KEYS as readonly string[]).includes(status ?? "")
+      parsedTab === "downloads" &&
+      parsedView === "active" &&
+      (STATUS_KEYS as readonly string[]).includes(status ?? "")
         ? (status as StatusKey)
         : null,
     kind: parsedTab === "issues" ? parseIssueKind(text(raw.kind)) : null,

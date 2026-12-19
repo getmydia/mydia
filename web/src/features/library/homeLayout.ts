@@ -62,7 +62,8 @@ export function resolveWidgets(role: string | null | undefined, stored: unknown)
   const allowed = new Set(available(role).map((w) => w.key as string));
   const out: WidgetKey[] = [];
   for (const key of stored) {
-    if (typeof key === "string" && allowed.has(key) && !out.includes(key as WidgetKey)) out.push(key as WidgetKey);
+    if (typeof key === "string" && allowed.has(key) && !out.includes(key as WidgetKey))
+      out.push(key as WidgetKey);
   }
   return out;
 }

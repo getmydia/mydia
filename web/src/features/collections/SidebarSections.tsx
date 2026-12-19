@@ -19,7 +19,11 @@ export function SidebarSections({ Link }: { Link: (props: LinkProps) => React.Re
           <Link id={`nav-section-${s.id}`} to={`/sections/${s.id}`}>
             <HeroIcon name={s.sidebar_icon || "hero-squares-2x2"} className="h-4 w-4" />
             <span className="flex-1">{s.name}</span>
-            <span id={`nav-section-count-${s.id}`} className="text-xs tabular-nums text-base-content/50" aria-hidden="true">
+            <span
+              id={`nav-section-count-${s.id}`}
+              className="text-xs tabular-nums text-base-content/50"
+              aria-hidden="true"
+            >
               {s.count}
             </span>
           </Link>

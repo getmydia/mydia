@@ -8,7 +8,8 @@ import { createAppRouter } from "../router";
 /** A recorded API call: method, path (with query) and parsed JSON body. */
 export type Call = { method: string; path: string; body: unknown; headers: Headers };
 
-type Reply = { status?: number; body?: unknown } | ((call: Call) => { status?: number; body?: unknown });
+type Reply =
+  { status?: number; body?: unknown } | ((call: Call) => { status?: number; body?: unknown });
 
 /**
  * Stubs `fetch` with a table keyed by `"<METHOD> <pathname>"`. A value that is

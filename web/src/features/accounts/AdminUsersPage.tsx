@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal, check, failureText, formatDate } from "./adminUi";
+import { check, type Flash, FlashBanner, failureText, formatDate, Modal } from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
 
 type AdminUser = components["schemas"]["AdminUser"];
@@ -15,12 +15,22 @@ type RequestStats = components["schemas"]["UserRequestStats"];
 
 const ROLES: Role[] = ["guest", "readonly", "user", "admin"];
 /** `Mydia.Media.MediaCategory.all/0`. */
-const CATEGORIES = ["movie", "tv_show", "anime_movie", "anime_series", "cartoon_movie", "cartoon_series"] as const;
+const CATEGORIES = [
+  "movie",
+  "tv_show",
+  "anime_movie",
+  "anime_series",
+  "cartoon_movie",
+  "cartoon_series",
+] as const;
 const AGES = [0, 7, 12, 14, 16, 18] as const;
 
 /** `User.label/1`: the username, else the display name, else the email. */
-const label = (u: { display_name?: string | null; username?: string | null; email?: string | null }) =>
-  u.username || u.display_name || u.email || "";
+const label = (u: {
+  display_name?: string | null;
+  username?: string | null;
+  email?: string | null;
+}) => u.username || u.display_name || u.email || "";
 
 registerEventInvalidations("accounts.restrictions_changed", [["admin", "users"]]);
 
@@ -115,10 +125,15 @@ export function AdminUsersPage() {
   };
 
   const roleLabel = (role: string) =>
-    ({ admin: t("Admin"), user: t("User"), readonly: t("Read Only"), guest: t("Guest") })[role] ?? role;
+    ({ admin: t("Admin"), user: t("User"), readonly: t("Read Only"), guest: t("Guest") })[role] ??
+    role;
   const roleBadge = (role: string) =>
-    ({ admin: "badge-error", user: "badge-primary", readonly: "badge-info", guest: "badge-warning" })[role] ??
-    "badge-ghost";
+    ({
+      admin: "badge-error",
+      user: "badge-primary",
+      readonly: "badge-info",
+      guest: "badge-warning",
+    })[role] ?? "badge-ghost";
   const adminCount = users.data?.filter((u) => u.role === "admin").length ?? 0;
   const lastAdmin = (user: AdminUser) => user.role === "admin" && adminCount <= 1;
 
@@ -169,7 +184,9 @@ export function AdminUsersPage() {
             className="select select-bordered"
             aria-label={t("Filter by role")}
             value={search.role ?? "all"}
-            onChange={(e) => setSearch({ role: e.target.value === "all" ? undefined : (e.target.value as Role) })}
+            onChange={(e) =>
+              setSearch({ role: e.target.value === "all" ? undefined : (e.target.value as Role) })
+            }
           >
             <option value="all">{t("All Roles")}</option>
             {[...ROLES].reverse().map((r) => (
@@ -195,7 +212,11 @@ export function AdminUsersPage() {
               return (
                 <>
                   <span className="font-mono text-sm">
-                    {u.auth_type === "both" ? t("Local + SSO") : u.auth_type === "oidc" ? "OIDC" : t("Local")}
+                    {u.auth_type === "both"
+                      ? t("Local + SSO")
+                      : u.auth_type === "oidc"
+                        ? "OIDC"
+                        : t("Local")}
                   </span>
                   {secondFactor && " "}
                   {secondFactor && (
@@ -223,11 +244,15 @@ export function AdminUsersPage() {
           },
           {
             label: t("Role"),
-            cell: (u) => <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(u.role)}</span>,
+            cell: (u) => (
+              <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(u.role)}</span>
+            ),
           },
           {
             label: t("Last Login"),
-            cell: (u) => <span className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</span>,
+            cell: (u) => (
+              <span className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</span>
+            ),
           },
           {
             label: t("Statistics"),
@@ -238,7 +263,11 @@ export function AdminUsersPage() {
           const secondFactor = u.has_totp || u.passkey_count > 0;
           return (
             <>
-              <RowAction icon="pencil" title={t("Edit role")} onClick={() => setDialog({ kind: "role", user: u })} />
+              <RowAction
+                icon="pencil"
+                title={t("Edit role")}
+                onClick={() => setDialog({ kind: "role", user: u })}
+              />
               {u.auth_type !== "oidc" && (
                 <RowAction
                   id={`reset-password-${u.id}`}
@@ -277,7 +306,11 @@ export function AdminUsersPage() {
       />
 
       {dialog?.kind === "create" && (
-        <CreateUserModal onClose={() => setDialog(null)} onChanged={() => void refresh()} onFlash={setFlash} />
+        <CreateUserModal
+          onClose={() => setDialog(null)}
+          onChanged={() => void refresh()}
+          onFlash={setFlash}
+        />
       )}
       {dialog?.kind === "role" && (
         <RoleModal
@@ -290,10 +323,42 @@ export function AdminUsersPage() {
           onFail={fail}
         />
       )}
-      {dialog?.kind === "password" && <ResetPasswordModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
-      {dialog?.kind === "twofa" && <ResetTwoFactorModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
-      {dialog?.kind === "access" && <AccessModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
-      {dialog?.kind === "delete" && <DeleteModal user={dialog.user} onClose={() => setDialog(null)} onDone={done} onNotify={notify} onFail={fail} />}
+      {dialog?.kind === "password" && (
+        <ResetPasswordModal
+          user={dialog.user}
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onNotify={notify}
+          onFail={fail}
+        />
+      )}
+      {dialog?.kind === "twofa" && (
+        <ResetTwoFactorModal
+          user={dialog.user}
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onNotify={notify}
+          onFail={fail}
+        />
+      )}
+      {dialog?.kind === "access" && (
+        <AccessModal
+          user={dialog.user}
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onNotify={notify}
+          onFail={fail}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <DeleteModal
+          user={dialog.user}
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onNotify={notify}
+          onFail={fail}
+        />
+      )}
     </AdminPage>
   );
 }
@@ -368,7 +433,17 @@ function Actions({ onClose, children }: { onClose: () => void; children: ReactNo
   );
 }
 
-function GeneratedPassword({ heading, name, password, onDone }: { heading: string; name: string; password?: string | null; onDone: () => void }) {
+function GeneratedPassword({
+  heading,
+  name,
+  password,
+  onDone,
+}: {
+  heading: string;
+  name: string;
+  password?: string | null;
+  onDone: () => void;
+}) {
   const t = useT();
   return (
     <>
@@ -376,7 +451,9 @@ function GeneratedPassword({ heading, name, password, onDone }: { heading: strin
         <div className="flex-1">
           <div className="font-semibold">{heading}</div>
           <div className="mt-1 text-sm">
-            {password ? t("Save the password below - it won't be shown again.") : t("The password has been updated.")}
+            {password
+              ? t("Save the password below - it won't be shown again.")
+              : t("The password has been updated.")}
           </div>
         </div>
       </div>
@@ -398,7 +475,13 @@ function GeneratedPassword({ heading, name, password, onDone }: { heading: strin
   );
 }
 
-function PasswordModeToggle({ mode, onChange }: { mode: PasswordMode; onChange: (m: PasswordMode) => void }) {
+function PasswordModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: PasswordMode;
+  onChange: (m: PasswordMode) => void;
+}) {
   const t = useT();
   return (
     <div className="mb-4 mt-6">
@@ -489,7 +572,11 @@ function CreateUserModal({
   };
 
   return (
-    <Modal id="create-user" title={t("Create Local User")} onClose={generated ? undefined : onClose}>
+    <Modal
+      id="create-user"
+      title={t("Create Local User")}
+      onClose={generated ? undefined : onClose}
+    >
       {generated ? (
         <GeneratedPassword
           heading={t("User created successfully!")}
@@ -521,7 +608,11 @@ function CreateUserModal({
           </label>
           <label className="form-control mt-4 w-full">
             <span className="label-text mb-1 block">{t("Role")}</span>
-            <select className="select select-bordered w-full" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <select
+              className="select select-bordered w-full"
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+            >
               <option value="guest">{t("Guest")}</option>
               <option value="readonly">{t("Read Only")}</option>
               <option value="user">{t("User")}</option>
@@ -594,7 +685,11 @@ function RoleModal({
       onFail(
         failureText(
           e,
-          { "This is the only admin. Promote another user to admin first.": t("This is the only admin. Promote another user to admin first.") },
+          {
+            "This is the only admin. Promote another user to admin first.": t(
+              "This is the only admin. Promote another user to admin first.",
+            ),
+          },
           t("Failed to update user role"),
         ),
       ),
@@ -633,7 +728,11 @@ function RoleModal({
           </p>
         )}
         <Actions onClose={onClose}>
-          <button type="submit" className="btn btn-primary" disabled={change.isPending || isLastAdmin}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={change.isPending || isLastAdmin}
+          >
             {t("Update Role")}
           </button>
         </Actions>
@@ -668,7 +767,11 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
     },
     gcTime: 0,
     onSuccess: (generated) => {
-      onNotify(generated ? t("Password reset! Save the password shown below.") : t("Password reset successfully."));
+      onNotify(
+        generated
+          ? t("Password reset! Save the password shown below.")
+          : t("Password reset successfully."),
+      );
     },
     onError: (e: Error) => {
       if (e.message === "This user has no local password to reset") {
@@ -680,7 +783,11 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
   // Stays open to show the password once.
   if (result !== undefined) {
     return (
-      <Modal id="reset-password" title={t("Reset Password")} subtitle={t("Reset password for %{user}", { user: label(user) })}>
+      <Modal
+        id="reset-password"
+        title={t("Reset Password")}
+        subtitle={t("Reset password for %{user}", { user: label(user) })}
+      >
         <GeneratedPassword
           heading={t("Password reset successfully!")}
           name={t("New Password")}
@@ -729,7 +836,9 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
               />
             </label>
             <div className="alert alert-warning mt-4">
-              <span className="text-sm">{t("The old password will no longer work after reset.")}</span>
+              <span className="text-sm">
+                {t("The old password will no longer work after reset.")}
+              </span>
             </div>
           </>
         ) : (
@@ -762,14 +871,24 @@ function ResetTwoFactorModal({ user, onClose, onDone, onFail }: ModalProps) {
     onError: () => onFail(t("An error occurred")),
   });
   return (
-    <Modal id="reset-2fa" title={t("Reset two-factor authentication")} subtitle={label(user)} onClose={onClose}>
+    <Modal
+      id="reset-2fa"
+      title={t("Reset two-factor authentication")}
+      subtitle={label(user)}
+      onClose={onClose}
+    >
       <p className="text-sm">
         {t(
           "Turn off two-factor authentication for this user? This removes their authenticator app and all their passkeys. They will sign in with only their password until they set it up again.",
         )}
       </p>
       <Actions onClose={onClose}>
-        <button type="button" className="btn btn-warning" disabled={reset.isPending} onClick={() => reset.mutate()}>
+        <button
+          type="button"
+          className="btn btn-warning"
+          disabled={reset.isPending}
+          onClick={() => reset.mutate()}
+        >
           {t("Reset two-factor authentication")}
         </button>
       </Actions>
@@ -807,7 +926,12 @@ function DeleteModal({ user, onClose, onDone, onFail }: ModalProps) {
         </span>
       </div>
       <Actions onClose={onClose}>
-        <button type="button" className="btn btn-error" disabled={remove.isPending} onClick={() => remove.mutate()}>
+        <button
+          type="button"
+          className="btn btn-error"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate()}
+        >
           {t("Delete User")}
         </button>
       </Actions>
@@ -817,7 +941,9 @@ function DeleteModal({ user, onClose, onDone, onFail }: ModalProps) {
 
 function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
   const t = useT();
-  const [categories, setCategories] = useState<string[]>(user.restrictions.allowed_categories ?? []);
+  const [categories, setCategories] = useState<string[]>(
+    user.restrictions.allowed_categories ?? [],
+  );
   const [age, setAge] = useState<string>(user.restrictions.max_content_age?.toString() ?? "");
 
   const known = {
@@ -881,7 +1007,11 @@ function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
                 className="btn"
                 aria-label={categoryLabel[c]}
                 checked={categories.includes(c)}
-                onChange={(e) => setCategories(e.target.checked ? [...categories, c] : categories.filter((x) => x !== c))}
+                onChange={(e) =>
+                  setCategories(
+                    e.target.checked ? [...categories, c] : categories.filter((x) => x !== c),
+                  )
+                }
               />
             ))}
           </div>
@@ -903,7 +1033,12 @@ function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
           </select>
         </fieldset>
         <div className="modal-action">
-          <button type="button" className="btn btn-ghost" disabled={clear.isPending} onClick={() => clear.mutate()}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={clear.isPending}
+            onClick={() => clear.mutate()}
+          >
             {t("Remove all restrictions")}
           </button>
           <button type="button" className="btn" onClick={onClose}>

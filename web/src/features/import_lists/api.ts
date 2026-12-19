@@ -103,8 +103,14 @@ export async function createImportList(body: CreateImportListInput): Promise<Imp
   return data;
 }
 
-export async function updateImportList(id: string, body: UpdateImportListInput): Promise<ImportList> {
-  const { data, error, response } = await api.PATCH("/api/v1/import-lists/{id}", { ...listParam(id), body });
+export async function updateImportList(
+  id: string,
+  body: UpdateImportListInput,
+): Promise<ImportList> {
+  const { data, error, response } = await api.PATCH("/api/v1/import-lists/{id}", {
+    ...listParam(id),
+    body,
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not update import list");
   return data;
@@ -116,7 +122,10 @@ export async function deleteImportList(id: string): Promise<void> {
 }
 
 export async function toggleImportList(id: string): Promise<ImportList> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/{id}/toggle", listParam(id));
+  const { data, error, response } = await api.POST(
+    "/api/v1/import-lists/{id}/toggle",
+    listParam(id),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not toggle import list");
   return data;
@@ -133,7 +142,10 @@ export async function syncAllImportLists(): Promise<number> {
   return data?.count ?? 0;
 }
 
-export async function createImportListFromPreset(presetId: string, autoAdd: boolean): Promise<ImportList> {
+export async function createImportListFromPreset(
+  presetId: string,
+  autoAdd: boolean,
+): Promise<ImportList> {
   const { data, error, response } = await api.POST("/api/v1/import-lists/presets/{preset_id}", {
     params: { path: { preset_id: presetId } },
     body: { auto_add: autoAdd },
@@ -143,36 +155,55 @@ export async function createImportListFromPreset(presetId: string, autoAdd: bool
   return data;
 }
 
-export async function testImportListConnection(input: TestConnectionInput): Promise<TestConnectionResult> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/test-connection", { body: input });
+export async function testImportListConnection(
+  input: TestConnectionInput,
+): Promise<TestConnectionResult> {
+  const { data, error, response } = await api.POST("/api/v1/import-lists/test-connection", {
+    body: input,
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not test import list");
   return data;
 }
 
 export async function addImportListItem(listId: string, itemId: string): Promise<ImportListItem> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/{id}/items/{item_id}/add", itemParam(listId, itemId));
+  const { data, error, response } = await api.POST(
+    "/api/v1/import-lists/{id}/items/{item_id}/add",
+    itemParam(listId, itemId),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not add item");
   return data;
 }
 
 export async function resetImportListItem(listId: string, itemId: string): Promise<ImportListItem> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/{id}/items/{item_id}/reset", itemParam(listId, itemId));
+  const { data, error, response } = await api.POST(
+    "/api/v1/import-lists/{id}/items/{item_id}/reset",
+    itemParam(listId, itemId),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not reset item");
   return data;
 }
 
-export async function ignoreImportListItem(listId: string, itemId: string): Promise<ImportListItem> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/{id}/items/{item_id}/ignore", itemParam(listId, itemId));
+export async function ignoreImportListItem(
+  listId: string,
+  itemId: string,
+): Promise<ImportListItem> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/import-lists/{id}/items/{item_id}/ignore",
+    itemParam(listId, itemId),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not ignore item");
   return data;
 }
 
 export async function addAllPendingImportListItems(listId: string): Promise<AddPendingStats> {
-  const { data, error, response } = await api.POST("/api/v1/import-lists/{id}/items/add-pending", listParam(listId));
+  const { data, error, response } = await api.POST(
+    "/api/v1/import-lists/{id}/items/add-pending",
+    listParam(listId),
+  );
   check(response.ok, error);
   return data ?? { added: 0, failed: 0 };
 }

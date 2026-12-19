@@ -17,18 +17,18 @@ import {
   type ManualSearchRequest,
   type ManualSearchResponse,
   type ManualSearchResult,
-  type PriorAttempt,
   manualGrab,
   manualSearch,
+  type PriorAttempt,
 } from "./api";
 import {
   formatSize,
   infoPageUrl,
   qualityBadges,
   qualityDescription,
-  termsSummary,
   type SearchResult,
   type Translate,
+  termsSummary,
 } from "./presentation";
 
 /** Which media item / season / episode the manual search dialog targets. */
@@ -147,7 +147,11 @@ function ScoreBreakdown({
       <dl className="space-y-1">
         <ScoreRow
           label={t("Seeders")}
-          value={row.result.seeders == null ? t("No seeder count (Usenet)") : seederTitle(t, row.result.seeders)}
+          value={
+            row.result.seeders == null
+              ? t("No seeder count (Usenet)")
+              : seederTitle(t, row.result.seeders)
+          }
           score={breakdown.seeders}
         />
         {breakdown.freeleech > 0 && (
@@ -168,7 +172,11 @@ function ScoreBreakdown({
             <ScoreRow label={t("Seeder penalty")} value={null} score={breakdown.seeder_penalty} />
           )}
           {breakdown.identity_penalty < 0 && (
-            <ScoreRow label={t("Identity mismatch")} value={null} score={breakdown.identity_penalty} />
+            <ScoreRow
+              label={t("Identity mismatch")}
+              value={null}
+              score={breakdown.identity_penalty}
+            />
           )}
         </>
       )}
@@ -191,7 +199,9 @@ function ScoreRow({ label, value, score }: { label: string; value: string | null
 function ExistingFiles({ existing }: { existing: ExistingFilesSummary }) {
   const t = useT();
   if (existing.kind === "season") {
-    const quality = [existing.resolution, existing.source, existing.codec].filter(Boolean).join(" ");
+    const quality = [existing.resolution, existing.source, existing.codec]
+      .filter(Boolean)
+      .join(" ");
     return (
       <div
         id="manual-search-existing"
@@ -216,13 +226,18 @@ function ExistingFiles({ existing }: { existing: ExistingFilesSummary }) {
     >
       <HeroIcon name="archive-box" className="h-4 w-4 shrink-0 text-base-content/60" />
       <span className="shrink-0 text-base-content/70">{t("On disk:")}</span>
-      <span className="min-w-0 basis-full truncate font-mono text-xs sm:basis-auto" title={existing.filename ?? undefined}>
+      <span
+        className="min-w-0 basis-full truncate font-mono text-xs sm:basis-auto"
+        title={existing.filename ?? undefined}
+      >
         {existing.filename}
       </span>
       {existing.resolution && (
         <span className="badge badge-ghost badge-sm shrink-0">{existing.resolution}</span>
       )}
-      {existing.codec && <span className="badge badge-ghost badge-sm shrink-0">{existing.codec}</span>}
+      {existing.codec && (
+        <span className="badge badge-ghost badge-sm shrink-0">{existing.codec}</span>
+      )}
       {existing.size != null && (
         <span className="shrink-0 text-xs text-base-content/60">{formatSize(existing.size)}</span>
       )}
@@ -298,9 +313,7 @@ function sortRows(rows: ManualSearchResult[], sortBy: SortBy): ManualSearchResul
   const sorted = [...rows];
   switch (sortBy) {
     case "quality":
-      return sorted.sort(
-        (a, b) => b.score - a.score || a.stream_position - b.stream_position,
-      );
+      return sorted.sort((a, b) => b.score - a.score || a.stream_position - b.stream_position);
     case "size":
       return sorted.sort((a, b) => b.result.size - a.result.size);
     case "seeders":
@@ -405,7 +418,10 @@ export function ManualSearchModal({
         body: { close_manual_search_after_grab: next },
       });
       if (error || !response.ok) throw new ApiFailure(errorMessage(error), error);
-      return (data as { close_manual_search_after_grab?: boolean } | undefined)?.close_manual_search_after_grab ?? next;
+      return (
+        (data as { close_manual_search_after_grab?: boolean } | undefined)
+          ?.close_manual_search_after_grab ?? next
+      );
     },
     onSuccess: (next) => {
       setCloseAfterGrab(next);
@@ -439,7 +455,9 @@ export function ManualSearchModal({
         if (closeAfterGrab) {
           toastFlash(
             "info",
-            t('Grabbing "%{title}" — progress will appear on this page', { title: row.result.title }),
+            t('Grabbing "%{title}" — progress will appear on this page', {
+              title: row.result.title,
+            }),
           );
           onClose();
         }
@@ -469,7 +487,10 @@ export function ManualSearchModal({
       case "show":
         return t("for %{title}", { title: target.title });
       case "season":
-        return t("for %{title} - Season %{season}", { title: target.title, season: target.seasonNumber });
+        return t("for %{title} - Season %{season}", {
+          title: target.title,
+          season: target.seasonNumber,
+        });
       case "episode":
         return t("for Episode");
     }
@@ -525,7 +546,12 @@ export function ManualSearchModal({
               aria-label={t("Search")}
               autoComplete="off"
             />
-            <button type="submit" id="manual-search-submit" className="btn btn-primary btn-sm" disabled={pending}>
+            <button
+              type="submit"
+              id="manual-search-submit"
+              className="btn btn-primary btn-sm"
+              disabled={pending}
+            >
               {pending ? (
                 <span className="loading loading-spinner loading-xs" />
               ) : (
@@ -543,7 +569,11 @@ export function ManualSearchModal({
 
         <div id="manual-search-results-pane" className="min-h-0 flex-1 overflow-y-auto">
           {downloadError && (
-            <div role="alert" id="manual-search-download-error" className="alert alert-error mx-4 mb-1 mt-3">
+            <div
+              role="alert"
+              id="manual-search-download-error"
+              className="alert alert-error mx-4 mb-1 mt-3"
+            >
               <HeroIcon name="exclamation-circle" className="h-5 w-5 shrink-0" />
               <span className="text-sm">{downloadError}</span>
             </div>
@@ -597,7 +627,9 @@ export function ManualSearchModal({
           {!pending && !search.isError && data && sorted.length === 0 && (
             <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
               <HeroIcon name="exclamation-circle" className="mb-4 h-16 w-16 text-base-content/20" />
-              <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No Results Found")}</h3>
+              <h3 className="mb-2 text-xl font-semibold text-base-content/70">
+                {t("No Results Found")}
+              </h3>
               <p className="mb-4 max-w-sm text-base-content/50">
                 {t('We couldn\'t find any releases matching "%{query}"', { query: displayQuery })}
               </p>
@@ -612,14 +644,24 @@ export function ManualSearchModal({
               <thead className="sticky top-0 z-10 bg-base-100 text-xs">
                 <tr>
                   <th className="w-20">
-                    <SortHeader label={t("Score")} value="quality" sortBy={sortBy} onSort={setSortBy} />
+                    <SortHeader
+                      label={t("Score")}
+                      value="quality"
+                      sortBy={sortBy}
+                      onSort={setSortBy}
+                    />
                   </th>
                   <th>{t("Release")}</th>
                   <th className="w-24">
                     <SortHeader label={t("Size")} value="size" sortBy={sortBy} onSort={setSortBy} />
                   </th>
                   <th className="w-24">
-                    <SortHeader label={t("Seeds")} value="seeders" sortBy={sortBy} onSort={setSortBy} />
+                    <SortHeader
+                      label={t("Seeds")}
+                      value="seeders"
+                      sortBy={sortBy}
+                      onSort={setSortBy}
+                    />
                   </th>
                   <th className="w-20">
                     <SortHeader label={t("Age")} value="date" sortBy={sortBy} onSort={setSortBy} />
@@ -641,7 +683,10 @@ export function ManualSearchModal({
                   const prior = row.prior_attempt;
                   const priorReason = prior ? priorAttemptReason(t, prior) : null;
                   return (
-                    <tr key={`${key}|${result.indexer}|${row.stream_position}`} id={`manual-search-result-${row.stream_position}`}>
+                    <tr
+                      key={`${key}|${result.indexer}|${row.stream_position}`}
+                      id={`manual-search-result-${row.stream_position}`}
+                    >
                       <td className="align-top">
                         <details className="dropdown">
                           <summary
@@ -661,7 +706,10 @@ export function ManualSearchModal({
                         </details>
                       </td>
                       <td className="min-w-0 align-top">
-                        <div className="mb-1 break-words text-sm font-medium leading-tight" title={result.title}>
+                        <div
+                          className="mb-1 break-words text-sm font-medium leading-tight"
+                          title={result.title}
+                        >
                           {result.title}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -679,7 +727,10 @@ export function ManualSearchModal({
                             <span className="badge badge-info badge-sm">Usenet</span>
                           )}
                           {result.terms && (
-                            <span className="badge badge-ghost badge-sm" title={termsSummary(t, result.terms)}>
+                            <span
+                              className="badge badge-ghost badge-sm"
+                              title={termsSummary(t, result.terms)}
+                            >
                               {termsSummary(t, result.terms)}
                             </span>
                           )}
@@ -694,7 +745,9 @@ export function ManualSearchModal({
                             </span>
                           )}
                         </div>
-                        {priorReason && <div className="mt-1 line-clamp-2 text-xs text-error">{priorReason}</div>}
+                        {priorReason && (
+                          <div className="mt-1 line-clamp-2 text-xs text-error">{priorReason}</div>
+                        )}
                         {row.limit_reason && (
                           <div
                             id={`manual-search-limit-${row.stream_position}`}
@@ -733,10 +786,15 @@ export function ManualSearchModal({
                             target="_blank"
                             rel="noopener noreferrer"
                             className="link inline-flex max-w-full items-center gap-1 truncate"
-                            title={t("View this release on %{indexer}", { indexer: result.indexer })}
+                            title={t("View this release on %{indexer}", {
+                              indexer: result.indexer,
+                            })}
                           >
                             <span className="truncate">{result.indexer}</span>
-                            <HeroIcon name="arrow-top-right-on-square" className="h-3 w-3 shrink-0" />
+                            <HeroIcon
+                              name="arrow-top-right-on-square"
+                              className="h-3 w-3 shrink-0"
+                            />
                           </a>
                         ) : (
                           <span className="block truncate">{result.indexer}</span>

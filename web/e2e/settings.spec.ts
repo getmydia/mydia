@@ -6,8 +6,16 @@ import { expect, test } from "@playwright/test";
 test("settings_shows_proxy_vpn_smart_space_and_themes", async ({ page }) => {
   await page.goto("/admin/settings");
   // Elixir's section titles; "Themes" carries its row count as a badge.
-  for (const heading of [/^Themes(\s+\d+)?$/, "Outbound proxy", "Built-in VPN", "Smart Space", "Language"]) {
-    await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" })).toBeVisible();
+  for (const heading of [
+    /^Themes(\s+\d+)?$/,
+    "Outbound proxy",
+    "Built-in VPN",
+    "Smart Space",
+    "Language",
+  ]) {
+    await expect(
+      page.getByRole("heading", { name: heading, exact: typeof heading === "string" }),
+    ).toBeVisible();
   }
   await expect(page.getByText("metadata.language")).toBeVisible();
 });

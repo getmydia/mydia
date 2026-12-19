@@ -1,12 +1,16 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Call, renderApp, stubApi } from "../../test/app";
-import { MANUAL, SMART, base, collection } from "./fixtures";
+import { base, collection, MANUAL, SMART } from "./fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const listCalls = (calls: Call[]) =>
-  calls.filter((c) => c.method === "GET" && (c.path === "/api/v1/collections" || c.path.startsWith("/api/v1/collections?")));
+  calls.filter(
+    (c) =>
+      c.method === "GET" &&
+      (c.path === "/api/v1/collections" || c.path.startsWith("/api/v1/collections?")),
+  );
 
 test("lists_collections_and_filters_by_type", async () => {
   const calls = stubApi(
@@ -14,7 +18,14 @@ test("lists_collections_and_filters_by_type", async () => {
       "GET /api/v1/collections": {
         body: [
           collection(),
-          collection({ id: SMART, name: "Eighties", type: "smart", visibility: "shared", item_count: 1, poster_paths: [] }),
+          collection({
+            id: SMART,
+            name: "Eighties",
+            type: "smart",
+            visibility: "shared",
+            item_count: 1,
+            poster_paths: [],
+          }),
         ],
       },
     }),
@@ -28,8 +39,12 @@ test("lists_collections_and_filters_by_type", async () => {
   expect(within(grid).getByText("2 items")).toBeInTheDocument();
   expect(within(grid).getByText("Shared")).toBeInTheDocument();
 
-  fireEvent.change(document.querySelector("#collection-filter-form select")!, { target: { value: "smart" } });
-  await waitFor(() => expect(listCalls(calls).some((c) => c.path.includes("type=smart"))).toBe(true));
+  fireEvent.change(document.querySelector("#collection-filter-form select")!, {
+    target: { value: "smart" },
+  });
+  await waitFor(() =>
+    expect(listCalls(calls).some((c) => c.path.includes("type=smart"))).toBe(true),
+  );
 
   // The list view shows the same collections as table rows.
   fireEvent.click(screen.getByRole("button", { name: "List" }));
@@ -59,11 +74,18 @@ test("creates_manual_collection_and_opens_it", async () => {
   const dialog = await screen.findByRole("dialog");
   // Only admins choose the visibility.
   expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
-  fireEvent.change(within(dialog).getByPlaceholderText("My Collection"), { target: { value: "Date night" } });
+  fireEvent.change(within(dialog).getByPlaceholderText("My Collection"), {
+    target: { value: "Date night" },
+  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Create Collection" }));
   await waitFor(() => expect(router.state.location.pathname).toBe(`/collections/${MANUAL}`));
   const post = calls.find((c) => c.method === "POST" && c.path === "/api/v1/collections")!;
-  expect(post.body).toMatchObject({ type: "manual", name: "Date night", visibility: "private", rules: null });
+  expect(post.body).toMatchObject({
+    type: "manual",
+    name: "Date night",
+    visibility: "private",
+    rules: null,
+  });
   expect(await screen.findByText("Collection created successfully")).toBeInTheDocument();
   expect(await screen.findByText("No items yet")).toBeInTheDocument();
 });
@@ -72,14 +94,19 @@ test("creates_smart_collection_with_rules", async () => {
   const calls = stubApi(
     base("admin", {
       "GET /api/v1/collections": { body: [] },
-      "POST /api/v1/collections": { status: 422, body: { error: { code: "invalid", message: "has already been taken" } } },
+      "POST /api/v1/collections": {
+        status: 422,
+        body: { error: { code: "invalid", message: "has already been taken" } },
+      },
     }),
   );
   renderApp("/collections");
   fireEvent.click(await screen.findByRole("button", { name: "New Collection" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("radio", { name: /Smart/ }));
-  fireEvent.change(within(dialog).getByPlaceholderText("My Collection"), { target: { value: "Recent" } });
+  fireEvent.change(within(dialog).getByPlaceholderText("My Collection"), {
+    target: { value: "Recent" },
+  });
   await waitFor(() => expect(dialog.querySelector(".space-y-2 > div")).not.toBeNull());
   const row = dialog.querySelector<HTMLElement>(".space-y-2 > div")!;
   fireEvent.change(within(row).getAllByRole("combobox")[0]!, { target: { value: "year" } });
@@ -98,7 +125,12 @@ test("creates_smart_collection_with_rules", async () => {
   expect(post.body).toMatchObject({
     type: "smart",
     name: "Recent",
-    rules: { match_type: "all", conditions: [{ field: "year", operator: "gt", value: "2000" }], sort_field: "", limit: "" },
+    rules: {
+      match_type: "all",
+      conditions: [{ field: "year", operator: "gt", value: "2000" }],
+      sort_field: "",
+      limit: "",
+    },
   });
 });
 
@@ -110,26 +142,53 @@ test("preset_gallery_adds_a_preset", async () => {
         body: {
           groups: ["Decades", "Highlights"],
           presets: [
-            { key: "decade_1980s", name: "1980s", description: "x", group: "Decades", icon: "hero-film", rules: {}, count: 1, added: false },
-            { key: "highly_rated", name: "Highly Rated", description: "y", group: "Highlights", icon: "hero-star", rules: {}, count: 3, added: true },
+            {
+              key: "decade_1980s",
+              name: "1980s",
+              description: "x",
+              group: "Decades",
+              icon: "hero-film",
+              rules: {},
+              count: 1,
+              added: false,
+            },
+            {
+              key: "highly_rated",
+              name: "Highly Rated",
+              description: "y",
+              group: "Highlights",
+              icon: "hero-star",
+              rules: {},
+              count: 3,
+              added: true,
+            },
           ],
         },
       },
-      "POST /api/v1/collections/presets/decade_1980s": { status: 201, body: collection({ id: SMART, name: "1980s", type: "smart" }) },
+      "POST /api/v1/collections/presets/decade_1980s": {
+        status: 201,
+        body: collection({ id: SMART, name: "1980s", type: "smart" }),
+      },
     }),
   );
   renderApp("/collections");
   fireEvent.click(await screen.findByRole("button", { name: /Browse presets/ }));
   const dialog = await screen.findByRole("dialog");
   const decades = (await within(dialog).findByRole("heading", { name: "Decades" })).parentElement!;
-  expect(within(decades).getByText("Everything released between 1980 and 1989.")).toBeInTheDocument();
+  expect(
+    within(decades).getByText("Everything released between 1980 and 1989."),
+  ).toBeInTheDocument();
   expect(within(decades).getByText("1 item")).toBeInTheDocument();
   // A preset whose name the user already has carries the soft hint.
-  expect(within(dialog).getByText("You already have a collection with this name.")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("You already have a collection with this name."),
+  ).toBeInTheDocument();
 
   fireEvent.click(within(decades).getByRole("button", { name: "Add" }));
   expect(await within(decades).findByText("Added")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/collections/presets/decade_1980s")).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === "/api/v1/collections/presets/decade_1980s"),
+  ).toBe(true);
   fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
   expect(await screen.findByText('Added "1980s"')).toBeInTheDocument();
 });

@@ -1,13 +1,58 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { canEditMedia, useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
-import { SegmentedControl } from "./Segmented";
+import {
+  applyPathMapping,
+  clearCompleted,
+  clearRemovedClient,
+  clientsQuery,
+  type DownloadView,
+  dismissDownload,
+  downloadsKeys,
+  downloadsListQuery,
+  pauseDownload,
+  type RetryKind,
+  rejectDownload,
+  removeDownload,
+  resumeDownload,
+  retryDownload,
+  retryRemoval,
+  StatusFailure,
+} from "./api";
+import type { Translate } from "./format";
+import {
+  displayStatus,
+  displayTitle,
+  failureReasonLabel,
+  formatDateTime,
+  formatFileSize,
+  formatNextRetry,
+  formatProgress,
+  formatRatio,
+  formatSpeed,
+  importIssue,
+  importIssueLabel,
+  isRemoving,
+  progressValue,
+  rowState,
+  softStalled,
+  statusLabel,
+  summaryOf,
+  timeDisplayFor,
+} from "./format";
 import { HeroIcon } from "./heroIcons";
+import {
+  buildIssues,
+  issueCounts,
+  issueKindLabel,
+  matchesQuery,
+  rematchEligible,
+  removedClientGroups,
+} from "./issues";
 import {
   ActiveFilters,
   ClientShortcut,
@@ -21,49 +66,9 @@ import {
   StatsBar,
   TabBar,
 } from "./QueueParts";
-import { buildIssues, issueCounts, issueKindLabel, matchesQuery, removedClientGroups, rematchEligible } from "./issues";
+import { parseQueueSearch, type QueueSearch, queuePath } from "./queueSearch";
 import { RematchDialog } from "./RematchDialog";
-import { type QueueSearch, parseQueueSearch, queuePath } from "./queueSearch";
-import {
-  type DownloadView,
-  StatusFailure,
-  applyPathMapping,
-  clearRemovedClient,
-  clientsQuery,
-  type RetryKind,
-  clearCompleted,
-  dismissDownload,
-  downloadsKeys,
-  downloadsListQuery,
-  pauseDownload,
-  rejectDownload,
-  removeDownload,
-  resumeDownload,
-  retryDownload,
-  retryRemoval,
-} from "./api";
-import {
-  displayStatus,
-  failureReasonLabel,
-  formatDateTime,
-  displayTitle,
-  timeDisplayFor,
-  formatFileSize,
-  formatNextRetry,
-  formatProgress,
-  progressValue,
-  formatRatio,
-  formatSpeed,
-  importIssue,
-  importIssueLabel,
-  isRemoving,
-  rowState,
-  softStalled,
-  statusLabel,
-  summaryOf,
-} from "./format";
-import type { Translate } from "./format";
-
+import { SegmentedControl } from "./Segmented";
 
 const SORT_OPTIONS = {
   active: [
@@ -167,18 +172,26 @@ function sortRows(rows: DownloadView[], sortBy: string): DownloadView[] {
     case "ratio_asc":
       return copy.sort((a, b) => a.ratio - b.ratio);
     case "eta_asc":
-      return copy.sort((a, b) => (a.eta ?? Number.MAX_SAFE_INTEGER) - (b.eta ?? Number.MAX_SAFE_INTEGER));
+      return copy.sort(
+        (a, b) => (a.eta ?? Number.MAX_SAFE_INTEGER) - (b.eta ?? Number.MAX_SAFE_INTEGER),
+      );
     case "imported_desc":
-      return copy.sort((a, b) => compare(b.imported_at ?? b.inserted_at, a.imported_at ?? a.inserted_at));
+      return copy.sort((a, b) =>
+        compare(b.imported_at ?? b.inserted_at, a.imported_at ?? a.inserted_at),
+      );
     case "imported_asc":
-      return copy.sort((a, b) => compare(a.imported_at ?? a.inserted_at, b.imported_at ?? b.inserted_at));
+      return copy.sort((a, b) =>
+        compare(a.imported_at ?? a.inserted_at, b.imported_at ?? b.inserted_at),
+      );
     default:
       return copy.sort((a, b) => compare(b.inserted_at, a.inserted_at));
   }
 }
 
 function metadataValue(metadata: unknown, key: string): unknown {
-  return metadata && typeof metadata === "object" ? (metadata as Record<string, unknown>)[key] : undefined;
+  return metadata && typeof metadata === "object"
+    ? (metadata as Record<string, unknown>)[key]
+    : undefined;
 }
 
 function showValue(value: unknown): string | null {
@@ -207,7 +220,10 @@ export function DownloadsPage() {
   // Read the live location, not this render's `state`: the search box applies its change after a debounce.
   const go = (changes: Partial<QueueSearch>) =>
     void router.navigate({
-      href: queuePath(parseQueueSearch(router.state.location.search as Record<string, unknown>), changes),
+      href: queuePath(
+        parseQueueSearch(router.state.location.search as Record<string, unknown>),
+        changes,
+      ),
     });
   const detailId = state.download;
   const setDetailId = (id: string | null) => go({ download: id });
@@ -236,8 +252,10 @@ export function DownloadsPage() {
   const actionError = (e: unknown, fallback: string) => {
     const message = e instanceof ApiFailure ? e.message : "";
     if (message === "Download not found") dirtyFlash("error", t("That download no longer exists."));
-    else if (message === "removal_in_progress") dirtyFlash("info", t("The last removal attempt is still finishing. Try again shortly."));
-    else if (message === "already_imported") dirtyFlash("error", t("That download was already imported"));
+    else if (message === "removal_in_progress")
+      dirtyFlash("info", t("The last removal attempt is still finishing. Try again shortly."));
+    else if (message === "already_imported")
+      dirtyFlash("error", t("That download was already imported"));
     else dirtyFlash("error", fallback);
   };
 
@@ -247,7 +265,11 @@ export function DownloadsPage() {
       dirtyFlash("info", t("Download paused"));
       void refresh();
     },
-    onError: (e) => actionError(e, t("Failed to pause download: %{reason}", { reason: failureMessage(e, "unknown") })),
+    onError: (e) =>
+      actionError(
+        e,
+        t("Failed to pause download: %{reason}", { reason: failureMessage(e, "unknown") }),
+      ),
   });
 
   const resume = useMutation({
@@ -256,14 +278,21 @@ export function DownloadsPage() {
       dirtyFlash("info", t("Download resumed"));
       void refresh();
     },
-    onError: (e) => actionError(e, t("Failed to resume download: %{reason}", { reason: failureMessage(e, "unknown") })),
+    onError: (e) =>
+      actionError(
+        e,
+        t("Failed to resume download: %{reason}", { reason: failureMessage(e, "unknown") }),
+      ),
   });
 
   const remove = useMutation({
     mutationFn: (vars: { id: string; kind: "cancel" | "clear"; deleteFiles: boolean }) =>
       removeDownload(vars.id, vars.kind, vars.deleteFiles),
     onSuccess: (_, vars) => {
-      dirtyFlash("info", vars.kind === "cancel" ? t("Cancelling the download") : t("Download cleared"));
+      dirtyFlash(
+        "info",
+        vars.kind === "cancel" ? t("Cancelling the download") : t("Download cleared"),
+      );
       setRemoveConfirm(null);
       void refresh();
     },
@@ -277,7 +306,10 @@ export function DownloadsPage() {
   const retry = useMutation({
     mutationFn: (vars: { id: string; kind: RetryKind }) => retryDownload(vars.id, vars.kind),
     onSuccess: (_, vars) => {
-      dirtyFlash("info", vars.kind === "import" ? t("Import retry initiated") : t("Download re-initiated"));
+      dirtyFlash(
+        "info",
+        vars.kind === "import" ? t("Import retry initiated") : t("Download re-initiated"),
+      );
       void refresh();
     },
     onError: (e, vars) => {
@@ -286,7 +318,10 @@ export function DownloadsPage() {
       } else if (e instanceof ApiFailure && e.message === "already_imported") {
         dirtyFlash("error", t("That download was already imported"));
       } else {
-        dirtyFlash("error", t("Failed to retry download: %{reason}", { reason: failureMessage(e, "unknown") }));
+        dirtyFlash(
+          "error",
+          t("Failed to retry download: %{reason}", { reason: failureMessage(e, "unknown") }),
+        );
       }
       void refresh();
     },
@@ -305,7 +340,10 @@ export function DownloadsPage() {
 
   const applyMapping = useMutation({
     mutationFn: (suggestion: { remote_prefix: string; local_prefix: string }) =>
-      applyPathMapping({ remote_prefix: suggestion.remote_prefix, local_prefix: suggestion.local_prefix }),
+      applyPathMapping({
+        remote_prefix: suggestion.remote_prefix,
+        local_prefix: suggestion.local_prefix,
+      }),
     onSuccess: (result) => {
       dirtyFlash(
         "info",
@@ -386,9 +424,14 @@ export function DownloadsPage() {
               count,
               { count },
             )
-          : t.nt("Clearing %{count} completed download", "Clearing %{count} completed downloads", count, {
+          : t.nt(
+              "Clearing %{count} completed download",
+              "Clearing %{count} completed downloads",
               count,
-            }),
+              {
+                count,
+              },
+            ),
       );
       setClearOpen(false);
       setClearDeleteFiles(false);
@@ -405,7 +448,8 @@ export function DownloadsPage() {
   const clients = useQuery(clientsQuery());
   const clientUrls = useMemo(() => {
     const urls: Record<string, string> = {};
-    for (const client of clients.data ?? []) if (client.web_ui_url) urls[client.name] = client.web_ui_url;
+    for (const client of clients.data ?? [])
+      if (client.web_ui_url) urls[client.name] = client.web_ui_url;
     return urls;
   }, [clients.data]);
 
@@ -448,7 +492,8 @@ export function DownloadsPage() {
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
   const clearableCount = useMemo(
-    () => allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
+    () =>
+      allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
     [allRows],
   );
   const detailDownload = detailId ? (allRows.find((row) => row.id === detailId) ?? null) : null;
@@ -475,12 +520,19 @@ export function DownloadsPage() {
 
   const filterChips: { key: string; label: string }[] = [];
   if (state.q) filterChips.push({ key: "q", label: `"${state.q}"` });
-  if (state.client) filterChips.push({ key: "client", label: t("Client: %{client}", { client: state.client }) });
+  if (state.client)
+    filterChips.push({ key: "client", label: t("Client: %{client}", { client: state.client }) });
   if (state.status) {
-    filterChips.push({ key: "status", label: t("Status: %{status}", { status: statusLabel(t, state.status) }) });
+    filterChips.push({
+      key: "status",
+      label: t("Status: %{status}", { status: statusLabel(t, state.status) }),
+    });
   }
   if (state.kind) {
-    filterChips.push({ key: "kind", label: t("Kind: %{kind}", { kind: issueKindLabel(t, state.kind) }) });
+    filterChips.push({
+      key: "kind",
+      label: t("Kind: %{kind}", { kind: issueKindLabel(t, state.kind) }),
+    });
   }
 
   const emptyState = (() => {
@@ -534,9 +586,17 @@ export function DownloadsPage() {
 
   const downloadsEmpty = filteredRows.length === 0;
   const listEmpty =
-    state.tab === "issues" ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0) : state.tab === "external" ? true : downloadsEmpty;
+    state.tab === "issues"
+      ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0)
+      : state.tab === "external"
+        ? true
+        : downloadsEmpty;
   const selectable =
-    state.tab === "downloads" ? filteredRows.map((row) => row.id) : state.tab === "issues" ? filteredIssues.map((issue) => issue.id) : [];
+    state.tab === "downloads"
+      ? filteredRows.map((row) => row.id)
+      : state.tab === "issues"
+        ? filteredIssues.map((issue) => issue.id)
+        : [];
 
   const toggleSelectAll = () => {
     if (selectionMode && selectedIds.size > 0) {
@@ -559,14 +619,20 @@ export function DownloadsPage() {
     setSelectionMode(false);
     void refresh();
   };
-  const batch = async (run: (row: DownloadView) => Promise<unknown>, done: (count: number) => string) => {
+  const batch = async (
+    run: (row: DownloadView) => Promise<unknown>,
+    done: (count: number) => string,
+  ) => {
     const rows = allRows.filter((row) => selectedIds.has(row.id));
     const results = await Promise.allSettled(rows.map(run));
     finishBatch(done(results.filter((result) => result.status === "fulfilled").length));
   };
   const batchRetry = () =>
     batch(
-      (row) => (importIssue(row) != null || row.import_failed_at != null ? retryDownload(row.id, "import") : retryDownload(row.id, "regrab")),
+      (row) =>
+        importIssue(row) != null || row.import_failed_at != null
+          ? retryDownload(row.id, "import")
+          : retryDownload(row.id, "regrab"),
       (count) => t.nt("Retried %{count} issue", "Retried %{count} issues", count, { count }),
     );
   const batchDismiss = () => {
@@ -580,7 +646,8 @@ export function DownloadsPage() {
     if (!window.confirm(t("Delete selected downloads?"))) return;
     void batch(
       (row) => removeDownload(row.id, "clear", true),
-      (count) => t.nt("Removing %{count} download", "Removing %{count} downloads", count, { count }),
+      (count) =>
+        t.nt("Removing %{count} download", "Removing %{count} downloads", count, { count }),
     );
   };
 
@@ -600,7 +667,10 @@ export function DownloadsPage() {
     const failed = ["failed", "missing"].includes(download.status) || issue != null;
     const stalled = softStalled(download);
     return (
-      <div className="flex flex-wrap items-center justify-end gap-1" id={`${context}-actions-${download.id}`}>
+      <div
+        className="flex flex-wrap items-center justify-end gap-1"
+        id={`${context}-actions-${download.id}`}
+      >
         {context === "row" && (
           <button
             type="button"
@@ -638,9 +708,7 @@ export function DownloadsPage() {
               type="button"
               className="btn btn-ghost btn-xs text-error"
               id={`${context}-cancel-${download.id}`}
-              onClick={() =>
-                setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })
-              }
+              onClick={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
             >
               {t("Cancel download")}
             </button>
@@ -726,8 +794,14 @@ export function DownloadsPage() {
 
   const sortOptions = SORT_OPTIONS[view];
   const selectButton =
-    (state.tab === "downloads" && !downloadsEmpty) || (state.tab === "issues" && selectable.length > 0) ? (
-      <button id="downloads-select" type="button" className="btn btn-sm btn-primary" onClick={toggleSelectAll}>
+    (state.tab === "downloads" && !downloadsEmpty) ||
+    (state.tab === "issues" && selectable.length > 0) ? (
+      <button
+        id="downloads-select"
+        type="button"
+        className="btn btn-sm btn-primary"
+        onClick={toggleSelectAll}
+      >
         {selectionMode && selectedIds.size > 0 ? (
           <>
             <HeroIcon name="x-mark" className="w-4 h-4" />
@@ -755,7 +829,13 @@ export function DownloadsPage() {
       count: activeRows.length,
       dot: summary.stalled > 0,
     },
-    { key: "issues" as const, label: t("Issues"), icon: "exclamation-triangle", count: issues.length, tone: "error" as const },
+    {
+      key: "issues" as const,
+      label: t("Issues"),
+      icon: "exclamation-triangle",
+      count: issues.length,
+      tone: "error" as const,
+    },
     // SIMPLIFIED(downloads): the External tab lists unmanaged client torrents from the client scan, which is not
     // ported, so it never has a count or rows.
     { key: "external" as const, label: t("External"), icon: "inbox-stack", count: 0 },
@@ -766,7 +846,9 @@ export function DownloadsPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">{t("Downloads")}</h1>
-          <p className="text-base-content/70 mt-1">{t("Monitor active downloads and troubleshoot issues")}</p>
+          <p className="text-base-content/70 mt-1">
+            {t("Monitor active downloads and troubleshoot issues")}
+          </p>
         </div>
         <div className="flex gap-2">
           <ClientShortcut urls={clientUrls} />
@@ -810,7 +892,11 @@ export function DownloadsPage() {
               }}
               options={[
                 { value: "active", id: "downloads-view-active", label: t.pt("download", "Active") },
-                { value: "imported", id: "downloads-view-imported", label: t.pt("download", "Imported") },
+                {
+                  value: "imported",
+                  id: "downloads-view-imported",
+                  label: t.pt("download", "Imported"),
+                },
                 { value: "all", id: "downloads-view-all", label: t("All") },
               ]}
             />
@@ -823,7 +909,11 @@ export function DownloadsPage() {
             onChange={go}
           />
           {state.tab === "downloads" && !downloadsEmpty && (
-            <form id="downloads-sort-form" className="sm:ml-auto" onSubmit={(e) => e.preventDefault()}>
+            <form
+              id="downloads-sort-form"
+              className="sm:ml-auto"
+              onSubmit={(e) => e.preventDefault()}
+            >
               <label className="sr-only" htmlFor="downloads-sort">
                 {t("Sort downloads")}
               </label>
@@ -858,23 +948,44 @@ export function DownloadsPage() {
           >
             <div className="flex-1">
               <span className="font-semibold">
-                {t.npt("selection count", "%{count} selected", "%{count} selected", selectedIds.size, {
-                  count: selectedIds.size,
-                })}
+                {t.npt(
+                  "selection count",
+                  "%{count} selected",
+                  "%{count} selected",
+                  selectedIds.size,
+                  {
+                    count: selectedIds.size,
+                  },
+                )}
               </span>
             </div>
             <div className="join">
               {state.tab === "issues" ? (
                 <>
-                  <button id="downloads-batch-retry" type="button" className="btn btn-sm btn-primary join-item" onClick={() => void batchRetry()}>
+                  <button
+                    id="downloads-batch-retry"
+                    type="button"
+                    className="btn btn-sm btn-primary join-item"
+                    onClick={() => void batchRetry()}
+                  >
                     <HeroIcon name="arrow-path" className="w-4 h-4" /> {t("Retry")}
                   </button>
-                  <button id="downloads-batch-dismiss" type="button" className="btn btn-sm join-item" onClick={batchDismiss}>
+                  <button
+                    id="downloads-batch-dismiss"
+                    type="button"
+                    className="btn btn-sm join-item"
+                    onClick={batchDismiss}
+                  >
                     <HeroIcon name="x-mark" className="w-4 h-4" /> {t("Dismiss")}
                   </button>
                 </>
               ) : (
-                <button id="downloads-batch-delete" type="button" className="btn btn-sm btn-error join-item" onClick={batchDelete}>
+                <button
+                  id="downloads-batch-delete"
+                  type="button"
+                  className="btn btn-sm btn-error join-item"
+                  onClick={batchDelete}
+                >
                   <HeroIcon name="trash" className="w-4 h-4" /> {t("Delete")}
                 </button>
               )}
@@ -885,7 +996,9 @@ export function DownloadsPage() {
           </div>
         )}
 
-        {query.isLoading && <p className="py-8 text-center text-base-content/60">{t("Loading downloads…")}</p>}
+        {query.isLoading && (
+          <p className="py-8 text-center text-base-content/60">{t("Loading downloads…")}</p>
+        )}
 
         {query.isError && (
           <div role="alert" className="alert alert-error mb-4">
@@ -903,7 +1016,12 @@ export function DownloadsPage() {
             description={emptyState.description}
             action={
               emptyState.clear ? (
-                <button type="button" id="downloads-empty-clear-filters" className="btn btn-sm btn-primary" onClick={clearFilters}>
+                <button
+                  type="button"
+                  id="downloads-empty-clear-filters"
+                  className="btn btn-sm btn-primary"
+                  onClick={clearFilters}
+                >
                   {t.pt("filters", "Clear filters")}
                 </button>
               ) : undefined
@@ -917,7 +1035,9 @@ export function DownloadsPage() {
               <DownloadRow
                 key={download.id}
                 download={download}
-                clientUrl={download.download_client ? clientUrls[download.download_client] : undefined}
+                clientUrl={
+                  download.download_client ? clientUrls[download.download_client] : undefined
+                }
                 display={display}
                 selectionMode={selectionMode}
                 selected={selectedIds.has(download.id)}
@@ -930,7 +1050,9 @@ export function DownloadsPage() {
                     onDetails={() => setDetailId(download.id)}
                     onPause={() => pause.mutate(download.id)}
                     onResume={() => resume.mutate(download.id)}
-                    onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
+                    onCancel={() =>
+                      setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })
+                    }
                     onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
                     onRematch={
                       canEdit && rematchEligible(download) ? () => openRematch(download) : undefined
@@ -989,7 +1111,7 @@ export function DownloadsPage() {
         )}
       </TabBar>
 
-            {detailDownload && (
+      {detailDownload && (
         <Modal
           id="download-detail"
           title={t("Download Details")}
@@ -1052,7 +1174,12 @@ export function DownloadsPage() {
                 : t("The files stay in the download folder until you remove them.")}
           </p>
           <div className="modal-action">
-            <button type="button" className="btn btn-ghost" id="remove-confirm-cancel" onClick={() => setRemoveConfirm(null)}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              id="remove-confirm-cancel"
+              onClick={() => setRemoveConfirm(null)}
+            >
               {removeConfirm.kind === "cancel" ? t("Keep downloading") : t("Cancel")}
             </button>
             <button
@@ -1081,7 +1208,11 @@ export function DownloadsPage() {
       )}
 
       {rejectTarget && (
-        <Modal id="reject-release-modal" title={t("Reject release")} onClose={() => setRejectTarget(null)}>
+        <Modal
+          id="reject-release-modal"
+          title={t("Reject release")}
+          onClose={() => setRejectTarget(null)}
+        >
           <p className="text-base-content/80">
             {rejectTarget.indexer
               ? t(
@@ -1107,8 +1238,14 @@ export function DownloadsPage() {
       )}
 
       {dismissTarget && (
-        <Modal id="dismiss-download-modal" title={t("Dismiss")} onClose={() => setDismissTarget(null)}>
-          <p className="text-base-content/80">{t("Are you sure you want to remove this download from history?")}</p>
+        <Modal
+          id="dismiss-download-modal"
+          title={t("Dismiss")}
+          onClose={() => setDismissTarget(null)}
+        >
+          <p className="text-base-content/80">
+            {t("Are you sure you want to remove this download from history?")}
+          </p>
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={() => setDismissTarget(null)}>
               {t("Cancel")}
@@ -1127,7 +1264,11 @@ export function DownloadsPage() {
       )}
 
       {clearOpen && (
-        <Modal id="clear-completed-modal" title={t("Clear completed downloads")} onClose={() => setClearOpen(false)}>
+        <Modal
+          id="clear-completed-modal"
+          title={t("Clear completed downloads")}
+          onClose={() => setClearOpen(false)}
+        >
           <p className="text-base-content/80">
             {t.nt(
               "This clears %{count} completed download from the queue and removes it from the download client.",
@@ -1144,7 +1285,9 @@ export function DownloadsPage() {
               checked={clearDeleteFiles}
               onChange={(e) => setClearDeleteFiles(e.target.checked)}
             />
-            <span className="label-text">{t("Also permanently delete the downloaded files from disk")}</span>
+            <span className="label-text">
+              {t("Also permanently delete the downloaded files from disk")}
+            </span>
           </label>
           {clearDeleteFiles && (
             <p className="mt-2 flex items-center gap-1 text-sm text-error">
@@ -1214,14 +1357,18 @@ function DownloadDetail({
     ["stalled", t("Stalled since"), download.stalled_since],
     ["completed", t.pt("download", "Completed"), download.completed_at ?? download.db_completed_at],
     ["imported", t.pt("download", "Imported"), download.imported_at],
-  ].filter((entry): entry is [string, string, string] => typeof entry[2] === "string" && entry[2] !== "");
+  ].filter(
+    (entry): entry is [string, string, string] => typeof entry[2] === "string" && entry[2] !== "",
+  );
 
   return (
     <div id="download-detail-body" className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`badge badge-sm ${badge.badgeClass}`}>{badge.label}</span>
         {download.indexer && <span className="badge badge-ghost badge-sm">{download.indexer}</span>}
-        {download.download_client && <span className="badge badge-ghost badge-sm">{download.download_client}</span>}
+        {download.download_client && (
+          <span className="badge badge-ghost badge-sm">{download.download_client}</span>
+        )}
         {download.match_status && (
           <span className="badge badge-outline badge-sm">{download.match_status}</span>
         )}
@@ -1229,7 +1376,11 @@ function DownloadDetail({
 
       {download.status === "downloading" && (
         <div className="flex items-center gap-2">
-          <progress className="progress progress-primary h-2 flex-1" value={progressValue(download.progress)} max={100} />
+          <progress
+            className="progress progress-primary h-2 flex-1"
+            value={progressValue(download.progress)}
+            max={100}
+          />
           <span className="text-xs tabular-nums">{formatProgress(download.progress)}%</span>
         </div>
       )}
@@ -1241,67 +1392,83 @@ function DownloadDetail({
       )}
 
       {issue != null && (
-        <div role="alert" className="alert alert-error alert-soft items-start" id="download-detail-import-error">
+        <div
+          role="alert"
+          className="alert alert-error alert-soft items-start"
+          id="download-detail-import-error"
+        >
           <Icon name="exclamation-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-medium">{importIssueLabel(t, issue)}</p>
             {download.import_last_error && (
-              <pre className="mt-1 whitespace-pre-wrap break-words text-xs">{download.import_last_error}</pre>
+              <pre className="mt-1 whitespace-pre-wrap break-words text-xs">
+                {download.import_last_error}
+              </pre>
             )}
           </div>
         </div>
       )}
 
-      {download.import_failed_at != null && download.import_failure_reason === "path_mapping_mismatch" && (
-        <div role="note" className="alert alert-warning alert-soft items-start text-sm" id="drawer-path-mapping">
-          <Icon name="folder" className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0">
-            <p>
-              {t(
-                "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path.",
+      {download.import_failed_at != null &&
+        download.import_failure_reason === "path_mapping_mismatch" && (
+          <div
+            role="note"
+            className="alert alert-warning alert-soft items-start text-sm"
+            id="drawer-path-mapping"
+          >
+            <Icon name="folder" className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0">
+              <p>
+                {t(
+                  "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path.",
+                )}
+              </p>
+              {download.path_mapping_suggestion ? (
+                <>
+                  <p className="mt-2 break-all font-mono text-xs">
+                    {download.path_mapping_suggestion.remote_prefix} →{" "}
+                    {download.path_mapping_suggestion.local_prefix}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      id={`drawer-apply-mapping-${download.id}`}
+                      type="button"
+                      className="btn btn-warning btn-xs"
+                      disabled={applyingMapping || !onApplyMapping}
+                      aria-label={t("Apply mapping %{remote} to %{local} and retry", {
+                        remote: download.path_mapping_suggestion.remote_prefix,
+                        local: download.path_mapping_suggestion.local_prefix,
+                      })}
+                      onClick={onApplyMapping}
+                    >
+                      {applyingMapping ? t("Applying…") : t("Apply mapping & retry")}
+                    </button>
+                    {download.path_mapping_affected_count ? (
+                      <span className="text-xs opacity-70">
+                        {t.nt(
+                          "Retries %{count} download",
+                          "Retries %{count} downloads",
+                          download.path_mapping_affected_count,
+                        )}
+                      </span>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <Link to="/admin/path-mappings" className="link link-warning mt-2 inline-block">
+                  {t("Add a path mapping")}
+                </Link>
               )}
-            </p>
-            {download.path_mapping_suggestion ? (
-              <>
-                <p className="mt-2 break-all font-mono text-xs">
-                  {download.path_mapping_suggestion.remote_prefix} → {download.path_mapping_suggestion.local_prefix}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    id={`drawer-apply-mapping-${download.id}`}
-                    type="button"
-                    className="btn btn-warning btn-xs"
-                    disabled={applyingMapping || !onApplyMapping}
-                    aria-label={t("Apply mapping %{remote} to %{local} and retry", {
-                      remote: download.path_mapping_suggestion.remote_prefix,
-                      local: download.path_mapping_suggestion.local_prefix,
-                    })}
-                    onClick={onApplyMapping}
-                  >
-                    {applyingMapping ? t("Applying…") : t("Apply mapping & retry")}
-                  </button>
-                  {download.path_mapping_affected_count ? (
-                    <span className="text-xs opacity-70">
-                      {t.nt(
-                        "Retries %{count} download",
-                        "Retries %{count} downloads",
-                        download.path_mapping_affected_count,
-                      )}
-                    </span>
-                  ) : null}
-                </div>
-              </>
-            ) : (
-              <Link to="/admin/path-mappings" className="link link-warning mt-2 inline-block">
-                {t("Add a path mapping")}
-              </Link>
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {download.removal_error && (
-        <div role="alert" className="alert alert-error alert-soft items-start" id="download-detail-removal-error">
+        <div
+          role="alert"
+          className="alert alert-error alert-soft items-start"
+          id="download-detail-removal-error"
+        >
           <Icon name="exclamation-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
           <pre className="whitespace-pre-wrap break-words text-xs">
             {t("Couldn't remove from %{client}: %{error}", {
@@ -1324,7 +1491,10 @@ function DownloadDetail({
           <DetailRow label={t("Status")} value={statusLabel(t, download.status)} />
           <DetailRow label={t("Match status")} value={download.match_status} />
           {download.client_failure_category && (
-            <DetailRow label={t("Failure reason")} value={failureReasonLabel(t, download.client_failure_category)} />
+            <DetailRow
+              label={t("Failure reason")}
+              value={failureReasonLabel(t, download.client_failure_category)}
+            />
           )}
           <DetailRow label={t("Error")} value={download.error_message} />
           <DetailRow label={t("Client error detail")} value={download.client_error_detail} />
@@ -1392,7 +1562,11 @@ function DownloadDetail({
             />
             <DetailRow
               label={t("Next retry")}
-              value={download.import_next_retry_at ? formatNextRetry(t, download.import_next_retry_at) : null}
+              value={
+                download.import_next_retry_at
+                  ? formatNextRetry(t, download.import_next_retry_at)
+                  : null
+              }
             />
           </dl>
         </fieldset>
@@ -1408,7 +1582,15 @@ function DownloadDetail({
   );
 }
 
-function DetailRow({ label, value, mono = false }: { label: string; value: string | null | undefined; mono?: boolean }) {
+function DetailRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string | null | undefined;
+  mono?: boolean;
+}) {
   if (value === null || value === undefined || value === "" || value === "false") return null;
   return (
     <>

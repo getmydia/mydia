@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
 import {
@@ -54,12 +54,19 @@ function errorText(t: Translate, message: string): string {
   for (const field of FIELDS) {
     if (message.startsWith(`${field} `)) {
       const rest = message.slice(field.length + 1);
-      const label = field === "name" ? t("Name") : field === "type" ? t.pt("subtitle provider", "Type") : t("Priority");
+      const label =
+        field === "name"
+          ? t("Name")
+          : field === "type"
+            ? t.pt("subtitle provider", "Type")
+            : t("Priority");
       const known: Record<string, string> = {
         "can't be blank": t("can't be blank"),
         "has already been taken": t("has already been taken"),
         "is invalid": t("is invalid"),
-        "must be greater than or equal to 0": t("must be greater than or equal to %{number}", { number: 0 }),
+        "must be greater than or equal to 0": t("must be greater than or equal to %{number}", {
+          number: 0,
+        }),
       };
       return `${label}: ${known[rest] ?? rest}`;
     }
@@ -70,8 +77,12 @@ function errorText(t: Translate, message: string): string {
       "OpenSubtitles requires an API key, a username and a password.",
     ),
     "Provider not found": t("Provider not found"),
-    "Cannot toggle a runtime-configured provider from the UI": t("Cannot toggle a runtime-configured provider from the UI"),
-    "Cannot delete a built-in or runtime provider": t("Cannot delete a built-in or runtime provider"),
+    "Cannot toggle a runtime-configured provider from the UI": t(
+      "Cannot toggle a runtime-configured provider from the UI",
+    ),
+    "Cannot delete a built-in or runtime provider": t(
+      "Cannot delete a built-in or runtime provider",
+    ),
     "Cannot edit a runtime-configured provider. Configure it in the database instead.": t(
       "Cannot edit a runtime-configured provider. Configure it in the database instead.",
     ),
@@ -100,7 +111,10 @@ export function SubtitleProvidersPage() {
 
   const toggle = useMutation({
     mutationFn: async (p: Provider) => {
-      const { error, response } = await api.POST("/api/v1/subtitles/providers/{id}/toggle", idParam(p.id));
+      const { error, response } = await api.POST(
+        "/api/v1/subtitles/providers/{id}/toggle",
+        idParam(p.id),
+      );
       check(response.ok, error);
     },
     onSuccess: () => void refresh(),
@@ -112,7 +126,10 @@ export function SubtitleProvidersPage() {
 
   const test = useMutation({
     mutationFn: async (p: Provider) => {
-      const { data, error, response } = await api.POST("/api/v1/subtitles/providers/{id}/test", idParam(p.id));
+      const { data, error, response } = await api.POST(
+        "/api/v1/subtitles/providers/{id}/test",
+        idParam(p.id),
+      );
       check(response.ok, error);
       return data;
     },
@@ -120,12 +137,16 @@ export function SubtitleProvidersPage() {
       if (result?.valid) setFlash({ kind: "info", text: t("Provider configuration is valid") });
       else setFlash({ kind: "error", text: errorText(t, result?.message ?? "") });
     },
-    onError: (e) => setFlash({ kind: "error", text: failure(t, e, t("An error occurred")).join(" ") }),
+    onError: (e) =>
+      setFlash({ kind: "error", text: failure(t, e, t("An error occurred")).join(" ") }),
   });
 
   const remove = useMutation({
     mutationFn: async (p: Provider) => {
-      const { error, response } = await api.DELETE("/api/v1/subtitles/providers/{id}", idParam(p.id));
+      const { error, response } = await api.DELETE(
+        "/api/v1/subtitles/providers/{id}",
+        idParam(p.id),
+      );
       check(response.ok, error);
     },
     onSuccess: () => {
@@ -139,7 +160,8 @@ export function SubtitleProvidersPage() {
   });
 
   const confirmDelete = (p: Provider) => {
-    if (window.confirm(t("Are you sure you want to delete this subtitle provider?"))) remove.mutate(p);
+    if (window.confirm(t("Are you sure you want to delete this subtitle provider?")))
+      remove.mutate(p);
   };
 
   return (
@@ -147,7 +169,12 @@ export function SubtitleProvidersPage() {
       page="subtitle_providers"
       count={providers.data?.length ?? 0}
       actions={
-        <button id="subtitle-provider-add" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+        <button
+          id="subtitle-provider-add"
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => setEditing("new")}
+        >
           <Hero name="plus" className="w-4 h-4" /> {t("New")}
         </button>
       }
@@ -162,7 +189,9 @@ export function SubtitleProvidersPage() {
         <AdminList
           id="subtitle-providers"
           items={providers.data}
-          empty={t("No subtitle providers configured yet. Built-in providers appear here on a fresh install.")}
+          empty={t(
+            "No subtitle providers configured yet. Built-in providers appear here on a fresh install.",
+          )}
           row={(p) => (
             <ProviderRow
               key={p.id}
@@ -173,7 +202,12 @@ export function SubtitleProvidersPage() {
               onEdit={() => {
                 // `edit_subtitle_provider` for a registry row: the form opens prefilled and saving creates the row.
                 if (p.source === "registry") {
-                  setFlash({ kind: "info", text: t("Saving will create a database-managed configuration for this provider") });
+                  setFlash({
+                    kind: "info",
+                    text: t(
+                      "Saving will create a database-managed configuration for this provider",
+                    ),
+                  });
                 }
                 setEditing(p);
               }}
@@ -231,7 +265,10 @@ function ProviderRow({
           {p.name}
           {runtime && <EnvLockBadge />}
           {registry && (
-            <span className="sm:tooltip" data-tip={t("Built-in default. Saving an edit creates a database row.")}>
+            <span
+              className="sm:tooltip"
+              data-tip={t("Built-in default. Saving an edit creates a database row.")}
+            >
               <span className="badge badge-ghost badge-xs">{t("Default")}</span>
             </span>
           )}
@@ -255,7 +292,11 @@ function ProviderRow({
             id={`subtitle-provider-toggle-${p.id.replace(/[^A-Za-z0-9_-]/g, "-")}`}
             type="checkbox"
             className="toggle toggle-success toggle-sm"
-            aria-label={p.enabled ? t("Disable %{name}", { name: p.name }) : t("Enable %{name}", { name: p.name })}
+            aria-label={
+              p.enabled
+                ? t("Disable %{name}", { name: p.name })
+                : t("Enable %{name}", { name: p.name })
+            }
             checked={p.enabled}
             disabled={runtime || togglePending}
             onChange={onToggle}
@@ -277,7 +318,9 @@ function ProviderRow({
             title={t("Delete")}
             destructive
             disabled={registry || runtime}
-            disabledReason={(registry || runtime) && t("Built-in and environment providers cannot be deleted")}
+            disabledReason={
+              (registry || runtime) && t("Built-in and environment providers cannot be deleted")
+            }
             onClick={onDelete}
           />
         </RowActions>
@@ -288,7 +331,8 @@ function ProviderRow({
 
 function credentialsHint(t: Translate, type: string): string {
   if (type === "subdl") return t("SubDL requires an API key.");
-  if (type === "opensubtitles") return t("OpenSubtitles requires an API key, a username and a password.");
+  if (type === "opensubtitles")
+    return t("OpenSubtitles requires an API key, a username and a password.");
   return t("This provider needs no credentials. Leave these fields blank.");
 }
 
@@ -347,7 +391,9 @@ function ProviderModal({
       id="subtitle-provider-modal"
       icon={existing ? "pencil-square" : "plus-circle"}
       title={existing ? t("Edit Subtitle Provider") : t("Add Subtitle Provider")}
-      subtitle={existing ? t("Update provider settings") : t("Configure a subtitle search provider")}
+      subtitle={
+        existing ? t("Update provider settings") : t("Configure a subtitle search provider")
+      }
       onClose={onClose}
       headerAside={
         <label className="label cursor-pointer gap-2">
@@ -374,10 +420,21 @@ function ProviderModal({
         <div className="space-y-5">
           <div className="grid grid-cols-6 gap-3">
             <div className="col-span-6 md:col-span-3">
-              <FormInput type="text" label={t("Name")} required value={name} onChange={(e) => setName(e.target.value)} />
+              <FormInput
+                type="text"
+                label={t("Name")}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="col-span-3 md:col-span-2">
-              <FormSelect label={t.pt("subtitle provider", "Type")} required value={type} onChange={(e) => setType(e.target.value)}>
+              <FormSelect
+                label={t.pt("subtitle provider", "Type")}
+                required
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
                 {options.map((o) => (
                   <option key={o.type} value={o.type}>
                     {o.name}
@@ -386,7 +443,12 @@ function ProviderModal({
               </FormSelect>
             </div>
             <div className="col-span-3 md:col-span-1">
-              <FormInput type="number" label={t("Priority")} value={priority} onChange={(e) => setPriority(e.target.value)} />
+              <FormInput
+                type="number"
+                label={t("Priority")}
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              />
             </div>
           </div>
 
@@ -405,7 +467,12 @@ function ProviderModal({
               placeholder={secretPlaceholder(existing?.has_api_key) ?? t("API key")}
               onChange={(e) => setApiKey(e.target.value)}
             />
-            <FormInput type="text" label={t("Username")} value={username} onChange={(e) => setUsername(e.target.value)} />
+            <FormInput
+              type="text"
+              label={t("Username")}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
             <FormInput
               type="password"
               label={t("Password")}

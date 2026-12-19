@@ -68,11 +68,18 @@ export function presetDescription(t: T, preset: { key: string; description: stri
 }
 
 export function sectionPresetName(t: T, preset: { key: string; name: string }): string {
-  const known: Record<string, string> = { anime: t("Anime"), cartoons: t("Cartoons"), documentaries: t("Documentaries") };
+  const known: Record<string, string> = {
+    anime: t("Anime"),
+    cartoons: t("Cartoons"),
+    documentaries: t("Documentaries"),
+  };
   return known[preset.key] ?? preset.name;
 }
 
-export function sectionPresetDescription(t: T, preset: { key: string; description: string }): string {
+export function sectionPresetDescription(
+  t: T,
+  preset: { key: string; description: string },
+): string {
   const known: Record<string, string> = {
     anime: t("Japanese animation, movies and series, out of Movies and TV."),
     cartoons: t("Western animation, movies and series, out of Movies and TV."),
@@ -178,20 +185,32 @@ type Pattern = [RegExp, (m: string[], index: string) => string];
 function conditionPatterns(t: T): Pattern[] {
   return [
     [/^field is required$/, (_m, i) => t("conditions[%{index}]: field is required", { index: i })],
-    [/^unknown field '(.*)'$/s, ([f], i) => t("conditions[%{index}]: unknown field '%{field}'", { index: i, field: f! })],
-    [/^operator is required$/, (_m, i) => t("conditions[%{index}]: operator is required", { index: i })],
+    [
+      /^unknown field '(.*)'$/s,
+      ([f], i) => t("conditions[%{index}]: unknown field '%{field}'", { index: i, field: f! }),
+    ],
+    [
+      /^operator is required$/,
+      (_m, i) => t("conditions[%{index}]: operator is required", { index: i }),
+    ],
     [
       /^unknown operator '(.*)'$/s,
-      ([o], i) => t("conditions[%{index}]: unknown operator '%{operator}'", { index: i, operator: o! }),
+      ([o], i) =>
+        t("conditions[%{index}]: unknown operator '%{operator}'", { index: i, operator: o! }),
     ],
     [/^value is required$/, (_m, i) => t("conditions[%{index}]: value is required", { index: i })],
     [
       /^value must be a list for operator '(.*)'$/s,
-      ([o], i) => t("conditions[%{index}]: value must be a list for operator '%{operator}'", { index: i, operator: o! }),
+      ([o], i) =>
+        t("conditions[%{index}]: value must be a list for operator '%{operator}'", {
+          index: i,
+          operator: o!,
+        }),
     ],
     [
       /^value must be a \[min, max\] list for 'between'$/,
-      (_m, i) => t("conditions[%{index}]: value must be a [min, max] list for 'between'", { index: i }),
+      (_m, i) =>
+        t("conditions[%{index}]: value must be a [min, max] list for 'between'", { index: i }),
     ],
     [/^must be an object$/, (_m, i) => t("conditions[%{index}]: must be an object", { index: i })],
     [
@@ -201,11 +220,14 @@ function conditionPatterns(t: T): Pattern[] {
     [
       /^(.*) within_last requires a positive whole number of days, got: (.*)$/s,
       ([f, v], i) =>
-        t("conditions[%{index}]: %{field} within_last requires a positive whole number of days, got: %{value}", {
-          index: i,
-          field: f!,
-          value: v!,
-        }),
+        t(
+          "conditions[%{index}]: %{field} within_last requires a positive whole number of days, got: %{value}",
+          {
+            index: i,
+            field: f!,
+            value: v!,
+          },
+        ),
     ],
     [
       /^invalid type value\(s\): (.*)\. Valid values: (.*)$/s,
@@ -227,30 +249,56 @@ function conditionPatterns(t: T): Pattern[] {
     ],
     [
       /^(.*) requires text values, got: (.*)$/s,
-      ([f, v], i) => t("conditions[%{index}]: %{field} requires text values, got: %{value}", { index: i, field: f!, value: v! }),
+      ([f, v], i) =>
+        t("conditions[%{index}]: %{field} requires text values, got: %{value}", {
+          index: i,
+          field: f!,
+          value: v!,
+        }),
     ],
     [
       /^(.*) requires a text value, got: (.*)$/s,
-      ([f, v], i) => t("conditions[%{index}]: %{field} requires a text value, got: %{value}", { index: i, field: f!, value: v! }),
+      ([f, v], i) =>
+        t("conditions[%{index}]: %{field} requires a text value, got: %{value}", {
+          index: i,
+          field: f!,
+          value: v!,
+        }),
     ],
     [
       /^(.*) between requires two numeric values$/s,
-      ([f], i) => t("conditions[%{index}]: %{field} between requires two numeric values", { index: i, field: f! }),
+      ([f], i) =>
+        t("conditions[%{index}]: %{field} between requires two numeric values", {
+          index: i,
+          field: f!,
+        }),
     ],
     [
       /^(.*) requires numeric values, got: (.*)$/s,
       ([f, v], i) =>
-        t("conditions[%{index}]: %{field} requires numeric values, got: %{value}", { index: i, field: f!, value: v! }),
+        t("conditions[%{index}]: %{field} requires numeric values, got: %{value}", {
+          index: i,
+          field: f!,
+          value: v!,
+        }),
     ],
     [
       /^(.*) requires a numeric value, got: (.*)$/s,
       ([f, v], i) =>
-        t("conditions[%{index}]: %{field} requires a numeric value, got: %{value}", { index: i, field: f!, value: v! }),
+        t("conditions[%{index}]: %{field} requires a numeric value, got: %{value}", {
+          index: i,
+          field: f!,
+          value: v!,
+        }),
     ],
     [
       /^(.*) requires true or false, got: (.*)$/s,
       ([f, v], i) =>
-        t("conditions[%{index}]: %{field} requires true or false, got: %{value}", { index: i, field: f!, value: v! }),
+        t("conditions[%{index}]: %{field} requires true or false, got: %{value}", {
+          index: i,
+          field: f!,
+          value: v!,
+        }),
     ],
   ];
 }
@@ -275,7 +323,9 @@ export function validationError(t: T, error: string): string {
 
 /** `RuleLabels.invalid_rules_message/1`. */
 export function invalidRulesMessage(t: T, errors: string[]): string {
-  return t("Invalid smart rules: %{errors}", { errors: errors.map((e) => validationError(t, e)).join(", ") });
+  return t("Invalid smart rules: %{errors}", {
+    errors: errors.map((e) => validationError(t, e)).join(", "),
+  });
 }
 
 /**

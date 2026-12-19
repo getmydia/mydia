@@ -100,7 +100,9 @@ export const SORT_LABELS: Record<SortKey, string> = {
 };
 
 /** The sort select's groups: `General` everywhere, `TV Shows` only on `/tv`. */
-export function sortOptions(kind: ListingKind): { label: string; options: { value: SortKey; label: string }[] }[] {
+export function sortOptions(
+  kind: ListingKind,
+): { label: string; options: { value: SortKey; label: string }[] }[] {
   const group = (label: string, keys: SortKey[]) => ({
     label,
     options: keys.map((value) => ({ value, label: SORT_LABELS[value] })),
@@ -110,7 +112,8 @@ export function sortOptions(kind: ListingKind): { label: string; options: { valu
     : [group("General", GENERAL_SORTS)];
 }
 
-const sortKeys = (kind: ListingKind): SortKey[] => (kind === "tv" ? [...GENERAL_SORTS, ...TV_SORTS] : GENERAL_SORTS);
+const sortKeys = (kind: ListingKind): SortKey[] =>
+  kind === "tv" ? [...GENERAL_SORTS, ...TV_SORTS] : GENERAL_SORTS;
 
 /** The router parses `true` and `42` out of the query string; read them back as text. */
 function text(v: unknown): string | undefined {
@@ -189,7 +192,10 @@ export const pageKey = (kind: ListingKind) => (kind === "movies" ? "movies" : "t
 /** `UserPreference.valid_library_listing_entry?/1`: a map of string pairs. */
 function stringPairs(v: unknown): v is Record<string, string> {
   return (
-    typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string")
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.values(v).every((x) => typeof x === "string")
   );
 }
 
@@ -219,7 +225,11 @@ export function withSavedEntry(listing: unknown, kind: ListingKind, pairs: Recor
  * search with the saved pairs merged in, or `null` when nothing was restored
  * (nothing saved, the URL sets its own, or every saved value is gone).
  */
-export function restoreSearch(raw: Record<string, unknown>, listing: unknown, kind: ListingKind): ListingSearch | null {
+export function restoreSearch(
+  raw: Record<string, unknown>,
+  listing: unknown,
+  kind: ListingKind,
+): ListingSearch | null {
   const saved = savedEntry(listing, kind);
   if (Object.keys(saved).length === 0 || listingInUrl(raw)) return null;
   const merged: Record<string, unknown> = { ...raw };
@@ -234,7 +244,11 @@ export function restoreSearch(raw: Record<string, unknown>, listing: unknown, ki
  * letter present in the listing's own order (a letter filtered out since its
  * URL was made), else the top.
  */
-export function windowStart(offsets: Record<string, number>, letter: string | null, sort: SortKey): number {
+export function windowStart(
+  offsets: Record<string, number>,
+  letter: string | null,
+  sort: SortKey,
+): number {
   if (!letter || !LETTERS.includes(letter) || Object.keys(offsets).length === 0) return 0;
   const order = sort === "title_desc" ? [...LETTERS].reverse() : LETTERS;
   for (const l of order.slice(order.indexOf(letter))) {

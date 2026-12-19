@@ -5,12 +5,17 @@ const MATRIX = "00000000-0000-4000-8000-00000000e101";
 const CSRF = { "x-mydia-csrf": "1" };
 
 async function setMonitored(request: APIRequestContext, monitored: boolean) {
-  const res = await request.patch(`/api/v1/library/items/${MATRIX}`, { headers: CSRF, data: { monitored } });
+  const res = await request.patch(`/api/v1/library/items/${MATRIX}`, {
+    headers: CSRF,
+    data: { monitored },
+  });
   expect(res.ok()).toBe(true);
 }
 
 const feedResponse = (page: import("@playwright/test").Page, query: RegExp) =>
-  page.waitForResponse((r) => r.url().includes("/api/v1/system/activity") && query.test(r.url()) && r.ok());
+  page.waitForResponse(
+    (r) => r.url().includes("/api/v1/system/activity") && query.test(r.url()) && r.ok(),
+  );
 
 test("activity_lists_media_update", async ({ page }) => {
   const loaded = feedResponse(page, /offset=0/);
@@ -18,7 +23,9 @@ test("activity_lists_media_update", async ({ page }) => {
   await loaded;
   await expect(page.getByRole("heading", { name: "Activity Feed" })).toBeVisible();
   const feed = page.getByRole("list", { name: "Activity Feed" });
-  const row = feed.getByRole("listitem").filter({ hasText: "Updated: The Matrix, monitoring disabled (Monitoring)" });
+  const row = feed
+    .getByRole("listitem")
+    .filter({ hasText: "Updated: The Matrix, monitoring disabled (Monitoring)" });
   const before = await row.count();
 
   // Recorded through the API while the page is open: it arrives live, on top,
@@ -38,7 +45,9 @@ test("activity_lists_media_update", async ({ page }) => {
     await expect(top).toContainText("just now");
     expect(refetched).toBe(false);
     await top.getByText("View changes").click();
-    await expect(top.getByRole("row", { name: "Monitoring monitored not monitored" })).toBeVisible();
+    await expect(
+      top.getByRole("row", { name: "Monitoring monitored not monitored" }),
+    ).toBeVisible();
 
     // Filters live in the URL and re-query the server.
     const group = page.getByRole("group", { name: "Category" });
@@ -46,16 +55,25 @@ test("activity_lists_media_update", async ({ page }) => {
     await group.getByRole("button", { name: "Errors" }).click();
     await errors;
     await expect(page).toHaveURL(/[?&]category=errors/);
-    await expect(group.getByRole("button", { name: "Errors" })).toHaveAttribute("aria-pressed", "true");
+    await expect(group.getByRole("button", { name: "Errors" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(row).toHaveCount(0);
     await group.getByRole("button", { name: "Media" }).click();
     await expect(page).toHaveURL(/[?&]category=media/);
-    await page.getByRole("group", { name: "Time period" }).getByRole("button", { name: "Today" }).click();
+    await page
+      .getByRole("group", { name: "Time period" })
+      .getByRole("button", { name: "Today" })
+      .click();
     await expect(page).toHaveURL(/[?&]date=today/);
     await expect(row.first()).toBeVisible();
     await page.reload();
     await expect(row.first()).toBeVisible();
-    await expect(group.getByRole("button", { name: "Media" })).toHaveAttribute("aria-pressed", "true");
+    await expect(group.getByRole("button", { name: "Media" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   } finally {
     await setMonitored(page.request, true);
   }
@@ -128,7 +146,10 @@ test("non_admin_redirected_from_admin_pages", async ({ page, browser, baseURL })
     expect((await viewer.request.get("/api/v1/system/status")).status()).toBe(403);
 
     // The activity feed is for every signed-in user.
-    await viewer.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Activity" }).click();
+    await viewer
+      .getByRole("navigation", { name: "Sidebar" })
+      .getByRole("link", { name: "Activity" })
+      .click();
     await expect(viewer).toHaveURL(/\/activity$/);
     await expect(viewer.getByRole("heading", { name: "Activity Feed" })).toBeVisible();
   } finally {

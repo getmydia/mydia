@@ -5,19 +5,32 @@ import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { FlashBanner } from "../accounts/adminUi";
-import { type Collection, type ItemCard, StatusFailure, checkStatus, collectionQuery, collectionsKey, playAllUrl, refreshAll } from "./api";
-import { PosterFigure } from "./PosterFigure";
+import {
+  type Collection,
+  checkStatus,
+  collectionQuery,
+  collectionsKey,
+  type ItemCard,
+  playAllUrl,
+  refreshAll,
+  StatusFailure,
+} from "./api";
 import { CollectionDialog, Dialog } from "./CollectionDialog";
 import { TypeBadge } from "./CollectionsPage";
 import { flashNext, useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import { serverMessage } from "./labels";
+import { PosterFigure } from "./PosterFigure";
 
 /** `@items_per_page`. */
 const PAGE = 50;
 
 function itemHref(item: { id: string; type: string }) {
-  return item.type === "movie" ? `/movies/${item.id}` : item.type === "tv_show" ? `/tv/${item.id}` : `/media/${item.id}`;
+  return item.type === "movie"
+    ? `/movies/${item.id}`
+    : item.type === "tv_show"
+      ? `/tv/${item.id}`
+      : `/media/${item.id}`;
 }
 
 /** `/collections/:id` (Elixir `CollectionLive.Show`). */
@@ -71,7 +84,9 @@ export function CollectionPage() {
   });
   const rows = useMemo(() => {
     const seen = new Set<string>();
-    return (items.data?.pages ?? []).flatMap((p) => p.items).filter((i) => !seen.has(i.id) && !!seen.add(i.id));
+    return (items.data?.pages ?? [])
+      .flatMap((p) => p.items)
+      .filter((i) => !seen.has(i.id) && !!seen.add(i.id));
   }, [items.data]);
   const total = items.data?.pages[0]?.total ?? collection?.item_count ?? 0;
 
@@ -79,7 +94,8 @@ export function CollectionPage() {
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !bottomRef.current) return;
     const o = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage();
+      if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage)
+        void items.fetchNextPage();
     });
     o.observe(bottomRef.current);
     return () => o.disconnect();
@@ -90,9 +106,12 @@ export function CollectionPage() {
   const canPin = !!collection && collection.type === "smart" && !collection.is_system && owned;
   const removeItem = useMutation({
     mutationFn: async (itemId: string) => {
-      const { error, response } = await api.DELETE("/api/v1/collections/{id}/items/{media_item_id}", {
-        params: { path: { id, media_item_id: itemId } },
-      });
+      const { error, response } = await api.DELETE(
+        "/api/v1/collections/{id}/items/{media_item_id}",
+        {
+          params: { path: { id, media_item_id: itemId } },
+        },
+      );
       checkStatus(response, error);
     },
     onSuccess: () => {
@@ -137,16 +156,24 @@ export function CollectionPage() {
             ? collection?.is_system
               ? t("System collections cannot be pinned to the sidebar")
               : t("You don't have permission to pin this collection")
-            : status === 422 && e instanceof StatusFailure && e.message === "only smart collections can be pinned"
+            : status === 422 &&
+                e instanceof StatusFailure &&
+                e.message === "only smart collections can be pinned"
               ? t("Only smart collections can be pinned to the sidebar")
-              : serverMessage(t, e instanceof StatusFailure ? e.message : undefined, t("Failed to update collection")),
+              : serverMessage(
+                  t,
+                  e instanceof StatusFailure ? e.message : undefined,
+                  t("Failed to update collection"),
+                ),
       });
     },
   });
 
   const destroy = useMutation({
     mutationFn: async () => {
-      const { error, response } = await api.DELETE("/api/v1/collections/{id}", { params: { path: { id } } });
+      const { error, response } = await api.DELETE("/api/v1/collections/{id}", {
+        params: { path: { id } },
+      });
       checkStatus(response, error);
     },
     onSuccess: () => {
@@ -196,7 +223,9 @@ export function CollectionPage() {
               )}
               <TypeBadge type={collection.type} />
             </div>
-            {collection.description && <p className="text-base-content/60">{collection.description}</p>}
+            {collection.description && (
+              <p className="text-base-content/60">{collection.description}</p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 max-sm:flex-wrap">
@@ -204,23 +233,41 @@ export function CollectionPage() {
             {t.nt("%{count} item", "%{count} items", total)}
           </span>
           {total > 0 && (
-            <button type="button" className="btn btn-secondary btn-sm gap-1" onClick={() => void playAll()}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm gap-1"
+              onClick={() => void playAll()}
+            >
               <HeroIcon name="play" className="h-4 w-4" /> {t("Play All")}
             </button>
           )}
           {editable && (
-            <button type="button" className="btn btn-primary btn-sm gap-1" onClick={() => setAdding(true)}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm gap-1"
+              onClick={() => setAdding(true)}
+            >
               <HeroIcon name="plus" className="h-4 w-4" /> {t("Add Items")}
             </button>
           )}
           {smart && (
-            <button type="button" className="btn btn-ghost btn-sm gap-1" onClick={() => setEditing(true)}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm gap-1"
+              onClick={() => setEditing(true)}
+            >
               <HeroIcon name="funnel" className="h-4 w-4" /> {t("Edit Rules")}
             </button>
           )}
           {canPin &&
             (collection.pinned ? (
-              <button id="unpin-collection" type="button" className="btn btn-ghost btn-sm gap-1" disabled={pin.isPending} onClick={() => pin.mutate(true)}>
+              <button
+                id="unpin-collection"
+                type="button"
+                className="btn btn-ghost btn-sm gap-1"
+                disabled={pin.isPending}
+                onClick={() => pin.mutate(true)}
+              >
                 <HeroIcon name="bookmark-slash" className="h-4 w-4" /> {t("Unpin from sidebar")}
               </button>
             ) : (
@@ -235,11 +282,22 @@ export function CollectionPage() {
               </button>
             ))}
           {!collection.is_system && owned && (
-            <div id="collection-actions-dropdown" className="dropdown dropdown-end z-20 ml-auto shrink-0">
-              <div id="collection-actions-trigger" tabIndex={0} role="button" className="btn btn-ghost btn-sm gap-1">
+            <div
+              id="collection-actions-dropdown"
+              className="dropdown dropdown-end z-20 ml-auto shrink-0"
+            >
+              <div
+                id="collection-actions-trigger"
+                tabIndex={0}
+                role="button"
+                className="btn btn-ghost btn-sm gap-1"
+              >
                 <HeroIcon name="ellipsis-vertical" className="h-5 w-5" />
               </div>
-              <ul tabIndex={0} className="dropdown-content menu w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+              <ul
+                tabIndex={0}
+                className="dropdown-content menu w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+              >
                 <li>
                   <button type="button" onClick={() => setEditing(true)}>
                     <HeroIcon name="pencil" className="h-4 w-4" /> {t("Edit Collection")}
@@ -306,7 +364,11 @@ export function CollectionPage() {
             </button>
           )}
           {smart && (
-            <button type="button" className="btn btn-secondary gap-2" onClick={() => setEditing(true)}>
+            <button
+              type="button"
+              className="btn btn-secondary gap-2"
+              onClick={() => setEditing(true)}
+            >
               <HeroIcon name="funnel" className="h-5 w-5" /> {t("Edit Rules")}
             </button>
           )}
@@ -332,20 +394,31 @@ export function CollectionPage() {
               <button type="button" className="btn btn-ghost" onClick={() => setDeleting(false)}>
                 {t("Cancel")}
               </button>
-              <button type="button" className="btn btn-error" disabled={destroy.isPending} onClick={() => destroy.mutate()}>
+              <button
+                type="button"
+                className="btn btn-error"
+                disabled={destroy.isPending}
+                onClick={() => destroy.mutate()}
+              >
                 <HeroIcon name="trash" className="h-4 w-4" /> {t("Delete Collection")}
               </button>
             </>
           }
         >
           <p className="text-base-content/70">
-            {t("Are you sure you want to delete %{name}? This action cannot be undone.", { name: collection.name })}
+            {t("Are you sure you want to delete %{name}? This action cannot be undone.", {
+              name: collection.name,
+            })}
           </p>
-          <p className="mt-2 text-sm text-base-content/50">{t("The media items in this collection will not be deleted.")}</p>
+          <p className="mt-2 text-sm text-base-content/50">
+            {t("The media items in this collection will not be deleted.")}
+          </p>
         </Dialog>
       )}
 
-      {adding && <AddItemsDialog collectionId={id} onClose={() => setAdding(false)} onFlash={setFlash} />}
+      {adding && (
+        <AddItemsDialog collectionId={id} onClose={() => setAdding(false)} onFlash={setFlash} />
+      )}
     </div>
   );
 }
@@ -354,7 +427,11 @@ function ItemCardLink({ item }: { item: ItemCard }) {
   return (
     <Link to={itemHref(item)} className="block h-full">
       <div className="card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
-        <PosterFigure src={item.poster_path ? posterUrl(item.poster_path, "w342") : null} alt={item.title} className="rounded-t-box" />
+        <PosterFigure
+          src={item.poster_path ? posterUrl(item.poster_path, "w342") : null}
+          alt={item.title}
+          className="rounded-t-box"
+        />
         <div className="card-body p-3">
           <h3 className="line-clamp-2 min-h-[2lh] text-sm font-semibold" title={item.title}>
             {item.title}
@@ -368,7 +445,13 @@ function ItemCardLink({ item }: { item: ItemCard }) {
   );
 }
 
-type Result = { id: string; title: string; year: number | null; type: "movie" | "tv_show"; poster: string | null };
+type Result = {
+  id: string;
+  title: string;
+  year: number | null;
+  type: "movie" | "tv_show";
+  poster: string | null;
+};
 
 /** `add_items_modal/1`: search the library and toggle items in or out. */
 function AddItemsDialog({
@@ -414,12 +497,20 @@ function AddItemsDialog({
     queryFn: async (): Promise<Result[]> => {
       const kinds = ["movie", "tv_show"] as const;
       const pages = await Promise.all(
-        kinds.map((type) => api.GET("/api/v1/library/items", { params: { query: { type, q, limit: 20 } } })),
+        kinds.map((type) =>
+          api.GET("/api/v1/library/items", { params: { query: { type, q, limit: 20 } } }),
+        ),
       );
       const out: Result[] = [];
       pages.forEach(({ data }, i) =>
         (data?.rows ?? []).forEach((r) =>
-          out.push({ id: r.id, title: r.title, year: r.year ?? null, type: kinds[i]!, poster: r.poster_path ?? null }),
+          out.push({
+            id: r.id,
+            title: r.title,
+            year: r.year ?? null,
+            type: kinds[i]!,
+            poster: r.poster_path ?? null,
+          }),
         ),
       );
       return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20);
@@ -430,9 +521,12 @@ function AddItemsDialog({
     mutationFn: async (item: Result) => {
       const inside = members.data?.has(item.id) ?? false;
       if (inside) {
-        const { error, response } = await api.DELETE("/api/v1/collections/{id}/items/{media_item_id}", {
-          params: { path: { id: collectionId, media_item_id: item.id } },
-        });
+        const { error, response } = await api.DELETE(
+          "/api/v1/collections/{id}/items/{media_item_id}",
+          {
+            params: { path: { id: collectionId, media_item_id: item.id } },
+          },
+        );
         checkStatus(response, error);
       } else {
         const { error, response } = await api.POST("/api/v1/collections/{id}/items", {
@@ -444,7 +538,10 @@ function AddItemsDialog({
       return !inside;
     },
     onSuccess: (added) => {
-      onFlash({ kind: "info", text: added ? t("Item added to collection") : t("Item removed from collection") });
+      onFlash({
+        kind: "info",
+        text: added ? t("Item added to collection") : t("Item removed from collection"),
+      });
       refreshAll(queryClient);
     },
     onError: (e, item) => {
@@ -513,17 +610,29 @@ function AddItemsDialog({
                     disabled={toggle.isPending || !members.data}
                     className={`flex w-full items-center gap-3 p-2 text-left transition-colors hover:bg-base-200 ${inside ? "bg-success/10" : ""}`}
                     onClick={() =>
-                      toggle.mutate(item, { onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...collectionsKey, "members", collectionId] }) })
+                      toggle.mutate(item, {
+                        onSuccess: () =>
+                          void queryClient.invalidateQueries({
+                            queryKey: [...collectionsKey, "members", collectionId],
+                          }),
+                      })
                     }
                   >
                     <div className="h-18 w-12 shrink-0 overflow-hidden rounded bg-base-300">
-                      <img src={posterUrl(item.poster, "w185")} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      <img
+                        src={posterUrl(item.poster, "w185")}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h4 className="truncate font-medium">{item.title}</h4>
                       <div className="flex items-center gap-2 text-sm text-base-content/60">
                         <span>{item.year}</span>
-                        <span className="badge badge-xs">{item.type === "movie" ? t("Movie") : t("TV Show")}</span>
+                        <span className="badge badge-xs">
+                          {item.type === "movie" ? t("Movie") : t("TV Show")}
+                        </span>
                       </div>
                     </div>
                     <div className="shrink-0">

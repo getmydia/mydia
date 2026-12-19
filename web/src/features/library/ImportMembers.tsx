@@ -2,18 +2,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { useT } from "../../i18n";
 import type { Flash } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
-import { useT } from "../../i18n";
 import { Icon } from "./icons";
 import {
-  type Candidate,
-  type T,
   basename,
+  type Candidate,
   episodeBadge,
   folderOf,
   groupDomKey,
   importKey,
+  type T,
 } from "./importModel";
 
 type MembersData = components["schemas"]["LibraryImportMembers"];
@@ -72,10 +72,9 @@ export function GroupMembers({
     ) {
       return;
     }
-    const { data, error, response } = await api.DELETE(
-      "/api/v1/library/import/candidates/{id}",
-      { params: { path: { id: candidate.id } } },
-    );
+    const { data, error, response } = await api.DELETE("/api/v1/library/import/candidates/{id}", {
+      params: { path: { id: candidate.id } },
+    });
     if (response.ok && data) {
       updateMember(data);
       onFlash({ kind: "info", text: t("Deleting %{filename}.", { filename }) });
@@ -169,10 +168,10 @@ function MemberRow({
       season: s.trim() === "" ? null : s.trim(),
       episode: e.trim() === "" ? null : e.trim(),
     };
-    const { data, response } = await api.PATCH(
-      "/api/v1/library/import/candidates/{id}/episode",
-      { params: { path: { id } }, body },
-    );
+    const { data, response } = await api.PATCH("/api/v1/library/import/candidates/{id}/episode", {
+      params: { path: { id } },
+      body,
+    });
     if (response.ok && data) onUpdated(data);
   }
 

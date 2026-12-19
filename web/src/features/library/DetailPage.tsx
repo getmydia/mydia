@@ -9,43 +9,40 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { NotFound } from "../../app/NotFound";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
+import { NotFound } from "../../app/NotFound";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { flashNext } from "../collections/flash";
 import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
 import { CopyStreamLink } from "../streaming/CopyStreamLink";
 import { nextUpQuery, progressQuery } from "../streaming/queries";
+import { episodeSearchMessage, itemSearchMessage, seasonSearchMessage } from "./autoSearch";
 import {
-  episodeSearchMessage,
-  itemSearchMessage,
-  seasonSearchMessage,
-} from "./autoSearch";
-import { FileDeleteModal,
-  ItemDeleteModal,
-  SeasonDeleteModal,
   type DeleteMode,
-  type SeasonFilePlan,
+  FileDeleteModal,
   heldSeasonEpisodeIds,
+  ItemDeleteModal,
   itemDeletedFlash,
   NO_REMOVAL,
+  SeasonDeleteModal,
+  type SeasonFilePlan,
   seasonFilePlan,
 } from "./deleteUi";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
-import { usePageTitle } from "./usePageTitle";
 import {
   CategoryBadge,
+  categoryLabel,
+  formatFileSize,
   ProgressBar,
   ShowStatusBadge,
   StatusBadge,
-  categoryLabel,
-  formatFileSize,
 } from "./PosterCard";
-import { EpisodeMonitoringMenu, FileRow, SeasonList, formatDate, presetLabel } from "./SeasonList";
+import { EpisodeMonitoringMenu, FileRow, formatDate, presetLabel, SeasonList } from "./SeasonList";
+import { usePageTitle } from "./usePageTitle";
 
 type Detail = components["schemas"]["LibraryMediaDetail"];
 type Preset = components["schemas"]["LibraryMonitoringPreset"];
@@ -57,7 +54,9 @@ const detailKey = (id: string) => [...libraryKey, "item", id] as const;
 const detailQuery = (id: string) => ({
   queryKey: detailKey(id),
   queryFn: async (): Promise<Detail | null> => {
-    const { data, error, response } = await api.GET("/api/v1/library/items/{id}", { params: { path: { id } } });
+    const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
+      params: { path: { id } },
+    });
     if (response.status === 404) return null;
     if (error || !data) throw new Error("could not load the media item", { cause: error });
     return data;
@@ -90,9 +89,21 @@ export function formatRuntime(minutes: number | null | undefined): string | null
 export function externalLinks(item: Detail): { key: string; label: string; url: string }[] {
   const tv = item.type === "tv_show";
   const links = [
-    { key: "tmdb", label: "TMDB", url: item.tmdb_id && `https://www.themoviedb.org/${tv ? "tv" : "movie"}/${item.tmdb_id}` },
-    { key: "tvdb", label: "TVDB", url: tv && item.tvdb_id && `https://thetvdb.com/?tab=series&id=${item.tvdb_id}` },
-    { key: "imdb", label: "IMDb", url: item.imdb_id && `https://www.imdb.com/title/${item.imdb_id}/` },
+    {
+      key: "tmdb",
+      label: "TMDB",
+      url: item.tmdb_id && `https://www.themoviedb.org/${tv ? "tv" : "movie"}/${item.tmdb_id}`,
+    },
+    {
+      key: "tvdb",
+      label: "TVDB",
+      url: tv && item.tvdb_id && `https://thetvdb.com/?tab=series&id=${item.tvdb_id}`,
+    },
+    {
+      key: "imdb",
+      label: "IMDb",
+      url: item.imdb_id && `https://www.imdb.com/title/${item.imdb_id}/`,
+    },
   ];
   return links.filter((l): l is { key: string; label: string; url: string } => Boolean(l.url));
 }
@@ -101,14 +112,16 @@ const MOVIE_CATEGORIES = ["movie", "anime_movie", "cartoon_movie"];
 const SERIES_CATEGORIES = ["tv_show", "anime_series", "cartoon_series"];
 
 function categoryOption(t: ReturnType<typeof useT>, c: string): string {
-  return {
-    movie: t("Movie"),
-    anime_movie: t("Anime Movie"),
-    cartoon_movie: t("Cartoon Movie"),
-    tv_show: t("TV Show"),
-    anime_series: t("Anime Series"),
-    cartoon_series: t("Cartoon Series"),
-  }[c] ?? categoryLabel(t, c);
+  return (
+    {
+      movie: t("Movie"),
+      anime_movie: t("Anime Movie"),
+      cartoon_movie: t("Cartoon Movie"),
+      tv_show: t("TV Show"),
+      anime_series: t("Anime Series"),
+      cartoon_series: t("Cartoon Series"),
+    }[c] ?? categoryLabel(t, c)
+  );
 }
 
 function CategoryModal({
@@ -140,7 +153,11 @@ function CategoryModal({
         <div className="mb-4 rounded-box bg-base-200 p-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-base-content/70">{t("Current category:")}</span>
-            {item.category ? <CategoryBadge category={item.category} size="sm" /> : <span>{t("Not set")}</span>}
+            {item.category ? (
+              <CategoryBadge category={item.category} size="sm" />
+            ) : (
+              <span>{t("Not set")}</span>
+            )}
           </div>
           {item.category_override && (
             <div className="mt-2 text-xs text-warning">
@@ -157,7 +174,12 @@ function CategoryModal({
           <label htmlFor={select} className="label font-medium">
             {t("Select Category")}
           </label>
-          <select id={select} className="select mb-4 w-full" value={value} onChange={(e) => setValue(e.target.value)}>
+          <select
+            id={select}
+            className="select mb-4 w-full"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          >
             <option value="">{t("Select a category")}</option>
             {options.map((c) => (
               <option key={c} value={c}>
@@ -185,7 +207,12 @@ function CategoryModal({
               {t("Cancel")}
             </button>
             {item.category_override && (
-              <button type="button" className="btn btn-warning btn-outline" disabled={busy} onClick={onReset}>
+              <button
+                type="button"
+                className="btn btn-warning btn-outline"
+                disabled={busy}
+                onClick={onReset}
+              >
                 <Icon name="arrow-path" className="h-4 w-4" /> {t("Reset to Auto")}
               </button>
             )}
@@ -247,7 +274,8 @@ function useEdits(id: string) {
   );
   const monitoring = useMutation(
     options(
-      (monitored: boolean) => api.PATCH("/api/v1/library/items/{id}", { params: { path }, body: { monitored } }),
+      (monitored: boolean) =>
+        api.PATCH("/api/v1/library/items/{id}", { params: { path }, body: { monitored } }),
       t("Failed to update monitoring"),
       (_data, monitored) => (monitored ? t("Monitoring enabled") : t("Monitoring disabled")),
     ),
@@ -255,10 +283,15 @@ function useEdits(id: string) {
   const newSeasons = useMutation(
     options(
       (monitor_new_seasons: "all" | "none") =>
-        api.PATCH("/api/v1/library/items/{id}", { params: { path }, body: { monitor_new_seasons } }),
+        api.PATCH("/api/v1/library/items/{id}", {
+          params: { path },
+          body: { monitor_new_seasons },
+        }),
       t("Failed to update monitoring"),
       (_data, mode) =>
-        mode === "all" ? t("New seasons will be monitored") : t("New seasons will not be monitored"),
+        mode === "all"
+          ? t("New seasons will be monitored")
+          : t("New seasons will not be monitored"),
     ),
   );
   const reset = useMutation(
@@ -275,7 +308,10 @@ function useEdits(id: string) {
   const episode = useMutation(
     options(
       (v: { id: string; monitored: boolean }) =>
-        api.PATCH("/api/v1/library/episodes/{id}", { params: { path: { id: v.id } }, body: { monitored: v.monitored } }),
+        api.PATCH("/api/v1/library/episodes/{id}", {
+          params: { path: { id: v.id } },
+          body: { monitored: v.monitored },
+        }),
       t("Failed to update monitoring"),
       (_, v) => (v.monitored ? t("Episode monitoring enabled") : t("Episode monitoring disabled")),
     ),
@@ -291,14 +327,28 @@ function useEdits(id: string) {
       (data, v) => {
         const count = (data as { updated?: number } | undefined)?.updated ?? 0;
         return v.monitored
-          ? t.nt("Monitoring enabled for %{count} episode in Season %{season}", "Monitoring enabled for %{count} episodes in Season %{season}", count, { season: v.season })
-          : t.nt("Monitoring disabled for %{count} episode in Season %{season}", "Monitoring disabled for %{count} episodes in Season %{season}", count, { season: v.season });
+          ? t.nt(
+              "Monitoring enabled for %{count} episode in Season %{season}",
+              "Monitoring enabled for %{count} episodes in Season %{season}",
+              count,
+              { season: v.season },
+            )
+          : t.nt(
+              "Monitoring disabled for %{count} episode in Season %{season}",
+              "Monitoring disabled for %{count} episodes in Season %{season}",
+              count,
+              { season: v.season },
+            );
       },
     ),
   );
   const preset = useMutation(
     options(
-      (p: Preset) => api.POST("/api/v1/library/items/{id}/episode-monitoring", { params: { path }, body: { preset: p } }),
+      (p: Preset) =>
+        api.POST("/api/v1/library/items/{id}/episode-monitoring", {
+          params: { path },
+          body: { preset: p },
+        }),
       t("Failed to apply episode monitoring"),
       (data, p) => {
         const count = (data as { updated?: number } | undefined)?.updated ?? 0;
@@ -387,9 +437,17 @@ function fileDeleteSuccessMessage(t: ReturnType<typeof useT>, mode: DeleteMode):
   return t("Moved to trash. Restore it from Configuration > Trash until it's purged.");
 }
 
-function seasonDeleteSuccessMessage(t: ReturnType<typeof useT>, mode: DeleteMode, count: number): string {
+function seasonDeleteSuccessMessage(
+  t: ReturnType<typeof useT>,
+  mode: DeleteMode,
+  count: number,
+): string {
   if (mode === "permanent") {
-    return t.nt("Deleted %{count} file, including from disk", "Deleted %{count} files, including from disk", count);
+    return t.nt(
+      "Deleted %{count} file, including from disk",
+      "Deleted %{count} files, including from disk",
+      count,
+    );
   }
   if (mode === "library_only") {
     return t.nt(
@@ -441,7 +499,9 @@ function useDeletes(item: Detail) {
           let message = apiErrorMessage(error);
           if (!message) {
             try {
-              const body = (await response.clone().json()) as { error?: { message?: string } } | null;
+              const body = (await response.clone().json()) as {
+                error?: { message?: string };
+              } | null;
               message = body?.error?.message ?? undefined;
             } catch {
               // A response without a JSON error body falls back to the generic flash.
@@ -478,7 +538,15 @@ function useDeletes(item: Detail) {
   });
 
   const deleteSeason = useMutation({
-    mutationFn: async ({ plan, mode, unmonitor }: { plan: SeasonFilePlan; mode: DeleteMode; unmonitor: boolean }) => {
+    mutationFn: async ({
+      plan,
+      mode,
+      unmonitor,
+    }: {
+      plan: SeasonFilePlan;
+      mode: DeleteMode;
+      unmonitor: boolean;
+    }) => {
       const failed = new Set<string>();
       await Promise.all(
         plan.files.map(async (file) => {
@@ -516,7 +584,11 @@ function useDeletes(item: Detail) {
       if (failedCount > 0) {
         toastFlash(
           "error",
-          t.nt("%{count} file could not be removed", "%{count} files could not be removed", failedCount),
+          t.nt(
+            "%{count} file could not be removed",
+            "%{count} files could not be removed",
+            failedCount,
+          ),
         );
       }
       void refresh(queryClient);
@@ -547,7 +619,15 @@ function useDeletes(item: Detail) {
   };
 }
 
-function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+function Section({
+  title,
+  children,
+  id,
+}: {
+  title: string;
+  children: React.ReactNode;
+  id?: string;
+}) {
   return (
     <section id={id} className="card bg-base-200 shadow-lg">
       <div className="card-body p-4">
@@ -562,7 +642,11 @@ type NextState = components["schemas"]["NextUpKind"];
 
 /** `Helpers.next_episode_button_text/1`. */
 function nextLabel(t: ReturnType<typeof useT>, state: NextState): string {
-  return { continue: t("Continue Watching"), next: t("Play Next Episode"), start: t("Start Watching") }[state];
+  return {
+    continue: t("Continue Watching"),
+    next: t("Play Next Episode"),
+    start: t("Start Watching"),
+  }[state];
 }
 
 /** The episode to play next (`load_next_episode/2`): one server read for the whole show. */
@@ -605,7 +689,8 @@ function Detail({ item }: { item: Detail }) {
   const openManualSearch = (target: ManualSearchTarget) => setSearchTarget(target);
 
   const backdrop = backdropUrl(item.backdrop_path);
-  const original = item.original_title && item.original_title !== item.title ? item.original_title : null;
+  const original =
+    item.original_title && item.original_title !== item.title ? item.original_title : null;
   const release = item.type === "tv_show" ? item.first_air_date : item.release_date;
   const runtime = formatRuntime(item.runtime);
   const links = externalLinks(item);
@@ -623,7 +708,11 @@ function Detail({ item }: { item: Detail }) {
   return (
     <div className="relative mb-4">
       {backdrop && (
-        <div id="page-backdrop" className="pointer-events-none fixed inset-0 overflow-hidden lg:left-64" aria-hidden="true">
+        <div
+          id="page-backdrop"
+          className="pointer-events-none fixed inset-0 overflow-hidden lg:left-64"
+          aria-hidden="true"
+        >
           <img src={backdrop} alt="" className="h-full w-full object-cover opacity-30" />
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-base-200/85 via-35% to-base-200 to-60%" />
         </div>
@@ -632,7 +721,9 @@ function Detail({ item }: { item: Detail }) {
         <div>
           <div className="relative overflow-hidden rounded-lg shadow-lg">
             <img src={posterUrl(item.poster_path)} alt={item.title} className="w-full" />
-            <ProgressBar progress={movieProgress && { ...movieProgress, watched: !!movieProgress.watched }} />
+            <ProgressBar
+              progress={movieProgress && { ...movieProgress, watched: !!movieProgress.watched }}
+            />
           </div>
         </div>
         <div className="min-w-0 space-y-4">
@@ -691,7 +782,9 @@ function Detail({ item }: { item: Detail }) {
                       onClick={() => edits.monitoring.mutate(!item.monitored)}
                     >
                       <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
-                      {item.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
+                      {item.monitored
+                        ? t.pt("monitoring", "Monitored")
+                        : t.pt("monitoring", "Not Monitored")}
                     </button>
                     <button
                       type="button"
@@ -710,7 +803,9 @@ function Detail({ item }: { item: Detail }) {
                 )}
               </div>
             </div>
-            {original && <p className="mt-1 text-base text-base-content/70 md:text-lg">{original}</p>}
+            {original && (
+              <p className="mt-1 text-base text-base-content/70 md:text-lg">{original}</p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-sm text-base-content/70 md:gap-3 md:text-base">
@@ -750,7 +845,12 @@ function Detail({ item }: { item: Detail }) {
 
           {item.type === "movie" && playableFile && (
             <div className="flex flex-wrap items-center gap-2">
-              <Link id="play-movie" to="/play/$type/$id" params={{ type: "movie", id: item.id }} className="btn btn-primary gap-1">
+              <Link
+                id="play-movie"
+                to="/play/$type/$id"
+                params={{ type: "movie", id: item.id }}
+                className="btn btn-primary gap-1"
+              >
                 <Icon name="play-circle" solid className="h-5 w-5" /> {t("Play Movie")}
               </Link>
               <CopyStreamLink fileId={playableFile.id} />
@@ -818,7 +918,12 @@ function Detail({ item }: { item: Detail }) {
           </div>
 
           {item.crew.length > 0 && (
-            <div id="crew-list" aria-label={t("Crew")} role="list" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <div
+              id="crew-list"
+              aria-label={t("Crew")}
+              role="list"
+              className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
+            >
               {item.crew.map((c) => (
                 <div key={`${c.name}|${c.job}`} role="listitem">
                   <span className="font-medium">{c.name}</span>
@@ -829,13 +934,25 @@ function Detail({ item }: { item: Detail }) {
           )}
 
           {item.cast.length > 0 && (
-            <ul id="media-cast-row" aria-label={t("Cast")} className="flex gap-3 overflow-x-auto pb-2">
+            <ul
+              id="media-cast-row"
+              aria-label={t("Cast")}
+              className="flex gap-3 overflow-x-auto pb-2"
+            >
               {item.cast.map((c) => {
                 const photo = profileUrl(c.profile_path);
                 return (
-                  <li key={`${c.name}|${c.character ?? ""}`} className="w-24 shrink-0 text-center text-xs">
+                  <li
+                    key={`${c.name}|${c.character ?? ""}`}
+                    className="w-24 shrink-0 text-center text-xs"
+                  >
                     {photo ? (
-                      <img src={photo} alt="" className="mx-auto mb-1 h-24 w-24 rounded-full object-cover" loading="lazy" />
+                      <img
+                        src={photo}
+                        alt=""
+                        className="mx-auto mb-1 h-24 w-24 rounded-full object-cover"
+                        loading="lazy"
+                      />
                     ) : (
                       <div className="mx-auto mb-1 h-24 w-24 rounded-full bg-base-300" />
                     )}
@@ -853,7 +970,12 @@ function Detail({ item }: { item: Detail }) {
               className={`alert ${edits.failure ? "alert-error" : "alert-success"}`}
             >
               <span>{edits.notice ?? edits.failure}</span>
-              <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Dismiss")} onClick={edits.dismiss}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                aria-label={t("Dismiss")}
+                onClick={edits.dismiss}
+              >
                 <Icon name="x-mark" className="h-4 w-4" />
               </button>
             </div>
@@ -894,7 +1016,11 @@ function Detail({ item }: { item: Detail }) {
                           />
                           <span>{t("New seasons")}</span>
                         </label>
-                        <EpisodeMonitoringMenu episodes={episodes} today={today} onApply={(p) => edits.preset.mutate(p)} />
+                        <EpisodeMonitoringMenu
+                          episodes={episodes}
+                          today={today}
+                          onApply={(p) => edits.preset.mutate(p)}
+                        />
                       </>
                     )}
                   </div>
@@ -906,15 +1032,21 @@ function Detail({ item }: { item: Detail }) {
                 canEdit={canEdit}
                 onToggleEpisode={(e) => edits.episode.mutate({ id: e.id, monitored: !e.monitored })}
                 onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}
-                onFetchSubtitles={canEdit ? (season) => edits.seasonSubtitles.mutate(season) : undefined}
+                onFetchSubtitles={
+                  canEdit ? (season) => edits.seasonSubtitles.mutate(season) : undefined
+                }
                 fetchingSeason={
                   edits.seasonSubtitles.isPending ? (edits.seasonSubtitles.variables ?? null) : null
                 }
                 onDeleteSeasonFiles={canEdit ? deletes.openSeasonDelete : undefined}
                 onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
-                onAutoSearchSeason={canEdit ? (season) => edits.autoSeason.mutate(season) : undefined}
+                onAutoSearchSeason={
+                  canEdit ? (season) => edits.autoSeason.mutate(season) : undefined
+                }
                 autoSearchingSeason={
-                  canEdit && edits.autoSeason.isPending ? (edits.autoSeason.variables ?? null) : null
+                  canEdit && edits.autoSeason.isPending
+                    ? (edits.autoSeason.variables ?? null)
+                    : null
                 }
                 onAutoSearchEpisode={
                   canEdit
@@ -976,7 +1108,12 @@ function Detail({ item }: { item: Detail }) {
           item={item}
           busy={edits.category.isPending || edits.reset.isPending}
           onClose={() => setCategoryOpen(false)}
-          onSave={(category, lock) => edits.category.mutate({ category, category_override: lock }, { onSuccess: () => setCategoryOpen(false) })}
+          onSave={(category, lock) =>
+            edits.category.mutate(
+              { category, category_override: lock },
+              { onSuccess: () => setCategoryOpen(false) },
+            )
+          }
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
         />
       )}
@@ -1044,7 +1181,12 @@ export function DetailPage() {
   const t = useT();
   const { data, isPending, isError } = useQuery(detailQuery(id));
   if (isPending) return <span className="loading loading-spinner loading-lg" role="status" />;
-  if (isError) return <div role="alert" className="alert alert-error">{t("An error occurred")}</div>;
+  if (isError)
+    return (
+      <div role="alert" className="alert alert-error">
+        {t("An error occurred")}
+      </div>
+    );
   if (!data) return <NotFound />;
   return <Detail item={data} />;
 }

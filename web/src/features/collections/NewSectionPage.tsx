@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
 import { FlashBanner } from "../accounts/adminUi";
-import { StatusFailure, checkStatus, collectionsKey, refreshAll } from "./api";
+import { checkStatus, collectionsKey, refreshAll, StatusFailure } from "./api";
 import { useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import { sectionPresetDescription, sectionPresetName } from "./labels";
@@ -33,7 +33,9 @@ export function NewSectionPage() {
   // The server returns the caller's pinned section of that name when there is one.
   const create = useMutation({
     mutationFn: async (preset: string) => {
-      const { data, error, response } = await api.POST("/api/v1/collections/sections", { body: { preset } });
+      const { data, error, response } = await api.POST("/api/v1/collections/sections", {
+        body: { preset },
+      });
       checkStatus(response, error);
       return data!;
     },
@@ -55,7 +57,9 @@ export function NewSectionPage() {
     <div className="mx-auto max-w-2xl py-8">
       <h1 className="mb-2 text-2xl font-bold">{t("Add a section")}</h1>
       <p className="mb-6 text-base-content/70">
-        {t("A section is a saved filter pinned to your sidebar. It is yours alone; nobody else's sidebar changes.")}
+        {t(
+          "A section is a saved filter pinned to your sidebar. It is yours alone; nobody else's sidebar changes.",
+        )}
       </p>
       {flash && (
         <div className="mb-4">
@@ -76,20 +80,28 @@ export function NewSectionPage() {
                 <HeroIcon name={preset.icon} className="h-8 w-8 shrink-0 text-primary" />
                 <div>
                   <div className="font-semibold">{sectionPresetName(t, preset)}</div>
-                  <div className="text-sm text-base-content/70">{sectionPresetDescription(t, preset)}</div>
+                  <div className="text-sm text-base-content/70">
+                    {sectionPresetDescription(t, preset)}
+                  </div>
                 </div>
               </div>
             </button>
           </li>
         ))}
         <li>
-          <Link id="preset-custom" to="/collections" className="card w-full bg-base-200 transition-colors hover:bg-base-300">
+          <Link
+            id="preset-custom"
+            to="/collections"
+            className="card w-full bg-base-200 transition-colors hover:bg-base-300"
+          >
             <div className="card-body flex-row items-center gap-4 py-4">
               <HeroIcon name="squares-2x2" className="h-8 w-8 shrink-0 text-primary" />
               <div>
                 <div className="font-semibold">{t("Custom")}</div>
                 <div className="text-sm text-base-content/70">
-                  {t('Build a smart collection with your own rules, then use "Pin to sidebar" on it to add it here.')}
+                  {t(
+                    'Build a smart collection with your own rules, then use "Pin to sidebar" on it to add it here.',
+                  )}
                 </div>
               </div>
             </div>

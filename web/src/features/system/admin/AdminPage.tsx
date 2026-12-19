@@ -40,14 +40,44 @@ const PAGES: { key: PageKey; hub: Hub; icon: HeroName; path: string }[] = [
   { key: "clients", hub: "configuration", icon: "arrow-down-tray", path: "/admin/clients" },
   { key: "indexers", hub: "configuration", icon: "magnifying-glass", path: "/admin/indexers" },
   { key: "library_paths", hub: "configuration", icon: "folder", path: "/admin/library-paths" },
-  { key: "path_mappings", hub: "configuration", icon: "arrows-right-left", path: "/admin/path-mappings" },
-  { key: "subtitle_providers", hub: "configuration", icon: "chat-bubble-bottom-center-text", path: "/admin/subtitle-providers" },
-  { key: "media_servers", hub: "configuration", icon: "server-stack", path: "/admin/media-servers" },
-  { key: "storage_backends", hub: "configuration", icon: "circle-stack", path: "/admin/storage-backends" },
+  {
+    key: "path_mappings",
+    hub: "configuration",
+    icon: "arrows-right-left",
+    path: "/admin/path-mappings",
+  },
+  {
+    key: "subtitle_providers",
+    hub: "configuration",
+    icon: "chat-bubble-bottom-center-text",
+    path: "/admin/subtitle-providers",
+  },
+  {
+    key: "media_servers",
+    hub: "configuration",
+    icon: "server-stack",
+    path: "/admin/media-servers",
+  },
+  {
+    key: "storage_backends",
+    hub: "configuration",
+    icon: "circle-stack",
+    path: "/admin/storage-backends",
+  },
   { key: "requests", hub: "administration", icon: "inbox-stack", path: "/admin/requests" },
   { key: "jobs", hub: "administration", icon: "queue-list", path: "/admin/jobs" },
-  { key: "release_blacklist", hub: "administration", icon: "no-symbol", path: "/admin/release-blacklist" },
-  { key: "duplicates", hub: "administration", icon: "document-duplicate", path: "/admin/duplicates" },
+  {
+    key: "release_blacklist",
+    hub: "administration",
+    icon: "no-symbol",
+    path: "/admin/release-blacklist",
+  },
+  {
+    key: "duplicates",
+    hub: "administration",
+    icon: "document-duplicate",
+    path: "/admin/duplicates",
+  },
   { key: "trash", hub: "administration", icon: "trash", path: "/admin/trash" },
   { key: "smart_space", hub: "administration", icon: "sparkles", path: "/admin/smart-space" },
   { key: "status", hub: "system", icon: "server", path: "/admin/status" },
@@ -63,7 +93,11 @@ const PAGES: { key: PageKey; hub: Hub; icon: HeroName; path: string }[] = [
 type Translate = ReturnType<typeof useT>;
 
 function hubLabel(t: Translate, hub: Hub): string {
-  return { configuration: t("Configuration"), administration: t("Administration"), system: t("System") }[hub];
+  return {
+    configuration: t("Configuration"),
+    administration: t("Administration"),
+    system: t("System"),
+  }[hub];
 }
 
 function pageLabel(t: Translate, key: PageKey): string {
@@ -141,7 +175,10 @@ export function AdminPage({
   const pagesLabel = t("%{hub} pages", { hub });
   return (
     <>
-      <div id="admin-page-header" className="relative z-[25] flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+      <div
+        id="admin-page-header"
+        className="relative z-[25] flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
+      >
         <h1 id="admin-page-title" className="text-3xl font-bold">
           {hub}
         </h1>
@@ -152,14 +189,20 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={pagesLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={pagesLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {tabs.map((tab) => (
           <AppLink
             key={tab.key}
             id={`admin-tab-${tab.key}`}
             to={tab.path}
             aria-current={tab.key === page ? "page" : undefined}
-            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""].filter(Boolean).join(" ")}
+            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""]
+              .filter(Boolean)
+              .join(" ")}
           >
             <Hero name={tab.icon} className="size-4 hidden 2xl:inline-block" />
             {pageLabel(t, tab.key)}
@@ -189,7 +232,10 @@ export function AdminPage({
             )}
             <Hero name="chevron-down" className="size-4 opacity-60" />
           </div>
-          <ul tabIndex={-1} className="dropdown-content menu w-64 mt-1 p-2 shadow-lg bg-base-200 border border-base-300 rounded-box">
+          <ul
+            tabIndex={-1}
+            className="dropdown-content menu w-64 mt-1 p-2 shadow-lg bg-base-200 border border-base-300 rounded-box"
+          >
             {tabs.map((tab) => (
               <li key={tab.key}>
                 <AppLink

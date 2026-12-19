@@ -17,12 +17,18 @@ const smartSpaceKey = [...collectionsKey, "smart-space"] as const;
 
 const pad = (n: number | null | undefined) => String(n ?? "").padStart(2, "0");
 /** `episode_code/2`: `S01E02`, or `S01` without a number. */
-export const episodeCode = (season: number | null | undefined, number: number | null | undefined) =>
+export const episodeCode = (
+  season: number | null | undefined,
+  number: number | null | undefined,
+) =>
   number === null || number === undefined ? `S${pad(season)}` : `S${pad(season)}E${pad(number)}`;
 
 function formatDateTime(iso: string): string {
   try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
   } catch {
     return new Date(iso).toLocaleString();
   }
@@ -78,7 +84,9 @@ export function SmartSpacePage() {
   const now = Date.now();
 
   const unitLabel = (c: Cleanup) =>
-    c.unit === "season" ? t("Season %{number}", { number: c.season_number }) : episodeCode(c.season_number, c.episode_number);
+    c.unit === "season"
+      ? t("Season %{number}", { number: c.season_number })
+      : episodeCode(c.season_number, c.episode_number);
   const dueLabel = (eligibleAt: string) => {
     const seconds = (new Date(eligibleAt).getTime() - now) / 1000;
     if (seconds <= 0) return t("next run");
@@ -93,17 +101,25 @@ export function SmartSpacePage() {
         : t("Whole show");
 
   return (
-    <AdministrationPage page="smart_space" description={t("Watched shows that will move to the trash, and the ones you keep")}>
+    <AdministrationPage
+      page="smart_space"
+      description={t("Watched shows that will move to the trash, and the ones you keep")}
+    >
       <FlashBanner flash={flash} />
 
-      <div id="smart-space-summary" className="stats stats-vertical mb-6 bg-base-200 sm:stats-horizontal">
+      <div
+        id="smart-space-summary"
+        className="stats stats-vertical mb-6 bg-base-200 sm:stats-horizontal"
+      >
         <div className="stat">
           <div className="stat-title">{t("Due in the next 30 days")}</div>
           <div className="stat-value text-2xl">{formatFileSize(data?.bytes_due ?? 0)}</div>
         </div>
         <div className="stat">
           <div className="stat-title">{t("Last run")}</div>
-          <div className="stat-value text-2xl">{data?.last_run_at ? formatDateTime(data.last_run_at) : t("never")}</div>
+          <div className="stat-value text-2xl">
+            {data?.last_run_at ? formatDateTime(data.last_run_at) : t("never")}
+          </div>
         </div>
       </div>
 

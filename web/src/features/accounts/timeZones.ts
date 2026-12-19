@@ -358,7 +358,9 @@ export function zoneGroups(): ZoneGroup[] {
     groups.set(key, [...(groups.get(key) ?? []), zone]);
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => Number(a === "Other") - Number(b === "Other") || (a < b ? -1 : a > b ? 1 : 0))
+    .sort(
+      ([a], [b]) => Number(a === "Other") - Number(b === "Other") || (a < b ? -1 : a > b ? 1 : 0),
+    )
     .map(([region, zones]) => ({
       region,
       zones: [...zones].sort().map((value) => ({ label: value.replaceAll("_", " "), value })),

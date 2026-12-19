@@ -10,7 +10,15 @@ const SIZING = /(^|\s)(max-)?[a-z0-9]*:?(w|h|size)-/;
  * 20px for `-mini`, 16px for `-micro`) applies only when `className` sets no width, height or
  * size. An unknown name renders nothing.
  */
-export function HeroIcon({ name, className, id }: { name: string; className?: string; id?: string }) {
+export function HeroIcon({
+  name,
+  className,
+  id,
+}: {
+  name: string;
+  className?: string;
+  id?: string;
+}) {
   const key = name.startsWith("hero-") ? name.slice(5) : name;
   const icon = HEROICONS[key];
   if (!icon) return null;
@@ -29,5 +37,7 @@ export function HeroIcon({ name, className, id }: { name: string; className?: st
     style.width = `${size * 0.25}rem`;
     style.height = `${size * 0.25}rem`;
   }
-  return <span id={id} className={[`hero-${key}`, className].filter(Boolean).join(" ")} style={style} />;
+  return (
+    <span id={id} className={[`hero-${key}`, className].filter(Boolean).join(" ")} style={style} />
+  );
 }

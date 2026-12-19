@@ -4,13 +4,13 @@ import {
   type CardProps,
   CategoryBadge,
   DetailLink,
-  ListProgressBadge,
-  MonitorButton,
-  StatusBadge,
   episodeCountText,
   formatFileSize,
   formatYear,
+  ListProgressBadge,
+  MonitorButton,
   qualityBadge,
+  StatusBadge,
 } from "./PosterCard";
 
 /** The list view's header row (`index.html.heex`'s list view header). */
@@ -32,13 +32,25 @@ export function ListHeader() {
 }
 
 /** One list view row: every column regardless of `poster_fields`, like Elixir's list view. */
-export function ListRow({ row, href, canEdit, selecting, selected, onToggleSelect, onToggleMonitored }: CardProps) {
+export function ListRow({
+  row,
+  href,
+  canEdit,
+  selecting,
+  selected,
+  onToggleSelect,
+  onToggleMonitored,
+}: CardProps) {
   const t = useT();
   const quality = qualityBadge(row.resolutions);
   const episodes = episodeCountText(t, row);
   const activate = selecting ? onToggleSelect : undefined;
   return (
-    <tr id={`list-item-${row.id}`} className="hover:bg-base-200/50" data-selected={selected ? "true" : "false"}>
+    <tr
+      id={`list-item-${row.id}`}
+      className="hover:bg-base-200/50"
+      data-selected={selected ? "true" : "false"}
+    >
       <td className="w-16">
         {selecting ? (
           <input
@@ -72,18 +84,26 @@ export function ListRow({ row, href, canEdit, selecting, selected, onToggleSelec
       <td className="min-w-0">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <DetailLink href={href} className="line-clamp-1 font-medium transition-colors hover:text-primary" onActivate={activate}>
+            <DetailLink
+              href={href}
+              className="line-clamp-1 font-medium transition-colors hover:text-primary"
+              onActivate={activate}
+            >
               {row.title}
             </DetailLink>
             {row.original_title && row.original_title !== row.title && (
               <div className="line-clamp-1 text-sm text-base-content/60">{row.original_title}</div>
             )}
           </div>
-          {row.category && <CategoryBadge category={row.category} override={row.category_override} />}
+          {row.category && (
+            <CategoryBadge category={row.category} override={row.category_override} />
+          )}
           <ListProgressBadge progress={row.progress} />
         </div>
       </td>
-      <td className="hidden text-center text-base-content/70 md:table-cell">{formatYear(t, row.year)}</td>
+      <td className="hidden text-center text-base-content/70 md:table-cell">
+        {formatYear(t, row.year)}
+      </td>
       <td className="hidden lg:table-cell">
         <div className="flex flex-col gap-0.5">
           <StatusBadge status={row.status} size="sm" />
@@ -91,10 +111,21 @@ export function ListRow({ row, href, canEdit, selecting, selected, onToggleSelec
         </div>
       </td>
       <td className="hidden text-center lg:table-cell">
-        {quality ? <span className="badge badge-primary badge-sm">{quality}</span> : <span className="text-base-content/40">—</span>}
+        {quality ? (
+          <span className="badge badge-primary badge-sm">{quality}</span>
+        ) : (
+          <span className="text-base-content/40">—</span>
+        )}
       </td>
-      <td className="hidden text-right text-sm text-base-content/70 xl:table-cell" title={t("Size on disk")}>
-        {row.total_size > 0 ? <span className="tabular-nums">{formatFileSize(row.total_size)}</span> : <span className="text-base-content/40">—</span>}
+      <td
+        className="hidden text-right text-sm text-base-content/70 xl:table-cell"
+        title={t("Size on disk")}
+      >
+        {row.total_size > 0 ? (
+          <span className="tabular-nums">{formatFileSize(row.total_size)}</span>
+        ) : (
+          <span className="text-base-content/40">—</span>
+        )}
       </td>
     </tr>
   );

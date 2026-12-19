@@ -6,11 +6,11 @@ import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexe
 import { HeroIcon } from "../indexers/heroicon";
 import {
   type CustomFormat,
-  type PatternTestResult,
   createCustomFormat,
   customFormatsKey,
   customFormatsQuery,
   deleteCustomFormat,
+  type PatternTestResult,
   scoreRelease,
   updateCustomFormat,
 } from "./api";
@@ -72,7 +72,12 @@ export function CustomFormatsPage() {
       page="custom_formats"
       count={formats.data?.length ?? 0}
       actions={
-        <button id="custom-format-new" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+        <button
+          id="custom-format-new"
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => setEditing("new")}
+        >
           <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("New")}
         </button>
       }
@@ -98,9 +103,13 @@ export function CustomFormatsPage() {
               descriptor={<span className="font-mono">{rowDescriptor(t, format)}</span>}
               badges={
                 <>
-                  {format.builtin && <span className="badge badge-sm badge-outline">{t("Built-in")}</span>}
+                  {format.builtin && (
+                    <span className="badge badge-sm badge-outline">{t("Built-in")}</span>
+                  )}
                   {format.overridden && (
-                    <span className="badge badge-sm badge-outline badge-warning">{t("Edited")}</span>
+                    <span className="badge badge-sm badge-outline badge-warning">
+                      {t("Edited")}
+                    </span>
                   )}
                 </>
               }
@@ -270,7 +279,9 @@ function CustomFormatModal({
           </label>
           {isBuiltin && (
             <p className="mt-1 text-xs text-base-content/60">
-              {t("Built-in names are fixed. Saving stores a local override of the shipped definition.")}
+              {t(
+                "Built-in names are fixed. Saving stores a local override of the shipped definition.",
+              )}
             </p>
           )}
         </div>
@@ -299,7 +310,9 @@ function CustomFormatModal({
           />
         </label>
 
-        <div className="divider my-2 text-xs text-base-content/40">{t("Test against a release title")}</div>
+        <div className="divider my-2 text-xs text-base-content/40">
+          {t("Test against a release title")}
+        </div>
 
         <label className="form-control w-full">
           <span className="label-text mb-1 block">{t("Paste a release title")}</span>

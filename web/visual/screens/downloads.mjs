@@ -6,9 +6,7 @@ export const screens = [
     path: "/downloads",
     viewports: ["desktop", "phone"],
     themes: ["mydia-dark"],
-    states: [
-      { name: "issues", steps: [{ visitQuery: "tab=issues" }] },
-    ],
+    states: [{ name: "issues", steps: [{ visitQuery: "tab=issues" }] }],
   },
   {
     id: "downloads.clients",

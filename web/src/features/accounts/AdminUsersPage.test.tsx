@@ -32,8 +32,20 @@ function base(extra: Record<string, unknown> = {}) {
         rejected: 0,
         total: 3,
         users: [
-          { user_id: "00000000-0000-4000-8000-000000000001", approved: 2, pending: 1, rejected: 0, total: 3 },
-          { user_id: "00000000-0000-4000-8000-000000000002", approved: 2, pending: 1, rejected: 0, total: 3 },
+          {
+            user_id: "00000000-0000-4000-8000-000000000001",
+            approved: 2,
+            pending: 1,
+            rejected: 0,
+            total: 3,
+          },
+          {
+            user_id: "00000000-0000-4000-8000-000000000002",
+            approved: 2,
+            pending: 1,
+            rejected: 0,
+            total: 3,
+          },
         ],
       },
     },
@@ -48,9 +60,7 @@ test("lists_users_with_badges", async () => {
   expect(within(row).getByText("2FA")).toBeInTheDocument();
   expect(within(row).getByText("User", { selector: "span.badge" })).toBeInTheDocument();
   expect(within(row).getByText("Never")).toBeInTheDocument();
-  await waitFor(() =>
-    expect(within(row).getByText("3")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(within(row).getByText("3")).toBeInTheDocument());
 });
 
 test("create_user_shows_generated_password_once", async () => {
@@ -71,13 +81,27 @@ test("create_user_shows_generated_password_once", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Create User" }));
 
   expect(await screen.findByText("Gen3rated-Pass")).toBeInTheDocument();
-  expect(screen.getByText("Save the password below - it won't be shown again.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Save the password below - it won't be shown again."),
+  ).toBeInTheDocument();
   const post = calls.find((c) => c.method === "POST");
-  expect(post?.body).toMatchObject({ username: "bob", email: "bob@example.com", role: "guest", password_mode: "auto" });
+  expect(post?.body).toMatchObject({
+    username: "bob",
+    email: "bob@example.com",
+    role: "guest",
+    password_mode: "auto",
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByText("Gen3rated-Pass")).not.toBeInTheDocument());
-  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain("Gen3rated-Pass");
+  expect(
+    JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((m) => m.state),
+    ),
+  ).not.toContain("Gen3rated-Pass");
   expect(await screen.findByText("bob@example.com")).toBeInTheDocument();
 
   // Opening the modal again shows a fresh form, not the old password.
@@ -96,7 +120,9 @@ test("create_user_manual_mode_sends_password", async () => {
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "bob@example.com" } });
   fireEvent.click(screen.getByRole("radio", { name: "Set Manually" }));
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter22hunter" } });
-  fireEvent.change(screen.getByLabelText("Confirm Password"), { target: { value: "hunter22hunter" } });
+  fireEvent.change(screen.getByLabelText("Confirm Password"), {
+    target: { value: "hunter22hunter" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create User" }));
   expect(await screen.findByText("User created successfully.")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
@@ -112,7 +138,11 @@ test("role_filter_updates_url", async () => {
   fireEvent.change(await screen.findByLabelText("Filter by role"), { target: { value: "admin" } });
   await waitFor(() => expect(router.state.location.search).toMatchObject({ role: "admin" }));
   await waitFor(() =>
-    expect(calls.some((c) => c.method === "GET" && c.path.includes("/users?") && c.path.includes("role=admin"))).toBe(true),
+    expect(
+      calls.some(
+        (c) => c.method === "GET" && c.path.includes("/users?") && c.path.includes("role=admin"),
+      ),
+    ).toBe(true),
   );
 });
 
@@ -129,7 +159,9 @@ test("search_then_role_within_debounce_keeps_both", async () => {
   const { router } = renderApp("/admin/users");
   fireEvent.change(await screen.findByLabelText("Search users"), { target: { value: "bo" } });
   fireEvent.change(screen.getByLabelText("Filter by role"), { target: { value: "admin" } });
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ q: "bo", role: "admin" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ q: "bo", role: "admin" }),
+  );
   expect(screen.getByLabelText("Search users")).toHaveValue("bo");
 });
 
@@ -193,25 +225,36 @@ test("library_access_saves_categories_and_age", async () => {
   renderApp("/admin/users");
   const main = await screen.findByRole("main");
   const adminRow = (await within(main).findByText("admin@example.com")).closest("tr")!;
-  expect(within(adminRow).queryByRole("button", { name: "Library access" })).not.toBeInTheDocument();
+  expect(
+    within(adminRow).queryByRole("button", { name: "Library access" }),
+  ).not.toBeInTheDocument();
   const row = within(main).getByText("bob@example.com").closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Library access" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Movies" }));
   fireEvent.change(screen.getByLabelText("Maximum age rating"), { target: { value: "12" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Access updated")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ allowed_categories: ["movie"], max_content_age: 12 });
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+    allowed_categories: ["movie"],
+    max_content_age: 12,
+  });
 });
 
 test("reset_two_factor_asks_for_confirmation", async () => {
   const calls = stubApi(
-    base({ "POST /api/v1/accounts/users/00000000-0000-4000-8000-000000000002/reset-2fa": { status: 204 } }),
+    base({
+      "POST /api/v1/accounts/users/00000000-0000-4000-8000-000000000002/reset-2fa": { status: 204 },
+    }),
   );
   renderApp("/admin/users");
   const row = (await screen.findByText("bob@example.com")).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Reset two-factor authentication" }));
   expect(calls.some((c) => c.method === "POST")).toBe(false);
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset two-factor authentication" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Reset two-factor authentication",
+    }),
+  );
   expect(await screen.findByText("Two-factor authentication turned off.")).toBeInTheDocument();
 });
 
@@ -234,9 +277,18 @@ test("reset_password_auto_shows_new_password", async () => {
   const { queryClient } = renderApp("/admin/users");
   const row = (await screen.findByText("bob@example.com")).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Reset password" }));
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset Password" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Reset Password" }),
+  );
   expect(await screen.findByText("N3w-Generated")).toBeInTheDocument();
   expect(screen.getByText("Password reset successfully!")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain("N3w-Generated");
+  expect(
+    JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((m) => m.state),
+    ),
+  ).not.toContain("N3w-Generated");
 });

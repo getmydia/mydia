@@ -23,7 +23,13 @@ function confirmClass(mode: DeleteMode): string {
 }
 
 /** `DeleteModals.delete_mode_options/1`: the three-way file delete choice. */
-function ModeOptions({ mode, onChange }: { mode: DeleteMode; onChange: (mode: DeleteMode) => void }) {
+function ModeOptions({
+  mode,
+  onChange,
+}: {
+  mode: DeleteMode;
+  onChange: (mode: DeleteMode) => void;
+}) {
   const t = useT();
   const options: { value: DeleteMode; title: string; description: string; cls: string }[] = [
     {
@@ -59,7 +65,11 @@ function ModeOptions({ mode, onChange }: { mode: DeleteMode; onChange: (mode: De
             name="file_delete_mode"
             value={option.value}
             className={`radio mt-0.5 flex-shrink-0 ${
-              option.value === "permanent" ? "radio-error" : option.value === "trash" ? "radio-warning" : "radio-primary"
+              option.value === "permanent"
+                ? "radio-error"
+                : option.value === "trash"
+                  ? "radio-warning"
+                  : "radio-primary"
             }`}
             checked={mode === option.value}
             onChange={() => onChange(option.value)}
@@ -90,7 +100,13 @@ export function FileDeleteModal({
   const [mode, setMode] = useState<DeleteMode>("trash");
   const path = file.path ?? file.relative_path ?? "";
   return (
-    <div id="file-delete-modal" className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="file-delete-title">
+    <div
+      id="file-delete-modal"
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="file-delete-title"
+    >
       <div className="modal-box">
         <h3 id="file-delete-title" className="mb-4 text-lg font-bold">
           {t("Delete Media File?")}
@@ -150,7 +166,10 @@ export function seasonFilePlan(seasons: Season[], seasonNumber: number): SeasonF
   const all = seasons.flatMap((s) => s.episodes);
   const target = all.filter((e) => e.season_number === seasonNumber);
   const targetIds = new Set(target.map((e) => e.id));
-  const entries = new Map<string, { file: File; seasons: Set<number>; episodes: string[]; inTarget: boolean }>();
+  const entries = new Map<
+    string,
+    { file: File; seasons: Set<number>; episodes: string[]; inTarget: boolean }
+  >();
   for (const episode of all) {
     for (const file of episode.files) {
       let entry = entries.get(file.id);
@@ -190,7 +209,10 @@ export function seasonFilePlan(seasons: Season[], seasonNumber: number): SeasonF
 }
 
 /** The season's episodes a delete must keep monitored (blocked or failed files still hold them). */
-export function heldSeasonEpisodeIds(plan: SeasonFilePlan, failedFileIds: Set<string>): Set<string> {
+export function heldSeasonEpisodeIds(
+  plan: SeasonFilePlan,
+  failedFileIds: Set<string>,
+): Set<string> {
   const held = new Set(plan.blockedEpisodeIds);
   const target = new Set(plan.episodeIds);
   for (const fileId of failedFileIds) {
@@ -217,7 +239,13 @@ export function SeasonDeleteModal({
   const [mode, setMode] = useState<DeleteMode>("trash");
   const [unmonitor, setUnmonitor] = useState(true);
   return (
-    <div id="season-delete-modal" className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="season-delete-title">
+    <div
+      id="season-delete-modal"
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="season-delete-title"
+    >
       <div className="modal-box">
         <h3 id="season-delete-title" className="mb-4 text-lg font-bold">
           {t("Delete files for season %{number}?", { number: plan.seasonNumber })}
@@ -229,7 +257,11 @@ export function SeasonDeleteModal({
           </p>
         </div>
         {plan.files.length === 0 && (
-          <div id="season-delete-all-skipped" role="alert" className="alert alert-info mb-4 text-sm">
+          <div
+            id="season-delete-all-skipped"
+            role="alert"
+            className="alert alert-info mb-4 text-sm"
+          >
             <Icon name="information-circle" className="h-5 w-5" />
             <span>
               {t(
@@ -313,7 +345,9 @@ function DeleteFilesRadios({
         />
         <div>
           <div className="mb-1 font-medium">{t("Remove from library only")}</div>
-          <div className="text-sm opacity-75">{t("Files stay on disk, can be re-imported later")}</div>
+          <div className="text-sm opacity-75">
+            {t("Files stay on disk, can be re-imported later")}
+          </div>
         </div>
       </label>
       <label
@@ -366,7 +400,13 @@ export function ItemDeleteModal({
 }) {
   const t = useT();
   return (
-    <div id="delete-media-modal" className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="delete-media-title">
+    <div
+      id="delete-media-modal"
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-media-title"
+    >
       <div className="modal-box max-w-lg">
         <h3 id="delete-media-title" className="mb-4 text-lg font-bold">
           {t("Delete %{title}?", { title })}
@@ -465,7 +505,12 @@ export type DiskRemoval = components["schemas"]["LibraryDeleteItemResponse"];
 export type RemovalFlash = { kind: "info" | "error"; text: string };
 
 /** A removal that removed nothing and kept nothing (a delete without `delete_files`). */
-export const NO_REMOVAL: DiskRemoval = { files_deleted: 0, files_failed: 0, folders_removed: [], folders_kept: [] };
+export const NO_REMOVAL: DiskRemoval = {
+  files_deleted: 0,
+  files_failed: 0,
+  folders_removed: [],
+  folders_kept: [],
+};
 
 /** Several items' removals as one, like `Media.delete_media_items/2`'s. */
 export function mergeRemovals(removals: DiskRemoval[]): DiskRemoval {
@@ -515,14 +560,22 @@ function folderSentences(t: T, removal: DiskRemoval): string[] {
             folders,
             more,
           })
-        : t("Kept %{count} folders that hold other media: %{folders}.", { count: blocked.length, folders }),
+        : t("Kept %{count} folders that hold other media: %{folders}.", {
+            count: blocked.length,
+            folders,
+          }),
     ];
   }
   return [...blockedSentence, ...failed];
 }
 
 /** `DiskRemovalFlash.for_item/3`. */
-export function itemDeletedFlash(t: T, title: string, deleteFiles: boolean, removal: DiskRemoval): RemovalFlash {
+export function itemDeletedFlash(
+  t: T,
+  title: string,
+  deleteFiles: boolean,
+  removal: DiskRemoval,
+): RemovalFlash {
   if (!deleteFiles) {
     return { kind: "info", text: t("%{title} removed from library (files preserved)", { title }) };
   }
@@ -537,7 +590,12 @@ export function itemDeletedFlash(t: T, title: string, deleteFiles: boolean, remo
 }
 
 /** `DiskRemovalFlash.for_items/3`. */
-export function itemsDeletedFlash(t: T, count: number, deleteFiles: boolean, removal: DiskRemoval): RemovalFlash {
+export function itemsDeletedFlash(
+  t: T,
+  count: number,
+  deleteFiles: boolean,
+  removal: DiskRemoval,
+): RemovalFlash {
   const items = itemsText(t, count);
   if (!deleteFiles) {
     return { kind: "info", text: t("%{items} removed from library (files preserved)", { items }) };

@@ -6,9 +6,7 @@ export const screens = [
     path: "/play/movie/{movie}",
     viewports: ["desktop", "phone"],
     themes: ["mydia-dark"],
-    masks: [
-      { selector: "video", reason: "video decode surface is not deterministic" },
-    ],
+    masks: [{ selector: "video", reason: "video decode surface is not deterministic" }],
   },
   {
     id: "streaming.admin_dashboard",

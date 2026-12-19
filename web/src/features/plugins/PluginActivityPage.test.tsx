@@ -105,8 +105,14 @@ test("undo_entry_success_updates_flash_and_refreshes", async () => {
     base({
       "GET /api/v1/plugins/demo/journal": () => ({
         body: undone
-          ? [entry({ status: "undone" }), entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" })]
-          : [entry(), entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" })],
+          ? [
+              entry({ status: "undone" }),
+              entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" }),
+            ]
+          : [
+              entry(),
+              entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" }),
+            ],
       }),
       "POST /api/v1/plugins/demo/journal/00000000-0000-4000-8000-0000000000e1/undo": () => {
         undone = true;
@@ -144,7 +150,9 @@ test("undo_entry_reports_conflict_irreversible_already_undone_and_generic_errors
   const findUndo = () => screen.findByRole("button", { name: "Undo" });
 
   fireEvent.click(await findUndo());
-  expect(await screen.findByText("That changed since, so it was left as it is.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("That changed since, so it was left as it is."),
+  ).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled());
   fireEvent.click(await findUndo());
   expect(await screen.findByText("That change can no longer be undone.")).toBeInTheDocument();
@@ -161,7 +169,10 @@ test("undo_batch_reports_all_undone_or_partial", async () => {
   const calls = stubApi(
     base({
       "GET /api/v1/plugins/demo/journal": {
-        body: [entry(), entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" })],
+        body: [
+          entry(),
+          entry({ id: "e2", description: "Second write", inserted_at: "2026-12-15T10:00:00Z" }),
+        ],
       },
       "POST /api/v1/plugins/demo/journal/batches/batch-1/undo": () => ({
         body: [
@@ -177,7 +188,8 @@ test("undo_batch_reports_all_undone_or_partial", async () => {
   expect(await screen.findByText("Undone.")).toBeInTheDocument();
   expect(
     calls.some(
-      (call) => call.method === "POST" && call.path === "/api/v1/plugins/demo/journal/batches/batch-1/undo",
+      (call) =>
+        call.method === "POST" && call.path === "/api/v1/plugins/demo/journal/batches/batch-1/undo",
     ),
   ).toBe(true);
 

@@ -98,7 +98,9 @@ test("password_checks_run_before_the_request", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("must be at least 8 characters");
 
   fireEvent.change(screen.getByLabelText("New Password"), { target: { value: "longenough1" } });
-  fireEvent.change(screen.getByLabelText("Confirm New Password"), { target: { value: "different11" } });
+  fireEvent.change(screen.getByLabelText("Confirm New Password"), {
+    target: { value: "different11" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Update Password" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("does not match new password");
   expect(calls.some((c) => c.method === "POST")).toBe(false);
@@ -127,7 +129,7 @@ test("failed_theme_save_shows_flash", async () => {
     base({
       "PATCH /api/v1/accounts/me/preferences": {
         status: 422,
-        body: { error: { code: "invalid", message: "preferences invalid value for theme: \"x\"" } },
+        body: { error: { code: "invalid", message: 'preferences invalid value for theme: "x"' } },
       },
     }),
   );
@@ -160,7 +162,10 @@ test("network_failure_shows_generic_error", async () => {
   stubApi(base());
   renderApp("/profile");
   await screen.findByRole("heading", { name: "Profile & Preferences" });
-  vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Promise.reject(new TypeError("offline"))),
+  );
   fillPasswords("password123", "newpassword1", "newpassword1");
   expect(await screen.findByRole("alert")).toHaveTextContent("An error occurred");
 });
@@ -189,7 +194,9 @@ test("list_rename_and_delete_passkeys", async () => {
   expect(await screen.findByText("Laptop")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Rename" }));
   const renameDialog = await screen.findByRole("dialog");
-  fireEvent.change(within(renameDialog).getByLabelText("Passkey name"), { target: { value: "Work" } });
+  fireEvent.change(within(renameDialog).getByLabelText("Passkey name"), {
+    target: { value: "Work" },
+  });
   fireEvent.click(within(renameDialog).getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Passkey renamed")).toBeInTheDocument();
   const patch = calls.find((c) => c.method === "PATCH");
@@ -394,7 +401,12 @@ test("add_defaults_saves_preferences", async () => {
   await within(main).findByText("Movies");
   fireEvent.change(screen.getByLabelText("Monitored on add"), { target: { value: "false" } });
   await waitFor(() =>
-    expect(calls.some((c) => c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false)).toBe(true),
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false,
+      ),
+    ).toBe(true),
   );
   fireEvent.change(screen.getByLabelText("Movie library"), { target: { value: movieId } });
   fireEvent.change(screen.getByLabelText("Quality profile"), { target: { value: profileId } });
@@ -410,7 +422,9 @@ test("add_defaults_saves_preferences", async () => {
 test("shows_an_external_avatar_url_in_the_field_and_keeps_an_uploaded_one", async () => {
   const calls = stubApi(
     base({
-      "GET /api/v1/accounts/me": { body: { ...user(), avatar_url: "https://example.com/avatar.jpg" } },
+      "GET /api/v1/accounts/me": {
+        body: { ...user(), avatar_url: "https://example.com/avatar.jpg" },
+      },
       "PATCH /api/v1/accounts/me": { body: { ...user(), avatar_url: null } },
     }),
   );
@@ -418,7 +432,9 @@ test("shows_an_external_avatar_url_in_the_field_and_keeps_an_uploaded_one", asyn
   const field = (await screen.findByLabelText("Avatar URL")) as HTMLInputElement;
   expect(field.value).toBe("https://example.com/avatar.jpg");
   fireEvent.click(screen.getByRole("button", { name: "Remove Avatar" }));
-  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ avatar_url: "" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ avatar_url: "" }),
+  );
 });
 
 test.each([

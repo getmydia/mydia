@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { components } from "../../api/schema";
-import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import type { Role } from "../../app/auth";
+import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
@@ -12,7 +12,8 @@ export type Person = components["schemas"]["PersonSearchResult"];
 export type MediaMetadata = components["schemas"]["MediaMetadata"];
 
 export const refOf = (item: Item) => `${item.provider}:${item.provider_id}`;
-export const titleOf = (item: Item) => item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
+export const titleOf = (item: Item) =>
+  item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
 
 /**
  * The card/rail/modal action handlers (`DiscoverLive`'s `add_to_library`,
@@ -51,7 +52,12 @@ export function ItemActions({
   const t = useT();
   if (ignored) {
     return (
-      <button id={unignoreId} type="button" className={`btn btn-sm ${className}`} onClick={onUnignore}>
+      <button
+        id={unignoreId}
+        type="button"
+        className={`btn btn-sm ${className}`}
+        onClick={onUnignore}
+      >
         <HeroIcon name="eye" className="h-4 w-4" /> {t("Unignore")}
       </button>
     );
@@ -90,7 +96,8 @@ export function ItemActions({
           </>
         ) : (
           <>
-            <HeroIcon name="paper-airplane" className="h-4 w-4" /> {t.pt("media request", "Request")}
+            <HeroIcon name="paper-airplane" className="h-4 w-4" />{" "}
+            {t.pt("media request", "Request")}
           </>
         )}
       </button>
@@ -134,10 +141,23 @@ export function ItemActions({
 }
 
 /** `poster_card_grid_skeleton/1`: 20 placeholder cards shaped like a card with a body and an action. */
-export function GridSkeleton({ id, columns, count = 20 }: { id?: string; columns: string; count?: number }) {
+export function GridSkeleton({
+  id,
+  columns,
+  count = 20,
+}: {
+  id?: string;
+  columns: string;
+  count?: number;
+}) {
   const t = useT();
   return (
-    <div id={id} className={`grid gap-4 md:gap-5 ${columns}`} role="status" aria-label={t("Loading titles")}>
+    <div
+      id={id}
+      className={`grid gap-4 md:gap-5 ${columns}`}
+      role="status"
+      aria-label={t("Loading titles")}
+    >
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="card h-full bg-base-100 shadow-lg">
           <div className="skeleton aspect-[2/3] rounded-t-box rounded-b-none" />
@@ -156,7 +176,11 @@ export function GridSkeleton({ id, columns, count = 20 }: { id?: string; columns
 }
 
 /** `poster_rail/1`: the horizontal scroller every poster rail sits in. */
-export function PosterRail({ id, children, ...rest }: { id: string; children: ReactNode } & Record<string, unknown>) {
+export function PosterRail({
+  id,
+  children,
+  ...rest
+}: { id: string; children: ReactNode } & Record<string, unknown>) {
   return (
     <div className="@container">
       <div
@@ -349,7 +373,10 @@ export function MediaRail({
   );
 }
 
-function formatRuntime(t: ReturnType<typeof useT>, minutes: number | null | undefined): string | null {
+function formatRuntime(
+  t: ReturnType<typeof useT>,
+  minutes: number | null | undefined,
+): string | null {
   if (!minutes || minutes <= 0) return null;
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
@@ -392,7 +419,9 @@ export function DiscoverDetailModal({
   const overview = metadata?.overview ?? item.overview;
   const genres = metadata?.genres ?? [];
   const runtime = formatRuntime(t, metadata?.runtime);
-  const videos = (metadata?.videos ?? []).filter((v) => v.key && (v.site == null || v.site.toLowerCase() === "youtube"));
+  const videos = (metadata?.videos ?? []).filter(
+    (v) => v.key && (v.site == null || v.site.toLowerCase() === "youtube"),
+  );
   return (
     <div
       id="trending-detail-modal"
@@ -402,7 +431,10 @@ export function DiscoverDetailModal({
       aria-labelledby="trending-detail-title"
     >
       <div className="modal-box flex max-h-[90vh] w-11/12 max-w-5xl flex-col overflow-hidden p-0">
-        <div id="trending-detail-modal-header" className="relative min-h-48 shrink-0 bg-base-300 md:min-h-64">
+        <div
+          id="trending-detail-modal-header"
+          className="relative min-h-48 shrink-0 bg-base-300 md:min-h-64"
+        >
           {backdrop ? (
             <div className="absolute inset-0">
               <img src={backdrop} alt="" className="h-full w-full object-cover" />
@@ -421,15 +453,25 @@ export function DiscoverDetailModal({
           </button>
           <div className="relative flex min-h-48 flex-col justify-end p-4 pt-14 md:min-h-64 md:p-6">
             <div className="flex flex-wrap items-end gap-4">
-              <img src={poster} alt={title} className="hidden w-20 rounded-lg shadow-xl sm:block md:w-28" />
+              <img
+                src={poster}
+                alt={title}
+                className="hidden w-20 rounded-lg shadow-xl sm:block md:w-28"
+              />
               <div className="min-w-0 flex-1">
-                <h2 id="trending-detail-title" className="pr-10 text-2xl font-bold text-white drop-shadow-lg md:text-3xl">
+                <h2
+                  id="trending-detail-title"
+                  className="pr-10 text-2xl font-bold text-white drop-shadow-lg md:text-3xl"
+                >
                   {title}
                 </h2>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   {year != null && <span className="badge badge-ghost">{year}</span>}
                   {metadata?.content_rating && (
-                    <span id="trending-detail-content-rating" className="badge badge-outline badge-sm">
+                    <span
+                      id="trending-detail-content-rating"
+                      className="badge badge-outline badge-sm"
+                    >
                       {metadata.content_rating}
                     </span>
                   )}
@@ -446,7 +488,10 @@ export function DiscoverDetailModal({
                     </span>
                   ))}
                 </div>
-                <div id="trending-detail-modal-actions" className="mt-3 flex flex-wrap items-center gap-2">
+                <div
+                  id="trending-detail-modal-actions"
+                  className="mt-3 flex flex-wrap items-center gap-2"
+                >
                   <ItemActions
                     item={item}
                     actions={actions}
@@ -515,14 +560,26 @@ export function DiscoverDetailModal({
                       {(metadata?.cast ?? []).slice(0, 6).map((member, index) => {
                         const photo = profileUrl(member.profile_path);
                         return (
-                          <div key={`${member.name ?? ""}|${member.character ?? ""}|${index}`} className="min-w-0 text-center text-xs">
+                          <div
+                            key={`${member.name ?? ""}|${member.character ?? ""}|${index}`}
+                            className="min-w-0 text-center text-xs"
+                          >
                             {photo ? (
-                              <img src={photo} alt="" className="mx-auto mb-1 h-20 w-20 rounded-full object-cover" loading="lazy" />
+                              <img
+                                src={photo}
+                                alt=""
+                                className="mx-auto mb-1 h-20 w-20 rounded-full object-cover"
+                                loading="lazy"
+                              />
                             ) : (
                               <div className="mx-auto mb-1 h-20 w-20 rounded-full bg-base-300" />
                             )}
                             <div className="truncate font-medium">{member.name}</div>
-                            {member.character && <div className="truncate text-base-content/60">{member.character}</div>}
+                            {member.character && (
+                              <div className="truncate text-base-content/60">
+                                {member.character}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -578,7 +635,12 @@ export function LoadMoreSentinel({
       {error ? (
         <div id={`${id}-error`} className="flex items-center gap-3 text-sm text-base-content/60">
           {t("Couldn't load more results.")}
-          <button id={`${id}-retry`} type="button" className="btn btn-ghost btn-sm" onClick={onMore}>
+          <button
+            id={`${id}-retry`}
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onMore}
+          >
             <HeroIcon name="arrow-path" className="h-4 w-4" /> {t("Retry")}
           </button>
         </div>
@@ -610,7 +672,11 @@ export function PeopleResults({
     );
   if (error)
     return (
-      <div id="discover-people-error" role="alert" className="alert alert-error alert-soft mx-auto max-w-xl">
+      <div
+        id="discover-people-error"
+        role="alert"
+        className="alert alert-error alert-soft mx-auto max-w-xl"
+      >
         <HeroIcon name="exclamation-triangle" className="h-5 w-5" />
         <span>{t("Could not load people. The metadata service may be unavailable.")}</span>
         <button id="discover-people-retry" type="button" className="btn btn-sm" onClick={onRetry}>
@@ -620,7 +686,10 @@ export function PeopleResults({
     );
   if (people.length === 0)
     return (
-      <div id="discover-people-empty" className="flex flex-col items-center justify-center gap-4 py-16">
+      <div
+        id="discover-people-empty"
+        className="flex flex-col items-center justify-center gap-4 py-16"
+      >
         <div className="rounded-full bg-base-200 p-6">
           <HeroIcon name="user" className="h-10 w-10 text-base-content/40" />
         </div>
@@ -628,11 +697,19 @@ export function PeopleResults({
       </div>
     );
   return (
-    <div id="discover-people-results" className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+    <div
+      id="discover-people-results"
+      className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+    >
       {people.map((person) => {
-        const knownFor = person.known_for.length > 0 ? person.known_for.join(", ") : person.known_for_department;
+        const knownFor =
+          person.known_for.length > 0 ? person.known_for.join(", ") : person.known_for_department;
         return (
-          <div key={person.tmdb_id} id={`discover-person-${person.tmdb_id}`} className="group min-w-0 self-start text-center">
+          <div
+            key={person.tmdb_id}
+            id={`discover-person-${person.tmdb_id}`}
+            className="group min-w-0 self-start text-center"
+          >
             {person.profile_path ? (
               <img
                 src={profileUrl(person.profile_path) ?? undefined}

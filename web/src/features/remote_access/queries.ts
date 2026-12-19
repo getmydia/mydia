@@ -29,7 +29,8 @@ export const statusQuery = {
   queryKey: statusKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/remote-access/status");
-    if (error || !data) throw new Error("could not load the remote access status", { cause: error });
+    if (error || !data)
+      throw new Error("could not load the remote access status", { cause: error });
     return data;
   },
   refetchInterval: REFRESH_MS,
@@ -39,7 +40,8 @@ export const configQuery = {
   queryKey: configKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/remote-access/config");
-    if (error || !data) throw new Error("could not load the remote access settings", { cause: error });
+    if (error || !data)
+      throw new Error("could not load the remote access settings", { cause: error });
     return data;
   },
   refetchInterval: REFRESH_MS,

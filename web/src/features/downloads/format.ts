@@ -1,4 +1,4 @@
-import { type npt, type nt, type pt, type t as translate, getLocale } from "../../i18n";
+import { getLocale, type npt, type nt, type pt, type t as translate } from "../../i18n";
 import type { DownloadView, HealthResult } from "./api";
 
 export type Translate = typeof translate & {
@@ -104,7 +104,10 @@ export function timeDisplayFor(prefs: Record<string, unknown> | undefined | null
 }
 
 /** `MydiaWeb.DateTimeFormat.format(dt, :datetime, display)`: `Dec 17, 2026, 4:00 AM`. */
-export function formatDisplayDateTime(iso: string | null | undefined, display: TimeDisplay): string {
+export function formatDisplayDateTime(
+  iso: string | null | undefined,
+  display: TimeDisplay,
+): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
@@ -123,7 +126,9 @@ export function formatDisplayDateTime(iso: string | null | undefined, display: T
   );
   const hour = display.clock === "h12" ? parts.hour : String(parts.hour).padStart(2, "0");
   const time =
-    display.clock === "h12" ? `${hour}:${parts.minute} ${parts.dayPeriod}` : `${hour}:${parts.minute}`;
+    display.clock === "h12"
+      ? `${hour}:${parts.minute} ${parts.dayPeriod}`
+      : `${hour}:${parts.minute}`;
   return `${parts.month} ${parts.day}, ${parts.year}, ${time}`;
 }
 
@@ -135,17 +140,26 @@ export function formatRelativeTime(t: Translate, iso: string, display: TimeDispl
   if (diff < 3600) return t("%{count}m ago", { count: Math.floor(diff / 60) });
   if (diff < 86400) return t("%{count}h ago", { count: Math.floor(diff / 3600) });
   if (diff < 604800) return t("%{count}d ago", { count: Math.floor(diff / 86400) });
-  return new Intl.DateTimeFormat("en-US", { timeZone: display.timeZone, month: "short", day: "numeric" }).format(date);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: display.timeZone,
+    month: "short",
+    day: "numeric",
+  }).format(date);
 }
 
 /** `DownloadsLive.Messages.get_episode_details/1`: "S01E02 - Title", or the season a pack's release title names. */
 export function episodeDetails(t: Translate, download: DownloadView): string | null {
-  if (download.episode_id != null && download.episode_season != null && download.episode_number != null) {
+  if (
+    download.episode_id != null &&
+    download.episode_season != null &&
+    download.episode_number != null
+  ) {
     const id = `S${String(download.episode_season).padStart(2, "0")}E${String(download.episode_number).padStart(2, "0")}`;
     return download.episode_title ? `${id} - ${download.episode_title}` : id;
   }
   if (download.media_type !== "tv_show") return null;
-  const season = /\.S(\d{1,2})(?:\.|E|$)/i.exec(download.title) ?? /Season[\s.]+(\d{1,2})/i.exec(download.title);
+  const season =
+    /\.S(\d{1,2})(?:\.|E|$)/i.exec(download.title) ?? /Season[\s.]+(\d{1,2})/i.exec(download.title);
   if (season) return t.pt("tv", "Season %{season}", { season: Number(season[1]) });
   if (/(Complete|Series|Collection)/i.test(download.title)) return t("Complete Series");
   return null;
@@ -253,7 +267,8 @@ export function rowState(download: DownloadView): string | null {
   if (download.status === "downloading") return "downloading";
   if (download.status === "paused") return "paused";
   if (["queued", "checking", "grabbing"].includes(download.status)) return "queued";
-  if (["seeding", "completed"].includes(download.status) && download.imported_at == null) return "importing";
+  if (["seeding", "completed"].includes(download.status) && download.imported_at == null)
+    return "importing";
   return null;
 }
 
@@ -271,7 +286,10 @@ export function importIssueLabel(t: Translate, issue: "failed" | "retrying"): st
 }
 
 /** Effective badge status: soft stall replaces downloading; import failures stay visible separately. */
-export function displayStatus(t: Translate, download: DownloadView): { status: string; label: string; badgeClass: string } {
+export function displayStatus(
+  t: Translate,
+  download: DownloadView,
+): { status: string; label: string; badgeClass: string } {
   if (softStalled(download)) {
     return {
       status: "stalled",
@@ -319,7 +337,9 @@ export function healthBadgeClass(status: string): string {
 }
 
 export function healthDetails(health: HealthResult): Record<string, unknown> {
-  return health.details && typeof health.details === "object" ? (health.details as Record<string, unknown>) : {};
+  return health.details && typeof health.details === "object"
+    ? (health.details as Record<string, unknown>)
+    : {};
 }
 
 /** `FailureCategory.label/1` + `StatusLabels.failure_category/1`. */

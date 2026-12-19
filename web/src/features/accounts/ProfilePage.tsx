@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
-import { type User, meQuery, useBootstrap, useMe } from "../../app/auth";
+import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { AddDefaultsCard } from "./AddDefaultsCard";
 import { AppLink, Field, HeroIcon, SelectField } from "./kit";
@@ -73,7 +73,17 @@ function formatDateTime(date: Date, prefs: Prefs, locale: string): string {
   }
 }
 
-function Card({ title, icon, id, children }: { title: string; icon?: string; id?: string; children: ReactNode }) {
+function Card({
+  title,
+  icon,
+  id,
+  children,
+}: {
+  title: string;
+  icon?: string;
+  id?: string;
+  children: ReactNode;
+}) {
   return (
     <div id={id} className="card bg-base-100 shadow-sm">
       <div className="card-body">
@@ -110,7 +120,12 @@ function Segmented({
   onChange: (value: string) => void;
 }) {
   return (
-    <div id={id} className="join join-vertical w-full sm:join-horizontal sm:w-auto" role="group" aria-label={label}>
+    <div
+      id={id}
+      className="join join-vertical w-full sm:join-horizontal sm:w-auto"
+      role="group"
+      aria-label={label}
+    >
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -140,7 +155,12 @@ const RADII = [
 
 function RadiusPicker({ selected, onPick }: { selected: string; onPick: (id: string) => void }) {
   const t = useT();
-  const labels: Record<string, string> = { theme: t("Theme"), sharp: t("Sharp"), soft: t("Soft"), round: t("Round") };
+  const labels: Record<string, string> = {
+    theme: t("Theme"),
+    sharp: t("Sharp"),
+    soft: t("Soft"),
+    round: t("Round"),
+  };
   return (
     <div
       id="theme-radius-picker"
@@ -215,7 +235,10 @@ function ThemeGallery({
               className="peer sr-only"
             />
             <div className="rounded-box ring-offset-2 ring-offset-base-100 transition duration-150 group-hover:-translate-y-0.5 peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-base-content/40">
-              <div data-theme={themeId} className="rounded-box border border-base-300 bg-base-200 p-2 text-base-content">
+              <div
+                data-theme={themeId}
+                className="rounded-box border border-base-300 bg-base-200 p-2 text-base-content"
+              >
                 <div className="flex gap-2">
                   <div className="aspect-[2/3] w-8 shrink-0 rounded bg-base-300" />
                   <div className="flex-1 space-y-1.5">
@@ -233,7 +256,9 @@ function ThemeGallery({
               </div>
             </div>
             <span className="mt-2 flex items-center gap-1 text-sm">
-              {themeId === selected && <HeroIcon name="check-circle-mini" className="size-4 text-primary" />}
+              {themeId === selected && (
+                <HeroIcon name="check-circle-mini" className="size-4 text-primary" />
+              )}
               {label}
             </span>
           </label>
@@ -267,13 +292,16 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
       setError(null);
       onFlash({ kind: "info", text: t("Profile updated successfully") });
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const typed = avatarUrl.trim();
     // A blank field keeps an uploaded avatar, as Elixir's `validate_profile` does.
-    update.mutate(typed === "" && me.avatar_url?.startsWith(GENERATED_AVATAR) ? me.avatar_url : typed);
+    update.mutate(
+      typed === "" && me.avatar_url?.startsWith(GENERATED_AVATAR) ? me.avatar_url : typed,
+    );
   };
   return (
     <Card title={t("Edit Profile")} icon="user">
@@ -357,8 +385,10 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
     onSuccess: onDone,
     onError: (e: Error) => {
       // The API prefixes the field name; Elixir's flash does not.
-      if (e.message === "Current password is incorrect") setError(t("Current password is incorrect"));
-      else if (e.message.includes("does not match new password")) setError(t("does not match new password"));
+      if (e.message === "Current password is incorrect")
+        setError(t("Current password is incorrect"));
+      else if (e.message.includes("does not match new password"))
+        setError(t("does not match new password"));
       else setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
     },
   });
@@ -373,7 +403,13 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
     }
   };
   return (
-    <div id="password-modal" className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+    <div
+      id="password-modal"
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="password-modal-title"
+    >
       <div className="modal-box">
         <button
           type="button"
@@ -443,7 +479,9 @@ export function ProfilePage() {
   // `?error=<code>` is the OIDC link/unlink routes' flash.
   const { error: errorParam } = useSearch({ strict: false }) as { error?: string };
   const redirectError = authErrorMessage(t, errorParam, "profile");
-  const [flash, setFlash] = useState<Flash | null>(redirectError ? { kind: "error", text: redirectError } : null);
+  const [flash, setFlash] = useState<Flash | null>(
+    redirectError ? { kind: "error", text: redirectError } : null,
+  );
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const savePrefs = useMutation({
@@ -466,7 +504,9 @@ export function ProfilePage() {
   const save = (delta: Prefs, failure: string, after?: (merged: Prefs) => void) => {
     savePrefs.mutate(delta, {
       onSuccess: (merged) => {
-        queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: merged } : u));
+        queryClient.setQueryData<User | null>(meQuery.queryKey, (u) =>
+          u ? { ...u, preferences: merged } : u,
+        );
         after?.(merged);
       },
       onError: () => setFlash({ kind: "error", text: failure }),
@@ -483,7 +523,9 @@ export function ProfilePage() {
   const themeFailure = t("Could not save your theme");
   const timeFailure = t("Could not save your date and time settings");
   const hasPassword = user.auth_type !== "oidc";
-  const authType = { local: t("Local"), both: t("Local + SSO"), oidc: t("OpenID Connect (SSO)") }[user.auth_type];
+  const authType = { local: t("Local"), both: t("Local + SSO"), oidc: t("OpenID Connect (SSO)") }[
+    user.auth_type
+  ];
   const initial = (user.display_name || user.username || user.email || "U").charAt(0).toUpperCase();
   const serverZone = bootstrap.data?.instance_time_zone ?? "UTC";
 
@@ -492,7 +534,9 @@ export function ProfilePage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">{t("Profile & Preferences")}</h1>
-          <p className="text-base-content/70 mt-1">{t("Manage your account and customize your experience")}</p>
+          <p className="text-base-content/70 mt-1">
+            {t("Manage your account and customize your experience")}
+          </p>
         </div>
       </div>
 
@@ -502,7 +546,12 @@ export function ProfilePage() {
           className={`alert mb-6 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
         >
           <span>{flash.text}</span>
-          <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Close")} onClick={() => setFlash(null)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            aria-label={t("Close")}
+            onClick={() => setFlash(null)}
+          >
             ×
           </button>
         </div>
@@ -533,16 +582,22 @@ export function ProfilePage() {
                     [t("Authentication"), authType, "font-medium"],
                     [
                       t("Last Login"),
-                      user.last_login_at ? formatDateTime(new Date(user.last_login_at), prefs, locale) : t("Never"),
+                      user.last_login_at
+                        ? formatDateTime(new Date(user.last_login_at), prefs, locale)
+                        : t("Never"),
                       "font-medium",
                     ],
                   ] as const
                 ).map(([label, value, cls]) => (
                   <div key={label}>
-                    <span className="text-xs text-base-content/50 uppercase tracking-wide">{label}</span>
+                    <span className="text-xs text-base-content/50 uppercase tracking-wide">
+                      {label}
+                    </span>
                     <p
                       className={cls}
-                      {...(label === t("Authentication") ? { id: "auth-method", "data-method": user.auth_type } : {})}
+                      {...(label === t("Authentication")
+                        ? { id: "auth-method", "data-method": user.auth_type }
+                        : {})}
                     >
                       {value}
                     </p>
@@ -554,7 +609,11 @@ export function ProfilePage() {
         </div>
 
         <div className="lg:col-span-2 space-y-6 min-w-0">
-          <ProfileForm key={`${user.display_name}|${user.avatar_url}`} me={user} onFlash={setFlash} />
+          <ProfileForm
+            key={`${user.display_name}|${user.avatar_url}`}
+            me={user}
+            onFlash={setFlash}
+          />
 
           <Card title={t("Appearance")} icon="paint-brush">
             <div className="form-control w-full">
@@ -599,7 +658,11 @@ export function ProfilePage() {
 
             <div className="form-control w-full mt-6">
               <span className="label-text font-medium">{t("Corners")}</span>
-              <Hint>{t("How round cards, buttons and inputs are. Theme keeps each theme's own corners.")}</Hint>
+              <Hint>
+                {t(
+                  "How round cards, buttons and inputs are. Theme keeps each theme's own corners.",
+                )}
+              </Hint>
               <RadiusPicker selected={radius} onPick={(v) => save({ radius: v }, themeFailure)} />
             </div>
 
@@ -618,17 +681,24 @@ export function ProfilePage() {
                   name="interface_language"
                   label={t("Interface language")}
                   value={language}
-                  options={[[t("Automatic (browser language)"), "auto"], ...LANGUAGES.map(([c, n]) => [n, c] as const)]}
+                  options={[
+                    [t("Automatic (browser language)"), "auto"],
+                    ...LANGUAGES.map(([c, n]) => [n, c] as const),
+                  ]}
                   onChange={(e) =>
-                    save({ interface_language: e.target.value }, t("Could not save your language"), (merged) => {
-                      const code = resolveLocale({
-                        preference: str(merged.interface_language, "auto"),
-                        browser: navigator.languages,
-                        instanceDefault: bootstrap.data?.default_locale ?? "en",
-                      });
-                      void setLocale(code);
-                      document.documentElement.lang = code.replace("_", "-");
-                    })
+                    save(
+                      { interface_language: e.target.value },
+                      t("Could not save your language"),
+                      (merged) => {
+                        const code = resolveLocale({
+                          preference: str(merged.interface_language, "auto"),
+                          browser: navigator.languages,
+                          instanceDefault: bootstrap.data?.default_locale ?? "en",
+                        });
+                        void setLocale(code);
+                        document.documentElement.lang = code.replace("_", "-");
+                      },
+                    )
                   }
                 />
               </form>
@@ -637,9 +707,12 @@ export function ProfilePage() {
             <div className="form-control w-full mt-6" id="time-display-settings">
               <span className="label-text font-medium">{t("Date & time")}</span>
               <Hint>
-                {t("Times across Mydia are shown in this zone. The server default comes from the %{tz} setting.", {
-                  tz: "TZ",
-                })}
+                {t(
+                  "Times across Mydia are shown in this zone. The server default comes from the %{tz} setting.",
+                  {
+                    tz: "TZ",
+                  },
+                )}
               </Hint>
               <form id="time-display-form" onSubmit={(e) => e.preventDefault()}>
                 <SelectField
@@ -648,7 +721,9 @@ export function ProfilePage() {
                   label={t("Time zone")}
                   value={zone}
                   prompt={t("Server default (%{zone})", { zone: serverZone })}
-                  onChange={(e) => save({ time_zone: e.target.value === "" ? null : e.target.value }, timeFailure)}
+                  onChange={(e) =>
+                    save({ time_zone: e.target.value === "" ? null : e.target.value }, timeFailure)
+                  }
                 >
                   {zoneGroups().map((group) => (
                     <optgroup key={group.region} label={group.region}>
@@ -667,7 +742,10 @@ export function ProfilePage() {
                   label={t("Clock")}
                   value={str(prefs.clock_format, "auto")}
                   options={[
-                    { value: "auto", label: t("Auto (%{format})", { format: autoClock(locale, t) }) },
+                    {
+                      value: "auto",
+                      label: t("Auto (%{format})", { format: autoClock(locale, t) }),
+                    },
                     { value: "12", label: t("12-hour") },
                     { value: "24", label: t("24-hour") },
                   ]}
@@ -711,7 +789,12 @@ export function ProfilePage() {
                       value="true"
                       className="toggle toggle-primary"
                       checked={prefs.hide_player === true}
-                      onChange={(e) => save({ hide_player: e.target.checked }, t("Failed to update the player setting"))}
+                      onChange={(e) =>
+                        save(
+                          { hide_player: e.target.checked },
+                          t("Failed to update the player setting"),
+                        )
+                      }
                     />
                     {t("Hide the player")}
                   </span>
@@ -725,8 +808,15 @@ export function ProfilePage() {
           <Card title={t("Security")} icon="shield-check">
             {hasPassword ? (
               <>
-                <p className="text-base-content/70 mb-4">{t("Change your password to keep your account secure.")}</p>
-                <button type="button" id="change-password-btn" className="btn btn-outline" onClick={() => setPasswordOpen(true)}>
+                <p className="text-base-content/70 mb-4">
+                  {t("Change your password to keep your account secure.")}
+                </p>
+                <button
+                  type="button"
+                  id="change-password-btn"
+                  className="btn btn-outline"
+                  onClick={() => setPasswordOpen(true)}
+                >
                   <HeroIcon name="key" className="w-4 h-4" /> {t("Change Password")}
                 </button>
                 <TwoFactorSection user={user} onFlash={setFlash} />
@@ -736,17 +826,26 @@ export function ProfilePage() {
               <div className="alert">
                 <HeroIcon name="information-circle" className="w-5 h-5" />
                 <span>
-                  {t("Your account is managed through your SSO provider. Password changes are not available.")}
+                  {t(
+                    "Your account is managed through your SSO provider. Password changes are not available.",
+                  )}
                 </span>
               </div>
             )}
-            <OidcSection user={user} oidcEnabled={bootstrap.data?.oidc_enabled === true} onFlash={setFlash} />
+            <OidcSection
+              user={user}
+              oidcEnabled={bootstrap.data?.oidc_enabled === true}
+              onFlash={setFlash}
+            />
           </Card>
 
           <Card title={t("Integrations")} icon="puzzle-piece">
-            <p className="text-base-content/70 mb-4">{t("Connect third-party plugins to sync your watch history.")}</p>
+            <p className="text-base-content/70 mb-4">
+              {t("Connect third-party plugins to sync your watch history.")}
+            </p>
             <AppLink to="/integrations" id="integrations-link" className="btn btn-outline">
-              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" /> {t("Manage Integrations")}
+              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" />{" "}
+              {t("Manage Integrations")}
             </AppLink>
           </Card>
 
@@ -755,7 +854,8 @@ export function ProfilePage() {
               {t("Connect a player to your account, or download one for your device.")}
             </p>
             <AppLink to="/devices" id="devices-link" className="btn btn-outline">
-              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" /> {t("Manage Devices")}
+              <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" />{" "}
+              {t("Manage Devices")}
             </AppLink>
           </Card>
         </div>
@@ -784,6 +884,8 @@ function getUiLocale(preference: string, instanceDefault: string | undefined): s
 
 /** What `auto` resolves to for a locale: its own default hour cycle. */
 function autoClock(locale: string, t: (msgid: string) => string): string {
-  const hour12 = new Intl.DateTimeFormat(locale.replace("_", "-"), { hour: "numeric" }).resolvedOptions().hour12;
+  const hour12 = new Intl.DateTimeFormat(locale.replace("_", "-"), {
+    hour: "numeric",
+  }).resolvedOptions().hour12;
   return hour12 ? t("12-hour") : t("24-hour");
 }

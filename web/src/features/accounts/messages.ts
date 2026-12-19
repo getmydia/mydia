@@ -37,9 +37,13 @@ export function authErrorMessage(
       return t("The identity provider did not respond in time. Please try again.");
     case "oidc_invalid_state":
       // `UeberauthOidcc.Error` describes it as "<message> (<message_key>)".
-      return t("Authentication failed: %{errors}", { errors: "Cross-Site Request Forgery attack (csrf_attack)" });
+      return t("Authentication failed: %{errors}", {
+        errors: "Cross-Site Request Forgery attack (csrf_attack)",
+      });
     case "oidc_missing_code":
-      return t("Authentication failed: %{errors}", { errors: "Query string does not contain field 'code' (code)" });
+      return t("Authentication failed: %{errors}", {
+        errors: "Query string does not contain field 'code' (code)",
+      });
     case "oidc_invalid_subject":
       return t("Authentication failed: %{errors}", { errors: "Invalid subject (sub)" });
     case "oidc_email_taken":
@@ -59,7 +63,9 @@ export function authErrorMessage(
     case "oidc_no_local_credential":
       return t("Your sign-in is managed by your SSO provider, so it cannot be unlinked.");
     case "invalid":
-      return page === "profile" ? t("SSO could not be unlinked. Please try again.") : t("Authentication failed. Please try again.");
+      return page === "profile"
+        ? t("SSO could not be unlinked. Please try again.")
+        : t("Authentication failed. Please try again.");
     case "oidc_not_linked":
       return null;
     default:

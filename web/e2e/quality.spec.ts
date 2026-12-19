@@ -21,7 +21,9 @@ test("quality_profiles_page_creates_scores_and_deletes_profile", async ({ page }
   const deleteDialog = page.getByRole("dialog");
   await deleteDialog.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Quality profile deleted successfully")).toBeVisible();
-  await expect(page.locator("#quality-profiles > div").filter({ hasText: "E2E Profile" })).toHaveCount(0);
+  await expect(
+    page.locator("#quality-profiles > div").filter({ hasText: "E2E Profile" }),
+  ).toHaveCount(0);
 });
 
 test("custom_formats_page_creates_tests_and_deletes_format", async ({ page }) => {
@@ -53,5 +55,7 @@ test("custom_formats_page_creates_tests_and_deletes_format", async ({ page }) =>
   const deleteDialog = page.getByRole("dialog");
   await deleteDialog.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Format deleted")).toBeVisible();
-  await expect(page.locator("#custom-formats > div").filter({ hasText: "E2E Dual Audio" })).toHaveCount(0);
+  await expect(
+    page.locator("#custom-formats > div").filter({ hasText: "E2E Dual Audio" }),
+  ).toHaveCount(0);
 });

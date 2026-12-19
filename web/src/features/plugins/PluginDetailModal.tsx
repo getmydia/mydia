@@ -33,7 +33,10 @@ export function PluginDetailModal({
       <div className="mt-4">
         <h4 className="mb-2 font-semibold">{t("Granted capabilities")}</h4>
         {Object.keys(granted).length > 0 ? (
-          <CapabilitySummaryView id="detail-capabilities" summary={capabilitySummary(granted, {}, settingsSchema)} />
+          <CapabilitySummaryView
+            id="detail-capabilities"
+            summary={capabilitySummary(granted, {}, settingsSchema)}
+          />
         ) : (
           <p className="text-sm text-base-content/60">{t("No capabilities granted.")}</p>
         )}
@@ -44,7 +47,10 @@ export function PluginDetailModal({
             <Icon name="exclamation-triangle" className="h-4 w-4" />
             {t("Requested but not granted")}
           </h4>
-          <CapabilitySummaryView id="detail-ungranted-capabilities" summary={capabilitySummary(ungranted)} />
+          <CapabilitySummaryView
+            id="detail-ungranted-capabilities"
+            summary={capabilitySummary(ungranted)}
+          />
           <p className="mt-2 text-xs text-base-content/60">
             {t(
               "This version's manifest asks for these. Calls into them are denied until you re-approve the plugin from its row.",
@@ -63,11 +69,21 @@ export function PluginDetailModal({
           {t("View logs")}
         </button>
         {Object.keys(granted).length > 0 && (
-          <button id={`detail-revoke-${plugin.slug}`} type="button" className="btn btn-ghost btn-sm text-error" onClick={onRevoke}>
+          <button
+            id={`detail-revoke-${plugin.slug}`}
+            type="button"
+            className="btn btn-ghost btn-sm text-error"
+            onClick={onRevoke}
+          >
             {t("Revoke")}
           </button>
         )}
-        <button id="close-plugin-detail" type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+        <button
+          id="close-plugin-detail"
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={onClose}
+        >
           {t("Close")}
         </button>
       </div>

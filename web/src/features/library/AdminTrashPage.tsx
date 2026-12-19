@@ -4,8 +4,15 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
-import { AdminList, AdminPage, AdminRow, RowAction, RowActions, SegmentedControl } from "./adminChrome";
+import { ApiFailure, check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import {
+  AdminList,
+  AdminPage,
+  AdminRow,
+  RowAction,
+  RowActions,
+  SegmentedControl,
+} from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
 import { formatFileSize } from "./PosterCard";
 
@@ -27,8 +34,16 @@ const DAY = 86_400_000;
 function reasons(t: Translate): [string, string, string][] {
   return [
     ["upgraded", t.pt("trash reason", "Upgraded"), t("A better release replaced this file")],
-    ["upgrade_rejected", t.pt("trash reason", "Rejected"), t("This release did not deliver the quality it claimed")],
-    ["pruned", t.pt("trash reason", "Pruned"), t("A redundant copy, removed in favour of a keeper")],
+    [
+      "upgrade_rejected",
+      t.pt("trash reason", "Rejected"),
+      t("This release did not deliver the quality it claimed"),
+    ],
+    [
+      "pruned",
+      t.pt("trash reason", "Pruned"),
+      t("A redundant copy, removed in favour of a keeper"),
+    ],
     ["manual", t.pt("trash reason", "Manual"), t("Someone deleted this file by hand")],
     [
       "smart_space",
@@ -89,20 +104,37 @@ function doneMessage(t: Translate, action: string, r: BulkResult): string {
         ),
       );
     if (r.failed > 0)
-      parts.push(t.nt("%{count} could not be restored.", "%{count} could not be restored.", r.failed, { count: r.failed }));
+      parts.push(
+        t.nt("%{count} could not be restored.", "%{count} could not be restored.", r.failed, {
+          count: r.failed,
+        }),
+      );
   } else {
-    parts.push(t.nt("Deleted %{count} file permanently.", "Deleted %{count} files permanently.", r.ok, { count: r.ok }));
+    parts.push(
+      t.nt("Deleted %{count} file permanently.", "Deleted %{count} files permanently.", r.ok, {
+        count: r.ok,
+      }),
+    );
     if (r.failed > 0)
-      parts.push(t.nt("%{count} could not be deleted.", "%{count} could not be deleted.", r.failed, { count: r.failed }));
+      parts.push(
+        t.nt("%{count} could not be deleted.", "%{count} could not be deleted.", r.failed, {
+          count: r.failed,
+        }),
+      );
   }
   return parts.join(" ");
 }
 
 function sweepMessage(t: Translate, r: SweepResult): string {
-  const swept = t.nt("Swept %{count} item, reclaiming %{size}.", "Swept %{count} items, reclaiming %{size}.", r.swept, {
-    count: r.swept,
-    size: formatFileSize(r.bytes),
-  });
+  const swept = t.nt(
+    "Swept %{count} item, reclaiming %{size}.",
+    "Swept %{count} items, reclaiming %{size}.",
+    r.swept,
+    {
+      count: r.swept,
+      size: formatFileSize(r.bytes),
+    },
+  );
   if (r.skipped === 0) return swept;
   return `${swept} ${t.nt(
     "Skipped %{count}, either too recently written to be safe or not removable.",
@@ -166,7 +198,10 @@ export function AdminTrashPage() {
 
   const restore = useMutation({
     mutationFn: async (f: TrashedFile) => {
-      const { data, error, response } = await api.POST("/api/v1/library/trash/{id}/restore", idParam(f.id));
+      const { data, error, response } = await api.POST(
+        "/api/v1/library/trash/{id}/restore",
+        idParam(f.id),
+      );
       check(response.ok, error);
       return data!;
     },
@@ -231,7 +266,12 @@ export function AdminTrashPage() {
       setPage(0);
       setFlash({
         kind: "info",
-        text: t.nt("Purged %{count} file from the trash.", "Purged %{count} files from the trash.", count, { count }),
+        text: t.nt(
+          "Purged %{count} file from the trash.",
+          "Purged %{count} files from the trash.",
+          count,
+          { count },
+        ),
       });
       void refresh();
     },
@@ -243,14 +283,20 @@ export function AdminTrashPage() {
         selection.kind === "all"
           ? { type: "all_matching" as const, reason: selection.reason }
           : { type: "ids" as const, ids: [...selection.ids] };
-      const { error, response } = await api.POST("/api/v1/library/trash/bulk", { body: { action, selection: sel } });
+      const { error, response } = await api.POST("/api/v1/library/trash/bulk", {
+        body: { action, selection: sel },
+      });
       check(response.ok, error);
     },
     onSuccess: () => {
       clearSelection();
       setFlash({ kind: "info", text: t("Working through the selected files in the background.") });
     },
-    onError: (e) => setFlash({ kind: "error", text: t("Could not start that: %{reason}", { reason: reason(e) }) }),
+    onError: (e) =>
+      setFlash({
+        kind: "error",
+        text: t("Could not start that: %{reason}", { reason: reason(e) }),
+      }),
   });
 
   const scan = useMutation({
@@ -260,18 +306,28 @@ export function AdminTrashPage() {
       return data!;
     },
     onSuccess: setAudit,
-    onError: (e) => setFlash({ kind: "error", text: t("Could not read the trash directory: %{reason}", { reason: reason(e) }) }),
+    onError: (e) =>
+      setFlash({
+        kind: "error",
+        text: t("Could not read the trash directory: %{reason}", { reason: reason(e) }),
+      }),
   });
 
   const sweep = useMutation({
     mutationFn: async (shown: Audit) => {
-      const { data, error, response } = await api.POST("/api/v1/library/trash/sweep", { body: shown });
+      const { data, error, response } = await api.POST("/api/v1/library/trash/sweep", {
+        body: shown,
+      });
       check(response.ok, error);
       return data!;
     },
     onMutate: () => setAudit(null),
     onSuccess: (r) => setFlash({ kind: "info", text: sweepMessage(t, r) }),
-    onError: (e) => setFlash({ kind: "error", text: t("Could not sweep the trash directory: %{reason}", { reason: reason(e) }) }),
+    onError: (e) =>
+      setFlash({
+        kind: "error",
+        text: t("Could not sweep the trash directory: %{reason}", { reason: reason(e) }),
+      }),
   });
 
   const changeFilter = (r: Reason) => {
@@ -288,7 +344,9 @@ export function AdminTrashPage() {
   const lastPage = total > 0 ? Math.floor((total - 1) / pageSize) : 0;
   const retention = data?.retention_days ?? 30;
   const auditTotal = audit ? audit.retained.length + audit.orphaned.length : 0;
-  const auditBytes = audit ? [...audit.retained, ...audit.orphaned].reduce((a, e) => a + e.bytes, 0) : 0;
+  const auditBytes = audit
+    ? [...audit.retained, ...audit.orphaned].reduce((a, e) => a + e.bytes, 0)
+    : 0;
 
   const headerActions = (
     <div className="join">
@@ -324,10 +382,15 @@ export function AdminTrashPage() {
         )}
         {data && (
           <p id="trash-summary" className="text-sm text-base-content/60">
-            {t.nt("%{count} file tracked, using %{size}.", "%{count} files tracked, using %{size}.", data.summary.count, {
-              count: data.summary.count,
-              size: formatFileSize(data.summary.bytes),
-            })}{" "}
+            {t.nt(
+              "%{count} file tracked, using %{size}.",
+              "%{count} files tracked, using %{size}.",
+              data.summary.count,
+              {
+                count: data.summary.count,
+                size: formatFileSize(data.summary.bytes),
+              },
+            )}{" "}
             {t.nt(
               "Files are permanently deleted after %{count} day.",
               "Files are permanently deleted after %{count} days.",
@@ -368,7 +431,13 @@ export function AdminTrashPage() {
                 {t("Total %{size}.", { size: formatFileSize(auditBytes) })}
               </div>
             </div>
-            <button id="trash-sweep" type="button" className="btn btn-sm" disabled={sweep.isPending} onClick={() => sweep.mutate(audit)}>
+            <button
+              id="trash-sweep"
+              type="button"
+              className="btn btn-sm"
+              disabled={sweep.isPending}
+              onClick={() => sweep.mutate(audit)}
+            >
               {t("Sweep them")}
             </button>
           </div>
@@ -392,11 +461,21 @@ export function AdminTrashPage() {
         </div>
 
         {selectedCount > 0 && (
-          <div id="trash-bulk-bar" className="flex flex-wrap items-center gap-3 rounded-lg bg-base-200 p-3">
+          <div
+            id="trash-bulk-bar"
+            className="flex flex-wrap items-center gap-3 rounded-lg bg-base-200 p-3"
+          >
             <span className="font-medium">
-              {t.nt("%{count} selected", "%{count} selected", selectedCount, { count: selectedCount })}
+              {t.nt("%{count} selected", "%{count} selected", selectedCount, {
+                count: selectedCount,
+              })}
             </span>
-            <button id="trash-bulk-restore" type="button" className="btn btn-sm" onClick={() => bulk.mutate("restore")}>
+            <button
+              id="trash-bulk-restore"
+              type="button"
+              className="btn btn-sm"
+              onClick={() => bulk.mutate("restore")}
+            >
               <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" /> {t("Restore")}
             </button>
             <button
@@ -404,12 +483,22 @@ export function AdminTrashPage() {
               type="button"
               className="btn btn-sm btn-error"
               onClick={() => {
-                if (window.confirm(t("Permanently delete every selected file? This cannot be undone."))) bulk.mutate("purge");
+                if (
+                  window.confirm(
+                    t("Permanently delete every selected file? This cannot be undone."),
+                  )
+                )
+                  bulk.mutate("purge");
               }}
             >
               <HeroIcon name="hero-x-mark" className="h-4 w-4" /> {t("Delete permanently")}
             </button>
-            <button id="trash-clear-selection" type="button" className="btn btn-sm btn-ghost" onClick={clearSelection}>
+            <button
+              id="trash-clear-selection"
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={clearSelection}
+            >
               {t.pt("selection", "Clear")}
             </button>
             {selection.kind === "ids" && total > pageSize && (
@@ -419,7 +508,9 @@ export function AdminTrashPage() {
                 className="btn btn-sm btn-ghost"
                 onClick={() => setSelection({ kind: "all", reason: filter })}
               >
-                {t.nt("Select all %{count} matching", "Select all %{count} matching", total, { count: total })}
+                {t.nt("Select all %{count} matching", "Select all %{count} matching", total, {
+                  count: total,
+                })}
               </button>
             )}
           </div>
@@ -451,7 +542,10 @@ export function AdminTrashPage() {
                 due: purgeDue(t, f.trashed_at, retention),
               })}
               badges={
-                <span id={`trash-reason-${f.id}`} className={`badge badge-sm ${BADGES[f.trashed_reason ?? ""] ?? "badge-ghost"}`}>
+                <span
+                  id={`trash-reason-${f.id}`}
+                  className={`badge badge-sm ${BADGES[f.trashed_reason ?? ""] ?? "badge-ghost"}`}
+                >
                   {reasonLabel(t, f.trashed_reason)}
                 </span>
               }
@@ -469,7 +563,8 @@ export function AdminTrashPage() {
                     title={t("Delete permanently")}
                     destructive
                     onClick={() => {
-                      if (window.confirm(t("Permanently delete this file? This cannot be undone."))) purge.mutate(f);
+                      if (window.confirm(t("Permanently delete this file? This cannot be undone.")))
+                        purge.mutate(f);
                     }}
                   />
                 </RowActions>
@@ -515,10 +610,15 @@ export function AdminTrashPage() {
         <Modal
           id="trash-empty-modal"
           title={t("Empty the trash?")}
-          subtitle={t.nt("%{count} file, reclaiming %{size}.", "%{count} files, reclaiming %{size}.", data.summary.count, {
-            count: data.summary.count,
-            size: formatFileSize(data.summary.bytes),
-          })}
+          subtitle={t.nt(
+            "%{count} file, reclaiming %{size}.",
+            "%{count} files, reclaiming %{size}.",
+            data.summary.count,
+            {
+              count: data.summary.count,
+              size: formatFileSize(data.summary.bytes),
+            },
+          )}
           onClose={() => setConfirmEmpty(false)}
         >
           <p className="py-2">
@@ -530,7 +630,12 @@ export function AdminTrashPage() {
             )}
           </p>
           <div className="modal-action">
-            <button id="trash-empty-cancel" type="button" className="btn btn-ghost" onClick={() => setConfirmEmpty(false)}>
+            <button
+              id="trash-empty-cancel"
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setConfirmEmpty(false)}
+            >
               {t("Cancel")}
             </button>
             <button

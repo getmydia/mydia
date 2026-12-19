@@ -138,7 +138,12 @@ export function passkeysSupported(): boolean {
     return false;
   }
   const host = window.location.hostname.toLowerCase();
-  if (host === "" || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":") || host.startsWith("[")) {
+  if (
+    host === "" ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+    host.includes(":") ||
+    host.startsWith("[")
+  ) {
     return false;
   }
   return true;

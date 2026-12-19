@@ -27,7 +27,12 @@ export function SegmentedControl<V extends string>({
   className?: string;
 }) {
   return (
-    <div className={["join", className].filter(Boolean).join(" ")} id={id} role="group" aria-label={label}>
+    <div
+      className={["join", className].filter(Boolean).join(" ")}
+      id={id}
+      role="group"
+      aria-label={label}
+    >
       {options.map((option) => {
         const selected = option.value === value;
         return (

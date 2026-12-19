@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { renderApp, stubApi } from "../../test/app";
-import { AKIRA, MANUAL, MATRIX, SMART, base, collection } from "./fixtures";
+import { AKIRA, base, collection, MANUAL, MATRIX, SMART } from "./fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,7 +17,10 @@ test("shows_items_and_removes_one", async () => {
   const calls = stubApi(
     base("user", {
       [`GET /api/v1/collections/${MANUAL}`]: { body: collection({ description: "Friday picks" }) },
-      [`GET /api/v1/collections/${MANUAL}/items`]: [{ body: ITEMS }, { body: { items: [ITEMS.items[1]], total: 1 } }],
+      [`GET /api/v1/collections/${MANUAL}/items`]: [
+        { body: ITEMS },
+        { body: { items: [ITEMS.items[1]], total: 1 } },
+      ],
       [`DELETE /api/v1/collections/${MANUAL}/items/${MATRIX}`]: { status: 204 },
     }),
   );
@@ -27,14 +30,20 @@ test("shows_items_and_removes_one", async () => {
   const grid = await waitFor(() => document.getElementById("collection-items")!);
   const cards = Array.from(grid.children) as HTMLElement[];
   expect(cards).toHaveLength(2);
-  expect(within(cards[0]!).getByRole("heading", { level: 3, name: "The Matrix" })).toBeInTheDocument();
+  expect(
+    within(cards[0]!).getByRole("heading", { level: 3, name: "The Matrix" }),
+  ).toBeInTheDocument();
   expect(cards[0]!.querySelector("a")).toHaveAttribute("href", `/movies/${MATRIX}`);
   expect(screen.getByText("2 items")).toBeInTheDocument();
 
   fireEvent.click(within(cards[0]!).getByRole("button", { name: "Remove from collection" }));
   expect(await screen.findByText("Item removed from collection")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith(`/items/${MATRIX}`))).toBe(true);
-  await waitFor(() => expect(document.getElementById("collection-items")!.children).toHaveLength(1));
+  expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith(`/items/${MATRIX}`))).toBe(
+    true,
+  );
+  await waitFor(() =>
+    expect(document.getElementById("collection-items")!.children).toHaveLength(1),
+  );
 });
 
 test("play_all_queues_the_collections_playable_files", async () => {
@@ -48,7 +57,13 @@ test("play_all_queues_the_collections_playable_files", async () => {
     }),
   );
   const assign = vi.fn();
-  vi.stubGlobal("location", { ...window.location, assign, set href(v: string) { assign(v); } });
+  vi.stubGlobal("location", {
+    ...window.location,
+    assign,
+    set href(v: string) {
+      assign(v);
+    },
+  });
   renderApp(`/collections/${MANUAL}`);
   await waitFor(() => expect(document.getElementById("collection-items")).not.toBeNull());
   // Elixir has no reorder controls on a collection page.
@@ -60,7 +75,9 @@ test("play_all_queues_the_collections_playable_files", async () => {
 test("someone_elses_collection_is_read_only", async () => {
   stubApi(
     base("user", {
-      [`GET /api/v1/collections/${MANUAL}`]: { body: collection({ owned: false, visibility: "shared" }) },
+      [`GET /api/v1/collections/${MANUAL}`]: {
+        body: collection({ owned: false, visibility: "shared" }),
+      },
       [`GET /api/v1/collections/${MANUAL}/items`]: { body: ITEMS },
     }),
   );
@@ -72,20 +89,35 @@ test("someone_elses_collection_is_read_only", async () => {
 });
 
 test("pins_smart_collection_and_opens_section", async () => {
-  const smart = collection({ id: SMART, name: "Eighties", type: "smart", rules: { match_type: "all", conditions: [] } });
+  const smart = collection({
+    id: SMART,
+    name: "Eighties",
+    type: "smart",
+    rules: { match_type: "all", conditions: [] },
+  });
   const calls = stubApi(
     base("user", {
       [`GET /api/v1/collections/${SMART}`]: { body: smart },
       [`GET /api/v1/collections/${SMART}/items`]: { body: { items: [], total: 0 } },
       [`POST /api/v1/collections/${SMART}/pin`]: { body: { ...smart, pinned: true } },
-      [`GET /api/v1/collections/sections/${SMART}`]: { body: { collection: { ...smart, pinned: true }, rules_error: false } },
+      [`GET /api/v1/collections/sections/${SMART}`]: {
+        body: { collection: { ...smart, pinned: true }, rules_error: false },
+      },
       [`GET /api/v1/collections/sections/${SMART}/items`]: {
-        body: { rows: [], total: 0, total_size: 0, letter_offsets: {}, description_match_start: null },
+        body: {
+          rows: [],
+          total: 0,
+          total_size: 0,
+          letter_offsets: {},
+          description_match_start: null,
+        },
       },
     }),
   );
   const { router } = renderApp(`/collections/${SMART}`);
-  expect(await screen.findByText("No items match your smart rules. Try adjusting the conditions.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("No items match your smart rules. Try adjusting the conditions."),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Pin to sidebar" }));
   await waitFor(() => expect(router.state.location.pathname).toBe(`/sections/${SMART}`));
   expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/pin"))!.body).toEqual({});
@@ -97,7 +129,10 @@ test("edit_dialog_validates_rules_before_saving", async () => {
     id: SMART,
     name: "Eighties",
     type: "smart",
-    rules: { match_type: "all", conditions: [{ field: "year", operator: "between", value: [1980, 1989] }] },
+    rules: {
+      match_type: "all",
+      conditions: [{ field: "year", operator: "between", value: [1980, 1989] }],
+    },
   });
   const calls = stubApi(
     base("user", {
@@ -107,7 +142,9 @@ test("edit_dialog_validates_rules_before_saving", async () => {
         { body: { count: 2, errors: [], items: [], rules: {} } },
         { body: { count: 2, errors: [], items: [], rules: {} } },
       ],
-      [`PATCH /api/v1/collections/${SMART}`]: (call) => ({ body: { ...smart, ...(call.body as object) } }),
+      [`PATCH /api/v1/collections/${SMART}`]: (call) => ({
+        body: { ...smart, ...(call.body as object) },
+      }),
     }),
   );
   renderApp(`/collections/${SMART}?edit=true`);
@@ -127,7 +164,12 @@ test("edit_dialog_validates_rules_before_saving", async () => {
 });
 
 test("edit_dialog_flashes_invalid_rules", async () => {
-  const smart = collection({ id: SMART, name: "Eighties", type: "smart", rules: { match_type: "all", conditions: [] } });
+  const smart = collection({
+    id: SMART,
+    name: "Eighties",
+    type: "smart",
+    rules: { match_type: "all", conditions: [] },
+  });
   const calls = stubApi(
     base("user", {
       [`GET /api/v1/collections/${SMART}`]: { body: smart },
@@ -141,7 +183,9 @@ test("edit_dialog_flashes_invalid_rules", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Edit Rules" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }));
-  expect(await screen.findByText("Invalid smart rules: conditions[0]: value is required")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Invalid smart rules: conditions[0]: value is required"),
+  ).toBeInTheDocument();
   expect(calls.some((c) => c.method === "PATCH")).toBe(false);
 });
 
@@ -157,7 +201,11 @@ test("deletes_collection_and_returns_to_list", async () => {
   const { router } = renderApp(`/collections/${MANUAL}`);
   fireEvent.click(await screen.findByRole("button", { name: "Delete Collection" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Are you sure you want to delete Weekend? This action cannot be undone.")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(
+      "Are you sure you want to delete Weekend? This action cannot be undone.",
+    ),
+  ).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete Collection" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/collections"));
   expect(await screen.findByText("Collection deleted")).toBeInTheDocument();
@@ -173,12 +221,25 @@ test("unknown_collection_returns_to_list", async () => {
 test("add_items_dialog_searches_and_adds", async () => {
   const calls = stubApi(
     base("user", {
-      [`GET /api/v1/collections/${MANUAL}`]: { body: collection({ item_count: 0, poster_paths: [] }) },
+      [`GET /api/v1/collections/${MANUAL}`]: {
+        body: collection({ item_count: 0, poster_paths: [] }),
+      },
       [`GET /api/v1/collections/${MANUAL}/items`]: { body: { items: [], total: 0 } },
       "GET /api/v1/library/items": (call) => ({
         body: {
           rows: call.path.includes("type=movie")
-            ? [{ id: AKIRA, title: "Akira", year: 1988, poster_path: null, resolutions: [], status: { state: "missing" }, total_size: 0, added_at: "" }]
+            ? [
+                {
+                  id: AKIRA,
+                  title: "Akira",
+                  year: 1988,
+                  poster_path: null,
+                  resolutions: [],
+                  status: { state: "missing" },
+                  total_size: 0,
+                  added_at: "",
+                },
+              ]
             : [],
           total: 1,
           total_size: 0,
@@ -197,5 +258,7 @@ test("add_items_dialog_searches_and_adds", async () => {
   await waitFor(() => expect(result).not.toBeDisabled());
   fireEvent.click(result);
   expect(await screen.findByText("Item added to collection")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/items"))!.body).toEqual({ media_item_ids: [AKIRA] });
+  expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/items"))!.body).toEqual({
+    media_item_ids: [AKIRA],
+  });
 });

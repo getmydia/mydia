@@ -16,7 +16,11 @@ test("image_urls_follow_the_tmdb_rule", () => {
 });
 
 test("effective_poster_prefers_override", () => {
-  expect(effectivePoster({ poster_override: "/o.jpg", metadata: { poster_path: "/m.jpg" } })).toBe("/o.jpg");
-  expect(effectivePoster({ poster_override: null, metadata: { poster_path: "/m.jpg" } })).toBe("/m.jpg");
+  expect(effectivePoster({ poster_override: "/o.jpg", metadata: { poster_path: "/m.jpg" } })).toBe(
+    "/o.jpg",
+  );
+  expect(effectivePoster({ poster_override: null, metadata: { poster_path: "/m.jpg" } })).toBe(
+    "/m.jpg",
+  );
   expect(effectivePoster({})).toBeNull();
 });

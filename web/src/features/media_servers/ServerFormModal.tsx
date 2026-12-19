@@ -5,9 +5,9 @@ import { ApiFailure } from "../accounts/adminUi";
 import { Hero } from "../small_admin/Hero";
 import { AdminModal, AdminModalActions, FormInput } from "../small_admin/kit";
 import {
+  createConfig,
   type MediaServerConfigInput,
   type MediaServerConfigView,
-  createConfig,
   testNewConfig,
   updateConfig,
 } from "./api";
@@ -38,9 +38,7 @@ export function ServerFormModal({
   const [syncWatched, setSyncWatched] = useState(
     server ? watchSyncEnabled(server.connection_settings) : false,
   );
-  const [direction, setDirection] = useState(
-    watchSyncDirection(server?.connection_settings),
-  );
+  const [direction, setDirection] = useState(watchSyncDirection(server?.connection_settings));
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -146,7 +144,13 @@ export function ServerFormModal({
         <div className="space-y-5">
           <div className="grid grid-cols-6 gap-3">
             <div className="col-span-6">
-              <FormInput type="text" label={t("Name")} required value={name} onChange={(e) => setName(e.target.value)} />
+              <FormInput
+                type="text"
+                label={t("Name")}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
           </div>
 
@@ -168,7 +172,9 @@ export function ServerFormModal({
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                   />
-                  <p className="text-xs text-base-content/50 mt-1 ml-1">{t("Full URL including port (default: 8096)")}</p>
+                  <p className="text-xs text-base-content/50 mt-1 ml-1">
+                    {t("Full URL including port (default: 8096)")}
+                  </p>
                 </div>
 
                 <div>
@@ -179,7 +185,9 @@ export function ServerFormModal({
                     value={token}
                     onChange={(e) => setToken(e.target.value)}
                   />
-                  <p className="text-xs text-base-content/50 mt-1 ml-1">{t("API Key from Dashboard → Advanced → API Keys")}</p>
+                  <p className="text-xs text-base-content/50 mt-1 ml-1">
+                    {t("API Key from Dashboard → Advanced → API Keys")}
+                  </p>
                 </div>
               </div>
             </div>
@@ -250,7 +258,12 @@ export function ServerFormModal({
               </>
             )}
           </button>
-          <button type="submit" id="media-server-submit" className="btn btn-primary gap-2" disabled={save.isPending}>
+          <button
+            type="submit"
+            id="media-server-submit"
+            className="btn btn-primary gap-2"
+            disabled={save.isPending}
+          >
             <Hero name="check" className="w-4 h-4" />
             {editing ? t("Save Changes") : t("Add Server")}
           </button>

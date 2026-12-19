@@ -1,34 +1,34 @@
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
-import { AdminLink } from "./AdminPage";
 import { RowAction, RowActions } from "./AdminList";
+import { AdminLink } from "./AdminPage";
 import type { DownloadView } from "./api";
 import {
+  displayStatus,
+  displayTitle,
+  episodeDetails,
   formatEta,
   formatFileSize,
+  formatNextRetry,
   formatProgress,
   formatProtocol,
   formatRatio,
   formatRelativeTime,
   formatSpeed,
-  progressValue,
-  rowStatusDotClass,
-  statusLabel,
-  type TimeDisplay,
-  displayStatus,
-  displayTitle,
-  episodeDetails,
-  formatNextRetry,
   importIssue,
   importIssueLabel,
   isRemoving,
+  progressValue,
+  rowStatusDotClass,
   softStalled,
+  statusLabel,
   summaryOf,
+  type TimeDisplay,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
 import { ISSUE_KINDS, type Issue, type IssueKind, issueKindLabel, slugify } from "./issues";
-import { STATUS_KEYS, type QueueSearch, type QueueTab, queuePath } from "./queueSearch";
+import { type QueueSearch, type QueueTab, queuePath, STATUS_KEYS } from "./queueSearch";
 
 const anchor = (name: string) => ({ anchorName: name }) as CSSProperties;
 const anchored = (name: string) => ({ positionAnchor: name }) as CSSProperties;
@@ -46,7 +46,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div id="downloads-empty-state" className="flex flex-col items-center justify-center py-16 text-center">
+    <div
+      id="downloads-empty-state"
+      className="flex flex-col items-center justify-center py-16 text-center"
+    >
       <HeroIcon name={icon} className="size-16 text-base-content/30 mb-4" />
       <h3 className="text-xl font-semibold text-base-content/70 mb-2">{title}</h3>
       <p className="text-base-content/50">{description}</p>
@@ -145,7 +148,10 @@ export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> })
   const t = useT();
   if (summary.active <= 0) return null;
   return (
-    <div id="downloads-stats" className="stats stats-vertical sm:stats-horizontal w-full bg-base-100 shadow mb-4">
+    <div
+      id="downloads-stats"
+      className="stats stats-vertical sm:stats-horizontal w-full bg-base-100 shadow mb-4"
+    >
       <div className="stat py-3">
         <div className="stat-figure text-primary">
           <HeroIcon name="arrow-down-tray" className="size-6" />
@@ -154,7 +160,9 @@ export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> })
         <div className="stat-value text-2xl tabular-nums">{summary.active}</div>
         {summary.stalled > 0 ? (
           <div id="downloads-stats-stalled" className="stat-desc text-warning">
-            {t.nt("%{count} stalled", "%{count} stalled", summary.stalled, { count: summary.stalled })}
+            {t.nt("%{count} stalled", "%{count} stalled", summary.stalled, {
+              count: summary.stalled,
+            })}
           </div>
         ) : (
           <div className="stat-desc">{t("in the queue")}</div>
@@ -179,7 +187,9 @@ export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> })
           <HeroIcon name="circle-stack" className="size-6" />
         </div>
         <div className="stat-title">{t("Remaining")}</div>
-        <div className="stat-value text-2xl tabular-nums">{formatFileSize(summary.remainingBytes)}</div>
+        <div className="stat-value text-2xl tabular-nums">
+          {formatFileSize(summary.remainingBytes)}
+        </div>
         <div className="stat-desc">
           {summary.etaSeconds !== null
             ? t("done in %{eta}", { eta: formatEta(t, summary.etaSeconds) })
@@ -190,7 +200,14 @@ export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> })
   );
 }
 
-type TabSpec = { key: QueueTab; label: string; icon: string; count: number; tone?: "error"; dot?: boolean };
+type TabSpec = {
+  key: QueueTab;
+  label: string;
+  icon: string;
+  count: number;
+  tone?: "error";
+  dot?: boolean;
+};
 
 /** `ListComponents.tab_bar/1`: `tabs-lift` links with the page body in the panel after the active one. */
 export function TabBar({
@@ -225,26 +242,47 @@ function TabEntry({
   label: string;
   children: ReactNode;
 }) {
-  const href = queuePath(state, { tab: tab.key, view: "active", status: null, kind: null, download: null });
+  const href = queuePath(state, {
+    tab: tab.key,
+    view: "active",
+    status: null,
+    kind: null,
+    download: null,
+  });
   return (
     <>
-      <AdminLink id={`downloads-tab-${tab.key}`} to={href} current={tab.key === state.tab} className="tab gap-1.5">
+      <AdminLink
+        id={`downloads-tab-${tab.key}`}
+        to={href}
+        current={tab.key === state.tab}
+        className="tab gap-1.5"
+      >
         <HeroIcon name={tab.icon} className="size-4" />
         {tab.label}
         {tab.count > 0 && (
           <span
             id={`downloads-tab-${tab.key}-count`}
-            className={["badge badge-sm tabular-nums", tab.tone === "error" && "badge-error"].filter(Boolean).join(" ")}
+            className={["badge badge-sm tabular-nums", tab.tone === "error" && "badge-error"]
+              .filter(Boolean)
+              .join(" ")}
           >
             {tab.count}
           </span>
         )}
         {tab.dot && (
-          <span id={`downloads-tab-${tab.key}-stalled`} className="status status-warning" role="img" aria-label={label} />
+          <span
+            id={`downloads-tab-${tab.key}-stalled`}
+            className="status status-warning"
+            role="img"
+            aria-label={label}
+          />
         )}
       </AdminLink>
       {tab.key === state.tab && (
-        <div id="downloads-tab-panel" className="tab-content bg-base-100 border-base-300 p-3 sm:p-4">
+        <div
+          id="downloads-tab-panel"
+          className="tab-content bg-base-100 border-base-300 p-3 sm:p-4"
+        >
           {children}
         </div>
       )}
@@ -278,7 +316,8 @@ export function FilterBar({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if ((event.target as Element | null)?.closest("input, textarea, select, [contenteditable]")) return;
+      if ((event.target as Element | null)?.closest("input, textarea, select, [contenteditable]"))
+        return;
       event.preventDefault();
       searchRef.current?.focus();
     };
@@ -289,7 +328,10 @@ export function FilterBar({
   const search = (value: string) => {
     setQ(value);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => onChange({ q: value.trim() === "" ? null : value.trim() }), 300);
+    timer.current = setTimeout(
+      () => onChange({ q: value.trim() === "" ? null : value.trim() }),
+      300,
+    );
   };
 
   return (
@@ -326,7 +368,9 @@ export function FilterBar({
           className="select select-sm w-full sm:w-auto"
           aria-label={t("Download client")}
           value={state.client ?? ""}
-          onChange={(event) => onChange({ client: event.target.value === "" ? null : event.target.value })}
+          onChange={(event) =>
+            onChange({ client: event.target.value === "" ? null : event.target.value })
+          }
         >
           <option value="">{t("All clients")}</option>
           {clients.map((client) => (
@@ -375,19 +419,21 @@ export function FilterBar({
             checked={state.kind == null}
             onChange={() => onChange({ kind: null })}
           />
-          {ISSUE_KINDS.filter((kind) => (issueCounts[kind] ?? 0) > 0 || state.kind === kind).map((kind) => (
-            <input
-              key={kind}
-              id={`issues-kind-${kind}`}
-              className="btn btn-sm"
-              type="radio"
-              name="kind"
-              value={kind}
-              aria-label={`${issueKindLabel(t, kind)} ${issueCounts[kind] ?? 0}`}
-              checked={state.kind === kind}
-              onChange={() => onChange({ kind })}
-            />
-          ))}
+          {ISSUE_KINDS.filter((kind) => (issueCounts[kind] ?? 0) > 0 || state.kind === kind).map(
+            (kind) => (
+              <input
+                key={kind}
+                id={`issues-kind-${kind}`}
+                className="btn btn-sm"
+                type="radio"
+                name="kind"
+                value={kind}
+                aria-label={`${issueKindLabel(t, kind)} ${issueCounts[kind] ?? 0}`}
+                checked={state.kind === kind}
+                onChange={() => onChange({ kind })}
+              />
+            ),
+          )}
         </div>
       )}
     </form>
@@ -409,7 +455,11 @@ export function ActiveFilters({
   return (
     <div id="downloads-active-filters" className="flex flex-wrap items-center gap-2 mb-3">
       {chips.map((chip) => (
-        <span key={chip.key} id={`downloads-filter-chip-${chip.key}`} className="badge badge-outline badge-sm gap-1">
+        <span
+          key={chip.key}
+          id={`downloads-filter-chip-${chip.key}`}
+          className="badge badge-outline badge-sm gap-1"
+        >
           {chip.label}
           <button
             type="button"
@@ -421,7 +471,12 @@ export function ActiveFilters({
           </button>
         </span>
       ))}
-      <button type="button" id="downloads-clear-filters" className="btn btn-link btn-xs" onClick={onClear}>
+      <button
+        type="button"
+        id="downloads-clear-filters"
+        className="btn btn-link btn-xs"
+        onClick={onClear}
+      >
         {t.pt("filters", "Clear filters")}
       </button>
     </div>
@@ -454,13 +509,28 @@ export function DownloadActions({
       className="flex items-center gap-2 shrink-0 max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2"
     >
       <RowActions id={`row-action-strip-${download.id}`}>
-        <RowAction id={`download-details-${download.id}`} icon="information-circle" title={t("Details")} onClick={onDetails} />
+        <RowAction
+          id={`download-details-${download.id}`}
+          icon="information-circle"
+          title={t("Details")}
+          onClick={onDetails}
+        />
         {queue ? (
           <>
             {download.status === "paused" ? (
-              <RowAction id={`row-resume-${download.id}`} icon="play" title={t("Resume download")} onClick={onResume} />
+              <RowAction
+                id={`row-resume-${download.id}`}
+                icon="play"
+                title={t("Resume download")}
+                onClick={onResume}
+              />
             ) : (
-              <RowAction id={`row-pause-${download.id}`} icon="pause" title={t("Pause download")} onClick={onPause} />
+              <RowAction
+                id={`row-pause-${download.id}`}
+                icon="pause"
+                title={t("Pause download")}
+                onClick={onPause}
+              />
             )}
             <RowAction
               id={`row-cancel-${download.id}`}
@@ -504,7 +574,12 @@ function SelectBox({
   onToggle: () => void;
 }) {
   return (
-    <div className={["transition-all", selectionMode ? "w-auto opacity-100" : "w-0 opacity-0 overflow-hidden"].join(" ")}>
+    <div
+      className={[
+        "transition-all",
+        selectionMode ? "w-auto opacity-100" : "w-0 opacity-0 overflow-hidden",
+      ].join(" ")}
+    >
       <input
         type="checkbox"
         className="checkbox checkbox-primary checkbox-sm"
@@ -587,13 +662,15 @@ export function DownloadRow({
           {details &&
             (download.library_item_id ? (
               <Link
-              to={`/media/${download.library_item_id}`}
+                to={`/media/${download.library_item_id}`}
                 className="link link-hover text-xs text-base-content/50 shrink-[4] min-w-0 truncate"
               >
                 {details}
               </Link>
             ) : (
-              <span className="text-xs text-base-content/50 shrink-[4] min-w-0 truncate">{details}</span>
+              <span className="text-xs text-base-content/50 shrink-[4] min-w-0 truncate">
+                {details}
+              </span>
             ))}
           {adopted && (
             <span
@@ -607,7 +684,10 @@ export function DownloadRow({
             </span>
           )}
           {removing && (
-            <span id={`removing-${download.id}`} className="badge badge-ghost badge-xs shrink-0 gap-1">
+            <span
+              id={`removing-${download.id}`}
+              className="badge badge-ghost badge-xs shrink-0 gap-1"
+            >
               <span className="loading loading-spinner loading-xs" /> {t("Removing…")}
             </span>
           )}
@@ -626,7 +706,10 @@ export function DownloadRow({
         {issue && (
           <div className="text-xs text-error flex flex-wrap items-center gap-1.5 mt-0.5">
             <HeroIcon name="exclamation-triangle" className="size-3 shrink-0" />
-            <span className="tooltip tooltip-bottom min-w-0" data-tip={download.import_last_error ?? undefined}>
+            <span
+              className="tooltip tooltip-bottom min-w-0"
+              data-tip={download.import_last_error ?? undefined}
+            >
               <span className="truncate block">
                 {importIssueLabel(t, issue)}: {download.import_last_error}
               </span>
@@ -634,21 +717,28 @@ export function DownloadRow({
             {(download.import_retry_count ?? 0) > 0 && (
               <>
                 <span>•</span>
-                <span className="shrink-0">{t("Attempt #%{count}", { count: download.import_retry_count ?? 0 })}</span>
+                <span className="shrink-0">
+                  {t("Attempt #%{count}", { count: download.import_retry_count ?? 0 })}
+                </span>
               </>
             )}
             {download.import_next_retry_at && (
               <>
                 <span>•</span>
                 <span className="shrink-0">
-                  {t("Next retry: %{time}", { time: formatNextRetry(t, download.import_next_retry_at) })}
+                  {t("Next retry: %{time}", {
+                    time: formatNextRetry(t, download.import_next_retry_at),
+                  })}
                 </span>
               </>
             )}
           </div>
         )}
         {download.removal_error && (
-          <div id={`removal-error-${download.id}`} className="text-xs text-error flex items-center gap-1.5 mt-0.5">
+          <div
+            id={`removal-error-${download.id}`}
+            className="text-xs text-error flex items-center gap-1.5 mt-0.5"
+          >
             <HeroIcon name="exclamation-triangle" className="size-3 shrink-0" />
             <span className="truncate">
               {t("Couldn't remove from %{client}: %{error}", {
@@ -678,7 +768,9 @@ export function DownloadRow({
           </div>
         )}
         <div className="flex items-center gap-x-3 gap-y-1 flex-wrap mt-1 text-xs text-base-content/60">
-          {quality && <span className="badge badge-ghost badge-sm whitespace-nowrap">{quality}</span>}
+          {quality && (
+            <span className="badge badge-ghost badge-sm whitespace-nowrap">{quality}</span>
+          )}
           {protocol && <span className="badge badge-ghost badge-sm">{protocol}</span>}
           {queue ? (
             <>
@@ -743,7 +835,11 @@ export function DownloadRow({
           {/* SIMPLIFIED(downloads): the tracker seeding-goal chip (`SeedingComponents.seeding_chip`) needs the
               tracker goal rules, which are not exposed on the download view. */}
           {download.download_client && (
-            <ClientChip id={`download-client-${download.id}`} name={download.download_client} url={clientUrl} />
+            <ClientChip
+              id={`download-client-${download.id}`}
+              name={download.download_client}
+              url={clientUrl}
+            />
           )}
         </div>
         {queue && (
@@ -793,7 +889,11 @@ function UploadedMetric({ download }: { download: DownloadView }) {
 const statusClass = (kind: IssueKind) =>
   kind === "unresolved" ? "status-warning" : kind === "missing" ? "status-neutral" : "status-error";
 const reasonClass = (kind: IssueKind) =>
-  kind === "unresolved" ? "text-warning" : kind === "missing" ? "text-base-content/60" : "text-error";
+  kind === "unresolved"
+    ? "text-warning"
+    : kind === "missing"
+      ? "text-base-content/60"
+      : "text-error";
 
 /** `IssueComponents.issue_row/1`. */
 export function IssueRow({
@@ -829,7 +929,10 @@ export function IssueRow({
   const kindLabel = issueKindLabel(t, issue.kind);
   const download = issue.download;
   return (
-    <li id={`issues-${issue.id}`} className="list-row items-center gap-3 py-2.5 hover:bg-base-300/40 transition-colors">
+    <li
+      id={`issues-${issue.id}`}
+      className="list-row items-center gap-3 py-2.5 hover:bg-base-300/40 transition-colors"
+    >
       <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -873,12 +976,16 @@ export function IssueRow({
               )}
               {download.import_next_retry_at && (
                 <span className="shrink-0 text-base-content/60">
-                  {t("Next retry: %{time}", { time: formatNextRetry(t, download.import_next_retry_at) })}
+                  {t("Next retry: %{time}", {
+                    time: formatNextRetry(t, download.import_next_retry_at),
+                  })}
                 </span>
               )}
             </>
           )}
-          {issue.client && <ClientChip id={`issue-client-${issue.id}`} name={issue.client} url={clientUrl} />}
+          {issue.client && (
+            <ClientChip id={`issue-client-${issue.id}`} name={issue.client} url={clientUrl} />
+          )}
         </div>
       </div>
       <div className="flex items-center gap-1 shrink-0 max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2">
@@ -892,7 +999,12 @@ export function IssueRow({
           applyingMapping={applyingMapping}
           onDismiss={onDismiss}
         />
-        <IssueMenu issue={issue} onOpen={onOpen} onMatchFiles={onMatchFiles} onDismiss={onDismiss} />
+        <IssueMenu
+          issue={issue}
+          onOpen={onOpen}
+          onMatchFiles={onMatchFiles}
+          onDismiss={onDismiss}
+        />
       </div>
     </li>
   );
@@ -946,35 +1058,60 @@ function PrimaryAction({
   switch (issue.kind) {
     case "unresolved":
       return (
-        <button id={`match-files-${id}`} type="button" className="btn btn-sm btn-outline" onClick={onMatchFiles}>
+        <button
+          id={`match-files-${id}`}
+          type="button"
+          className="btn btn-sm btn-outline"
+          onClick={onMatchFiles}
+        >
           <HeroIcon name="document-magnifying-glass" className="size-4" />
           <span className="hidden sm:inline">{t("Match files…")}</span>
         </button>
       );
     case "import_failed":
       return (
-        <button id={`retry-import-${id}`} type="button" className="btn btn-sm btn-outline" onClick={onRetryImport}>
+        <button
+          id={`retry-import-${id}`}
+          type="button"
+          className="btn btn-sm btn-outline"
+          onClick={onRetryImport}
+        >
           <HeroIcon name="arrow-path" className="size-4" />
           <span className="hidden sm:inline">{t("Retry import")}</span>
         </button>
       );
     case "download_failed":
       return (
-        <button id={`retry-download-${id}`} type="button" className="btn btn-sm btn-outline" onClick={onRetryDownload}>
+        <button
+          id={`retry-download-${id}`}
+          type="button"
+          className="btn btn-sm btn-outline"
+          onClick={onRetryDownload}
+        >
           <HeroIcon name="arrow-path" className="size-4" />
           <span className="hidden sm:inline">{t("Retry")}</span>
         </button>
       );
     case "missing":
       return (
-        <button id={`dismiss-${id}`} type="button" className="btn btn-sm btn-ghost" onClick={onDismiss}>
+        <button
+          id={`dismiss-${id}`}
+          type="button"
+          className="btn btn-sm btn-ghost"
+          onClick={onDismiss}
+        >
           <HeroIcon name="x-mark" className="size-4" />
           <span className="hidden sm:inline">{t("Dismiss")}</span>
         </button>
       );
     case "removal_failed":
       return (
-        <button id={`retry-removal-${id}`} type="button" className="btn btn-sm btn-outline" onClick={onRetryRemoval}>
+        <button
+          id={`retry-removal-${id}`}
+          type="button"
+          className="btn btn-sm btn-outline"
+          onClick={onRetryRemoval}
+        >
           <HeroIcon name="arrow-path" className="size-4" />
           <span className="hidden sm:inline">{t("Retry removal")}</span>
         </button>
@@ -998,7 +1135,9 @@ function IssueMenu({
   const id = issue.id;
   const list = `issue-menu-list-${id}`;
   const close = (action: () => void) => () => {
-    (document.getElementById(list) as (HTMLElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
+    (
+      document.getElementById(list) as (HTMLElement & { hidePopover?: () => void }) | null
+    )?.hidePopover?.();
     action();
   };
   return (
@@ -1070,10 +1209,17 @@ export function RemovedClientAlert({
           )}
         </div>
         <div className="text-sm opacity-80">
-          {t("Re-enabling or re-adding a client that holds these same torrents will restore them automatically.")}
+          {t(
+            "Re-enabling or re-adding a client that holds these same torrents will restore them automatically.",
+          )}
         </div>
       </div>
-      <button id={`clear-removed-client-${slug}`} type="button" className="btn btn-sm btn-warning" onClick={onClear}>
+      <button
+        id={`clear-removed-client-${slug}`}
+        type="button"
+        className="btn btn-sm btn-warning"
+        onClick={onClear}
+      >
         {t("Clear them")}
       </button>
     </div>
@@ -1107,7 +1253,11 @@ export function MoreMenu({ onClearCompleted }: { onClearCompleted: () => void })
             id="downloads-clear-completed"
             type="button"
             onClick={() => {
-              (document.getElementById("downloads-more-menu") as (HTMLElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
+              (
+                document.getElementById("downloads-more-menu") as
+                  | (HTMLElement & { hidePopover?: () => void })
+                  | null
+              )?.hidePopover?.();
               onClearCompleted();
             }}
           >

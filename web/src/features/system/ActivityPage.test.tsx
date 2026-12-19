@@ -31,7 +31,17 @@ function activity(over: Record<string, unknown> = {}) {
   };
 }
 
-const ALL_CHIPS = ["all", "media", "downloads", "requests", "search", "system", "playback", "plugin", "errors"];
+const ALL_CHIPS = [
+  "all",
+  "media",
+  "downloads",
+  "requests",
+  "search",
+  "system",
+  "playback",
+  "plugin",
+  "errors",
+];
 
 function page(items: unknown[], extra: Record<string, unknown> = {}) {
   return { body: { items, has_more: false, categories: ALL_CHIPS, ...extra } };
@@ -59,21 +69,35 @@ class FakeEventSource {
   }
   close() {}
   emit(type: string, data: unknown) {
-    for (const fn of this.listeners.get(type) ?? []) fn(new MessageEvent(type, { data: JSON.stringify(data) }));
+    for (const fn of this.listeners.get(type) ?? [])
+      fn(new MessageEvent(type, { data: JSON.stringify(data) }));
   }
 }
 
-const chip = (name: string) => within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name });
-const period = (name: string) => within(screen.getByRole("group", { name: "Time period" })).getByRole("button", { name });
+const chip = (name: string) =>
+  within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name });
+const period = (name: string) =>
+  within(screen.getByRole("group", { name: "Time period" })).getByRole("button", { name });
 
-const feedRows = () => within(screen.getByRole("list", { name: "Activity Feed" })).queryAllByRole("listitem");
+const feedRows = () =>
+  within(screen.getByRole("list", { name: "Activity Feed" })).queryAllByRole("listitem");
 
 test("activity_filters_update_url_and_query", async () => {
   const calls = stubApi(
     base({
       "GET /api/v1/system/activity": (call) =>
         call.path.includes("category=errors")
-          ? page([activity({ id: "00000000-0000-4000-8000-0000000000a2", type: "job.failed", category: "system", severity: "error", actor_type: "job", actor_label: "Library Scan", metadata: { job_name: "LibraryScanner", error_message: "boom" } })])
+          ? page([
+              activity({
+                id: "00000000-0000-4000-8000-0000000000a2",
+                type: "job.failed",
+                category: "system",
+                severity: "error",
+                actor_type: "job",
+                actor_label: "Library Scan",
+                metadata: { job_name: "LibraryScanner", error_message: "boom" },
+              }),
+            ])
           : page([activity()]),
     }),
   );
@@ -87,9 +111,9 @@ test("activity_filters_update_url_and_query", async () => {
   expect(within(item).getByText("media")).toBeInTheDocument();
   // Info rows carry no severity badge.
   expect(within(item).queryByText("info")).not.toBeInTheDocument();
-  expect(calls.filter((c) => c.path.startsWith("/api/v1/system/activity")).map((c) => c.path)).toEqual([
-    "/api/v1/system/activity?offset=0",
-  ]);
+  expect(
+    calls.filter((c) => c.path.startsWith("/api/v1/system/activity")).map((c) => c.path),
+  ).toEqual(["/api/v1/system/activity?offset=0"]);
 
   fireEvent.click(chip("Errors"));
   expect(await screen.findByText("Job failed: LibraryScanner (boom)")).toBeInTheDocument();
@@ -100,9 +124,13 @@ test("activity_filters_update_url_and_query", async () => {
   expect(chip("Errors")).toHaveAttribute("aria-pressed", "true");
 
   fireEvent.click(period("Yesterday"));
-  await waitFor(() => expect(router.state.location.search).toEqual({ category: "errors", date: "yesterday" }));
   await waitFor(() =>
-    expect(calls.at(-1)?.path).toBe("/api/v1/system/activity?category=errors&date=yesterday&offset=0"),
+    expect(router.state.location.search).toEqual({ category: "errors", date: "yesterday" }),
+  );
+  await waitFor(() =>
+    expect(calls.at(-1)?.path).toBe(
+      "/api/v1/system/activity?category=errors&date=yesterday&offset=0",
+    ),
   );
 
   // Back to the defaults: both drop out of the URL.
@@ -132,13 +160,21 @@ test("filters_are_read_from_the_url_and_guests_get_fewer_chips", async () => {
 
 test("load_more_appends_the_next_page", async () => {
   const first = Array.from({ length: 50 }, (_, i) =>
-    activity({ id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, metadata: { title: `Item ${i}` } }),
+    activity({
+      id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+      metadata: { title: `Item ${i}` },
+    }),
   );
   const calls = stubApi(
     base({
       "GET /api/v1/system/activity": (call) =>
         call.path.includes("offset=50")
-          ? page([activity({ id: "00000000-0000-4000-8000-000000000200", metadata: { title: "Older" } })])
+          ? page([
+              activity({
+                id: "00000000-0000-4000-8000-000000000200",
+                metadata: { title: "Older" },
+              }),
+            ])
           : page(first, { has_more: true }),
     }),
   );
@@ -155,10 +191,14 @@ test("load_more_appends_the_next_page", async () => {
 test("media_update_rows_expand_to_their_changes", async () => {
   stubApi(base({ "GET /api/v1/system/activity": page([activity()]) }));
   renderApp("/activity");
-  const row = (await screen.findByText("Updated: Breaking Bad, monitoring disabled (Monitoring)")).closest("li")!;
+  const row = (
+    await screen.findByText("Updated: Breaking Bad, monitoring disabled (Monitoring)")
+  ).closest("li")!;
   fireEvent.click(within(row).getByText("View changes"));
   const table = within(row).getByRole("table");
-  const cells = within(table).getAllByRole("cell").map((c) => c.textContent);
+  const cells = within(table)
+    .getAllByRole("cell")
+    .map((c) => c.textContent);
   expect(cells).toEqual(["Monitoring", "monitored", "not monitored"]);
 });
 
@@ -176,10 +216,29 @@ test("live_event_prepended_when_matching_filters", async () => {
     });
 
   // Another category, and a feed-hidden type: both dropped.
-  act(() => live({ id: "00000000-0000-4000-8000-0000000000b1", category: "downloads", type: "download.completed", metadata: { title: "Elsewhere" } }));
-  act(() => live({ id: "00000000-0000-4000-8000-0000000000b2", type: "smart_space.run", metadata: { title: "Hidden" } }));
+  act(() =>
+    live({
+      id: "00000000-0000-4000-8000-0000000000b1",
+      category: "downloads",
+      type: "download.completed",
+      metadata: { title: "Elsewhere" },
+    }),
+  );
+  act(() =>
+    live({
+      id: "00000000-0000-4000-8000-0000000000b2",
+      type: "smart_space.run",
+      metadata: { title: "Hidden" },
+    }),
+  );
   // A match goes on top. Once it shows, the two before it have been handled too.
-  act(() => live({ id: "00000000-0000-4000-8000-0000000000b3", type: "media_item.added", metadata: { title: "Akira", media_type: "movie" } }));
+  act(() =>
+    live({
+      id: "00000000-0000-4000-8000-0000000000b3",
+      type: "media_item.added",
+      metadata: { title: "Akira", media_type: "movie" },
+    }),
+  );
 
   await waitFor(() => expect(feedRows()[0]).toHaveTextContent("Added to library: Akira (movie)"));
   expect(feedRows()[0]).toHaveTextContent("just now");
@@ -188,8 +247,20 @@ test("live_event_prepended_when_matching_filters", async () => {
   expect(screen.queryByText(/Hidden/)).not.toBeInTheDocument();
 
   // The same event twice is shown once: a later match lands on top of a single Akira row.
-  act(() => live({ id: "00000000-0000-4000-8000-0000000000b3", type: "media_item.added", metadata: { title: "Akira", media_type: "movie" } }));
-  act(() => live({ id: "00000000-0000-4000-8000-0000000000b4", type: "media_item.removed", metadata: { title: "Dune" } }));
+  act(() =>
+    live({
+      id: "00000000-0000-4000-8000-0000000000b3",
+      type: "media_item.added",
+      metadata: { title: "Akira", media_type: "movie" },
+    }),
+  );
+  act(() =>
+    live({
+      id: "00000000-0000-4000-8000-0000000000b4",
+      type: "media_item.removed",
+      metadata: { title: "Dune" },
+    }),
+  );
   await waitFor(() => expect(feedRows()[0]).toHaveTextContent("Removed from library: Dune"));
   expect(feedRows()).toHaveLength(3);
   expect(screen.getAllByText("Added to library: Akira (movie)")).toHaveLength(1);
@@ -201,11 +272,17 @@ test("live_events_do_not_match_yesterday", async () => {
   renderApp("/activity?date=yesterday");
   await screen.findByText("No events found");
   const emit = (over: Record<string, unknown>) =>
-    act(() => FakeEventSource.last!.emit("activity.created", { payload: { event: activity(over) } }));
+    act(() =>
+      FakeEventSource.last!.emit("activity.created", { payload: { event: activity(over) } }),
+    );
   // Recorded now: not yesterday.
   emit({ inserted_at: new Date().toISOString(), metadata: { title: "Today" } });
   // Recorded a day ago: yesterday, so it shows; by then the first one has been handled.
-  emit({ id: "00000000-0000-4000-8000-0000000000b5", inserted_at: new Date(Date.now() - 86_400_000).toISOString(), metadata: { title: "Yesterday's" } });
+  emit({
+    id: "00000000-0000-4000-8000-0000000000b5",
+    inserted_at: new Date(Date.now() - 86_400_000).toISOString(),
+    metadata: { title: "Yesterday's" },
+  });
   await screen.findByText("Updated: Yesterday's");
   expect(feedRows()).toHaveLength(1);
   expect(screen.queryByText("Updated: Today")).not.toBeInTheDocument();

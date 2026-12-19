@@ -40,7 +40,14 @@ const overview = (over: Record<string, unknown> = {}) => ({
     },
   ],
   keeps: [
-    { id: KEEP, media_item_id: SHOW, title: "Severance", season_number: null, episode_id: null, inserted_at: "2026-12-01T00:00:00Z" },
+    {
+      id: KEEP,
+      media_item_id: SHOW,
+      title: "Severance",
+      season_number: null,
+      episode_id: null,
+      inserted_at: "2026-12-01T00:00:00Z",
+    },
   ],
   ...over,
 });
@@ -54,13 +61,18 @@ test("smart_space_lists_upcoming_and_keeps_a_season", async () => {
   );
   renderApp("/admin/smart-space");
   // The admin hub chrome (`admin_page`): the Administration heading, the tab nav and the description.
-  expect(await screen.findByRole("heading", { level: 1, name: "Administration" })).toBeInTheDocument();
-  expect(screen.getByText("Watched shows that will move to the trash, and the ones you keep")).toBeInTheDocument();
-  expect(within(document.getElementById("admin-page-tabs")!).getByRole("link", { name: /Smart Space/ })).toHaveAttribute(
-    "href",
-    "/admin/smart-space",
-  );
-  const rows = within(await screen.findByRole("table")).getAllByRole("row").slice(1);
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Administration" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Watched shows that will move to the trash, and the ones you keep"),
+  ).toBeInTheDocument();
+  expect(
+    within(document.getElementById("admin-page-tabs")!).getByRole("link", { name: /Smart Space/ }),
+  ).toHaveAttribute("href", "/admin/smart-space");
+  const rows = within(await screen.findByRole("table"))
+    .getAllByRole("row")
+    .slice(1);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent("Season 1");
   expect(rows[0]).toHaveTextContent("next run");
@@ -93,21 +105,35 @@ test("smart_space_kept_tab_removes_a_keep", async () => {
 });
 
 test("smart_space_off_links_to_settings", async () => {
-  stubApi(base("admin", { "GET /api/v1/collections/smart-space": { body: overview({ enabled: false, upcoming: [], keeps: [] }) } }));
+  stubApi(
+    base("admin", {
+      "GET /api/v1/collections/smart-space": {
+        body: overview({ enabled: false, upcoming: [], keeps: [] }),
+      },
+    }),
+  );
   renderApp("/admin/smart-space");
   expect(await screen.findByText("Smart Space is off.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Turn it on in Settings" })).toHaveAttribute("href", "/admin/settings");
+  expect(screen.getByRole("link", { name: "Turn it on in Settings" })).toHaveAttribute(
+    "href",
+    "/admin/settings",
+  );
 });
 
 test("smart_space_keep_failure_flashes", async () => {
   stubApi(
     base("admin", {
       "GET /api/v1/collections/smart-space": { body: overview() },
-      "POST /api/v1/collections/smart-space/keeps": { status: 422, body: { error: { code: "invalid", message: "x" } } },
+      "POST /api/v1/collections/smart-space/keeps": {
+        status: 422,
+        body: { error: { code: "invalid", message: "x" } },
+      },
     }),
   );
   renderApp("/admin/smart-space");
-  const rows = within(await screen.findByRole("table")).getAllByRole("row").slice(1);
+  const rows = within(await screen.findByRole("table"))
+    .getAllByRole("row")
+    .slice(1);
   fireEvent.click(within(rows[1]!).getByRole("button", { name: "Keep" }));
   expect(await screen.findByText("Could not keep that.")).toBeInTheDocument();
 });

@@ -5,27 +5,27 @@ import { useT } from "../../i18n";
 import { ApiFailure, Modal } from "../accounts/adminUi";
 import {
   type CreateImportListInput,
+  createImportList,
   type ImportList,
   type QualityProfile,
   type TestConnectionResult,
-  type UpdateImportListInput,
-  createImportList,
   testImportListConnection,
+  type UpdateImportListInput,
   updateImportList,
 } from "./api";
 import {
-  type Translate,
-  SYNC_INTERVAL_OPTIONS,
-  SOURCE_OPTIONS,
   compatibleMediaTypes,
   configFieldLabel,
   configFieldPlaceholder,
-  libraryPathOptions,
   isMediaType,
+  libraryPathOptions,
   listUrlOf,
   mediaTypeLabel,
   mediaTypeOptions,
   requiresConfig,
+  SOURCE_OPTIONS,
+  SYNC_INTERVAL_OPTIONS,
+  type Translate,
   typeLabel,
 } from "./labels";
 
@@ -79,7 +79,9 @@ export function ImportListFormModal({
   const [syncInterval, setSyncInterval] = useState(String(existing?.sync_interval ?? 360));
   const [qualityProfileId, setQualityProfileId] = useState(existing?.quality_profile_id ?? "");
   const [libraryPathId, setLibraryPathId] = useState(existing?.library_path_id ?? "");
-  const [targetCollectionId, setTargetCollectionId] = useState(existing?.target_collection_id ?? "");
+  const [targetCollectionId, setTargetCollectionId] = useState(
+    existing?.target_collection_id ?? "",
+  );
   const [autoAdd, setAutoAdd] = useState(existing?.auto_add ?? false);
   const [monitored, setMonitored] = useState(existing?.monitored ?? true);
   const [enabled, setEnabled] = useState(existing?.enabled ?? true);
@@ -156,7 +158,11 @@ export function ImportListFormModal({
     save.mutate();
   };
 
-  const pathOptions = libraryPathOptions(libraryPaths, effectiveMediaType, existing?.library_path_id);
+  const pathOptions = libraryPathOptions(
+    libraryPaths,
+    effectiveMediaType,
+    existing?.library_path_id,
+  );
   const mediaOptions = mediaTypeOptions(t, existing ? existing.media_type : type);
 
   return (
@@ -438,13 +444,18 @@ export function ImportListFormModal({
         </div>
 
         {(testError || testResult) && (
-          <div role={testError || (testResult && !testResult.ok) ? "alert" : "status"} className={`alert ${testError || (testResult && !testResult.ok) ? "alert-error" : "alert-success"}`}>
+          <div
+            role={testError || (testResult && !testResult.ok) ? "alert" : "status"}
+            className={`alert ${testError || (testResult && !testResult.ok) ? "alert-error" : "alert-success"}`}
+          >
             <span>
               {testError
                 ? testError
                 : testResult?.ok
-                  ? t("Connection successful: %{count} items found", { count: testResult.item_count })
-                  : testResult?.error ?? t("An error occurred")}
+                  ? t("Connection successful: %{count} items found", {
+                      count: testResult.item_count,
+                    })
+                  : (testResult?.error ?? t("An error occurred"))}
             </span>
           </div>
         )}

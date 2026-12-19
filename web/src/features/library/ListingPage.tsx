@@ -9,7 +9,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { type User, canEditMedia, meQuery, useMe } from "../../app/auth";
+import { canEditMedia, meQuery, type User, useMe } from "../../app/auth";
 import { registerEventInvalidations, useEventPayload } from "../../app/events";
 import { GridDensityToggle, useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
@@ -18,20 +18,25 @@ import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { useFlash } from "../collections/flash";
 import { HeroIcon } from "../collections/heroIcons";
 import { batchAutoSearchFlash } from "./autoSearch";
-import { BatchDeleteModal, itemsDeletedFlash, mergeRemovals, NO_REMOVAL, type DiskRemoval } from "./deleteUi";
+import {
+  BatchDeleteModal,
+  type DiskRemoval,
+  itemsDeletedFlash,
+  mergeRemovals,
+  NO_REMOVAL,
+} from "./deleteUi";
 import { HeroIcon as MaskIcon } from "./HeroIcon";
-import { usePageTitle } from "./usePageTitle";
 import { Icon } from "./icons";
 import { ListHeader, ListRow } from "./ListRow";
 import {
-  type ListingKind,
-  type ListingParams,
   DEFAULT_PARAMS,
   FIRST_PAGE,
+  filtered,
   LETTERS,
+  type ListingKind,
+  type ListingParams,
   MAX_SHOWN,
   PROGRESS,
-  filtered,
   parseParams,
   savedEntry,
   sortOptions,
@@ -43,14 +48,15 @@ import {
 import {
   DEFAULT_POSTER_FIELDS,
   DetailLink,
-  POSTER_FIELDS,
-  type PosterField,
-  PosterCard,
-  type Row,
   formatFileSize,
+  POSTER_FIELDS,
+  PosterCard,
+  type PosterField,
   posterFieldLabel,
+  type Row,
   resolvePosterFields,
 } from "./PosterCard";
+import { usePageTitle } from "./usePageTitle";
 
 type ApiPage = components["schemas"]["ListingPage"];
 type LibraryOption = components["schemas"]["LibraryPathOption"];
@@ -64,7 +70,10 @@ registerEventInvalidations("accounts.restrictions_changed", [[...libraryKey]]);
 registerEventInvalidations("settings.library_paths_changed", [[...libraryKey, "library-options"]]);
 
 /** `LibraryPath.movie_library_types/0` and `series_library_types/0`. */
-const LIBRARY_TYPES: Record<ListingKind, string[]> = { movies: ["movies", "mixed"], tv: ["series", "mixed"] };
+const LIBRARY_TYPES: Record<ListingKind, string[]> = {
+  movies: ["movies", "mixed"],
+  tv: ["series", "mixed"],
+};
 const API_TYPE = { movies: "movie", tv: "tv_show" } as const;
 const BASE_PATH = { movies: "/movies", tv: "/tv" } as const;
 /** `Window.@previous_batch`: a multiple of 12, so prepended rows fill whole grid rows. */
@@ -141,14 +150,27 @@ async function fetchSlice(
  * listing's `letter_offsets` come with the top slice, and when the letter
  * starts further down the window is fetched from there.
  */
-async function fetchPage(kind: ListingKind, f: Filters, param: PageParam, sectionId?: string): Promise<Page> {
+async function fetchPage(
+  kind: ListingKind,
+  f: Filters,
+  param: PageParam,
+  sectionId?: string,
+): Promise<Page> {
   if (param.offset !== null) {
-    return { ...(await fetchSlice(kind, f, param.offset, param.limit, sectionId)), offset: param.offset, initial: false };
+    return {
+      ...(await fetchSlice(kind, f, param.offset, param.limit, sectionId)),
+      offset: param.offset,
+      initial: false,
+    };
   }
   const top = await fetchSlice(kind, f, 0, param.limit, sectionId);
   const start = windowStart(top.letter_offsets, f.letter, f.sort);
   if (start === 0) return { ...top, offset: 0, initial: true };
-  return { ...(await fetchSlice(kind, f, start, param.limit, sectionId)), offset: start, initial: true };
+  return {
+    ...(await fetchSlice(kind, f, start, param.limit, sectionId)),
+    offset: start,
+    initial: true,
+  };
 }
 
 const optionsQuery = {
@@ -180,7 +202,9 @@ function usePreferenceSaver(onError: () => void) {
 }
 
 function setPrefs(queryClient: QueryClient, update: (prefs: Prefs) => Prefs) {
-  queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: update(u.preferences) } : u));
+  queryClient.setQueryData<User | null>(meQuery.queryKey, (u) =>
+    u ? { ...u, preferences: update(u.preferences) } : u,
+  );
 }
 
 /** `/movies`, `/tv` and `/sections/:id` (Elixir `MediaLive.Index`). */
@@ -226,22 +250,29 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     enabled: batchEditOpen,
   });
-  const libraries = section ? [] : (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
+  const libraries = section
+    ? []
+    : (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
   const offerLibraries = libraries.length >= 2;
   const filters: Filters = useMemo(() => {
-    const library = offerLibraries && libraries.some((o) => o.id === params.library) ? params.library : null;
+    const library =
+      offerLibraries && libraries.some((o) => o.id === params.library) ? params.library : null;
     const { shown: _shown, ...rest } = params;
     return { ...rest, library };
   }, [params, offerLibraries, libraries]);
 
   const items = useInfiniteQuery({
-    queryKey: sectionId ? [...libraryKey, "section-items", sectionId, filters] : [...libraryKey, "items", kind, filters],
+    queryKey: sectionId
+      ? [...libraryKey, "section-items", sectionId, filters]
+      : [...libraryKey, "items", kind, filters],
     // Only a fresh listing reads `shown`; pages already fetched keep their own params.
     initialPageParam: { offset: null, limit: params.shown } as PageParam,
     queryFn: ({ pageParam }) => fetchPage(kind, filters, pageParam, sectionId),
     getNextPageParam: (last) => {
       const end = last.offset + last.rows.length;
-      return last.rows.length > 0 && end < last.total ? { offset: end, limit: FIRST_PAGE } : undefined;
+      return last.rows.length > 0 && end < last.total
+        ? { offset: end, limit: FIRST_PAGE }
+        : undefined;
     },
     getPreviousPageParam: (first) => {
       if (first.offset <= 0) return undefined;
@@ -293,7 +324,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     // screen change; Clear filters always writes.
     const pairs = toRemembered(next);
     const saved = savedEntry(prefs.library_listing, kind);
-    const same = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+    const same = (a: Record<string, string>, b: Record<string, string>) =>
+      JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
     if (!forget && (same(pairs, saved) || same(pairs, toRemembered(params)))) return;
     saveListing({ library_listing: withSavedEntry(prefs.library_listing, kind, pairs) });
   }
@@ -336,7 +368,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     if (bottomRef.current) {
       const o = new IntersectionObserver(
         (entries) => {
-          if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage) {
+          if (
+            entries.some((e) => e.isIntersecting) &&
+            items.hasNextPage &&
+            !items.isFetchingNextPage
+          ) {
             void items.fetchNextPage();
           }
         },
@@ -395,7 +431,10 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return monitored;
     },
     onSuccess: (monitored) => {
-      setFlash({ kind: "info", text: monitored ? t("Monitoring enabled") : t("Monitoring disabled") });
+      setFlash({
+        kind: "info",
+        text: monitored ? t("Monitoring enabled") : t("Monitoring disabled"),
+      });
       void refresh();
     },
     onError: () => setFlash({ kind: "error", text: t("Failed to update monitoring status") }),
@@ -422,8 +461,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
   });
   const batchEdit = useMutation({
-    mutationFn: async (change: { monitored: boolean | null; quality_profile_id: string | null }) => {
-      const body: { ids: string[]; monitored?: boolean; quality_profile_id?: string } = { ids: [...selected] };
+    mutationFn: async (change: {
+      monitored: boolean | null;
+      quality_profile_id: string | null;
+    }) => {
+      const body: { ids: string[]; monitored?: boolean; quality_profile_id?: string } = {
+        ids: [...selected],
+      };
       if (change.monitored !== null) body.monitored = change.monitored;
       if (change.quality_profile_id) body.quality_profile_id = change.quality_profile_id;
       const { data, error } = await api.POST("/api/v1/library/items/batch/edit", { body });
@@ -433,7 +477,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onSuccess: (count) => {
       setFlash({
         kind: "info",
-        text: t.nt("%{count} item updated successfully", "%{count} items updated successfully", count),
+        text: t.nt(
+          "%{count} item updated successfully",
+          "%{count} items updated successfully",
+          count,
+        ),
       });
       setBatchEditOpen(false);
       setSelecting(false);
@@ -466,7 +514,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       const { data, error, response } = await api.POST("/api/v1/library/items/batch/search", {
         body: { ids },
       });
-      if (error || !data || !response.ok) throw new Error("could not queue searches", { cause: error });
+      if (error || !data || !response.ok)
+        throw new Error("could not queue searches", { cause: error });
       return data;
     },
     onSuccess: (result) => {
@@ -496,7 +545,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         }),
       );
       const removed = results.filter((r): r is DiskRemoval => r !== null);
-      return { count: removed.length, failed: results.length - removed.length, deleteFiles, removal: mergeRemovals(removed) };
+      return {
+        count: removed.length,
+        failed: results.length - removed.length,
+        deleteFiles,
+        removal: mergeRemovals(removed),
+      };
     },
     onSuccess: ({ count, failed, deleteFiles, removal }) => {
       setBatchDeleteOpen(false);
@@ -584,20 +638,31 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     onError: () => setFlash({ kind: "error", text: t("Failed to start library scan") }),
   });
-  const matchesScan = (payload: unknown) => (payload as { type?: string } | undefined)?.type === scanType;
+  const matchesScan = (payload: unknown) =>
+    (payload as { type?: string } | undefined)?.type === scanType;
   useEventPayload("library.scan_started", (p) => matchesScan(p) && setScanning(true));
   useEventPayload("library.scan_failed", (p) => {
     setScanning(false);
-    setFlash({ kind: "error", text: t("Library scan failed: %{error}", { error: (p as { error?: string }).error ?? "" }) });
+    setFlash({
+      kind: "error",
+      text: t("Library scan failed: %{error}", { error: (p as { error?: string }).error ?? "" }),
+    });
   });
   useEventPayload("library.scan_completed", (p) => {
     if (!matchesScan(p)) return;
-    const c = p as { new_files: number; modified_files: number; deleted_files: number; auto_linked: number };
+    const c = p as {
+      new_files: number;
+      modified_files: number;
+      deleted_files: number;
+      auto_linked: number;
+    };
     const parts = [
       ...(c.new_files > 0 ? [t("%{count} new", { count: c.new_files })] : []),
       ...(c.modified_files > 0 ? [t("%{count} modified", { count: c.modified_files })] : []),
       ...(c.deleted_files > 0 ? [t("%{count} removed", { count: c.deleted_files })] : []),
-      ...(c.auto_linked > 0 ? [t("%{count} imported automatically", { count: c.auto_linked })] : []),
+      ...(c.auto_linked > 0
+        ? [t("%{count} imported automatically", { count: c.auto_linked })]
+        : []),
     ];
     setScanning(false);
     setFlash({
@@ -665,7 +730,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               onClick={() => (selecting ? endSelection() : setSelecting(true))}
             >
               <Icon name="check-circle" className="h-4 w-4" />
-              <span className="hidden sm:inline">{selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}</span>
+              <span className="hidden sm:inline">
+                {selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}
+              </span>
             </button>
           )}
           {section?.actions}
@@ -691,8 +758,14 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             </button>
           )}
           {showScanControls && (
-            <DetailLink href={`/discover?type=${kind === "movies" ? "movie" : "tv_show"}`} className="btn btn-primary btn-sm">
-              <MaskIcon name={me.data?.role === "guest" ? "hero-paper-airplane" : "hero-plus"} className="h-5 w-5" />
+            <DetailLink
+              href={`/discover?type=${kind === "movies" ? "movie" : "tv_show"}`}
+              className="btn btn-primary btn-sm"
+            >
+              <MaskIcon
+                name={me.data?.role === "guest" ? "hero-paper-airplane" : "hero-plus"}
+                className="h-5 w-5"
+              />
               <span className="ml-1 hidden sm:inline">
                 {me.data?.role === "guest"
                   ? kind === "movies"
@@ -705,7 +778,10 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             </DetailLink>
           )}
           {showScanControls && (
-            <DetailLink href={`/import?type=${kind === "movies" ? "movies" : "tv"}`} className="btn btn-secondary btn-sm">
+            <DetailLink
+              href={`/import?type=${kind === "movies" ? "movies" : "tv"}`}
+              className="btn btn-secondary btn-sm"
+            >
               <MaskIcon name="hero-arrow-down-tray" className="h-5 w-5" />
               <span className="ml-1 hidden sm:inline">{t.pt("library", "Import Files")}</span>
             </DetailLink>
@@ -724,9 +800,17 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       </div>
 
       {flash && (
-        <div role={flash.kind === "error" ? "alert" : "status"} className={`alert mb-4 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}>
+        <div
+          role={flash.kind === "error" ? "alert" : "status"}
+          className={`alert mb-4 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
+        >
           <span>{flash.text}</span>
-          <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Close")} onClick={() => setFlash(null)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            aria-label={t("Close")}
+            onClick={() => setFlash(null)}
+          >
             <Icon name="x-mark" className="h-4 w-4" />
           </button>
         </div>
@@ -764,7 +848,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             className="select select-bordered join-item"
             aria-label={t("All Progress")}
             value={params.progress ?? ""}
-            onChange={(e) => change({ progress: PROGRESS.find((p) => p === e.target.value) ?? null })}
+            onChange={(e) =>
+              change({ progress: PROGRESS.find((p) => p === e.target.value) ?? null })
+            }
           >
             <option value="">{t("All Progress")}</option>
             <option value="missing">{t.pt("library progress", "Missing")}</option>
@@ -778,7 +864,10 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             aria-label={t("All Status")}
             value={params.monitored === null ? "all" : String(params.monitored)}
             onChange={(e) =>
-              change({ monitored: e.target.value === "true" ? true : e.target.value === "false" ? false : null })
+              change({
+                monitored:
+                  e.target.value === "true" ? true : e.target.value === "false" ? false : null,
+              })
             }
           >
             <option value="all">{t("All Status")}</option>
@@ -789,7 +878,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             className="select select-bordered join-item"
             aria-label={t("All Quality")}
             value={params.quality ?? ""}
-            onChange={(e) => change({ quality: parseParams({ quality: e.target.value }, kind).quality })}
+            onChange={(e) =>
+              change({ quality: parseParams({ quality: e.target.value }, kind).quality })
+            }
           >
             <option value="">{t("All Quality")}</option>
             <option value="720p">720p</option>
@@ -852,7 +943,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           <Icon name="film" className="mb-4 h-16 w-16 text-base-content/30" />
           <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No media found")}</h3>
           <p className="text-base-content/50">
-            {params.q !== "" ? t('No results for "%{query}".', { query: params.q }) : t("Add some media to get started")}
+            {params.q !== ""
+              ? t('No results for "%{query}".', { query: params.q })
+              : t("Add some media to get started")}
           </p>
         </div>
       )}
@@ -886,11 +979,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
                   ...(index !== matchStart
                     ? []
                     : [
-                  <tr key="description-divider">
-                      <td colSpan={7}>
-                        <div className="divider my-2 px-4 text-sm text-base-content/60">{t("Matched in description")}</div>
-                      </td>
-                    </tr>,
+                        <tr key="description-divider">
+                          <td colSpan={7}>
+                            <div className="divider my-2 px-4 text-sm text-base-content/60">
+                              {t("Matched in description")}
+                            </div>
+                          </td>
+                        </tr>,
                       ]),
                   <ListRow key={row.id} {...cardProps(row)} />,
                 ])}
@@ -922,7 +1017,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               ) : (
                 <>
                   <span className="font-medium tabular-nums">{selected.size}</span>
-                  <span className="hidden text-sm text-base-content/60 sm:inline">{t.pt("selection count", "selected")}</span>
+                  <span className="hidden text-sm text-base-content/60 sm:inline">
+                    {t.pt("selection count", "selected")}
+                  </span>
                 </>
               )}
             </label>
@@ -946,7 +1043,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
                   aria-label={t("Auto Search")}
                   disabled={selected.size === 0 || batchAutoSearch.isPending}
                   onClick={() => {
-                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD) setAutoSearchConfirmOpen(true);
+                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD)
+                      setAutoSearchConfirmOpen(true);
                     else batchAutoSearch.mutate([...selected]);
                   }}
                 >
@@ -1024,7 +1122,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               </button>
             </span>
             <div className="mx-1 h-6 w-px bg-base-300" />
-            <button type="button" className="btn btn-primary btn-sm" title={t("Done (Esc)")} onClick={endSelection}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              title={t("Done (Esc)")}
+              onClick={endSelection}
+            >
               {t("Done")}
             </button>
           </div>
@@ -1067,7 +1170,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
               )}
             </p>
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={() => setAutoSearchConfirmOpen(false)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setAutoSearchConfirmOpen(false)}
+              >
                 {t("Cancel")}
               </button>
               <button
@@ -1105,7 +1212,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             setBatchDeleteOpen(false);
             setBatchDeleteFiles(true);
           }}
-          onConfirm={() => batchDelete.mutate({ ids: [...selected], deleteFiles: batchDeleteFiles })}
+          onConfirm={() =>
+            batchDelete.mutate({ ids: [...selected], deleteFiles: batchDeleteFiles })
+          }
         />
       )}
     </div>
@@ -1113,7 +1222,10 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
 }
 
 /** `MediaLive.Index.ReclassifyFlash.message/1`. */
-function reclassifyFlash(t: ReturnType<typeof useT>, s: { updated: number; skipped: number; unchanged: number }): string {
+function reclassifyFlash(
+  t: ReturnType<typeof useT>,
+  s: { updated: number; skipped: number; unchanged: number },
+): string {
   if (s.updated > 0 && s.skipped > 0) {
     return t.nt(
       "Reclassified %{count} item, %{skipped} skipped (category override)",
@@ -1122,7 +1234,8 @@ function reclassifyFlash(t: ReturnType<typeof useT>, s: { updated: number; skipp
       { skipped: s.skipped },
     );
   }
-  if (s.updated > 0) return t.nt("Reclassified %{count} item", "Reclassified %{count} items", s.updated);
+  if (s.updated > 0)
+    return t.nt("Reclassified %{count} item", "Reclassified %{count} items", s.updated);
   if (s.skipped > 0) {
     return t.nt(
       "No changes - %{count} item has category override",
@@ -1243,7 +1356,13 @@ function DescriptionDivider() {
 
 /** The A-Z strip: letters with titles jump, the rest are dimmed and inert. */
 /** `alpha_jump_picker/1`: phones get a select in the toolbar instead of the strip. */
-function LetterPicker({ offsets, onJump }: { offsets: Record<string, number>; onJump: (letter: string) => void }) {
+function LetterPicker({
+  offsets,
+  onJump,
+}: {
+  offsets: Record<string, number>;
+  onJump: (letter: string) => void;
+}) {
   const t = useT();
   return (
     <form id="alpha-jump-picker" className="sm:hidden" onSubmit={(e) => e.preventDefault()}>
@@ -1265,7 +1384,13 @@ function LetterPicker({ offsets, onJump }: { offsets: Record<string, number>; on
   );
 }
 
-function LetterBar({ offsets, onJump }: { offsets: Record<string, number>; onJump: (letter: string) => void }) {
+function LetterBar({
+  offsets,
+  onJump,
+}: {
+  offsets: Record<string, number>;
+  onJump: (letter: string) => void;
+}) {
   const t = useT();
   return (
     <nav
@@ -1273,7 +1398,8 @@ function LetterBar({ offsets, onJump }: { offsets: Record<string, number>; onJum
       className="fixed top-24 right-0.5 bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] z-30 hidden touch-none flex-col items-center justify-between rounded-full bg-base-100/70 px-0.5 py-1 backdrop-blur select-none sm:flex lg:top-1/2 lg:right-1 lg:bottom-auto lg:-translate-y-1/2 lg:justify-center lg:gap-0.5"
     >
       {LETTERS.map((letter) => {
-        const label = letter === "#" ? t("Titles starting with a number or symbol") : letter.toUpperCase();
+        const label =
+          letter === "#" ? t("Titles starting with a number or symbol") : letter.toUpperCase();
         return offsets[letter] !== undefined ? (
           <a
             key={letter}
@@ -1301,10 +1427,19 @@ function LetterBar({ offsets, onJump }: { offsets: Record<string, number>; onJum
   );
 }
 
-function ViewToggle({ view, onChange }: { view: "grid" | "list"; onChange: (v: "grid" | "list") => void }) {
+function ViewToggle({
+  view,
+  onChange,
+}: {
+  view: "grid" | "list";
+  onChange: (v: "grid" | "list") => void;
+}) {
   const t = useT();
   const option = (value: "grid" | "list", label: string, icon: "squares-2x2" | "list-bullet") => (
-    <label className={`btn btn-sm join-item ${view === value ? "btn-active" : "btn-ghost"}`} title={label}>
+    <label
+      className={`btn btn-sm join-item ${view === value ? "btn-active" : "btn-ghost"}`}
+      title={label}
+    >
       <input
         type="radio"
         name="library-view-mode"
@@ -1325,12 +1460,23 @@ function ViewToggle({ view, onChange }: { view: "grid" | "list"; onChange: (v: "
 }
 
 /** `poster_fields_menu/1`: toggles stored as the list of enabled keys. */
-function PosterFieldsMenu({ fields, onChange }: { fields: PosterField[]; onChange: (next: PosterField[]) => void }) {
+function PosterFieldsMenu({
+  fields,
+  onChange,
+}: {
+  fields: PosterField[];
+  onChange: (next: PosterField[]) => void;
+}) {
   const t = useT();
   return (
     <div className="dropdown dropdown-end">
       <div className="tooltip tooltip-left" data-tip={t("Poster display")}>
-        <div tabIndex={0} role="button" className="btn btn-square btn-ghost btn-sm" aria-label={t("Poster display")}>
+        <div
+          tabIndex={0}
+          role="button"
+          className="btn btn-square btn-ghost btn-sm"
+          aria-label={t("Poster display")}
+        >
           <Icon name="adjustments-horizontal" className="h-5 w-5" />
         </div>
       </div>
@@ -1338,7 +1484,9 @@ function PosterFieldsMenu({ fields, onChange }: { fields: PosterField[]; onChang
         tabIndex={0}
         className="dropdown-content z-30 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
       >
-        <p className="px-3 pt-1 pb-2 text-xs font-semibold text-base-content/70">{t("Show on posters")}</p>
+        <p className="px-3 pt-1 pb-2 text-xs font-semibold text-base-content/70">
+          {t("Show on posters")}
+        </p>
         <ul className="menu menu-sm w-full p-0" aria-label={t("Poster fields")}>
           {POSTER_FIELDS.map((key) => (
             <li key={key}>
@@ -1349,7 +1497,11 @@ function PosterFieldsMenu({ fields, onChange }: { fields: PosterField[]; onChang
                   className="toggle toggle-primary toggle-sm"
                   checked={fields.includes(key)}
                   onChange={(e) =>
-                    onChange(POSTER_FIELDS.filter((k) => (k === key ? e.target.checked : fields.includes(k))))
+                    onChange(
+                      POSTER_FIELDS.filter((k) =>
+                        k === key ? e.target.checked : fields.includes(k),
+                      ),
+                    )
                   }
                 />
               </label>
@@ -1357,7 +1509,11 @@ function PosterFieldsMenu({ fields, onChange }: { fields: PosterField[]; onChang
           ))}
         </ul>
         <div className="mt-2 border-t border-base-300 px-1 pt-2">
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => onChange(DEFAULT_POSTER_FIELDS)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={() => onChange(DEFAULT_POSTER_FIELDS)}
+          >
             {t("Reset to default")}
           </button>
         </div>

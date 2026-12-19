@@ -63,14 +63,19 @@ test("admin_manages_api_keys", async ({ page, playwright, baseURL }) => {
   await page.getByRole("button", { name: "New" }).click();
   await page.getByLabel("Name").fill("e2e key");
   await page.getByRole("button", { name: "Create key" }).click();
-  await expect(page.getByText("Copy it now. It is shown only once and cannot be recovered.")).toBeVisible();
+  await expect(
+    page.getByText("Copy it now. It is shown only once and cannot be recovered."),
+  ).toBeVisible();
   const key = await page.locator("#created-api-key").inputValue();
   expect(key).toMatch(/^mydia_ak_[A-Za-z0-9]{32}$/);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText(`${key.slice(0, 17)}...`)).toBeVisible();
 
   // No cookies: only the key authenticates.
-  const anon = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  const anon = await playwright.request.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+  });
   try {
     const ok = await anon.get("/api/v1/accounts/me", { headers: { "x-api-key": key } });
     expect(ok.status()).toBe(200);

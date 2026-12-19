@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -14,11 +14,11 @@ import {
   HeroIcon,
   RowAction,
 } from "../accounts/kit";
+import { type Row, SettingControl } from "./controls";
 import { LanguageSection } from "./LanguageSection";
 import { ProxySection, VpnSection } from "./ProxyVpn";
 import { SmartSpaceCard } from "./SmartSpaceCard";
 import { ThemesSection } from "./ThemesSection";
-import { type Row, SettingControl } from "./controls";
 
 export const settingsKey = ["admin", "settings"] as const;
 registerEventInvalidations("settings.config_reloaded", [[...settingsKey]]);
@@ -38,7 +38,12 @@ const generalQuery = {
  * keys in their own section and the proxy, VPN and Smart Space keys in theirs.
  */
 const PAGE_KEYS: Record<string, readonly string[]> = {
-  Authentication: ["auth.local_enabled", "auth.oidc_enabled", "auth.oidc_link_by_email", "auth.oidc_default_role"],
+  Authentication: [
+    "auth.local_enabled",
+    "auth.oidc_enabled",
+    "auth.oidc_link_by_email",
+    "auth.oidc_default_role",
+  ],
   "Crash Reporting": ["crash_reporting.enabled"],
   Database: ["database.path", "database.pool_size"],
   Downloads: ["downloads.monitor_interval_minutes", "downloads.min_seeders"],
@@ -114,9 +119,13 @@ export function SettingsPage() {
 
   const onSave = (key: string, value: string) => save.mutate({ key, value });
   const byKey: Record<string, Row | undefined> = {};
-  for (const category of general.data?.categories ?? []) for (const row of category.rows) byKey[row.key] = row;
+  for (const category of general.data?.categories ?? [])
+    for (const row of category.rows) byKey[row.key] = row;
   const sections = Object.keys(PAGE_KEYS)
-    .map((name) => [name, PAGE_KEYS[name].map((key) => byKey[key]).filter((r): r is Row => !!r)] as const)
+    .map(
+      (name) =>
+        [name, PAGE_KEYS[name].map((key) => byKey[key]).filter((r): r is Row => !!r)] as const,
+    )
     .filter(([, rows]) => rows.length > 0);
 
   return (
@@ -175,7 +184,11 @@ export function SettingsPage() {
           title={t(name)}
           icon={CATEGORY_ICONS[name] ?? "cog-6-tooth"}
         >
-          <AdminList id={`settings-${slug(name)}-list`} isEmpty={false} empty={t("No settings in this category.")}>
+          <AdminList
+            id={`settings-${slug(name)}-list`}
+            isEmpty={false}
+            empty={t("No settings in this category.")}
+          >
             {rows.map((row) => (
               <AdminRow
                 key={row.key}
@@ -190,7 +203,9 @@ export function SettingsPage() {
                 actions={<SettingControl row={row} onSave={(value) => onSave(row.key, value)} />}
               />
             ))}
-            {name === "Streaming" && general.data?.hwaccel && <HwaccelRow hwaccel={general.data.hwaccel} />}
+            {name === "Streaming" && general.data?.hwaccel && (
+              <HwaccelRow hwaccel={general.data.hwaccel} />
+            )}
           </AdminList>
           {name === "Media" && <SmartSpaceCard rows={byKey} onSave={onSave} />}
         </AdminSection>

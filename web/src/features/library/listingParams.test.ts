@@ -57,7 +57,14 @@ describe("listing params", () => {
 
     // Unrecognised values fall back to their defaults; `shown` is clamped.
     const bad = parseParams(
-      { progress: "tba", monitored: "maybe", quality: "480p", sort: "random", letter: "ab", shown: "5000" },
+      {
+        progress: "tba",
+        monitored: "maybe",
+        quality: "480p",
+        sort: "random",
+        letter: "ab",
+        shown: "5000",
+      },
       "tv",
     );
     expect(bad).toEqual({ ...DEFAULT_PARAMS, shown: 1000 });
@@ -77,9 +84,16 @@ describe("listing params", () => {
   });
 
   test("restores_saved_filters_when_url_empty", () => {
-    const saved = { movies: { sort: "year_desc", quality: "1080p" }, tv_shows: { sort: "next_aired_asc" } };
+    const saved = {
+      movies: { sort: "year_desc", quality: "1080p" },
+      tv_shows: { sort: "next_aired_asc" },
+    };
     // Nothing remembered in the URL: the saved pairs come back, the search stays.
-    expect(restoreSearch({ q: "x" }, saved, "movies")).toEqual({ q: "x", sort: "year_desc", quality: "1080p" });
+    expect(restoreSearch({ q: "x" }, saved, "movies")).toEqual({
+      q: "x",
+      sort: "year_desc",
+      quality: "1080p",
+    });
     expect(restoreSearch({}, saved, "tv")).toEqual({ sort: "next_aired_asc" });
     // A URL that sets any remembered key wins outright.
     expect(restoreSearch({ monitored: "true" }, saved, "movies")).toBeNull();

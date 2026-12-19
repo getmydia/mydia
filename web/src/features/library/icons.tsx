@@ -63,7 +63,15 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className = "h-5 w-5", solid = false }: { name: IconName; className?: string; solid?: boolean }) {
+export function Icon({
+  name,
+  className = "h-5 w-5",
+  solid = false,
+}: {
+  name: IconName;
+  className?: string;
+  solid?: boolean;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"

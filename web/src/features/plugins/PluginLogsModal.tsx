@@ -2,14 +2,16 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
+import { listLogs, type PluginConfig, pluginErrorMessage, pluginsKeys, testInvoke } from "./api";
 import {
-  type PluginConfig,
-  listLogs,
-  pluginErrorMessage,
-  pluginsKeys,
-  testInvoke,
-} from "./api";
-import { asMap, asStringList, formatLogFullTime, formatLogTime, logLevelLabel, logRowClass, sourceTag } from "./presentation";
+  asMap,
+  asStringList,
+  formatLogFullTime,
+  formatLogTime,
+  logLevelLabel,
+  logRowClass,
+  sourceTag,
+} from "./presentation";
 
 const LEVELS = ["debug", "info", "warn", "error"] as const;
 
@@ -42,14 +44,23 @@ export function PluginLogsModal({
   const testMutation = useMutation({
     mutationFn: (event: string) => testInvoke(plugin.slug, event),
     onSuccess: (_result, event) => {
-      onFlash({ kind: "info", text: t("Test %{event} dispatched to %{slug}.", { event, slug: plugin.slug }) });
+      onFlash({
+        kind: "info",
+        text: t("Test %{event} dispatched to %{slug}.", { event, slug: plugin.slug }),
+      });
     },
     onError: (err) => {
       const message = pluginErrorMessage(err, "");
       if (message.includes("no enabled instance") || message.includes("no instance to test")) {
-        onFlash({ kind: "error", text: t("%{slug} has no enabled instance to test.", { slug: plugin.slug }) });
+        onFlash({
+          kind: "error",
+          text: t("%{slug} has no enabled instance to test.", { slug: plugin.slug }),
+        });
       } else {
-        onFlash({ kind: "error", text: t("%{slug} is not running — enable it first.", { slug: plugin.slug }) });
+        onFlash({
+          kind: "error",
+          text: t("%{slug} is not running — enable it first.", { slug: plugin.slug }),
+        });
       }
     },
   });
@@ -58,7 +69,11 @@ export function PluginLogsModal({
   const rows = logs.data ?? [];
 
   return (
-    <Modal id="plugin-logs-modal" title={t("%{name} logs", { name: plugin.name })} onClose={onClose}>
+    <Modal
+      id="plugin-logs-modal"
+      title={t("%{name} logs", { name: plugin.name })}
+      onClose={onClose}
+    >
       <div role="tablist" className="tabs tabs-lift">
         <button
           type="button"
@@ -109,7 +124,10 @@ export function PluginLogsModal({
               ))}
             </select>
           </div>
-          <div id="plugin-logs" className="space-y-1 rounded bg-base-200 p-2 font-mono text-xs sm:max-h-[28rem] sm:overflow-y-auto">
+          <div
+            id="plugin-logs"
+            className="space-y-1 rounded bg-base-200 p-2 font-mono text-xs sm:max-h-[28rem] sm:overflow-y-auto"
+          >
             {logs.isSuccess && rows.length === 0 && (
               <p id="plugin-logs-empty" className="text-base-content/60">
                 {t("No activity yet — add media or use Run test to confirm it works.")}
@@ -117,14 +135,19 @@ export function PluginLogsModal({
             )}
             {rows.map((log) => (
               <div key={log.id} className={`flex items-baseline gap-2 ${logRowClass(log.level)}`}>
-                <span className="shrink-0 tabular-nums opacity-40" title={formatLogFullTime(log.inserted_at)}>
+                <span
+                  className="shrink-0 tabular-nums opacity-40"
+                  title={formatLogFullTime(log.inserted_at)}
+                >
                   {formatLogTime(log.inserted_at)}
                 </span>
                 <span className="w-5 shrink-0 opacity-50" title={log.source}>
                   {sourceTag(log.source)}
                 </span>
                 <span className="flex-1 break-all">{log.message}</span>
-                {log.test_run && <span className="badge badge-warning badge-xs shrink-0">{t("test")}</span>}
+                {log.test_run && (
+                  <span className="badge badge-warning badge-xs shrink-0">{t("test")}</span>
+                )}
               </div>
             ))}
           </div>
@@ -144,14 +167,24 @@ export function PluginLogsModal({
                 testMutation.mutate(selected);
               }}
             >
-              <select id="test-event" name="event" className="select select-bordered select-sm flex-1" defaultValue={testEvents[0]}>
+              <select
+                id="test-event"
+                name="event"
+                className="select select-bordered select-sm flex-1"
+                defaultValue={testEvents[0]}
+              >
                 {testEvents.map((event) => (
                   <option key={event} value={event}>
                     {event}
                   </option>
                 ))}
               </select>
-              <button id="test-plugin" type="submit" className="btn btn-primary btn-sm" disabled={testMutation.isPending}>
+              <button
+                id="test-plugin"
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={testMutation.isPending}
+              >
                 {t("Run test")}
               </button>
             </form>
@@ -173,7 +206,12 @@ export function PluginLogsModal({
       )}
 
       <div className="mt-6 flex justify-end">
-        <button id="close-plugin-logs" type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+        <button
+          id="close-plugin-logs"
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={onClose}
+        >
           {t("Close")}
         </button>
       </div>

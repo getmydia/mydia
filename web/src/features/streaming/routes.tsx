@@ -5,7 +5,12 @@ import { PlayPage } from "./PlayPage";
 
 /** The admin dashboard; registered under the authenticated shell. */
 export const streamingRoutes = (parent: AnyRoute) => [
-  createRoute({ getParentRoute: () => parent, path: "/admin/dashboard", beforeLoad: requireAuth("admin"), component: AdminDashboardPage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/admin/dashboard",
+    beforeLoad: requireAuth("admin"),
+    component: AdminDashboardPage,
+  }),
 ];
 
 /**
@@ -13,5 +18,10 @@ export const streamingRoutes = (parent: AnyRoute) => [
  * so it hangs off the root route and guards itself with `requireAuth()`.
  */
 export const streamingPlayRoutes = (root: AnyRoute) => [
-  createRoute({ getParentRoute: () => root, path: "/play/$type/$id", beforeLoad: requireAuth(), component: PlayPage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/play/$type/$id",
+    beforeLoad: requireAuth(),
+    component: PlayPage,
+  }),
 ];

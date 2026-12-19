@@ -45,15 +45,25 @@ function beginningOfWeek(iso: string, weekStart: WeekStart): string {
   return addDays(iso, -offset);
 }
 
-const endOfWeek = (iso: string, weekStart: WeekStart) => addDays(beginningOfWeek(iso, weekStart), 6);
+const endOfWeek = (iso: string, weekStart: WeekStart) =>
+  addDays(beginningOfWeek(iso, weekStart), 6);
 
-const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+const daysInMonth = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
 
 export const beginningOfMonth = (iso: string) => `${iso.slice(0, 8)}01`;
 
 export function endOfMonth(iso: string): string {
   const d = mustParse(iso);
-  return toIso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), daysInMonth(d.getUTCFullYear(), d.getUTCMonth() + 1))));
+  return toIso(
+    new Date(
+      Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        daysInMonth(d.getUTCFullYear(), d.getUTCMonth() + 1),
+      ),
+    ),
+  );
 }
 
 /** All the days from `from` to `to`, inclusive. */
@@ -73,11 +83,20 @@ export function monthGrid(iso: string, weekStart: WeekStart) {
   const days = eachDay(from, to);
   const weeks: string[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
-  return { range: { from, to }, weeks, month: { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) } };
+  return {
+    range: { from, to },
+    weeks,
+    month: { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) },
+  };
 }
 
 /** The date range a view shows: agenda `date..date+days-1`, a week, or a month padded to weeks. */
-export function calendarRange(view: CalendarView, date: string, days: number, weekStart: WeekStart): Range {
+export function calendarRange(
+  view: CalendarView,
+  date: string,
+  days: number,
+  weekStart: WeekStart,
+): Range {
   switch (view) {
     case "agenda":
       return { from: date, to: addDays(date, days - 1) };
@@ -123,7 +142,12 @@ export function resolveWeekStart(pref: unknown, locale: string): WeekStart {
 /** Today's date in `zone` (an IANA name), or in the browser's zone when it is unset or unknown. */
 export function todayIn(zone: string | null | undefined, now: Date = new Date()): string {
   const parts = (timeZone?: string) => {
-    const f = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    const f = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
     const get = (type: string) => f.formatToParts(now).find((p) => p.type === type)!.value;
     return `${get("year").padStart(4, "0")}-${get("month")}-${get("day")}`;
   };

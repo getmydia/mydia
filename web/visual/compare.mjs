@@ -28,7 +28,7 @@ function clustersFromMask(mask, width, height) {
   let total = 0;
 
   for (let y = 0; y < height; y += 1) {
-    const rowBase = (y * width) * 4;
+    const rowBase = y * width * 4;
     const tileRow = Math.floor(y / TILE) * cols;
     for (let x = 0; x < width; x += 1) {
       if (mask[rowBase + x * 4 + 3] !== 0) {
@@ -182,17 +182,28 @@ export function diffModels(elixirModel, spaModel) {
     spaModel.headings || [],
     (heading) => `${heading.level} | ${heading.text}`,
   );
-  const landmarks = multisetDiff(elixirModel.landmarks || [], spaModel.landmarks || [], landmarkKey);
+  const landmarks = multisetDiff(
+    elixirModel.landmarks || [],
+    spaModel.landmarks || [],
+    landmarkKey,
+  );
 
-  const title = elixirModel.title === spaModel.title
-    ? null
-    : { elixir: elixirModel.title, spa: spaModel.title };
+  const title =
+    elixirModel.title === spaModel.title
+      ? null
+      : { elixir: elixirModel.title, spa: spaModel.title };
 
   const rootAttrs = {};
-  const attrKeys = new Set([...Object.keys(elixirModel.rootAttrs || {}), ...Object.keys(spaModel.rootAttrs || {})]);
+  const attrKeys = new Set([
+    ...Object.keys(elixirModel.rootAttrs || {}),
+    ...Object.keys(spaModel.rootAttrs || {}),
+  ]);
   for (const key of attrKeys) {
     if (elixirModel.rootAttrs?.[key] !== spaModel.rootAttrs?.[key]) {
-      rootAttrs[key] = { elixir: elixirModel.rootAttrs?.[key] ?? null, spa: spaModel.rootAttrs?.[key] ?? null };
+      rootAttrs[key] = {
+        elixir: elixirModel.rootAttrs?.[key] ?? null,
+        spa: spaModel.rootAttrs?.[key] ?? null,
+      };
     }
   }
 
@@ -213,27 +224,37 @@ export function diffModels(elixirModel, spaModel) {
 export function failureSummary(name, imageDiff) {
   const failures = [];
   if (!imageDiff.dimensions.match) {
-    failures.push(`${name}: dimensions differ (elixir ${imageDiff.dimensions.elixir.width}x${imageDiff.dimensions.elixir.height}, spa ${imageDiff.dimensions.spa.width}x${imageDiff.dimensions.spa.height})`);
+    failures.push(
+      `${name}: dimensions differ (elixir ${imageDiff.dimensions.elixir.width}x${imageDiff.dimensions.elixir.height}, spa ${imageDiff.dimensions.spa.width}x${imageDiff.dimensions.spa.height})`,
+    );
   }
   if (imageDiff.diffPixels > 0) {
-    failures.push(`${name}: ${imageDiff.diffPixels} differing pixels (${imageDiff.diffPercent.toFixed(3)}%)`);
+    failures.push(
+      `${name}: ${imageDiff.diffPixels} differing pixels (${imageDiff.diffPercent.toFixed(3)}%)`,
+    );
   }
   return failures;
 }
 
 export function modelFailures(modelDiff) {
-  const failures=[];
+  const failures = [];
   for (const key of ["lines", "controls", "headings"]) {
     const diff = modelDiff[key];
     if (diff.missing.length > 0) {
-      failures.push(`model: ${diff.missing.length} ${key} missing in SPA: ${diff.missing.slice(0, 3).join(" ; ").slice(0, 400)}`);
+      failures.push(
+        `model: ${diff.missing.length} ${key} missing in SPA: ${diff.missing.slice(0, 3).join(" ; ").slice(0, 400)}`,
+      );
     }
     if (diff.extra.length > 0) {
-      failures.push(`model: ${diff.extra.length} extra ${key} in SPA: ${diff.extra.slice(0, 3).join(" ; ").slice(0, 400)}`);
+      failures.push(
+        `model: ${diff.extra.length} extra ${key} in SPA: ${diff.extra.slice(0, 3).join(" ; ").slice(0, 400)}`,
+      );
     }
   }
   if (modelDiff.title) {
-    failures.push(`title differs: elixir "${modelDiff.title.elixir}" vs spa "${modelDiff.title.spa}"`);
+    failures.push(
+      `title differs: elixir "${modelDiff.title.elixir}" vs spa "${modelDiff.title.spa}"`,
+    );
   }
   return failures;
 }

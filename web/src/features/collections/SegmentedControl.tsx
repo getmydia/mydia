@@ -61,10 +61,19 @@ export function SegmentedControl<V extends string>({
     );
   };
   return (
-    <div id={id} role="group" aria-label={label} className={["join", className].filter(Boolean).join(" ")}>
+    <div
+      id={id}
+      role="group"
+      aria-label={label}
+      className={["join", className].filter(Boolean).join(" ")}
+    >
       {segments.map((s) =>
         iconOnly ? (
-          <div key={s.value} className={["tooltip tooltip-bottom", s.className].filter(Boolean).join(" ")} data-tip={s.label}>
+          <div
+            key={s.value}
+            className={["tooltip tooltip-bottom", s.className].filter(Boolean).join(" ")}
+            data-tip={s.label}
+          >
             {button(s)}
           </div>
         ) : (

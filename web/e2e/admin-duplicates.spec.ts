@@ -37,7 +37,13 @@ test.beforeAll(() => {
   const files: [string, string, string, string, number][] = [
     [BEST, MOVIE, `${FOLDER}/Duplicated.Picture.2020.1080p.mkv`, "1080p", 2_000_000],
     [WORSE, MOVIE, `${FOLDER}/Duplicated.Picture.2020.720p.mkv`, "720p", 1_000_000],
-    [STRAY, STRAY_MOVIE, "Unrelated Feature (1999)/Unrelated.Feature.1999.720p.mkv", "720p", 1_000_000],
+    [
+      STRAY,
+      STRAY_MOVIE,
+      "Unrelated Feature (1999)/Unrelated.Feature.1999.720p.mkv",
+      "720p",
+      1_000_000,
+    ],
   ];
   for (const [, , rel] of files) writeFileSync(join(root, rel), rel);
   withDb((db) => {
@@ -68,7 +74,9 @@ test.afterAll(() => {
     db.prepare("DELETE FROM media_files WHERE media_item_id IN (?, ?)").run(MOVIE, STRAY_MOVIE);
     db.prepare("DELETE FROM media_items WHERE id IN (?, ?)").run(MOVIE, STRAY_MOVIE);
     db.prepare("DELETE FROM library_paths WHERE id = ?").run(LIBRARY);
-    db.prepare("DELETE FROM events WHERE type IN ('media_file.pruned', 'media_file.prune_undone')").run();
+    db.prepare(
+      "DELETE FROM events WHERE type IN ('media_file.pruned', 'media_file.prune_undone')",
+    ).run();
   });
   if (root) rmSync(root, { recursive: true, force: true });
 });

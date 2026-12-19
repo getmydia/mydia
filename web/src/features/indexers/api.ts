@@ -37,7 +37,8 @@ export const indexersKeys = {
   all: ["indexers"] as const,
   list: () => ["indexers", "list"] as const,
   detail: (id: string) => ["indexers", "detail", id] as const,
-  definitions: (enabledOnly: boolean) => ["indexers", "definitions", enabledOnly ? "enabled" : "all"] as const,
+  definitions: (enabledOnly: boolean) =>
+    ["indexers", "definitions", enabledOnly ? "enabled" : "all"] as const,
   trackers: () => ["indexers", "trackers"] as const,
   flaresolverr: () => ["indexers", "flaresolverr"] as const,
   engine: () => ["indexers", "engine"] as const,
@@ -59,7 +60,8 @@ export function healthFromTestResponse(body: unknown): IndexerHealth | null {
   const { data } = body;
   if (typeof data !== "object" || data === null || !("status" in data)) return null;
   if (typeof data.status !== "string") return null;
-  const checkedAt = "checked_at" in data && typeof data.checked_at === "string" ? data.checked_at : null;
+  const checkedAt =
+    "checked_at" in data && typeof data.checked_at === "string" ? data.checked_at : null;
   const details = "details" in data ? data.details : {};
   const error = "error" in data && typeof data.error === "string" ? data.error : null;
   return { status: data.status, checked_at: checkedAt, details, error };
@@ -172,7 +174,8 @@ export function prowlarrIndexersQuery(id: string, enabled: boolean) {
 }
 
 export function searchQuery(params: SearchRequest) {
-  const enabled = params.q.trim() !== "" && (params.indexerIds === undefined || params.indexerIds.length > 0);
+  const enabled =
+    params.q.trim() !== "" && (params.indexerIds === undefined || params.indexerIds.length > 0);
   return queryOptions({
     queryKey: indexersKeys.search(params),
     enabled,
@@ -182,7 +185,9 @@ export function searchQuery(params: SearchRequest) {
           query: {
             q: params.q,
             ...(params.minSeeders > 0 ? { min_seeders: params.minSeeders } : {}),
-            ...(params.indexerIds !== undefined ? { indexer_ids: params.indexerIds.join(",") } : {}),
+            ...(params.indexerIds !== undefined
+              ? { indexer_ids: params.indexerIds.join(",") }
+              : {}),
             deduplicate: true,
             max_results: 100,
           },
@@ -270,7 +275,10 @@ export async function createTrackerRule(body: TrackerRuleInput): Promise<Tracker
   return data;
 }
 
-export async function updateTrackerRule(id: string, body: TrackerRuleInput): Promise<TrackerRuleConfig> {
+export async function updateTrackerRule(
+  id: string,
+  body: TrackerRuleInput,
+): Promise<TrackerRuleConfig> {
   const { data, error, response } = await api.PATCH("/api/v1/indexers/tracker-rules/{id}", {
     params: { path: { id } },
     body,
@@ -295,36 +303,48 @@ export async function syncDefinitions(): Promise<IndexerDefinitionSyncStats> {
 }
 
 export async function addDefinition(id: string): Promise<IndexerCardigannDefinition> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/definitions/{id}/add", {
-    params: { path: { id } },
-  });
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/add",
+    {
+      params: { path: { id } },
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not add definition");
   return data;
 }
 
 export async function removeDefinition(id: string): Promise<IndexerCardigannDefinition> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/definitions/{id}/remove", {
-    params: { path: { id } },
-  });
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/remove",
+    {
+      params: { path: { id } },
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not remove definition");
   return data;
 }
 
 export async function enableDefinition(id: string): Promise<IndexerCardigannDefinition> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/definitions/{id}/enable", {
-    params: { path: { id } },
-  });
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/enable",
+    {
+      params: { path: { id } },
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not enable definition");
   return data;
 }
 
 export async function disableDefinition(id: string): Promise<IndexerCardigannDefinition> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/definitions/{id}/disable", {
-    params: { path: { id } },
-  });
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/disable",
+    {
+      params: { path: { id } },
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not disable definition");
   return data;
@@ -401,7 +421,9 @@ export function flaresolverrSettingsQuery() {
 }
 
 export async function testFlaresolverr(url: string): Promise<FlareSolverrTestResult> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/flaresolverr/test", { body: { url } });
+  const { data, error, response } = await api.POST("/api/v1/indexers/flaresolverr/test", {
+    body: { url },
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not test FlareSolverr");
   return data;

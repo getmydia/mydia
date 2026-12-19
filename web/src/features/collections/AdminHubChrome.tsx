@@ -10,10 +10,25 @@ type Page = { key: string; icon: string; to: string; label: (t: T) => string };
 const ADMINISTRATION: Page[] = [
   { key: "requests", icon: "inbox-stack", to: "/admin/requests", label: (t) => t("Requests") },
   { key: "jobs", icon: "queue-list", to: "/admin/jobs", label: (t) => t("Background Jobs") },
-  { key: "release_blacklist", icon: "no-symbol", to: "/admin/release-blacklist", label: (t) => t("Release Blacklist") },
-  { key: "duplicates", icon: "document-duplicate", to: "/admin/duplicates", label: (t) => t("Duplicates") },
+  {
+    key: "release_blacklist",
+    icon: "no-symbol",
+    to: "/admin/release-blacklist",
+    label: (t) => t("Release Blacklist"),
+  },
+  {
+    key: "duplicates",
+    icon: "document-duplicate",
+    to: "/admin/duplicates",
+    label: (t) => t("Duplicates"),
+  },
   { key: "trash", icon: "trash", to: "/admin/trash", label: (t) => t("Trash") },
-  { key: "smart_space", icon: "sparkles", to: "/admin/smart-space", label: (t) => t("Smart Space") },
+  {
+    key: "smart_space",
+    icon: "sparkles",
+    to: "/admin/smart-space",
+    label: (t) => t("Smart Space"),
+  },
 ];
 
 /**
@@ -21,20 +36,35 @@ const ADMINISTRATION: Page[] = [
  * hub as the `h1`, the hub's pages as lifted tabs (a switcher below `xl`) and
  * a bordered panel holding the page's description and body.
  */
-export function AdministrationPage({ page, description, children }: { page: string; description: string; children: ReactNode }) {
+export function AdministrationPage({
+  page,
+  description,
+  children,
+}: {
+  page: string;
+  description: string;
+  children: ReactNode;
+}) {
   const t = useT();
   const current = ADMINISTRATION.find((p) => p.key === page) ?? ADMINISTRATION[0]!;
   const hub = t("Administration");
   const pagesLabel = t("%{hub} pages", { hub });
   return (
     <>
-      <div id="admin-page-header" className="relative z-[25] mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div
+        id="admin-page-header"
+        className="relative z-[25] mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
+      >
         <h1 id="admin-page-title" className="text-3xl font-bold">
           {hub}
         </h1>
       </div>
 
-      <nav id="admin-page-tabs" aria-label={pagesLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={pagesLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {ADMINISTRATION.map((tab) => (
           <Link
             key={tab.key}
@@ -61,7 +91,10 @@ export function AdministrationPage({ page, description, children }: { page: stri
             {current.label(t)}
             <HeroIcon name="chevron-down" className="size-4 opacity-60" />
           </div>
-          <ul tabIndex={-1} className="dropdown-content menu mt-1 w-64 rounded-box border border-base-300 bg-base-200 p-2 shadow-lg">
+          <ul
+            tabIndex={-1}
+            className="dropdown-content menu mt-1 w-64 rounded-box border border-base-300 bg-base-200 p-2 shadow-lg"
+          >
             {ADMINISTRATION.map((tab) => (
               <li key={tab.key}>
                 <Link
@@ -79,7 +112,10 @@ export function AdministrationPage({ page, description, children }: { page: stri
         </div>
       </nav>
 
-      <div id="admin-page-body" className="space-y-4 rounded-box rounded-tl-none border border-base-300 bg-base-100 p-3 sm:p-4 xl:p-6">
+      <div
+        id="admin-page-body"
+        className="space-y-4 rounded-box rounded-tl-none border border-base-300 bg-base-100 p-3 sm:p-4 xl:p-6"
+      >
         <p id="admin-page-description" className="text-base-content/70">
           {description}
         </p>

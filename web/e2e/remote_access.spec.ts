@@ -11,13 +11,19 @@ test("pairing_off_notice_and_revoke_device", async ({ page }) => {
 
   const notice = page.locator("#pairing-disabled-notice");
   await expect(notice).toContainText("Remote access is turned off on this server.");
-  await expect(notice.getByRole("link", { name: "Turn it on" })).toHaveAttribute("href", "/admin/remote-access");
+  await expect(notice.getByRole("link", { name: "Turn it on" })).toHaveAttribute(
+    "href",
+    "/admin/remote-access",
+  );
   await expect(page.locator("#pair-device-button")).toHaveCount(0);
 
   const row = page.locator(`#device-${SEEDED_DEVICE}`);
   await expect(row).toContainText("Seeded Phone");
   await row.getByRole("button", { name: /Revoke access/ }).click();
-  await page.getByRole("dialog", { name: "Revoke Access?" }).getByRole("button", { name: "Revoke" }).click();
+  await page
+    .getByRole("dialog", { name: "Revoke Access?" })
+    .getByRole("button", { name: "Revoke" })
+    .click();
   await expect(page.getByText("Device revoked.")).toBeVisible();
   await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: /Revoke access/ })).toHaveCount(0);

@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, check, formatDate } from "./adminUi";
+import { check, type Flash, FlashBanner, formatDate } from "./adminUi";
 import {
   AdminList,
   AdminModal,
@@ -68,7 +68,8 @@ export function AdminApiKeysPage() {
     },
   });
 
-  const state = (k: Key) => ({ active: t("Active"), revoked: t("Revoked"), expired: t("Expired") })[k.state];
+  const state = (k: Key) =>
+    ({ active: t("Active"), revoked: t("Revoked"), expired: t("Expired") })[k.state];
   const never = t("never");
 
   return (
@@ -76,17 +77,25 @@ export function AdminApiKeysPage() {
       page="api_keys"
       count={keys.data?.keys.length}
       actions={
-        <button id="new-api-key" type="button" className="btn btn-sm btn-primary" onClick={() => setCreating(true)}>
+        <button
+          id="new-api-key"
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => setCreating(true)}
+        >
           <HeroIcon name="plus" className="w-4 h-4" /> {t.pt("api key", "New")}
         </button>
       }
     >
       <FlashBanner flash={flash} />
       <p className="text-sm text-base-content/70">
-        {t("Keys for the Library API at %{path}, sent as the %{header} header. Each key acts as you.", {
-          path: "/api/library/graphql",
-          header: "x-api-key",
-        })}
+        {t(
+          "Keys for the Library API at %{path}, sent as the %{header} header. Each key acts as you.",
+          {
+            path: "/api/library/graphql",
+            header: "x-api-key",
+          },
+        )}
       </p>
 
       {keys.data?.env_library_key && (
@@ -130,7 +139,9 @@ export function AdminApiKeysPage() {
                   <span className="badge badge-sm badge-outline">
                     {key.scope === "library" ? t("Library API") : t("Player API")}
                   </span>
-                  <span className={`badge badge-sm ${key.state === "active" ? "badge-success" : "badge-ghost"}`}>
+                  <span
+                    className={`badge badge-sm ${key.state === "active" ? "badge-success" : "badge-ghost"}`}
+                  >
                     {state(key)}
                   </span>
                 </>
@@ -184,7 +195,12 @@ export function AdminApiKeysPage() {
           onClose={() => setConfirm(null)}
           actions={
             <>
-              <button id="cancel-api-key-confirm" type="button" className="btn btn-ghost" onClick={() => setConfirm(null)}>
+              <button
+                id="cancel-api-key-confirm"
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setConfirm(null)}
+              >
                 {t("Cancel")}
               </button>
               <button
@@ -210,7 +226,13 @@ export function AdminApiKeysPage() {
   );
 }
 
-function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated: (plainKey: string) => void }) {
+function CreateKeyModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (plainKey: string) => void;
+}) {
   const t = useT();
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState("never");
@@ -267,12 +289,21 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
             [t("In 365 days"), "365"],
           ]}
         />
-        <SelectField label={t("Scope")} defaultValue="library" options={[[t("Library API"), "library"]]} />
+        <SelectField
+          label={t("Scope")}
+          defaultValue="library"
+          options={[[t("Library API"), "library"]]}
+        />
         <AdminModalActions>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" id="save-api-key" className="btn btn-primary" disabled={create.isPending}>
+          <button
+            type="submit"
+            id="save-api-key"
+            className="btn btn-primary"
+            disabled={create.isPending}
+          >
             {t("Create key")}
           </button>
         </AdminModalActions>
@@ -291,7 +322,12 @@ function CreatedKeyModal({ plainKey, onDone }: { plainKey: string; onDone: () =>
       title={t("Your new API key")}
       subtitle={t("Copy it now. It is shown only once and cannot be recovered.")}
       actions={
-        <button id="close-created-api-key" type="button" className="btn btn-primary" onClick={onDone}>
+        <button
+          id="close-created-api-key"
+          type="button"
+          className="btn btn-primary"
+          onClick={onDone}
+        >
           {t("Done")}
         </button>
       }
@@ -317,7 +353,9 @@ function CreatedKeyModal({ plainKey, onDone }: { plainKey: string; onDone: () =>
       </div>
       <div className="alert alert-warning mt-4">
         <HeroIcon name="exclamation-triangle" className="w-5 h-5" />
-        <span>{t("This key also authenticates on the player API as you. Treat it like your password.")}</span>
+        <span>
+          {t("This key also authenticates on the player API as you. Treat it like your password.")}
+        </span>
       </div>
     </AdminModal>
   );

@@ -60,7 +60,9 @@ export function useBootstrap() {
  * dropped first; only the instance-wide bootstrap is kept.
  */
 export function signedIn(queryClient: QueryClient, user: User) {
-  void queryClient.cancelQueries({ predicate: (q) => q.queryKey[0] !== bootstrapQuery.queryKey[0] });
+  void queryClient.cancelQueries({
+    predicate: (q) => q.queryKey[0] !== bootstrapQuery.queryKey[0],
+  });
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== bootstrapQuery.queryKey[0] });
   queryClient.setQueryData(meQuery.queryKey, user);
   queryClient.setQueryData<Bootstrap | undefined>(bootstrapQuery.queryKey, (b) =>

@@ -57,7 +57,8 @@ export const COUNTRIES: readonly (readonly [string, string])[] = [
 const NAMES = new Map<string, string>(COUNTRIES);
 
 /** Whether `code` is a listed, uppercase alpha-2 code. */
-export const validCountry = (code: unknown): code is string => typeof code === "string" && NAMES.has(code);
+export const validCountry = (code: unknown): code is string =>
+  typeof code === "string" && NAMES.has(code);
 
 /** Display name for a code, falling back to the code itself when unknown. */
 export const countryName = (code: string): string => NAMES.get(code) ?? code;

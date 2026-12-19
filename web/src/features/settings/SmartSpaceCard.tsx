@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
 import { ConfigSourceBadge } from "../accounts/kit";
-import { type Row, type Save, list, show } from "./controls";
+import { list, type Row, type Save, show } from "./controls";
 
 type Rows = Record<string, Row | undefined>;
 
@@ -30,7 +30,8 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
     .filter((n): n is string => typeof n === "string" && n !== "")
     .sort();
 
-  const val = (row: Row) => draft[row.key] ?? (row.kind === "list" ? list(row).join(",") : show(row.value));
+  const val = (row: Row) =>
+    draft[row.key] ?? (row.kind === "list" ? list(row).join(",") : show(row.value));
   const set = (row: Row, value: string) => setDraft({ ...draft, [row.key]: value });
   const selected = (val(users) === "" ? [] : val(users).split(",")) as string[];
   const submit = (e: FormEvent) => {
@@ -41,9 +42,16 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
     }
     setDraft({});
   };
-  const unitLabel = (v: string) => (v === "season" ? t("Whole seasons") : v === "episode" ? t("Single episodes") : v);
+  const unitLabel = (v: string) =>
+    v === "season" ? t("Whole seasons") : v === "episode" ? t("Single episodes") : v;
   const watchedLabel = (v: string) =>
-    v === "all_started" ? t("Everyone who started the show") : v === "any" ? t("Any one person") : v === "selected" ? t("Selected people") : v;
+    v === "all_started"
+      ? t("Everyone who started the show")
+      : v === "any"
+        ? t("Any one person")
+        : v === "selected"
+          ? t("Selected people")
+          : v;
 
   return (
     <div id="smart-space-settings" className="card bg-base-200 mt-4">
@@ -112,7 +120,9 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
               onChange={(e) => set(grace, e.target.value)}
             />
             <span className="text-xs opacity-60">
-              {t("How long a finished season or episode stays put after it was last watched, so a rewatch can still happen.")}
+              {t(
+                "How long a finished season or episode stays put after it was last watched, so a rewatch can still happen.",
+              )}
             </span>
           </label>
 
@@ -140,8 +150,15 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
             <span className="font-medium flex items-center gap-2">
               {t("Selected people")} <ConfigSourceBadge source={users.source} />
             </span>
-            <span className="text-xs opacity-60">{t("Used when the rule above is Selected people.")}</span>
-            <div id="smart-space-selected-users" className="filter" role="group" aria-label={t("Selected people")}>
+            <span className="text-xs opacity-60">
+              {t("Used when the rule above is Selected people.")}
+            </span>
+            <div
+              id="smart-space-selected-users"
+              className="filter"
+              role="group"
+              aria-label={t("Selected people")}
+            >
               {usernames.map((name) => (
                 <input
                   key={name}
@@ -154,7 +171,13 @@ export function SmartSpaceCard({ rows, onSave }: { rows: Rows; onSave: Save }) {
                   checked={selected.includes(name)}
                   disabled={!users.editable}
                   onChange={(e) =>
-                    set(users, (e.target.checked ? [...selected, name] : selected.filter((n) => n !== name)).join(","))
+                    set(
+                      users,
+                      (e.target.checked
+                        ? [...selected, name]
+                        : selected.filter((n) => n !== name)
+                      ).join(","),
+                    )
                   }
                 />
               ))}

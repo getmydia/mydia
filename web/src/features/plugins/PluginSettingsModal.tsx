@@ -56,12 +56,18 @@ function selectedEvents(plugin: PluginConfig, field: Record<string, unknown>): s
   const subscribed = asStringList(asMap(plugin.capabilities)["events:subscribe"]);
   const key = typeof field.key === "string" ? field.key : "";
   const current = asMap(plugin.settings)[key];
-  const parsed = current === undefined || current === null ? parseEventSetting(field.default) : parseEventSetting(current);
+  const parsed =
+    current === undefined || current === null
+      ? parseEventSetting(field.default)
+      : parseEventSetting(current);
   const chosen = parsed ?? subscribed;
   return subscribed.filter((event) => chosen.includes(event));
 }
 
-function visibleField(field: Record<string, unknown>, values: Record<string, string | string[]>): boolean {
+function visibleField(
+  field: Record<string, unknown>,
+  values: Record<string, string | string[]>,
+): boolean {
   const visible = field.visible_when;
   if (!isMap(visible)) return true;
   return Object.entries(visible).every(([key, allowed]) => {
@@ -82,7 +88,11 @@ function urlHint(t: ReturnType<typeof useT>, field: Record<string, unknown>): st
   const parts: string[] = [];
   if (typeof field.hint === "string" && field.hint !== "") parts.push(field.hint);
   if (field.allow_private === true) {
-    parts.push(t("This address may be on your local network. Saving it lets the plugin reach that one host."));
+    parts.push(
+      t(
+        "This address may be on your local network. Saving it lets the plugin reach that one host.",
+      ),
+    );
   }
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
@@ -130,7 +140,8 @@ export function PluginSettingsModal({
   });
 
   const capabilities = asMap(plugin.capabilities);
-  const pageWrites = Object.hasOwn(capabilities, "surfaces:write") && Object.hasOwn(capabilities, "surfaces:page");
+  const pageWrites =
+    Object.hasOwn(capabilities, "surfaces:write") && Object.hasOwn(capabilities, "surfaces:page");
   const [ceilings, setCeilings] = useState<Record<string, string>>(() => ({
     ...DEFAULT_CEILINGS,
     ...Object.fromEntries(
@@ -250,7 +261,9 @@ export function PluginSettingsModal({
                         id={inputId}
                         className="select select-bordered w-full"
                         value={value}
-                        onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+                        onChange={(e) =>
+                          setValues((current) => ({ ...current, [key]: e.target.value }))
+                        }
                       >
                         {options.map((option) => (
                           <option key={option} value={option}>
@@ -271,7 +284,9 @@ export function PluginSettingsModal({
                         id={inputId}
                         className="textarea textarea-bordered w-full"
                         value={value}
-                        onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+                        onChange={(e) =>
+                          setValues((current) => ({ ...current, [key]: e.target.value }))
+                        }
                       />
                       {hint && <p className="text-xs text-base-content/60">{hint}</p>}
                     </div>
@@ -288,7 +303,9 @@ export function PluginSettingsModal({
                       placeholder={type === "secret" ? "••••••••" : undefined}
                       className="input input-bordered w-full"
                       value={value}
-                      onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+                      onChange={(e) =>
+                        setValues((current) => ({ ...current, [key]: e.target.value }))
+                      }
                     />
                     {hint && <p className="text-xs text-base-content/60">{hint}</p>}
                   </div>
@@ -326,7 +343,9 @@ export function PluginSettingsModal({
                   id={`ceiling-${role}`}
                   className="select select-bordered select-sm w-full"
                   value={ceilings[role] ?? "none"}
-                  onChange={(event) => setCeilings((current) => ({ ...current, [role]: event.target.value }))}
+                  onChange={(event) =>
+                    setCeilings((current) => ({ ...current, [role]: event.target.value }))
+                  }
                 >
                   {ceilingOptions(t).map((option) => (
                     <option key={option.value} value={option.value}>
@@ -338,7 +357,12 @@ export function PluginSettingsModal({
             ))}
           </div>
           <div className="flex justify-end">
-            <button id="save-ceilings" type="submit" className="btn btn-sm" disabled={saveCeilings.isPending}>
+            <button
+              id="save-ceilings"
+              type="submit"
+              className="btn btn-sm"
+              disabled={saveCeilings.isPending}
+            >
               {t("Save permissions")}
             </button>
           </div>

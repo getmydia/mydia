@@ -18,7 +18,8 @@ export type MediaTypeFilter = RequestMediaType | "all";
 
 export const requestsKeys = {
   all: ["requests"] as const,
-  mine: (status: StatusFilter, mediaType: MediaTypeFilter) => ["requests", "me", status, mediaType] as const,
+  mine: (status: StatusFilter, mediaType: MediaTypeFilter) =>
+    ["requests", "me", status, mediaType] as const,
   admin: (status: StatusFilter, mediaType: MediaTypeFilter, requesterId: string | null) =>
     ["requests", "admin", status, mediaType, requesterId ?? "all"] as const,
   stats: (userId?: string | null) => ["requests", "stats", userId ?? "all"] as const,
@@ -43,7 +44,11 @@ export function myRequestsQuery(status: StatusFilter, mediaType: MediaTypeFilter
   });
 }
 
-export function adminRequestsQuery(status: StatusFilter, mediaType: MediaTypeFilter, requesterId: string | null) {
+export function adminRequestsQuery(
+  status: StatusFilter,
+  mediaType: MediaTypeFilter,
+  requesterId: string | null,
+) {
   return queryOptions({
     queryKey: requestsKeys.admin(status, mediaType, requesterId),
     queryFn: async () => {
@@ -95,7 +100,10 @@ export async function cancelRequest(id: string): Promise<void> {
   check(response.ok, error);
 }
 
-export async function approveRequest(id: string, body: ApproveRequestInput): Promise<MediaRequestView> {
+export async function approveRequest(
+  id: string,
+  body: ApproveRequestInput,
+): Promise<MediaRequestView> {
   const { data, error, response } = await api.POST("/api/v1/requests/{id}/approve", {
     params: { path: { id } },
     body,
@@ -105,7 +113,10 @@ export async function approveRequest(id: string, body: ApproveRequestInput): Pro
   return data;
 }
 
-export async function rejectRequest(id: string, body: RejectRequestInput): Promise<MediaRequestView> {
+export async function rejectRequest(
+  id: string,
+  body: RejectRequestInput,
+): Promise<MediaRequestView> {
   const { data, error, response } = await api.POST("/api/v1/requests/{id}/reject", {
     params: { path: { id } },
     body,

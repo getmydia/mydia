@@ -32,7 +32,8 @@ function base(providers: unknown, extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
-    "GET /api/v1/subtitles/providers": typeof providers === "function" ? providers : { body: providers },
+    "GET /api/v1/subtitles/providers":
+      typeof providers === "function" ? providers : { body: providers },
     "GET /api/v1/subtitles/provider-types": { body: TYPES },
     ...extra,
   } as Parameters<typeof stubApi>[0];
@@ -41,7 +42,14 @@ function base(providers: unknown, extra: Record<string, unknown> = {}) {
 test("subtitle_providers_list_shows_sources_and_disables_actions", async () => {
   stubApi(
     base([
-      provider({ id: "runtime::subtitle_provider::Yaml OS", name: "Yaml OS", type: "opensubtitles", source: "runtime", priority: 40, quota_remaining: 12 }),
+      provider({
+        id: "runtime::subtitle_provider::Yaml OS",
+        name: "Yaml OS",
+        type: "opensubtitles",
+        source: "runtime",
+        priority: 40,
+        quota_remaining: 12,
+      }),
       provider({ available: false }),
     ]),
   );
@@ -51,7 +59,9 @@ test("subtitle_providers_list_shows_sources_and_disables_actions", async () => {
   expect(screen.getByText("Priority: 40 · Quota: 12 · Circuit: available")).toBeInTheDocument();
   expect(screen.getByText("Priority: 30 · Quota: unknown · Circuit: open")).toBeInTheDocument();
   expect(screen.getByText("Circuit open")).toBeInTheDocument();
-  const yaml = within(document.getElementById("subtitle-provider-row-opensubtitles") as HTMLElement);
+  const yaml = within(
+    document.getElementById("subtitle-provider-row-opensubtitles") as HTMLElement,
+  );
   expect(yaml.getByRole("button", { name: "Edit" })).toBeDisabled();
   expect(yaml.getByRole("button", { name: "Delete" })).toBeDisabled();
   expect(yaml.getByRole("checkbox", { name: "Disable Yaml OS" })).toBeDisabled();
@@ -60,30 +70,63 @@ test("subtitle_providers_list_shows_sources_and_disables_actions", async () => {
   // Editing a built-in flashes Elixir's notice that saving creates a database row.
   fireEvent.click(relay.getByRole("button", { name: "Edit" }));
   expect(
-    await screen.findByText("Saving will create a database-managed configuration for this provider"),
+    await screen.findByText(
+      "Saving will create a database-managed configuration for this provider",
+    ),
   ).toBeInTheDocument();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
   const del = relay.getByRole("button", { name: "Delete" });
   expect(del).toBeDisabled();
-  expect(del.closest("[data-tip]")).toHaveAttribute("data-tip", "Built-in and environment providers cannot be deleted");
+  expect(del.closest("[data-tip]")).toHaveAttribute(
+    "data-tip",
+    "Built-in and environment providers cannot be deleted",
+  );
 });
 
 test("subtitle_provider_form_creates_and_shows_errors", async () => {
   let created = false;
   const calls = stubApi(
-    base(() => ({ body: created ? [provider({ id: "p1", name: "SubDL", type: "subdl", source: "database", has_api_key: true })] : [] }), {
-      "POST /api/v1/subtitles/providers": (req: Call) => {
-        if (!(req.body as Record<string, unknown>).api_key) {
-          return { status: 422, body: { error: { code: "invalid", message: "name can't be blank; SubDL requires an API key" } } };
-        }
-        created = true;
-        return { status: 201, body: provider({ id: "p1", name: "SubDL", type: "subdl", source: "database" }) };
+    base(
+      () => ({
+        body: created
+          ? [
+              provider({
+                id: "p1",
+                name: "SubDL",
+                type: "subdl",
+                source: "database",
+                has_api_key: true,
+              }),
+            ]
+          : [],
+      }),
+      {
+        "POST /api/v1/subtitles/providers": (req: Call) => {
+          if (!(req.body as Record<string, unknown>).api_key) {
+            return {
+              status: 422,
+              body: {
+                error: {
+                  code: "invalid",
+                  message: "name can't be blank; SubDL requires an API key",
+                },
+              },
+            };
+          }
+          created = true;
+          return {
+            status: 201,
+            body: provider({ id: "p1", name: "SubDL", type: "subdl", source: "database" }),
+          };
+        },
       },
-    }),
+    ),
   );
   renderApp("/admin/subtitle-providers");
   expect(
-    await screen.findByText("No subtitle providers configured yet. Built-in providers appear here on a fresh install."),
+    await screen.findByText(
+      "No subtitle providers configured yet. Built-in providers appear here on a fresh install.",
+    ),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   const dialog = screen.getByRole("dialog");
@@ -112,14 +155,18 @@ test("subtitle_provider_form_creates_and_shows_errors", async () => {
 });
 
 test("subtitle_provider_toggle_test_and_delete", async () => {
-  let rows = [provider({ id: "p1", name: "Mine", type: "gestdown", source: "database", priority: 5 })];
+  let rows = [
+    provider({ id: "p1", name: "Mine", type: "gestdown", source: "database", priority: 5 }),
+  ];
   const calls = stubApi(
     base(() => ({ body: rows }), {
       "POST /api/v1/subtitles/providers/p1/toggle": () => {
         rows = [{ ...rows[0], enabled: false }];
         return { body: rows[0] };
       },
-      "POST /api/v1/subtitles/providers/p1/test": { body: { valid: true, message: "Provider configuration is valid" } },
+      "POST /api/v1/subtitles/providers/p1/test": {
+        body: { valid: true, message: "Provider configuration is valid" },
+      },
       "DELETE /api/v1/subtitles/providers/p1": () => {
         rows = [];
         return { status: 204 };

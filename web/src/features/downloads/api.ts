@@ -86,7 +86,9 @@ export function downloadsListQuery(view: DownloadViewFilter) {
       return rows.some(
         (row) =>
           row.imported_at == null &&
-          ["downloading", "seeding", "checking", "paused", "queued", "grabbing"].includes(row.status),
+          ["downloading", "seeding", "checking", "paused", "queued", "grabbing"].includes(
+            row.status,
+          ),
       )
         ? 3000
         : false;
@@ -136,7 +138,9 @@ export function pathMappingSuggestionsQuery(enabled = true) {
   return queryOptions({
     queryKey: downloadsKeys.pathMappingSuggestions(),
     queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/v1/downloads/path-mappings/suggestions");
+      const { data, error, response } = await api.GET(
+        "/api/v1/downloads/path-mappings/suggestions",
+      );
       check(response.ok, error);
       return data?.data ?? [];
     },
@@ -170,20 +174,30 @@ const mappingPath = (id: string) => ({ params: { path: { id } } });
 const blacklistPath = (id: string) => ({ params: { path: { id } } });
 
 export async function pauseDownload(id: string): Promise<DownloadView> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/pause", downloadPath(id));
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/pause",
+    downloadPath(id),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not pause download");
   return data.data;
 }
 
 export async function resumeDownload(id: string): Promise<DownloadView> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/resume", downloadPath(id));
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/resume",
+    downloadPath(id),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not resume download");
   return data.data;
 }
 
-export async function removeDownload(id: string, kind: RemovalKind, deleteFiles: boolean): Promise<DownloadView> {
+export async function removeDownload(
+  id: string,
+  kind: RemovalKind,
+  deleteFiles: boolean,
+): Promise<DownloadView> {
   const { data, error, response } = await api.POST("/api/v1/downloads/{id}/remove", {
     ...downloadPath(id),
     body: { kind, delete_files: deleteFiles },
@@ -214,7 +228,10 @@ export async function retryDownload(id: string, kind: RetryKind): Promise<Downlo
 }
 
 export async function retryRemoval(id: string): Promise<DownloadView> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/retry-removal", downloadPath(id));
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/retry-removal",
+    downloadPath(id),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not retry removal");
   return data.data;
@@ -265,7 +282,10 @@ export async function deleteClient(id: string): Promise<void> {
 }
 
 export async function testClient(id: string): Promise<HealthResult> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/clients/{id}/test", clientPath(id));
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/clients/{id}/test",
+    clientPath(id),
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not test download client");
   return data.data;
@@ -278,7 +298,9 @@ export async function refreshClients(): Promise<string> {
 }
 
 export async function createPathMapping(input: PathMappingInput): Promise<PathMappingView> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings", { body: input });
+  const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings", {
+    body: input,
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not create path mapping");
   return data.data;
@@ -308,7 +330,10 @@ export async function applyPathMapping(input: PathMappingInput): Promise<ApplyPa
   return data;
 }
 
-export async function updatePathMapping(id: string, input: PathMappingInput): Promise<PathMappingView> {
+export async function updatePathMapping(
+  id: string,
+  input: PathMappingInput,
+): Promise<PathMappingView> {
   const { data, error, response } = await api.PATCH("/api/v1/downloads/path-mappings/{id}", {
     ...mappingPath(id),
     body: input,
@@ -319,19 +344,27 @@ export async function updatePathMapping(id: string, input: PathMappingInput): Pr
 }
 
 export async function deletePathMapping(id: string): Promise<void> {
-  const { error, response } = await api.DELETE("/api/v1/downloads/path-mappings/{id}", mappingPath(id));
+  const { error, response } = await api.DELETE(
+    "/api/v1/downloads/path-mappings/{id}",
+    mappingPath(id),
+  );
   check(response.ok, error);
 }
 
 export async function createBlacklist(input: ReleaseBlacklistInput): Promise<ReleaseBlacklistView> {
-  const { data, error, response } = await api.POST("/api/v1/downloads/release-blacklist", { body: input });
+  const { data, error, response } = await api.POST("/api/v1/downloads/release-blacklist", {
+    body: input,
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not add release to blacklist");
   return data.data;
 }
 
 export async function deleteBlacklist(id: string): Promise<void> {
-  const { error, response } = await api.DELETE("/api/v1/downloads/release-blacklist/{id}", blacklistPath(id));
+  const { error, response } = await api.DELETE(
+    "/api/v1/downloads/release-blacklist/{id}",
+    blacklistPath(id),
+  );
   check(response.ok, error);
 }
 
@@ -355,7 +388,10 @@ export async function cleanupBlacklist(): Promise<number> {
  * `DownloadsLive.Index`'s post-import rematch (`Queue.rematch_imported_download/3`).
  * Refusals carry Elixir's error code as the message on a 422.
  */
-export async function rematchDownload(id: string, body: RematchDownloadRequest): Promise<RematchDownloadResponse> {
+export async function rematchDownload(
+  id: string,
+  body: RematchDownloadRequest,
+): Promise<RematchDownloadResponse> {
   const { data, error, response } = await api.POST("/api/v1/downloads/{id}/rematch", {
     ...downloadPath(id),
     body,

@@ -76,7 +76,8 @@ export function AdminPage({
             aria-current={tab.key === page ? "page" : undefined}
             className={cx("tab gap-1.5 whitespace-nowrap", tab.key === page && "tab-active")}
           >
-            <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" /> {pageLabel(tab.key)}{" "}
+            <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" />{" "}
+            {pageLabel(tab.key)}{" "}
             {hasCount && tab.key === page && (
               <span id="admin-page-count" className="badge badge-sm tabular-nums">
                 {count}
@@ -87,7 +88,11 @@ export function AdminPage({
       </nav>
 
       {/* Below xl the current page is one lifted tab that opens the hub's pages. */}
-      <nav id="admin-page-switcher" aria-label={t("%{hub} pages", { hub })} className="flex xl:hidden">
+      <nav
+        id="admin-page-switcher"
+        aria-label={t("%{hub} pages", { hub })}
+        className="flex xl:hidden"
+      >
         <div className="dropdown z-20 -mb-px">
           <div
             id="admin-page-switcher-trigger"
@@ -155,7 +160,10 @@ export function AdminHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div id="admin-page-header" className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+    <div
+      id="admin-page-header"
+      className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
+    >
       <div>
         {eyebrow && (
           <p id="admin-page-hub" className="text-xs uppercase tracking-wide text-base-content/60">
@@ -163,8 +171,7 @@ export function AdminHeader({
           </p>
         )}
         <h1 id="admin-page-title" className="text-3xl font-bold flex items-center gap-3">
-          {title}{" "}
-          {/* Elixir's `:if={@count}`: 0 shows, nil hides. */}
+          {title} {/* Elixir's `:if={@count}`: 0 shows, nil hides. */}
           {count !== undefined && count !== null && (
             <span id="admin-page-count" className="badge badge-neutral">
               {count}
@@ -203,6 +210,13 @@ export function ConfigSourceBadge({
         : source === "yaml"
           ? "badge-secondary"
           : "badge-ghost";
-  const label = source === "env" ? "ENV" : source === "database" ? "DB" : source === "yaml" ? "YAML" : t("Default");
+  const label =
+    source === "env"
+      ? "ENV"
+      : source === "database"
+        ? "DB"
+        : source === "yaml"
+          ? "YAML"
+          : t("Default");
   return <span className={cx("badge", size === "xs" ? "badge-xs" : "badge-sm", cls)}>{label}</span>;
 }

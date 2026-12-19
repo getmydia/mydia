@@ -43,7 +43,8 @@ function InheritSelect({
   );
 }
 
-const asValue = (v: unknown) => (typeof v === "string" ? v : typeof v === "boolean" ? String(v) : "");
+const asValue = (v: unknown) =>
+  typeof v === "string" ? v : typeof v === "boolean" ? String(v) : "";
 
 export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
   const t = useT();
@@ -73,8 +74,10 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
   ] as const;
 
   /** An empty select means "inherit", stored as null; the boolean keys store `true`/`false`. */
-  const pick = (key: string, boolean = false) => (value: string) =>
-    save({ [key]: value === "" ? null : boolean ? value === "true" : value }, failure);
+  const pick =
+    (key: string, boolean = false) =>
+    (value: string) =>
+      save({ [key]: value === "" ? null : boolean ? value === "true" : value }, failure);
 
   return (
     <div id="add-defaults-section" className="card bg-base-100 shadow-sm">
@@ -87,7 +90,11 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
             'Override what happens when you add a movie or TV show. Leave a field on "Use server default" to follow the instance-wide setting.',
           )}
         </p>
-        <form id="profile-add-defaults-form" className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+        <form
+          id="profile-add-defaults-form"
+          className="space-y-4"
+          onSubmit={(e) => e.preventDefault()}
+        >
           <InheritSelect
             name="add_movie_library_path_id"
             label={t("Movie library")}

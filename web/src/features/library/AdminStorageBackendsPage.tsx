@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { ApiFailure, check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
 
@@ -22,7 +22,14 @@ const storageBackendsQuery = {
   },
 };
 
-const FIELDS = ["name", "endpoint", "region", "bucket", "access_key_id", "secret_access_key"] as const;
+const FIELDS = [
+  "name",
+  "endpoint",
+  "region",
+  "bucket",
+  "access_key_id",
+  "secret_access_key",
+] as const;
 type Field = (typeof FIELDS)[number];
 type FieldErrors = Partial<Record<Field, string>>;
 
@@ -41,9 +48,14 @@ function fieldMessage(t: Translate, message: string): string {
       const max = /^should be at most (\d+) character\(s\)$/.exec(message);
       if (max) {
         const count = Number(max[1]);
-        return t.nt("should be at most %{count} character(s)", "should be at most %{count} character(s)", count, {
+        return t.nt(
+          "should be at most %{count} character(s)",
+          "should be at most %{count} character(s)",
           count,
-        });
+          {
+            count,
+          },
+        );
       }
       return message;
     }
@@ -52,7 +64,10 @@ function fieldMessage(t: Translate, message: string): string {
 
 /** The `errors` map of a 422, first message per field. */
 function fieldErrors(t: Translate, e: unknown): FieldErrors | null {
-  const cause = e instanceof ApiFailure ? (e.cause as { errors?: Record<string, string[]> } | undefined) : undefined;
+  const cause =
+    e instanceof ApiFailure
+      ? (e.cause as { errors?: Record<string, string[]> } | undefined)
+      : undefined;
   if (!cause?.errors) return null;
   const out: FieldErrors = {};
   for (const field of FIELDS) {
@@ -99,7 +114,10 @@ export function AdminStorageBackendsPage() {
 
   const remove = useMutation({
     mutationFn: async (b: Backend) => {
-      const { error, response } = await api.DELETE("/api/v1/library/storage-backends/{id}", idParam(b.id));
+      const { error, response } = await api.DELETE(
+        "/api/v1/library/storage-backends/{id}",
+        idParam(b.id),
+      );
       check(response.ok, error);
     },
     onSuccess: (_, b) => {
@@ -110,9 +128,13 @@ export function AdminStorageBackendsPage() {
     onError: (e, b) => {
       const message = e instanceof ApiFailure ? e.message : "";
       const text =
-        message === "That storage backend cannot be deleted" || message === "That storage backend no longer exists"
+        message === "That storage backend cannot be deleted" ||
+        message === "That storage backend no longer exists"
           ? sentence(t, message)
-          : t("Cannot delete storage backend %{name}: %{reason}", { name: b.name, reason: sentence(t, message) });
+          : t("Cannot delete storage backend %{name}: %{reason}", {
+              name: b.name,
+              reason: sentence(t, message),
+            });
       setFlash({ kind: "error", text });
       setDeleting(null);
       void refresh();
@@ -122,16 +144,25 @@ export function AdminStorageBackendsPage() {
   const test = async (b: Backend) => {
     setTesting((s) => new Set(s).add(b.name));
     try {
-      const { data, error } = await api.POST("/api/v1/library/storage-backends/{id}/test", idParam(b.id));
+      const { data, error } = await api.POST(
+        "/api/v1/library/storage-backends/{id}/test",
+        idParam(b.id),
+      );
       if (error || !data) {
         setFlash({ kind: "error", text: t("That storage backend no longer exists") });
       } else if (data.ok) {
         setFlash({ kind: "info", text: t("%{name}: connected", { name: data.name }) });
       } else {
-        setFlash({ kind: "error", text: t("%{name}: %{message}", { name: data.name, message: data.error ?? "" }) });
+        setFlash({
+          kind: "error",
+          text: t("%{name}: %{message}", { name: data.name, message: data.error ?? "" }),
+        });
       }
     } catch {
-      setFlash({ kind: "error", text: t("%{name}: the connection test crashed", { name: b.name }) });
+      setFlash({
+        kind: "error",
+        text: t("%{name}: the connection test crashed", { name: b.name }),
+      });
     } finally {
       setTesting((s) => {
         const next = new Set(s);
@@ -145,7 +176,12 @@ export function AdminStorageBackendsPage() {
   const deleteTip = t("Cannot delete a backend defined by environment or YAML");
 
   const addButton = (
-    <button type="button" id="new-storage-backend" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+    <button
+      type="button"
+      id="new-storage-backend"
+      className="btn btn-sm btn-primary"
+      onClick={() => setEditing("new")}
+    >
       <HeroIcon name="hero-plus" className="h-4 w-4" /> {t("Add storage backend")}
     </button>
   );
@@ -162,7 +198,9 @@ export function AdminStorageBackendsPage() {
         <AdminList
           id="storage-backends"
           items={backends.data}
-          empty={t("No storage backends yet. Add one to keep a library in an S3-compatible bucket.")}
+          empty={t(
+            "No storage backends yet. Add one to keep a library in an S3-compatible bucket.",
+          )}
           row={(b) => (
             <AdminRow
               key={b.id}
@@ -242,7 +280,12 @@ export function AdminStorageBackendsPage() {
             <button type="button" className="btn btn-ghost" onClick={() => setDeleting(null)}>
               {t("Cancel")}
             </button>
-            <button type="button" className="btn btn-error" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}>
+            <button
+              type="button"
+              className="btn btn-error"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(deleting)}
+            >
               {t("Delete")}
             </button>
           </div>
@@ -284,7 +327,10 @@ function BackendModal({
         path_style: pathStyle,
       };
       const res = existing
-        ? await api.PATCH("/api/v1/library/storage-backends/{id}", { ...idParam(existing.id), body })
+        ? await api.PATCH("/api/v1/library/storage-backends/{id}", {
+            ...idParam(existing.id),
+            body,
+          })
         : await api.POST("/api/v1/library/storage-backends", { body });
       check(res.response.ok, res.error);
       return res.data as Backend;
@@ -310,11 +356,22 @@ function BackendModal({
         {errors[f]}
       </p>
     );
-  const input = (f: Field, label: string, value: string, set: (v: string) => void, extra: Record<string, unknown> = {}) => (
+  const input = (
+    f: Field,
+    label: string,
+    value: string,
+    set: (v: string) => void,
+    extra: Record<string, unknown> = {},
+  ) => (
     <div>
       <label className="form-control w-full">
         <span className="label-text mb-1 block">{label}</span>
-        <input className="input input-bordered w-full" value={value} onChange={(e) => set(e.target.value)} {...extra} />
+        <input
+          className="input input-bordered w-full"
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          {...extra}
+        />
       </label>
       {fieldError(f)}
     </div>
@@ -341,14 +398,21 @@ function BackendModal({
           {input("region", t("Region"), region, setRegion)}
           {input("bucket", t("Bucket"), bucket, setBucket)}
         </div>
-        {input("access_key_id", t("Access key ID"), accessKey, setAccessKey, { autoComplete: "off" })}
+        {input("access_key_id", t("Access key ID"), accessKey, setAccessKey, {
+          autoComplete: "off",
+        })}
         {input("secret_access_key", t("Secret access key"), secret, setSecret, {
           type: "password",
           autoComplete: "new-password",
           placeholder: existing ? t("Leave blank to keep") : undefined,
         })}
         <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" className="checkbox checkbox-sm" checked={pathStyle} onChange={(e) => setPathStyle(e.target.checked)} />
+          <input
+            type="checkbox"
+            className="checkbox checkbox-sm"
+            checked={pathStyle}
+            onChange={(e) => setPathStyle(e.target.checked)}
+          />
           <span className="text-sm">{t("Path-style addressing")}</span>
         </label>
         <div className="modal-action">

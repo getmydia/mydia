@@ -46,7 +46,9 @@ test("library_path_form_shows_server_errors", async () => {
   );
   renderApp("/admin/library-paths");
   expect(
-    await screen.findByText("No library paths configured yet. Add a media directory to get started."),
+    await screen.findByText(
+      "No library paths configured yet. Add a media directory to get started.",
+    ),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   const dialog = screen.getByRole("dialog");
@@ -54,7 +56,11 @@ test("library_path_form_shows_server_errors", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Library" }));
   expect(await within(dialog).findByText("directory does not exist")).toBeInTheDocument();
   expect(within(dialog).getByText("Please fix the validation errors")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ path: "/nope", type: "movies", scan_interval: null });
+  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+    path: "/nope",
+    type: "movies",
+    scan_interval: null,
+  });
   // The dialog stays open.
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
@@ -64,20 +70,30 @@ test("whole_sentence_errors_are_flashed_in_the_dialog", async () => {
     base([lib()], {
       "PATCH /api/v1/settings/library-paths/00000000-0000-4000-8000-0000000000c1": {
         status: 422,
-        body: { error: { code: "invalid", message: "Library type cannot serve as default for that kind" } },
+        body: {
+          error: { code: "invalid", message: "Library type cannot serve as default for that kind" },
+        },
       },
     }),
   );
   renderApp("/admin/library-paths");
   fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save Changes" }));
-  expect(await screen.findByText("Library type cannot serve as default for that kind")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Library type cannot serve as default for that kind"),
+  ).toBeInTheDocument();
 });
 
 test("env_library_path_actions_disabled", async () => {
   stubApi(
     base([
-      lib({ id: "runtime::library_path::/env", path: "/env", name: null, display_name: "env", read_only: true }),
+      lib({
+        id: "runtime::library_path::/env",
+        path: "/env",
+        name: null,
+        display_name: "env",
+        read_only: true,
+      }),
     ]),
   );
   renderApp("/admin/library-paths");
@@ -85,8 +101,14 @@ test("env_library_path_actions_disabled", async () => {
   const del = screen.getByRole("button", { name: "Delete" });
   expect(edit).toBeDisabled();
   expect(del).toBeDisabled();
-  expect(edit.closest("[data-tip]")).toHaveAttribute("data-tip", "Cannot edit environment-configured libraries");
-  expect(del.closest("[data-tip]")).toHaveAttribute("data-tip", "Cannot delete environment-configured libraries");
+  expect(edit.closest("[data-tip]")).toHaveAttribute(
+    "data-tip",
+    "Cannot edit environment-configured libraries",
+  );
+  expect(del.closest("[data-tip]")).toHaveAttribute(
+    "data-tip",
+    "Cannot delete environment-configured libraries",
+  );
   expect(screen.getByText("ENV")).toBeInTheDocument();
 });
 

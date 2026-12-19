@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
 import { useT } from "../../i18n";
+import { check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, AdminSection, RowAction, RowActions } from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
 import { formatFileSize } from "./PosterCard";
@@ -25,7 +25,9 @@ function planQuery(keepers: Keepers) {
   return {
     queryKey: [...planKey, keepers],
     queryFn: async () => {
-      const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", { body: { keepers } });
+      const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", {
+        body: { keepers },
+      });
       check(response.ok && !!data, error);
       return data!;
     },
@@ -122,7 +124,9 @@ export function AdminDuplicatesPage() {
   const report = (outcome: Outcome, label: (count: number, size: string) => string) => {
     const problems: string[] = [];
     if (outcome.failed.length > 0)
-      problems.push(t.nt("%{count} could not be moved.", "%{count} could not be moved.", outcome.failed.length));
+      problems.push(
+        t.nt("%{count} could not be moved.", "%{count} could not be moved.", outcome.failed.length),
+      );
     if (outcome.aborted.length > 0)
       problems.push(
         t.nt(
@@ -134,7 +138,10 @@ export function AdminDuplicatesPage() {
     setFlash(problems.length > 0 ? { kind: "error", text: problems.join(" ") } : null);
     setLastRun(
       outcome.trashed.length > 0
-        ? { label: label(outcome.trashed.length, formatFileSize(outcome.bytes)), ids: outcome.trashed.map((f) => f.id) }
+        ? {
+            label: label(outcome.trashed.length, formatFileSize(outcome.bytes)),
+            ids: outcome.trashed.map((f) => f.id),
+          }
         : null,
     );
   };
@@ -142,7 +149,12 @@ export function AdminDuplicatesPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: planKey });
 
   const execute = useMutation({
-    mutationFn: async ({ ids }: { ids: string[]; label: (count: number, size: string) => string }) => {
+    mutationFn: async ({
+      ids,
+    }: {
+      ids: string[];
+      label: (count: number, size: string) => string;
+    }) => {
       const { data, error, response } = await api.POST("/api/v1/library/duplicates/execute", {
         body: { file_ids: ids, keepers },
       });
@@ -151,7 +163,10 @@ export function AdminDuplicatesPage() {
     },
     onSuccess: (outcome, { label }) => report(outcome, label),
     onError: (_, { ids }) =>
-      setFlash({ kind: "error", text: t.nt("%{count} could not be moved.", "%{count} could not be moved.", ids.length) }),
+      setFlash({
+        kind: "error",
+        text: t.nt("%{count} could not be moved.", "%{count} could not be moved.", ids.length),
+      }),
     onSettled: () => {
       setConfirming(false);
       void refresh();
@@ -162,25 +177,37 @@ export function AdminDuplicatesPage() {
     execute.mutate({
       ids: marked(d).map((f) => f.id),
       label: (count, size) =>
-        t.nt("Trashed %{count} file from %{name} (%{size})", "Trashed %{count} files from %{name} (%{size})", count, {
-          name: d.label,
-          size,
-        }),
+        t.nt(
+          "Trashed %{count} file from %{name} (%{size})",
+          "Trashed %{count} files from %{name} (%{size})",
+          count,
+          {
+            name: d.label,
+            size,
+          },
+        ),
     });
 
   const confirmTrash = () =>
     execute.mutate({
       ids: selected.map((f) => f.id),
       label: (count, size) =>
-        t.nt("Trashed %{count} file across %{items} (%{size})", "Trashed %{count} files across %{items} (%{size})", count, {
-          items: itemCount(t, affectedItems),
-          size,
-        }),
+        t.nt(
+          "Trashed %{count} file across %{items} (%{size})",
+          "Trashed %{count} files across %{items} (%{size})",
+          count,
+          {
+            items: itemCount(t, affectedItems),
+            size,
+          },
+        ),
     });
 
   const undo = useMutation({
     mutationFn: async (ids: string[]) => {
-      const { data, error, response } = await api.POST("/api/v1/library/duplicates/undo", { body: { file_ids: ids } });
+      const { data, error, response } = await api.POST("/api/v1/library/duplicates/undo", {
+        body: { file_ids: ids },
+      });
       check(response.ok && !!data, error);
       return data!;
     },
@@ -202,7 +229,11 @@ export function AdminDuplicatesPage() {
     onError: (_, ids) =>
       setFlash({
         kind: "error",
-        text: t.nt("%{count} file could not be restored.", "%{count} files could not be restored.", ids.length),
+        text: t.nt(
+          "%{count} file could not be restored.",
+          "%{count} files could not be restored.",
+          ids.length,
+        ),
       }),
     onSettled: () => {
       setLastRun(null);
@@ -256,27 +287,29 @@ export function AdminDuplicatesPage() {
       </p>
 
       {plan.data && (
-      <AdminList
-        id="duplicates-groups"
-        items={decisions}
-        empty={
-          refusals.length === 0
-            ? t("No item holds more than one file. There are no duplicates to review.")
-            : t("Nothing can be trashed safely right now. Every item below needs attention first.")
-        }
-        row={(d) => (
-          <DecisionRow
-            key={d.subject_id}
-            decision={d}
-            trashing={new Set(marked(d).map((f) => f.id))}
-            busy={execute.isPending}
-            onKeep={(f) => keepFile(d, f)}
-            onTrash={(f) => trashFile(d, f)}
-            onToggle={() => toggleGroup(d)}
-            onTrashNow={() => trashGroupNow(d)}
-          />
-        )}
-      />
+        <AdminList
+          id="duplicates-groups"
+          items={decisions}
+          empty={
+            refusals.length === 0
+              ? t("No item holds more than one file. There are no duplicates to review.")
+              : t(
+                  "Nothing can be trashed safely right now. Every item below needs attention first.",
+                )
+          }
+          row={(d) => (
+            <DecisionRow
+              key={d.subject_id}
+              decision={d}
+              trashing={new Set(marked(d).map((f) => f.id))}
+              busy={execute.isPending}
+              onKeep={(f) => keepFile(d, f)}
+              onTrash={(f) => trashFile(d, f)}
+              onToggle={() => toggleGroup(d)}
+              onTrashNow={() => trashGroupNow(d)}
+            />
+          )}
+        />
       )}
 
       {refusals.length > 0 && <NeedsAttention refusals={refusals} />}
@@ -305,7 +338,12 @@ export function AdminDuplicatesPage() {
             )}
           </p>
           <div className="modal-action">
-            <button id="duplicates-cancel" type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+            <button
+              id="duplicates-cancel"
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setConfirming(false)}
+            >
               {t("Cancel")}
             </button>
             <button
@@ -334,7 +372,8 @@ export function AdminDuplicatesPage() {
               disabled={undo.isPending}
               onClick={() => undo.mutate(lastRun.ids)}
             >
-              <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" /> {undo.isPending ? t("Undoing...") : t("Undo")}
+              <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" />{" "}
+              {undo.isPending ? t("Undoing...") : t("Undo")}
             </button>
             <button
               id="duplicates-undo-dismiss"
@@ -385,10 +424,14 @@ function DecisionRow({
           <span className="badge badge-sm badge-outline">{fileCount(t, files.length)}</span>
           {marked.length > 0 && (
             <span className="badge badge-sm badge-outline badge-error">
-              {t.nt("%{count} to trash · %{size}", "%{count} to trash · %{size}", marked.length, { size: bytes })}
+              {t.nt("%{count} to trash · %{size}", "%{count} to trash · %{size}", marked.length, {
+                size: bytes,
+              })}
             </span>
           )}
-          {marked.length === 0 && <span className="badge badge-sm badge-outline">{t("Keeping all")}</span>}
+          {marked.length === 0 && (
+            <span className="badge badge-sm badge-outline">{t("Keeping all")}</span>
+          )}
         </>
       }
       actions={
@@ -417,17 +460,23 @@ function DecisionRow({
             return (
               <div key={f.id} className="flex items-center gap-3 px-3 py-2 max-sm:flex-wrap">
                 <div className="min-w-0 flex-1 max-sm:basis-full">
-                  <div className={`truncate text-sm ${isTrashing ? "line-through opacity-50" : ""}`}>
+                  <div
+                    className={`truncate text-sm ${isTrashing ? "line-through opacity-50" : ""}`}
+                  >
                     {basename(f.relative_path)}
                   </div>
                   {folder && <div className="truncate text-xs opacity-50">{folder}</div>}
                 </div>
                 <div className="ml-auto flex items-center gap-3 sm:ml-0">
                   {f.id === decision.keeper.id && !isTrashing && (
-                    <span className="badge badge-sm badge-ghost hidden sm:inline-flex">{t("Best copy")}</span>
+                    <span className="badge badge-sm badge-ghost hidden sm:inline-flex">
+                      {t("Best copy")}
+                    </span>
                   )}
                   <span className="badge badge-ghost badge-sm">{qualityLabel(f)}</span>
-                  <span className="text-xs whitespace-nowrap opacity-60">{formatFileSize(f.size)}</span>
+                  <span className="text-xs whitespace-nowrap opacity-60">
+                    {formatFileSize(f.size)}
+                  </span>
                   <div
                     className="join shrink-0"
                     role="radiogroup"
@@ -445,7 +494,9 @@ function DecisionRow({
                     <input
                       type="radio"
                       className={`join-item btn btn-xs ${
-                        isTrashing ? "[--btn-color:var(--color-error)] [--btn-fg:var(--color-error-content)]" : ""
+                        isTrashing
+                          ? "[--btn-color:var(--color-error)] [--btn-fg:var(--color-error-content)]"
+                          : ""
                       }`}
                       id={`duplicates-trash-${f.id}`}
                       name={`disposition-${f.id}`}
@@ -501,7 +552,9 @@ function refusalExplanation(t: T, r: Refusal): string {
         { spread: percent(d.spread), tolerance: percent(d.tolerance) },
       );
     case "name_mismatch":
-      return t("At least one filename does not belong to this item. Fix the match before trashing anything.");
+      return t(
+        "At least one filename does not belong to this item. Fix the match before trashing anything.",
+      );
     case "episode_mismatch":
       return t("At least one filename names a different episode than the one it is attached to.");
     default:
@@ -530,13 +583,19 @@ function NeedsAttention({ refusals }: { refusals: Refusal[] }) {
       </p>
       <ul id="duplicates-refusals" className="divide-y divide-base-300 rounded-box bg-base-200">
         {refusals.map((r) => (
-          <li key={r.subject_id} id={`duplicates-refusal-${r.subject_id}`} className="space-y-2 p-4">
+          <li
+            key={r.subject_id}
+            id={`duplicates-refusal-${r.subject_id}`}
+            className="space-y-2 p-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="font-semibold">{r.label}</div>
                 <div className="text-sm text-base-content/70">{fileCount(t, r.files.length)}</div>
               </div>
-              <span className="badge badge-sm badge-outline badge-warning">{refusalLabel(t, r.reason)}</span>
+              <span className="badge badge-sm badge-outline badge-warning">
+                {refusalLabel(t, r.reason)}
+              </span>
             </div>
             <p className="text-sm text-base-content/60">{refusalExplanation(t, r)}</p>
             {r.reason === "duplicate_registration" ? (
@@ -546,7 +605,12 @@ function NeedsAttention({ refusals }: { refusals: Refusal[] }) {
                 ))}
               </ul>
             ) : (
-              <FileList files={r.files} suspects={new Set(r.suspects)} idPrefix="duplicates" suspectText={t("Doesn't match")} />
+              <FileList
+                files={r.files}
+                suspects={new Set(r.suspects)}
+                idPrefix="duplicates"
+                suspectText={t("Doesn't match")}
+              />
             )}
           </li>
         ))}
@@ -632,7 +696,9 @@ function Misfiled() {
         }
       >
         <p className="text-sm text-base-content/60">
-          {t("Files attached to an item while their own name and folder point to a different title or episode.")}{" "}
+          {t(
+            "Files attached to an item while their own name and folder point to a different title or episode.",
+          )}{" "}
           {t(
             "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while.",
           )}
@@ -643,8 +709,12 @@ function Misfiled() {
           </div>
         )}
         {findings && findings.length === 0 && (
-          <div id="misfiled-empty" className="rounded-box bg-base-200 p-4 text-sm text-base-content/70">
-            <HeroIcon name="hero-check-circle" className="inline h-5 w-5 text-success" /> {t("No misfiled files found.")}
+          <div
+            id="misfiled-empty"
+            className="rounded-box bg-base-200 p-4 text-sm text-base-content/70"
+          >
+            <HeroIcon name="hero-check-circle" className="inline h-5 w-5 text-success" />{" "}
+            {t("No misfiled files found.")}
           </div>
         )}
         {findings && findings.length > 0 && (
@@ -669,12 +739,19 @@ function MisfiledItem({ finding }: { finding: Finding }) {
         <div className="min-w-0">
           <div className="font-semibold">{finding.title}</div>
           <div className="text-sm text-base-content/70">
-            {t.nt("%{count} file of %{total} flagged", "%{count} files of %{total} flagged", finding.suspects.length, {
-              total: finding.file_count,
-            })}
+            {t.nt(
+              "%{count} file of %{total} flagged",
+              "%{count} files of %{total} flagged",
+              finding.suspects.length,
+              {
+                total: finding.file_count,
+              },
+            )}
           </div>
         </div>
-        {finding.nothing_binds && <span className="badge badge-sm badge-outline badge-warning">{t("Nothing matches")}</span>}
+        {finding.nothing_binds && (
+          <span className="badge badge-sm badge-outline badge-warning">{t("Nothing matches")}</span>
+        )}
       </div>
       {finding.nothing_binds && (
         <p className="text-sm text-base-content/60">
@@ -686,7 +763,9 @@ function MisfiledItem({ finding }: { finding: Finding }) {
         files={finding.suspects.map((s) => s.file)}
         suspects={reasons}
         idPrefix="misfiled"
-        suspectText={(id) => (reasons.get(id) === "wrong_episode" ? t("Wrong episode") : t("Doesn't match"))}
+        suspectText={(id) =>
+          reasons.get(id) === "wrong_episode" ? t("Wrong episode") : t("Doesn't match")
+        }
       />
     </div>
   );

@@ -27,7 +27,15 @@ function item(id: number, title: string, extra: Record<string, unknown> = {}) {
 
 function page(results: unknown[], extra: Record<string, unknown> = {}) {
   return {
-    body: { category: "trending", media_type: "movie", results, page: 1, total_pages: 1, restricted: false, ...extra },
+    body: {
+      category: "trending",
+      media_type: "movie",
+      results,
+      page: 1,
+      total_pages: 1,
+      restricted: false,
+      ...extra,
+    },
   };
 }
 
@@ -36,13 +44,19 @@ function base(extra: Routes = {}): Routes {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("user") },
     "GET /api/v1/metadata/ignores": { body: [] },
-    "GET /api/v1/metadata/genres": { body: [{ id: 28, name: "Action" }, { id: 12, name: "Adventure" }] },
+    "GET /api/v1/metadata/genres": {
+      body: [
+        { id: 28, name: "Action" },
+        { id: 12, name: "Adventure" },
+      ],
+    },
     ...extra,
   };
 }
 
 /** A card is the `.card` around its title heading. */
-const card = (name: string) => screen.getByRole("heading", { level: 3, name }).closest(".card") as HTMLElement;
+const card = (name: string) =>
+  screen.getByRole("heading", { level: 3, name }).closest(".card") as HTMLElement;
 const hasCard = (name: string) => screen.queryByRole("heading", { level: 3, name }) !== null;
 const discoverCalls = (calls: { path: string }[]) =>
   calls.filter((c) => c.path.startsWith("/api/v1/metadata/discover")).map((c) => c.path);
@@ -67,7 +81,9 @@ test("discover_shows_trending_with_library_status", async () => {
   const calls = stubApi(
     base({
       "GET /api/v1/metadata/discover": [
-        page([item(603, "The Matrix", { library_item_id: owned }), item(27205, "Inception")], { total_pages: 2 }),
+        page([item(603, "The Matrix", { library_item_id: owned }), item(27205, "Inception")], {
+          total_pages: 2,
+        }),
         page([item(155, "The Dark Knight")], { page: 2, total_pages: 2 }),
       ],
     }),
@@ -80,11 +96,17 @@ test("discover_shows_trending_with_library_status", async () => {
 
   const matrix = card("The Matrix");
   expect(within(matrix).getByText("7.9")).toBeInTheDocument();
-  expect(within(matrix).getByRole("link", { name: "Go to Movie" })).toHaveAttribute("href", `/movies/${owned}`);
+  expect(within(matrix).getByRole("link", { name: "Go to Movie" })).toHaveAttribute(
+    "href",
+    `/movies/${owned}`,
+  );
   // An owned title cannot be ignored.
   expect(within(matrix).queryByRole("button", { name: "Ignore" })).not.toBeInTheDocument();
   expect(within(card("Inception")).getByRole("button", { name: "Ignore" })).toBeInTheDocument();
-  expect(within(card("Inception")).getByRole("img")).toHaveAttribute("src", "https://image.tmdb.org/t/p/w500/p27205.jpg");
+  expect(within(card("Inception")).getByRole("img")).toHaveAttribute(
+    "src",
+    "https://image.tmdb.org/t/p/w500/p27205.jpg",
+  );
   expect(screen.getByRole("tab", { name: "Trending" })).toHaveAttribute("aria-selected", "true");
 
   // Hide in library drops owned titles.
@@ -113,10 +135,20 @@ test("discover_controls_match_the_elixir_markup", async () => {
   renderApp("/discover");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
   const types = screen.getByRole("group", { name: "Media type" });
-  expect(within(types).getAllByRole("button").map((b) => b.textContent)).toEqual(["Movies", "TV Shows", "People"]);
-  expect(within(types).getByRole("button", { name: "Movies" })).toHaveAttribute("aria-pressed", "true");
+  expect(
+    within(types)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["Movies", "TV Shows", "People"]);
+  expect(within(types).getByRole("button", { name: "Movies" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   const density = screen.getByRole("group", { name: "Grid density" });
-  expect(within(density).getByRole("button", { name: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(density).getByRole("button", { name: "Comfortable" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(screen.getByRole("button", { name: "Your country" })).toBeInTheDocument();
   // The filters exist only on Custom; the year selects are the only labelled ones.
   expect(document.getElementById("discover-filter-form")).toBeNull();
@@ -138,32 +170,50 @@ test("discover_tabs_filters_and_search_drive_the_url", async () => {
   expect(screen.queryByRole("tab", { name: "Upcoming" })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("tab", { name: "Airing Today" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show", category: "airing_today" }));
   await waitFor(() =>
-    expect(discoverCalls(calls).at(-1)).toBe("/api/v1/metadata/discover?type=tv_show&category=airing_today&page=1"),
+    expect(router.state.location.search).toEqual({ type: "tv_show", category: "airing_today" }),
+  );
+  await waitFor(() =>
+    expect(discoverCalls(calls).at(-1)).toBe(
+      "/api/v1/metadata/discover?type=tv_show&category=airing_today&page=1",
+    ),
   );
 
   fireEvent.click(screen.getByRole("tab", { name: "Custom" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show", category: "discover" }));
-  const genre = document.querySelector<HTMLSelectElement>("#discover-filter-form select[name=genre]")!;
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ type: "tv_show", category: "discover" }),
+  );
+  const genre = document.querySelector<HTMLSelectElement>(
+    "#discover-filter-form select[name=genre]",
+  )!;
   await within(genre).findByRole("option", { name: "Action" });
   fireEvent.change(genre, { target: { value: "28" } });
   await waitFor(() =>
-    expect(router.state.location.search).toEqual({ type: "tv_show", category: "discover", genre: 28 }),
+    expect(router.state.location.search).toEqual({
+      type: "tv_show",
+      category: "discover",
+      genre: 28,
+    }),
   );
   fireEvent.change(document.querySelector("#discover-filter-form select[name=sort]")!, {
     target: { value: "first_air_date.asc" },
   });
-  fireEvent.change(document.querySelector("#discover-filter-form select[name=rating]")!, { target: { value: "7" } });
+  fireEvent.change(document.querySelector("#discover-filter-form select[name=rating]")!, {
+    target: { value: "7" },
+  });
   await waitFor(() =>
     expect(discoverCalls(calls).at(-1)).toBe(
       "/api/v1/metadata/discover?type=tv_show&category=discover&page=1&genre=28&rating=7&sort=first_air_date.asc",
     ),
   );
 
-  fireEvent.change(screen.getByRole("textbox", { name: "Search for a show to add" }), { target: { value: " breaking " } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Search for a show to add" }), {
+    target: { value: " breaking " },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show", q: "breaking" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ type: "tv_show", q: "breaking" }),
+  );
   expect(await screen.findByText('Results for "breaking"')).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show" }));
@@ -182,8 +232,20 @@ test("discover_people_search_and_paging", async () => {
   const calls = stubApi(
     base({
       "GET /api/v1/metadata/people": [
-        { body: { page: 1, total_pages: 2, results: [person(6384, "Keanu Reeves", { known_for: ["The Matrix", "John Wick"] })] } },
-        { body: { page: 2, total_pages: 2, results: [person(6384, "Keanu Reeves"), person(1, "Carrie-Anne Moss")] } },
+        {
+          body: {
+            page: 1,
+            total_pages: 2,
+            results: [person(6384, "Keanu Reeves", { known_for: ["The Matrix", "John Wick"] })],
+          },
+        },
+        {
+          body: {
+            page: 2,
+            total_pages: 2,
+            results: [person(6384, "Keanu Reeves"), person(1, "Carrie-Anne Moss")],
+          },
+        },
       ],
     }),
   );
@@ -198,16 +260,17 @@ test("discover_people_search_and_paging", async () => {
   expect(await screen.findByText("Carrie-Anne Moss")).toBeInTheDocument();
   expect(screen.getAllByText("Keanu Reeves")).toHaveLength(1);
   expect(screen.getByText("Acting")).toBeInTheDocument();
-  expect(calls.filter((c) => c.path.startsWith("/api/v1/metadata/people")).map((c) => c.path)).toEqual([
-    "/api/v1/metadata/people?page=1",
-    "/api/v1/metadata/people?page=2",
-  ]);
+  expect(
+    calls.filter((c) => c.path.startsWith("/api/v1/metadata/people")).map((c) => c.path),
+  ).toEqual(["/api/v1/metadata/people?page=1", "/api/v1/metadata/people?page=2"]);
   // No title controls on People.
   expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: "Hide in library" })).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Grid density" })).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("textbox", { name: "Search people" }), { target: { value: "keanu" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Search people" }), {
+    target: { value: "keanu" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ type: "person", q: "keanu" }));
   fireEvent.click(await screen.findByRole("button", { name: "Clear search" }));
@@ -224,7 +287,9 @@ test("discover_people_error_offers_a_retry", async () => {
     }),
   );
   renderApp("/discover?type=person");
-  expect(await screen.findByText("Could not load people. The metadata service may be unavailable.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Could not load people. The metadata service may be unavailable."),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("No people found")).toBeInTheDocument();
 });
@@ -259,21 +324,34 @@ test("discover_country_tab_rows_see_all_and_settings", async () => {
   );
   const { router } = renderApp("/discover?category=home");
   // The home tab carries the flag and country; its landing page is a row per source.
-  expect(await screen.findByRole("tab", { name: /Canada/ })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: /Canada/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   const cinemas = await screen.findByRole("heading", { level: 2, name: "In cinemas" });
   expect(cinemas).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 2, name: "Latest on Netflix" })).toBeInTheDocument();
-  await within(document.getElementById("discover-row-in_cinemas")!).findByRole("heading", { level: 3, name: "The Matrix" });
+  await within(document.getElementById("discover-row-in_cinemas")!).findByRole("heading", {
+    level: 3,
+    name: "The Matrix",
+  });
   expect(await screen.findByText("Could not load this row.")).toBeInTheDocument();
   expect(await screen.findByText("Nothing here right now.")).toBeInTheDocument();
   expect(screen.queryByText("Pick your streaming services")).not.toBeInTheDocument();
   const rowCalls = discoverCalls(calls);
-  expect(rowCalls).toContain("/api/v1/metadata/discover?type=movie&category=home&source=in_cinemas&country=CA");
+  expect(rowCalls).toContain(
+    "/api/v1/metadata/discover?type=movie&category=home&source=in_cinemas&country=CA",
+  );
 
   // See all opens the source's grid with its filters.
   fireEvent.click(document.getElementById("discover-row-in_cinemas-see-all")!);
-  await waitFor(() => expect(router.state.location.search).toEqual({ category: "home", source: "in_cinemas" }));
-  expect(await screen.findByRole("heading", { level: 2, name: "In cinemas" })).toHaveAttribute("id", "discover-see-all-title");
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ category: "home", source: "in_cinemas" }),
+  );
+  expect(await screen.findByRole("heading", { level: 2, name: "In cinemas" })).toHaveAttribute(
+    "id",
+    "discover-see-all-title",
+  );
   expect(document.getElementById("discover-filter-form")).not.toBeNull();
   await waitFor(() =>
     expect(discoverCalls(calls).at(-1)).toBe(
@@ -284,7 +362,9 @@ test("discover_country_tab_rows_see_all_and_settings", async () => {
   // The settings dialog saves a new country and services, and lands on the tab.
   fireEvent.click(screen.getByRole("button", { name: "Your country" }));
   const dialog = await screen.findByRole("dialog", { name: "Your country" });
-  fireEvent.change(within(dialog).getByRole("combobox", { name: "Country" }), { target: { value: "US" } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Country" }), {
+    target: { value: "US" },
+  });
   const disney = await within(dialog).findByRole("checkbox", { name: "Disney Plus" });
   expect(within(dialog).getByRole("checkbox", { name: "Netflix" })).toBeChecked();
   fireEvent.click(disney);
@@ -298,7 +378,9 @@ test("discover_country_tab_rows_see_all_and_settings", async () => {
       ],
     }),
   );
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Your country" })).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Your country" })).not.toBeInTheDocument(),
+  );
   await waitFor(() => expect(router.state.location.search).toEqual({ category: "home" }));
   expect(await screen.findByRole("tab", { name: /United States/ })).toBeInTheDocument();
 
@@ -319,7 +401,10 @@ test("discover_country_tab_prompts_for_streaming_services", async () => {
   stubApi(
     base({
       "GET /api/v1/accounts/me": {
-        body: { ...baseUser, preferences: { ...baseUser.preferences, discover_home_country: "CA" } },
+        body: {
+          ...baseUser,
+          preferences: { ...baseUser.preferences, discover_home_country: "CA" },
+        },
       },
       "GET /api/v1/metadata/discover": page([], { category: "home" }),
     }),
@@ -359,7 +444,10 @@ test("discover_ignores_and_unignores_titles", async () => {
   await screen.findByRole("heading", { level: 3, name: "Inception" });
   fireEvent.click(within(card("Inception")).getByRole("button", { name: "Ignore" }));
   expect(await screen.findByText("Ignored Inception")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ media_type: "movie", ref: "tmdb:27205" });
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+    media_type: "movie",
+    ref: "tmdb:27205",
+  });
   // Browsing hides ignored titles unless "Show ignored" is on.
   await waitFor(() => expect(hasCard("Inception")).toBe(false));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Show ignored (1)" }));
@@ -374,9 +462,19 @@ test("discover_ignores_and_unignores_titles", async () => {
 });
 
 test("discover_empty_error_and_restricted_states", async () => {
-  stubApi(base({ "GET /api/v1/metadata/discover": [page([], { restricted: true }), { status: 503, body: {} }, page([])] }));
+  stubApi(
+    base({
+      "GET /api/v1/metadata/discover": [
+        page([], { restricted: true }),
+        { status: 503, body: {} },
+        page([]),
+      ],
+    }),
+  );
   const { router } = renderApp("/discover");
-  expect(await screen.findByText("Nothing here is available for your account.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Nothing here is available for your account."),
+  ).toBeInTheDocument();
   await router.navigate({ to: "/discover", search: { category: "popular" } as never });
   expect(await screen.findByText("Unable to load results")).toBeInTheDocument();
   await router.navigate({ to: "/discover", search: { category: "upcoming" } as never });
@@ -386,7 +484,14 @@ test("discover_empty_error_and_restricted_states", async () => {
 test("discover_search_params_fall_back_to_defaults", () => {
   expect(discoverSearch({})).toEqual({});
   // People keeps its query and nothing else.
-  expect(discoverSearch({ type: "person", q: " keanu ", category: "on_the_air", sort: "first_air_date.desc" })).toEqual({
+  expect(
+    discoverSearch({
+      type: "person",
+      q: " keanu ",
+      category: "on_the_air",
+      sort: "first_air_date.desc",
+    }),
+  ).toEqual({
     type: "person",
     q: "keanu",
   });
@@ -409,21 +514,34 @@ test("discover_search_params_fall_back_to_defaults", () => {
     year_to: 2010,
     sort: "first_air_date.desc",
   });
-  expect(discoverSearch({ category: "trending", sort: "popularity.desc", year_from: "1899", rating: "6.5" })).toEqual({
+  expect(
+    discoverSearch({
+      category: "trending",
+      sort: "popularity.desc",
+      year_from: "1899",
+      rating: "6.5",
+    }),
+  ).toEqual({
     rating: 6.5,
   });
   // A country source keeps its own default sort, so popularity is explicit there.
-  expect(discoverSearch({ category: "home", source: "coming_soon", sort: "popularity.desc" })).toEqual({
+  expect(
+    discoverSearch({ category: "home", source: "coming_soon", sort: "popularity.desc" }),
+  ).toEqual({
     category: "home",
     source: "coming_soon",
     sort: "popularity.desc",
   });
-  expect(discoverSearch({ category: "home", source: "coming_soon", sort: "primary_release_date.asc" })).toEqual({
+  expect(
+    discoverSearch({ category: "home", source: "coming_soon", sort: "primary_release_date.asc" }),
+  ).toEqual({
     category: "home",
     source: "coming_soon",
   });
   // A source belongs to the home tab.
-  expect(discoverSearch({ category: "popular", source: "in_cinemas" })).toEqual({ category: "popular" });
+  expect(discoverSearch({ category: "popular", source: "in_cinemas" })).toEqual({
+    category: "popular",
+  });
 });
 
 test("discover_grid_density_and_saved_filters", async () => {
@@ -501,12 +619,13 @@ test("discover_adds_a_movie_through_the_library_rest_add_route", async () => {
   expect(body).not.toHaveProperty("season_monitoring");
 
   // The card flips to owned and the grid refreshes afterwards.
-  expect(await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" })).toHaveAttribute(
-    "href",
-    `/movies/${addedMovie.id}`,
-  );
+  expect(
+    await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" }),
+  ).toHaveAttribute("href", `/movies/${addedMovie.id}`);
   await waitFor(() =>
-    expect(calls.filter((c) => c.path.startsWith("/api/v1/metadata/discover")).length).toBeGreaterThan(1),
+    expect(
+      calls.filter((c) => c.path.startsWith("/api/v1/metadata/discover")).length,
+    ).toBeGreaterThan(1),
   );
 });
 
@@ -542,7 +661,12 @@ test("discover_add_config_modal_sends_the_chosen_options_for_a_tv_show", async (
       "POST /api/v1/library/add/tv-show": {
         status: 201,
         body: {
-          media_item: { id: "00000000-0000-4000-8000-00000000add2", title: "Breaking Bad", type: "tv_show", monitored: true },
+          media_item: {
+            id: "00000000-0000-4000-8000-00000000add2",
+            title: "Breaking Bad",
+            type: "tv_show",
+            monitored: true,
+          },
           created: true,
           user_errors: [],
         },
@@ -557,17 +681,30 @@ test("discover_add_config_modal_sends_the_chosen_options_for_a_tv_show", async (
   const dialog = await screen.findByRole("dialog", { name: "Configure Before Adding" });
   const library = await within(dialog).findByRole("combobox", { name: "Library" });
   await waitFor(() => expect(library).toHaveValue(shows));
-  expect(within(dialog).getByRole("heading", { level: 4, name: "Breaking Bad" })).toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("heading", { level: 4, name: "Breaking Bad" }),
+  ).toBeInTheDocument();
   expect(within(dialog).getByText("2008")).toBeInTheDocument();
 
-  fireEvent.change(within(dialog).getByRole("combobox", { name: "Quality Profile" }), { target: { value: profile } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Quality Profile" }), {
+    target: { value: profile },
+  });
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Monitor this series" }));
-  fireEvent.change(within(dialog).getByRole("combobox", { name: "Season Monitoring" }), { target: { value: "future" } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Season Monitoring" }), {
+    target: { value: "future" },
+  });
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Search on Add" }));
   fireEvent.submit(document.getElementById("add-config-form")!);
 
-  expect(await screen.findByText("Breaking Bad has been added. Episodes are being fetched in the background.")).toBeInTheDocument();
-  const body = calls.find((c) => c.path === "/api/v1/library/add/tv-show")!.body as Record<string, unknown>;
+  expect(
+    await screen.findByText(
+      "Breaking Bad has been added. Episodes are being fetched in the background.",
+    ),
+  ).toBeInTheDocument();
+  const body = calls.find((c) => c.path === "/api/v1/library/add/tv-show")!.body as Record<
+    string,
+    unknown
+  >;
   expect(body).toEqual({
     tvdb_id: 81189,
     library_path_id: shows,
@@ -584,14 +721,24 @@ test("discover_add_reports_permission_and_already_in_library_answers", async () 
     base({
       "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
       "POST /api/v1/library/add/movie": [
-        { status: 403, body: { error: "Forbidden", message: "You do not have permission to access this resource" } },
+        {
+          status: 403,
+          body: {
+            error: "Forbidden",
+            message: "You do not have permission to access this resource",
+          },
+        },
         {
           status: 409,
           body: {
             media_item: addedMovie,
             created: false,
             user_errors: [
-              { field: null, code: "ALREADY_IN_LIBRARY", message: "The Matrix is already in the library" },
+              {
+                field: null,
+                code: "ALREADY_IN_LIBRARY",
+                message: "The Matrix is already in the library",
+              },
             ],
           },
         },
@@ -601,11 +748,15 @@ test("discover_add_reports_permission_and_already_in_library_answers", async () 
   renderApp("/discover");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
   fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
-  expect(await screen.findByText("You do not have permission to add media items")).toBeInTheDocument();
+  expect(
+    await screen.findByText("You do not have permission to add media items"),
+  ).toBeInTheDocument();
 
   fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
   expect(await screen.findByText("The Matrix is already in your library")).toBeInTheDocument();
-  expect(await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" })).toBeInTheDocument();
+  expect(
+    await within(card("The Matrix")).findByRole("link", { name: "Go to Movie" }),
+  ).toBeInTheDocument();
 });
 
 test("discover_add_maps_invalid_and_metadata_errors", async () => {
@@ -618,7 +769,13 @@ test("discover_add_maps_invalid_and_metadata_errors", async () => {
           body: {
             media_item: null,
             created: false,
-            user_errors: [{ field: ["input", "quality_profile_id"], code: "INVALID_INPUT", message: "Not a valid id" }],
+            user_errors: [
+              {
+                field: ["input", "quality_profile_id"],
+                code: "INVALID_INPUT",
+                message: "Not a valid id",
+              },
+            ],
           },
         },
         {
@@ -641,11 +798,15 @@ test("discover_add_maps_invalid_and_metadata_errors", async () => {
   renderApp("/discover");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
   fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
-  expect(await screen.findByText("Failed to add: input.quality_profile_id: Not a valid id")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Failed to add: input.quality_profile_id: Not a valid id"),
+  ).toBeInTheDocument();
 
   fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "Add to Library" }));
   expect(
-    await screen.findByText("Failed to fetch metadata: The metadata relay could not provide this title"),
+    await screen.findByText(
+      "Failed to fetch metadata: The metadata relay could not provide this title",
+    ),
   ).toBeInTheDocument();
 });
 
@@ -681,7 +842,9 @@ test("discover_guest_requests_a_title_and_shows_requested_state", async () => {
   expect(within(matrix).queryByRole("button", { name: "Add to Library" })).toBeNull();
   fireEvent.click(within(matrix).getByRole("button", { name: "Request" }));
 
-  expect(await screen.findByText("The Matrix requested. An admin will review it soon.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("The Matrix requested. An admin will review it soon."),
+  ).toBeInTheDocument();
   const post = calls.find((c) => c.method === "POST" && c.path === "/api/v1/requests")!;
   expect(post.body).toMatchObject({
     media_type: "movie",
@@ -761,7 +924,9 @@ test("discover_readonly_gets_no_add_or_request_action", async () => {
 const metadataDetails = {
   alternative_titles: [],
   backdrop_path: "/b.jpg",
-  cast: [{ name: " Carrie-Anne Moss", character: "Trinity", profile_path: "/p.jpg", tmdb_person_id: 1 }],
+  cast: [
+    { name: " Carrie-Anne Moss", character: "Trinity", profile_path: "/p.jpg", tmdb_person_id: 1 },
+  ],
   crew: [],
   genres: ["Action"],
   media_type: "movie",
@@ -808,7 +973,9 @@ test("discover_detail_modal_adds_and_requests_from_its_actions", async () => {
   );
   renderApp("/discover");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
-  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }));
+  fireEvent.click(
+    within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }),
+  );
   const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
   expect(await within(dialog).findByText("A hacker learns the truth.")).toBeInTheDocument();
   expect(within(dialog).getByText("Trinity")).toBeInTheDocument();
@@ -836,7 +1003,9 @@ test("discover_detail_modal_adds_as_editor_and_refreshes", async () => {
   );
   renderApp("/discover");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
-  fireEvent.click(within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }));
+  fireEvent.click(
+    within(card("The Matrix")).getByRole("button", { name: "View details for The Matrix" }),
+  );
   const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
   await within(dialog).findByText("A hacker learns the truth.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Add to Library" }));

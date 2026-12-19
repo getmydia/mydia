@@ -50,7 +50,9 @@ test("seed_library", () => {
     ).run(MATRIX_LIBRARY, MATRIX_FILE);
     // A paired player owned by the admin that `setup` created, for the devices
     // page to revoke (the hash is a stand-in: no token for it is ever issued).
-    const admin = db.prepare("SELECT id FROM users ORDER BY inserted_at LIMIT 1").get() as { id: string } | undefined;
+    const admin = db.prepare("SELECT id FROM users ORDER BY inserted_at LIMIT 1").get() as
+      | { id: string }
+      | undefined;
     expect(admin, "setup created the admin").toBeTruthy();
     db.prepare(
       `INSERT INTO remote_devices (id, device_name, platform, token_hash, last_seen_at, user_id, client_device_id, inserted_at, updated_at)

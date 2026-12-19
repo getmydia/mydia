@@ -54,7 +54,8 @@ function SolidIcon({ d, className }: { d: string; className: string }) {
   );
 }
 
-const PLAY_D = "M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653Z";
+const PLAY_D =
+  "M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653Z";
 const PAUSE_D =
   "M6.75 5.25a.75.75 0 0 1 .75-.75H9a.75.75 0 0 1 .75.75v13.5a.75.75 0 0 1-.75.75H7.5a.75.75 0 0 1-.75-.75V5.25Zm7.5 0A.75.75 0 0 1 15 4.5h1.5a.75.75 0 0 1 .75.75v13.5a.75.75 0 0 1-.75.75H15a.75.75 0 0 1-.75-.75V5.25Z";
 
@@ -96,7 +97,8 @@ export function PlayerControls(props: ControlsProps) {
   useEffect(() => {
     if (!settingsOpen) return;
     const onDown = (event: MouseEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".settings-container")) closeSettings();
+      if (!(event.target instanceof Element) || !event.target.closest(".settings-container"))
+        closeSettings();
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -105,7 +107,8 @@ export function PlayerControls(props: ControlsProps) {
   const percent = props.duration > 0 ? (props.currentTime / props.duration) * 100 : 0;
   const speedDisplay = props.playbackRate === 1 ? t("Normal") : `${props.playbackRate}x`;
   const heightOfLevel = props.levels[props.level];
-  const qualityDisplay = props.level === -1 || heightOfLevel === undefined ? t("Auto") : `${heightOfLevel}p`;
+  const qualityDisplay =
+    props.level === -1 || heightOfLevel === undefined ? t("Auto") : `${heightOfLevel}p`;
   const modeDisplay =
     props.streamingMode === "direct"
       ? t("Direct")
@@ -149,7 +152,11 @@ export function PlayerControls(props: ControlsProps) {
           className={`${GHOST_BUTTON} text-white/90 hover:text-white`}
           aria-label={t("Play/Pause")}
         >
-          {props.playing ? <SolidIcon d={PAUSE_D} className="w-7 h-7" /> : <SolidIcon d={PLAY_D} className="w-7 h-7" />}
+          {props.playing ? (
+            <SolidIcon d={PAUSE_D} className="w-7 h-7" />
+          ) : (
+            <SolidIcon d={PLAY_D} className="w-7 h-7" />
+          )}
         </button>
 
         <button
@@ -171,7 +178,12 @@ export function PlayerControls(props: ControlsProps) {
         </button>
 
         <div className="hidden md:flex items-center gap-1 ml-2">
-          <button type="button" onClick={props.onToggleMute} className={`${GHOST_BUTTON} text-white/80`} aria-label={t("Mute/Unmute")}>
+          <button
+            type="button"
+            onClick={props.onToggleMute}
+            className={`${GHOST_BUTTON} text-white/80`}
+            aria-label={t("Mute/Unmute")}
+          >
             {volumeIcon}
           </button>
           <input
@@ -185,8 +197,7 @@ export function PlayerControls(props: ControlsProps) {
         </div>
 
         <div className="text-white/80 text-sm font-medium ml-3 hidden sm:block tabular-nums">
-          <span>{formatTime(props.currentTime)}</span>{" "}
-          <span className="mx-1 text-white/50">/</span>{" "}
+          <span>{formatTime(props.currentTime)}</span> <span className="mx-1 text-white/50">/</span>{" "}
           <span className="text-white/60">{formatTime(props.duration)}</span>
         </div>
 
@@ -217,7 +228,11 @@ export function PlayerControls(props: ControlsProps) {
               {menu === null && (
                 <ul className="menu menu-sm w-48 bg-neutral/95 text-neutral-content backdrop-blur-sm rounded-box shadow-xl">
                   <li>
-                    <button type="button" onClick={() => setMenu("speed")} className="justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setMenu("speed")}
+                      className="justify-between"
+                    >
                       <span>{t("Speed")}</span>
                       <span className="flex items-center gap-2 text-neutral-content/60">
                         <span>{speedDisplay}</span>
@@ -227,7 +242,11 @@ export function PlayerControls(props: ControlsProps) {
                   </li>
                   {props.levels.length > 0 && (
                     <li>
-                      <button type="button" onClick={() => setMenu("quality")} className="justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setMenu("quality")}
+                        className="justify-between"
+                      >
                         <span>{t("Quality")}</span>
                         <span className="flex items-center gap-2 text-neutral-content/60">
                           <span>{qualityDisplay}</span>
@@ -253,7 +272,9 @@ export function PlayerControls(props: ControlsProps) {
                         className="justify-between"
                       >
                         <span>{speed === 1 ? t("Normal") : `${speed}x`}</span>
-                        {Math.abs(props.playbackRate - speed) < 0.01 && <Hero name="check" className="w-4 h-4 text-primary" />}
+                        {Math.abs(props.playbackRate - speed) < 0.01 && (
+                          <Hero name="check" className="w-4 h-4 text-primary" />
+                        )}
                       </button>
                     </li>
                   ))}
@@ -287,7 +308,9 @@ export function PlayerControls(props: ControlsProps) {
                         className="justify-between"
                       >
                         <span>{height}p</span>
-                        {props.level === index && <Hero name="check" className="w-4 h-4 text-primary" />}
+                        {props.level === index && (
+                          <Hero name="check" className="w-4 h-4 text-primary" />
+                        )}
                       </button>
                     </li>
                   ))}
@@ -326,7 +349,8 @@ function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
   );
 }
 
-const SKIP_BUTTON = "btn btn-sm btn-ghost text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm border-white/20";
+const SKIP_BUTTON =
+  "btn btn-sm btn-ghost text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm border-white/20";
 
 /** The Skip Intro / Skip Credits buttons. */
 export function SkipButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -363,8 +387,12 @@ export function UpNextCard({
             {posterSrc && <img src={posterSrc} alt="" className="w-full h-full object-cover" />}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-white/50 font-medium uppercase tracking-wider mb-1">{t("Up Next")}</p>
-            <h3 className="next-episode-title text-sm font-medium text-white mb-1 line-clamp-2">{next.title ?? ""}</h3>
+            <p className="text-xs text-white/50 font-medium uppercase tracking-wider mb-1">
+              {t("Up Next")}
+            </p>
+            <h3 className="next-episode-title text-sm font-medium text-white mb-1 line-clamp-2">
+              {next.title ?? ""}
+            </h3>
             <p className="next-episode-number text-xs text-white/60">{`S${next.seasonNumber}E${next.episodeNumber}`}</p>
           </div>
         </div>

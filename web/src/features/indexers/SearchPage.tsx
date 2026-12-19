@@ -3,16 +3,10 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { atLeast, useMe } from "../../app/auth";
 import { useT } from "../../i18n";
-import { Modal, formatDate } from "../accounts/adminUi";
+import { formatDate, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
+import { definitionsQuery, type IndexerSearchResult, indexersQuery, searchQuery } from "./api";
 import {
-  type IndexerSearchResult,
-  definitionsQuery,
-  indexersQuery,
-  searchQuery,
-} from "./api";
-import {
-  type Translate,
   detectResultType,
   errorText,
   formatSize,
@@ -26,6 +20,7 @@ import {
   resultTypeBadgeClass,
   resultTypeLabel,
   resultTypeSourceHint,
+  type Translate,
   termsSummary,
 } from "./presentation";
 
@@ -100,8 +95,7 @@ function filterAndSort(
     switch (sortBy) {
       case "quality":
         return (
-          qualityScore(b.quality) - qualityScore(a.quality) ||
-          (b.seeders ?? 0) - (a.seeders ?? 0)
+          qualityScore(b.quality) - qualityScore(a.quality) || (b.seeders ?? 0) - (a.seeders ?? 0)
         );
       case "seeders":
         return (b.seeders ?? 0) - (a.seeders ?? 0);
@@ -172,9 +166,7 @@ export function SearchPage() {
     selectedIds.length === 0 ? [] : allSelected ? undefined : selectedIds;
   const minSeeders = Math.max(0, Math.trunc(Number(minSeedersInput) || 0));
 
-  const searchParams = useQuery(
-    searchQuery({ q, minSeeders, indexerIds: requestIndexerIds }),
-  );
+  const searchParams = useQuery(searchQuery({ q, minSeeders, indexerIds: requestIndexerIds }));
 
   const loading =
     q !== "" &&
@@ -300,9 +292,7 @@ export function SearchPage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs"
-                      onClick={() =>
-                        setSelected(new Set(available.map((item) => item.id)))
-                      }
+                      onClick={() => setSelected(new Set(available.map((item) => item.id)))}
                     >
                       {t("All")}
                     </button>
@@ -328,9 +318,7 @@ export function SearchPage() {
                         onChange={() => toggleIndexer(item.id)}
                       />
                       <span className="flex-1 text-sm">{item.name}</span>
-                      <span
-                        className={`badge badge-xs ${indexerTypeBadgeClass(item.type)}`}
-                      >
+                      <span className={`badge badge-xs ${indexerTypeBadgeClass(item.type)}`}>
                         {indexerTypeLabelForSearch(t, item.type)}
                       </span>
                     </label>
@@ -435,7 +423,9 @@ export function SearchPage() {
         <div className="card bg-base-100 shadow-lg">
           <div className="card-body flex flex-col items-center justify-center py-16">
             <Icon name="magnifying-glass" className="mb-4 h-16 w-16 text-base-content/30" />
-            <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("Search for Media")}</h3>
+            <h3 className="mb-2 text-xl font-semibold text-base-content/70">
+              {t("Search for Media")}
+            </h3>
             <p className="max-w-md text-center text-base-content/50">
               {t(
                 "Enter a movie or TV show name above to find available releases from your configured indexers",
@@ -546,20 +536,13 @@ export function SearchPage() {
   );
 }
 
-function ResultRow({
-  result,
-  onSelect,
-}: {
-  result: IndexerSearchResult;
-  onSelect: () => void;
-}) {
+function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect: () => void }) {
   const t = useT();
   const type = detectResultType(result);
   const badges = qualityBadges(result.quality);
   const sources = result.sources && result.sources.length > 0 ? result.sources : null;
   const sourceCount = sources?.length ?? 1;
-  const sourceNames =
-    sources?.map((source) => source.indexer).join(", ") ?? result.indexer;
+  const sourceNames = sources?.map((source) => source.indexer).join(", ") ?? result.indexer;
   const isUsenet = result.download_protocol === "nzb";
   const score = healthScore(result);
   const scorePct = Math.trunc(score * 100);
@@ -653,9 +636,7 @@ function ResultRow({
             )}
           </div>
           {result.published_at && (
-            <span className="text-xs text-base-content/60">
-              {formatDate(result.published_at)}
-            </span>
+            <span className="text-xs text-base-content/60">{formatDate(result.published_at)}</span>
           )}
         </div>
       </td>

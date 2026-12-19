@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { useMe } from "../../app/auth";
-import { type Flash, FlashBanner, Modal, check, formatDateTime } from "../accounts/adminUi";
+import { check, type Flash, FlashBanner, formatDateTime, Modal } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -32,7 +32,14 @@ export const libraryPathsQuery = {
   },
 };
 
-const FIELDS = ["name", "path", "type", "scan_interval", "tv_metadata_source", "category_paths"] as const;
+const FIELDS = [
+  "name",
+  "path",
+  "type",
+  "scan_interval",
+  "tv_metadata_source",
+  "category_paths",
+] as const;
 type Field = (typeof FIELDS)[number];
 
 const CATEGORIES: Record<string, string[]> = {
@@ -99,7 +106,10 @@ function classify(t: Translate, e: unknown): Failure {
   if (!message) return { fields: {}, general: t("An error occurred") };
   for (const field of FIELDS) {
     if (message.startsWith(`${field} `)) {
-      return { fields: { [field]: fieldMessage(t, message.slice(field.length + 1)) }, general: null };
+      return {
+        fields: { [field]: fieldMessage(t, message.slice(field.length + 1)) },
+        general: null,
+      };
     }
   }
   return { fields: {}, general: sentence(t, message) };
@@ -123,7 +133,10 @@ export function LibraryPathsPage() {
 
   const remove = useMutation({
     mutationFn: async (lp: LibraryPath) => {
-      const { error, response } = await api.DELETE("/api/v1/settings/library-paths/{id}", idParam(lp.id));
+      const { error, response } = await api.DELETE(
+        "/api/v1/settings/library-paths/{id}",
+        idParam(lp.id),
+      );
       check(response.ok, error);
     },
     onSuccess: () => {
@@ -139,7 +152,13 @@ export function LibraryPathsPage() {
   });
 
   const maintain = useMutation({
-    mutationFn: async ({ lp, action }: { lp: LibraryPath; action: "reclassify" | "reorganize" | "rename" | "sidecars" }) => {
+    mutationFn: async ({
+      lp,
+      action,
+    }: {
+      lp: LibraryPath;
+      action: "reclassify" | "reorganize" | "rename" | "sidecars";
+    }) => {
       const params = idParam(lp.id);
       const result =
         action === "reclassify"
@@ -184,10 +203,18 @@ export function LibraryPathsPage() {
       actions={
         <div className="flex items-center gap-2">
           <div className="dropdown md:dropdown-end">
-            <div tabIndex={0} role="button" id="library-export-menu" className="btn btn-sm btn-ghost">
+            <div
+              tabIndex={0}
+              role="button"
+              id="library-export-menu"
+              className="btn btn-sm btn-ghost"
+            >
               <HeroIcon name="arrow-down-tray" className="w-4 h-4" /> {t("Export")}
             </div>
-            <ul tabIndex={0} className="dropdown-content menu bg-base-200 rounded-box z-10 w-40 p-2 shadow">
+            <ul
+              tabIndex={0}
+              className="dropdown-content menu bg-base-200 rounded-box z-10 w-40 p-2 shadow"
+            >
               <li>
                 <a id="library-export-json" href="/api/v1/library/export?format=json" download>
                   JSON
@@ -199,13 +226,22 @@ export function LibraryPathsPage() {
                 </a>
               </li>
               <li>
-                <a id="library-export-files-csv" href="/api/v1/library/export?format=files_csv" download>
+                <a
+                  id="library-export-files-csv"
+                  href="/api/v1/library/export?format=files_csv"
+                  download
+                >
                   {t("Files (CSV)")}
                 </a>
               </li>
             </ul>
           </div>
-          <button id="new-library-path" type="button" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+          <button
+            id="new-library-path"
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setEditing("new")}
+          >
             <HeroIcon name="plus" className="w-4 h-4" /> {t("New")}
           </button>
         </div>
@@ -271,8 +307,16 @@ export function LibraryPathsPage() {
   );
 }
 
-const TYPE_ICON: Record<string, string> = { series: "tv", movies: "film", mixed: "square-3-stack-3d" };
-const TYPE_BADGE: Record<string, string> = { series: "badge-info", movies: "badge-accent", mixed: "badge-secondary" };
+const TYPE_ICON: Record<string, string> = {
+  series: "tv",
+  movies: "film",
+  mixed: "square-3-stack-3d",
+};
+const TYPE_BADGE: Record<string, string> = {
+  series: "badge-info",
+  movies: "badge-accent",
+  mixed: "badge-secondary",
+};
 
 function LibraryPathRow({
   lp,
@@ -300,7 +344,11 @@ function LibraryPathRow({
       }
       descriptor={<span className="font-mono">{lp.path}</span>}
       details={
-        lastScan ? <p className="text-xs text-base-content/50">{t("Last scan: %{time}", { time: lastScan })}</p> : undefined
+        lastScan ? (
+          <p className="text-xs text-base-content/50">
+            {t("Last scan: %{time}", { time: lastScan })}
+          </p>
+        ) : undefined
       }
       badges={
         <>
@@ -326,7 +374,9 @@ function LibraryPathRow({
               icon="pencil"
               title={t("Edit")}
               disabled={runtime}
-              disabledReason={runtime ? t("Cannot edit environment-configured libraries") : undefined}
+              disabledReason={
+                runtime ? t("Cannot edit environment-configured libraries") : undefined
+              }
               onClick={onEdit}
             />
             <RowAction
@@ -335,7 +385,9 @@ function LibraryPathRow({
               title={t("Delete")}
               destructive
               disabled={runtime}
-              disabledReason={runtime ? t("Cannot delete environment-configured libraries") : undefined}
+              disabledReason={
+                runtime ? t("Cannot delete environment-configured libraries") : undefined
+              }
               onClick={onDelete}
             />
           </RowActions>
@@ -368,7 +420,10 @@ function MaintenanceMenu({
         <span className="hidden sm:inline">{t("Actions")}</span>
         <HeroIcon name="chevron-down" className="w-3 h-3" />
       </div>
-      <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-56">
+      <ul
+        tabIndex={0}
+        className="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-56"
+      >
         <li>
           <button type="button" onClick={run("reclassify")}>
             <HeroIcon name="tag" className="w-4 h-4" /> {t("Re-classify All")}
@@ -391,7 +446,9 @@ function MaintenanceMenu({
               <span className="text-base-content/50">{t("File Organization")}</span>
             </li>
             <li className="disabled">
-              <span className="text-base-content/40 text-xs">{t("Enable auto-organize to move files")}</span>
+              <span className="text-base-content/40 text-xs">
+                {t("Enable auto-organize to move files")}
+              </span>
             </li>
           </>
         )}
@@ -416,14 +473,23 @@ function MaintenanceMenu({
 }
 
 function typeLabel(t: Translate, type: string) {
-  return type === "movies" ? t("Movies") : type === "series" ? t("Series") : type === "mixed" ? t("Mixed") : type;
+  return type === "movies"
+    ? t("Movies")
+    : type === "series"
+      ? t("Series")
+      : type === "mixed"
+        ? t("Mixed")
+        : type;
 }
 
 function MetadataBadge({ lp }: { lp: LibraryPath }) {
   const t = useT();
   const source = lp.type === "movies" ? "TMDB" : lp.tv_metadata_source === "tmdb" ? "TMDB" : "TVDB";
   return (
-    <span className={`badge badge-sm tooltip ${source === "TMDB" ? "badge-primary" : "badge-neutral"}`} data-tip={t("Metadata source")}>
+    <span
+      className={`badge badge-sm tooltip ${source === "TMDB" ? "badge-primary" : "badge-neutral"}`}
+      data-tip={t("Metadata source")}
+    >
       <HeroIcon name="circle-stack" className="w-3 h-3 mr-1" />
       {source}
     </span>
@@ -445,7 +511,9 @@ function LibraryPathModal({
   const [name, setName] = useState(existing?.name ?? "");
   const [path, setPath] = useState(existing?.path ?? "");
   const [type, setType] = useState(existing?.type ?? "movies");
-  const [scan, setScan] = useState(existing?.scan_interval == null ? "" : String(existing.scan_interval));
+  const [scan, setScan] = useState(
+    existing?.scan_interval == null ? "" : String(existing.scan_interval),
+  );
   const [source, setSource] = useState(existing?.tv_metadata_source ?? "tvdb");
   const [monitored, setMonitored] = useState(existing?.monitored ?? true);
   const [autoImport, setAutoImport] = useState(existing?.auto_import ?? false);
@@ -454,7 +522,9 @@ function LibraryPathModal({
   const [writeNfo, setWriteNfo] = useState(existing?.write_nfo ?? false);
   const [defMovies, setDefMovies] = useState(existing?.default_for_movies ?? false);
   const [defSeries, setDefSeries] = useState(existing?.default_for_series ?? false);
-  const [categoryPaths, setCategoryPaths] = useState<Record<string, string>>(existing?.category_paths ?? {});
+  const [categoryPaths, setCategoryPaths] = useState<Record<string, string>>(
+    existing?.category_paths ?? {},
+  );
   const [failure, setFailure] = useState<Failure | null>(null);
 
   const categories = CATEGORIES[type] ?? [];
@@ -476,7 +546,9 @@ function LibraryPathModal({
         default_for_movies: isMovies && defMovies,
         default_for_series: isSeries && defSeries,
         category_paths: Object.fromEntries(
-          Object.entries(categoryPaths).filter(([k, v]) => categories.includes(k) && v.trim() !== ""),
+          Object.entries(categoryPaths).filter(
+            ([k, v]) => categories.includes(k) && v.trim() !== "",
+          ),
         ),
       };
       if (isSeries) body.tv_metadata_source = source;
@@ -518,7 +590,12 @@ function LibraryPathModal({
         <span className="block text-sm font-medium">{label}</span>
         <span className="block text-xs text-base-content/50">{hint}</span>
       </span>
-      <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={value} onChange={(e) => set(e.target.checked)} />
+      <input
+        type="checkbox"
+        className="toggle toggle-primary toggle-sm"
+        checked={value}
+        onChange={(e) => set(e.target.checked)}
+      />
     </label>
   );
 
@@ -551,7 +628,11 @@ function LibraryPathModal({
               className="input input-bordered w-full"
               value={name}
               maxLength={60}
-              placeholder={path ? (path.replace(/\/+$/, "").split("/").pop() || path) : t("Defaults to the folder name")}
+              placeholder={
+                path
+                  ? path.replace(/\/+$/, "").split("/").pop() || path
+                  : t("Defaults to the folder name")
+              }
               onChange={(e) => setName(e.target.value)}
             />
           </label>
@@ -576,7 +657,11 @@ function LibraryPathModal({
           <div className="col-span-6 md:col-span-2">
             <label className="form-control w-full">
               <span className="label-text mb-1 block">{t.pt("library type", "Type")}</span>
-              <select className="select select-bordered w-full" value={type} onChange={(e) => setType(e.target.value)}>
+              <select
+                className="select select-bordered w-full"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
                 <option value="movies">{t("Movies")}</option>
                 <option value="series">{t("TV Shows")}</option>
                 <option value="mixed">{t("Mixed")}</option>
@@ -588,7 +673,11 @@ function LibraryPathModal({
         <div>
           <label className="form-control w-full">
             <span className="label-text mb-1 block">{t("Automatic scanning")}</span>
-            <select className="select select-bordered w-full" value={scan} onChange={(e) => setScan(e.target.value)}>
+            <select
+              className="select select-bordered w-full"
+              value={scan}
+              onChange={(e) => setScan(e.target.value)}
+            >
               {scanOptions.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -606,7 +695,11 @@ function LibraryPathModal({
           <div>
             <label className="form-control w-full">
               <span className="label-text mb-1 block">{t("TV Metadata Source")}</span>
-              <select className="select select-bordered w-full" value={source} onChange={(e) => setSource(e.target.value)}>
+              <select
+                className="select select-bordered w-full"
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
                 <option value="tvdb">TheTVDB</option>
                 <option value="tmdb">TMDB</option>
               </select>
@@ -620,17 +713,37 @@ function LibraryPathModal({
         <div className="divider my-1" />
         <div className="text-sm font-medium text-base-content/80">{t("Options")}</div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {toggle(t("Auto Import"), t("Let background scans import confident matches"), autoImport, setAutoImport)}
-          {toggle(t("Auto Organize"), t("Sort into category folders"), autoOrganize, setAutoOrganize)}
+          {toggle(
+            t("Auto Import"),
+            t("Let background scans import confident matches"),
+            autoImport,
+            setAutoImport,
+          )}
+          {toggle(
+            t("Auto Organize"),
+            t("Sort into category folders"),
+            autoOrganize,
+            setAutoOrganize,
+          )}
           {isMovies && (
             <label className="flex items-center gap-2">
-              <input type="checkbox" className="checkbox checkbox-sm" checked={defMovies} onChange={(e) => setDefMovies(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="checkbox checkbox-sm"
+                checked={defMovies}
+                onChange={(e) => setDefMovies(e.target.checked)}
+              />
               <span className="text-sm">{t("Default library for movies")}</span>
             </label>
           )}
           {isSeries && (
             <label className="flex items-center gap-2">
-              <input type="checkbox" className="checkbox checkbox-sm" checked={defSeries} onChange={(e) => setDefSeries(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="checkbox checkbox-sm"
+                checked={defSeries}
+                onChange={(e) => setDefSeries(e.target.checked)}
+              />
               <span className="text-sm">{t("Default library for series")}</span>
             </label>
           )}

@@ -5,17 +5,17 @@ import { AppLink, cx, navActive } from "../components/AppLink";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { sectionsQuery } from "../features/collections/api";
-import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
 import type { PluginPageLink } from "../features/plugins/api";
+import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
 import { useT } from "../i18n";
-import { ADMIN_HUBS, hubLandingPath, hubLabel, pageForPath } from "./adminNav";
-import { type User, atLeast, canEditMedia } from "./auth";
+import { ADMIN_HUBS, hubLabel, hubLandingPath, pageForPath } from "./adminNav";
+import { atLeast, canEditMedia, type User } from "./auth";
 import {
   type ExecutingJob,
   JOB_SHOW_AFTER_MS,
   type NavCounts,
-  type ShellFlags,
   pluginPagesQuery,
+  type ShellFlags,
   visibleJobs,
   workerName,
 } from "./navData";
@@ -246,7 +246,10 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
           <HeroIcon name="hero-chevron-up-down" className="w-4 h-4 opacity-60" />
         </div>
 
-        <div tabIndex={0} className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg">
+        <div
+          tabIndex={0}
+          className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg"
+        >
           <div className="px-3 py-2">
             <div className="text-sm font-semibold truncate">{name}</div>{" "}
             {me.email && <div className="text-xs text-base-content/60 truncate">{me.email}</div>}
@@ -287,8 +290,7 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
           <div className="my-1 border-t border-base-content/10"></div>
 
           <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-            <span className="text-sm">{t("Theme")}</span>{" "}
-            <ThemeToggle id="theme-toggle-account" />
+            <span className="text-sm">{t("Theme")}</span> <ThemeToggle id="theme-toggle-account" />
           </div>
 
           <ul className="menu w-full p-0">
@@ -339,7 +341,10 @@ export function Sidebar({
   const health = useHealthAlerts(admin);
   return (
     <aside className="flex flex-col w-64 h-full bg-base-300">
-      <div id="sidebar-brand" className="px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-base-300">
+      <div
+        id="sidebar-brand"
+        className="px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] border-b border-base-300"
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src="/images/logo.svg" alt="" className="w-8 h-8" />
@@ -368,7 +373,13 @@ export function Sidebar({
           <NavItem id="nav-home" path="/" icon="hero-home" label={t("Home")} exact />
           <NavItem id="nav-discover" path="/discover" icon="hero-sparkles" label={t("Discover")} />
           {me.role === "guest" && (
-            <NavItem id="nav-my-requests" path="/requests" icon="hero-queue-list" label={t("My Requests")} exact />
+            <NavItem
+              id="nav-my-requests"
+              path="/requests"
+              icon="hero-queue-list"
+              label={t("My Requests")}
+              exact
+            />
           )}
 
           <NavTitle
@@ -393,7 +404,13 @@ export function Sidebar({
             count={counts.movies ?? 0}
             countId="nav-movie-count"
           />
-          <NavItem path="/tv" icon="hero-tv" label={t("TV Shows")} count={counts.tv ?? 0} countId="nav-tv-count" />
+          <NavItem
+            path="/tv"
+            icon="hero-tv"
+            label={t("TV Shows")}
+            count={counts.tv ?? 0}
+            countId="nav-tv-count"
+          />
           <SectionItems />
           <NavItem path="/collections" icon="hero-folder" label={t("Collections")} />
           <NavItem path="/calendar" icon="hero-calendar" label={t("Calendar")} />

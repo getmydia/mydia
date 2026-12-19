@@ -23,14 +23,16 @@ export const collectionsRoutes = (parent: AnyRoute) => [
     getParentRoute: () => parent,
     path: "/sections/$id",
     // The `/movies` listing's search, filters and sort (no library filter).
-    validateSearch: (s: Record<string, unknown>) => toSearch({ ...parseParams(s, "movies"), library: null }),
+    validateSearch: (s: Record<string, unknown>) =>
+      toSearch({ ...parseParams(s, "movies"), library: null }),
     component: SectionPage,
   }),
   createRoute({
     getParentRoute: () => parent,
     path: "/admin/smart-space",
     beforeLoad: requireAuth("admin"),
-    validateSearch: (s: Record<string, unknown>): { tab?: "kept" } => (s.tab === "kept" ? { tab: "kept" } : {}),
+    validateSearch: (s: Record<string, unknown>): { tab?: "kept" } =>
+      s.tab === "kept" ? { tab: "kept" } : {},
     component: SmartSpacePage,
   }),
 ];

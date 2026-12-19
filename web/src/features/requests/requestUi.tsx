@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
-import { type TimeDisplay, formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import { Modal } from "../accounts/adminUi";
+import { formatDisplay, type TimeDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import { Icon } from "../system/icons";
 import type { MediaRequestView, RequestMediaType, RequestStatus, RequestUserView } from "./api";
 
@@ -54,7 +54,11 @@ export function isDetailable(request: MediaRequestView): boolean {
   return request.tmdb_id != null || request.tvdb_id != null;
 }
 
-export function formatRequestDate(t: T, iso: string | null | undefined, display: TimeDisplay): string {
+export function formatRequestDate(
+  t: T,
+  iso: string | null | undefined,
+  display: TimeDisplay,
+): string {
   if (!iso) return t("N/A");
   return formatDisplay(iso, "datetime", display);
 }
@@ -90,26 +94,40 @@ export function RequestDetailModal({
               <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
                 {statusLabel(t, request.status)}
               </span>
-              <span className="badge badge-sm badge-ghost">{mediaTypeLabel(t, request.media_type)}</span>
-              {request.year != null && <span className="badge badge-sm badge-outline">{request.year}</span>}
+              <span className="badge badge-sm badge-ghost">
+                {mediaTypeLabel(t, request.media_type)}
+              </span>
+              {request.year != null && (
+                <span className="badge badge-sm badge-outline">{request.year}</span>
+              )}
             </div>
             {request.original_title && request.original_title !== request.title && (
               <p className="text-sm text-base-content/70">{request.original_title}</p>
             )}
             <div className="flex flex-wrap gap-2 text-xs text-base-content/70">
-              {request.tmdb_id != null && <span className="badge badge-xs badge-outline">TMDB: {request.tmdb_id}</span>}
-              {request.tvdb_id != null && <span className="badge badge-xs badge-outline">TVDB: {request.tvdb_id}</span>}
-              {request.imdb_id && <span className="badge badge-xs badge-outline">IMDB: {request.imdb_id}</span>}
+              {request.tmdb_id != null && (
+                <span className="badge badge-xs badge-outline">TMDB: {request.tmdb_id}</span>
+              )}
+              {request.tvdb_id != null && (
+                <span className="badge badge-xs badge-outline">TVDB: {request.tvdb_id}</span>
+              )}
+              {request.imdb_id && (
+                <span className="badge badge-xs badge-outline">IMDB: {request.imdb_id}</span>
+              )}
             </div>
             <p className="text-sm text-base-content/70">
-              {t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at, display) })}
+              {t("Requested on %{date}", {
+                date: formatRequestDate(t, request.inserted_at, display),
+              })}
             </p>
           </div>
         </div>
 
         {request.requester_notes && (
           <div className="rounded-lg bg-base-200 p-3 text-sm">
-            <div className="font-semibold text-xs text-base-content/70 mb-1">{t("Requester Notes")}</div>
+            <div className="font-semibold text-xs text-base-content/70 mb-1">
+              {t("Requester Notes")}
+            </div>
             <p>{request.requester_notes}</p>
           </div>
         )}
@@ -131,7 +149,11 @@ export function RequestDetailModal({
             {t("Close")}
           </button>
           {request.media_item_id && (
-            <Link to="/media/$id" params={{ id: request.media_item_id }} className="btn btn-primary">
+            <Link
+              to="/media/$id"
+              params={{ id: request.media_item_id }}
+              className="btn btn-primary"
+            >
               <Icon name="arrow-right-circle" className="h-4 w-4" />
               {t("View in Library")}
             </Link>

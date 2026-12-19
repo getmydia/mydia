@@ -12,18 +12,52 @@ import { HeroIcon } from "./heroicon";
  * replaces this file with the shared components.
  */
 
-type HubKey = "quality" | "custom_formats" | "clients" | "indexers" | "library_paths" | "path_mappings" | "subtitle_providers" | "media_servers" | "storage_backends";
+type HubKey =
+  | "quality"
+  | "custom_formats"
+  | "clients"
+  | "indexers"
+  | "library_paths"
+  | "path_mappings"
+  | "subtitle_providers"
+  | "media_servers"
+  | "storage_backends";
 
 const CONFIGURATION_TABS: { key: HubKey; icon: string; path: string; label: string }[] = [
   { key: "quality", icon: "sparkles", path: "/admin/quality", label: "Quality" },
-  { key: "custom_formats", icon: "language", path: "/admin/custom-formats", label: "Custom Formats" },
+  {
+    key: "custom_formats",
+    icon: "language",
+    path: "/admin/custom-formats",
+    label: "Custom Formats",
+  },
   { key: "clients", icon: "arrow-down-tray", path: "/admin/clients", label: "Clients" },
   { key: "indexers", icon: "magnifying-glass", path: "/admin/indexers", label: "Indexers" },
   { key: "library_paths", icon: "folder", path: "/admin/library-paths", label: "Library" },
-  { key: "path_mappings", icon: "arrows-right-left", path: "/admin/path-mappings", label: "Path Mappings" },
-  { key: "subtitle_providers", icon: "chat-bubble-bottom-center-text", path: "/admin/subtitle-providers", label: "Subtitle Providers" },
-  { key: "media_servers", icon: "server-stack", path: "/admin/media-servers", label: "Media Servers" },
-  { key: "storage_backends", icon: "circle-stack", path: "/admin/storage-backends", label: "Storage" },
+  {
+    key: "path_mappings",
+    icon: "arrows-right-left",
+    path: "/admin/path-mappings",
+    label: "Path Mappings",
+  },
+  {
+    key: "subtitle_providers",
+    icon: "chat-bubble-bottom-center-text",
+    path: "/admin/subtitle-providers",
+    label: "Subtitle Providers",
+  },
+  {
+    key: "media_servers",
+    icon: "server-stack",
+    path: "/admin/media-servers",
+    label: "Media Servers",
+  },
+  {
+    key: "storage_backends",
+    icon: "circle-stack",
+    path: "/admin/storage-backends",
+    label: "Storage",
+  },
 ];
 
 const DESCRIPTIONS: Record<HubKey, string> = {
@@ -70,14 +104,20 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={pagesLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={pagesLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {CONFIGURATION_TABS.map((tab) => (
           <Link
             key={tab.key}
             id={`admin-tab-${tab.key}`}
             to={tab.path}
             aria-current={tab.key === page ? "page" : undefined}
-            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""].join(" ").trim()}
+            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""]
+              .join(" ")
+              .trim()}
           >
             <HeroIcon name={`hero-${tab.icon}`} className="size-4 hidden 2xl:inline-block" />
             {t(tab.label)}
@@ -197,7 +237,10 @@ export function AdminList<T>({
     );
   }
   return (
-    <div id={id} className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300">
+    <div
+      id={id}
+      className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300"
+    >
       {items.map(row)}
     </div>
   );
@@ -227,8 +270,12 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">{title}</div>
-          {descriptor != null && <div className="text-xs opacity-60 mt-1 truncate">{descriptor}</div>}
+          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">
+            {title}
+          </div>
+          {descriptor != null && (
+            <div className="text-xs opacity-60 mt-1 truncate">{descriptor}</div>
+          )}
           {details != null && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
         {(badges != null || actions != null) && (
@@ -287,12 +334,19 @@ export function RowAction({
       disabled={disabled || loading}
       onClick={onClick}
     >
-      {loading ? <span className="loading loading-spinner loading-xs" /> : <HeroIcon name={icon} className="w-4 h-4" />}
+      {loading ? (
+        <span className="loading loading-spinner loading-xs" />
+      ) : (
+        <HeroIcon name={icon} className="w-4 h-4" />
+      )}
     </button>
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );
@@ -304,7 +358,10 @@ export function RowAction({
 export function EnvLockBadge({ tip }: { tip?: string }) {
   const t = useT();
   return (
-    <span className="badge badge-primary badge-xs tooltip gap-1" data-tip={tip ?? t("Configured via environment variables (read-only)")}>
+    <span
+      className="badge badge-primary badge-xs tooltip gap-1"
+      data-tip={tip ?? t("Configured via environment variables (read-only)")}
+    >
       <HeroIcon name="hero-lock-closed" className="w-3 h-3" /> ENV
     </span>
   );

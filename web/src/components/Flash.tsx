@@ -85,7 +85,11 @@ export function FlashGroup({ id = "flash-group" }: { id?: string }) {
   const info = all.find((e) => e.kind === "info");
   const error = all.find((e) => e.kind === "error");
   return (
-    <div id={id} aria-live="polite" className="toast toast-top toast-end z-[1000] pointer-events-none">
+    <div
+      id={id}
+      aria-live="polite"
+      className="toast toast-top toast-end z-[1000] pointer-events-none"
+    >
       {info && <Toast key={info.seq} entry={info} />}
       {error && <Toast key={error.seq} entry={error} />}
     </div>

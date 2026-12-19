@@ -18,7 +18,8 @@ export function Root() {
   const bootstrap = useBootstrap();
   const prefs = me.data?.preferences;
   const instanceDefault = bootstrap.data?.default_locale ?? "en";
-  const preference = typeof prefs?.interface_language === "string" ? prefs.interface_language : "auto";
+  const preference =
+    typeof prefs?.interface_language === "string" ? prefs.interface_language : "auto";
 
   useEffect(() => {
     const browser = typeof navigator !== "undefined" ? navigator.languages : [];

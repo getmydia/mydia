@@ -17,14 +17,16 @@ export function AppLink({
   const router = useRouter();
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
     e.preventDefault();
     void router.navigate({ href: to });
   };
   return <a href={to} onClick={click} {...rest} />;
 }
 
-type SystemPage = "status" | "dashboard" | "settings" | "users" | "api_keys" | "remote_access" | "plugins";
+type SystemPage =
+  "status" | "dashboard" | "settings" | "users" | "api_keys" | "remote_access" | "plugins";
 
 // `MydiaWeb.AdminNav` entries of the System hub, in sidebar order.
 // SIMPLIFIED(page:/admin/plugins): Elixir hides Dashboard and Remote Access when `Mydia.Player.enabled?()` is off; the SPA has no flag for it yet, so both always show (as the sidebar's Dashboard link does).
@@ -85,14 +87,20 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={pagesLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={pagesLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {SYSTEM_PAGES.map((tab) => (
           <AppLink
             key={tab.key}
             id={`admin-tab-${tab.key}`}
             to={tab.path}
             aria-current={tab.key === page ? "page" : undefined}
-            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""].filter(Boolean).join(" ")}
+            className={["tab gap-1.5 whitespace-nowrap", tab.key === page ? "tab-active" : ""]
+              .filter(Boolean)
+              .join(" ")}
           >
             <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" />
             {labels[tab.key]}
@@ -173,7 +181,10 @@ export function AdminSection({
   return (
     <section id={id} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id ? `${id}-title` : undefined} className="text-lg font-semibold flex items-center gap-2">
+        <h2
+          id={id ? `${id}-title` : undefined}
+          className="text-lg font-semibold flex items-center gap-2"
+        >
           <HeroIcon name={icon} className="w-5 h-5 opacity-60" />
           {title}
           {count ? <span className="badge badge-ghost">{count}</span> : null}
@@ -205,7 +216,10 @@ export function AdminList({
     );
   }
   return (
-    <div id={id} className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300">
+    <div
+      id={id}
+      className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300"
+    >
       {children}
     </div>
   );
@@ -231,7 +245,9 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">{title}</div>
+          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">
+            {title}
+          </div>
           {details && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
         {(badges || actions) && (
@@ -258,7 +274,15 @@ type RowActionProps = {
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title">;
 
 /** `row_action/1`: an icon-only action; a disabled one with a reason sits in a tooltip. */
-export function RowAction({ icon, title, disabled, disabledReason, destructive, className, ...rest }: RowActionProps) {
+export function RowAction({
+  icon,
+  title,
+  disabled,
+  disabledReason,
+  destructive,
+  className,
+  ...rest
+}: RowActionProps) {
   const button = (
     <button
       type="button"
@@ -279,7 +303,10 @@ export function RowAction({ icon, title, disabled, disabledReason, destructive, 
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );
@@ -344,7 +371,11 @@ export function AdminTable<T>({
           {rows.map((row) => (
             <tr key={rowId(row)} id={rowId(row)} className="max-sm:block max-sm:px-3 max-sm:py-2">
               {columns.map((col) => (
-                <td key={col.label} data-label={col.label} className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}>
+                <td
+                  key={col.label}
+                  data-label={col.label}
+                  className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}
+                >
                   <div className="min-w-0 break-words">{col.cell(row)}</div>
                 </td>
               ))}

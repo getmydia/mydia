@@ -100,7 +100,9 @@ export function humanizeSkip(t: Translate, reason: string): string {
         "Every user mapping on this server was paused, so there was nobody to sync. Press Accounts to review them.",
       );
     case "seeding_links":
-      return t("Linking this server's accounts to Mydia users. Sync runs again once that finishes.");
+      return t(
+        "Linking this server's accounts to Mydia users. Sync runs again once that finishes.",
+      );
     case "no_matching_users":
       return t(
         "Nothing new was linked. Either no account matched a Mydia username, or the ones that did are already mapped. Press Accounts to check.",
@@ -114,7 +116,9 @@ export function humanizeSkip(t: Translate, reason: string): string {
     case "link_identity_missing":
       return t("A user mapping is missing its account on this server. Press Accounts to fix it.");
     case "link_not_found":
-      return t("The user mapping used for this run was deleted. Press Accounts to map the user again.");
+      return t(
+        "The user mapping used for this run was deleted. Press Accounts to map the user again.",
+      );
     case "missing_user_token":
       return t(
         "A user mapping has no token of its own, so the sync would have read the server owner's account. Press Accounts and save the mapping again to mint one.",
@@ -127,7 +131,8 @@ export function humanizeSkip(t: Translate, reason: string): string {
 }
 
 export function runCounts(run: SyncRunView): { imported: number; exported: number } {
-  const counts = run.counts && typeof run.counts === "object" ? (run.counts as Record<string, unknown>) : {};
+  const counts =
+    run.counts && typeof run.counts === "object" ? (run.counts as Record<string, unknown>) : {};
   const num = (key: string) => {
     const value = counts[key];
     return typeof value === "number" ? value : 0;
@@ -182,6 +187,10 @@ export function lastSyncedAt(settings: unknown): string | null {
   return null;
 }
 
-export function userDisplayLabel(user: { display_name?: string | null; username?: string | null; email?: string | null }): string {
+export function userDisplayLabel(user: {
+  display_name?: string | null;
+  username?: string | null;
+  email?: string | null;
+}): string {
   return user.display_name || user.username || user.email || "";
 }

@@ -21,7 +21,9 @@ test("picks_first_playable_candidate", async () => {
   expect((await pickCandidate(list, supported))?.strategy).toBe("REMUX");
   expect(tried).toHaveLength(2);
   // TRANSCODE is always taken, unprobed; an empty list has nothing.
-  expect((await pickCandidate([candidate("TRANSCODE", "x")], async () => false))?.strategy).toBe("TRANSCODE");
+  expect((await pickCandidate([candidate("TRANSCODE", "x")], async () => false))?.strategy).toBe(
+    "TRANSCODE",
+  );
   expect(await pickCandidate([candidate("DIRECT_PLAY", "x")], async () => false)).toBeNull();
   expect(await pickCandidate([], async () => true)).toBeNull();
 });

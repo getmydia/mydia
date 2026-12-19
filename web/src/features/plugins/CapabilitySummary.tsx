@@ -26,7 +26,11 @@ export function CapabilitySummaryView({ id, summary }: { id: string; summary: Ca
           </h4>
           <ul className="mt-1 ml-6 space-y-0.5 text-sm">
             {group.lines.map((line, index) => (
-              <li key={index} className="flex items-center gap-2" data-new={line.isNew ? "true" : undefined}>
+              <li
+                key={index}
+                className="flex items-center gap-2"
+                data-new={line.isNew ? "true" : undefined}
+              >
                 <span>{line.label}</span>
                 {line.isNew && <span className="badge badge-warning badge-sm">{t("New")}</span>}
               </li>

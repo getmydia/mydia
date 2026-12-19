@@ -6,11 +6,7 @@ import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { episodeCode } from "../library/dateNames";
 import { useDebouncedValue } from "../library/useDebouncedValue";
-import {
-  type DownloadView,
-  StatusFailure,
-  rematchDownload,
-} from "./api";
+import { type DownloadView, rematchDownload, StatusFailure } from "./api";
 import type { Translate } from "./format";
 
 type Row = components["schemas"]["LibraryRow"];
@@ -36,12 +32,7 @@ export function seedRematchQuery(title: string): string {
       token,
     ),
   );
-  const picked =
-    stop > 0
-      ? tokens.slice(0, stop)
-      : stop === 0
-        ? [tokens[0]!]
-        : tokens;
+  const picked = stop > 0 ? tokens.slice(0, stop) : stop === 0 ? [tokens[0]!] : tokens;
   const titleText = picked.join(" ").trim();
   return titleText || raw;
 }
@@ -101,7 +92,11 @@ export function RematchDialog({
   const [type, setType] = useState<MediaType>(() => seedRematchType(download));
   const debounced = useDebouncedValue(query, 300);
   const trimmed = debounced.trim();
-  const [selected, setSelected] = useState<{ id: string; title: string; episodes: Episode[] } | null>(null);
+  const [selected, setSelected] = useState<{
+    id: string;
+    title: string;
+    episodes: Episode[];
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,7 +113,8 @@ export function RematchDialog({
       const { data, error, response } = await api.GET("/api/v1/library/items", {
         params: { query: { type, q: trimmed, limit: RESULT_LIMIT } },
       });
-      if (error || !response.ok || !data) throw new Error("could not search the library", { cause: error });
+      if (error || !response.ok || !data)
+        throw new Error("could not search the library", { cause: error });
       return data.rows;
     },
   });
@@ -165,7 +161,8 @@ export function RematchDialog({
       const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
         params: { path: { id: item.id } },
       });
-      if (error || !response.ok || !data) throw new Error("could not load episodes", { cause: error });
+      if (error || !response.ok || !data)
+        throw new Error("could not load episodes", { cause: error });
       const episodes = sortEpisodes(data.seasons.flatMap((season) => season.episodes));
       setSelected({ id: item.id, title: item.title, episodes });
     } catch {
@@ -188,7 +185,9 @@ export function RematchDialog({
             {t("This download imported one file, so it maps to a single episode.")}
           </p>
           {selected.episodes.length === 0 && (
-            <div className="mt-2 text-sm text-base-content/50">{t("No episodes found for this show.")}</div>
+            <div className="mt-2 text-sm text-base-content/50">
+              {t("No episodes found for this show.")}
+            </div>
           )}
           {error && (
             <p id="match-dialog-error" role="alert" className="alert alert-error mt-3 text-sm">
@@ -255,7 +254,10 @@ export function RematchDialog({
             </p>
           )}
 
-          <div id="match-dialog-results" className="mt-2 flex max-h-64 flex-col gap-1 overflow-y-auto">
+          <div
+            id="match-dialog-results"
+            className="mt-2 flex max-h-64 flex-col gap-1 overflow-y-auto"
+          >
             {search.isFetching && <span className="loading loading-spinner loading-sm mx-auto" />}
             {rows.map((item) => (
               <div key={item.id} className="flex items-center gap-1">
@@ -268,7 +270,9 @@ export function RematchDialog({
                 >
                   <span className="font-medium">{item.title}</span>
                   {item.year && <span className="text-base-content/60">({item.year})</span>}
-                  <span className="badge badge-outline badge-xs">{type === "tv_show" ? t("TV") : t("Movie")}</span>
+                  <span className="badge badge-outline badge-xs">
+                    {type === "tv_show" ? t("TV") : t("Movie")}
+                  </span>
                 </button>
               </div>
             ))}

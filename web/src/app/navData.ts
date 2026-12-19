@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
-import { type Role, atLeast, canEditMedia } from "./auth";
+import { atLeast, canEditMedia, type Role } from "./auth";
 import { registerEventInvalidations } from "./events";
 
 /**
@@ -46,7 +46,9 @@ export const libraryCountsQuery = queryOptions({
 const activeDownloadsQuery = queryOptions({
   queryKey: ["nav", "downloads-active"],
   queryFn: async (): Promise<number> => {
-    const { data, error } = await api.GET("/api/v1/downloads/", { params: { query: { filter: "active" } } });
+    const { data, error } = await api.GET("/api/v1/downloads/", {
+      params: { query: { filter: "active" } },
+    });
     if (error || !data) throw new Error("could not load active downloads", { cause: error });
     return data.data.length;
   },
@@ -82,7 +84,9 @@ const pendingRequestsQuery = queryOptions({
 const executingJobsQuery = queryOptions({
   queryKey: ["nav", "jobs-executing"],
   queryFn: async (): Promise<ExecutingJob[]> => {
-    const { data, error } = await api.GET("/api/v1/system/jobs", { params: { query: { limit: 1 } } });
+    const { data, error } = await api.GET("/api/v1/system/jobs", {
+      params: { query: { limit: 1 } },
+    });
     if (error || !data) throw new Error("could not load jobs", { cause: error });
     return data.executing;
   },
@@ -124,7 +128,8 @@ export const pluginPagesQuery = queryOptions({
   queryKey: ["plugins", "pages"],
   queryFn: async () => {
     const { data, error, response } = await api.GET("/api/v1/plugins/pages");
-    if (!response.ok || error || !data) throw new Error("could not load plugin pages", { cause: error });
+    if (!response.ok || error || !data)
+      throw new Error("could not load plugin pages", { cause: error });
     return data;
   },
   staleTime: 30_000,

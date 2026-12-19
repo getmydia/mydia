@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { posterUrl } from "../../app/media";
 import { useMe } from "../../app/auth";
+import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import type { Item } from "./DiscoverParts";
@@ -51,37 +51,43 @@ export function AddConfigModal({
     retry: false,
   });
 
-  const libraries = useMemo(
-    () => {
-      const allowed = mediaType === "movie" ? ["movies", "mixed"] : ["series", "mixed"];
-      return (libraryOptions.data ?? []).filter((o) => allowed.includes(o.type));
-    },
-    [libraryOptions.data, mediaType],
-  );
+  const libraries = useMemo(() => {
+    const allowed = mediaType === "movie" ? ["movies", "mixed"] : ["series", "mixed"];
+    return (libraryOptions.data ?? []).filter((o) => allowed.includes(o.type));
+  }, [libraryOptions.data, mediaType]);
   const profiles = qualityProfiles.data ?? [];
 
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
-  const [monitored, setMonitored] = useState(() => (typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true));
-  const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(() => {
-    const value = prefs.add_season_monitoring;
-    return value === "first" || value === "future" || value === "none" ? value : "all";
-  });
+  const [monitored, setMonitored] = useState(() =>
+    typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true,
+  );
+  const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
+    () => {
+      const value = prefs.add_season_monitoring;
+      return value === "first" || value === "future" || value === "none" ? value : "all";
+    },
+  );
   const [searchOnAdd, setSearchOnAdd] = useState(() =>
     typeof prefs.add_search_on_add === "boolean" ? prefs.add_search_on_add : true,
   );
 
   useEffect(() => {
     if (libraryPathId || libraries.length === 0) return;
-    const prefKey = mediaType === "movie" ? "add_movie_library_path_id" : "add_series_library_path_id";
+    const prefKey =
+      mediaType === "movie" ? "add_movie_library_path_id" : "add_series_library_path_id";
     const preferred = typeof prefs[prefKey] === "string" ? (prefs[prefKey] as string) : null;
-    const chosen = preferred && libraries.some((l) => l.id === preferred) ? preferred : libraries[0]!.id;
+    const chosen =
+      preferred && libraries.some((l) => l.id === preferred) ? preferred : libraries[0]!.id;
     setLibraryPathId(chosen);
   }, [libraryPathId, libraries, mediaType, prefs]);
 
   useEffect(() => {
     if (qualityProfileId || profiles.length === 0) return;
-    const preferred = typeof prefs.add_quality_profile_id === "string" ? (prefs.add_quality_profile_id as string) : null;
+    const preferred =
+      typeof prefs.add_quality_profile_id === "string"
+        ? (prefs.add_quality_profile_id as string)
+        : null;
     const chosen =
       (preferred && profiles.find((p) => p.id === preferred)?.id) ||
       profiles.find((p) => p.is_default)?.id ||
@@ -112,7 +118,9 @@ export function AddConfigModal({
           </div>
           <div className="min-w-0 flex-1">
             <h4 className="text-base font-bold">{title}</h4>
-            <p className="text-sm text-base-content/70">{item.year != null ? String(item.year) : t("N/A")}</p>
+            <p className="text-sm text-base-content/70">
+              {item.year != null ? String(item.year) : t("N/A")}
+            </p>
             {overview && (
               <p
                 id="add-config-preview-overview"
@@ -147,7 +155,9 @@ export function AddConfigModal({
             {libraries.length === 0 ? (
               <div className="alert alert-warning">
                 <HeroIcon name="exclamation-triangle" className="h-5 w-5" />
-                <span>{t("No library paths configured. Please configure a library path first.")}</span>
+                <span>
+                  {t("No library paths configured. Please configure a library path first.")}
+                </span>
               </div>
             ) : (
               <select
@@ -217,7 +227,9 @@ export function AddConfigModal({
                 name="config[season_monitoring]"
                 className="select select-bordered"
                 value={seasonMonitoring}
-                onChange={(e) => setSeasonMonitoring(e.target.value as "all" | "first" | "future" | "none")}
+                onChange={(e) =>
+                  setSeasonMonitoring(e.target.value as "all" | "first" | "future" | "none")
+                }
               >
                 <option value="all">{t("Monitor All Seasons")}</option>
                 <option value="first">{t("Monitor First Season Only")}</option>

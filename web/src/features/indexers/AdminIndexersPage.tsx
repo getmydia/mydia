@@ -2,33 +2,48 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
-import { AdminList, AdminPage, AdminRow, AdminSection, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
-import { CooldownBadge, EngineSection, FlareSolverrModal, FlareSolverrRow, StatsStrip, StatsWindowToggle } from "./AdminParts";
-import { HeroIcon } from "./heroicon";
 import {
-  type IndexerCardigannDefinition,
-  type IndexerListItem,
-  type StatsWindow,
+  CooldownBadge,
+  EngineSection,
+  FlareSolverrModal,
+  FlareSolverrRow,
+  StatsStrip,
+  StatsWindowToggle,
+} from "./AdminParts";
+import {
+  AdminList,
+  AdminPage,
+  AdminRow,
+  AdminSection,
+  EnvLockBadge,
+  RowAction,
+  RowActions,
+} from "./adminChrome";
+import {
   addDefinition,
   cardigannEngineQuery,
-  flaresolverrQuery,
-  searchStatsQuery,
   definitionsQuery,
+  deleteIndexer,
   disableDefinition,
   enableDefinition,
+  flaresolverrQuery,
+  type IndexerCardigannDefinition,
+  type IndexerListItem,
   indexersKeys,
   indexersQuery,
   removeDefinition,
+  type StatsWindow,
+  searchStatsQuery,
   setDefinitionFlaresolverr,
   syncDefinitions,
   testDefinition,
   testIndexer,
   trackersQuery,
-  deleteIndexer,
 } from "./api";
+import { DefinitionConfigModal, LibraryBrowserModal } from "./CardigannLibrary";
+import { HeroIcon } from "./heroicon";
 import { IndexerModal } from "./IndexerModal";
 import {
-  type Translate,
   errorText,
   healthStatusBadgeClass,
   healthStatusLabel,
@@ -36,8 +51,8 @@ import {
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
+  type Translate,
 } from "./presentation";
-import { DefinitionConfigModal, LibraryBrowserModal } from "./CardigannLibrary";
 import { TrackerTermsSection } from "./TrackerTerms";
 import { ConfirmDialog } from "./ui";
 
@@ -50,17 +65,32 @@ function isRuntimeIndexer(id: string) {
   return id.startsWith("runtime::");
 }
 
-function libraryTestFlash(t: Translate, result: { success: boolean; status: string; message: string; response_time_ms?: number | null; error?: string | null }) {
+function libraryTestFlash(
+  t: Translate,
+  result: {
+    success: boolean;
+    status: string;
+    message: string;
+    response_time_ms?: number | null;
+    error?: string | null;
+  },
+) {
   if (result.success && result.status === "degraded") {
     return {
       kind: "error" as const,
-      text: t("%{message} (%{ms}ms)", { message: result.message, ms: result.response_time_ms ?? 0 }),
+      text: t("%{message} (%{ms}ms)", {
+        message: result.message,
+        ms: result.response_time_ms ?? 0,
+      }),
     };
   }
   if (result.success) {
     return {
       kind: "info" as const,
-      text: t("%{message} (%{ms}ms)", { message: result.message, ms: result.response_time_ms ?? 0 }),
+      text: t("%{message} (%{ms}ms)", {
+        message: result.message,
+        ms: result.response_time_ms ?? 0,
+      }),
     };
   }
   return {
@@ -234,7 +264,8 @@ export function AdminIndexersPage() {
   });
 
   const indexerRows = indexers.data ?? [];
-  const loaded = indexers.data !== undefined && definitions.data !== undefined && engine.data !== undefined;
+  const loaded =
+    indexers.data !== undefined && definitions.data !== undefined && engine.data !== undefined;
   const noIndexers =
     indexers.data !== undefined &&
     definitions.data !== undefined &&
@@ -261,7 +292,10 @@ export function AdminIndexersPage() {
             <HeroIcon name="hero-plus" className="w-4 h-4" /> {t("Add Indexer")}
             <HeroIcon name="hero-chevron-down" className="w-3 h-3" />
           </div>
-          <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-200 rounded-box w-64">
+          <ul
+            tabIndex={0}
+            className="dropdown-content z-[1] menu p-2 shadow bg-base-200 rounded-box w-64"
+          >
             <li>
               <button
                 type="button"
@@ -274,7 +308,9 @@ export function AdminIndexersPage() {
                 <HeroIcon name="hero-server" className="w-5 h-5 mt-0.5 opacity-60" />
                 <div className="text-left">
                   <div className="font-medium">{t("Connect to Prowlarr/Jackett")}</div>
-                  <div className="text-xs text-base-content/60">{t("Use an existing indexer aggregator")}</div>
+                  <div className="text-xs text-base-content/60">
+                    {t("Use an existing indexer aggregator")}
+                  </div>
                 </div>
               </button>
             </li>
@@ -352,7 +388,10 @@ export function AdminIndexersPage() {
                   row={(item) => {
                     const runtime = isRuntimeIndexer(item.id);
                     const version = healthVersion(item.health);
-                    const status = item.health.status === "healthy" || item.health.status === "unhealthy" ? item.health.status : "unknown";
+                    const status =
+                      item.health.status === "healthy" || item.health.status === "unhealthy"
+                        ? item.health.status
+                        : "unknown";
                     return (
                       <AdminRow
                         key={item.id}
@@ -366,13 +405,25 @@ export function AdminIndexersPage() {
                         descriptor={<span className="font-mono">{item.base_url}</span>}
                         badges={
                           <>
-                            <span className="badge badge-sm badge-outline">{indexerKindLabel(item.type)}</span>
-                            <span className={`badge badge-sm badge-outline ${item.enabled ? "badge-success" : "badge-ghost"}`}>
+                            <span className="badge badge-sm badge-outline">
+                              {indexerKindLabel(item.type)}
+                            </span>
+                            <span
+                              className={`badge badge-sm badge-outline ${item.enabled ? "badge-success" : "badge-ghost"}`}
+                            >
                               {item.enabled ? t("Enabled") : t("Disabled")}
                             </span>
-                            <span className={`badge badge-sm badge-outline ${healthStatusBadgeClass(status)}`}>
+                            <span
+                              className={`badge badge-sm badge-outline ${healthStatusBadgeClass(status)}`}
+                            >
                               <HeroIcon
-                                name={status === "healthy" ? "hero-check-circle" : status === "unhealthy" ? "hero-x-circle" : "hero-question-mark-circle"}
+                                name={
+                                  status === "healthy"
+                                    ? "hero-check-circle"
+                                    : status === "unhealthy"
+                                      ? "hero-x-circle"
+                                      : "hero-question-mark-circle"
+                                }
                                 className="w-3 h-3 mr-1"
                               />
                               {healthStatusLabel(t, status)}
@@ -380,12 +431,21 @@ export function AdminIndexersPage() {
                             <CooldownBadge indexerId={item.id} until={item.cooldown_until} />
                             {status === "unhealthy" && item.health.error && (
                               <div className="tooltip tooltip-left" data-tip={item.health.error}>
-                                <HeroIcon name="hero-information-circle" className="w-4 h-4 text-error" />
+                                <HeroIcon
+                                  name="hero-information-circle"
+                                  className="w-4 h-4 text-error"
+                                />
                               </div>
                             )}
                             {status === "healthy" && version && (
-                              <div className="tooltip tooltip-left" data-tip={t("Version: %{version}", { version })}>
-                                <HeroIcon name="hero-information-circle" className="w-4 h-4 text-success" />
+                              <div
+                                className="tooltip tooltip-left"
+                                data-tip={t("Version: %{version}", { version })}
+                              >
+                                <HeroIcon
+                                  name="hero-information-circle"
+                                  className="w-4 h-4 text-success"
+                                />
                               </div>
                             )}
                           </>
@@ -396,7 +456,9 @@ export function AdminIndexersPage() {
                               id={`test-indexer-${item.id}`}
                               icon="hero-signal"
                               title={t("Test Connection")}
-                              loading={testConnection.isPending && testConnection.variables === item.id}
+                              loading={
+                                testConnection.isPending && testConnection.variables === item.id
+                              }
                               onClick={() => testConnection.mutate(item.id)}
                             />
                             <RowAction
@@ -411,7 +473,9 @@ export function AdminIndexersPage() {
                               title={t("Delete")}
                               destructive
                               disabled={runtime}
-                              disabledReason={runtime ? t("Cannot delete runtime-configured indexers") : null}
+                              disabledReason={
+                                runtime ? t("Cannot delete runtime-configured indexers") : null
+                              }
                               onClick={() => setDeletingIndexer(item)}
                             />
                           </RowActions>
@@ -461,24 +525,36 @@ export function AdminIndexersPage() {
                     <span className={`badge badge-xs ${libraryTypeBadgeClass(definition.type)}`}>
                       {libraryTypeLabel(t, definition.type)}
                     </span>
-                    {definition.language && <span className="badge badge-xs badge-ghost">{definition.language}</span>}
+                    {definition.language && (
+                      <span className="badge badge-xs badge-ghost">{definition.language}</span>
+                    )}
                   </>
                 }
                 descriptor={definition.description || undefined}
                 badges={
                   <>
-                    {!definition.enabled && <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>}
+                    {!definition.enabled && (
+                      <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>
+                    )}
                     {definition.health_status && definition.health_status !== "unknown" && (
-                      <span className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}>
+                      <span
+                        className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}
+                      >
                         {healthStatusLabel(t, definition.health_status)}
                       </span>
                     )}
                     {needsLibraryConfig(definition) && (
                       <div className="tooltip" data-tip={t("This indexer requires configuration")}>
-                        <HeroIcon name="hero-exclamation-triangle" className="w-4 h-4 text-warning" />
+                        <HeroIcon
+                          name="hero-exclamation-triangle"
+                          className="w-4 h-4 text-warning"
+                        />
                       </div>
                     )}
-                    <div className="tooltip" data-tip={definition.enabled ? t("Disable") : t("Enable")}>
+                    <div
+                      className="tooltip"
+                      data-tip={definition.enabled ? t("Disable") : t("Enable")}
+                    >
                       <input
                         type="checkbox"
                         className="toggle toggle-success toggle-sm"
@@ -512,8 +588,12 @@ export function AdminIndexersPage() {
                             checked={definition.flaresolverr_enabled}
                             aria-label={
                               definition.flaresolverr_enabled
-                                ? t("Disable Cloudflare bypass for %{name}", { name: definition.name })
-                                : t("Enable Cloudflare bypass for %{name}", { name: definition.name })
+                                ? t("Disable Cloudflare bypass for %{name}", {
+                                    name: definition.name,
+                                  })
+                                : t("Enable Cloudflare bypass for %{name}", {
+                                    name: definition.name,
+                                  })
                             }
                             onChange={() => toggleFlaresolverr.mutate(definition)}
                           />

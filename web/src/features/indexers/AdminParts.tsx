@@ -4,14 +4,14 @@ import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { AdminList, AdminRow, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
 import {
-  FLARESOLVERR_KEYS,
   type CardigannEngineStatus,
+  FLARESOLVERR_KEYS,
   type FlareSolverrSummary,
   type FlareSolverrTestResult,
-  type SearchStatsSummary,
-  type StatsWindow,
   flaresolverrSettingsQuery,
   indexersKeys,
+  type SearchStatsSummary,
+  type StatsWindow,
   saveFlaresolverrSetting,
   testFlaresolverr,
 } from "./api";
@@ -37,7 +37,9 @@ export function StatsWindowToggle({
           key={value}
           type="button"
           id={`indexer-stats-window-${value}`}
-          className={["btn btn-xs join-item", window === value ? "btn-active" : ""].join(" ").trim()}
+          className={["btn btn-xs join-item", window === value ? "btn-active" : ""]
+            .join(" ")
+            .trim()}
           aria-pressed={window === value}
           onClick={() => onChange(value)}
         >
@@ -86,7 +88,9 @@ export function StatsStrip({
     engine === "builtin" ? t("Built-in") : engine === "prowlarr" ? t("Prowlarr") : engine;
   return (
     <div id={`indexer-stats-${indexerId}`} className="flex flex-row flex-wrap gap-2">
-      {summaries.length === 0 && <span className="text-xs text-base-content/70">{t("No searches yet")}</span>}
+      {summaries.length === 0 && (
+        <span className="text-xs text-base-content/70">{t("No searches yet")}</span>
+      )}
       {summaries.map((summary) => {
         const percent = successPercent(summary);
         const id = `indexer-stats-${indexerId}-${summary.engine ?? "none"}`;
@@ -106,7 +110,10 @@ export function StatsStrip({
             )}
             <span className="stat py-1 px-3">
               <span className="stat-title text-[11px]">{t("Success")}</span>
-              <span id={`${id}-success`} className={`stat-value text-sm font-semibold ${rateClass(percent)}`}>
+              <span
+                id={`${id}-success`}
+                className={`stat-value text-sm font-semibold ${rateClass(percent)}`}
+              >
                 {percent === null ? t("n/a") : `${percent}%`}
                 <span className={SUFFIX}>
                   {" "}
@@ -123,7 +130,9 @@ export function StatsStrip({
             </span>
             <span className="stat py-1 px-3">
               <span className="stat-title text-[11px]">{t("Results")}</span>
-              <span className="stat-value text-sm font-semibold">{summary.avg_results || t("n/a")}</span>
+              <span className="stat-value text-sm font-semibold">
+                {summary.avg_results || t("n/a")}
+              </span>
             </span>
             <span className="stat py-1 px-3">
               <span className="stat-title text-[11px]">{t("Timeouts")}</span>
@@ -138,7 +147,10 @@ export function StatsStrip({
               <span className="stat-title text-[11px]">{t("Requests")}</span>
               <span id={`${id}-requests`} className="stat-value text-sm font-semibold">
                 {summary.requests}
-                <span className={SUFFIX}> {t("peak %{n}/min", { n: summary.peak_per_minute })}</span>
+                <span className={SUFFIX}>
+                  {" "}
+                  {t("peak %{n}/min", { n: summary.peak_per_minute })}
+                </span>
               </span>
             </span>
             <span className="stat py-1 px-3">
@@ -152,7 +164,10 @@ export function StatsStrip({
             </span>
             <span className="stat py-1 px-3">
               <span className="stat-title text-[11px]">{t("Skipped")}</span>
-              <span id={`${id}-skipped`} className="stat-value text-sm font-semibold text-base-content/50">
+              <span
+                id={`${id}-skipped`}
+                className="stat-value text-sm font-semibold text-base-content/50"
+              >
                 {summary.skipped}
               </span>
             </span>
@@ -164,7 +179,13 @@ export function StatsStrip({
 }
 
 /** `SearchStatsComponents.cooldown_badge/1`: shown while the deadline is in the future. */
-export function CooldownBadge({ indexerId, until }: { indexerId: string; until: string | null | undefined }) {
+export function CooldownBadge({
+  indexerId,
+  until,
+}: {
+  indexerId: string;
+  until: string | null | undefined;
+}) {
   const t = useT();
   if (!until || Date.parse(until) <= Date.now()) return null;
   const time = new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -255,7 +276,9 @@ export function FlareSolverrRow({
           }
           badges={
             <>
-              <span className={`badge badge-sm badge-outline ${fs.enabled ? "badge-success" : "badge-ghost"}`}>
+              <span
+                className={`badge badge-sm badge-outline ${fs.enabled ? "badge-success" : "badge-ghost"}`}
+              >
                 {fs.enabled ? t("Enabled") : t("Disabled")}
               </span>
               {status !== "disabled" && (
@@ -275,8 +298,18 @@ export function FlareSolverrRow({
           }
           actions={
             <RowActions>
-              <RowAction id="flaresolverr-row-test" icon="hero-signal" title={t("Test Connection")} onClick={onTest} />
-              <RowAction id="flaresolverr-row-edit" icon="hero-pencil" title={t("Edit")} onClick={onEdit} />
+              <RowAction
+                id="flaresolverr-row-test"
+                icon="hero-signal"
+                title={t("Test Connection")}
+                onClick={onTest}
+              />
+              <RowAction
+                id="flaresolverr-row-edit"
+                icon="hero-pencil"
+                title={t("Edit")}
+                onClick={onEdit}
+              />
             </RowActions>
           }
         />
@@ -399,26 +432,40 @@ export function EngineSection({ status }: { status: CardigannEngineStatus }) {
                         readOnly
                       />
                       <span className="font-medium whitespace-nowrap">{engine.name}</span>
-                      {engine.key === status.active && <span className="badge badge-success badge-sm">{t("Active")}</span>}
+                      {engine.key === status.active && (
+                        <span className="badge badge-success badge-sm">{t("Active")}</span>
+                      )}
                       {engine.badge && (
-                        <span id={`cardigann-engine-${engine.key}-badge`} className="badge badge-primary badge-sm">
+                        <span
+                          id={`cardigann-engine-${engine.key}-badge`}
+                          className="badge badge-primary badge-sm"
+                        >
                           {engine.badge}
                         </span>
                       )}
                     </div>
-                    <p id={`cardigann-engine-${engine.key}-subline`} className="text-xs opacity-70 grow-0">
+                    <p
+                      id={`cardigann-engine-${engine.key}-subline`}
+                      className="text-xs opacity-70 grow-0"
+                    >
                       {engine.subline}
                     </p>
                     <ul className="text-sm space-y-1">
                       {engine.pros.map((pro) => (
                         <li key={pro} className="flex gap-2">
-                          <HeroIcon name="hero-plus-circle" className="w-4 h-4 text-success shrink-0" />
+                          <HeroIcon
+                            name="hero-plus-circle"
+                            className="w-4 h-4 text-success shrink-0"
+                          />
                           {pro}
                         </li>
                       ))}
                       {engine.cons.map((con) => (
                         <li key={con} className="flex gap-2 opacity-80">
-                          <HeroIcon name="hero-minus-circle" className="w-4 h-4 text-warning shrink-0" />
+                          <HeroIcon
+                            name="hero-minus-circle"
+                            className="w-4 h-4 text-warning shrink-0"
+                          />
                           {con}
                         </li>
                       ))}
@@ -452,7 +499,13 @@ function SourceBadge({ source }: { source: string | undefined }) {
  * settings with their ENV/DB/Default source (env-sourced fields are read-only),
  * and a Test button that probes the URL currently in the form.
  */
-export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; onSaved: (message: string) => void }) {
+export function FlareSolverrModal({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
   const t = useT();
   const queryClient = useQueryClient();
   const settings = useQuery(flaresolverrSettingsQuery());
@@ -492,7 +545,12 @@ export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; o
     onError: (e: Error) => setError(e.message),
   });
 
-  const field = (key: (typeof FLARESOLVERR_KEYS)[number], label: string, type: "checkbox" | "text" | "number", placeholder?: string) => {
+  const field = (
+    key: (typeof FLARESOLVERR_KEYS)[number],
+    label: string,
+    type: "checkbox" | "text" | "number",
+    placeholder?: string,
+  ) => {
     const env = rows?.[key]?.source === "environment_variable";
     return (
       <div className="fieldset mb-2">
@@ -501,7 +559,11 @@ export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; o
             {label}
           </label>
           <SourceBadge source={rows?.[key]?.source} />
-          {env && <span className="text-xs text-base-content/50">{t("read-only (set via environment)")}</span>}
+          {env && (
+            <span className="text-xs text-base-content/50">
+              {t("read-only (set via environment)")}
+            </span>
+          )}
         </div>
         {type === "checkbox" ? (
           <input
@@ -510,7 +572,9 @@ export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; o
             className="checkbox"
             disabled={env}
             checked={form?.[key] === "true"}
-            onChange={(e) => setForm((f) => ({ ...(f ?? {}), [key]: e.target.checked ? "true" : "false" }))}
+            onChange={(e) =>
+              setForm((f) => ({ ...(f ?? {}), [key]: e.target.checked ? "true" : "false" }))
+            }
           />
         ) : (
           <input
@@ -528,7 +592,12 @@ export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; o
   };
 
   return (
-    <Modal id="flaresolverr-modal" title="FlareSolverr" subtitle={t("Cloudflare bypass proxy")} onClose={onClose}>
+    <Modal
+      id="flaresolverr-modal"
+      title="FlareSolverr"
+      subtitle={t("Cloudflare bypass proxy")}
+      onClose={onClose}
+    >
       <form
         id="flaresolverr-form"
         onSubmit={(e) => {
@@ -552,7 +621,10 @@ export function FlareSolverrModal({ onClose, onSaved }: { onClose: () => void; o
         {field("flaresolverr.timeout", t("Timeout (ms)"), "number")}
         {field("flaresolverr.max_timeout", t("Max Timeout (ms)"), "number")}
         {testResult && (
-          <div role="status" className={`alert ${testResult.status === "healthy" ? "alert-success" : "alert-error"} mt-2`}>
+          <div
+            role="status"
+            className={`alert ${testResult.status === "healthy" ? "alert-success" : "alert-error"} mt-2`}
+          >
             {testResult.status === "healthy"
               ? `${t("Healthy")}${testResult.version ? ` (${testResult.version})` : ""}`
               : (testResult.error ?? t("Unhealthy"))}

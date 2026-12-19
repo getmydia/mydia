@@ -18,7 +18,9 @@ export type AdminUser = components["schemas"]["AdminUser"];
 
 const BASE = "/api/v1/media-servers";
 
-async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+async function unwrap<T>(
+  request: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
   const { data, error, response } = await request;
   if (!response.ok) throw new ApiFailure(errorMessage(error), error);
   return data as T;

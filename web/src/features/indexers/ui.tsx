@@ -1,5 +1,5 @@
-import { Modal } from "../accounts/adminUi";
 import { useT } from "../../i18n";
+import { Modal } from "../accounts/adminUi";
 
 export function ConfirmDialog({
   id,

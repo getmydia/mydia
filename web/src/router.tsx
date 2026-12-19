@@ -1,15 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
-  type RouterHistory,
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  type RouterHistory,
 } from "@tanstack/react-router";
+import { requireAuth } from "./app/auth";
 import { RouteLoadError } from "./app/LoadError";
 import { NotFound } from "./app/NotFound";
 import { Root } from "./app/Root";
 import { Shell } from "./app/Shell";
-import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
 import { collectionsRoutes } from "./features/collections/routes";
 import { downloadsRoutes } from "./features/downloads/routes";

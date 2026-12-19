@@ -13,9 +13,13 @@ export const list = (row: Row | undefined): string[] =>
 
 /** `Mydia.Config.Schema.AuthChangeset.oidc_default_roles/0` and `MinimumAvailabilityLabels`, by msgid. */
 function optionLabel(key: string, value: string, t: (msgid: string) => string): string {
-  if (key === "auth.oidc_default_role") return { guest: t("Guest"), readonly: t("Read Only"), user: t("User") }[value] ?? value;
+  if (key === "auth.oidc_default_role")
+    return { guest: t("Guest"), readonly: t("Read Only"), user: t("User") }[value] ?? value;
   if (key === "media.minimum_availability")
-    return { announced: t("Announced"), in_cinemas: t("In cinemas"), released: t("Released") }[value] ?? value;
+    return (
+      { announced: t("Announced"), in_cinemas: t("In cinemas"), released: t("Released") }[value] ??
+      value
+    );
   return value;
 }
 
@@ -29,7 +33,11 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
   if (row.kind === "bool") {
     const on = row.value === true;
     if (!editable) {
-      return <span className={`badge ${on ? "badge-success" : "badge-ghost"}`}>{on ? t("Enabled") : t("Disabled")}</span>;
+      return (
+        <span className={`badge ${on ? "badge-success" : "badge-ghost"}`}>
+          {on ? t("Enabled") : t("Disabled")}
+        </span>
+      );
     }
     return (
       <label className="label cursor-pointer gap-2">
@@ -57,7 +65,10 @@ export function SettingControl({ row, onSave }: { row: Row; onSave: (value: stri
   if (row.kind === "select" && row.options) {
     if (!editable) return <kbd className="kbd kbd-sm">{optionLabel(row.key, value, t)}</kbd>;
     return (
-      <form id={`setting-form-${row.key.replaceAll(".", "-")}`} onSubmit={(e) => e.preventDefault()}>
+      <form
+        id={`setting-form-${row.key.replaceAll(".", "-")}`}
+        onSubmit={(e) => e.preventDefault()}
+      >
         <select
           name={`settings[${row.key}]`}
           aria-label={label}

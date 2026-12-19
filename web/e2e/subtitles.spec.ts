@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("admin_manages_subtitle_providers", async ({ page }) => {
-  const providerRow = (name: string) => page.locator('[id^="subtitle-provider-row-"]').filter({ hasText: name });
+  const providerRow = (name: string) =>
+    page.locator('[id^="subtitle-provider-row-"]').filter({ hasText: name });
   await page.goto("/admin/subtitle-providers");
   await expect(page.getByRole("heading", { level: 1, name: "Configuration" })).toBeVisible();
   await expect(page.locator("#subtitle-providers")).toBeVisible();
@@ -33,12 +34,16 @@ test("admin_manages_subtitle_providers", async ({ page }) => {
   // Editing a built-in stores it as a row, which can then be deleted.
   await relay.getByRole("button", { name: "Edit" }).click();
   // Elixir flashes this (an info flash on the page) as the form opens.
-  await expect(page.getByText("Saving will create a database-managed configuration for this provider")).toBeVisible();
+  await expect(
+    page.getByText("Saving will create a database-managed configuration for this provider"),
+  ).toBeVisible();
   await dialog.getByLabel("Priority").fill("31");
   await dialog.getByRole("button", { name: "Save Provider" }).click();
   await expect(page.getByText("Subtitle provider saved successfully")).toBeVisible();
   const stored = providerRow("Mydia Relay");
-  await expect(stored.getByText("Priority: 31 · Quota: unknown · Circuit: available")).toBeVisible();
+  await expect(
+    stored.getByText("Priority: 31 · Quota: unknown · Circuit: available"),
+  ).toBeVisible();
   await expect(stored.getByText("Default", { exact: true })).toHaveCount(0);
 
   // Leave the shared server as found.

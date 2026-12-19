@@ -2,7 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
-import { type Collection, StatusFailure, allCollectionsQuery, checkStatus, refreshAll } from "./api";
+import {
+  allCollectionsQuery,
+  type Collection,
+  checkStatus,
+  refreshAll,
+  StatusFailure,
+} from "./api";
 import { Dialog } from "./CollectionDialog";
 import { HeroIcon } from "./heroIcons";
 
@@ -37,7 +43,9 @@ export function AddToCollectionDialog({
     },
     onSuccess: ({ count, name }) => {
       refreshAll(queryClient);
-      onDone(t.nt("Added %{count} item to %{name}", "Added %{count} items to %{name}", count, { name }));
+      onDone(
+        t.nt("Added %{count} item to %{name}", "Added %{count} items to %{name}", count, { name }),
+      );
     },
     onError: (e) => {
       const status = e instanceof StatusFailure ? e.status : 0;
@@ -80,7 +88,9 @@ export function AddToCollectionDialog({
             <HeroIcon name="folder-open" className="h-12 w-12 text-base-content/40" />
           </div>
           <h3 className="mb-2 text-lg font-semibold">{t("No collections yet")}</h3>
-          <p className="mb-6 max-w-xs text-center text-base-content/60">{t("Create your first collection to organize your media")}</p>
+          <p className="mb-6 max-w-xs text-center text-base-content/60">
+            {t("Create your first collection to organize your media")}
+          </p>
           <Link to="/collections" className="btn btn-primary gap-2">
             <HeroIcon name="plus" className="h-4 w-4" /> {t("Create Collection")}
           </Link>
@@ -97,7 +107,9 @@ export function AddToCollectionDialog({
               >
                 <div
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
-                    c.is_system ? "bg-warning/10 text-warning" : "bg-primary/10 text-primary group-hover:bg-primary/20"
+                    c.is_system
+                      ? "bg-warning/10 text-warning"
+                      : "bg-primary/10 text-primary group-hover:bg-primary/20"
                   }`}
                 >
                   <HeroIcon name={c.is_system ? "star" : "folder"} className="h-6 w-6" />
@@ -105,9 +117,13 @@ export function AddToCollectionDialog({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{c.name}</span>
-                    {c.is_system && <span className="badge badge-warning badge-xs">{t("Favorites")}</span>}
+                    {c.is_system && (
+                      <span className="badge badge-warning badge-xs">{t("Favorites")}</span>
+                    )}
                   </div>
-                  <div className="text-sm text-base-content/50">{t.nt("%{count} item", "%{count} items", c.item_count)}</div>
+                  <div className="text-sm text-base-content/50">
+                    {t.nt("%{count} item", "%{count} items", c.item_count)}
+                  </div>
                 </div>
                 <div className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100">
                   <HeroIcon name="plus-circle" className="h-6 w-6 text-primary" />

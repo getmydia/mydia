@@ -96,7 +96,15 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
     "GET /api/v1/indexers/cardigann/definitions": { body: [] },
     "GET /api/v1/indexers/trackers": { body: [] },
     "GET /api/v1/indexers/flaresolverr": {
-      body: { enabled: false, url: null, configured: false, env: false, status: "disabled", version: null, error: null },
+      body: {
+        enabled: false,
+        url: null,
+        configured: false,
+        env: false,
+        status: "disabled",
+        version: null,
+        error: null,
+      },
     },
     "GET /api/v1/indexers/cardigann/engine": {
       body: { enabled: true, active: "builtin", locked: false, cache_bytes: 0 },
@@ -120,27 +128,50 @@ test("admin_indexers_lists_health_and_runs_test", async () => {
               name: "Main Prowlarr",
               type: "prowlarr",
               base_url: "http://prowlarr:9696",
-              health: { status: "healthy", checked_at: null, details: { version: "1.2.3" }, error: null },
+              health: {
+                status: "healthy",
+                checked_at: null,
+                details: { version: "1.2.3" },
+                error: null,
+              },
             }),
             listItem({
               id: "idx-bad",
               name: "Backup Newznab",
               type: "newznab",
-              health: { status: "unhealthy", checked_at: null, details: {}, error: "Connection refused" },
+              health: {
+                status: "unhealthy",
+                checked_at: null,
+                details: {},
+                error: "Connection refused",
+              },
               consecutive_failures: 3,
             }),
           ],
         },
       },
       "POST /api/v1/indexers/idx-healthy/test": [
-        { body: { data: { status: "healthy", checked_at: null, details: { version: "2.0.0" }, error: null } } },
-        { body: { data: { status: "unhealthy", checked_at: null, details: {}, error: "Bad key" } } },
+        {
+          body: {
+            data: {
+              status: "healthy",
+              checked_at: null,
+              details: { version: "2.0.0" },
+              error: null,
+            },
+          },
+        },
+        {
+          body: { data: { status: "unhealthy", checked_at: null, details: {}, error: "Bad key" } },
+        },
       ],
     }),
   );
 
   renderApp("/admin/indexers");
-  expect(await screen.findByRole("heading", { level: 1, name: "Configuration" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Configuration" }),
+  ).toBeInTheDocument();
 
   const healthyRow = () => document.getElementById("indexer-idx-healthy")!;
   await waitFor(() => expect(screen.getByText("Main Prowlarr")).toBeInTheDocument());
@@ -153,7 +184,9 @@ test("admin_indexers_lists_health_and_runs_test", async () => {
   expect(within(badRow).getByText("Unhealthy")).toHaveClass("badge-error");
 
   fireEvent.click(within(healthyRow()).getByRole("button", { name: "Test Connection" }));
-  expect(await screen.findByText("Indexer connection successful! Version: 2.0.0")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Indexer connection successful! Version: 2.0.0"),
+  ).toBeInTheDocument();
   expect(callsTo(calls, "POST", "/api/v1/indexers/idx-healthy/test")).toHaveLength(1);
 
   fireEvent.click(within(healthyRow()).getByRole("button", { name: "Test Connection" }));
@@ -192,7 +225,9 @@ test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
       "POST /api/v1/indexers/flaresolverr/test": {
         body: { status: "healthy", version: "3.3.21", error: null },
       },
-      "PUT /api/v1/settings/general/flaresolverr.enabled": { body: row("flaresolverr.enabled", true, "database") },
+      "PUT /api/v1/settings/general/flaresolverr.enabled": {
+        body: row("flaresolverr.enabled", true, "database"),
+      },
       "PUT /api/v1/settings/general/flaresolverr.url": {
         body: row("flaresolverr.url", "http://fs:8191", "database"),
       },
@@ -209,15 +244,21 @@ test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
   expect(await within(dialog).findByText("Healthy (3.3.21)")).toBeInTheDocument();
-  expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")[0]!.body).toEqual({ url: "http://fs:8191" });
+  expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")[0]!.body).toEqual({
+    url: "http://fs:8191",
+  });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   expect(await screen.findByText("FlareSolverr settings saved")).toBeInTheDocument();
-  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.enabled")[0]!.body).toEqual({ value: "true" });
+  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.enabled")[0]!.body).toEqual({
+    value: "true",
+  });
   expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.url")[0]!.body).toEqual({
     value: "http://fs:8191",
   });
-  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.max_timeout")).toHaveLength(0);
+  expect(callsTo(calls, "PUT", "/api/v1/settings/general/flaresolverr.max_timeout")).toHaveLength(
+    0,
+  );
 });
 
 test("admin_indexers_creates_edits_and_deletes_configs", async () => {
@@ -235,10 +276,24 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
       },
       "POST /api/v1/indexers/": {
         status: 201,
-        body: { id: "new-id", name: "Newznab Indexer", type: "newznab", enabled: true, priority: 2, runtime: false },
+        body: {
+          id: "new-id",
+          name: "Newznab Indexer",
+          type: "newznab",
+          enabled: true,
+          priority: 2,
+          runtime: false,
+        },
       },
       [`PATCH /api/v1/indexers/${INDEXER_ID}`]: {
-        body: { id: INDEXER_ID, name: "Existing", type: "prowlarr", enabled: true, priority: 5, runtime: false },
+        body: {
+          id: INDEXER_ID,
+          name: "Existing",
+          type: "prowlarr",
+          enabled: true,
+          priority: 5,
+          runtime: false,
+        },
       },
       [`DELETE /api/v1/indexers/${INDEXER_ID}`]: { status: 204 },
     }),
@@ -301,7 +356,10 @@ test("admin_indexers_creates_edits_and_deletes_configs", async () => {
   await waitFor(() => {
     expect(callsTo(calls, "PATCH", `/api/v1/indexers/${INDEXER_ID}`)).toHaveLength(1);
   });
-  const patchBody = callsTo(calls, "PATCH", `/api/v1/indexers/${INDEXER_ID}`)[0]!.body as Record<string, unknown>;
+  const patchBody = callsTo(calls, "PATCH", `/api/v1/indexers/${INDEXER_ID}`)[0]!.body as Record<
+    string,
+    unknown
+  >;
   expect(patchBody).toMatchObject({
     name: "Existing",
     type: "prowlarr",
@@ -326,7 +384,9 @@ test("admin_indexers_tests_unsaved_config_before_saving", async () => {
   const calls = stubApi(
     baseRoutes({
       "POST /api/v1/indexers/test": {
-        body: { data: { status: "healthy", details: { version: "9.9.9" }, error: null, checked_at: null } },
+        body: {
+          data: { status: "healthy", details: { version: "9.9.9" }, error: null, checked_at: null },
+        },
       },
     }),
   );
@@ -367,7 +427,10 @@ test("admin_indexers_shows_empty_and_error_states", async () => {
 test("admin_indexers_reports_load_errors", async () => {
   stubApi(
     baseRoutes({
-      "GET /api/v1/indexers/": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+      "GET /api/v1/indexers/": {
+        status: 500,
+        body: { error: { code: "internal", message: "boom" } },
+      },
       "GET /api/v1/indexers/cardigann/definitions": {
         status: 500,
         body: { error: { code: "internal", message: "boom" } },
@@ -417,7 +480,16 @@ test("admin_indexers_tracker_rules_crud_and_summaries", async () => {
       },
       "POST /api/v1/indexers/tracker-rules": {
         status: 201,
-        body: { ...rule, id: "new-rule", tracker: "NewTracker", seed_ratio: 2, seed_time: 60, private: false, grab_limit: 1, query_limit: 2 },
+        body: {
+          ...rule,
+          id: "new-rule",
+          tracker: "NewTracker",
+          seed_ratio: 2,
+          seed_time: 60,
+          private: false,
+          grab_limit: 1,
+          query_limit: 2,
+        },
       },
       [`PATCH /api/v1/indexers/tracker-rules/${RULE_ID}`]: {
         body: { ...rule, seed_ratio: 2, private: false, grab_limit: 5, query_limit: 50 },
@@ -443,7 +515,9 @@ test("admin_indexers_tracker_rules_crud_and_summaries", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Add override" }));
   const addDialog = screen.getByRole("dialog", { name: "Add Tracker Override" });
-  fireEvent.change(within(addDialog).getByLabelText("Tracker"), { target: { value: "NewTracker" } });
+  fireEvent.change(within(addDialog).getByLabelText("Tracker"), {
+    target: { value: "NewTracker" },
+  });
   fireEvent.change(within(addDialog).getByLabelText("Minimum ratio"), { target: { value: "2" } });
   fireEvent.change(within(addDialog).getByLabelText("Minimum seed time (minutes)"), {
     target: { value: "60" },
@@ -452,7 +526,9 @@ test("admin_indexers_tracker_rules_crud_and_summaries", async () => {
     target: { value: "false" },
   });
   fireEvent.change(within(addDialog).getByLabelText("Grabs per day"), { target: { value: "1" } });
-  fireEvent.change(within(addDialog).getByLabelText("Searches per day"), { target: { value: "2" } });
+  fireEvent.change(within(addDialog).getByLabelText("Searches per day"), {
+    target: { value: "2" },
+  });
   fireEvent.click(within(addDialog).getByRole("button", { name: "Save Override" }));
   expect(await screen.findByText("Tracker override saved")).toBeInTheDocument();
   const createCall = callsTo(calls, "POST", "/api/v1/indexers/tracker-rules")[0]!;
@@ -561,7 +637,9 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
 
   fireEvent.click(within(libraryRow()).getByRole("button", { name: "Test" }));
   expect(await screen.findByText("Connection successful (120ms)")).toBeInTheDocument();
-  expect(callsTo(calls, "POST", `/api/v1/indexers/cardigann/definitions/${DEF_ID}/test`)).toHaveLength(1);
+  expect(
+    callsTo(calls, "POST", `/api/v1/indexers/cardigann/definitions/${DEF_ID}/test`),
+  ).toHaveLength(1);
 
   fireEvent.click(within(libraryRow()).getByRole("checkbox", { name: "Disable ApiFake" }));
   expect(await screen.findByText("ApiFake disabled")).toBeInTheDocument();

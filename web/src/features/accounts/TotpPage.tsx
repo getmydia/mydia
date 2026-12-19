@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, getRouteApi, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { safeNext, signedIn } from "../../app/auth";
@@ -68,10 +68,7 @@ export function TotpPage() {
     setPasskeyBusy(true);
     setPasskeyError(null);
     try {
-      await runPasskeyAssertion(
-        "/auth/login/totp/passkey-options",
-        "/auth/login/totp/passkey",
-      );
+      await runPasskeyAssertion("/auth/login/totp/passkey-options", "/auth/login/totp/passkey");
       const { data } = await api.GET("/api/v1/accounts/me");
       if (!data) throw new Error("could not load the signed-in user");
       signedIn(queryClient, data);
@@ -141,7 +138,9 @@ export function TotpPage() {
       {totpEnabled && (
         <>
           <p className="mb-4 text-sm text-base-content/70">
-            {t("Enter the 6-digit code from your authenticator app, or one of your recovery codes.")}
+            {t(
+              "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
+            )}
           </p>
 
           <form id="totp-form" onSubmit={submit}>
@@ -165,14 +164,21 @@ export function TotpPage() {
               />
             </div>
             <div className="form-control mt-6">
-              <button type="submit" id="totp-submit" className="btn btn-primary w-full" disabled={busy}>
+              <button
+                type="submit"
+                id="totp-submit"
+                className="btn btn-primary w-full"
+                disabled={busy}
+              >
                 {t("Verify")}
               </button>
             </div>
           </form>
 
           <p className="mt-4 text-xs text-base-content/60">
-            {t("Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication.")}
+            {t(
+              "Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication.",
+            )}
           </p>
         </>
       )}
@@ -189,7 +195,12 @@ export function TotpPage() {
       )}
 
       <div className="mt-2 text-center">
-        <Link to="/auth/login" search={next ? { next } : {}} id="totp-back" className="link link-hover text-sm">
+        <Link
+          to="/auth/login"
+          search={next ? { next } : {}}
+          id="totp-back"
+          className="link link-hover text-sm"
+        >
           {t("Back to sign in")}
         </Link>
       </div>

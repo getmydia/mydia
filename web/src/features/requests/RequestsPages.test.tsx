@@ -1,16 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  RouterProvider,
   createMemoryHistory,
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  RouterProvider,
 } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { requireAuth } from "../../app/auth";
 import { Root } from "../../app/Root";
 import { Shell } from "../../app/Shell";
-import { requireAuth } from "../../app/auth";
 import { BOOTSTRAP, type Call, stubApi, user } from "../../test/app";
 import { requestsRoutes } from "./routes";
 
@@ -122,8 +122,14 @@ test("my_requests_lists_opens_details_and_filters", async () => {
     "/media/00000000-0000-4000-8000-00000000m001",
   );
   // Elixir's page only links out to Discover to request something; it has no create form or cancel.
-  expect(screen.getAllByRole("link", { name: "Request Movie" })[0]).toHaveAttribute("href", "/discover?type=movie");
-  expect(screen.getAllByRole("link", { name: "Request Series" })[0]).toHaveAttribute("href", "/discover?type=tv_show");
+  expect(screen.getAllByRole("link", { name: "Request Movie" })[0]).toHaveAttribute(
+    "href",
+    "/discover?type=movie",
+  );
+  expect(screen.getAllByRole("link", { name: "Request Series" })[0]).toHaveAttribute(
+    "href",
+    "/discover?type=tv_show",
+  );
   expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Cancel Request" })).not.toBeInTheDocument();
 
@@ -136,7 +142,9 @@ test("my_requests_lists_opens_details_and_filters", async () => {
 
   // Filter by status
   fireEvent.click(screen.getByRole("tab", { name: "Approved" }));
-  await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/requests/me?status=approved")).toBe(true));
+  await waitFor(() =>
+    expect(calls.some((c) => c.path === "/api/v1/requests/me?status=approved")).toBe(true),
+  );
 });
 
 test("admin_requests_filters_approves_and_rejects", async () => {
@@ -148,7 +156,12 @@ test("admin_requests_filters_approves_and_rejects", async () => {
     tmdb_id: null,
     tvdb_id: 371980,
     requester_id: "00000000-0000-4000-8000-0000000000u2",
-    requester: { id: "00000000-0000-4000-8000-0000000000u2", username: "bob", display_name: "Bob", email: "bob@example.com" },
+    requester: {
+      id: "00000000-0000-4000-8000-0000000000u2",
+      username: "bob",
+      display_name: "Bob",
+      email: "bob@example.com",
+    },
   });
 
   const resolvedIds = new Set<string>();
@@ -169,7 +182,14 @@ test("admin_requests_filters_approves_and_rejects", async () => {
           approved: 2,
           rejected: 1,
           users: [
-            { user_id: sampleUser.id, user: sampleUser, total: 3, pending: 1, approved: 2, rejected: 0 },
+            {
+              user_id: sampleUser.id,
+              user: sampleUser,
+              total: 3,
+              pending: 1,
+              approved: 2,
+              rejected: 0,
+            },
             {
               user_id: "00000000-0000-4000-8000-0000000000u2",
               user: r2.requester,
@@ -228,13 +248,17 @@ test("admin_requests_filters_approves_and_rejects", async () => {
   fireEvent.click(within(r1Row).getByRole("button", { name: "Approve" }));
   const approveDialog = await screen.findByRole("dialog");
   await waitFor(() =>
-    expect(within(approveDialog).getByLabelText(/^Library/)).toHaveValue("00000000-0000-4000-8000-00000000lp01"),
+    expect(within(approveDialog).getByLabelText(/^Library/)).toHaveValue(
+      "00000000-0000-4000-8000-00000000lp01",
+    ),
   );
   fireEvent.change(within(approveDialog).getByLabelText("Admin Notes (Optional)"), {
     target: { value: "Enjoy!" },
   });
   fireEvent.click(within(approveDialog).getByRole("button", { name: "Approve & Add to Library" }));
-  expect(await screen.findByText("Request approved! Dune: Part Two has been added to the library.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Request approved! Dune: Part Two has been added to the library."),
+  ).toBeInTheDocument();
   expect(calls.find((c) => c.path.includes("/approve"))?.body).toMatchObject({
     admin_notes: "Enjoy!",
     library_path_id: "00000000-0000-4000-8000-00000000lp01",
@@ -246,7 +270,9 @@ test("admin_requests_filters_approves_and_rejects", async () => {
   const r2Row = document.getElementById(`request-${r2.id}`)!;
   fireEvent.click(within(r2Row).getByRole("button", { name: "Reject" }));
   const rejectDialog = await screen.findByRole("dialog");
-  fireEvent.change(within(rejectDialog).getByLabelText(/Rejection Reason/), { target: { value: "Duplicate" } });
+  fireEvent.change(within(rejectDialog).getByLabelText(/Rejection Reason/), {
+    target: { value: "Duplicate" },
+  });
   fireEvent.click(within(rejectDialog).getByRole("button", { name: "Reject Request" }));
   expect(await screen.findByText("Request rejected successfully.")).toBeInTheDocument();
   expect(calls.find((c) => c.path.includes("/reject"))?.body).toEqual({
@@ -260,7 +286,10 @@ test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
   const admin = user("admin");
   const adminWithPref = {
     ...admin,
-    preferences: { ...admin.preferences, add_movie_library_path_id: "00000000-0000-4000-8000-00000000lp02" },
+    preferences: {
+      ...admin.preferences,
+      add_movie_library_path_id: "00000000-0000-4000-8000-00000000lp02",
+    },
   };
   stubApi(
     baseRoutes({

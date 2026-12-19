@@ -57,7 +57,12 @@ test("tv_listing_shows_episode_counts", async ({ page }) => {
 });
 
 /** A `user` account restricted to `categories`, created through the admin API if missing. */
-async function restrictedUser(request: APIRequestContext, username: string, password: string, categories: string[]) {
+async function restrictedUser(
+  request: APIRequestContext,
+  username: string,
+  password: string,
+  categories: string[],
+) {
   const headers = { "x-mydia-csrf": "1" };
   const created = await request.post("/api/v1/accounts/users", {
     headers,
@@ -76,7 +81,9 @@ async function restrictedUser(request: APIRequestContext, username: string, pass
   } else {
     const list = await request.get(`/api/v1/accounts/users?q=${username}`);
     expect(list.ok()).toBe(true);
-    id = ((await list.json()) as { id: string; username: string }[]).find((u) => u.username === username)!.id;
+    id = ((await list.json()) as { id: string; username: string }[]).find(
+      (u) => u.username === username,
+    )!.id;
   }
   const restricted = await request.put(`/api/v1/accounts/users/${id}/restrictions`, {
     headers,
@@ -140,9 +147,15 @@ const PILOT = "00000000-0000-4000-8000-00000000e311";
 /** Puts Breaking Bad and its pilot back to monitored, as the fixture has them. */
 async function restoreBreakingBad(request: APIRequestContext) {
   const headers = { "x-mydia-csrf": "1" };
-  const item = await request.patch(`/api/v1/library/items/${BREAKING_BAD}`, { headers, data: { monitored: true } });
+  const item = await request.patch(`/api/v1/library/items/${BREAKING_BAD}`, {
+    headers,
+    data: { monitored: true },
+  });
   expect(item.ok()).toBe(true);
-  const episode = await request.patch(`/api/v1/library/episodes/${PILOT}`, { headers, data: { monitored: true } });
+  const episode = await request.patch(`/api/v1/library/episodes/${PILOT}`, {
+    headers,
+    data: { monitored: true },
+  });
   expect(episode.ok()).toBe(true);
 }
 
@@ -162,7 +175,9 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
     // The activity row is stored asynchronously: reload until the feed has it.
     await expect(async () => {
       await page.goto("/activity");
-      await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible({
+      await expect(
+        page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first(),
+      ).toBeVisible({
         timeout: 2_000,
       });
     }).toPass({ timeout: 15_000 });

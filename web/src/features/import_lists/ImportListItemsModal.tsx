@@ -3,15 +3,14 @@ import { useState } from "react";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, Modal } from "../accounts/adminUi";
-import { type Translate } from "./labels";
 import { Icon } from "../system/icons";
 import {
   type AddPendingStats,
+  addAllPendingImportListItems,
+  addImportListItem,
   type ImportList,
   type ImportListItem,
   type ItemFilter,
-  addAllPendingImportListItems,
-  addImportListItem,
   ignoreImportListItem,
   importListItemsCountQuery,
   importListItemsQuery,
@@ -24,6 +23,7 @@ import {
   statusBadgeClass,
   statusExplanation,
   statusLabel,
+  type Translate,
 } from "./labels";
 
 const FILTERS: ItemFilter[] = ["to_add", "in_library", "all"];
@@ -78,14 +78,19 @@ export function ImportListItemsModal({
   const addItem = useMutation({
     mutationFn: (item: ImportListItem) => addImportListItem(list.id, item.id),
     onSuccess: (updated, item) => {
-      onFlash({ kind: "info", text: t("%{title} added to library", { title: updated.title || item.title }) });
+      onFlash({
+        kind: "info",
+        text: t("%{title} added to library", { title: updated.title || item.title }),
+      });
       void refresh();
     },
     onError: (e) => {
       const message = e instanceof ApiFailure && e.message ? e.message : "";
       onFlash({
         kind: "error",
-        text: message ? t("Failed to add: %{reason}", { reason: message }) : t("Failed to add item to library"),
+        text: message
+          ? t("Failed to add: %{reason}", { reason: message })
+          : t("Failed to add item to library"),
       });
       void refresh();
     },
@@ -188,12 +193,22 @@ export function ImportListItemsModal({
         >
           {sorted.map((item) => {
             const status = item.effective_status;
-            const src = item.poster_url ?? (item.poster_path ? posterUrl(item.poster_path, "w185") : null);
+            const src =
+              item.poster_url ?? (item.poster_path ? posterUrl(item.poster_path, "w185") : null);
             return (
-              <div key={item.id} id={`import-list-item-${item.id}`} className="overflow-hidden rounded-box bg-base-200">
+              <div
+                key={item.id}
+                id={`import-list-item-${item.id}`}
+                className="overflow-hidden rounded-box bg-base-200"
+              >
                 <div className="relative">
                   {src ? (
-                    <img src={src} alt={item.title} loading="lazy" className="aspect-[2/3] w-full object-cover" />
+                    <img
+                      src={src}
+                      alt={item.title}
+                      loading="lazy"
+                      className="aspect-[2/3] w-full object-cover"
+                    />
                   ) : (
                     <div className="flex aspect-[2/3] w-full items-center justify-center bg-base-300">
                       <Icon
@@ -215,9 +230,7 @@ export function ImportListItemsModal({
                   <h4 className="line-clamp-2 text-xs font-medium" title={item.title}>
                     {item.title}
                   </h4>
-                  <p className="text-xs text-base-content/60">
-                    {item.year ?? t("Unknown year")}
-                  </p>
+                  <p className="text-xs text-base-content/60">{item.year ?? t("Unknown year")}</p>
                   {status === "failed" && item.skip_reason && (
                     <p className="truncate text-xs text-error" title={item.skip_reason}>
                       {item.skip_reason}
@@ -231,7 +244,8 @@ export function ImportListItemsModal({
                         disabled={addItem.isPending}
                         onClick={() => addItem.mutate(item)}
                       >
-                        <Icon name="plus-circle" className="h-3 w-3" /> {t.pt("add to library", "Add")}
+                        <Icon name="plus-circle" className="h-3 w-3" />{" "}
+                        {t.pt("add to library", "Add")}
                       </button>
                     )}
                     {status === "failed" && (

@@ -35,7 +35,8 @@ export function checkStatus(response: Response, error: unknown): never {
 export const subtitleKeys = {
   all: ["subtitles"] as const,
   tracks: (fileId: string) => [...subtitleKeys.all, "tracks", fileId] as const,
-  offset: (fileId: string, trackRef: string) => [...subtitleKeys.all, "offset", fileId, trackRef] as const,
+  offset: (fileId: string, trackRef: string) =>
+    [...subtitleKeys.all, "offset", fileId, trackRef] as const,
 };
 
 /**
@@ -57,7 +58,10 @@ export function subtitleTracksQuery(fileId: string) {
   });
 }
 
-export async function searchSubtitles(fileId: string, languages: string[]): Promise<SubtitleSearchResponse> {
+export async function searchSubtitles(
+  fileId: string,
+  languages: string[],
+): Promise<SubtitleSearchResponse> {
   const { data, error, response } = await api.POST("/api/v1/subtitles/search", {
     body: { media_file_id: fileId, languages },
   });

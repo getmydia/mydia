@@ -61,11 +61,21 @@ describe("i18n", () => {
     expect(resolveLocale({ ...base, preference: "auto", browser: ["pt-BR"] })).toBe("pt_BR");
     expect(resolveLocale({ ...base, preference: "auto", browser: ["pt-PT"] })).toBe("pt_BR");
     expect(resolveLocale({ ...base, preference: "auto", browser: ["pt"] })).toBe("pt_BR");
-    expect(resolveLocale({ ...base, preference: "auto", browser: ["de"], instanceDefault: "pt" })).toBe("pt_BR");
-    expect(resolveLocale({ ...base, preference: "de", browser: ["es-MX"], instanceDefault: "sr" })).toBe("es");
-    expect(resolveLocale({ ...base, preference: "de", browser: ["fr"], instanceDefault: "sr" })).toBe("sr");
-    expect(resolveLocale({ ...base, preference: "auto", browser: ["de"], instanceDefault: "sr" })).toBe("sr");
+    expect(
+      resolveLocale({ ...base, preference: "auto", browser: ["de"], instanceDefault: "pt" }),
+    ).toBe("pt_BR");
+    expect(
+      resolveLocale({ ...base, preference: "de", browser: ["es-MX"], instanceDefault: "sr" }),
+    ).toBe("es");
+    expect(
+      resolveLocale({ ...base, preference: "de", browser: ["fr"], instanceDefault: "sr" }),
+    ).toBe("sr");
+    expect(
+      resolveLocale({ ...base, preference: "auto", browser: ["de"], instanceDefault: "sr" }),
+    ).toBe("sr");
     expect(resolveLocale({ ...base, preference: "auto", browser: ["fr-FR", "es-MX"] })).toBe("es");
-    expect(resolveLocale({ ...base, preference: "auto", browser: ["fr"], instanceDefault: "xx" })).toBe("en");
+    expect(
+      resolveLocale({ ...base, preference: "auto", browser: ["fr"], instanceDefault: "xx" }),
+    ).toBe("en");
   });
 });

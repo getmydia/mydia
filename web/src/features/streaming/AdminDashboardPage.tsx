@@ -7,7 +7,14 @@ import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../system/admin/AdminPage";
 import { Hero, type HeroName } from "../system/admin/Hero";
-import { AdminList, AdminRow, AdminSection, RowAction, RowActions, SegmentedControl } from "../system/admin/kit";
+import {
+  AdminList,
+  AdminRow,
+  AdminSection,
+  RowAction,
+  RowActions,
+  SegmentedControl,
+} from "../system/admin/kit";
 import { formatFileSize } from "../system/StatusPage";
 
 type T = ReturnType<typeof useT>;
@@ -43,7 +50,9 @@ const dashboardQuery = {
 const statsQuery = (days: number) => ({
   queryKey: [...statsKey, days] as const,
   queryFn: async () => {
-    const { data, error } = await api.GET("/api/v1/system/playback-stats", { params: { query: { days } } });
+    const { data, error } = await api.GET("/api/v1/system/playback-stats", {
+      params: { query: { days } },
+    });
     if (error || !data) throw new Error("could not load the playback stats", { cause: error });
     return data;
   },
@@ -110,14 +119,32 @@ function DashSection({
 }
 
 /** `kpi_row/1`. */
-function Kpis({ active, days, lastPlayAt }: { active: number; days: DayPlays[]; lastPlayAt: string | null }) {
+function Kpis({
+  active,
+  days,
+  lastPlayAt,
+}: {
+  active: number;
+  days: DayPlays[];
+  lastPlayAt: string | null;
+}) {
   const t = useT();
   const stat = days.slice(-STAT_WINDOW);
   const today = plays(stat.at(-1));
   const yesterday = plays(stat.at(-2));
   const week = stat.slice(-7).reduce((n, d) => n + plays(d), 0);
   const prior = stat.slice(-14, -7).reduce((n, d) => n + plays(d), 0);
-  const Tile = ({ id, title, value, desc }: { id: string; title: string; value: number; desc?: string | false }) => (
+  const Tile = ({
+    id,
+    title,
+    value,
+    desc,
+  }: {
+    id: string;
+    title: string;
+    value: number;
+    desc?: string | false;
+  }) => (
     <div id={id} className="stat rounded-box bg-base-200 shadow-sm">
       <div className="stat-title">{title}</div>
       <div className="stat-value text-2xl">{value}</div>
@@ -130,7 +157,11 @@ function Kpis({ active, days, lastPlayAt }: { active: number; days: DayPlays[]; 
         id="kpi-active-streams"
         title={t("Active streams")}
         value={active}
-        desc={active === 0 && lastPlayAt !== null && t("Idle for %{duration}", { duration: elapsed(t, lastPlayAt) })}
+        desc={
+          active === 0 &&
+          lastPlayAt !== null &&
+          t("Idle for %{duration}", { duration: elapsed(t, lastPlayAt) })
+        }
       />
       <Tile
         id="kpi-plays-today"
@@ -150,7 +181,9 @@ function Kpis({ active, days, lastPlayAt }: { active: number; days: DayPlays[]; 
 
 const jobTypeLabel = (t: T) => t.pt("transcode type", "Download");
 const statusLabel = (t: T, s: string) =>
-  s === "pending" || s === "transcoding" || s === "ready" || s === "failed" ? t.pt("transcode status", s) : s;
+  s === "pending" || s === "transcoding" || s === "ready" || s === "failed"
+    ? t.pt("transcode status", s)
+    : s;
 
 /** `mode_label`: what the stream costs the server; a direct play has no plan. */
 function modeLabel(t: T, s: Session): string {
@@ -166,23 +199,41 @@ function modeClass(s: Session): string {
 
 function planLines(t: T, s: Session) {
   const p = s.plan;
-  const label = { video: t("Video"), res: t.pt("resolution abbreviation", "Res"), audio: t("Audio") };
+  const label = {
+    video: t("Video"),
+    res: t.pt("resolution abbreviation", "Res"),
+    audio: t("Audio"),
+  };
   if (!p) return { video: null, resolution: null, audio: null, label };
-  const video = p.video_codec ? (p.encode_video ? p.video_codec : t("%{codec} (copy)", { codec: p.video_codec })) : null;
+  const video = p.video_codec
+    ? p.encode_video
+      ? p.video_codec
+      : t("%{codec} (copy)", { codec: p.video_codec })
+    : null;
   const resolution = p.scale_width && p.scale_height ? `${p.scale_width}x${p.scale_height}` : null;
-  const audio = p.audio_codec ? (p.encode_audio ? p.audio_codec : t("%{codec} (copy)", { codec: p.audio_codec })) : null;
+  const audio = p.audio_codec
+    ? p.encode_audio
+      ? p.audio_codec
+      : t("%{codec} (copy)", { codec: p.audio_codec })
+    : null;
   return { video, resolution, audio, label };
 }
 
 function SessionCard({ session }: { session: Session }) {
   const t = useT();
-  const { position_seconds: pos, duration_seconds: dur } = session.progress ?? { position_seconds: 0, duration_seconds: null };
+  const { position_seconds: pos, duration_seconds: dur } = session.progress ?? {
+    position_seconds: 0,
+    duration_seconds: null,
+  };
   const pct = session.progress && dur && dur > 0 ? Math.min((pos / dur) * 100, 100) : null;
   const mbps = session.plan?.bitrate ? (session.plan.bitrate / 1000).toFixed(1) : null;
   const lines = planLines(t, session);
   const user = session.user.username || t("Unknown");
   return (
-    <div id={`now-playing-${session.media_file_id}`} className="space-y-2 rounded-box bg-base-200 p-3">
+    <div
+      id={`now-playing-${session.media_file_id}`}
+      className="space-y-2 rounded-box bg-base-200 p-3"
+    >
       <div className="flex items-center gap-3">
         <div className="avatar placeholder">
           <div className="w-10 rounded-full bg-neutral text-neutral-content">
@@ -200,12 +251,21 @@ function SessionCard({ session }: { session: Session }) {
           <span className={`badge badge-xs badge-outline ${modeClass(session)}`}>
             {modeLabel(t, session)}
           </span>
-          {mbps && <span className="font-mono text-xs opacity-60">{t("%{rate} Mbps", { rate: mbps })}</span>}
+          {mbps && (
+            <span className="font-mono text-xs opacity-60">
+              {t("%{rate} Mbps", { rate: mbps })}
+            </span>
+          )}
         </div>
       </div>
       {pct !== null && (
         <>
-          <progress className="progress progress-primary h-1 w-full" value={pct} max={100} aria-label={t("Progress")} />
+          <progress
+            className="progress progress-primary h-1 w-full"
+            value={pct}
+            max={100}
+            aria-label={t("Progress")}
+          />
           <div className="flex justify-between font-mono text-xs opacity-60">
             <span>{clock(pos)}</span>
             <span>{clock(dur)}</span>
@@ -247,7 +307,15 @@ const X_TICK_COUNT = 5;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** `PlaysChartComponents.plays_chart/1` over `ChartGeometry`: one stacked bar (episodes under movies) per day. */
-export function PlaysChart({ days, range, onRange }: { days: DayPlays[]; range: number; onRange: (days: number) => void }) {
+export function PlaysChart({
+  days,
+  range,
+  onRange,
+}: {
+  days: DayPlays[];
+  range: number;
+  onRange: (days: number) => void;
+}) {
   const t = useT();
   const peak = Math.max(1, ...days.map((d) => d.count));
   const slot = days.length ? CHART_W / days.length : CHART_W;
@@ -264,7 +332,10 @@ export function PlaysChart({ days, range, onRange }: { days: DayPlays[]; range: 
     };
   });
   const yTicks = days.length
-    ? [...new Set([0, Math.floor((peak + 1) / 2), peak])].map((value) => ({ value, y: round2(CHART_H - (value / peak) * CHART_H) }))
+    ? [...new Set([0, Math.floor((peak + 1) / 2), peak])].map((value) => ({
+        value,
+        y: round2(CHART_H - (value / peak) * CHART_H),
+      }))
     : [];
   const stride = Math.max(Math.floor((days.length - 1) / (X_TICK_COUNT - 1)), 1);
   const xTicks: { label: string; x: number }[] = [];
@@ -288,7 +359,10 @@ export function PlaysChart({ days, range, onRange }: { days: DayPlays[]; range: 
     >
       <div id="plays-chart">
         <div className="flex gap-1 pt-2 pr-5">
-          <div id="plays-chart-y-axis" className="relative w-8 h-40 shrink-0 text-xs text-base-content/60">
+          <div
+            id="plays-chart-y-axis"
+            className="relative w-8 h-40 shrink-0 text-xs text-base-content/60"
+          >
             {yTicks.map((tick) => (
               <span
                 key={tick.value}
@@ -383,8 +457,7 @@ export function PlaysChart({ days, range, onRange }: { days: DayPlays[]; range: 
 }
 
 type Activity =
-  | { kind: "job"; at: string; job: Job }
-  | { kind: "play"; at: string; title: string; user: string };
+  { kind: "job"; at: string; job: Job } | { kind: "play"; at: string; title: string; user: string };
 
 /** `/admin/dashboard` (`AdminDashboardLive.Index`). */
 export function AdminDashboardPage() {
@@ -393,10 +466,14 @@ export function AdminDashboardPage() {
   const [range, setRange] = useState<number>(DEFAULT_RANGE);
   const [flash, setFlash] = useState<Flash | null>(null);
   const dashboard = useQuery(dashboardQuery);
-  const stats = useQuery({ ...statsQuery(Math.max(range, STAT_WINDOW)), placeholderData: (p) => p });
+  const stats = useQuery({
+    ...statsQuery(Math.max(range, STAT_WINDOW)),
+    placeholderData: (p) => p,
+  });
   const users = useQuery({
     queryKey: ["admin", "users", "", ""],
-    queryFn: async () => (await api.GET("/api/v1/accounts/users", { params: { query: {} } })).data ?? [],
+    queryFn: async () =>
+      (await api.GET("/api/v1/accounts/users", { params: { query: {} } })).data ?? [],
   });
 
   useEffect(() => {
@@ -405,13 +482,18 @@ export function AdminDashboardPage() {
 
   const cancel = useMutation({
     mutationFn: async (id: string) => {
-      const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", { params: { path: { id } } });
+      const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", {
+        params: { path: { id } },
+      });
       if (response.status === 404) throw new Error("not found");
       if (!response.ok) throw new Error("failed");
     },
     onSuccess: () => setFlash({ kind: "info", text: t("Transcode job cancelled") }),
     onError: (e) =>
-      setFlash({ kind: "error", text: e.message === "not found" ? t("Transcode job not found") : t("An error occurred") }),
+      setFlash({
+        kind: "error",
+        text: e.message === "not found" ? t("Transcode job not found") : t("An error occurred"),
+      }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: dashboardKey }),
   });
 
@@ -422,13 +504,17 @@ export function AdminDashboardPage() {
       queryKey: ["library", "item-title", p.resource_type, p.resource_id] as const,
       queryFn: async (): Promise<string | null> => {
         if (p.resource_type !== "media_item") return null;
-        const { data } = await api.GET("/api/v1/library/items/{id}", { params: { path: { id: p.resource_id } } });
+        const { data } = await api.GET("/api/v1/library/items/{id}", {
+          params: { path: { id: p.resource_id } },
+        });
         return data?.title ?? null;
       },
       staleTime: Infinity,
     })),
   });
-  const names = new Map((users.data ?? []).map((u) => [u.id, u.display_name || u.username || u.email || ""]));
+  const names = new Map(
+    (users.data ?? []).map((u) => [u.id, u.display_name || u.username || u.email || ""]),
+  );
 
   const sessions = dashboard.data?.sessions ?? [];
   const jobs = dashboard.data?.jobs ?? [];
@@ -436,7 +522,9 @@ export function AdminDashboardPage() {
   const allDays = stats.data?.plays_per_day ?? [];
 
   const activity: Activity[] = [
-    ...(dashboard.data?.recent ?? []).map((job): Activity => ({ kind: "job", at: job.updated_at, job })),
+    ...(dashboard.data?.recent ?? []).map(
+      (job): Activity => ({ kind: "job", at: job.updated_at, job }),
+    ),
     ...recentPlays.map(
       (p, i): Activity => ({
         kind: "play",
@@ -467,7 +555,9 @@ export function AdminDashboardPage() {
           sessions.length > 0
             ? null
             : lastPlayAt
-              ? t("Nobody is watching. Last played %{elapsed} ago.", { elapsed: elapsed(t, lastPlayAt) })
+              ? t("Nobody is watching. Last played %{elapsed} ago.", {
+                  elapsed: elapsed(t, lastPlayAt),
+                })
               : t("Nobody is watching.")
         }
       >
@@ -479,7 +569,12 @@ export function AdminDashboardPage() {
       </DashSection>
 
       {jobs.length > 0 && (
-        <AdminSection id="background-transcodes" title={t("Background transcodes")} icon="cog-6-tooth" count={jobs.length}>
+        <AdminSection
+          id="background-transcodes"
+          title={t("Background transcodes")}
+          icon="cog-6-tooth"
+          count={jobs.length}
+        >
           <AdminList
             id="background-transcodes-list"
             items={jobs}
@@ -495,7 +590,9 @@ export function AdminDashboardPage() {
                     {job.file_size ? ` · ${formatFileSize(job.file_size)}` : ""}
                   </>
                 }
-                badges={<span className="badge badge-sm badge-outline">{statusLabel(t, job.status)}</span>}
+                badges={
+                  <span className="badge badge-sm badge-outline">{statusLabel(t, job.status)}</span>
+                }
                 actions={
                   <RowActions>
                     <RowAction
@@ -526,7 +623,12 @@ export function AdminDashboardPage() {
             a.kind === "job" ? (
               <RecentJob key={`job-${a.job.id}`} job={a.job} />
             ) : (
-              <RecentWatch key={`play-${a.at}-${a.title}-${a.user}`} title={a.title} user={a.user} at={a.at} />
+              <RecentWatch
+                key={`play-${a.at}-${a.title}-${a.user}`}
+                title={a.title}
+                user={a.user}
+                at={a.at}
+              />
             ),
           )}
         </div>
@@ -539,7 +641,8 @@ const ROW = "p-3 flex items-center gap-3 hover:bg-base-200/50 transition-colors"
 
 /** `job_status_tone/1`: the icon, its colour and the badge of a transcode job's status. */
 function jobTone(status: string): { icon: HeroName; text: string; badge: string } {
-  if (status === "ready") return { icon: "check-circle", text: "text-success", badge: "badge-success" };
+  if (status === "ready")
+    return { icon: "check-circle", text: "text-success", badge: "badge-success" };
   if (status === "failed") return { icon: "x-circle", text: "text-error", badge: "badge-error" };
   return { icon: "arrow-path", text: "text-info", badge: "badge-info" };
 }
@@ -550,17 +653,22 @@ function RecentJob({ job }: { job: Job }) {
   const queryClient = useQueryClient();
   const tone = jobTone(job.status);
   const title = job.title ?? job.media_file_id;
-  const label = job.status === "ready" || job.status === "failed" ? t("Delete") : t("Cancel transcode");
+  const label =
+    job.status === "ready" || job.status === "failed" ? t("Delete") : t("Cancel transcode");
   const remove = useMutation({
     mutationFn: async () => {
-      const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", { params: { path: { id: job.id } } });
+      const { response } = await api.DELETE("/api/v1/streaming/jobs/{id}", {
+        params: { path: { id: job.id } },
+      });
       if (!response.ok && response.status !== 404) throw new Error("failed");
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: dashboardKey }),
   });
   return (
     <div className={ROW}>
-      <div className={`flex-shrink-0 w-6 h-6 flex items-center justify-center rounded-full ${tone.text}`}>
+      <div
+        className={`flex-shrink-0 w-6 h-6 flex items-center justify-center rounded-full ${tone.text}`}
+      >
         <Hero name={tone.icon} className="w-5 h-5" />
       </div>
       <div className="flex-1 min-w-0">
@@ -570,7 +678,9 @@ function RecentJob({ job }: { job: Job }) {
         <div className="text-xs opacity-50 flex items-center gap-1">
           <span className="badge badge-xs badge-ghost">{t.pt("download abbreviation", "DL")}</span>
           <span className={`badge badge-xs ${tone.badge}`}>{statusLabel(t, job.status)}</span>
-          {job.file_size ? <span className="font-mono">{formatFileSize(job.file_size)}</span> : null}
+          {job.file_size ? (
+            <span className="font-mono">{formatFileSize(job.file_size)}</span>
+          ) : null}
         </div>
       </div>
       <div className="flex items-center gap-1">

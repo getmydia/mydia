@@ -22,7 +22,8 @@ function locatorFor(page, spec) {
   if (spec.role) return page.getByRole(spec.role, { name: spec.name, exact: Boolean(spec.exact) });
   if (spec.label) return page.getByLabel(spec.label, { exact: Boolean(spec.exact) });
   if (spec.text) return page.getByText(spec.text, { exact: Boolean(spec.exact) });
-  if (spec.placeholder) return page.getByPlaceholder(spec.placeholder, { exact: Boolean(spec.exact) });
+  if (spec.placeholder)
+    return page.getByPlaceholder(spec.placeholder, { exact: Boolean(spec.exact) });
   if (spec.testId) return page.getByTestId(spec.testId);
   if (spec.css) return page.locator(spec.css);
   throw new Error(`unknown locator ${JSON.stringify(spec)}`);
@@ -34,9 +35,8 @@ export function maskSelectorsFor(screen, side) {
     if (!mask || typeof mask.reason !== "string" || mask.reason.trim() === "") {
       throw new Error(`screen "${screen.id}" has a mask without a reason`);
     }
-    const selector = side === "elixir"
-      ? (mask.elixirSelector || mask.selector)
-      : (mask.spaSelector || mask.selector);
+    const selector =
+      side === "elixir" ? mask.elixirSelector || mask.selector : mask.spaSelector || mask.selector;
     if (selector) out.push(selector);
   }
   return out;
@@ -94,79 +94,101 @@ export async function fillAndSubmitLogin(page, baseUrl, credentials) {
 async function waitForImages(page) {
   const deadline = Date.now() + 6000;
   while (Date.now() < deadline) {
-    const pending = await page.evaluate(() => {
-      const h = window.innerHeight;
-      const w = window.innerWidth;
-      return Array.from(document.images).filter((img) => {
-        const r = img.getBoundingClientRect();
-        return r.width > 0 && r.height > 0
-          && r.bottom > 0 && r.right > 0 && r.top < h && r.left < w
-          && !img.complete;
-      }).length;
-    }).catch(() => 0);
+    const pending = await page
+      .evaluate(() => {
+        const h = window.innerHeight;
+        const w = window.innerWidth;
+        return Array.from(document.images).filter((img) => {
+          const r = img.getBoundingClientRect();
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.bottom > 0 &&
+            r.right > 0 &&
+            r.top < h &&
+            r.left < w &&
+            !img.complete
+          );
+        }).length;
+      })
+      .catch(() => 0);
     if (pending === 0) return;
     await page.waitForTimeout(150);
   }
 }
 
 async function scrollThrough(page) {
-  await page.evaluate(async () => {
-    const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
-    const height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-    for (let y = 0; y <= height; y += step) {
-      window.scrollTo(0, y);
-      await new Promise((resolve) => setTimeout(resolve, 45));
-    }
-    window.scrollTo(0, 0);
-  }).catch(() => {});
+  await page
+    .evaluate(async () => {
+      const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
+      const height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      for (let y = 0; y <= height; y += step) {
+        window.scrollTo(0, y);
+        await new Promise((resolve) => setTimeout(resolve, 45));
+      }
+      window.scrollTo(0, 0);
+    })
+    .catch(() => {});
 }
 
 export async function waitForReady(page, tracker) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-  await page.evaluate(async () => {
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  }).catch(() => {});
+  await page
+    .evaluate(async () => {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    })
+    .catch(() => {});
   await tracker.quiet();
   await scrollThrough(page);
   await tracker.quiet();
   await waitForImages(page);
-  await page.evaluate(() => {
-    return new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
-    });
-  }).catch(() => {});
+  await page
+    .evaluate(() => {
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+      });
+    })
+    .catch(() => {});
   await tracker.quiet({ quietMs: 250, timeoutMs: 4000 });
 }
 
 async function applyMasks(page, selectors) {
   if (selectors.length === 0) return [];
-  return page.evaluate((list) => {
-    const counts = [];
-    for (const selector of list) {
-      const elements = Array.from(document.querySelectorAll(selector));
-      for (const element of elements) {
-        element.style.setProperty("visibility", "hidden", "important");
+  return page
+    .evaluate((list) => {
+      const counts = [];
+      for (const selector of list) {
+        const elements = Array.from(document.querySelectorAll(selector));
+        for (const element of elements) {
+          element.style.setProperty("visibility", "hidden", "important");
+        }
+        counts.push(elements.length);
       }
-      counts.push(elements.length);
-    }
-    return counts;
-  }, selectors).catch(() => selectors.map(() => 0));
+      return counts;
+    }, selectors)
+    .catch(() => selectors.map(() => 0));
 }
 
 export async function extractModel(page) {
   return page.evaluate(() => {
     const visible = (el) => {
       const style = getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0)
+        return false;
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     };
     const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
     const raw = document.body.innerText || "";
-    const lines = raw.split(/\n+/).map((line) => norm(line)).filter(Boolean).slice(0, 600);
+    const lines = raw
+      .split(/\n+/)
+      .map((line) => norm(line))
+      .filter(Boolean)
+      .slice(0, 600);
     const text = lines.join("\n");
 
-    const interactive = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem]";
+    const interactive =
+      "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem]";
     const controls = Array.from(document.querySelectorAll(interactive))
       .filter(visible)
       .map((el) => {
@@ -181,7 +203,8 @@ export async function extractModel(page) {
         }
         let name = el.getAttribute("aria-label") || el.getAttribute("title") || "";
         if (!name && tag === "input") name = el.getAttribute("placeholder") || el.value || "";
-        if (!name && tag === "select") name = (el.options[el.selectedIndex] && el.options[el.selectedIndex].text) || "";
+        if (!name && tag === "select")
+          name = (el.options[el.selectedIndex] && el.options[el.selectedIndex].text) || "";
         if (!name) name = el.innerText || el.getAttribute("placeholder") || "";
         const href = tag === "a" ? el.getAttribute("href") : null;
         const out = { role, name: norm(name) };
@@ -212,7 +235,15 @@ export async function extractModel(page) {
 
     const root = document.documentElement;
     const rootAttrs = {};
-    for (const attr of ["lang", "dir", "data-theme", "data-color-scheme", "data-theme-mode", "data-radius", "data-theme-source"]) {
+    for (const attr of [
+      "lang",
+      "dir",
+      "data-theme",
+      "data-color-scheme",
+      "data-theme-mode",
+      "data-radius",
+      "data-theme-source",
+    ]) {
       if (root.hasAttribute(attr)) rootAttrs[attr] = root.getAttribute(attr);
     }
 
@@ -220,7 +251,10 @@ export async function extractModel(page) {
   });
 }
 
-export async function createContextForSide(browser, { baseUrl, viewportName, colorScheme = "dark", storageState }) {
+export async function createContextForSide(
+  browser,
+  { baseUrl, viewportName, colorScheme = "dark", storageState },
+) {
   const viewport = VIEWPORTS[viewportName];
   if (!viewport) throw new Error(`unknown viewport "${viewportName}"`);
 
@@ -262,7 +296,10 @@ export async function createContextForSide(browser, { baseUrl, viewportName, col
 async function runSteps(page, steps, baseUrl, resolvedPath) {
   for (const step of steps || []) {
     if (step.visitQuery !== undefined) {
-      await page.goto(`${baseUrl}${resolvedPath}?${step.visitQuery}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.goto(`${baseUrl}${resolvedPath}?${step.visitQuery}`, {
+        waitUntil: "domcontentloaded",
+        timeout: 30000,
+      });
     } else if (step.click) {
       await locatorFor(page, step.click).first().click({ timeout: 12000 });
     } else if (step.wait) {
@@ -316,7 +353,12 @@ export async function captureScreen({
     fs.mkdirSync(dir, { recursive: true });
     const viewportPng = path.join(dir, `${slug}-viewport.png`);
     const fullPng = path.join(dir, `${slug}-full.png`);
-    await page.screenshot({ path: viewportPng, fullPage: false, animations: "disabled", caret: "hide" });
+    await page.screenshot({
+      path: viewportPng,
+      fullPage: false,
+      animations: "disabled",
+      caret: "hide",
+    });
     await page.screenshot({ path: fullPng, fullPage: true, animations: "disabled", caret: "hide" });
     const model = await extractModel(page);
     model.maskedElementCounts = maskCounts;

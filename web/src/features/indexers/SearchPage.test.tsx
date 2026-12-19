@@ -100,13 +100,17 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
         ],
       },
     },
-    "GET /api/v1/indexers/search": { body: { results: [], indexer_errors: [], indexers_searched: 2 } },
+    "GET /api/v1/indexers/search": {
+      body: { results: [], indexer_errors: [], indexers_searched: 2 },
+    },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
 
 function searchCalls(calls: Call[]) {
-  return calls.filter((call) => call.method === "GET" && call.path.startsWith("/api/v1/indexers/search"));
+  return calls.filter(
+    (call) => call.method === "GET" && call.path.startsWith("/api/v1/indexers/search"),
+  );
 }
 
 function queryOf(call: Call): URLSearchParams {
@@ -122,7 +126,9 @@ test("search_runs_from_url_renders_results_filters_sorts_and_payloads", async ()
     }),
   );
   renderApp("/search?q=Matrix");
-  expect(await screen.findByRole("heading", { level: 1, name: "Search Media" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Search Media" }),
+  ).toBeInTheDocument();
   expect(await screen.findByText('3 results for "Matrix"')).toBeInTheDocument();
 
   const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -136,9 +142,7 @@ test("search_runs_from_url_renders_results_filters_sorts_and_payloads", async ()
   expect(within(rows()[0]!).getByText("2040")).toBeInTheDocument();
   expect(within(rows()[0]!).getByText("99%")).toBeInTheDocument();
 
-  const firstResultRow = screen
-    .getByText("Matrix.1999.1080p.BluRay.x264")
-    .closest("tr")!;
+  const firstResultRow = screen.getByText("Matrix.1999.1080p.BluRay.x264").closest("tr")!;
   expect(within(firstResultRow).getByText("1080p")).toBeInTheDocument();
   expect(within(firstResultRow).getByText("BluRay")).toBeInTheDocument();
   expect(within(firstResultRow).getByText("DTS")).toBeInTheDocument();
@@ -197,7 +201,9 @@ test("search_runs_from_url_renders_results_filters_sorts_and_payloads", async ()
     expect(queryOf(latest).get("min_seeders")).toBe("50");
   });
   const filteredRows = rows();
-  expect(filteredRows.some((row) => within(row).queryByText("Matrix.Reloaded.1999.720p.WEB-DL.x264"))).toBe(false);
+  expect(
+    filteredRows.some((row) => within(row).queryByText("Matrix.Reloaded.1999.720p.WEB-DL.x264")),
+  ).toBe(false);
 
   // Detail modal shows full release metadata.
   fireEvent.click(screen.getByRole("button", { name: "Matrix.1999.1080p.BluRay.x264" }));
@@ -216,9 +222,7 @@ test("search_shows_no_results_and_indexer_errors", async () => {
       "GET /api/v1/indexers/search": {
         body: {
           results: [],
-          indexer_errors: [
-            { indexer: "Indexer One", error: "Timed out", error_type: "timeout" },
-          ],
+          indexer_errors: [{ indexer: "Indexer One", error: "Timed out", error_type: "timeout" }],
           indexers_searched: 2,
         },
       },

@@ -31,7 +31,13 @@ export const collectionsQuery = (f: ListFilters) =>
     queryKey: [...collectionsKey, "list", f],
     queryFn: async (): Promise<Collection[]> => {
       const { data, error, response } = await api.GET("/api/v1/collections", {
-        params: { query: { type: f.type ?? undefined, visibility: f.visibility ?? undefined, q: f.q || undefined } },
+        params: {
+          query: {
+            type: f.type ?? undefined,
+            visibility: f.visibility ?? undefined,
+            q: f.q || undefined,
+          },
+        },
       });
       check(response.ok && !!data, error);
       return data!;
@@ -45,7 +51,9 @@ export const collectionQuery = (id: string) =>
   queryOptions({
     queryKey: [...collectionsKey, "one", id],
     queryFn: async (): Promise<Collection | null> => {
-      const { data, error, response } = await api.GET("/api/v1/collections/{id}", { params: { path: { id } } });
+      const { data, error, response } = await api.GET("/api/v1/collections/{id}", {
+        params: { path: { id } },
+      });
       if (response.status === 404) return null;
       check(response.ok && !!data, error);
       return data!;
@@ -120,7 +128,9 @@ export type PlayableItem = { type: string; id: string; file_id: string; title: s
  * map order).
  */
 export function queuePlayerUrl(items: PlayableItem[]): string {
-  const json = JSON.stringify(items.map(({ file_id, id, title, type }) => ({ file_id, id, title, type })));
+  const json = JSON.stringify(
+    items.map(({ file_id, id, title, type }) => ({ file_id, id, title, type })),
+  );
   const bytes = new TextEncoder().encode(json);
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
@@ -130,7 +140,9 @@ export function queuePlayerUrl(items: PlayableItem[]): string {
 
 /** Play All: the collection's playable queue, or `null` when nothing has a file. */
 export async function playAllUrl(id: string): Promise<string | null> {
-  const { data, error, response } = await api.GET("/api/v1/collections/{id}/playable", { params: { path: { id } } });
+  const { data, error, response } = await api.GET("/api/v1/collections/{id}/playable", {
+    params: { path: { id } },
+  });
   checkStatus(response, error);
   const items = data?.items ?? [];
   return items.length === 0 ? null : queuePlayerUrl(items);

@@ -3,7 +3,14 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
-import { type PluginJournalEntry, listJournal, pluginErrorCode, pluginsKeys, undoJournalBatch, undoJournalEntry } from "./api";
+import {
+  listJournal,
+  type PluginJournalEntry,
+  pluginErrorCode,
+  pluginsKeys,
+  undoJournalBatch,
+  undoJournalEntry,
+} from "./api";
 import { formatJournalTime, journalStatusClass, journalStatusLabel } from "./presentation";
 
 function groupBatches(entries: PluginJournalEntry[]): PluginJournalEntry[][] {
@@ -67,7 +74,10 @@ export function PluginActivityPage() {
       if (entries.every((entry) => entry.status === "undone")) {
         setFlash({ kind: "info", text: t("Undone.") });
       } else {
-        setFlash({ kind: "error", text: t("Some changes could not be undone, and were left as they are.") });
+        setFlash({
+          kind: "error",
+          text: t("Some changes could not be undone, and were left as they are."),
+        });
       }
     },
     onError: () => {
@@ -83,13 +93,20 @@ export function PluginActivityPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link to="/plugins/$slug" params={{ slug }} id="activity-back" className="btn btn-ghost btn-sm">
+      <Link
+        to="/plugins/$slug"
+        params={{ slug }}
+        id="activity-back"
+        className="btn btn-ghost btn-sm"
+      >
         {t("Back")}
       </Link>
       <h1 className="text-xl font-semibold">{t("Activity")}</h1>
       <FlashBanner flash={flash} />
 
-      {journal.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {journal.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {journal.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -104,10 +121,16 @@ export function PluginActivityPage() {
       {batches.map((batch) => {
         const batchId = batch[0]!.batch_id;
         return (
-          <div key={batchId} id={`batch-${batchId}`} className="card border border-base-300 bg-base-100">
+          <div
+            key={batchId}
+            id={`batch-${batchId}`}
+            className="card border border-base-300 bg-base-100"
+          >
             <div className="card-body gap-2 p-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-base-content/60">{formatJournalTime(batch[0]!.inserted_at)}</span>
+                <span className="text-xs text-base-content/60">
+                  {formatJournalTime(batch[0]!.inserted_at)}
+                </span>
                 {batch.length > 1 && batch.some((entry) => entry.status === "applied") && (
                   <button
                     id={`undo-batch-${batchId}`}
@@ -121,7 +144,11 @@ export function PluginActivityPage() {
                 )}
               </div>
               {batch.map((entry) => (
-                <div key={entry.id} id={`journal-${entry.id}`} className="flex items-center gap-3 text-sm">
+                <div
+                  key={entry.id}
+                  id={`journal-${entry.id}`}
+                  className="flex items-center gap-3 text-sm"
+                >
                   <span className="flex-1">{entry.description}</span>
                   {entry.status !== "applied" && (
                     <span className={`badge badge-sm ${journalStatusClass(entry.status)}`}>

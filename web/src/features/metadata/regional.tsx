@@ -1,27 +1,34 @@
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { COUNTRIES, countryFlag } from "./countries";
-import type { TitleType } from "./discoverParams";
 import { type Item, type ItemActionsConfig, MediaRail, RailSkeleton } from "./DiscoverParts";
+import type { TitleType } from "./discoverParams";
 
 export type Service = { id: number; name: string };
 type Provider = components["schemas"]["WatchProvider"];
 type T = ReturnType<typeof useT>;
 
 /** `RegionalSources.source`: one row of the country tab. */
-export type Source = { param: string; kind: "in_cinemas" | "coming_soon" | "service"; name?: string };
+export type Source = {
+  param: string;
+  kind: "in_cinemas" | "coming_soon" | "service";
+  name?: string;
+};
 
 /** `RegionalSources.sources_for/3`: cinemas for movies, then the user's services. */
 export function sourcesFor(country: string | null, services: Service[], type: TitleType): Source[] {
   if (!country) return [];
   const out: Source[] = [];
   if (type === "movie") {
-    out.push({ param: "in_cinemas", kind: "in_cinemas" }, { param: "coming_soon", kind: "coming_soon" });
+    out.push(
+      { param: "in_cinemas", kind: "in_cinemas" },
+      { param: "coming_soon", kind: "coming_soon" },
+    );
   }
   for (const s of services) out.push({ param: `service-${s.id}`, kind: "service", name: s.name });
   return out;
@@ -80,9 +87,16 @@ export function RegionalRows({
           <div className="card-body flex-row items-center justify-between gap-4 py-4">
             <div>
               <h2 className="font-semibold">{t("Pick your streaming services")}</h2>
-              <p className="text-sm text-base-content/60">{t("See the latest titles on the services you subscribe to.")}</p>
+              <p className="text-sm text-base-content/60">
+                {t("See the latest titles on the services you subscribe to.")}
+              </p>
             </div>
-            <button id="discover-services-prompt-open" type="button" className="btn btn-primary btn-sm" onClick={onOpenSettings}>
+            <button
+              id="discover-services-prompt-open"
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onOpenSettings}
+            >
               {t("Pick services")}
             </button>
           </div>
@@ -94,11 +108,19 @@ export function RegionalRows({
         return (
           <section key={source.param} id={`discover-row-${source.param}`} className="mb-6 md:mb-8">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="truncate text-lg font-semibold md:text-xl">{sourceLabel(t, source)}</h2>
+              <h2 className="truncate text-lg font-semibold md:text-xl">
+                {sourceLabel(t, source)}
+              </h2>
               <Link
                 id={`discover-row-${source.param}-see-all`}
                 to="/discover"
-                search={{ ...(type === "tv_show" ? { type } : {}), category: "home", source: source.param } as never}
+                search={
+                  {
+                    ...(type === "tv_show" ? { type } : {}),
+                    category: "home",
+                    source: source.param,
+                  } as never
+                }
                 className="btn btn-ghost btn-sm"
               >
                 {t("See all")} <HeroIcon name="arrow-right" className="ml-1 h-4 w-4" />
@@ -110,12 +132,20 @@ export function RegionalRows({
               <div className="alert">
                 <HeroIcon name="exclamation-triangle" className="h-5 w-5 text-warning" />
                 <span>{t("Could not load this row.")}</span>
-                <button id={`discover-row-${source.param}-retry`} type="button" className="btn btn-sm" onClick={() => retry(source.param)}>
+                <button
+                  id={`discover-row-${source.param}-retry`}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => retry(source.param)}
+                >
                   {t("Retry")}
                 </button>
               </div>
             ) : items.length === 0 ? (
-              <p id={`discover-row-${source.param}-empty`} className="py-4 text-sm text-base-content/60">
+              <p
+                id={`discover-row-${source.param}-empty`}
+                className="py-4 text-sm text-base-content/60"
+              >
                 {t("Nothing here right now.")}
               </p>
             ) : (
@@ -160,7 +190,9 @@ export function CountrySettings({
     enabled: country !== null,
     staleTime: 3600_000,
     queryFn: async (): Promise<Provider[]> => {
-      const { data, error } = await api.GET("/api/v1/metadata/regional/services", { params: { query: { country: country ?? "" } } });
+      const { data, error } = await api.GET("/api/v1/metadata/regional/services", {
+        params: { query: { country: country ?? "" } },
+      });
       if (error || !data) throw new Error("services failed");
       return data;
     },
@@ -180,7 +212,9 @@ export function CountrySettings({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!country) return;
-    const ticked = (offered ?? []).filter((p) => selected.has(p.id)).map((p) => ({ id: p.id, name: p.name }));
+    const ticked = (offered ?? [])
+      .filter((p) => selected.has(p.id))
+      .map((p) => ({ id: p.id, name: p.name }));
     // The services are only known once they load; before that, keep the saved ones for the saved country.
     onSave(country, offered ? ticked : country === savedCountry ? saved : []);
   };
@@ -226,7 +260,12 @@ export function CountrySettings({
                 <div className="alert alert-warning">
                   <HeroIcon name="exclamation-triangle" className="h-5 w-5" />
                   <span>{t("Could not load the services for this country.")}</span>
-                  <button id="discover-country-settings-retry" type="button" className="btn btn-sm" onClick={() => void providers.refetch()}>
+                  <button
+                    id="discover-country-settings-retry"
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void providers.refetch()}
+                  >
                     {t("Retry")}
                   </button>
                 </div>
@@ -262,14 +301,29 @@ export function CountrySettings({
 
           <div className="modal-action items-center">
             {savedCountry && (
-              <button id="discover-country-settings-remove" type="button" className="btn btn-ghost mr-auto text-error" onClick={onRemove}>
+              <button
+                id="discover-country-settings-remove"
+                type="button"
+                className="btn btn-ghost mr-auto text-error"
+                onClick={onRemove}
+              >
                 {t("Remove")}
               </button>
             )}
-            <button id="discover-country-settings-cancel" type="button" className="btn btn-ghost" onClick={onClose}>
+            <button
+              id="discover-country-settings-cancel"
+              type="button"
+              className="btn btn-ghost"
+              onClick={onClose}
+            >
               {t("Cancel")}
             </button>
-            <button id="discover-country-settings-save" type="submit" className="btn btn-primary" disabled={!country || saving}>
+            <button
+              id="discover-country-settings-save"
+              type="submit"
+              className="btn btn-primary"
+              disabled={!country || saving}
+            >
               {t("Save")}
             </button>
           </div>

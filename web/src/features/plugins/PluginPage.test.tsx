@@ -56,7 +56,10 @@ function postFromFrame(data: unknown) {
 
 function stubPost(frameElement: HTMLIFrameElement) {
   const spy = vi.fn();
-  Object.defineProperty(frameElement.contentWindow as Window, "postMessage", { value: spy, writable: true });
+  Object.defineProperty(frameElement.contentWindow as Window, "postMessage", {
+    value: spy,
+    writable: true,
+  });
   return spy;
 }
 
@@ -72,7 +75,10 @@ test("renders_sandboxed_iframe_posts_theme_and_links_activity", async () => {
   expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
   expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
   expect(iframe.getAttribute("title")).toBe("Demo Page");
-  expect(document.getElementById("plugin-activity-link")).toHaveAttribute("href", "/plugins/demo/activity");
+  expect(document.getElementById("plugin-activity-link")).toHaveAttribute(
+    "href",
+    "/plugins/demo/activity",
+  );
 
   const spy = stubPost(iframe);
   fireEvent.load(iframe);
@@ -125,7 +131,12 @@ test("confirm_writes_modal_confirms_choice_and_posts_results", async () => {
       },
       "POST /api/v1/plugins/demo/pending/confirm": {
         body: [
-          { id: "00000000-0000-4000-8000-0000000000p1", ok: true, result: { ok: true }, error: null },
+          {
+            id: "00000000-0000-4000-8000-0000000000p1",
+            ok: true,
+            result: { ok: true },
+            error: null,
+          },
           { id: "00000000-0000-4000-8000-0000000000p2", ok: true, result: {}, error: null },
         ],
       },
@@ -136,7 +147,10 @@ test("confirm_writes_modal_confirms_choice_and_posts_results", async () => {
   const iframe = frame();
   const postMessage = stubPost(iframe);
 
-  postFromFrame({ mydia: "confirm", ids: ["00000000-0000-4000-8000-0000000000p1", "00000000-0000-4000-8000-0000000000p2"] });
+  postFromFrame({
+    mydia: "confirm",
+    ids: ["00000000-0000-4000-8000-0000000000p1", "00000000-0000-4000-8000-0000000000p2"],
+  });
 
   const dialog = await screen.findByRole("dialog", { name: "Demo Page wants to make changes" });
   expect(dialog).toBeInTheDocument();
@@ -144,7 +158,9 @@ test("confirm_writes_modal_confirms_choice_and_posts_results", async () => {
   expect(screen.getByText("Favorites")).toBeInTheDocument();
   expect(screen.getByText("Marked Episode 1 watched")).toBeInTheDocument();
   expect(screen.getByText("Favorited Movie")).toBeInTheDocument();
-  expect(screen.getByText("Every change is listed under Activity and can be undone there.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Every change is listed under Activity and can be undone there."),
+  ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Allow once" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Allow for this session" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Always allow" })).toBeInTheDocument();
@@ -173,7 +189,12 @@ test("confirm_writes_modal_confirms_choice_and_posts_results", async () => {
       {
         mydia: "confirmed",
         results: [
-          { id: "00000000-0000-4000-8000-0000000000p1", ok: true, result: { ok: true }, error: null },
+          {
+            id: "00000000-0000-4000-8000-0000000000p1",
+            ok: true,
+            result: { ok: true },
+            error: null,
+          },
           { id: "00000000-0000-4000-8000-0000000000p2", ok: true, result: {}, error: null },
         ],
       },
@@ -190,7 +211,10 @@ test("deny_posts_denied_and_expired_pending_posts_expired", async () => {
       "POST /api/v1/plugins/demo/pending": () => {
         pendingCount += 1;
         if (pendingCount === 1) return { body: [pendingWrite()] };
-        return { status: 422, body: { error: { code: "invalid", message: "pending writes expired or not found" } } };
+        return {
+          status: 422,
+          body: { error: { code: "invalid", message: "pending writes expired or not found" } },
+        };
       },
       "POST /api/v1/plugins/demo/pending/deny": { body: { message: "denied" } },
     }),
@@ -210,7 +234,10 @@ test("deny_posts_denied_and_expired_pending_posts_expired", async () => {
     ),
   );
   const denyCall = calls.find((call) => call.path === "/api/v1/plugins/demo/pending/deny");
-  expect(denyCall?.body).toEqual({ session_id: "sid-1", ids: ["00000000-0000-4000-8000-0000000000p1"] });
+  expect(denyCall?.body).toEqual({
+    session_id: "sid-1",
+    ids: ["00000000-0000-4000-8000-0000000000p1"],
+  });
 
   postFromFrame({ mydia: "confirm", ids: ["00000000-0000-4000-8000-0000000000p1"] });
   await waitFor(() =>

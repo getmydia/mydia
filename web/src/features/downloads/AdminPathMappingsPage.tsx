@@ -4,17 +4,17 @@ import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
 import { AdminPage } from "./AdminPage";
-import { TextField } from "./Field";
-import { HeroIcon } from "./heroIcons";
 import {
-  type PathMappingView,
   createPathMapping,
   deletePathMapping,
   downloadsKeys,
+  type PathMappingView,
   pathMappingSuggestionsQuery,
   pathMappingsQuery,
   updatePathMapping,
 } from "./api";
+import { TextField } from "./Field";
+import { HeroIcon } from "./heroIcons";
 
 function errorText(e: unknown, fallback: string): string {
   return e instanceof ApiFailure && e.message ? e.message : fallback;
@@ -53,7 +53,12 @@ export function AdminPathMappingsPage() {
       page="path_mappings"
       count={mappings.data ? rows.length : null}
       actions={
-        <button id="new-path-mapping" type="button" className="btn btn-sm btn-primary" onClick={() => setModal("new")}>
+        <button
+          id="new-path-mapping"
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => setModal("new")}
+        >
           <HeroIcon name="plus" className="w-4 h-4" /> {t("Add mapping")}
         </button>
       }
@@ -103,7 +108,9 @@ export function AdminPathMappingsPage() {
                     icon="pencil"
                     title={t("Edit")}
                     disabled={mapping.runtime}
-                    disabledReason={mapping.runtime ? t("Cannot edit environment-configured mappings") : null}
+                    disabledReason={
+                      mapping.runtime ? t("Cannot edit environment-configured mappings") : null
+                    }
                     onClick={() => setModal(mapping)}
                   />
                   <RowAction
@@ -112,9 +119,12 @@ export function AdminPathMappingsPage() {
                     title={t("Delete")}
                     destructive
                     disabled={mapping.runtime}
-                    disabledReason={mapping.runtime ? t("Cannot delete environment-configured mappings") : null}
+                    disabledReason={
+                      mapping.runtime ? t("Cannot delete environment-configured mappings") : null
+                    }
                     onClick={() => {
-                      if (window.confirm(t("Are you sure you want to delete this path mapping?"))) remove.mutate(mapping);
+                      if (window.confirm(t("Are you sure you want to delete this path mapping?")))
+                        remove.mutate(mapping);
                     }}
                   />
                 </RowActions>
@@ -171,7 +181,9 @@ function PathMappingModal({
     },
     onError: (e) =>
       setError(
-        e instanceof Error && !(e instanceof ApiFailure) ? e.message : errorText(e, t("Failed to save path mapping")),
+        e instanceof Error && !(e instanceof ApiFailure)
+          ? e.message
+          : errorText(e, t("Failed to save path mapping")),
       ),
   });
 

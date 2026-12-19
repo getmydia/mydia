@@ -6,47 +6,47 @@ import { registerEventInvalidations, useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
-import { Icon } from "./icons";
 import { ImportMatchModal } from "./ImportMatchModal";
 import { GroupMembers } from "./ImportMembers";
+import { Icon } from "./icons";
 import {
   type BandKey,
-  type CandidatePage,
-  type CandidateStatus,
-  type Group,
-  type ImportRun,
-  type LibraryCount,
-  type LibraryCounts,
-  type ReviewBand,
-  type Selection,
-  type T,
-  PAGE_SIZE,
   bandBadgeClass,
   bandBadgeLabel,
   bandChipLabel,
   bandCount,
+  type CandidatePage,
+  type CandidateStatus,
   clearedMessage,
+  deleteSummary,
   disagreementLabel,
   emptySelection,
+  type Group,
   groupDomKey,
   groupErrorLabel,
+  type ImportRun,
   importKey,
   isSelected,
+  type LibraryCount,
+  type LibraryCounts,
   libraryLabel,
   outcomeAlertClass,
   outcomeErrorLabel,
   outcomeIcon,
   outcomeLabel,
+  PAGE_SIZE,
   phaseLabel,
   queueMessage,
+  type ReviewBand,
   resolveLibraryId,
+  type Selection,
   selectAllMatchingSelection,
-  selectPageSelection,
   selectionCount,
   selectionPayload,
+  selectPageSelection,
   statusForBand,
   suggestionLine,
-  deleteSummary,
+  type T,
   toggleSelection,
 } from "./importModel";
 import { useDebouncedValue } from "./useDebouncedValue";
@@ -157,7 +157,8 @@ export function ImportPage() {
     retry: false,
   });
   const labelOf = (library: Parameters<typeof libraryLabel>[0]) =>
-    optionsQuery.data?.find((o) => o.id === library.library_path_id)?.label ?? libraryLabel(library);
+    optionsQuery.data?.find((o) => o.id === library.library_path_id)?.label ??
+    libraryLabel(library);
 
   const libraries: LibraryCount[] = librariesQuery.data?.libraries ?? [];
   const resolvedId = resolveLibraryId(libraries, searchParams);
@@ -167,8 +168,7 @@ export function ImportPage() {
       : resolvedId;
   const selectedLibrary = libraries.find((l) => l.library_path_id === selectedId) ?? null;
   const activeRuns = activeRunsQuery.data ?? [];
-  const activeRunForSelected =
-    activeRuns.find((r) => r.library_path_id === selectedId) ?? null;
+  const activeRunForSelected = activeRuns.find((r) => r.library_path_id === selectedId) ?? null;
   const activeRunsByLibrary = useMemo(
     () => new Map(activeRuns.map((r) => [r.library_path_id, r])),
     [activeRuns],
@@ -360,10 +360,9 @@ export function ImportPage() {
 
   async function stopRun() {
     if (!activeRunForSelected) return;
-    const { data, error, response } = await api.POST(
-      "/api/v1/library/import/runs/{id}/stop",
-      { params: { path: { id: activeRunForSelected.id } } },
-    );
+    const { data, error, response } = await api.POST("/api/v1/library/import/runs/{id}/stop", {
+      params: { path: { id: activeRunForSelected.id } },
+    });
     if (response.ok && data) {
       queryClient.setQueryData<ImportRun[]>(activeRunsKey, (old) =>
         old ? old.map((r) => (r.id === data.id ? data : r)) : old,
@@ -441,10 +440,9 @@ export function ImportPage() {
       refreshAll();
     };
     if (action === "accept") {
-      const { data, error, response } = await api.POST(
-        "/api/v1/library/import/candidates/accept",
-        { body: payload },
-      );
+      const { data, error, response } = await api.POST("/api/v1/library/import/candidates/accept", {
+        body: payload,
+      });
       if (response.ok && data) {
         setFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
         done();
@@ -501,10 +499,9 @@ export function ImportPage() {
       } else flashError(error);
       return;
     }
-    const { data, error, response } = await api.POST(
-      "/api/v1/library/import/candidates/cancel",
-      { body: payload },
-    );
+    const { data, error, response } = await api.POST("/api/v1/library/import/candidates/cancel", {
+      body: payload,
+    });
     if (response.ok && data) {
       setFlash({
         kind: "info",
@@ -560,10 +557,9 @@ export function ImportPage() {
       q: confirm.q,
       expectedFiles: confirm.files,
     });
-    const { data, error, response } = await api.POST(
-      "/api/v1/library/import/candidates/delete",
-      { body: payload },
-    );
+    const { data, error, response } = await api.POST("/api/v1/library/import/candidates/delete", {
+      body: payload,
+    });
     if (response.ok && data) {
       setDeleteConfirm(null);
       setFlash({
@@ -627,15 +623,13 @@ export function ImportPage() {
         q: debouncedSearch,
       },
     );
-    const { data, error, response } = await api.POST(
-      "/api/v1/library/import/candidates/restore",
-      { body: payload },
-    );
+    const { data, error, response } = await api.POST("/api/v1/library/import/candidates/restore", {
+      body: payload,
+    });
     if (response.ok && data) {
       setFlash({
         kind: "info",
-        text:
-          data.updated > 0 ? t("Restored to pending.") : t("That group is no longer ignored."),
+        text: data.updated > 0 ? t("Restored to pending.") : t("That group is no longer ignored."),
       });
       refreshAll();
       return;
@@ -657,10 +651,9 @@ export function ImportPage() {
     );
     if (response.ok && data) {
       let remaining = 0;
-      const members = await api.GET(
-        "/api/v1/library/import/groups/{anchor_key}/members",
-        { params: { path: { anchor_key: group.anchor_key }, query: { library_path_id: selectedId } } },
-      );
+      const members = await api.GET("/api/v1/library/import/groups/{anchor_key}/members", {
+        params: { path: { anchor_key: group.anchor_key }, query: { library_path_id: selectedId } },
+      });
       if (members.response.ok && members.data) remaining = members.data.total;
       const title = group.display_title;
       const linked = Math.max(0, before - remaining);
@@ -716,8 +709,7 @@ export function ImportPage() {
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
-      ) : librariesQuery.isPending ||
-        (!!selectedId && activeRunsQuery.isPending) ? (
+      ) : librariesQuery.isPending || (!!selectedId && activeRunsQuery.isPending) ? (
         <div className="flex justify-center p-8">
           <span className="loading loading-spinner loading-lg" aria-label={t("Loading...")} />
         </div>
@@ -844,9 +836,7 @@ export function ImportPage() {
                       )}`}
                     >
                       <Icon name={outcomeIcon(outcomeRun.status)} className="h-5 w-5 shrink-0" />
-                      <span className="font-semibold">
-                        {outcomeLabel(t, outcomeRun.status)}
-                      </span>
+                      <span className="font-semibold">{outcomeLabel(t, outcomeRun.status)}</span>
                     </div>
                     {outcomeRun.error && (
                       <div
@@ -944,8 +934,7 @@ export function ImportPage() {
                       onClick={() => void clearResults()}
                       className="btn btn-ghost btn-sm text-error"
                     >
-                      <Icon name="trash" className="h-4 w-4" />{" "}
-                      {t.pt("scan results", "Clear")}
+                      <Icon name="trash" className="h-4 w-4" /> {t.pt("scan results", "Clear")}
                     </button>
                   </div>
                 )}
@@ -953,36 +942,34 @@ export function ImportPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="filter flex flex-wrap items-center gap-1.5">
-                  {(["all", "ready", "needs_attention", "no_match", "queued", "ignored"] as const).map(
-                    (b) => {
-                      const active = band === b;
-                      return (
-                        <button
-                          key={b}
-                          type="button"
-                          id={`band-${b.replace("_", "-")}`}
-                          aria-pressed={active}
-                          onClick={() => selectBand(b)}
-                          className={`btn btn-sm cursor-pointer gap-1.5 rounded-lg border ${
-                            active
-                              ? "btn-active btn-primary border-primary"
-                              : "btn-ghost border-base-200 bg-base-100 hover:bg-base-200"
+                  {(
+                    ["all", "ready", "needs_attention", "no_match", "queued", "ignored"] as const
+                  ).map((b) => {
+                    const active = band === b;
+                    return (
+                      <button
+                        key={b}
+                        type="button"
+                        id={`band-${b.replace("_", "-")}`}
+                        aria-pressed={active}
+                        onClick={() => selectBand(b)}
+                        className={`btn btn-sm cursor-pointer gap-1.5 rounded-lg border ${
+                          active
+                            ? "btn-active btn-primary border-primary"
+                            : "btn-ghost border-base-200 bg-base-100 hover:bg-base-200"
+                        }`}
+                      >
+                        {bandChipLabel(t, b)}
+                        <span
+                          className={`badge badge-sm font-semibold ${
+                            active ? "badge-primary-content text-primary" : "badge-ghost"
                           }`}
                         >
-                          {bandChipLabel(t, b)}
-                          <span
-                            className={`badge badge-sm font-semibold ${
-                              active
-                                ? "badge-primary-content text-primary"
-                                : "badge-ghost"
-                            }`}
-                          >
-                            {bandCount(bandCounts, b)}
-                          </span>
-                        </button>
-                      );
-                    },
-                  )}
+                          {bandCount(bandCounts, b)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <form
@@ -1016,11 +1003,7 @@ export function ImportPage() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <Icon name="check-circle" className="h-5 w-5 shrink-0" />
                     <span className="text-sm font-medium">
-                      {t.nt(
-                        "%{count} group selected",
-                        "%{count} groups selected",
-                        selectedCount,
-                      )}
+                      {t.nt("%{count} group selected", "%{count} groups selected", selectedCount)}
                     </span>
                     {pageCount > 0 && selectedCount < pageCount && (
                       <button
@@ -1190,9 +1173,7 @@ export function ImportPage() {
                         group={group}
                         selected={isSelected(selection, group.anchor_key)}
                         t={t}
-                        onToggle={() =>
-                          setSelection(toggleSelection(selection, group.anchor_key))
-                        }
+                        onToggle={() => setSelection(toggleSelection(selection, group.anchor_key))}
                         onRestore={() => void restoreGroup(group)}
                       />
                     ) : (
@@ -1204,9 +1185,7 @@ export function ImportPage() {
                         active={expandedGroup === group.anchor_key}
                         libraryPathId={selectedId ?? ""}
                         t={t}
-                        onToggle={() =>
-                          setSelection(toggleSelection(selection, group.anchor_key))
-                        }
+                        onToggle={() => setSelection(toggleSelection(selection, group.anchor_key))}
                         onExpand={() => toggleExpand(group.anchor_key)}
                         onMatch={() => setMatchTarget(group)}
                         onLocalShow={() => void createLocalShow(group)}
@@ -1316,16 +1295,12 @@ function IgnoredRow({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-semibold opacity-70">
-              {group.display_title}
-            </span>
+            <span className="truncate text-sm font-semibold opacity-70">{group.display_title}</span>
             <span className="badge badge-ghost badge-sm shrink-0">
               {t.nt("%{count} file", "%{count} files", group.file_count)}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-xs text-base-content/50">
-            {suggestionLine(t, group)}
-          </p>
+          <p className="mt-0.5 truncate text-xs text-base-content/50">{suggestionLine(t, group)}</p>
         </div>
       </div>
       <button
@@ -1400,9 +1375,7 @@ function GroupRow({
             {t.nt("%{count} file", "%{count} files", group.file_count)}
           </span>
         </button>
-        <span
-          className={`badge badge-sm shrink-0 font-medium ${bandBadgeClass(group.band)}`}
-        >
+        <span className={`badge badge-sm shrink-0 font-medium ${bandBadgeClass(group.band)}`}>
           {bandBadgeLabel(t, group.band)}
         </span>
         {group.returned_count > 0 && (
@@ -1416,8 +1389,7 @@ function GroupRow({
         )}
         {group.queued && (
           <span className="badge badge-info badge-sm shrink-0 gap-1">
-            <span className="loading loading-spinner loading-xs" />{" "}
-            {t.pt("import band", "Queued")}
+            <span className="loading loading-spinner loading-xs" /> {t.pt("import band", "Queued")}
           </span>
         )}
       </div>

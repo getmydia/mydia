@@ -31,7 +31,14 @@ export type BandKey = "all" | "ready" | "needs_attention" | "no_match" | "queued
 export type ReviewBand = "all" | "ready" | "needs_attention" | "no_match";
 export type CandidateStatus = "pending" | "queued" | "ignored";
 
-export const BANDS: BandKey[] = ["all", "ready", "needs_attention", "no_match", "queued", "ignored"];
+export const BANDS: BandKey[] = [
+  "all",
+  "ready",
+  "needs_attention",
+  "no_match",
+  "queued",
+  "ignored",
+];
 
 export const PAGE_SIZE = 50;
 export const MAX_ID_BINDS = 500;
@@ -219,7 +226,11 @@ export function disagreementLabel(t: T, group: Group): string | null {
 
 export function groupErrorLabel(t: T, group: Group): string | null {
   if (group.distinct_error_count > 1) {
-    return t.nt("%{count} file couldn't import", "%{count} files couldn't import", group.error_count);
+    return t.nt(
+      "%{count} file couldn't import",
+      "%{count} files couldn't import",
+      group.error_count,
+    );
   }
   return group.queue_error ?? null;
 }
@@ -344,12 +355,17 @@ export function mediaTypeLabel(t: T, mediaType: string | null | undefined): stri
   return t("Unknown");
 }
 
-export function resultTitle(result: Pick<SearchResult, "title" | "name" | "original_title" | "original_name">): string {
+export function resultTitle(
+  result: Pick<SearchResult, "title" | "name" | "original_title" | "original_name">,
+): string {
   return result.title ?? result.name ?? result.original_title ?? result.original_name ?? "";
 }
 
 /** `MatchSearch.search_media_type/2`: the library type scopes the search when knowable. */
-export function searchMediaType(libraryType: string, groupMediaType: string | null | undefined): "movie" | "tv_show" {
+export function searchMediaType(
+  libraryType: string,
+  groupMediaType: string | null | undefined,
+): "movie" | "tv_show" {
   if (libraryType === "movies") return "movie";
   if (libraryType === "series") return "tv_show";
   if (groupMediaType === "tv_show") return "tv_show";
@@ -367,4 +383,3 @@ export function matchInput(result: SearchResult): MatchInput {
     media_type: result.media_type,
   };
 }
-

@@ -1,10 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
-import { bootstrapQuery, meQuery, requireAuth, type Role } from "../../app/auth";
+import { bootstrapQuery, meQuery, type Role, requireAuth } from "../../app/auth";
 import { AdminApiKeysPage } from "./AdminApiKeysPage";
 import { AdminUsersPage } from "./AdminUsersPage";
-import { ProfilePage } from "./ProfilePage";
 import { LoginPage } from "./LoginPage";
+import { ProfilePage } from "./ProfilePage";
 import { SetupPage } from "./SetupPage";
 import { TotpPage } from "./TotpPage";
 

@@ -27,7 +27,10 @@ const DECISION = {
   reason: "No quality profile, ranked by resolution then bitrate (2160p, h264, 4.0 Mbps)",
   ranker: "fallback",
   keeper: file(BEST, "Film.2160p.mkv", "2160p", 4 * 1024 ** 3),
-  losers: [file(WORSE, "Film.1080p.mkv", "1080p", 2 * 1024 ** 3), file(WORST, "Film.720p.mkv", "720p", 1024 ** 3)],
+  losers: [
+    file(WORSE, "Film.1080p.mkv", "1080p", 2 * 1024 ** 3),
+    file(WORST, "Film.720p.mkv", "720p", 1024 ** 3),
+  ],
 };
 
 const REFUSAL = {
@@ -48,8 +51,14 @@ const REFUSAL = {
     count: null,
   },
   files: [
-    { ...file("00000000-0000-4000-8000-00000000f010", "Show.S01E02.mkv", "1080p", 1000), relative_path: "Show/Show.S01E02.mkv" },
-    { ...file("00000000-0000-4000-8000-00000000f011", "Other.S01E02.mkv", "1080p", 1000), relative_path: "Other/Other.S01E02.mkv" },
+    {
+      ...file("00000000-0000-4000-8000-00000000f010", "Show.S01E02.mkv", "1080p", 1000),
+      relative_path: "Show/Show.S01E02.mkv",
+    },
+    {
+      ...file("00000000-0000-4000-8000-00000000f011", "Other.S01E02.mkv", "1080p", 1000),
+      relative_path: "Other/Other.S01E02.mkv",
+    },
   ],
   suspects: ["00000000-0000-4000-8000-00000000f011"],
 };
@@ -69,7 +78,8 @@ function base(extra: Record<string, unknown> = {}) {
   } as Parameters<typeof stubApi>[0];
 }
 
-const radio = (id: string, kind: "keep" | "trash") => document.getElementById(`duplicates-${kind}-${id}`) as HTMLInputElement;
+const radio = (id: string, kind: "keep" | "trash") =>
+  document.getElementById(`duplicates-${kind}-${id}`) as HTMLInputElement;
 
 test("duplicates_page_marks_every_loser_for_trash", async () => {
   stubApi(base());
@@ -84,10 +94,14 @@ test("duplicates_page_marks_every_loser_for_trash", async () => {
   expect(radio(BEST, "keep").checked).toBe(true);
   expect(radio(WORSE, "trash").checked).toBe(true);
   expect(radio(WORST, "trash").checked).toBe(true);
-  expect(document.getElementById("duplicates-trash-selected")).toHaveTextContent("Trash 2 files (3.0 GB)");
+  expect(document.getElementById("duplicates-trash-selected")).toHaveTextContent(
+    "Trash 2 files (3.0 GB)",
+  );
   // Everything is already marked, so the header offers no "Mark all".
   expect(document.getElementById("duplicates-trash-all")).toBeNull();
-  expect(screen.getByText(/Trashed files are held for 30 days before permanent deletion/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Trashed files are held for 30 days before permanent deletion/),
+  ).toBeInTheDocument();
 });
 
 test("duplicates_page_keeps_a_loser_and_toggles_the_group", async () => {
@@ -97,13 +111,18 @@ test("duplicates_page_keeps_a_loser_and_toggles_the_group", async () => {
   fireEvent.click(radio(WORSE, "keep"));
   expect(radio(WORSE, "keep").checked).toBe(true);
   expect(screen.getByText("1 to trash · 1.0 GB")).toBeInTheDocument();
-  expect(document.getElementById("duplicates-trash-selected")).toHaveTextContent("Trash 1 file (1.0 GB)");
+  expect(document.getElementById("duplicates-trash-selected")).toHaveTextContent(
+    "Trash 1 file (1.0 GB)",
+  );
   expect(document.getElementById("duplicates-trash-all")).not.toBeNull();
 
   fireEvent.click(document.getElementById(`duplicates-group-mark-${MOVIE}`)!);
   expect(screen.getByText("Keeping all")).toBeInTheDocument();
   expect(document.getElementById("duplicates-trash-selected")).toBeDisabled();
-  expect(document.getElementById(`duplicates-group-mark-${MOVIE}`)).toHaveAttribute("title", "Mark all for trash");
+  expect(document.getElementById(`duplicates-group-mark-${MOVIE}`)).toHaveAttribute(
+    "title",
+    "Mark all for trash",
+  );
 
   fireEvent.click(document.getElementById("duplicates-trash-all")!);
   expect(screen.getByText("2 to trash · 3.0 GB")).toBeInTheDocument();
@@ -132,7 +151,9 @@ test("duplicates_page_confirms_trashes_and_undoes", async () => {
           bytes: 3 * 1024 ** 3,
         },
       },
-      "POST /api/v1/library/duplicates/undo": { body: { restored: [DECISION.losers[0]], failed: [{ id: WORST, reason: "x" }] } },
+      "POST /api/v1/library/duplicates/undo": {
+        body: { restored: [DECISION.losers[0]], failed: [{ id: WORST, reason: "x" }] },
+      },
     }),
   );
   renderApp("/admin/duplicates");
@@ -153,7 +174,9 @@ test("duplicates_page_confirms_trashes_and_undoes", async () => {
 
   fireEvent.click(document.getElementById("duplicates-undo")!);
   await waitFor(() => expect(document.getElementById("duplicates-undo-toast")).toBeNull());
-  expect(calls.find((c) => c.path === "/api/v1/library/duplicates/undo")?.body).toEqual({ file_ids: [WORSE, WORST] });
+  expect(calls.find((c) => c.path === "/api/v1/library/duplicates/undo")?.body).toEqual({
+    file_ids: [WORSE, WORST],
+  });
   expect(screen.getByRole("alert")).toHaveTextContent("1 file could not be restored.");
   // A restored file comes back set to Keep.
   expect(radio(WORSE, "keep").checked).toBe(true);
@@ -163,7 +186,12 @@ test("duplicates_page_trashes_one_group_from_its_row", async () => {
   const calls = stubApi(
     base({
       "POST /api/v1/library/duplicates/execute": {
-        body: { trashed: [DECISION.losers[1]], failed: [{ id: WORSE, reason: "trash_move_failed" }], aborted: [], bytes: 1024 ** 3 },
+        body: {
+          trashed: [DECISION.losers[1]],
+          failed: [{ id: WORSE, reason: "trash_move_failed" }],
+          aborted: [],
+          bytes: 1024 ** 3,
+        },
       },
     }),
   );
@@ -184,7 +212,9 @@ test("duplicates_page_explains_refused_groups", async () => {
   stubApi(base({ "POST /api/v1/library/duplicates/plan": plan([], [REFUSAL]) }));
   renderApp("/admin/duplicates");
   expect(
-    await screen.findByText("Nothing can be trashed safely right now. Every item below needs attention first."),
+    await screen.findByText(
+      "Nothing can be trashed safely right now. Every item below needs attention first.",
+    ),
   ).toBeInTheDocument();
   const row = document.getElementById(`duplicates-refusal-${EPISODE}`)!;
   expect(within(row).getByText("Show S01E02")).toBeInTheDocument();
@@ -194,10 +224,12 @@ test("duplicates_page_explains_refused_groups", async () => {
       "These files are 25.0% apart in length, more than the 2.0% allowed, so they are not the same content. This is usually bonus features or a file matched to the wrong item.",
     ),
   ).toBeInTheDocument();
-  expect(document.getElementById("duplicates-suspect-00000000-0000-4000-8000-00000000f011")).toHaveTextContent(
-    "Doesn't match",
-  );
-  expect(document.getElementById("duplicates-suspect-00000000-0000-4000-8000-00000000f010")).toBeNull();
+  expect(
+    document.getElementById("duplicates-suspect-00000000-0000-4000-8000-00000000f011"),
+  ).toHaveTextContent("Doesn't match");
+  expect(
+    document.getElementById("duplicates-suspect-00000000-0000-4000-8000-00000000f010"),
+  ).toBeNull();
 });
 
 test("duplicates_page_shows_the_empty_state", async () => {
@@ -238,7 +270,9 @@ test("duplicates_page_scans_for_misfiled_files", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
   expect(await screen.findByText("No misfiled files found.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
-  expect(await screen.findByText("The scan failed. Check the server logs, then try again.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("The scan failed. Check the server logs, then try again."),
+  ).toBeInTheDocument();
 });
 
 test("duplicates_page_is_admin_only", async () => {

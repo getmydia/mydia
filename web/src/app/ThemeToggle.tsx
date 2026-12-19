@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { flash } from "../components/Flash";
 import { HeroIcon } from "../components/HeroIcon";
 import { useT } from "../i18n";
-import { type User, meQuery, useMe } from "./auth";
+import { meQuery, type User, useMe } from "./auth";
 
 type Mode = "system" | "light" | "dark";
 const MODES: readonly Mode[] = ["system", "light", "dark"];
@@ -11,7 +11,9 @@ const LEFT: Record<Mode, string> = { system: "0%", light: "33.333%", dark: "66.6
 
 function currentMode(user: User | null | undefined): Mode {
   const mode = user?.preferences.theme;
-  return typeof mode === "string" && (MODES as readonly string[]).includes(mode) ? (mode as Mode) : "system";
+  return typeof mode === "string" && (MODES as readonly string[]).includes(mode)
+    ? (mode as Mode)
+    : "system";
 }
 
 /**
@@ -27,11 +29,15 @@ export function ThemeToggle({ id = "theme-toggle" }: { id?: string }) {
   const mode = currentMode(me.data);
 
   const setPrefs = (prefs: User["preferences"]) =>
-    queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: prefs } : u));
+    queryClient.setQueryData<User | null>(meQuery.queryKey, (u) =>
+      u ? { ...u, preferences: prefs } : u,
+    );
 
   const save = useMutation({
     mutationFn: async (next: Mode) => {
-      const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: { theme: next } });
+      const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
+        body: { theme: next },
+      });
       if (error || !data) throw new Error("could not save the theme", { cause: error });
       return data;
     },
@@ -59,7 +65,10 @@ export function ThemeToggle({ id = "theme-toggle" }: { id?: string }) {
   );
 
   return (
-    <div id={id} className="relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
+    <div
+      id={id}
+      className="relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full"
+    >
       <div
         className="theme-indicator absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 transition-[left] duration-200"
         style={{ left: LEFT[mode] }}

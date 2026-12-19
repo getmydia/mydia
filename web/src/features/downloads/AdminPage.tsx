@@ -14,19 +14,44 @@ const PAGES: readonly NavPage[] = [
   { key: "clients", hub: "configuration", icon: "arrow-down-tray", path: "/admin/clients" },
   { key: "indexers", hub: "configuration", icon: "magnifying-glass", path: "/admin/indexers" },
   { key: "library_paths", hub: "configuration", icon: "folder", path: "/admin/library-paths" },
-  { key: "path_mappings", hub: "configuration", icon: "arrows-right-left", path: "/admin/path-mappings" },
+  {
+    key: "path_mappings",
+    hub: "configuration",
+    icon: "arrows-right-left",
+    path: "/admin/path-mappings",
+  },
   {
     key: "subtitle_providers",
     hub: "configuration",
     icon: "chat-bubble-bottom-center-text",
     path: "/admin/subtitle-providers",
   },
-  { key: "media_servers", hub: "configuration", icon: "server-stack", path: "/admin/media-servers" },
-  { key: "storage_backends", hub: "configuration", icon: "circle-stack", path: "/admin/storage-backends" },
+  {
+    key: "media_servers",
+    hub: "configuration",
+    icon: "server-stack",
+    path: "/admin/media-servers",
+  },
+  {
+    key: "storage_backends",
+    hub: "configuration",
+    icon: "circle-stack",
+    path: "/admin/storage-backends",
+  },
   { key: "requests", hub: "administration", icon: "inbox-stack", path: "/admin/requests" },
   { key: "jobs", hub: "administration", icon: "queue-list", path: "/admin/jobs" },
-  { key: "release_blacklist", hub: "administration", icon: "no-symbol", path: "/admin/release-blacklist" },
-  { key: "duplicates", hub: "administration", icon: "document-duplicate", path: "/admin/duplicates" },
+  {
+    key: "release_blacklist",
+    hub: "administration",
+    icon: "no-symbol",
+    path: "/admin/release-blacklist",
+  },
+  {
+    key: "duplicates",
+    hub: "administration",
+    icon: "document-duplicate",
+    path: "/admin/duplicates",
+  },
   { key: "trash", hub: "administration", icon: "trash", path: "/admin/trash" },
   { key: "smart_space", hub: "administration", icon: "sparkles", path: "/admin/smart-space" },
   { key: "status", hub: "system", icon: "server", path: "/admin/status" },
@@ -61,7 +86,13 @@ export function AdminLink({
     void router.navigate({ href: to });
   };
   return (
-    <a id={id} href={to} onClick={onClick} className={className} aria-current={current ? "page" : undefined}>
+    <a
+      id={id}
+      href={to}
+      onClick={onClick}
+      className={className}
+      aria-current={current ? "page" : undefined}
+    >
       {children}
     </a>
   );
@@ -88,7 +119,11 @@ export function AdminPage({
   const tabs = PAGES.filter((p) => p.hub === navPage.hub);
 
   const hubLabel = (hub: Hub) =>
-    hub === "configuration" ? t("Configuration") : hub === "administration" ? t("Administration") : t("System");
+    hub === "configuration"
+      ? t("Configuration")
+      : hub === "administration"
+        ? t("Administration")
+        : t("System");
 
   const labels: Record<string, string> = {
     quality: t("Quality"),
@@ -140,7 +175,11 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={navLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={navLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {tabs.map((tab) => (
           <AdminLink
             key={tab.key}

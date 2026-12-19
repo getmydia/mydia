@@ -84,7 +84,12 @@ function base(extra: Record<string, unknown> = {}, role: "admin" | "readonly" = 
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
     [`GET /api/v1/library/items/${MOVIE}`]: { body: DETAIL },
     [`GET /api/v1/playback/movie/${MOVIE}`]: {
-      body: { position_seconds: 0, duration_seconds: null, completion_percentage: 0, watched: false },
+      body: {
+        position_seconds: 0,
+        duration_seconds: null,
+        completion_percentage: 0,
+        watched: false,
+      },
     },
     ...extra,
   } as Parameters<typeof stubApi>[0];
@@ -153,9 +158,11 @@ test("subtitle_badges_and_manage_modal_adjust_tracks", async () => {
   fireEvent.change(input, { target: { value: "250" } });
   fireEvent.blur(input);
   await waitFor(() =>
-    expect(
-      calls.filter((c) => c.path === "/api/v1/subtitles/offset").at(-1)?.body,
-    ).toEqual({ media_file_id: FILE, track_ref: "1", offset_ms: 250 }),
+    expect(calls.filter((c) => c.path === "/api/v1/subtitles/offset").at(-1)?.body).toEqual({
+      media_file_id: FILE,
+      track_ref: "1",
+      offset_ms: 250,
+    }),
   );
 
   fireEvent.click(document.getElementById(`resync-subtitle-${FILE}-1`)!);
@@ -165,17 +172,23 @@ test("subtitle_badges_and_manage_modal_adjust_tracks", async () => {
       track_ref: "1",
     }),
   );
-  expect(await within(modal).findByText("Re-syncing this subtitle in the background.")).toBeInTheDocument();
+  expect(
+    await within(modal).findByText("Re-syncing this subtitle in the background."),
+  ).toBeInTheDocument();
 
   fireEvent.click(document.getElementById("subtitle-manage-rescan")!);
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/subtitles/rescan")).toBe(true));
-  expect(await within(modal).findByText("Rescan complete: 1 adopted, 2 removed")).toBeInTheDocument();
+  expect(
+    await within(modal).findByText("Rescan complete: 1 adopted, 2 removed"),
+  ).toBeInTheDocument();
 
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(del);
   expect(confirm).toHaveBeenCalledWith("Delete this subtitle file?");
   await waitFor(() =>
-    expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/subtitles/${EXTERNAL_ID}`)).toBe(true),
+    expect(
+      calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/subtitles/${EXTERNAL_ID}`),
+    ).toBe(true),
   );
   expect(await within(modal).findByText("Subtitle deleted successfully")).toBeInTheDocument();
   confirm.mockRestore();
@@ -208,7 +221,9 @@ test("subtitle_search_selects_languages_and_downloads_a_result", async () => {
       "POST /api/v1/subtitles/search": {
         body: {
           results: [result],
-          providers: [{ name: "OpenSubtitles", quota_remaining: null, quota_total: null, error: null }],
+          providers: [
+            { name: "OpenSubtitles", quota_remaining: null, quota_total: null, error: null },
+          ],
         },
       },
       "POST /api/v1/subtitles/download": { status: 201, body: downloaded },
@@ -256,7 +271,12 @@ test("subtitle_search_errors_show_elixir_messages", async () => {
       [tracksPath]: { body: { data: [embedded] } },
       "POST /api/v1/subtitles/search": {
         status: 422,
-        body: { error: { code: "invalid", message: "This file has no hash or metadata IDs to search with" } },
+        body: {
+          error: {
+            code: "invalid",
+            message: "This file has no hash or metadata IDs to search with",
+          },
+        },
       },
     }),
   );
@@ -273,7 +293,12 @@ test("subtitle_search_errors_show_elixir_messages", async () => {
 });
 
 test("subtitle_upload_encodes_the_file_and_returns_to_manage", async () => {
-  const uploaded = { ...provider, track_id: "00000000-0000-4000-8000-00000000s003", language: "es", origin: "upload" };
+  const uploaded = {
+    ...provider,
+    track_id: "00000000-0000-4000-8000-00000000s003",
+    language: "es",
+    origin: "upload",
+  };
   let uploadBody: unknown;
   const calls = stubApi(
     base({
@@ -288,7 +313,10 @@ test("subtitle_upload_encodes_the_file_and_returns_to_manage", async () => {
   await openManage();
   fireEvent.click(document.getElementById("subtitle-manage-upload")!);
   const uploadModal = await screen.findByRole("dialog", { name: "Upload a subtitle" });
-  expect(uploadModal.querySelector('input[type="file"]')).toHaveAttribute("accept", ".srt,.ass,.ssa,.vtt");
+  expect(uploadModal.querySelector('input[type="file"]')).toHaveAttribute(
+    "accept",
+    ".srt,.ass,.ssa,.vtt",
+  );
 
   fireEvent.click(within(uploadModal).getByRole("button", { name: "Upload" }));
   expect(await within(uploadModal).findByText("Choose a file first")).toBeInTheDocument();
@@ -299,7 +327,9 @@ test("subtitle_upload_encodes_the_file_and_returns_to_manage", async () => {
   const upload = new File(["1\n00:00:01,000 --> 00:00:02,000\nHello\n"], "custom.srt", {
     type: "application/x-subrip",
   });
-  fireEvent.change(uploadModal.querySelector("#subtitle-upload-file")!, { target: { files: [upload] } });
+  fireEvent.change(uploadModal.querySelector("#subtitle-upload-file")!, {
+    target: { files: [upload] },
+  });
   fireEvent.click(within(uploadModal).getByRole("button", { name: "Upload" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/subtitles/upload")).toBe(true));
   expect(uploadBody).toMatchObject({

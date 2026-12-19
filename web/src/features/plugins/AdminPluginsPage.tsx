@@ -3,26 +3,29 @@ import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./AdminKit";
-import { HeroIcon } from "./HeroIcon";
 import {
-  type PluginConfig,
   approvePlugin,
   installEntry,
   listInstalled,
-  pluginsKeys,
+  type PluginConfig,
   pluginErrorMessage,
+  pluginsKeys,
   removePlugin,
   revokePlugin,
   setEnabled,
 } from "./api";
-import { ApprovalModal, type Approval, approvalFromConfig, approvalFromItem } from "./PluginApprovalModal";
+import { HeroIcon } from "./HeroIcon";
+import {
+  type Approval,
+  ApprovalModal,
+  approvalFromConfig,
+  approvalFromItem,
+} from "./PluginApprovalModal";
 import { PluginDescription } from "./PluginDescription";
 import { PluginDetailModal } from "./PluginDetailModal";
 import { PluginLogsModal } from "./PluginLogsModal";
 import { PluginSettingsModal } from "./PluginSettingsModal";
 import { PluginStoreModal } from "./PluginStoreModal";
-import { SideloadModal } from "./SideloadModal";
-import { SourcesCard } from "./SourcesCard";
 import {
   flatCapabilityLabels,
   originBadge,
@@ -31,6 +34,8 @@ import {
   removeConfirmText,
   shelfFailureText,
 } from "./presentation";
+import { SideloadModal } from "./SideloadModal";
+import { SourcesCard } from "./SourcesCard";
 
 // SIMPLIFIED(page:/admin/plugins): the "update available" badge is omitted (plugin.update_available records are not exposed by any API route), as is the logs modal Network tab (plugin.http_request); Revoke is offered in the detail modal so POST /{slug}/revoke is reachable even though Elixir's admin UI has no revoke control.
 export function AdminPluginsPage() {
@@ -98,7 +103,9 @@ export function AdminPluginsPage() {
       setFlash({
         kind: "info",
         text: reapproved
-          ? t("%{name} re-approved. Its newly requested capabilities are now granted.", { name: next.name })
+          ? t("%{name} re-approved. Its newly requested capabilities are now granted.", {
+              name: next.name,
+            })
           : t("%{name} approved and activated.", { name: next.name }),
       });
       setApproval(null);
@@ -108,7 +115,9 @@ export function AdminPluginsPage() {
     onError: (err) => {
       setFlash({
         kind: "error",
-        text: t("Could not activate: %{reason}", { reason: pluginErrorMessage(err, t("An error occurred")) }),
+        text: t("Could not activate: %{reason}", {
+          reason: pluginErrorMessage(err, t("An error occurred")),
+        }),
       });
     },
   });
@@ -127,7 +136,7 @@ export function AdminPluginsPage() {
   });
 
   const pluginBySlug = (slug: string | null): PluginConfig | null =>
-    slug && installed.data ? installed.data.find((plugin) => plugin.slug === slug) ?? null : null;
+    slug && installed.data ? (installed.data.find((plugin) => plugin.slug === slug) ?? null) : null;
 
   const detailPlugin = pluginBySlug(detailSlug);
   const logsPlugin = pluginBySlug(logsSlug);
@@ -136,7 +145,8 @@ export function AdminPluginsPage() {
 
   const settingsDisabledReason = (plugin: PluginConfig): string | null => {
     if (plugin.pending_approval) return t("Approve this plugin before editing its settings");
-    if (plugin.multi_instance && !plugin.has_settings) return t("Configured per server on Media servers");
+    if (plugin.multi_instance && !plugin.has_settings)
+      return t("Configured per server on Media servers");
     if (!plugin.has_settings) return t("This plugin has no configurable settings");
     return null;
   };
@@ -162,9 +172,13 @@ export function AdminPluginsPage() {
     <AdminPage count={installed.data ? pluginList.length : null} actions={browseStoreButton}>
       <FlashBanner flash={flash} />
 
-      <p className="text-sm text-base-content/70">{t("Each plugin runs with only the capabilities you approve.")}</p>
+      <p className="text-sm text-base-content/70">
+        {t("Each plugin runs with only the capabilities you approve.")}
+      </p>
 
-      {installed.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {installed.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {installed.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -190,13 +204,18 @@ export function AdminPluginsPage() {
                     <>
                       <span className="truncate">{plugin.name}</span>
                       {plugin.version && (
-                        <span className="text-xs font-normal text-base-content/50">v{plugin.version}</span>
+                        <span className="text-xs font-normal text-base-content/50">
+                          v{plugin.version}
+                        </span>
                       )}
                     </>
                   }
                   details={
                     <div>
-                      <PluginDescription id={`plugin-description-${plugin.slug}`} text={plugin.description} />
+                      <PluginDescription
+                        id={`plugin-description-${plugin.slug}`}
+                        text={plugin.description}
+                      />
                       {plugin.network_hosts.length > 0 && (
                         <p className="text-xs text-base-content/60 mt-1">
                           <HeroIcon name="globe-alt" className="w-3 h-3 inline" />{" "}
@@ -204,7 +223,10 @@ export function AdminPluginsPage() {
                         </p>
                       )}
                       {plugin.needs_reapproval && (
-                        <p id={`reapproval-note-${plugin.slug}`} className="text-xs text-warning mt-1">
+                        <p
+                          id={`reapproval-note-${plugin.slug}`}
+                          className="text-xs text-warning mt-1"
+                        >
                           <HeroIcon name="exclamation-triangle" className="w-3 h-3 inline" />{" "}
                           {t(
                             "This version asks for more than you approved: %{summary}. Those calls are denied until you re-approve it.",
@@ -213,9 +235,15 @@ export function AdminPluginsPage() {
                         </p>
                       )}
                       {plugin.shelf_failures.failing > 0 && (
-                        <p id={`shelf-failure-note-${plugin.slug}`} className="text-xs text-warning mt-1">
+                        <p
+                          id={`shelf-failure-note-${plugin.slug}`}
+                          className="text-xs text-warning mt-1"
+                        >
                           <HeroIcon name="exclamation-triangle" className="w-3 h-3 inline" />{" "}
-                          {shelfFailureText(plugin.shelf_failures.failing, plugin.shelf_failures.last_error ?? null)}
+                          {shelfFailureText(
+                            plugin.shelf_failures.failing,
+                            plugin.shelf_failures.last_error ?? null,
+                          )}
                         </p>
                       )}
                       {plugin.multi_instance && (
@@ -223,7 +251,9 @@ export function AdminPluginsPage() {
                           id={`plugin-instances-${plugin.slug}`}
                           className="text-xs text-base-content/70 mt-1 space-y-0.5"
                         >
-                          {plugin.instances.length === 0 && <li>{t("No instances configured yet.")}</li>}
+                          {plugin.instances.length === 0 && (
+                            <li>{t("No instances configured yet.")}</li>
+                          )}
                           {plugin.instances.map((instance) => (
                             <li key={instance.id} className="flex items-center gap-1">
                               <span
@@ -238,14 +268,22 @@ export function AdminPluginsPage() {
                   }
                   badges={
                     <>
-                      <span id={`origin-badge-${plugin.slug}`} className={`badge badge-sm max-w-full truncate ${badge.cls}`}>
+                      <span
+                        id={`origin-badge-${plugin.slug}`}
+                        className={`badge badge-sm max-w-full truncate ${badge.cls}`}
+                      >
                         {badge.label}
                       </span>
-                      <span className={`badge badge-sm ${plugin.enabled ? "badge-success" : "badge-ghost"}`}>
+                      <span
+                        className={`badge badge-sm ${plugin.enabled ? "badge-success" : "badge-ghost"}`}
+                      >
                         {pluginStatusLabel(plugin.enabled)}
                       </span>
                       {plugin.needs_reapproval && (
-                        <span id={`reapproval-badge-${plugin.slug}`} className="badge badge-sm badge-warning">
+                        <span
+                          id={`reapproval-badge-${plugin.slug}`}
+                          className="badge badge-sm badge-warning"
+                        >
                           {t("needs re-approval")}
                         </span>
                       )}
@@ -257,7 +295,11 @@ export function AdminPluginsPage() {
                         <RowAction
                           id={`approve-${plugin.slug}`}
                           icon="shield-check"
-                          title={plugin.needs_reapproval ? t("Review & re-approve") : t("Review & approve")}
+                          title={
+                            plugin.needs_reapproval
+                              ? t("Review & re-approve")
+                              : t("Review & approve")
+                          }
                           onClick={() => setApproval(approvalFromConfig(plugin))}
                         />
                       )}
@@ -347,11 +389,7 @@ export function AdminPluginsPage() {
       )}
 
       {logsPlugin && (
-        <PluginLogsModal
-          plugin={logsPlugin}
-          onClose={() => setLogsSlug(null)}
-          onFlash={setFlash}
-        />
+        <PluginLogsModal plugin={logsPlugin} onClose={() => setLogsSlug(null)} onFlash={setFlash} />
       )}
 
       {settingsPlugin && (
@@ -378,7 +416,11 @@ export function AdminPluginsPage() {
       )}
 
       {removeTarget && (
-        <Modal id="remove-plugin-modal" title={t("Remove plugin")} onClose={() => setRemoveTarget(null)}>
+        <Modal
+          id="remove-plugin-modal"
+          title={t("Remove plugin")}
+          onClose={() => setRemoveTarget(null)}
+        >
           <p className="text-sm">
             {removeConfirmText(
               removeTarget.name,
@@ -403,11 +445,18 @@ export function AdminPluginsPage() {
       )}
 
       {revokeTarget && (
-        <Modal id="revoke-plugin-modal" title={t("Revoke plugin capabilities")} onClose={() => setRevokeTarget(null)}>
+        <Modal
+          id="revoke-plugin-modal"
+          title={t("Revoke plugin capabilities")}
+          onClose={() => setRevokeTarget(null)}
+        >
           <p className="text-sm">
-            {t("Revoke %{name}? Its approved capabilities are cleared and it stops running until you approve it again.", {
-              name: revokeTarget.name,
-            })}
+            {t(
+              "Revoke %{name}? Its approved capabilities are cleared and it stops running until you approve it again.",
+              {
+                name: revokeTarget.name,
+              },
+            )}
           </p>
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" className="btn btn-ghost" onClick={() => setRevokeTarget(null)}>

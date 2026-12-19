@@ -4,11 +4,17 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "./admin/AdminPage";
 import { Hero } from "./admin/Hero";
 import { AdminModal, AdminSection, AppLink, RowAction, RowActions } from "./admin/kit";
-import { type TimeDisplay, formatDisplay, formatFull, fromNow, useTimeDisplay } from "./admin/timeDisplay";
+import {
+  formatDisplay,
+  formatFull,
+  fromNow,
+  type TimeDisplay,
+  useTimeDisplay,
+} from "./admin/timeDisplay";
 
 type JobListResponse = components["schemas"]["JobListResponse"];
 type JobView = components["schemas"]["AdminJobView"];
@@ -19,7 +25,8 @@ type T = ReturnType<typeof useT>;
 const PAGE_SIZE = 20;
 
 const scheduleKey = ["system", "jobs", "schedule"] as const;
-const historyKey = (worker: string, state: string) => ["system", "jobs", "history", worker, state] as const;
+const historyKey = (worker: string, state: string) =>
+  ["system", "jobs", "history", worker, state] as const;
 
 registerEventInvalidations("jobs.started", [["system", "jobs"]]);
 registerEventInvalidations("jobs.finished", [["system", "jobs"]]);
@@ -91,7 +98,11 @@ function durationMs(t: T, ms: number | null | undefined): string {
 }
 
 /** `format_job_duration/2`. */
-function jobDuration(t: T, attemptedAt: string | null | undefined, completedAt: string | null | undefined): string {
+function jobDuration(
+  t: T,
+  attemptedAt: string | null | undefined,
+  completedAt: string | null | undefined,
+): string {
   if (!attemptedAt || !completedAt) return t("N/A");
   return durationMs(t, new Date(completedAt).getTime() - new Date(attemptedAt).getTime());
 }
@@ -102,10 +113,21 @@ const cronSlug = (worker: string) => worker.toLowerCase().replace(/[^a-z0-9]+/g,
 const shortWorker = (worker: string) => worker.split(".").pop() || worker;
 
 /** `local_time/1`: a `<time>` with the instant in `datetime` and the full stamp in `title`. */
-function LocalTime({ at, display, full = false }: { at: string | null | undefined; display: TimeDisplay; full?: boolean }) {
+function LocalTime({
+  at,
+  display,
+  full = false,
+}: {
+  at: string | null | undefined;
+  display: TimeDisplay;
+  full?: boolean;
+}) {
   if (!at) return <span>—</span>;
   return (
-    <time dateTime={new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z")} title={formatFull(at, display)}>
+    <time
+      dateTime={new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z")}
+      title={formatFull(at, display)}
+    >
       {full ? formatFull(at, display) : formatDisplay(at, "datetime", display)}
     </time>
   );
@@ -194,7 +216,15 @@ function DetailField({ label, children }: { label: string; children: ReactNode }
 }
 
 /** `job_details_modal/1`. */
-function JobDetailsModal({ job, display, onClose }: { job: JobView; display: TimeDisplay; onClose: () => void }) {
+function JobDetailsModal({
+  job,
+  display,
+  onClose,
+}: {
+  job: JobView;
+  display: TimeDisplay;
+  onClose: () => void;
+}) {
   const t = useT();
   return (
     <AdminModal
@@ -296,7 +326,9 @@ function TriggerJobModal({
         </>
       }
     >
-      <div className="bg-base-300 p-3 rounded text-sm font-semibold">{t("Job: %{name}", { name: worker })}</div>
+      <div className="bg-base-300 p-3 rounded text-sm font-semibold">
+        {t("Job: %{name}", { name: worker })}
+      </div>
     </AdminModal>
   );
 }
@@ -345,14 +377,17 @@ export function AdminJobsPage() {
       if (!data) throw new Error("could not load background jobs");
       return data;
     },
-    getNextPageParam: (last, all) => (last.has_more ? all.reduce((n, page) => n + page.items.length, 0) : undefined),
+    getNextPageParam: (last, all) =>
+      last.has_more ? all.reduce((n, page) => n + page.items.length, 0) : undefined,
   });
 
   const refreshAll = () => queryClient.invalidateQueries({ queryKey: ["system", "jobs"] });
 
   const cancel = useMutation({
     mutationFn: async (id: number) => {
-      const { error, response } = await api.POST("/api/v1/system/jobs/{id}/cancel", { params: { path: { id } } });
+      const { error, response } = await api.POST("/api/v1/system/jobs/{id}/cancel", {
+        params: { path: { id } },
+      });
       check(response.ok, error);
     },
     onSuccess: () => {
@@ -364,7 +399,9 @@ export function AdminJobsPage() {
 
   const trigger = useMutation({
     mutationFn: async (worker: string) => {
-      const { error, response } = await api.POST("/api/v1/system/jobs/trigger", { body: { worker } });
+      const { error, response } = await api.POST("/api/v1/system/jobs/trigger", {
+        body: { worker },
+      });
       check(response.ok, error);
     },
     onSuccess: () => {
@@ -391,7 +428,12 @@ export function AdminJobsPage() {
     <AdminPage
       page="jobs"
       actions={
-        <button id="refresh-jobs" type="button" className="btn btn-sm btn-ghost" onClick={() => void refresh()}>
+        <button
+          id="refresh-jobs"
+          type="button"
+          className="btn btn-sm btn-ghost"
+          onClick={() => void refresh()}
+        >
           <Hero name="arrow-path" className="w-4 h-4" /> {t("Refresh")}
         </button>
       }
@@ -403,7 +445,12 @@ export function AdminJobsPage() {
         </div>
       )}
 
-      <AdminSection id="scheduled-jobs" title={t("Scheduled Jobs")} icon="clock" count={cronJobs.length}>
+      <AdminSection
+        id="scheduled-jobs"
+        title={t("Scheduled Jobs")}
+        icon="clock"
+        count={cronJobs.length}
+      >
         <AdminTable
           id="cron-jobs"
           rows={cronJobs}
@@ -421,7 +468,9 @@ export function AdminJobsPage() {
             },
             {
               label: t("Schedule"),
-              render: (job) => <code className="text-xs bg-base-300 px-2 py-1 rounded">{job.schedule}</code>,
+              render: (job) => (
+                <code className="text-xs bg-base-300 px-2 py-1 rounded">{job.schedule}</code>
+              ),
             },
             {
               label: t("Last Run"),
@@ -453,7 +502,9 @@ export function AdminJobsPage() {
             },
             {
               label: t.pt("list column", "Status"),
-              render: (job) => <StateBadge state={job.latest_job ? job.latest_job.state : "pending"} />,
+              render: (job) => (
+                <StateBadge state={job.latest_job ? job.latest_job.state : "pending"} />
+              ),
             },
             {
               label: t("Stats"),
@@ -498,7 +549,11 @@ export function AdminJobsPage() {
       </AdminSection>
 
       <AdminSection id="job-history-section" title={t("Job History")} icon="queue-list">
-        <form id="jobs-filter-form" className="grid grid-cols-1 md:grid-cols-2 gap-4" onSubmit={(e) => e.preventDefault()}>
+        <form
+          id="jobs-filter-form"
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          onSubmit={(e) => e.preventDefault()}
+        >
           <div>
             <label className="label" htmlFor="jobs-filter-worker">
               <span className="label-text">{t("Filter by Job")}</span>
@@ -578,7 +633,10 @@ export function AdminJobsPage() {
                   <span className="text-base-content/50">-</span>
                 ),
             },
-            { label: t("Duration"), render: (job) => jobDuration(t, job.attempted_at, job.completed_at) },
+            {
+              label: t("Duration"),
+              render: (job) => jobDuration(t, job.attempted_at, job.completed_at),
+            },
             { label: t("State"), render: (job) => <StateBadge state={job.state} /> },
             {
               label: t("Attempt"),
@@ -591,7 +649,12 @@ export function AdminJobsPage() {
           ]}
           actions={(job) => (
             <>
-              <RowAction id={`job-details-${job.id}`} icon="eye" title={t("Details")} onClick={() => setSelectedJob(job)} />
+              <RowAction
+                id={`job-details-${job.id}`}
+                icon="eye"
+                title={t("Details")}
+                onClick={() => setSelectedJob(job)}
+              />
               {CANCELLABLE_STATES.has(job.state) && (
                 <RowAction
                   id={`cancel-job-${job.id}`}
@@ -620,7 +683,9 @@ export function AdminJobsPage() {
         )}
       </AdminSection>
 
-      {selectedJob && <JobDetailsModal job={selectedJob} display={display} onClose={() => setSelectedJob(null)} />}
+      {selectedJob && (
+        <JobDetailsModal job={selectedJob} display={display} onClose={() => setSelectedJob(null)} />
+      )}
       {triggerWorker && (
         <TriggerJobModal
           worker={triggerWorker}

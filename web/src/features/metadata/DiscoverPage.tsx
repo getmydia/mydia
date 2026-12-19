@@ -1,9 +1,15 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { type User, meQuery, useMe } from "../../app/auth";
+import { meQuery, type User, useMe } from "../../app/auth";
 import { useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
 import { flash as toastFlash } from "../../components/Flash";
@@ -13,31 +19,31 @@ import { SegmentedControl } from "../collections/SegmentedControl";
 import { AddConfigModal } from "./AddConfigModal";
 import { countryFlag, countryName, validCountry } from "./countries";
 import {
-  DEFAULT_SORT,
-  type Category,
-  type DiscoverSearch,
-  LANGUAGES,
-  MOVIE_CATEGORIES,
-  type MediaType,
-  RATINGS,
-  TV_CATEGORIES,
-  defaultSourceSort,
-  effectiveCategory,
-  isPeople,
-  mediaType,
-  sortValues,
-} from "./discoverParams";
-import {
   DiscoverDetailModal,
   GridSkeleton,
   type Item,
   type ItemActionsConfig,
   LoadMoreSentinel,
   PeopleResults,
-  TitleCard,
   refOf,
+  TitleCard,
   titleOf,
 } from "./DiscoverParts";
+import {
+  type Category,
+  DEFAULT_SORT,
+  type DiscoverSearch,
+  defaultSourceSort,
+  effectiveCategory,
+  isPeople,
+  LANGUAGES,
+  type MediaType,
+  MOVIE_CATEGORIES,
+  mediaType,
+  RATINGS,
+  sortValues,
+  TV_CATEGORIES,
+} from "./discoverParams";
 import {
   type AddMediaConfig,
   addMedia,
@@ -45,7 +51,14 @@ import {
   requestStatusKey,
   submitRequest,
 } from "./libraryApi";
-import { CountrySettings, RegionalRows, type Service, savedServices, sourceLabel, sourcesFor } from "./regional";
+import {
+  CountrySettings,
+  RegionalRows,
+  type Service,
+  savedServices,
+  sourceLabel,
+  sourcesFor,
+} from "./regional";
 
 type Page = components["schemas"]["DiscoverPage"];
 type Ignored = components["schemas"]["IgnoredTitle"];
@@ -111,7 +124,12 @@ function addErrorMessage(t: T, code: string, message: string): string {
 }
 
 /** `DiscoverLive.Messages.request_error_message/1` over the REST error body. */
-function requestErrorMessage(t: T, status: number, code: string | undefined, message: string | undefined): string {
+function requestErrorMessage(
+  t: T,
+  status: number,
+  code: string | undefined,
+  message: string | undefined,
+): string {
   const text = (message ?? "").toLowerCase();
   if (status === 409) {
     if (text.includes("already in the library")) return t("That title is already in the library.");
@@ -132,7 +150,11 @@ function requestErrorMessage(t: T, status: number, code: string | undefined, mes
   return t("Could not submit the request. Please try again.");
 }
 
-async function fetchPage(search: DiscoverSearch, page: number, country: string | null): Promise<Page> {
+async function fetchPage(
+  search: DiscoverSearch,
+  page: number,
+  country: string | null,
+): Promise<Page> {
   const home = search.category === "home" && country !== null && search.source !== undefined;
   const { data, error } = await api.GET("/api/v1/metadata/discover", {
     params: {
@@ -166,10 +188,18 @@ export function DiscoverPage() {
   const shownType: MediaType = people ? "person" : type;
   const me = useMe();
   const prefs = me.data?.preferences as Record<string, unknown> | undefined;
-  const homeCountry = validCountry(prefs?.discover_home_country) ? (prefs?.discover_home_country as string) : null;
-  const services = useMemo(() => savedServices(prefs?.discover_streaming_services), [prefs?.discover_streaming_services]);
+  const homeCountry = validCountry(prefs?.discover_home_country)
+    ? (prefs?.discover_home_country as string)
+    : null;
+  const services = useMemo(
+    () => savedServices(prefs?.discover_streaming_services),
+    [prefs?.discover_streaming_services],
+  );
   const category = effectiveCategory(search, homeCountry);
-  const sources = useMemo(() => sourcesFor(homeCountry, services, type), [homeCountry, services, type]);
+  const sources = useMemo(
+    () => sourcesFor(homeCountry, services, type),
+    [homeCountry, services, type],
+  );
   const source = category === "home" ? sources.find((s) => s.param === search.source) : undefined;
   const landing = category === "home" && !source && !search.q;
   const [hideOwned, setHideOwned] = useState(false);
@@ -181,7 +211,10 @@ export function DiscoverPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [selected, setSelected] = useState<Item | null>(null);
-  const [addConfigFor, setAddConfigFor] = useState<{ item: Item; mediaType: "movie" | "tv_show" } | null>(null);
+  const [addConfigFor, setAddConfigFor] = useState<{
+    item: Item;
+    mediaType: "movie" | "tv_show";
+  } | null>(null);
   const [addingKeys, setAddingKeys] = useState<Set<string>>(new Set());
   const [requestingKeys, setRequestingKeys] = useState<Set<string>>(new Set());
   const [requestedKeys, setRequestedKeys] = useState<Set<string>>(new Set());
@@ -195,7 +228,8 @@ export function DiscoverPage() {
     if (!prefs || prefsLoaded) return;
     setPrefsLoaded(true);
     if (typeof prefs.discover_hide_owned === "boolean") setHideOwned(prefs.discover_hide_owned);
-    if (typeof prefs.discover_show_ignored === "boolean") setShowIgnored(prefs.discover_show_ignored);
+    if (typeof prefs.discover_show_ignored === "boolean")
+      setShowIgnored(prefs.discover_show_ignored);
   }, [prefs, prefsLoaded]);
   const savePrefs = useMutation({
     mutationFn: async (delta: Record<string, unknown>) => {
@@ -204,7 +238,9 @@ export function DiscoverPage() {
       return data;
     },
     onSuccess: (merged) => {
-      queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: merged } : u));
+      queryClient.setQueryData<User | null>(meQuery.queryKey, (u) =>
+        u ? { ...u, preferences: merged } : u,
+      );
     },
   });
   useEffect(() => {
@@ -251,7 +287,9 @@ export function DiscoverPage() {
   // The popular ranking shifts between requests: a repeat is dropped.
   const peopleList = useMemo(() => {
     const seen = new Set<number>();
-    return (peopleResults.data?.pages ?? []).flatMap((p) => p.results).filter((p) => !seen.has(p.tmdb_id) && seen.add(p.tmdb_id));
+    return (peopleResults.data?.pages ?? [])
+      .flatMap((p) => p.results)
+      .filter((p) => !seen.has(p.tmdb_id) && seen.add(p.tmdb_id));
   }, [peopleResults.data]);
 
   const rowQueries = useQueries({
@@ -260,7 +298,9 @@ export function DiscoverPage() {
       enabled: landing && !people,
       queryFn: async (): Promise<Page> => {
         const { data, error } = await api.GET("/api/v1/metadata/discover", {
-          params: { query: { type, category: "home", source: s.param, country: homeCountry ?? undefined } },
+          params: {
+            query: { type, category: "home", source: s.param, country: homeCountry ?? undefined },
+          },
         });
         if (error || !data) throw new Error("row failed");
         return data;
@@ -306,7 +346,13 @@ export function DiscoverPage() {
     return keys;
   }, [myRequests.data, requestedKeys]);
   const detailQuery = useQuery({
-    queryKey: ["metadata", "details", selected?.provider ?? "", selected?.provider_id ?? "", selected?.media_type ?? ""],
+    queryKey: [
+      "metadata",
+      "details",
+      selected?.provider ?? "",
+      selected?.provider_id ?? "",
+      selected?.media_type ?? "",
+    ],
     enabled: !!selected,
     retry: false,
     queryFn: async () => {
@@ -347,7 +393,8 @@ export function DiscoverPage() {
   });
   const ignoreItem = (item: Item) =>
     ignore.mutate({ key: { media_type: item.media_type, ref: refOf(item) }, title: titleOf(item) });
-  const unignoreItem = (item: Item) => unignore.mutate({ media_type: item.media_type, ref: refOf(item) });
+  const unignoreItem = (item: Item) =>
+    unignore.mutate({ media_type: item.media_type, ref: refOf(item) });
 
   /** Flips every cached Discover page and the open modal to owned (`update_library_status_map/2`). */
   const markAdded = (source: Item, mediaId: string | undefined) => {
@@ -373,12 +420,15 @@ export function DiscoverPage() {
       return changed ? { ...(data as object), results } : data;
     });
     setSelected((current) =>
-      current && itemKey(current) === itemKey(source) ? { ...current, library_item_id: mediaId } : current,
+      current && itemKey(current) === itemKey(source)
+        ? { ...current, library_item_id: mediaId }
+        : current,
     );
   };
 
   const addMutation = useMutation({
-    mutationFn: ({ item, config }: { item: Item; config?: AddMediaConfig }) => addMedia(item, config),
+    mutationFn: ({ item, config }: { item: Item; config?: AddMediaConfig }) =>
+      addMedia(item, config),
     onMutate: ({ item }) => {
       setAddingKeys((prev) => new Set(prev).add(itemKey(item)));
     },
@@ -392,7 +442,10 @@ export function DiscoverPage() {
       if (result.kind === "already") {
         toastFlash("info", t("%{title} is already in your library", { title }));
       } else if (item.media_type === "tv_show") {
-        toastFlash("info", t("%{title} has been added. Episodes are being fetched in the background.", { title }));
+        toastFlash(
+          "info",
+          t("%{title} has been added. Episodes are being fetched in the background.", { title }),
+        );
       } else {
         toastFlash("info", t("%{title} has been added to your library", { title }));
       }
@@ -419,7 +472,9 @@ export function DiscoverPage() {
         setRequestedKeys((prev) => new Set(prev).add(itemKey(item)));
         toastFlash(
           "info",
-          t("%{title} requested. An admin will review it soon.", { title: outcome.title || titleOf(item) }),
+          t("%{title} requested. An admin will review it soon.", {
+            title: outcome.title || titleOf(item),
+          }),
         );
         void queryClient.invalidateQueries({ queryKey: ["requests"] });
       } else {
@@ -465,10 +520,12 @@ export function DiscoverPage() {
     }
     return all;
   }, [results.data, addedOverrides]);
-  const isIgnored = (item: Item) => item.ignored || ignoredSet.has(ignoreKey(item.media_type, refOf(item)));
+  const isIgnored = (item: Item) =>
+    item.ignored || ignoredSet.has(ignoreKey(item.media_type, refOf(item)));
   // Search never hides ignored titles: it is how a user finds one again.
   const hidden = (item: Item) =>
-    (hideOwned && !!item.library_item_id) || (category !== "search" && !showIgnored && isIgnored(item));
+    (hideOwned && !!item.library_item_id) ||
+    (category !== "search" && !showIgnored && isIgnored(item));
   const visible = items.filter((item) => !hidden(item));
   const restricted = results.data?.pages[0]?.restricted ?? false;
   const ignoredCount = ignores.data?.length ?? 0;
@@ -511,7 +568,8 @@ export function DiscoverPage() {
           category: rest.category === "home" ? "home" : "discover",
           ...patch,
         };
-        for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+        for (const k of Object.keys(next))
+          if (next[k] === undefined || next[k] === "") delete next[k];
         return next;
       }) as never,
     });
@@ -552,7 +610,11 @@ export function DiscoverPage() {
 
       <div className="card bg-base-100 shadow-sm">
         <div className="card-body space-y-3 p-3 md:p-4">
-          <form id="discover-search-form" onSubmit={submitSearch} className="flex items-center gap-2">
+          <form
+            id="discover-search-form"
+            onSubmit={submitSearch}
+            className="flex items-center gap-2"
+          >
             <label className="input input-bordered input-sm flex max-w-md flex-1 items-center gap-2">
               <HeroIcon name="magnifying-glass" className="h-4 w-4 opacity-60" />
               <input
@@ -581,8 +643,18 @@ export function DiscoverPage() {
                 label={t("Media type")}
                 segments={[
                   { value: "movie", id: "discover-type-movie", label: t("Movies"), icon: "film" },
-                  { value: "tv_show", id: "discover-type-tv_show", label: t("TV Shows"), icon: "tv" },
-                  { value: "person", id: "discover-type-person", label: t("People"), icon: "user-group" },
+                  {
+                    value: "tv_show",
+                    id: "discover-type-tv_show",
+                    label: t("TV Shows"),
+                    icon: "tv",
+                  },
+                  {
+                    value: "person",
+                    id: "discover-type-person",
+                    label: t("People"),
+                    icon: "user-group",
+                  },
                 ]}
               />
               {!people && (
@@ -595,7 +667,12 @@ export function DiscoverPage() {
                   segments={[
                     { value: "comfortable", label: t("Comfortable"), icon: "stop" },
                     { value: "compact", label: t("Compact"), icon: "view-columns" },
-                    { value: "dense", label: t("Dense"), icon: "table-cells", className: "max-sm:hidden" },
+                    {
+                      value: "dense",
+                      label: t("Dense"),
+                      icon: "table-cells",
+                      className: "max-sm:hidden",
+                    },
                   ]}
                 />
               )}
@@ -612,7 +689,9 @@ export function DiscoverPage() {
                     }}
                     className="toggle toggle-primary toggle-sm"
                   />
-                  <span className={`text-sm ${hideOwned ? "" : "text-base-content/50"}`}>{t("Hide in library")}</span>
+                  <span className={`text-sm ${hideOwned ? "" : "text-base-content/50"}`}>
+                    {t("Hide in library")}
+                  </span>
                 </label>
               )}
               {!people && (ignoredCount > 0 || showIgnored) && (
@@ -695,7 +774,8 @@ export function DiscoverPage() {
                   onClick={() => setSettingsOpen(true)}
                   className="btn btn-ghost btn-sm gap-1 text-base-content/70 transition-colors hover:text-base-content"
                 >
-                  <HeroIcon name={homeCountry ? "map-pin" : "plus"} className="h-4 w-4" /> {t("Your country")}
+                  <HeroIcon name={homeCountry ? "map-pin" : "plus"} className="h-4 w-4" />{" "}
+                  {t("Your country")}
                 </button>
               </div>
             )}
@@ -718,13 +798,19 @@ export function DiscoverPage() {
           )}
 
           {showFilters && (
-            <form id="discover-filter-form" className="flex flex-wrap items-center gap-2" onSubmit={(e) => e.preventDefault()}>
+            <form
+              id="discover-filter-form"
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => e.preventDefault()}
+            >
               <div className="join">
                 <select
                   name="genre"
                   className="join-item select select-bordered select-sm"
                   value={search.genre?.toString() ?? ""}
-                  onChange={(e) => setFilter({ genre: e.target.value ? Number(e.target.value) : undefined })}
+                  onChange={(e) =>
+                    setFilter({ genre: e.target.value ? Number(e.target.value) : undefined })
+                  }
                 >
                   <option value="">{t("All Genres")}</option>
                   {(genres.data ?? []).map((g) => (
@@ -752,7 +838,9 @@ export function DiscoverPage() {
                   aria-label={t("From year")}
                   className="join-item select select-bordered select-sm"
                   value={search.year_from ?? ""}
-                  onChange={(e) => setFilter({ year_from: e.target.value ? Number(e.target.value) : undefined })}
+                  onChange={(e) =>
+                    setFilter({ year_from: e.target.value ? Number(e.target.value) : undefined })
+                  }
                 >
                   <option value="">{t("From: any")}</option>
                   {years.map((y) => (
@@ -767,7 +855,9 @@ export function DiscoverPage() {
                   aria-label={t("To year")}
                   className="join-item select select-bordered select-sm"
                   value={search.year_to ?? ""}
-                  onChange={(e) => setFilter({ year_to: e.target.value ? Number(e.target.value) : undefined })}
+                  onChange={(e) =>
+                    setFilter({ year_to: e.target.value ? Number(e.target.value) : undefined })
+                  }
                 >
                   <option value="">{t("To: any")}</option>
                   {years.map((y) => (
@@ -780,7 +870,9 @@ export function DiscoverPage() {
                   name="rating"
                   className="join-item select select-bordered select-sm"
                   value={search.rating !== undefined ? String(Math.round(search.rating)) : ""}
-                  onChange={(e) => setFilter({ rating: e.target.value ? Number(e.target.value) : undefined })}
+                  onChange={(e) =>
+                    setFilter({ rating: e.target.value ? Number(e.target.value) : undefined })
+                  }
                 >
                   <option value="">{t("Any Rating")}</option>
                   {RATINGS.map((r) => (
@@ -798,7 +890,9 @@ export function DiscoverPage() {
                   name="sort"
                   className="select select-bordered select-sm"
                   value={search.sort ?? sourceSort}
-                  onChange={(e) => setFilter({ sort: e.target.value === sourceSort ? undefined : e.target.value })}
+                  onChange={(e) =>
+                    setFilter({ sort: e.target.value === sourceSort ? undefined : e.target.value })
+                  }
                 >
                   {sortValues(type).map((v) => (
                     <option key={v} value={v}>
@@ -853,18 +947,25 @@ export function DiscoverPage() {
             <HeroIcon name="exclamation-triangle" className="h-10 w-10 text-error" />
           </div>
           <div className="text-center">
-            <p className="text-lg font-medium text-base-content/80">{t("Unable to load results")}</p>
+            <p className="text-lg font-medium text-base-content/80">
+              {t("Unable to load results")}
+            </p>
             <p className="mt-1 text-sm text-base-content/50">
               {t("The metadata service is temporarily unavailable. Try a curated list instead.")}
             </p>
           </div>
         </div>
       ) : visible.length === 0 && restricted && !results.hasNextPage ? (
-        <div id="discover-restricted-empty" className="flex flex-col items-center justify-center gap-4 py-16">
+        <div
+          id="discover-restricted-empty"
+          className="flex flex-col items-center justify-center gap-4 py-16"
+        >
           <div className="rounded-full bg-base-200 p-6">
             <HeroIcon name="lock-closed" className="h-10 w-10 text-base-content/40" />
           </div>
-          <p className="text-lg font-medium text-base-content/80">{t("Nothing here is available for your account.")}</p>
+          <p className="text-lg font-medium text-base-content/80">
+            {t("Nothing here is available for your account.")}
+          </p>
         </div>
       ) : visible.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-4 py-16">
@@ -873,8 +974,14 @@ export function DiscoverPage() {
           </div>
           <div className="text-center">
             <p className="text-lg font-medium text-base-content/80">{t("No results found")}</p>
-            <p className="mt-1 text-sm text-base-content/50">{t("Try adjusting your filters or search terms")}</p>
-            {hideOwned && <p className="mt-1 text-sm text-base-content/50">{t("Titles already in your library are hidden.")}</p>}
+            <p className="mt-1 text-sm text-base-content/50">
+              {t("Try adjusting your filters or search terms")}
+            </p>
+            {hideOwned && (
+              <p className="mt-1 text-sm text-base-content/50">
+                {t("Titles already in your library are hidden.")}
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -951,8 +1058,15 @@ export function DiscoverPage() {
         >
           <div role="status" className="alert shadow-lg">
             <HeroIcon name="eye-slash" className="h-5 w-5" />
-            <span>{toast.title ? t("Ignored %{title}", { title: toast.title }) : t("Title ignored")}</span>
-            <button id="discover-ignore-toast-undo" type="button" className="btn btn-ghost btn-sm" onClick={() => unignore.mutate(toast.key)}>
+            <span>
+              {toast.title ? t("Ignored %{title}", { title: toast.title }) : t("Title ignored")}
+            </span>
+            <button
+              id="discover-ignore-toast-undo"
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => unignore.mutate(toast.key)}
+            >
               {t("Undo")}
             </button>
           </div>

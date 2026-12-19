@@ -43,7 +43,10 @@ export function compatibleMediaTypes(listType: string): string[] {
   return ["movie", "tv_show"];
 }
 
-export function mediaTypeOptions(t: Translate, listType: string): { label: string; value: string }[] {
+export function mediaTypeOptions(
+  t: Translate,
+  listType: string,
+): { label: string; value: string }[] {
   if (listType === "") {
     return [
       { label: t("Movies"), value: "movie" },
@@ -116,7 +119,11 @@ export function configFieldPlaceholder(t: Translate, listType: string): string |
   return undefined;
 }
 
-export function formatLastSynced(t: Translate, iso: string | null | undefined, now = Date.now()): string {
+export function formatLastSynced(
+  t: Translate,
+  iso: string | null | undefined,
+  now = Date.now(),
+): string {
   if (!iso) return t("Never");
   const then = new Date(iso).getTime();
   if (!Number.isFinite(then)) return t("Never");
@@ -131,7 +138,11 @@ export function formatLastSynced(t: Translate, iso: string | null | undefined, n
   return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86400));
 }
 
-export function itemCountBadge(t: Translate, counts: ImportListItemCounts, autoAdd: boolean): string {
+export function itemCountBadge(
+  t: Translate,
+  counts: ImportListItemCounts,
+  autoAdd: boolean,
+): string {
   const { total, pending, in_library } = counts;
   if (total > 0 && in_library === total) {
     return t.nt("%{count} item, all in library", "%{count} items, all in library", total);
@@ -153,9 +164,7 @@ export function libraryPathOptions(
       : mediaType === "tv_show"
         ? ["series", "mixed"]
         : null;
-  return paths.filter(
-    (lp) => lp.id === currentId || allowed === null || allowed.includes(lp.type),
-  );
+  return paths.filter((lp) => lp.id === currentId || allowed === null || allowed.includes(lp.type));
 }
 
 export function statusBadgeClass(status: string): string {
@@ -210,7 +219,9 @@ export function filterLabel(t: Translate, filter: ItemFilter): string {
 
 const STATUS_ORDER: Record<string, number> = { pending: 0, failed: 1, in_library: 2 };
 
-export function groupItemsByStatus<T extends { effective_status: string; discovered_at: string }>(items: T[]): T[] {
+export function groupItemsByStatus<T extends { effective_status: string; discovered_at: string }>(
+  items: T[],
+): T[] {
   return [...items].sort((a, b) => {
     const order = (STATUS_ORDER[a.effective_status] ?? 3) - (STATUS_ORDER[b.effective_status] ?? 3);
     if (order !== 0) return order;

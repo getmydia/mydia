@@ -19,7 +19,11 @@ export type AddUserError = components["schemas"]["LibraryAddUserError"];
 export type AddMediaResult =
   | { kind: "created"; media: AddedMedia | null }
   | { kind: "already"; media: AddedMedia | null }
-  | { kind: "error"; code: "forbidden" | "restricted" | "invalid" | "metadata" | "generic"; message: string };
+  | {
+      kind: "error";
+      code: "forbidden" | "restricted" | "invalid" | "metadata" | "generic";
+      message: string;
+    };
 
 type AddResponse = components["schemas"]["LibraryAddResponse"];
 type AddMovieBody = components["schemas"]["LibraryAddMovieRequest"];
@@ -70,9 +74,17 @@ function isAddResponse(body: unknown): body is AddResponse {
 }
 
 /** Maps the REST add response's status and `user_errors` to the Discover UI outcomes. */
-function mapAddResponse(status: number, ok: boolean, data: unknown, error: unknown): AddMediaResult {
+function mapAddResponse(
+  status: number,
+  ok: boolean,
+  data: unknown,
+  error: unknown,
+): AddMediaResult {
   if (status === 401 || status === 403) {
-    const message = responseMessage(error) || responseMessage(data) || (status === 401 ? "Unauthorized" : "Forbidden");
+    const message =
+      responseMessage(error) ||
+      responseMessage(data) ||
+      (status === 401 ? "Unauthorized" : "Forbidden");
     return { kind: "error", code: "forbidden", message };
   }
 
@@ -122,14 +134,23 @@ async function postAddTvShow(body: AddTvShowBody): Promise<AddMediaResult> {
 }
 
 /** Builds the REST body for one Discover item (`snake_case`; omitted fields keep `AddDefaults`). */
-export function addInputFor(item: Item, config?: AddMediaConfig): { kind: "ok"; input: Record<string, unknown> } | { kind: "error"; result: AddMediaResult } {
+export function addInputFor(
+  item: Item,
+  config?: AddMediaConfig,
+): { kind: "ok"; input: Record<string, unknown> } | { kind: "error"; result: AddMediaResult } {
   const mediaType: DiscoverMediaType = item.media_type === "tv_show" ? "tv_show" : "movie";
   const providerId = Number(item.provider_id);
   if (!Number.isFinite(providerId)) {
-    return { kind: "error", result: { kind: "error", code: "invalid", message: "invalid provider id" } };
+    return {
+      kind: "error",
+      result: { kind: "error", code: "invalid", message: "invalid provider id" },
+    };
   }
   if (mediaType === "movie" && item.provider !== "tmdb") {
-    return { kind: "error", result: { kind: "error", code: "metadata", message: "tvdb_ref_for_movie" } };
+    return {
+      kind: "error",
+      result: { kind: "error", code: "metadata", message: "tvdb_ref_for_movie" },
+    };
   }
 
   const input: Record<string, unknown> =
@@ -143,11 +164,13 @@ export function addInputFor(item: Item, config?: AddMediaConfig): { kind: "ok"; 
 
   if (config.libraryPathId) input.library_path_id = config.libraryPathId;
   if (config.qualityProfileId) input.quality_profile_id = config.qualityProfileId;
-  if (config.monitored !== undefined && config.monitored !== null) input.monitored = config.monitored;
+  if (config.monitored !== undefined && config.monitored !== null)
+    input.monitored = config.monitored;
   if (mediaType === "tv_show" && config.seasonMonitoring) {
     input.season_monitoring = config.seasonMonitoring.toLowerCase();
   }
-  if (config.searchNow !== undefined && config.searchNow !== null) input.search_now = config.searchNow;
+  if (config.searchNow !== undefined && config.searchNow !== null)
+    input.search_now = config.searchNow;
   return { kind: "ok", input };
 }
 
@@ -162,7 +185,9 @@ export async function addMedia(item: Item, config?: AddMediaConfig): Promise<Add
 }
 
 /** The request body Elixir's `MediaRequestHelpers.handle_request_media/3` builds. */
-export function requestBodyFor(item: Item): { body: components["schemas"]["CreateRequestInput"] } | { error: "tvdb_movie" } {
+export function requestBodyFor(
+  item: Item,
+): { body: components["schemas"]["CreateRequestInput"] } | { error: "tvdb_movie" } {
   const mediaType = item.media_type === "tv_show" ? "tv_show" : "movie";
   const base: components["schemas"]["CreateRequestInput"] = {
     media_type: mediaType,
@@ -178,13 +203,20 @@ export function requestBodyFor(item: Item): { body: components["schemas"]["Creat
 }
 
 export type RequestOutcome =
-  | { ok: true; title: string; mediaType: DiscoverMediaType; tmdbId?: number | null; tvdbId?: number | null }
+  | {
+      ok: true;
+      title: string;
+      mediaType: DiscoverMediaType;
+      tmdbId?: number | null;
+      tvdbId?: number | null;
+    }
   | { ok: false; status: number; code?: string; message?: string };
 
 /** Submits a guest's media request through the existing REST route. */
 export async function submitRequest(item: Item): Promise<RequestOutcome> {
   const built = requestBodyFor(item);
-  if ("error" in built) return { ok: false, status: 422, code: "metadata", message: "tvdb_ref_for_movie" };
+  if ("error" in built)
+    return { ok: false, status: 422, code: "metadata", message: "tvdb_ref_for_movie" };
   try {
     const { data, error, response } = await api.POST("/api/v1/requests", { body: built.body });
     if (!response.ok || error || !data) {
@@ -207,9 +239,12 @@ export async function submitRequest(item: Item): Promise<RequestOutcome> {
 export const itemStatusKey = (mediaType: string, provider: string, providerId: string | number) =>
   `${mediaType}|${provider}|${providerId}`;
 
-export const itemKey = (item: Item) => itemStatusKey(item.media_type, item.provider, item.provider_id);
+export const itemKey = (item: Item) =>
+  itemStatusKey(item.media_type, item.provider, item.provider_id);
 
-export const requestStatusKey = (request: components["schemas"]["MediaRequestView"]): string | null => {
+export const requestStatusKey = (
+  request: components["schemas"]["MediaRequestView"],
+): string | null => {
   if (request.tmdb_id != null) return itemStatusKey(request.media_type, "tmdb", request.tmdb_id);
   if (request.tvdb_id != null) return itemStatusKey(request.media_type, "tvdb", request.tvdb_id);
   return null;

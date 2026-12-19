@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { api } from "../api/client";
-import { BOOTSTRAP, UNAUTHORIZED, renderApp, stubApi, user } from "../test/app";
+import { BOOTSTRAP, renderApp, stubApi, UNAUTHORIZED, user } from "../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,7 +42,9 @@ test("signing_in_as_another_user_never_shows_the_previous_users_data", async () 
       phase === "admin" ? { body: user("admin") } : phase === "kid" ? { body: kid } : UNAUTHORIZED,
     "GET /api/v1/library/counts": signedIn({ movies: 1, tv_shows: 0 }),
     "GET /api/v1/settings/library-paths/options": signedIn([]),
-    "GET /api/v1/library/items": signedIn(page([row("00000000-0000-4000-8000-00000000a002", "Akira")])),
+    "GET /api/v1/library/items": signedIn(
+      page([row("00000000-0000-4000-8000-00000000a002", "Akira")]),
+    ),
     "POST /api/v1/accounts/session": () => {
       phase = "kid";
       return { body: { totp_required: false, user: kid } };

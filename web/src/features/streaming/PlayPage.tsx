@@ -9,7 +9,13 @@ import { NotFound } from "../../app/NotFound";
 import { useT } from "../../i18n";
 import { libraryKey } from "../library/ListingPage";
 import { Hero } from "../system/admin/Hero";
-import { type NextEpisode, PlayerControls, SkipButton, type StreamingMode, UpNextCard } from "./PlayerControls";
+import {
+  type NextEpisode,
+  PlayerControls,
+  SkipButton,
+  type StreamingMode,
+  UpNextCard,
+} from "./PlayerControls";
 import {
   PROGRESS_INTERVAL_MS,
   pickCandidate,
@@ -19,11 +25,11 @@ import {
 } from "./playback";
 import {
   type Candidate,
-  type PlayType,
   candidatesQuery,
   episodeContextQuery,
   hlsSessionQuery,
   isPlayType,
+  type PlayType,
   playbackKey,
   progressQuery,
   streamPath,
@@ -42,7 +48,11 @@ function useProgressSaver(type: PlayType, id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (v: { position: number; duration: number; keepalive?: boolean }) => {
-      const init = { params: { path: { id } }, body: progressBody(v.position, v.duration), keepalive: v.keepalive };
+      const init = {
+        params: { path: { id } },
+        body: progressBody(v.position, v.duration),
+        keepalive: v.keepalive,
+      };
       const { error } =
         type === "movie"
           ? await api.POST("/api/v1/playback/movie/{id}", init)
@@ -85,7 +95,9 @@ type Detail = components["schemas"]["LibraryMediaDetail"];
 const detailQuery = (id: string) => ({
   queryKey: [...libraryKey, "item", id] as const,
   queryFn: async (): Promise<Detail | null> => {
-    const { data, error, response } = await api.GET("/api/v1/library/items/{id}", { params: { path: { id } } });
+    const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
+      params: { path: { id } },
+    });
     if (response.status === 404) return null;
     if (error || !data) throw new Error("could not load the media item", { cause: error });
     return data;
@@ -113,7 +125,9 @@ function movieSubtitle(item: Detail): string {
   if (runtime > 0) {
     const hours = Math.floor(runtime / 60);
     const minutes = runtime % 60;
-    parts.push(hours > 0 && minutes > 0 ? `${hours}h ${minutes}m` : hours > 0 ? `${hours}h` : `${minutes}m`);
+    parts.push(
+      hours > 0 && minutes > 0 ? `${hours}h ${minutes}m` : hours > 0 ? `${hours}h` : `${minutes}m`,
+    );
   }
   return parts.join(" • ");
 }
@@ -146,7 +160,8 @@ function usePlayInfo(type: PlayType, id: string): PlayLookup {
     };
   }
   if (context.data === null) return { state: "missing" };
-  if (!context.data || !show.data) return show.isError || context.isError ? { state: "missing" } : { state: "loading" };
+  if (!context.data || !show.data)
+    return show.isError || context.isError ? { state: "missing" } : { state: "loading" };
   const item = show.data;
   const episodes = item.seasons
     .flatMap((season) => season.episodes)
@@ -271,7 +286,11 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
         : knownDuration
       : (browserDuration ?? 0);
 
-  const state = useRef({ lastSaved: 0, resumed: false, timer: null as ReturnType<typeof setInterval> | null });
+  const state = useRef({
+    lastSaved: 0,
+    resumed: false,
+    timer: null as ReturnType<typeof setInterval> | null,
+  });
   const durationOf = (video: HTMLVideoElement) =>
     Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (knownDuration ?? 0);
   const saveNow = (video: HTMLVideoElement, keepalive = false) => {
@@ -349,7 +368,8 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
     const onPlay = () => {
       stop();
       state.current.timer = setInterval(() => {
-        if (!video.paused && shouldSaveProgress(video.currentTime, state.current.lastSaved)) saveRef.current(video);
+        if (!video.paused && shouldSaveProgress(video.currentTime, state.current.lastSaved))
+          saveRef.current(video);
       }, PROGRESS_INTERVAL_MS);
     };
     const onPause = () => {
@@ -465,7 +485,8 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
     setLevel(next);
   };
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) void frameRef.current?.requestFullscreen?.().catch(() => undefined);
+    if (!document.fullscreenElement)
+      void frameRef.current?.requestFullscreen?.().catch(() => undefined);
     else void document.exitFullscreen();
   };
   useEffect(() => {
@@ -482,7 +503,8 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   };
   const resetHide = (isPlaying: boolean) => {
     clearHide();
-    if (isPlaying) hideTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
+    if (isPlaying)
+      hideTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
   };
   useEffect(() => clearHide, []);
 
@@ -600,7 +622,10 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
   const countdown =
     countdownStart === null
       ? null
-      : { seconds: countdownLeft, percent: Math.min(100, (countdownLeft / COUNTDOWN_SECONDS) * 100) };
+      : {
+          seconds: countdownLeft,
+          percent: Math.min(100, (countdownLeft / COUNTDOWN_SECONDS) * 100),
+        };
 
   return (
     <div className="flex-1 flex items-center justify-center">
@@ -687,8 +712,14 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/80 pointer-events-none z-10">
             <div className="flex flex-col items-center gap-3">
-              <span className="loading loading-ring loading-lg text-white" role="status" aria-label={t("Loading...")} />
-              <p className="text-white/80 text-sm">{buffering ? t("Buffering...") : t("Loading...")}</p>
+              <span
+                className="loading loading-ring loading-lg text-white"
+                role="status"
+                aria-label={t("Loading...")}
+              />
+              <p className="text-white/80 text-sm">
+                {buffering ? t("Buffering...") : t("Loading...")}
+              </p>
             </div>
           </div>
         )}
@@ -708,7 +739,9 @@ function Player({ type, id, info }: { type: PlayType; id: string; info: PlayInfo
         )}
 
         {introVisible && <SkipButton label={t("Skip Intro")} onClick={skipIntro} />}
-        {creditsVisible && !nextVisible && <SkipButton label={t("Skip Credits")} onClick={skipCredits} />}
+        {creditsVisible && !nextVisible && (
+          <SkipButton label={t("Skip Credits")} onClick={skipCredits} />
+        )}
         {nextVisible && next && (
           <UpNextCard
             next={next}
@@ -742,7 +775,11 @@ function PlayScreen({ type, id }: { type: PlayType; id: string }) {
     <div className="fixed inset-0 bg-black flex flex-col">
       <div className="absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/80 to-transparent p-4 flex items-center gap-4">
         {info ? (
-          <Link to="/media/$id" params={{ id: info.backId }} className="btn btn-ghost btn-circle text-white hover:bg-white/20">
+          <Link
+            to="/media/$id"
+            params={{ id: info.backId }}
+            className="btn btn-ghost btn-circle text-white hover:bg-white/20"
+          >
             <Hero name="arrow-left" className="w-6 h-6" />
           </Link>
         ) : (

@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -21,19 +21,19 @@ import {
 import { useTimeDisplay } from "../small_admin/timeDisplay";
 import {
   type ApproveRequestInput,
-  type MediaRequestView,
-  type RejectRequestInput,
-  type StatusFilter,
   adminRequestsQuery,
   approveRequest,
+  type MediaRequestView,
+  type RejectRequestInput,
   rejectRequest,
   requestsKeys,
+  type StatusFilter,
 } from "./api";
 import {
-  RequestDetailModal,
   formatRequestDate,
   isDetailable,
   mediaTypeLabel,
+  RequestDetailModal,
   requestPosterSrc,
   statusBadgeClass,
   statusLabel,
@@ -56,7 +56,15 @@ function adminEmptyMessage(t: ReturnType<typeof useT>, status: StatusFilter): st
 }
 
 /** `user_sentence/1`: a translated sentence with the user's name in `<strong>` (email as tooltip). */
-function NameSentence({ sentence, name, email }: { sentence: string; name: string; email?: string | null }) {
+function NameSentence({
+  sentence,
+  name,
+  email,
+}: {
+  sentence: string;
+  name: string;
+  email?: string | null;
+}) {
   const marker = "\uE000";
   const [lead, ...rest] = sentence.split(marker);
   return (
@@ -88,30 +96,36 @@ export function AdminRequestsPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKeys.all });
 
   const approveMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: ApproveRequestInput }) => approveRequest(id, input),
+    mutationFn: ({ id, input }: { id: string; input: ApproveRequestInput }) =>
+      approveRequest(id, input),
     onSuccess: (updated) => {
       setApproving(null);
       setFlash({
         kind: "info",
-        text: t("Request approved! %{title} has been added to the library.", { title: updated.title }),
+        text: t("Request approved! %{title} has been added to the library.", {
+          title: updated.title,
+        }),
       });
       void refresh();
     },
     onError: (err) => {
-      const msg = err instanceof ApiFailure && err.message ? err.message : t("Failed to approve request");
+      const msg =
+        err instanceof ApiFailure && err.message ? err.message : t("Failed to approve request");
       setFlash({ kind: "error", text: msg });
     },
   });
 
   const rejectMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: RejectRequestInput }) => rejectRequest(id, input),
+    mutationFn: ({ id, input }: { id: string; input: RejectRequestInput }) =>
+      rejectRequest(id, input),
     onSuccess: () => {
       setRejecting(null);
       setFlash({ kind: "info", text: t("Request rejected successfully.") });
       void refresh();
     },
     onError: (err) => {
-      const msg = err instanceof ApiFailure && err.message ? err.message : t("Failed to reject request");
+      const msg =
+        err instanceof ApiFailure && err.message ? err.message : t("Failed to reject request");
       setFlash({ kind: "error", text: msg });
     },
   });
@@ -135,7 +149,9 @@ export function AdminRequestsPage() {
         ]}
       />
 
-      {requests.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {requests.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {requests.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -231,7 +247,14 @@ function RequestRow({
 }) {
   const t = useT();
   const detailable = isDetailable(request);
-  const img = <img src={requestPosterSrc(request)} alt="" loading="lazy" className="w-full aspect-[2/3] object-cover bg-base-300" />;
+  const img = (
+    <img
+      src={requestPosterSrc(request)}
+      alt=""
+      loading="lazy"
+      className="w-full aspect-[2/3] object-cover bg-base-300"
+    />
+  );
   const marker = "\uE000";
   return (
     <AdminRow
@@ -258,7 +281,9 @@ function RequestRow({
               <span>{request.title}</span>
             </>
           )}
-          {request.year != null && <span className="font-normal text-base-content/60">({request.year})</span>}
+          {request.year != null && (
+            <span className="font-normal text-base-content/60">({request.year})</span>
+          )}
         </>
       }
       descriptor={
@@ -274,27 +299,49 @@ function RequestRow({
       details={<RequestOutcome request={request} display={display} />}
       badges={
         <>
-          <span className={`badge badge-sm badge-outline ${statusBadgeClass(request.status)}`}>{statusLabel(t, request.status)}</span>
-          <span className="badge badge-sm badge-outline">{mediaTypeLabel(t, request.media_type)}</span>
-          {request.tvdb_id != null && <span className="badge badge-sm badge-outline">TVDB: {request.tvdb_id}</span>}
-          {request.tmdb_id != null && <span className="badge badge-sm badge-outline">TMDB: {request.tmdb_id}</span>}
+          <span className={`badge badge-sm badge-outline ${statusBadgeClass(request.status)}`}>
+            {statusLabel(t, request.status)}
+          </span>
+          <span className="badge badge-sm badge-outline">
+            {mediaTypeLabel(t, request.media_type)}
+          </span>
+          {request.tvdb_id != null && (
+            <span className="badge badge-sm badge-outline">TVDB: {request.tvdb_id}</span>
+          )}
+          {request.tmdb_id != null && (
+            <span className="badge badge-sm badge-outline">TMDB: {request.tmdb_id}</span>
+          )}
         </>
       }
       actions={
         <RowActions>
           {detailable && <RowAction icon="eye" title={t("Details")} onClick={onDetails} />}
           {request.status === "approved" && request.media_item_id && (
-            <RowActionLink to={`/media/${request.media_item_id}`} icon="arrow-top-right-on-square" title={t("View in Library")} />
+            <RowActionLink
+              to={`/media/${request.media_item_id}`}
+              icon="arrow-top-right-on-square"
+              title={t("View in Library")}
+            />
           )}
-          {request.status === "pending" && <RowAction icon="check" title={t("Approve")} onClick={onApprove} />}
-          {request.status === "pending" && <RowAction icon="x-mark" title={t("Reject")} destructive onClick={onReject} />}
+          {request.status === "pending" && (
+            <RowAction icon="check" title={t("Approve")} onClick={onApprove} />
+          )}
+          {request.status === "pending" && (
+            <RowAction icon="x-mark" title={t("Reject")} destructive onClick={onReject} />
+          )}
         </RowActions>
       }
     />
   );
 }
 
-function RequestOutcome({ request, display }: { request: MediaRequestView; display: ReturnType<typeof useTimeDisplay> }) {
+function RequestOutcome({
+  request,
+  display,
+}: {
+  request: MediaRequestView;
+  display: ReturnType<typeof useTimeDisplay>;
+}) {
   const t = useT();
   const marker = "\uE000";
   if (request.status === "approved") {
@@ -313,10 +360,16 @@ function RequestOutcome({ request, display }: { request: MediaRequestView; displ
                 email={request.approved_by.email}
               />
             ) : (
-              t("Approved automatically on %{date}", { date: formatRequestDate(t, request.approved_at, display) })
+              t("Approved automatically on %{date}", {
+                date: formatRequestDate(t, request.approved_at, display),
+              })
             )}
           </div>
-          {request.admin_notes && <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>}
+          {request.admin_notes && (
+            <div className="text-xs mt-1">
+              {t("Admin notes: %{notes}", { notes: request.admin_notes })}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -336,8 +389,16 @@ function RequestOutcome({ request, display }: { request: MediaRequestView; displ
               email={request.approved_by?.email}
             />
           </div>
-          {request.rejection_reason && <div className="text-xs mt-1">{t("Reason: %{reason}", { reason: request.rejection_reason })}</div>}
-          {request.admin_notes && <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>}
+          {request.rejection_reason && (
+            <div className="text-xs mt-1">
+              {t("Reason: %{reason}", { reason: request.rejection_reason })}
+            </div>
+          )}
+          {request.admin_notes && (
+            <div className="text-xs mt-1">
+              {t("Admin notes: %{notes}", { notes: request.admin_notes })}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -376,7 +437,8 @@ function ApproveRequestModal({
   });
 
   const matchingPaths = (libraryPaths.data ?? []).filter(
-    (lp) => lp.type === "mixed" || lp.type === (request.media_type === "movie" ? "movies" : "series"),
+    (lp) =>
+      lp.type === "mixed" || lp.type === (request.media_type === "movie" ? "movies" : "series"),
   );
   const profiles = qualityProfiles.data ?? [];
 
@@ -419,7 +481,12 @@ function ApproveRequestModal({
   };
 
   return (
-    <AdminModal id="approve-request-modal" icon="check-circle" title={t("Approve Request")} onClose={onClose}>
+    <AdminModal
+      id="approve-request-modal"
+      icon="check-circle"
+      title={t("Approve Request")}
+      onClose={onClose}
+    >
       <div className="alert alert-success mb-4">
         <Hero name="information-circle" className="w-5 h-5" />
         <div>
@@ -437,7 +504,9 @@ function ApproveRequestModal({
           {matchingPaths.length === 0 ? (
             <div className="alert alert-warning">
               <Hero name="exclamation-triangle" className="w-5 h-5" />
-              <span>{t("No library paths configured. Please configure a library path first.")}</span>
+              <span>
+                {t("No library paths configured. Please configure a library path first.")}
+              </span>
             </div>
           ) : (
             <select
@@ -486,9 +555,13 @@ function ApproveRequestModal({
             />
             <div>
               <span className="label-text font-semibold">
-                {request.media_type === "movie" ? t("Monitor this movie") : t("Monitor this series")}
+                {request.media_type === "movie"
+                  ? t("Monitor this movie")
+                  : t("Monitor this series")}
               </span>
-              <p className="text-xs text-base-content/60">{t("Automatically search for and download new releases")}</p>
+              <p className="text-xs text-base-content/60">
+                {t("Automatically search for and download new releases")}
+              </p>
             </div>
           </label>
         </div>
@@ -510,7 +583,11 @@ function ApproveRequestModal({
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-success" disabled={submitting || matchingPaths.length === 0}>
+          <button
+            type="submit"
+            className="btn btn-success"
+            disabled={submitting || matchingPaths.length === 0}
+          >
             <Hero name="check" className="w-5 h-5" /> {t("Approve & Add to Library")}
           </button>
         </AdminModalActions>
@@ -545,7 +622,13 @@ function RejectRequestModal({
   };
 
   return (
-    <AdminModal id="reject-request-modal" icon="x-circle" title={t("Reject Request")} onClose={onClose} tone="error">
+    <AdminModal
+      id="reject-request-modal"
+      icon="x-circle"
+      title={t("Reject Request")}
+      onClose={onClose}
+      tone="error"
+    >
       <div className="alert alert-error mb-4">
         <Hero name="information-circle" className="w-5 h-5" />
         <div>

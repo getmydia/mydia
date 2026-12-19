@@ -29,10 +29,30 @@ export type Probe = (kind: "video" | "audio", contentType: string) => Promise<bo
 type VideoCodec = { name: string; tokens: string[]; type: string; tenBit: string };
 
 const VIDEO: VideoCodec[] = [
-  { name: "h264", tokens: ["h264", "h.264", "avc", "avc1"], type: 'video/mp4; codecs="avc1.640028"', tenBit: 'video/mp4; codecs="avc1.6e0028"' },
-  { name: "hevc", tokens: ["hevc", "h265", "h.265", "hvc1", "hev1"], type: 'video/mp4; codecs="hvc1.1.6.L120.B0"', tenBit: 'video/mp4; codecs="hvc1.2.4.L120.B0"' },
-  { name: "vp9", tokens: ["vp9", "vp09"], type: 'video/webm; codecs="vp09.00.10.08"', tenBit: 'video/webm; codecs="vp09.02.10.10"' },
-  { name: "av1", tokens: ["av1", "av01"], type: 'video/mp4; codecs="av01.0.08M.08"', tenBit: 'video/mp4; codecs="av01.0.08M.10"' },
+  {
+    name: "h264",
+    tokens: ["h264", "h.264", "avc", "avc1"],
+    type: 'video/mp4; codecs="avc1.640028"',
+    tenBit: 'video/mp4; codecs="avc1.6e0028"',
+  },
+  {
+    name: "hevc",
+    tokens: ["hevc", "h265", "h.265", "hvc1", "hev1"],
+    type: 'video/mp4; codecs="hvc1.1.6.L120.B0"',
+    tenBit: 'video/mp4; codecs="hvc1.2.4.L120.B0"',
+  },
+  {
+    name: "vp9",
+    tokens: ["vp9", "vp09"],
+    type: 'video/webm; codecs="vp09.00.10.08"',
+    tenBit: 'video/webm; codecs="vp09.02.10.10"',
+  },
+  {
+    name: "av1",
+    tokens: ["av1", "av01"],
+    type: 'video/mp4; codecs="av01.0.08M.08"',
+    tenBit: 'video/mp4; codecs="av01.0.08M.10"',
+  },
 ];
 
 const AUDIO: { tokens: string[]; types: string[] }[] = [
@@ -52,7 +72,10 @@ export const browserProbe: Probe = async (kind, contentType) => {
     try {
       const config =
         kind === "video"
-          ? { type: "file" as const, video: { contentType, width: 1920, height: 1080, bitrate: 10_000_000, framerate: 30 } }
+          ? {
+              type: "file" as const,
+              video: { contentType, width: 1920, height: 1080, bitrate: 10_000_000, framerate: 30 },
+            }
           : { type: "file" as const, audio: { contentType } };
       if ((await capabilities.decodingInfo(config)).supported) return true;
     } catch {
@@ -70,7 +93,8 @@ export const browserProbe: Probe = async (kind, contentType) => {
 
 /** Whether the display can show HDR; the browser decodes HDR10 and HLG to it. */
 function hdrFormats(): string[] {
-  const query = typeof window === "undefined" ? undefined : window.matchMedia?.("(dynamic-range: high)");
+  const query =
+    typeof window === "undefined" ? undefined : window.matchMedia?.("(dynamic-range: high)");
   return query?.matches ? ["hdr10", "hlg"] : [];
 }
 
@@ -86,7 +110,9 @@ export async function buildDeviceProfile(probe: Probe = browserProbe): Promise<D
       codecProfiles.push({
         type: "video",
         codec: codec.name,
-        conditions: [{ property: "VideoBitDepth", condition: "LessThanEqual", value: "8", isRequired: false }],
+        conditions: [
+          { property: "VideoBitDepth", condition: "LessThanEqual", value: "8", isRequired: false },
+        ],
       });
     }
   }
@@ -100,7 +126,12 @@ export async function buildDeviceProfile(probe: Probe = browserProbe): Promise<D
       }
     }
   }
-  const profile: DeviceProfile = { containers: [...containers], videoCodecs, audioCodecs, hdrFormats: hdrFormats() };
+  const profile: DeviceProfile = {
+    containers: [...containers],
+    videoCodecs,
+    audioCodecs,
+    hdrFormats: hdrFormats(),
+  };
   // Omitted when empty, as the Dart client does.
   if (codecProfiles.length > 0) profile.codecProfiles = codecProfiles;
   return profile;

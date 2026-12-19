@@ -263,10 +263,7 @@ test("import_starts_unattended_run_and_stops_it", async () => {
 test("import_auto_import_off_starts_review_run", async () => {
   const calls = stubApi(
     base({
-      "GET /api/v1/library/import/runs/active": [
-        { body: [] },
-        { body: [run({ mode: "review" })] },
-      ],
+      "GET /api/v1/library/import/runs/active": [{ body: [] }, { body: [run({ mode: "review" })] }],
       "POST /api/v1/library/import/runs": { status: 201, body: run({ mode: "review" }) },
     }),
   );
@@ -499,8 +496,7 @@ test("import_member_expansion_and_episode_edit", async () => {
     () => {
       const patch = calls.find(
         (c) =>
-          c.method === "PATCH" &&
-          c.path === `/api/v1/library/import/candidates/${CAND}/episode`,
+          c.method === "PATCH" && c.path === `/api/v1/library/import/candidates/${CAND}/episode`,
       );
       expect(patch?.body).toEqual({ season: "2", episode: "8" });
     },
@@ -608,7 +604,10 @@ test("import_create_local_show_from_folder", async () => {
       },
       "POST /api/v1/library/import/groups/les%20mots%20de%20passe%20partout/local-show": [
         { status: 201, body: { media_item_id: "30000000-0000-4000-8000-000000000001" } },
-        { status: 409, body: { error: { code: "conflict", message: "Local show already created" } } },
+        {
+          status: 409,
+          body: { error: { code: "conflict", message: "Local show already created" } },
+        },
       ],
       "GET /api/v1/library/import/groups/les%20mots%20de%20passe%20partout/members": {
         body: { candidates: [], total: 1 },
@@ -627,18 +626,14 @@ test("import_create_local_show_from_folder", async () => {
       "Created Les Mots De Passe Partout and linked 1 of 2 files. 1 had no episode number.",
     ),
   ).toBeInTheDocument();
-  const localCall = calls.find(
-    (c) => c.method === "POST" && c.path.includes("/local-show"),
-  );
+  const localCall = calls.find((c) => c.method === "POST" && c.path.includes("/local-show"));
   expect(localCall?.path).toContain(`library_path_id=${LIB}`);
   expect(localCall?.body).toBeUndefined();
 
   await waitFor(() =>
     expect(
       calls.some(
-        (c) =>
-          c.method === "GET" &&
-          c.path.startsWith("/api/v1/library/import/candidates?"),
+        (c) => c.method === "GET" && c.path.startsWith("/api/v1/library/import/candidates?"),
       ),
     ).toBe(true),
   );

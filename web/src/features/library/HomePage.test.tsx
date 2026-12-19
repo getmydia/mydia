@@ -53,8 +53,22 @@ function home(prefs: Record<string, unknown> = {}) {
         recently_added: [tv, movie],
         recently_added_movies: [movie],
         recently_added_tv: [tv],
-        stats: { movies: 1, tv_shows: 1, movies_added_7d: 1, tv_shows_added_7d: 0, downloaded_episodes: 3 },
-        episodes_recent: [episode({ id: "r1", title: "Half Loop", air_date: "2026-12-14", has_files: true, status: "downloaded" })],
+        stats: {
+          movies: 1,
+          tv_shows: 1,
+          movies_added_7d: 1,
+          tv_shows_added_7d: 0,
+          downloaded_episodes: 3,
+        },
+        episodes_recent: [
+          episode({
+            id: "r1",
+            title: "Half Loop",
+            air_date: "2026-12-14",
+            has_files: true,
+            status: "downloaded",
+          }),
+        ],
         episodes_upcoming: [episode({})],
       },
     },
@@ -91,12 +105,18 @@ test("home_renders_recently_added_with_new_episode_badge", async () => {
 });
 
 test("home_follows_the_home_widgets_preference", async () => {
-  stubApi(home({ home_widgets: ["episodes", "hero", "recently_added_tv", "recently_added_tv", "bogus"] }));
+  stubApi(
+    home({ home_widgets: ["episodes", "hero", "recently_added_tv", "recently_added_tv", "bogus"] }),
+  );
   renderApp("/");
   await waitFor(() => expect(document.getElementById("recently-added-tv-rail")).not.toBeNull());
   const keys = [...document.querySelectorAll("[id^='home-widget-']")].map((e) => e.id);
   // Unknown and repeated keys are dropped; the rest keep the stored order.
-  expect(keys).toEqual(["home-widget-episodes", "home-widget-hero", "home-widget-recently_added_tv"]);
+  expect(keys).toEqual([
+    "home-widget-episodes",
+    "home-widget-hero",
+    "home-widget-recently_added_tv",
+  ]);
 });
 
 test("home_edit_modal_toggles_and_saves_widgets", async () => {
@@ -117,7 +137,9 @@ test("home_edit_modal_toggles_and_saves_widgets", async () => {
 test("home_quick_actions_route_to_discover_and_requests", async () => {
   stubApi({
     ...home({ home_widgets: ["quick_actions"] }),
-    "GET /api/v1/requests/stats": { body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] } },
+    "GET /api/v1/requests/stats": {
+      body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] },
+    },
   });
   renderApp("/");
   const addMovie = await waitFor(() => {
@@ -129,7 +151,10 @@ test("home_quick_actions_route_to_discover_and_requests", async () => {
   expect(document.getElementById("qa-add-tv")).toHaveAttribute("href", "/discover?type=tv_show");
   expect(document.getElementById("qa-import")).toHaveAttribute("href", "/import");
   await waitFor(() =>
-    expect(document.getElementById("qa-pending-requests")).toHaveAttribute("href", "/admin/requests"),
+    expect(document.getElementById("qa-pending-requests")).toHaveAttribute(
+      "href",
+      "/admin/requests",
+    ),
   );
 });
 
@@ -137,7 +162,9 @@ test("home_guest_quick_actions_route_to_discover_and_my_requests", async () => {
   const guest = user("guest");
   stubApi({
     ...home({ home_widgets: ["quick_actions"] }),
-    "GET /api/v1/accounts/me": { body: { ...guest, preferences: { ...guest.preferences, home_widgets: ["quick_actions"] } } },
+    "GET /api/v1/accounts/me": {
+      body: { ...guest, preferences: { ...guest.preferences, home_widgets: ["quick_actions"] } },
+    },
   });
   renderApp("/");
   const requestMovie = await waitFor(() => {
@@ -146,6 +173,9 @@ test("home_guest_quick_actions_route_to_discover_and_my_requests", async () => {
     return el;
   });
   expect(requestMovie).toHaveAttribute("href", "/discover?type=movie");
-  expect(document.getElementById("qa-request-tv")).toHaveAttribute("href", "/discover?type=tv_show");
+  expect(document.getElementById("qa-request-tv")).toHaveAttribute(
+    "href",
+    "/discover?type=tv_show",
+  );
   expect(document.getElementById("qa-my-requests")).toHaveAttribute("href", "/requests");
 });

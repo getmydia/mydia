@@ -46,7 +46,11 @@ afterEach(() => {
 });
 
 const candidates = (strategies: string[]) => ({
-  candidates: strategies.map((strategy) => ({ strategy, container: "mp4", mime: 'video/mp4; codecs="avc1.640028"' })),
+  candidates: strategies.map((strategy) => ({
+    strategy,
+    container: "mp4",
+    mime: 'video/mp4; codecs="avc1.640028"',
+  })),
   metadata: { duration: 600, preferred_audio_languages: [] },
 });
 
@@ -56,7 +60,15 @@ function routes(strategies: string[], saved = { position_seconds: 0 }, extra = {
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
     [`GET /api/v1/library/items/${MOVIE}`]: {
-      body: { id: MOVIE, type: "movie", title: "The Film", year: 2021, runtime: 130, seasons: [], poster_path: null },
+      body: {
+        id: MOVIE,
+        type: "movie",
+        title: "The Film",
+        year: 2021,
+        runtime: 130,
+        seasons: [],
+        poster_path: null,
+      },
     },
     [`GET /api/v1/playback/movie/${MOVIE}`]: {
       body: { duration_seconds: 600, completion_percentage: 0, watched: false, ...saved },
@@ -92,18 +104,29 @@ test("play_page_direct_plays_resumes_and_saves_progress", async () => {
   position = 150.8;
   fireEvent.pause(video);
   await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
-  expect(calls.find((c) => c.method === "POST")!.body).toEqual({ position_seconds: 150, duration_seconds: 600 });
+  expect(calls.find((c) => c.method === "POST")!.body).toEqual({
+    position_seconds: 150,
+    duration_seconds: 600,
+  });
 });
 
 test("play_page_hls_strategy_starts_a_session_and_ends_it_on_leaving", async () => {
   const calls = stubApi(
-    routes(["TRANSCODE"], { position_seconds: 0 }, {
-      [`GET /api/v1/stream/movie/${MOVIE}`]: { body: { hls_url: "/api/v1/hls/sess1/index.m3u8?mode=transcode", duration: 600 } },
-      "DELETE /api/v1/hls/sess1": { body: { status: "terminated" } },
-    }),
+    routes(
+      ["TRANSCODE"],
+      { position_seconds: 0 },
+      {
+        [`GET /api/v1/stream/movie/${MOVIE}`]: {
+          body: { hls_url: "/api/v1/hls/sess1/index.m3u8?mode=transcode", duration: 600 },
+        },
+        "DELETE /api/v1/hls/sess1": { body: { status: "terminated" } },
+      },
+    ),
   );
   const { router } = renderApp(`/play/movie/${MOVIE}`);
-  await waitFor(() => expect(hls.instances[0]?.source).toBe("/api/v1/hls/sess1/index.m3u8?mode=transcode"));
+  await waitFor(() =>
+    expect(hls.instances[0]?.source).toBe("/api/v1/hls/sess1/index.m3u8?mode=transcode"),
+  );
   expect(calls.find((c) => c.path.includes("resolve=json"))!.path).toContain("strategy=TRANSCODE");
 
   vi.useFakeTimers({ toFake: ["setTimeout"] });
@@ -111,14 +134,18 @@ test("play_page_hls_strategy_starts_a_session_and_ends_it_on_leaving", async () 
   expect(hls.instances[0]!.destroyed).toBe(true);
   vi.advanceTimersByTime(3_000);
   vi.useRealTimers();
-  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/hls/sess1")).toBe(true));
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/hls/sess1")).toBe(true),
+  );
 });
 
 test("play_page_without_a_playable_candidate_says_so", async () => {
   stubApi(routes(["DIRECT_PLAY"]));
   vi.stubGlobal("MediaSource", { isTypeSupported: () => false });
   renderApp(`/play/movie/${MOVIE}`);
-  expect(await screen.findByText("This video format is not supported by your browser.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("This video format is not supported by your browser."),
+  ).toBeInTheDocument();
 });
 
 test("play_page_unknown_type_is_not_found", async () => {
@@ -134,7 +161,9 @@ test("play_page_is_a_full_screen_player_with_titles_and_a_back_link", async () =
 
   expect(await screen.findByRole("heading", { level: 1, name: "The Film" })).toBeInTheDocument();
   expect(screen.getByText("2021 • 2h 10m")).toBeInTheDocument();
-  expect(screen.getAllByRole("link").find((a) => a.getAttribute("href") === `/media/${MOVIE}`)).toBeDefined();
+  expect(
+    screen.getAllByRole("link").find((a) => a.getAttribute("href") === `/media/${MOVIE}`),
+  ).toBeDefined();
   expect(document.title).toBe("Playing: The Film · Mydia");
   // No app shell around it.
   expect(screen.queryByRole("navigation")).toBeNull();
@@ -160,18 +189,31 @@ const EP2 = "00000000-0000-4000-8000-00000000e002";
 
 test("play_page_for_an_episode_names_the_show_and_offers_the_next_one", async () => {
   const ep = (id: string, n: number, title: string) => ({
-    id, season_number: 1, episode_number: n, title, files: [], monitored: true, status: "downloaded",
+    id,
+    season_number: 1,
+    episode_number: n,
+    title,
+    files: [],
+    monitored: true,
+    status: "downloaded",
   });
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     [`GET /api/v1/library/items/${SHOW}`]: {
-      body: { id: SHOW, type: "tv_show", title: "The Show", seasons: [{ season_number: 1, episodes: [ep(EP2, 2, "Second"), ep(EP1, 1, "Pilot")] }] },
+      body: {
+        id: SHOW,
+        type: "tv_show",
+        title: "The Show",
+        seasons: [{ season_number: 1, episodes: [ep(EP2, 2, "Second"), ep(EP1, 1, "Pilot")] }],
+      },
     },
     [`GET /api/v1/playback/episode/${EP1}/context`]: {
       body: { media_item_id: SHOW, intro_start: 5, intro_end: 60, credits_start: null },
     },
-    [`GET /api/v1/playback/episode/${EP1}`]: { body: { position_seconds: 0, completion_percentage: 0, watched: false } },
+    [`GET /api/v1/playback/episode/${EP1}`]: {
+      body: { position_seconds: 0, completion_percentage: 0, watched: false },
+    },
     [`GET /api/v1/stream/episode/${EP1}/candidates`]: { body: candidates(["DIRECT_PLAY"]) },
   } as Parameters<typeof stubApi>[0]);
   vi.stubGlobal("MediaSource", { isTypeSupported: () => true });

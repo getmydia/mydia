@@ -75,5 +75,9 @@ export function missingEntrySearchMessage(t: T, title: string, conflict: boolean
 export function missingSearchAllMessage(t: T, result: MissingSearchAll): string {
   if (result.total === 0) return t("Nothing is missing");
   if (result.queued === 0) return alreadySearchingMessage(t);
-  return t.nt("Searching for 1 missing item", "Searching for %{count} missing items", result.queued);
+  return t.nt(
+    "Searching for 1 missing item",
+    "Searching for %{count} missing items",
+    result.queued,
+  );
 }

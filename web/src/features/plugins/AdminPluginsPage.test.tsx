@@ -32,7 +32,13 @@ const installedPlugin = (over: Record<string, unknown> = {}) => ({
   settings: { webhook_url: "https://discord.com/api/webhooks/1", token: "" },
   role_ceilings: {},
   settings_schema: [
-    { key: "webhook_url", label: "Webhook URL", type: "url", grants_host: true, hint: "Where to post." },
+    {
+      key: "webhook_url",
+      label: "Webhook URL",
+      type: "url",
+      grants_host: true,
+      hint: "Where to post.",
+    },
     { key: "token", label: "Token", type: "secret" },
   ],
   inserted_at: "2026-12-01T00:00:00Z",
@@ -136,7 +142,17 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
     shelf_failures: { failing: 2, last_error: "rate limited" },
     multi_instance: true,
     instances: [
-      { id: "i1", plugin_slug: "reapproval", name: "Living room", enabled: true, settings: {}, approved_endpoints: [], remote_accounts: [], schedule_failures: 0, source: "db" },
+      {
+        id: "i1",
+        plugin_slug: "reapproval",
+        name: "Living room",
+        enabled: true,
+        settings: {},
+        approved_endpoints: [],
+        remote_accounts: [],
+        schedule_failures: 0,
+        source: "db",
+      },
     ],
   });
   const bundled = installedPlugin({
@@ -157,7 +173,9 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
   renderApp("/admin/plugins");
 
   expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
-  expect(screen.getByText("Each plugin runs with only the capabilities you approve.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Each plugin runs with only the capabilities you approve."),
+  ).toBeInTheDocument();
 
   const discord = await findRow("Discord");
   expect(within(discord).getByText("v1.2.0")).toBeInTheDocument();
@@ -168,24 +186,31 @@ test("renders_installed_plugin_rows_badges_and_sources", async () => {
   expect(within(discord).getByRole("button", { name: "Settings" })).toBeEnabled();
 
   const pendingRow = getRow("Pending Plugin");
-  expect(within(pendingRow).getByText("Third-party · Example plugins")).toHaveClass("badge-warning");
+  expect(within(pendingRow).getByText("Third-party · Example plugins")).toHaveClass(
+    "badge-warning",
+  );
   expect(within(pendingRow).getByText("inactive")).toHaveClass("badge-ghost");
   expect(within(pendingRow).getByRole("button", { name: "Review & approve" })).toBeInTheDocument();
   expect(within(pendingRow).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
   expect(within(pendingRow).getByRole("button", { name: "Settings" })).toBeDisabled();
-  expect(within(pendingRow).getByRole("button", { name: "Settings" }).closest(".tooltip")).toHaveAttribute(
-    "data-tip",
-    "Approve this plugin before editing its settings",
-  );
+  expect(
+    within(pendingRow).getByRole("button", { name: "Settings" }).closest(".tooltip"),
+  ).toHaveAttribute("data-tip", "Approve this plugin before editing its settings");
   expect(within(pendingRow).getByRole("button", { name: "Remove" })).toBeInTheDocument();
 
   const reapprovalRow = getRow("Reapproval");
   expect(within(reapprovalRow).getByText("Sideloaded")).toBeInTheDocument();
   expect(within(reapprovalRow).getByText("needs re-approval")).toHaveClass("badge-warning");
-  expect(within(reapprovalRow).getByText(/This version asks for more than you approved: new\.example/)).toBeInTheDocument();
-  expect(within(reapprovalRow).getByText("Suggestions failing for 2 people: rate limited")).toBeInTheDocument();
+  expect(
+    within(reapprovalRow).getByText(/This version asks for more than you approved: new\.example/),
+  ).toBeInTheDocument();
+  expect(
+    within(reapprovalRow).getByText("Suggestions failing for 2 people: rate limited"),
+  ).toBeInTheDocument();
   expect(within(reapprovalRow).getByText("Living room")).toBeInTheDocument();
-  expect(within(reapprovalRow).getByRole("button", { name: "Review & re-approve" })).toBeInTheDocument();
+  expect(
+    within(reapprovalRow).getByRole("button", { name: "Review & re-approve" }),
+  ).toBeInTheDocument();
 
   const bundledRow = getRow("Bundled Plugin");
   expect(within(bundledRow).getByText("Bundled")).toBeInTheDocument();
@@ -232,7 +257,9 @@ test("empty_state_and_settings_disabled_reason_for_configured_per_server", async
 test("empty_installed_list_shows_store_hint", async () => {
   stubApi(base({ "GET /api/v1/plugins": { body: [] } }));
   renderApp("/admin/plugins");
-  expect(await screen.findByText("No plugins installed yet. Browse the store to add one.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("No plugins installed yet. Browse the store to add one."),
+  ).toBeInTheDocument();
 });
 
 test("toggles_enables_and_removes_a_plugin", async () => {
@@ -260,7 +287,9 @@ test("toggles_enables_and_removes_a_plugin", async () => {
   fireEvent.click(within(await findRow("Discord")).getByRole("button", { name: "Remove" }));
   const confirm = screen.getByRole("dialog", { name: "Remove plugin" });
   expect(
-    within(confirm).getByText("Remove Discord? This also deletes its settings, approvals and suggestions."),
+    within(confirm).getByText(
+      "Remove Discord? This also deletes its settings, approvals and suggestions.",
+    ),
   ).toBeInTheDocument();
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("Removed discord.")).toBeInTheDocument();
@@ -289,7 +318,9 @@ test("detail_modal_shows_capabilities_revokes_and_opens_logs", async () => {
   const confirm = screen.getByRole("dialog", { name: "Revoke plugin capabilities" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
   expect(await screen.findByText("Revoked discord.")).toBeInTheDocument();
-  expect(calls.some((call) => call.method === "POST" && call.path === "/api/v1/plugins/discord/revoke")).toBe(true);
+  expect(
+    calls.some((call) => call.method === "POST" && call.path === "/api/v1/plugins/discord/revoke"),
+  ).toBe(true);
 
   const rowAgain = await findRow("Discord");
   fireEvent.click(within(rowAgain).getByRole("button", { name: "Logs" }));
@@ -312,7 +343,9 @@ test("approves_an_installed_plugin_and_reapproves_new_capabilities", async () =>
           }),
         ],
       },
-      "POST /api/v1/plugins/pending-plugin/approve": { body: installedPlugin({ slug: "pending-plugin" }) },
+      "POST /api/v1/plugins/pending-plugin/approve": {
+        body: installedPlugin({ slug: "pending-plugin" }),
+      },
     }),
   );
   renderApp("/admin/plugins");
@@ -320,12 +353,18 @@ test("approves_an_installed_plugin_and_reapproves_new_capabilities", async () =>
   fireEvent.click(within(row).getByRole("button", { name: "Review & approve" }));
 
   const dialog = screen.getByRole("dialog", { name: "Approve Pending Plugin" });
-  expect(within(dialog).getByText("It can't run until you approve. Approval is all-or-nothing.")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("It can't run until you approve. Approval is all-or-nothing."),
+  ).toBeInTheDocument();
   expect(within(dialog).getByText("api.example.com")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Approve & activate" }));
 
   expect(await screen.findByText("Pending Plugin approved and activated.")).toBeInTheDocument();
-  expect(calls.some((call) => call.method === "POST" && call.path === "/api/v1/plugins/pending-plugin/approve")).toBe(true);
+  expect(
+    calls.some(
+      (call) => call.method === "POST" && call.path === "/api/v1/plugins/pending-plugin/approve",
+    ),
+  ).toBe(true);
 });
 
 test("reapproval_modal_marks_new_capabilities_and_flashes_reapproved", async () => {
@@ -355,9 +394,15 @@ test("reapproval_modal_marks_new_capabilities_and_flashes_reapproved", async () 
   expect(within(dialog).getByText("New")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Re-approve" }));
   expect(
-    await screen.findByText("Reapproval re-approved. Its newly requested capabilities are now granted."),
+    await screen.findByText(
+      "Reapproval re-approved. Its newly requested capabilities are now granted.",
+    ),
   ).toBeInTheDocument();
-  expect(calls.some((call) => call.method === "POST" && call.path === "/api/v1/plugins/reapproval/approve")).toBe(true);
+  expect(
+    calls.some(
+      (call) => call.method === "POST" && call.path === "/api/v1/plugins/reapproval/approve",
+    ),
+  ).toBe(true);
 });
 
 test("store_browses_installs_a_catalog_entry_with_approval", async () => {
@@ -389,7 +434,13 @@ test("store_browses_installs_a_catalog_entry_with_approval", async () => {
     base({
       "GET /api/v1/plugins": () => ({ body: installed }),
       "GET /api/v1/plugins/store": {
-        body: { catalog: [item], status: "available", error: null, source_count: 1, failed_count: 0 },
+        body: {
+          catalog: [item],
+          status: "available",
+          error: null,
+          source_count: 1,
+          failed_count: 0,
+        },
       },
       "POST /api/v1/plugins/install": () => {
         installed = [...installed, installedPlugin({ slug: "plex", name: "Plex", source_id: "x" })];
@@ -407,7 +458,11 @@ test("store_browses_installs_a_catalog_entry_with_approval", async () => {
   fireEvent.click(within(store).getByRole("button", { name: "Replace" }));
 
   const approval = screen.getByRole("dialog", { name: "Approve Plex" });
-  expect(within(approval).getByText(/This plugin comes from Example plugins \(plugins\.example\.com\), not the Mydia plugin index/)).toBeInTheDocument();
+  expect(
+    within(approval).getByText(
+      /This plugin comes from Example plugins \(plugins\.example\.com\), not the Mydia plugin index/,
+    ),
+  ).toBeInTheDocument();
   expect(
     within(approval).getByText(
       "This replaces Plex from a sideloaded file. Future updates will come from Example plugins (plugins.example.com).",
@@ -417,7 +472,9 @@ test("store_browses_installs_a_catalog_entry_with_approval", async () => {
   fireEvent.click(within(approval).getByRole("button", { name: "Approve & activate" }));
 
   expect(await screen.findByText("Plex approved and activated.")).toBeInTheDocument();
-  const post = calls.find((call) => call.method === "POST" && call.path === "/api/v1/plugins/install");
+  const post = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/plugins/install",
+  );
   expect(post?.body).toEqual({
     package_url: item.package_url,
     integrity: item.integrity,
@@ -426,21 +483,31 @@ test("store_browses_installs_a_catalog_entry_with_approval", async () => {
     source_id: item.source_id,
     source_name: item.source_name,
   });
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Plugin store" })).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Plugin store" })).not.toBeInTheDocument(),
+  );
 });
 
 test("store_reports_empty_and_partial_errors", async () => {
   stubApi(
     base({
       "GET /api/v1/plugins/store": {
-        body: { catalog: [], status: "empty", error: "catalog signature invalid", source_count: 2, failed_count: 1 },
+        body: {
+          catalog: [],
+          status: "empty",
+          error: "catalog signature invalid",
+          source_count: 2,
+          failed_count: 1,
+        },
       },
     }),
   );
   renderApp("/admin/plugins");
   fireEvent.click(await screen.findByRole("button", { name: "Browse store" }));
   const store = await screen.findByRole("dialog", { name: "Plugin store" });
-  expect(await within(store).findByText("1 of 2 sources could not be loaded: catalog signature invalid")).toBeInTheDocument();
+  expect(
+    await within(store).findByText("1 of 2 sources could not be loaded: catalog signature invalid"),
+  ).toBeInTheDocument();
 });
 
 test("settings_modal_saves_fields_and_ceilings", async () => {
@@ -457,9 +524,20 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
       "surfaces:write": ["playback:watched"],
       "surfaces:page": [],
     },
-    settings: { webhook_url: "https://discord.com/api/webhooks/1", token: "stored-secret", events: ["media_item.added"] },
+    settings: {
+      webhook_url: "https://discord.com/api/webhooks/1",
+      token: "stored-secret",
+      events: ["media_item.added"],
+    },
     settings_schema: [
-      { key: "webhook_url", label: "Webhook URL", type: "url", grants_host: true, hint: "Where to post.", allow_private: true },
+      {
+        key: "webhook_url",
+        label: "Webhook URL",
+        type: "url",
+        grants_host: true,
+        hint: "Where to post.",
+        allow_private: true,
+      },
       { key: "token", label: "Token", type: "secret" },
       { key: "events", label: "Events", type: "events" },
     ],
@@ -477,8 +555,12 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
   fireEvent.click(within(row).getByRole("button", { name: "Settings" }));
 
   const dialog = screen.getByRole("dialog", { name: "Discord settings" });
-  expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue("https://discord.com/api/webhooks/1");
-  expect(within(dialog).getByText(/Where to post\. This address may be on your local network/)).toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue(
+    "https://discord.com/api/webhooks/1",
+  );
+  expect(
+    within(dialog).getByText(/Where to post\. This address may be on your local network/),
+  ).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Token")).toHaveValue("");
   const added = within(dialog).getByLabelText("Added to library");
   expect(added).toBeChecked();
@@ -529,12 +611,19 @@ test("logs_modal_filters_activity_and_runs_test_event", async () => {
     base({
       "GET /api/v1/plugins/discord/logs": [
         { body: [log] },
-        { body: [{ ...log, level: "warn", message: "slow response", source: "host", test_run: true }] },
+        {
+          body: [
+            { ...log, level: "warn", message: "slow response", source: "host", test_run: true },
+          ],
+        },
         { body: [] },
       ],
       "POST /api/v1/plugins/discord/test": [
         { body: { message: "dispatched" } },
-        { status: 404, body: { error: { code: "not_found", message: "plugin has no enabled instance to test" } } },
+        {
+          status: 404,
+          body: { error: { code: "not_found", message: "plugin has no enabled instance to test" } },
+        },
       ],
     }),
   );
@@ -545,7 +634,9 @@ test("logs_modal_filters_activity_and_runs_test_event", async () => {
   const dialog = screen.getByRole("dialog", { name: "Discord logs" });
   expect(await within(dialog).findByText("posted new title")).toBeInTheDocument();
   expect(within(dialog).getByText("log")).toBeInTheDocument();
-  expect(calls.some((call) => call.path.includes("/logs?") && call.path.includes("level=debug"))).toBe(true);
+  expect(
+    calls.some((call) => call.path.includes("/logs?") && call.path.includes("level=debug")),
+  ).toBe(true);
 
   fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "warn" } });
   expect(await within(dialog).findByText("slow response")).toBeInTheDocument();
@@ -554,8 +645,12 @@ test("logs_modal_filters_activity_and_runs_test_event", async () => {
 
   fireEvent.click(within(dialog).getByRole("tab", { name: "Test" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Run test" }));
-  expect(await screen.findByText("Test media_item.added dispatched to discord.")).toBeInTheDocument();
-  const post = calls.find((call) => call.method === "POST" && call.path === "/api/v1/plugins/discord/test");
+  expect(
+    await screen.findByText("Test media_item.added dispatched to discord."),
+  ).toBeInTheDocument();
+  const post = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/plugins/discord/test",
+  );
   expect(post?.body).toEqual({ event: "media_item.added" });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Run test" }));
@@ -591,7 +686,11 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
   );
   renderApp("/admin/plugins");
 
-  const sourcesCard = (await waitFor(() => { const el = document.getElementById("plugin-sources"); if (!el) throw new Error("no sources"); return el; }));
+  const sourcesCard = await waitFor(() => {
+    const el = document.getElementById("plugin-sources");
+    if (!el) throw new Error("no sources");
+    return el;
+  });
   await within(sourcesCard).findByText("Mydia plugin index");
   fireEvent.click(within(sourcesCard).getByRole("button", { name: "Add source" }));
   const addDialog = screen.getByRole("dialog", { name: "Add a plugin source" });
@@ -600,10 +699,16 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
   });
   fireEvent.click(within(addDialog).getByRole("button", { name: "Check source" }));
   expect(await within(addDialog).findByText("DEF456FINGERPRINT")).toBeInTheDocument();
-  expect(within(addDialog).getByText(/Adding this source trusts whoever holds the signing key/)).toBeInTheDocument();
+  expect(
+    within(addDialog).getByText(/Adding this source trusts whoever holds the signing key/),
+  ).toBeInTheDocument();
   fireEvent.click(within(addDialog).getByRole("button", { name: "Trust and add" }));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a plugin source" })).not.toBeInTheDocument());
-  const addCall = calls.find((call) => call.method === "POST" && call.path === "/api/v1/plugins/sources");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Add a plugin source" })).not.toBeInTheDocument(),
+  );
+  const addCall = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/plugins/sources",
+  );
   expect(addCall?.body).toEqual({
     url: "https://plugins.example.com/index.json",
     name: "Example plugins",
@@ -628,7 +733,9 @@ test("sources_add_preview_trust_and_remove_and_sideload", async () => {
   });
   fireEvent.click(within(sideload).getByRole("button", { name: "Sideload" }));
   expect(await screen.findByText("Sideloaded local.")).toBeInTheDocument();
-  const sideloadCall = calls.find((call) => call.method === "POST" && call.path === "/api/v1/plugins/sideload");
+  const sideloadCall = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/plugins/sideload",
+  );
   expect(sideloadCall?.body).toEqual({
     manifest: { slug: "local", name: "Local", version: "0.1.0" },
     approve: false,

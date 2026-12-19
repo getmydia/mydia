@@ -15,18 +15,17 @@ import {
 } from "../small_admin/kit";
 import { formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import {
-  type MediaServerConfigView,
   deleteConfig,
   healthMap,
   listAllSyncRuns,
   listConfigs,
   listLinks,
+  type MediaServerConfigView,
   mediaServersKeys,
   syncNow,
   testConfig,
 } from "./api";
 import { LinksModal } from "./LinksModal";
-import { ServerFormModal } from "./ServerFormModal";
 import {
   healthOf,
   healthStatusClass,
@@ -38,6 +37,7 @@ import {
   serverTypeLabel,
   watchSyncEnabled,
 } from "./presentation";
+import { ServerFormModal } from "./ServerFormModal";
 
 registerEventInvalidations("settings.config_reloaded", [
   ["media-servers", "configs"],
@@ -100,7 +100,10 @@ export function MediaServersPage() {
     mutationFn: (server: MediaServerConfigView) => testConfig(server.id),
     onSuccess: (result, server) => {
       if (result.status === "healthy") {
-        setFlash({ kind: "info", text: t("Connection to %{name} successful!", { name: server.name }) });
+        setFlash({
+          kind: "info",
+          text: t("Connection to %{name} successful!", { name: server.name }),
+        });
       } else {
         setFlash({
           kind: "error",
@@ -128,10 +131,7 @@ export function MediaServersPage() {
     onError: (err, server) => {
       setFlash({
         kind: "error",
-        text: messageFor(
-          err,
-          t("Failed to start watched sync for %{name}", { name: server.name }),
-        ),
+        text: messageFor(err, t("Failed to start watched sync for %{name}", { name: server.name })),
       });
     },
   });
@@ -157,9 +157,12 @@ export function MediaServersPage() {
       enabled: !server.read_only,
     })),
   });
-  const linkCounts = new Map(serverList.map((server, i) => [server.id, linkQueries[i]?.data?.length ?? 0]));
+  const linkCounts = new Map(
+    serverList.map((server, i) => [server.id, linkQueries[i]?.data?.length ?? 0]),
+  );
   const confirmDelete = (server: MediaServerConfigView) => {
-    if (window.confirm(t("Are you sure you want to delete this media server?"))) deleteMutation.mutate(server);
+    if (window.confirm(t("Are you sure you want to delete this media server?")))
+      deleteMutation.mutate(server);
   };
 
   return (
@@ -193,7 +196,9 @@ export function MediaServersPage() {
     >
       <FlashBanner flash={flash} />
 
-      {configs.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {configs.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {configs.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -241,7 +246,10 @@ export function MediaServersPage() {
                 className={!server.enabled && "opacity-60"}
                 title={
                   <>
-                    <Hero name={server.type === "jellyfin" ? "tv" : "server"} className="w-5 h-5 text-base-content/60" />
+                    <Hero
+                      name={server.type === "jellyfin" ? "tv" : "server"}
+                      className="w-5 h-5 text-base-content/60"
+                    />
                     {server.name}
                     {readOnly && <EnvLockBadge />}
                   </>
@@ -250,7 +258,11 @@ export function MediaServersPage() {
                 details={
                   <>
                     {serverHealth.error && (
-                      <div data-test="health-error" title={serverHealth.error} className="text-error/80 break-words">
+                      <div
+                        data-test="health-error"
+                        title={serverHealth.error}
+                        className="text-error/80 break-words"
+                      >
                         {serverHealth.error}
                       </div>
                     )}
@@ -262,7 +274,9 @@ export function MediaServersPage() {
                     )}
                     {lastRun && (
                       <div data-test="last-sync-run" className="space-y-0.5">
-                        <span className={`badge badge-xs ${runStatusBadgeClass(lastRun.status)}`}>{runLabel(t, lastRun)}</span>
+                        <span className={`badge badge-xs ${runStatusBadgeClass(lastRun.status)}`}>
+                          {runLabel(t, lastRun)}
+                        </span>
                         {lastRun.status === "skipped" && (
                           <div id={`sync-skip-${server.id}`} className="text-warning">
                             {lastRun.skip_reason && humanizeSkip(t, lastRun.skip_reason)}
@@ -275,14 +289,24 @@ export function MediaServersPage() {
                         )}
                       </div>
                     )}
-                    {readOnly && <div data-test="env-config-note">{t("Configured via environment variables, read-only")}</div>}
+                    {readOnly && (
+                      <div data-test="env-config-note">
+                        {t("Configured via environment variables, read-only")}
+                      </div>
+                    )}
                   </>
                 }
                 badges={
                   <>
-                    <span className="badge badge-sm badge-outline">{serverTypeLabel(server.type)}</span>
-                    <span className={`badge badge-sm badge-outline ${server.enabled ? "badge-success" : "badge-ghost"}`}>
-                      {server.enabled ? t.pt("server status", "Active") : t.pt("server status", "Inactive")}
+                    <span className="badge badge-sm badge-outline">
+                      {serverTypeLabel(server.type)}
+                    </span>
+                    <span
+                      className={`badge badge-sm badge-outline ${server.enabled ? "badge-success" : "badge-ghost"}`}
+                    >
+                      {server.enabled
+                        ? t.pt("server status", "Active")
+                        : t.pt("server status", "Inactive")}
                     </span>
                     <span
                       role="img"
@@ -299,7 +323,9 @@ export function MediaServersPage() {
                     )}
                     {serverHealth.checked_at && (
                       <span className="text-xs text-base-content/50">
-                        {t("Checked %{time}", { time: formatDisplay(serverHealth.checked_at, "time", display) })}
+                        {t("Checked %{time}", {
+                          time: formatDisplay(serverHealth.checked_at, "time", display),
+                        })}
                       </span>
                     )}
                   </>
@@ -310,10 +336,16 @@ export function MediaServersPage() {
                       <>
                         <RowAction
                           icon="user-group"
-                          title={linkCount > 0 ? t("Accounts (%{count})", { count: linkCount }) : t("Accounts")}
+                          title={
+                            linkCount > 0
+                              ? t("Accounts (%{count})", { count: linkCount })
+                              : t("Accounts")
+                          }
                           data-test="map-accounts"
                           disabled={readOnly}
-                          disabledReason={readOnly && t("Account mapping needs a database-managed server")}
+                          disabledReason={
+                            readOnly && t("Account mapping needs a database-managed server")
+                          }
                           onClick={() => setDialog({ kind: "links", server })}
                         />
                         <RowAction

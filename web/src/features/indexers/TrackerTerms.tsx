@@ -3,17 +3,24 @@ import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
-import { AdminList, AdminRow, AdminSection, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
-import { HeroIcon } from "./heroicon";
 import {
-  deleteTrackerRule,
+  AdminList,
+  AdminRow,
+  AdminSection,
+  EnvLockBadge,
+  RowAction,
+  RowActions,
+} from "./adminChrome";
+import {
   createTrackerRule,
-  indexersKeys,
+  deleteTrackerRule,
   type IndexerTrackerRow,
+  indexersKeys,
   type TrackerRuleConfig,
   type TrackerRuleInput,
   updateTrackerRule,
 } from "./api";
+import { HeroIcon } from "./heroicon";
 import { errorText, limitsSummary, termsSummary } from "./presentation";
 import { ConfirmDialog } from "./ui";
 
@@ -132,8 +139,16 @@ export function TrackerTermsSection({
                 }
                 badges={
                   <>
-                    {row.rule && <span className="badge badge-sm badge-outline badge-primary">{t("Override")}</span>}
-                    {row.stale && <span className="badge badge-sm badge-outline badge-warning">{t("Stale")}</span>}
+                    {row.rule && (
+                      <span className="badge badge-sm badge-outline badge-primary">
+                        {t("Override")}
+                      </span>
+                    )}
+                    {row.stale && (
+                      <span className="badge badge-sm badge-outline badge-warning">
+                        {t("Stale")}
+                      </span>
+                    )}
                   </>
                 }
                 actions={
@@ -144,7 +159,9 @@ export function TrackerTermsSection({
                       title={t("Edit override")}
                       disabled={runtime}
                       disabledReason={
-                        runtime ? t("Cannot edit an override from the config file or environment") : null
+                        runtime
+                          ? t("Cannot edit an override from the config file or environment")
+                          : null
                       }
                       onClick={() =>
                         setEditing({
@@ -162,7 +179,9 @@ export function TrackerTermsSection({
                         destructive
                         disabled={runtime}
                         disabledReason={
-                          runtime ? t("Cannot remove an override from the config file or environment") : null
+                          runtime
+                            ? t("Cannot remove an override from the config file or environment")
+                            : null
                         }
                         onClick={() => setDeleting(row)}
                       />
@@ -223,7 +242,9 @@ function TrackerRuleModal({
 
   const save = useMutation({
     mutationFn: (input: TrackerRuleInput) =>
-      editing.mode === "edit" && rule ? updateTrackerRule(rule.id, input) : createTrackerRule(input),
+      editing.mode === "edit" && rule
+        ? updateTrackerRule(rule.id, input)
+        : createTrackerRule(input),
     onSuccess: onSaved,
     onError: (err) => setFailure(errorText(err, t("An error occurred"))),
   });

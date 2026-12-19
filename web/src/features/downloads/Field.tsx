@@ -42,7 +42,8 @@ export function TextField({
         {label && <span className={LABEL}>{label}</span>}
         <input
           className={[
-            className ?? "w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100",
+            className ??
+              "w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100",
             error && "input-error",
           ]
             .filter(Boolean)
@@ -76,7 +77,8 @@ export function SelectField({
         {label && <span className={LABEL}>{label}</span>}
         <select
           className={[
-            className ?? "w-full select bg-base-200/50 transition-colors duration-150 focus:bg-base-100",
+            className ??
+              "w-full select bg-base-200/50 transition-colors duration-150 focus:bg-base-100",
             error && "select-error",
           ]
             .filter(Boolean)
@@ -96,7 +98,10 @@ export function CheckboxField({
   label,
   containerClass,
   ...rest
-}: { label: ReactNode; containerClass?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+}: { label: ReactNode; containerClass?: string } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+>) {
   return (
     <div className={containerClass}>
       <label>

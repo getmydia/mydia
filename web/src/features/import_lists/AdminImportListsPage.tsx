@@ -7,24 +7,32 @@ import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { collectionsQuery } from "../collections/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { Hero } from "../small_admin/Hero";
-import { AdminHeader, AdminList, AdminModal, AdminRow, AdminSection, RowAction, RowActions } from "../small_admin/kit";
 import {
-  type ImportList,
-  type Preset,
-  StatusFailure,
+  AdminHeader,
+  AdminList,
+  AdminModal,
+  AdminRow,
+  AdminSection,
+  RowAction,
+  RowActions,
+} from "../small_admin/kit";
+import {
+  addAllPendingImportListItems,
   createImportListFromPreset,
   deleteImportList,
+  type ImportList,
   importListPresetsQuery,
   importListsKey,
   importListsQualityProfilesQuery,
   importListsQuery,
-  addAllPendingImportListItems,
+  type Preset,
+  StatusFailure,
   syncAllImportLists,
   syncImportList,
   toggleImportList,
 } from "./api";
 import { ImportListFormModal } from "./ImportListFormModal";
-import { ImportListItemsModal, addAllPendingMessage } from "./ImportListItemsModal";
+import { addAllPendingMessage, ImportListItemsModal } from "./ImportListItemsModal";
 import {
   formatLastSynced,
   itemCountBadge,
@@ -44,8 +52,10 @@ function syncEventPayload(
 ): { ok: boolean; newItems: number; totalItems: number; error: string } | null {
   if (!payload || typeof payload !== "object") return null;
   if (!("ok" in payload) || typeof payload.ok !== "boolean") return null;
-  const newItems = "new_items" in payload && typeof payload.new_items === "number" ? payload.new_items : 0;
-  const totalItems = "total_items" in payload && typeof payload.total_items === "number" ? payload.total_items : 0;
+  const newItems =
+    "new_items" in payload && typeof payload.new_items === "number" ? payload.new_items : 0;
+  const totalItems =
+    "total_items" in payload && typeof payload.total_items === "number" ? payload.total_items : 0;
   const error = "error" in payload && typeof payload.error === "string" ? payload.error : "";
   return { ok: payload.ok, newItems, totalItems, error };
 }
@@ -192,7 +202,12 @@ export function AdminImportListsPage() {
       >
         <Hero name="arrow-path" className="w-4 h-4" /> {t("Sync All")}
       </button>
-      <button id="new-import-list" type="button" className="btn btn-sm btn-primary" onClick={() => setForm({ list: null })}>
+      <button
+        id="new-import-list"
+        type="button"
+        className="btn btn-sm btn-primary"
+        onClick={() => setForm({ list: null })}
+      >
         <Hero name="plus" className="w-4 h-4" /> {t("New TMDB List")}
       </button>
     </>
@@ -222,7 +237,10 @@ export function AdminImportListsPage() {
     (preset) => !preset.configured && !configuredPresets.has(`${preset.type}:${preset.media_type}`),
   );
   const collectionNames = new Map<string, string>(
-    ((collections.data ?? []) as Collection[]).map((collection) => [collection.id, collection.name]),
+    ((collections.data ?? []) as Collection[]).map((collection) => [
+      collection.id,
+      collection.name,
+    ]),
   );
 
   return (
@@ -254,7 +272,10 @@ export function AdminImportListsPage() {
                     className="btn btn-sm btn-outline rounded-full gap-1.5 border-base-300 font-normal hover:border-primary hover:bg-primary/5 hover:text-base-content"
                     onClick={() => setPendingPreset(preset)}
                   >
-                    <Hero name={mediaTypeIcon(preset.media_type)} className="w-3.5 h-3.5 text-base-content/60" />
+                    <Hero
+                      name={mediaTypeIcon(preset.media_type)}
+                      className="w-3.5 h-3.5 text-base-content/60"
+                    />
                     {preset.name}
                     <Hero name="plus" className="w-3 h-3 text-primary" />
                   </button>
@@ -267,9 +288,13 @@ export function AdminImportListsPage() {
             <AdminList
               id="import-lists"
               items={listRows}
-              empty={t("No import lists configured. Enable a preset above or create a custom list.")}
+              empty={t(
+                "No import lists configured. Enable a preset above or create a custom list.",
+              )}
               row={(list) => {
-                const collectionName = list.target_collection_id ? collectionNames.get(list.target_collection_id) : undefined;
+                const collectionName = list.target_collection_id
+                  ? collectionNames.get(list.target_collection_id)
+                  : undefined;
                 const descriptor = [
                   typeLabel(t, list.type),
                   mediaTypeLabel(t, list.media_type),
@@ -284,7 +309,10 @@ export function AdminImportListsPage() {
                     className={!list.enabled && "opacity-60"}
                     title={
                       <>
-                        <Hero name={mediaTypeIcon(list.media_type)} className="w-4 h-4 opacity-60" />
+                        <Hero
+                          name={mediaTypeIcon(list.media_type)}
+                          className="w-4 h-4 opacity-60"
+                        />
                         {list.name}
                       </>
                     }
@@ -325,7 +353,9 @@ export function AdminImportListsPage() {
                             <Hero name="folder" className="w-3 h-3" /> {collectionName}
                           </span>
                         )}
-                        <span className="badge badge-ghost badge-sm">{itemCountBadge(t, list.item_counts, list.auto_add)}</span>
+                        <span className="badge badge-ghost badge-sm">
+                          {itemCountBadge(t, list.item_counts, list.auto_add)}
+                        </span>
                         {pending > 0 && !list.auto_add && (
                           <button
                             id={`add-pending-import-list-${list.id}`}
@@ -339,7 +369,8 @@ export function AdminImportListsPage() {
                             disabled={addPending.isPending}
                             onClick={() => addPending.mutate(list.id)}
                           >
-                            <Hero name="plus" className="w-3 h-3" /> {t("%{count} pending", { count: pending })}
+                            <Hero name="plus" className="w-3 h-3" />{" "}
+                            {t("%{count} pending", { count: pending })}
                           </button>
                         )}
                       </>
@@ -371,7 +402,10 @@ export function AdminImportListsPage() {
                           title={t("Delete")}
                           destructive
                           onClick={() => {
-                            if (window.confirm(t("Are you sure you want to delete this import list?"))) remove.mutate(list);
+                            if (
+                              window.confirm(t("Are you sure you want to delete this import list?"))
+                            )
+                              remove.mutate(list);
                           }}
                         />
                       </RowActions>

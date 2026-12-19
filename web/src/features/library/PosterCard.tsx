@@ -23,7 +23,14 @@ export const POSTER_FIELDS = [
   "show_status",
 ] as const;
 export type PosterField = (typeof POSTER_FIELDS)[number];
-export const DEFAULT_POSTER_FIELDS: PosterField[] = ["playback", "quality", "status", "category", "year", "episodes"];
+export const DEFAULT_POSTER_FIELDS: PosterField[] = [
+  "playback",
+  "quality",
+  "status",
+  "category",
+  "year",
+  "episodes",
+];
 
 /** `PosterFields.resolve/1`: a list gives its known keys in catalog order; anything else the defaults. */
 export function resolvePosterFields(stored: unknown): PosterField[] {
@@ -185,7 +192,9 @@ export function CategoryBadge({
       className={`badge badge-${size} inline-flex items-center ${override ? "gap-1" : ""} ${CATEGORY_CLASS[category] ?? "badge-ghost"}`}
       title={title}
     >
-      {override && <Icon name="pencil-square" className={size === "xs" ? "h-2.5 w-2.5" : "h-3 w-3"} />}
+      {override && (
+        <Icon name="pencil-square" className={size === "xs" ? "h-2.5 w-2.5" : "h-3 w-3"} />
+      )}
       {label}
     </span>
   );
@@ -217,7 +226,9 @@ export function ShowStatusBadge({ status }: { status: ShowStatus }) {
 /** `Messages.format_episode_count/1`: shows only. */
 export function episodeCountText(t: T, row: Row): string | null {
   const c = row.episode_count;
-  return c ? t("%{downloaded}/%{total} episodes", { downloaded: c.downloaded, total: c.expected }) : null;
+  return c
+    ? t("%{downloaded}/%{total} episodes", { downloaded: c.downloaded, total: c.expected })
+    : null;
 }
 
 type Progress = NonNullable<Row["progress"]>;
@@ -227,8 +238,14 @@ const percent = (p: Progress) => p.completion_percentage ?? 0;
 export function ProgressBar({ progress }: { progress: Progress | null | undefined }) {
   if (!progress || percent(progress) <= 0 || percent(progress) >= 90) return null;
   return (
-    <div className="absolute right-0 bottom-0 left-0 z-10 h-1 bg-base-300" data-testid="progress-bar">
-      <div className="h-full bg-primary transition-all duration-300" style={{ width: `${Math.min(percent(progress), 100)}%` }} />
+    <div
+      className="absolute right-0 bottom-0 left-0 z-10 h-1 bg-base-300"
+      data-testid="progress-bar"
+    >
+      <div
+        className="h-full bg-primary transition-all duration-300"
+        style={{ width: `${Math.min(percent(progress), 100)}%` }}
+      />
     </div>
   );
 }
@@ -243,7 +260,8 @@ export function PlaybackBadge({ progress }: { progress: Progress | null | undefi
         <Icon name="check" className="h-3 w-3" /> {t("Watched")}
       </span>
     );
-  if (percent(progress) > 0) return <span className="badge badge-primary badge-sm shadow-md">{t("Continue")}</span>;
+  if (percent(progress) > 0)
+    return <span className="badge badge-primary badge-sm shadow-md">{t("Continue")}</span>;
   return null;
 }
 
@@ -257,10 +275,13 @@ export function ListProgressBadge({ progress }: { progress: Progress | null | un
         <Icon name="check" className="h-3 w-3" /> {t("Watched")}
       </span>
     );
-  return <span className="badge badge-primary badge-sm shrink-0">{Math.round(percent(progress))}%</span>;
+  return (
+    <span className="badge badge-primary badge-sm shrink-0">{Math.round(percent(progress))}%</span>
+  );
 }
 
-export const formatYear = (t: T, year: number | null | undefined) => (year == null ? t("N/A") : String(year));
+export const formatYear = (t: T, year: number | null | undefined) =>
+  year == null ? t("N/A") : String(year);
 
 /** A client-side link to the detail page; modified clicks keep the browser's behaviour. */
 export function DetailLink({
@@ -339,7 +360,16 @@ export type CardProps = {
 };
 
 /** One grid card (`index.html.heex`'s grid card view). */
-export function PosterCard({ row, href, fields, canEdit, selecting, selected, onToggleSelect, onToggleMonitored }: CardProps) {
+export function PosterCard({
+  row,
+  href,
+  fields,
+  canEdit,
+  selecting,
+  selected,
+  onToggleSelect,
+  onToggleMonitored,
+}: CardProps) {
   const t = useT();
   const show = (key: PosterField) => fields.includes(key);
   const quality = show("quality") ? qualityBadge(row.resolutions) : null;
@@ -347,7 +377,9 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
   const playback = show("playback") && !!p && (p.watched || (p.completion_percentage ?? 0) > 0);
   const episodes = show("episodes") ? episodeCountText(t, row) : null;
   const showStatus = show("show_status") ? row.show_status : null;
-  const meta = (["status", "category", "year", "episodes", "content_rating", "show_status"] as const).some(show);
+  const meta = (
+    ["status", "category", "year", "episodes", "content_rating", "show_status"] as const
+  ).some(show);
   return (
     <li
       id={`grid-item-${row.id}`}
@@ -362,11 +394,22 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
           iconClass={row.monitored ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-60"}
         />
       )}
-      <div className={`card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl ${selected ? "ring-2 ring-primary" : ""}`}>
+      <div
+        className={`card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl ${selected ? "ring-2 ring-primary" : ""}`}
+      >
         <div className="relative">
-          <DetailLink href={href} label={row.title} onActivate={selecting ? onToggleSelect : undefined}>
+          <DetailLink
+            href={href}
+            label={row.title}
+            onActivate={selecting ? onToggleSelect : undefined}
+          >
             <figure className="relative aspect-[2/3] overflow-hidden rounded-t-box bg-base-300">
-              <img src={posterUrl(row.poster_path)} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <img
+                src={posterUrl(row.poster_path)}
+                alt=""
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
               <ProgressBar progress={row.progress} />
               {(playback || quality) && (
                 <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
@@ -403,10 +446,14 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
                   {show("content_rating") && row.content_rating && (
-                    <span className="badge badge-outline badge-xs font-mono">{row.content_rating}</span>
+                    <span className="badge badge-outline badge-xs font-mono">
+                      {row.content_rating}
+                    </span>
                   )}
                   {show("year") && (
-                    <span className="shrink-0 text-xs whitespace-nowrap text-base-content/70">{formatYear(t, row.year)}</span>
+                    <span className="shrink-0 text-xs whitespace-nowrap text-base-content/70">
+                      {formatYear(t, row.year)}
+                    </span>
                   )}
                 </div>
               </div>

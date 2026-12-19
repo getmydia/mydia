@@ -58,7 +58,8 @@ export function AppLink({
 }: { to: string; children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   const router = useRouter();
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
     e.preventDefault();
     void router.navigate({ href: to });
   };
@@ -79,19 +80,44 @@ const PAGES: readonly NavPage[] = [
   { key: "clients", hub: "configuration", icon: "arrow-down-tray", path: "/admin/clients" },
   { key: "indexers", hub: "configuration", icon: "magnifying-glass", path: "/admin/indexers" },
   { key: "library_paths", hub: "configuration", icon: "folder", path: "/admin/library-paths" },
-  { key: "path_mappings", hub: "configuration", icon: "arrows-right-left", path: "/admin/path-mappings" },
+  {
+    key: "path_mappings",
+    hub: "configuration",
+    icon: "arrows-right-left",
+    path: "/admin/path-mappings",
+  },
   {
     key: "subtitle_providers",
     hub: "configuration",
     icon: "chat-bubble-bottom-center-text",
     path: "/admin/subtitle-providers",
   },
-  { key: "media_servers", hub: "configuration", icon: "server-stack", path: "/admin/media-servers" },
-  { key: "storage_backends", hub: "configuration", icon: "circle-stack", path: "/admin/storage-backends" },
+  {
+    key: "media_servers",
+    hub: "configuration",
+    icon: "server-stack",
+    path: "/admin/media-servers",
+  },
+  {
+    key: "storage_backends",
+    hub: "configuration",
+    icon: "circle-stack",
+    path: "/admin/storage-backends",
+  },
   { key: "requests", hub: "administration", icon: "inbox-stack", path: "/admin/requests" },
   { key: "jobs", hub: "administration", icon: "queue-list", path: "/admin/jobs" },
-  { key: "release_blacklist", hub: "administration", icon: "no-symbol", path: "/admin/release-blacklist" },
-  { key: "duplicates", hub: "administration", icon: "document-duplicate", path: "/admin/duplicates" },
+  {
+    key: "release_blacklist",
+    hub: "administration",
+    icon: "no-symbol",
+    path: "/admin/release-blacklist",
+  },
+  {
+    key: "duplicates",
+    hub: "administration",
+    icon: "document-duplicate",
+    path: "/admin/duplicates",
+  },
   { key: "trash", hub: "administration", icon: "trash", path: "/admin/trash" },
   { key: "smart_space", hub: "administration", icon: "sparkles", path: "/admin/smart-space" },
   { key: "status", hub: "system", icon: "server", path: "/admin/status" },
@@ -181,14 +207,20 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={navLabel} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={navLabel}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {tabs.map((tab) => (
           <AppLink
             key={tab.key}
             id={`admin-tab-${tab.key}`}
             to={tab.path}
             aria-current={tab.key === page ? "page" : undefined}
-            className={["tab gap-1.5 whitespace-nowrap", tab.key === page && "tab-active"].filter(Boolean).join(" ")}
+            className={["tab gap-1.5 whitespace-nowrap", tab.key === page && "tab-active"]
+              .filter(Boolean)
+              .join(" ")}
           >
             <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" />
             {labels[tab.key]}
@@ -275,7 +307,9 @@ export function AdminSection({
         <h2 id={id && `${id}-title`} className="text-lg font-semibold flex items-center gap-2">
           <HeroIcon name={icon} className="w-5 h-5 opacity-60" />
           {title}
-          {count !== null && count !== undefined && <span className="badge badge-ghost">{count}</span>}
+          {count !== null && count !== undefined && (
+            <span className="badge badge-ghost">{count}</span>
+          )}
         </h2>
         {actions && (
           <div id={id && `${id}-actions`} className="flex flex-wrap items-center gap-2">
@@ -291,13 +325,33 @@ export function AdminSection({
 export type ConfigSource = "environment_variable" | "database" | "yaml" | "default";
 
 /** `config_source_badge/1`: the ENV / DB / YAML / Default badge beside a configurable value. */
-export function ConfigSourceBadge({ source, size = "sm" }: { source: ConfigSource; size?: "sm" | "xs" }) {
+export function ConfigSourceBadge({
+  source,
+  size = "sm",
+}: {
+  source: ConfigSource;
+  size?: "sm" | "xs";
+}) {
   const t = useT();
   const tone =
-    source === "environment_variable" ? "badge-info" : source === "database" ? "badge-primary" : source === "yaml" ? "badge-secondary" : "badge-ghost";
+    source === "environment_variable"
+      ? "badge-info"
+      : source === "database"
+        ? "badge-primary"
+        : source === "yaml"
+          ? "badge-secondary"
+          : "badge-ghost";
   const label =
-    source === "environment_variable" ? "ENV" : source === "database" ? "DB" : source === "yaml" ? "YAML" : t("Default");
-  return <span className={`badge ${size === "xs" ? "badge-xs" : "badge-sm"} ${tone}`}>{label}</span>;
+    source === "environment_variable"
+      ? "ENV"
+      : source === "database"
+        ? "DB"
+        : source === "yaml"
+          ? "YAML"
+          : t("Default");
+  return (
+    <span className={`badge ${size === "xs" ? "badge-xs" : "badge-sm"} ${tone}`}>{label}</span>
+  );
 }
 
 /** `AdminListComponents.admin_list/1`: the list container, or the info alert when empty. */
@@ -321,7 +375,10 @@ export function AdminList({
     );
   }
   return (
-    <div id={id} className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300">
+    <div
+      id={id}
+      className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300"
+    >
       {children}
     </div>
   );
@@ -351,7 +408,9 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">{title}</div>
+          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">
+            {title}
+          </div>
           {descriptor && <div className="text-xs opacity-60 mt-1 truncate">{descriptor}</div>}
           {details && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
@@ -413,7 +472,10 @@ export function RowAction({
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );
@@ -466,14 +528,23 @@ export function AdminModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div id={id} className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+    <div
+      id={id}
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+    >
       <div className="modal-box flex flex-col overflow-hidden max-sm:w-full max-sm:max-w-none max-sm:h-full max-sm:max-h-none max-sm:rounded-none [&_.label]:whitespace-normal max-w-2xl">
         <div className="flex items-center justify-between gap-3 mb-5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tone === "error" ? "bg-error/20" : "bg-primary/20"}`}
             >
-              <HeroIcon name={icon} className={`w-5 h-5 ${tone === "error" ? "text-error" : "text-primary"}`} />
+              <HeroIcon
+                name={icon}
+                className={`w-5 h-5 ${tone === "error" ? "text-error" : "text-primary"}`}
+              />
             </div>
             <div className="min-w-0">
               <h3 id={`${id}-title`} className="font-bold text-lg">
@@ -508,7 +579,11 @@ export function AdminModal({
 
 /** `admin_modal_actions/1`: the bordered, sticky button row at the bottom of an `AdminModal`. */
 export function AdminModalActions({ children }: { children: ReactNode }) {
-  return <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">{children}</div>;
+  return (
+    <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">
+      {children}
+    </div>
+  );
 }
 
 const LABEL = "label mb-1 text-sm font-medium text-base-content/80 whitespace-normal";
@@ -534,7 +609,10 @@ export function Field({
     <div className={containerClass}>
       <label>
         {label && <span className={LABEL}>{label}</span>}
-        <input className={[className ?? INPUT, error && "input-error"].filter(Boolean).join(" ")} {...rest} />
+        <input
+          className={[className ?? INPUT, error && "input-error"].filter(Boolean).join(" ")}
+          {...rest}
+        />
       </label>
       {hint && !error && <p className="mt-1.5 text-xs text-base-content/50">{hint}</p>}
       {error && <FieldError>{error}</FieldError>}
@@ -564,7 +642,10 @@ export function SelectField({
     <div className={containerClass}>
       <label>
         {label && <span className={LABEL}>{label}</span>}
-        <select className={[className ?? SELECT, error && "select-error"].filter(Boolean).join(" ")} {...rest}>
+        <select
+          className={[className ?? SELECT, error && "select-error"].filter(Boolean).join(" ")}
+          {...rest}
+        >
           {prompt !== undefined && <option value="">{prompt}</option>}
           {options?.map(([text, value]) => (
             <option key={value} value={value}>
@@ -645,9 +726,17 @@ export function AdminTable<Row>({
         </thead>
         <tbody className="max-sm:block">
           {rows.map((row, i) => (
-            <tr key={rowId?.(row) ?? i} id={rowId?.(row)} className="max-sm:block max-sm:px-3 max-sm:py-2">
+            <tr
+              key={rowId?.(row) ?? i}
+              id={rowId?.(row)}
+              className="max-sm:block max-sm:px-3 max-sm:py-2"
+            >
               {columns.map((col) => (
-                <td key={col.label} data-label={col.label} className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}>
+                <td
+                  key={col.label}
+                  data-label={col.label}
+                  className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}
+                >
                   <div className="min-w-0 break-words">{col.cell(row)}</div>
                 </td>
               ))}

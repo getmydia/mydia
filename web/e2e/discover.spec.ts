@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { type Page, expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // The Matrix, from e2e/fixtures/library.sql (loaded by the `seed` project).
 const MATRIX = "00000000-0000-4000-8000-00000000e101";
@@ -18,11 +18,16 @@ test.beforeAll(() => {
 });
 
 const discoverCard = (page: Page, title: string) =>
-  page.locator("#discover-grid > div").filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) });
+  page
+    .locator("#discover-grid > div")
+    .filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) });
 
 test("discover_lists_trending_and_marks_owned_titles", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Discover", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Discover", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/discover$/);
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
   const matrix = discoverCard(page, "The Matrix");

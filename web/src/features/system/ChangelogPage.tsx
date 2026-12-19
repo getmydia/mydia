@@ -84,7 +84,9 @@ export function ChangelogPage() {
                   className="w-4 h-4 shrink-0 opacity-60 transition-transform duration-150 group-open:rotate-90"
                 />
                 <h2 className="text-xl font-semibold flex-1">v{entry.version}</h2>
-                {unseen.has(entry.version) && <span className="badge badge-primary">{t("New")}</span>}
+                {unseen.has(entry.version) && (
+                  <span className="badge badge-primary">{t("New")}</span>
+                )}
               </summary>
               <div
                 className={BODY}

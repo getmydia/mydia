@@ -23,7 +23,10 @@ export function AdminList<T>({
     );
   }
   return (
-    <div id={id} className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300">
+    <div
+      id={id}
+      className="bg-base-200 rounded-box border border-base-300 divide-y divide-base-300"
+    >
       {items.map((item) => row(item))}
     </div>
   );
@@ -53,7 +56,9 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">{title}</div>
+          <div className="font-semibold flex items-center gap-2 flex-wrap [overflow-wrap:anywhere]">
+            {title}
+          </div>
           {descriptor && <div className="text-xs opacity-60 mt-1 truncate">{descriptor}</div>}
           {details && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
@@ -119,7 +124,10 @@ export function RowAction({
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );
@@ -142,7 +150,11 @@ export function EnvLockBadge({ tip }: { tip?: string }) {
 
 /** `MydiaWeb.AdminModalComponents.admin_modal_actions/1`. */
 export function AdminModalActions({ children }: { children: ReactNode }) {
-  return <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">{children}</div>;
+  return (
+    <div className="modal-action mt-6 pt-4 border-t border-base-300 sticky bottom-0 bg-base-100">
+      {children}
+    </div>
+  );
 }
 
 /** `admin_modal/1`: icon tile header, the body, a bordered action row and a dimmed backdrop that closes it. */
@@ -178,7 +190,13 @@ export function AdminModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div id={id} className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+    <div
+      id={id}
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+    >
       <div
         className={[
           "modal-box flex flex-col overflow-hidden",
@@ -195,7 +213,10 @@ export function AdminModal({
                 tone === "error" ? "bg-error/20" : "bg-primary/20",
               ].join(" ")}
             >
-              <HeroIcon name={icon} className={`w-5 h-5 ${tone === "error" ? "text-error" : "text-primary"}`} />
+              <HeroIcon
+                name={icon}
+                className={`w-5 h-5 ${tone === "error" ? "text-error" : "text-primary"}`}
+              />
             </div>
             <div className="min-w-0">
               <h3 id={`${id}-title`} className="font-bold text-lg">
@@ -288,9 +309,17 @@ export function AdminTable<T>({
         </thead>
         <tbody className="max-sm:block">
           {rows.map((row, index) => (
-            <tr key={rowId ? rowId(row) : index} id={rowId?.(row)} className="max-sm:block max-sm:px-3 max-sm:py-2">
+            <tr
+              key={rowId ? rowId(row) : index}
+              id={rowId?.(row)}
+              className="max-sm:block max-sm:px-3 max-sm:py-2"
+            >
               {cols.map((col) => (
-                <td key={col.label} data-label={col.label} className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}>
+                <td
+                  key={col.label}
+                  data-label={col.label}
+                  className={[STACKED_CELL, col.className].filter(Boolean).join(" ")}
+                >
                   <div className="min-w-0 break-words">{col.render(row)}</div>
                 </td>
               ))}

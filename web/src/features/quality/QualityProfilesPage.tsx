@@ -6,12 +6,12 @@ import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexe
 import { HeroIcon } from "../indexers/heroicon";
 import {
   type CustomFormat,
-  type ProfileFormatScore,
-  type QualityProfile,
-  type QualityStandards,
   createQualityProfile,
   customFormatsQuery,
   deleteQualityProfile,
+  type ProfileFormatScore,
+  type QualityProfile,
+  type QualityStandards,
   qualityProfilesKey,
   qualityProfilesQuery,
   setDefaultQualityProfile,
@@ -19,8 +19,30 @@ import {
   updateQualityProfile,
 } from "./api";
 
-const VIDEO_CODECS = ["h265", "h264", "av1", "hevc", "x264", "x265", "vc1", "mpeg2", "xvid", "divx"];
-const AUDIO_CODECS = ["aac", "ac3", "eac3", "dts", "dts-hd", "truehd", "atmos", "flac", "mp3", "opus"];
+const VIDEO_CODECS = [
+  "h265",
+  "h264",
+  "av1",
+  "hevc",
+  "x264",
+  "x265",
+  "vc1",
+  "mpeg2",
+  "xvid",
+  "divx",
+];
+const AUDIO_CODECS = [
+  "aac",
+  "ac3",
+  "eac3",
+  "dts",
+  "dts-hd",
+  "truehd",
+  "atmos",
+  "flac",
+  "mp3",
+  "opus",
+];
 const AUDIO_CHANNELS = ["1.0", "2.0", "2.1", "5.1", "6.1", "7.1", "7.1.2", "7.1.4"];
 const RESOLUTIONS = ["360p", "480p", "576p", "720p", "1080p", "2160p", "4320p"];
 const VALID_SOURCES = ["BluRay", "REMUX", "WEB-DL", "WEBRip", "HDTV", "SDTV", "DVD", "DVDRip"];
@@ -42,7 +64,9 @@ function yamlScalar(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   const text = String(value);
-  return /^[A-Za-z0-9_][A-Za-z0-9_.\/+-]*$/.test(text) && !/^(true|false|null|yes|no|~)$/i.test(text) && !/^[-+]?[0-9.]+$/.test(text)
+  return /^[A-Za-z0-9_][A-Za-z0-9_.\/+-]*$/.test(text) &&
+    !/^(true|false|null|yes|no|~)$/i.test(text) &&
+    !/^[-+]?[0-9.]+$/.test(text)
     ? text
     : JSON.stringify(text);
 }
@@ -64,7 +88,9 @@ function toYaml(value: unknown, indent = 0): string {
     if (entries.length === 0) return `${pad}{}\n`;
     return entries
       .map(([key, item]) =>
-        item !== null && typeof item === "object" && (Array.isArray(item) ? item.length > 0 : Object.keys(item).length > 0)
+        item !== null &&
+        typeof item === "object" &&
+        (Array.isArray(item) ? item.length > 0 : Object.keys(item).length > 0)
           ? `${pad}${key}:\n${toYaml(item, indent + 1)}`
           : `${pad}${key}: ${item !== null && typeof item === "object" ? (Array.isArray(item) ? "[]" : "{}") : yamlScalar(item)}\n`,
       )
@@ -88,7 +114,12 @@ function exportProfile(profile: QualityProfile, format: "json" | "yaml") {
   };
   const body = format === "json" ? `${JSON.stringify(data, null, 2)}\n` : toYaml(data);
   const mime = format === "json" ? "application/json" : "application/x-yaml";
-  const filename = `${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "profile"}.${format}`;
+  const filename = `${
+    profile.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "profile"
+  }.${format}`;
   const url = URL.createObjectURL(new Blob([body], { type: mime }));
   const link = document.createElement("a");
   link.href = url;
@@ -268,24 +299,32 @@ export function QualityProfilesPage() {
                     <>
                       {codecs.length > 0 && (
                         <span className="mr-3">
-                          <span className="font-medium">{t("Codecs:")}</span> {codecs.slice(0, 3).join(", ")}
-                          {codecs.length > 3 && <span className="opacity-50"> +{codecs.length - 3}</span>}
+                          <span className="font-medium">{t("Codecs:")}</span>{" "}
+                          {codecs.slice(0, 3).join(", ")}
+                          {codecs.length > 3 && (
+                            <span className="opacity-50"> +{codecs.length - 3}</span>
+                          )}
                         </span>
                       )}{" "}
                       {resolutions.length > 0 && (
                         <span className="mr-3">
-                          <span className="font-medium">{t("Res:")}</span> {resolutions.slice(0, 2).join(", ")}
-                          {resolutions.length > 2 && <span className="opacity-50"> +{resolutions.length - 2}</span>}
+                          <span className="font-medium">{t("Res:")}</span>{" "}
+                          {resolutions.slice(0, 2).join(", ")}
+                          {resolutions.length > 2 && (
+                            <span className="opacity-50"> +{resolutions.length - 2}</span>
+                          )}
                         </span>
                       )}{" "}
                       {(movieMin || movieMax) && (
                         <span className="hidden sm:inline mr-3">
-                          <span className="font-medium">{t("Movies:")}</span> {movieMin || "0"}-{movieMax || "∞"}MB
+                          <span className="font-medium">{t("Movies:")}</span> {movieMin || "0"}-
+                          {movieMax || "∞"}MB
                         </span>
                       )}{" "}
                       {(episodeMin || episodeMax) && (
                         <span className="hidden sm:inline">
-                          <span className="font-medium">{t("Episodes:")}</span> {episodeMin || "0"}-{episodeMax || "∞"}MB
+                          <span className="font-medium">{t("Episodes:")}</span> {episodeMin || "0"}-
+                          {episodeMax || "∞"}MB
                         </span>
                       )}
                     </>
@@ -303,7 +342,10 @@ export function QualityProfilesPage() {
                           id={`duplicate-quality-profile-${profile.id}`}
                           icon="hero-document-duplicate"
                           title={t("Duplicate")}
-                          loading={duplicateMutation.isPending && duplicateMutation.variables?.id === profile.id}
+                          loading={
+                            duplicateMutation.isPending &&
+                            duplicateMutation.variables?.id === profile.id
+                          }
                           onClick={() => duplicateMutation.mutate(profile)}
                         />
                         <RowAction
@@ -328,7 +370,10 @@ export function QualityProfilesPage() {
                         >
                           <HeroIcon name="hero-arrow-down-tray" className="w-4 h-4" />
                         </div>
-                        <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-32">
+                        <ul
+                          tabIndex={0}
+                          className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-32"
+                        >
                           <li>
                             <button type="button" onClick={() => exportProfile(profile, "json")}>
                               JSON
@@ -426,22 +471,32 @@ function QualityProfileModal({
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [upgradesAllowed, setUpgradesAllowed] = useState(existing?.upgrades_allowed ?? true);
-  const [upgradeUntilScore, setUpgradeUntilScore] = useState(String(existing?.upgrade_until_score ?? 85));
-  const [minUpgradeMargin, setMinUpgradeMargin] = useState(String(existing?.min_upgrade_margin ?? 5));
+  const [upgradeUntilScore, setUpgradeUntilScore] = useState(
+    String(existing?.upgrade_until_score ?? 85),
+  );
+  const [minUpgradeMargin, setMinUpgradeMargin] = useState(
+    String(existing?.min_upgrade_margin ?? 5),
+  );
   const [grabDelayHours, setGrabDelayHours] = useState(String(existing?.grab_delay_hours ?? 0));
 
   const initStd = existing?.quality_standards ?? { preferred_resolutions: ["1080p"] };
   const [videoCodecs, setVideoCodecs] = useState<string[]>(initStd.preferred_video_codecs ?? []);
   const [audioCodecs, setAudioCodecs] = useState<string[]>(initStd.preferred_audio_codecs ?? []);
-  const [audioChannels, setAudioChannels] = useState<string[]>(initStd.preferred_audio_channels ?? []);
+  const [audioChannels, setAudioChannels] = useState<string[]>(
+    initStd.preferred_audio_channels ?? [],
+  );
   const [minResolution, setMinResolution] = useState(initStd.min_resolution ?? "");
   const [maxResolution, setMaxResolution] = useState(initStd.max_resolution ?? "");
   const [preferredResolutions, setPreferredResolutions] = useState<string[]>(
     initStd.preferred_resolutions ?? ["1080p"],
   );
-  const [preferredSources, setPreferredSources] = useState<string[]>(initStd.preferred_sources ?? []);
+  const [preferredSources, setPreferredSources] = useState<string[]>(
+    initStd.preferred_sources ?? [],
+  );
   const [excludedSources, setExcludedSources] = useState<string[]>(initStd.excluded_sources ?? []);
-  const [minRatio, setMinRatio] = useState(initStd.min_ratio != null ? String(initStd.min_ratio) : "");
+  const [minRatio, setMinRatio] = useState(
+    initStd.min_ratio != null ? String(initStd.min_ratio) : "",
+  );
   const [freeleech, setFreeleech] = useState(initStd.freeleech_preference ?? "ignore");
   const [movieMin, setMovieMin] = useState(
     initStd.movie_min_size_mb != null ? String(initStd.movie_min_size_mb) : "",
@@ -462,7 +517,8 @@ function QualityProfileModal({
   for (const s of existing?.custom_format_scores ?? []) {
     initialScores[s.format_slug] = { score: s.score, reject: s.reject };
   }
-  const [scores, setScores] = useState<Record<string, { score: number; reject: boolean }>>(initialScores);
+  const [scores, setScores] =
+    useState<Record<string, { score: number; reject: boolean }>>(initialScores);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const saveMutation = useMutation({
@@ -497,11 +553,13 @@ function QualityProfileModal({
       const saved = existing
         ? await updateQualityProfile(existing.id, payload)
         : await createQualityProfile(payload);
-      const scoreEntries: ProfileFormatScore[] = Object.entries(scores).map(([format_slug, val]) => ({
-        format_slug,
-        score: val.score,
-        reject: val.reject,
-      }));
+      const scoreEntries: ProfileFormatScore[] = Object.entries(scores).map(
+        ([format_slug, val]) => ({
+          format_slug,
+          score: val.score,
+          reject: val.reject,
+        }),
+      );
       if (scoreEntries.length > 0 || (existing?.custom_format_scores.length ?? 0) > 0) {
         await setProfileScores(saved.id, scoreEntries);
       }
@@ -523,7 +581,9 @@ function QualityProfileModal({
     <Modal
       id="quality-profile-modal"
       title={existing ? t("Edit Quality Profile") : t("New Quality Profile")}
-      subtitle={existing ? t("Update profile settings") : t("Define which releases this profile accepts")}
+      subtitle={
+        existing ? t("Update profile settings") : t("Define which releases this profile accepts")
+      }
       onClose={onClose}
     >
       {errorMsg && (
@@ -749,7 +809,9 @@ function QualityProfileModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="form-control">
-              <span className="label-text mb-1 text-sm">{t("Minimum seeder ratio (torrents)")}</span>
+              <span className="label-text mb-1 text-sm">
+                {t("Minimum seeder ratio (torrents)")}
+              </span>
               <input
                 type="number"
                 step="0.05"
@@ -775,7 +837,9 @@ function QualityProfileModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="form-control">
-              <span className="label-text mb-1 text-xs">{t("Movie File Sizes")} ({t("Minimum")})</span>
+              <span className="label-text mb-1 text-xs">
+                {t("Movie File Sizes")} ({t("Minimum")})
+              </span>
               <input
                 type="number"
                 min={0}
@@ -785,7 +849,9 @@ function QualityProfileModal({
               />
             </label>
             <label className="form-control">
-              <span className="label-text mb-1 text-xs">{t("Movie File Sizes")} ({t("Maximum")})</span>
+              <span className="label-text mb-1 text-xs">
+                {t("Movie File Sizes")} ({t("Maximum")})
+              </span>
               <input
                 type="number"
                 min={0}
@@ -795,7 +861,9 @@ function QualityProfileModal({
               />
             </label>
             <label className="form-control">
-              <span className="label-text mb-1 text-xs">{t("Episode File Sizes")} ({t("Minimum")})</span>
+              <span className="label-text mb-1 text-xs">
+                {t("Episode File Sizes")} ({t("Minimum")})
+              </span>
               <input
                 type="number"
                 min={0}
@@ -805,7 +873,9 @@ function QualityProfileModal({
               />
             </label>
             <label className="form-control">
-              <span className="label-text mb-1 text-xs">{t("Episode File Sizes")} ({t("Maximum")})</span>
+              <span className="label-text mb-1 text-xs">
+                {t("Episode File Sizes")} ({t("Maximum")})
+              </span>
               <input
                 type="number"
                 min={0}
@@ -853,10 +923,15 @@ function QualityProfileModal({
                 {customFormats.map((cf) => {
                   const current = scores[cf.slug] ?? { score: 0, reject: false };
                   return (
-                    <div key={cf.slug} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                    <div
+                      key={cf.slug}
+                      className="flex flex-wrap items-center justify-between gap-2 py-1"
+                    >
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-medium">{cf.name}</div>
-                        {cf.description && <div className="truncate text-xs opacity-60">{cf.description}</div>}
+                        {cf.description && (
+                          <div className="truncate text-xs opacity-60">{cf.description}</div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <input

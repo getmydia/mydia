@@ -169,7 +169,8 @@ export function qualityBadges(quality: ParsedQuality | null | undefined): Qualit
   if (quality.source) badges.push({ text: quality.source, color: "badge-secondary" });
   if (quality.codec) badges.push({ text: quality.codec, color: "badge-accent" });
   if (quality.audio) badges.push({ text: quality.audio, color: "badge-ghost" });
-  if (quality.hdr_format || quality.dolby_vision) badges.push({ text: "HDR", color: "badge-warning" });
+  if (quality.hdr_format || quality.dolby_vision)
+    badges.push({ text: "HDR", color: "badge-warning" });
   if (quality.proper) badges.push({ text: "PROPER", color: "badge-success" });
   if (quality.repack) badges.push({ text: "REPACK", color: "badge-info" });
   return badges;
@@ -329,8 +330,10 @@ export function formatRatio(ratio: number): string {
 
 export function formatSeedTime(t: Translate, seconds: number): string {
   if (seconds < 60) return t("%{count}s", { count: seconds });
-  if (seconds > 0 && seconds % 86_400 === 0) return t("%{count}d", { count: Math.floor(seconds / 86_400) });
-  if (seconds > 0 && seconds % 3600 === 0) return t("%{count}h", { count: Math.floor(seconds / 3600) });
+  if (seconds > 0 && seconds % 86_400 === 0)
+    return t("%{count}d", { count: Math.floor(seconds / 86_400) });
+  if (seconds > 0 && seconds % 3600 === 0)
+    return t("%{count}h", { count: Math.floor(seconds / 3600) });
   return t("%{count}m", { count: Math.floor(seconds / 60) });
 }
 

@@ -32,7 +32,9 @@ function base(items = [row()], extra: Record<string, unknown> = {}) {
 test("lists_errors_and_filters_update_the_query", async () => {
   const calls = stubApi(base());
   renderApp("/admin/errors");
-  expect(await screen.findByRole("heading", { level: 1, name: "Error Tracker" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Error Tracker" }),
+  ).toBeInTheDocument();
   const line = (await screen.findByText("Elixir.RuntimeError")).closest("tr")!;
   expect(within(line).getByText("Elixir.RuntimeError")).toBeInTheDocument();
   expect(within(line).getByText("boom")).toBeInTheDocument();
@@ -58,17 +60,23 @@ test("resolves_mutes_and_deletes_errors", async () => {
 
   fireEvent.click(within(tr).getByRole("button", { name: "Resolve" }));
   expect(await screen.findByText("Error resolved.")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/errors/1/resolve")).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/errors/1/resolve"),
+  ).toBe(true);
 
   fireEvent.click(within(tr).getByRole("button", { name: "Mute" }));
   expect(await screen.findByText("Error muted.")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/errors/1/mute")).toBe(true);
+  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/errors/1/mute")).toBe(
+    true,
+  );
 
   fireEvent.click(within(tr).getByRole("button", { name: "Delete" }));
   const dialog = await screen.findByRole("dialog", { name: "Delete Error" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("Error deleted.")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/system/errors/1")).toBe(true);
+  expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/system/errors/1")).toBe(
+    true,
+  );
 });
 
 test("detail_modal_loads_occurrences", async () => {

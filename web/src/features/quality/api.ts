@@ -154,7 +154,9 @@ const rawApi = api as unknown as RawApi;
 export const qualityProfilesQuery = {
   queryKey: qualityProfilesKey,
   queryFn: async () => {
-    const { data, error, response } = await rawApi.GET<QualityProfile[]>("/api/v1/quality/profiles");
+    const { data, error, response } = await rawApi.GET<QualityProfile[]>(
+      "/api/v1/quality/profiles",
+    );
     check(response.ok, error);
     if (!data) throw new Error("could not load quality profiles");
     return data;
@@ -164,7 +166,9 @@ export const qualityProfilesQuery = {
 export const customFormatsQuery = {
   queryKey: customFormatsKey,
   queryFn: async () => {
-    const { data, error, response } = await rawApi.GET<CustomFormat[]>("/api/v1/quality/custom-formats");
+    const { data, error, response } = await rawApi.GET<CustomFormat[]>(
+      "/api/v1/quality/custom-formats",
+    );
     check(response.ok, error);
     if (!data) throw new Error("could not load custom formats");
     return data;
@@ -172,17 +176,25 @@ export const customFormatsQuery = {
 };
 
 export async function createQualityProfile(body: QualityProfileInput): Promise<QualityProfile> {
-  const { data, error, response } = await rawApi.POST<QualityProfile>("/api/v1/quality/profiles", { body });
+  const { data, error, response } = await rawApi.POST<QualityProfile>("/api/v1/quality/profiles", {
+    body,
+  });
   check(response.ok, error);
   if (!data) throw new Error("could not create quality profile");
   return data;
 }
 
-export async function updateQualityProfile(id: string, body: QualityProfilePatch): Promise<QualityProfile> {
-  const { data, error, response } = await rawApi.PATCH<QualityProfile>("/api/v1/quality/profiles/{id}", {
-    params: { path: { id } },
-    body,
-  });
+export async function updateQualityProfile(
+  id: string,
+  body: QualityProfilePatch,
+): Promise<QualityProfile> {
+  const { data, error, response } = await rawApi.PATCH<QualityProfile>(
+    "/api/v1/quality/profiles/{id}",
+    {
+      params: { path: { id } },
+      body,
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not update quality profile");
   return data;
@@ -195,11 +207,17 @@ export async function deleteQualityProfile(id: string, force = false): Promise<v
   check(response.ok, error);
 }
 
-export async function setProfileScores(id: string, scores: ProfileFormatScore[]): Promise<QualityProfile> {
-  const { data, error, response } = await rawApi.PUT<QualityProfile>("/api/v1/quality/profiles/{id}/scores", {
-    params: { path: { id } },
-    body: { scores },
-  });
+export async function setProfileScores(
+  id: string,
+  scores: ProfileFormatScore[],
+): Promise<QualityProfile> {
+  const { data, error, response } = await rawApi.PUT<QualityProfile>(
+    "/api/v1/quality/profiles/{id}/scores",
+    {
+      params: { path: { id } },
+      body: { scores },
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not update custom format scores");
   return data;
@@ -214,17 +232,26 @@ export async function setDefaultQualityProfile(profileId: string | null): Promis
 }
 
 export async function createCustomFormat(body: CustomFormatInput): Promise<CustomFormat> {
-  const { data, error, response } = await rawApi.POST<CustomFormat>("/api/v1/quality/custom-formats", { body });
+  const { data, error, response } = await rawApi.POST<CustomFormat>(
+    "/api/v1/quality/custom-formats",
+    { body },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not create custom format");
   return data;
 }
 
-export async function updateCustomFormat(idOrSlug: string, body: CustomFormatPatch): Promise<CustomFormat> {
-  const { data, error, response } = await rawApi.PATCH<CustomFormat>("/api/v1/quality/custom-formats/{id}", {
-    params: { path: { id: idOrSlug } },
-    body,
-  });
+export async function updateCustomFormat(
+  idOrSlug: string,
+  body: CustomFormatPatch,
+): Promise<CustomFormat> {
+  const { data, error, response } = await rawApi.PATCH<CustomFormat>(
+    "/api/v1/quality/custom-formats/{id}",
+    {
+      params: { path: { id: idOrSlug } },
+      body,
+    },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not update custom format");
   return data;
@@ -238,7 +265,10 @@ export async function deleteCustomFormat(idOrSlug: string): Promise<void> {
 }
 
 export async function scoreRelease(body: ScoreReleaseRequest): Promise<ScoreReleaseResponse> {
-  const { data, error, response } = await rawApi.POST<ScoreReleaseResponse>("/api/v1/quality/score", { body });
+  const { data, error, response } = await rawApi.POST<ScoreReleaseResponse>(
+    "/api/v1/quality/score",
+    { body },
+  );
   check(response.ok, error);
   if (!data) throw new Error("could not score release");
   return data;

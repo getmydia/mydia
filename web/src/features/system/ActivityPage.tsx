@@ -1,4 +1,9 @@
-import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import { api } from "../../api/client";
@@ -9,7 +14,14 @@ import { useT } from "../../i18n";
 import { addDays, todayIn } from "../library/calendarRange";
 import { shortDateUnpadded } from "../library/dateNames";
 import { Icon, type IconName } from "./icons";
-import { FEED_HIDDEN_TYPES, SIMPLE_CHANGE_FIELDS, detail, fieldLabel, presentation, sortedKeys } from "./presentation";
+import {
+  detail,
+  FEED_HIDDEN_TYPES,
+  fieldLabel,
+  presentation,
+  SIMPLE_CHANGE_FIELDS,
+  sortedKeys,
+} from "./presentation";
 
 type ActivityView = components["schemas"]["ActivityView"];
 type ActivityPage = components["schemas"]["ActivityPage"];
@@ -17,7 +29,8 @@ export type Category = components["schemas"]["ActivityCategory"];
 export type DatePreset = components["schemas"]["ActivityDatePreset"];
 type T = ReturnType<typeof useT>;
 
-const activityKey = (category: Category, date: DatePreset) => ["system", "activity", category, date] as const;
+const activityKey = (category: Category, date: DatePreset) =>
+  ["system", "activity", category, date] as const;
 
 /** `@page_size`. */
 const PAGE_SIZE = 50;
@@ -32,13 +45,21 @@ const CHIPS: { value: Category; icon: IconName; active: string; idle: string }[]
   { value: "system", icon: "cog-6-tooth", active: "btn-primary", idle: "btn-ghost" },
   { value: "playback", icon: "play", active: "btn-primary", idle: "btn-ghost" },
   { value: "plugin", icon: "puzzle-piece", active: "btn-primary", idle: "btn-ghost" },
-  { value: "errors", icon: "exclamation-triangle", active: "btn-error", idle: "btn-ghost text-error/70 hover:text-error" },
+  {
+    value: "errors",
+    icon: "exclamation-triangle",
+    active: "btn-error",
+    idle: "btn-ghost text-error/70 hover:text-error",
+  },
 ];
 
 const PRESETS: DatePreset[] = ["all", "today", "yesterday", "week", "month"];
 
 /** The URL search: `category` and `date`, each dropped when it is the default `all` or not a known value. */
-export type ActivitySearch = { category?: Exclude<Category, "all">; date?: Exclude<DatePreset, "all"> };
+export type ActivitySearch = {
+  category?: Exclude<Category, "all">;
+  date?: Exclude<DatePreset, "all">;
+};
 
 export function activitySearch(raw: Record<string, unknown>): ActivitySearch {
   const category = CHIPS.find((c) => c.value !== "all" && c.value === raw.category)?.value;
@@ -85,9 +106,16 @@ function presetLabel(t: T, preset: DatePreset): string {
 const CATEGORIES = ["media", "downloads", "requests", "search", "system", "playback", "plugin"];
 const categoryLabel = (t: T, c: string) => (CATEGORIES.includes(c) ? t.pt("event category", c) : c);
 
-const severityLabel = (t: T, s: string) => (s === "error" || s === "warning" ? t.pt("severity", s) : s);
+const severityLabel = (t: T, s: string) =>
+  s === "error" || s === "warning" ? t.pt("severity", s) : s;
 const severityBadge = (s: string) =>
-  s === "error" ? "badge-error" : s === "warning" ? "badge-warning" : s === "info" ? "badge-info" : "badge-ghost";
+  s === "error"
+    ? "badge-error"
+    : s === "warning"
+      ? "badge-warning"
+      : s === "info"
+        ? "badge-info"
+        : "badge-ghost";
 
 const actorIcon = (actor: string | null | undefined): IconName =>
   actor === "user" ? "user" : actor === "job" ? "cog-6-tooth" : "computer-desktop";
@@ -111,9 +139,12 @@ function relativeTime(t: T, iso: string, zone: string | null, now: Date): string
   const at = new Date(iso);
   const diff = Math.floor((now.getTime() - at.getTime()) / 1000);
   if (diff < 60) return t("just now");
-  if (diff < 3600) return t.nt("%{count} minute ago", "%{count} minutes ago", Math.floor(diff / 60));
-  if (diff < 86_400) return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
-  if (diff < 604_800) return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
+  if (diff < 3600)
+    return t.nt("%{count} minute ago", "%{count} minutes ago", Math.floor(diff / 60));
+  if (diff < 86_400)
+    return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
+  if (diff < 604_800)
+    return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
   return shortDateUnpadded(t, todayIn(zone, at));
 }
 
@@ -135,10 +166,19 @@ function matchesDate(iso: string, preset: DatePreset, zone: string | null, now: 
 }
 
 /** `handle_info({:event_created, ...})`: whether a live event belongs in the feed as filtered. */
-function matchesFilters(event: ActivityView, category: Category, date: DatePreset, zone: string | null): boolean {
+function matchesFilters(
+  event: ActivityView,
+  category: Category,
+  date: DatePreset,
+  zone: string | null,
+): boolean {
   if (FEED_HIDDEN_TYPES.includes(event.type)) return false;
   const inCategory =
-    category === "all" ? true : category === "errors" ? event.severity === "error" : event.category === category;
+    category === "all"
+      ? true
+      : category === "errors"
+        ? event.severity === "error"
+        : event.category === category;
   return inCategory && matchesDate(event.inserted_at, date, zone, new Date());
 }
 
@@ -164,7 +204,12 @@ function changedFieldLabel(t: T, field: unknown): string {
   if (typeof field !== "string") return fieldLabel(field);
   const label = fieldLabel(field);
   if (CHANGED_FIELD_CONTEXT.has(field)) return t.pt("changed field", label);
-  if (["original_title", "monitor_new_seasons", "category_override", "tmdb_id", "tvdb_id"].includes(field)) return t(label);
+  if (
+    ["original_title", "monitor_new_seasons", "category_override", "tmdb_id", "tvdb_id"].includes(
+      field,
+    )
+  )
+    return t(label);
   return label;
 }
 
@@ -173,10 +218,16 @@ type ChangeValue = { text: string; none: boolean };
 /** `format_change_value/2`. */
 function changeValue(t: T, field: string, value: unknown): ChangeValue {
   if (field === "monitored" && typeof value === "boolean")
-    return { text: value ? t.pt("monitoring", "monitored") : t.pt("monitoring", "not monitored"), none: false };
-  if (field === "monitor_new_seasons" && value === "all") return { text: t("all seasons"), none: false };
-  if (field === "monitor_new_seasons" && value === "none") return { text: t("no seasons"), none: false };
-  if (field === "poster_override" && typeof value === "string") return { text: t("custom poster"), none: false };
+    return {
+      text: value ? t.pt("monitoring", "monitored") : t.pt("monitoring", "not monitored"),
+      none: false,
+    };
+  if (field === "monitor_new_seasons" && value === "all")
+    return { text: t("all seasons"), none: false };
+  if (field === "monitor_new_seasons" && value === "none")
+    return { text: t("no seasons"), none: false };
+  if (field === "poster_override" && typeof value === "string")
+    return { text: t("custom poster"), none: false };
   if (value === null || value === undefined) return { text: t("none"), none: true };
   return { text: String(value), none: false };
 }
@@ -186,7 +237,8 @@ function metadataChangeValue(t: T, field: unknown, value: unknown): ChangeValue 
   const none = { text: t("none"), none: true };
   const isInt = typeof value === "number" && Number.isInteger(value);
   if (field === "rating" && typeof value === "number") return { text: `${value}/10`, none: false };
-  if (field === "genres" && isInt) return { text: t.nt("%{count} genre", "%{count} genres", value), none: false };
+  if (field === "genres" && isInt)
+    return { text: t.nt("%{count} genre", "%{count} genres", value), none: false };
   if ((field === "cast" || field === "crew") && value === 0) return none;
   if ((field === "cast" || field === "crew") && isInt)
     return { text: t.nt("%{count} member", "%{count} members", value), none: false };
@@ -197,7 +249,8 @@ function metadataChangeValue(t: T, field: unknown, value: unknown): ChangeValue 
 
 type Change = { field: string; old: ChangeValue; new: ChangeValue };
 
-const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isMap = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `format_change_details/1`: the simple fields (in key order), then the metadata fields. */
 function changeDetails(t: T, changes: Record<string, unknown>): Change[] {
@@ -205,7 +258,11 @@ function changeDetails(t: T, changes: Record<string, unknown>): Change[] {
     .filter((f) => SIMPLE_CHANGE_FIELDS.includes(f))
     .map((f) => {
       const c = isMap(changes[f]) ? changes[f] : {};
-      return { field: changedFieldLabel(t, f), old: changeValue(t, f, c.old), new: changeValue(t, f, c.new) };
+      return {
+        field: changedFieldLabel(t, f),
+        old: changeValue(t, f, c.old),
+        new: changeValue(t, f, c.new),
+      };
     });
   const fields = changes.metadata_fields;
   const meta = Array.isArray(fields)
@@ -223,10 +280,16 @@ function changeDetails(t: T, changes: Record<string, unknown>): Change[] {
 
 function updateChanges(event: ActivityView): Record<string, unknown> | null {
   const changes = (event.metadata as Record<string, unknown>).changes;
-  return event.type === "media_item.updated" && isMap(changes) && Object.keys(changes).length > 0 ? changes : null;
+  return event.type === "media_item.updated" && isMap(changes) && Object.keys(changes).length > 0
+    ? changes
+    : null;
 }
 
-const SEVERITY_BORDER: Record<string, string> = { error: "border-l-error", warning: "border-l-warning", info: "border-l-base-300" };
+const SEVERITY_BORDER: Record<string, string> = {
+  error: "border-l-error",
+  warning: "border-l-warning",
+  info: "border-l-base-300",
+};
 const SEVERITY_ICON: Record<string, string> = {
   error: "bg-error/10 text-error",
   warning: "bg-warning/10 text-warning",
@@ -265,16 +328,23 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
               </span>
               <span className="flex items-center gap-1">
                 <Icon name="clock" className="h-3.5 w-3.5" />
-                <time dateTime={event.inserted_at}>{relativeTime(t, event.inserted_at, zone, now)}</time>
+                <time dateTime={event.inserted_at}>
+                  {relativeTime(t, event.inserted_at, zone, now)}
+                </time>
               </span>
-              <span className="badge badge-ghost badge-sm capitalize">{categoryLabel(t, event.category)}</span>
+              <span className="badge badge-ghost badge-sm capitalize">
+                {categoryLabel(t, event.category)}
+              </span>
             </div>
           </div>
         </div>
         {changes && (
           <details className="group mt-3">
             <summary className="flex cursor-pointer items-center gap-1.5 text-sm text-base-content/60 hover:text-base-content">
-              <Icon name="chevron-right" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              <Icon
+                name="chevron-right"
+                className="h-4 w-4 transition-transform group-open:rotate-90"
+              />
               {t("View changes")}
             </summary>
             <div className="mt-3 ml-5 overflow-x-auto">
@@ -294,7 +364,9 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
                         <span className={c.old.none ? "italic" : undefined}>{c.old.text}</span>
                       </td>
                       <td className="text-success">
-                        <span className={c.new.none ? "italic text-base-content/50" : undefined}>{c.new.text}</span>
+                        <span className={c.new.none ? "italic text-base-content/50" : undefined}>
+                          {c.new.text}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -350,11 +422,14 @@ export function ActivityPage() {
     (payload: unknown) => {
       const event = (payload as { event?: ActivityView } | null)?.event;
       if (!event?.id || !matchesFilters(event, category, date, zone)) return;
-      queryClient.setQueryData<InfiniteData<ActivityPage, number>>(activityKey(category, date), (old) => {
-        if (!old || old.pages.some((p) => p.items.some((i) => i.id === event.id))) return old;
-        const [first, ...rest] = old.pages;
-        return { ...old, pages: [{ ...first!, items: [event, ...first!.items] }, ...rest] };
-      });
+      queryClient.setQueryData<InfiniteData<ActivityPage, number>>(
+        activityKey(category, date),
+        (old) => {
+          if (!old || old.pages.some((p) => p.items.some((i) => i.id === event.id))) return old;
+          const [first, ...rest] = old.pages;
+          return { ...old, pages: [{ ...first!, items: [event, ...first!.items] }, ...rest] };
+        },
+      );
     },
     [queryClient, category, date, zone],
   );
@@ -370,7 +445,9 @@ export function ActivityPage() {
 
   // A row is shown once even when a later page repeats it (offsets shift as live rows arrive).
   const seen = new Set<string>();
-  const events = (feed.data?.pages ?? []).flatMap((p) => p.items).filter((e) => !seen.has(e.id) && !!seen.add(e.id));
+  const events = (feed.data?.pages ?? [])
+    .flatMap((p) => p.items)
+    .filter((e) => !seen.has(e.id) && !!seen.add(e.id));
   const chips = feed.data?.pages[0]?.categories ?? [];
   const now = new Date();
 
@@ -391,7 +468,9 @@ export function ActivityPage() {
             <div className="flex-1">
               <div className="mb-2 flex items-center gap-2 lg:mb-0 lg:hidden">
                 <Icon name="funnel" className="h-4 w-4 text-base-content/50" />
-                <span className="text-xs font-medium tracking-wide text-base-content/50 uppercase">{t("Category")}</span>
+                <span className="text-xs font-medium tracking-wide text-base-content/50 uppercase">
+                  {t("Category")}
+                </span>
               </div>
               <div role="group" aria-label={t("Category")} className="flex flex-wrap gap-1">
                 {CHIPS.filter((c) => chips.includes(c.value)).map((c) => (
@@ -414,7 +493,9 @@ export function ActivityPage() {
             <div className="flex-shrink-0">
               <div className="mb-2 flex items-center gap-2 lg:mb-0 lg:hidden">
                 <Icon name="calendar" className="h-4 w-4 text-base-content/50" />
-                <span className="text-xs font-medium tracking-wide text-base-content/50 uppercase">{t("Time Period")}</span>
+                <span className="text-xs font-medium tracking-wide text-base-content/50 uppercase">
+                  {t("Time Period")}
+                </span>
               </div>
               <div
                 id="activity-date-filter"

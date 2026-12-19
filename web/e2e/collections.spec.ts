@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // Rows from e2e/fixtures/library.sql, loaded by the `seed` project. Every
 // test makes its own uniquely named collection, so the order does not matter.
@@ -8,7 +8,8 @@ const unique = (name: string) => `${name} ${Date.now().toString(36)}`;
 const items = (page: Page) => page.getByRole("list", { name: "Media items" }).getByRole("listitem");
 // A collection page's grid is Elixir's `#collection-items`.
 const collectionItems = (page: Page) => page.locator("#collection-items > div");
-const collectionCard = (page: Page, name: string) => page.locator("#collections-grid > div").filter({ hasText: name });
+const collectionCard = (page: Page, name: string) =>
+  page.locator("#collections-grid > div").filter({ hasText: name });
 
 async function createCollection(page: Page, name: string) {
   await page.goto("/collections");
@@ -96,7 +97,9 @@ test("add_section_from_presets_and_see_it_in_sidebar", async ({ page }) => {
   await page.getByRole("button", { name: "Section settings" }).click();
   const settings = page.getByRole("dialog");
   // The preset is not exclusive.
-  await expect(settings.getByRole("checkbox", { name: "Keep these out of Movies and TV" })).not.toBeChecked();
+  await expect(
+    settings.getByRole("checkbox", { name: "Keep these out of Movies and TV" }),
+  ).not.toBeChecked();
   await settings.locator("input[type=text]").fill("Docs");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Section updated")).toBeVisible();
@@ -161,7 +164,9 @@ test("add_movies_selection_to_a_collection", async ({ page }) => {
 test("admin_smart_space_page_loads", async ({ page }) => {
   await page.goto("/admin/smart-space");
   await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
-  await expect(page.locator("#admin-page-tabs").getByRole("link", { name: /Smart Space/ })).toBeVisible();
+  await expect(
+    page.locator("#admin-page-tabs").getByRole("link", { name: /Smart Space/ }),
+  ).toBeVisible();
   await expect(page.locator("#smart-space-summary")).toContainText("Due in the next 30 days");
   // The seed has no watched TV: nothing is due (or Smart Space is off).
   await expect(page.locator("#smart-space-empty")).toBeVisible();

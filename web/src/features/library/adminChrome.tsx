@@ -6,10 +6,28 @@ import { DetailLink } from "./PosterCard";
 type Translate = ReturnType<typeof useT>;
 
 export type AdminKey =
-  | "quality" | "custom_formats" | "clients" | "indexers" | "library_paths" | "path_mappings"
-  | "subtitle_providers" | "media_servers" | "storage_backends" | "requests" | "jobs"
-  | "release_blacklist" | "duplicates" | "trash" | "smart_space" | "status" | "dashboard"
-  | "settings" | "users" | "api_keys" | "remote_access" | "plugins";
+  | "quality"
+  | "custom_formats"
+  | "clients"
+  | "indexers"
+  | "library_paths"
+  | "path_mappings"
+  | "subtitle_providers"
+  | "media_servers"
+  | "storage_backends"
+  | "requests"
+  | "jobs"
+  | "release_blacklist"
+  | "duplicates"
+  | "trash"
+  | "smart_space"
+  | "status"
+  | "dashboard"
+  | "settings"
+  | "users"
+  | "api_keys"
+  | "remote_access"
+  | "plugins";
 
 type Hub = "configuration" | "administration" | "system";
 
@@ -18,23 +36,53 @@ type Page = { key: AdminKey; hub: Hub; icon: string; path: string };
 /** `MydiaWeb.AdminNav.pages/0`, in sidebar order. */
 const PAGES: Page[] = [
   { key: "quality", hub: "configuration", icon: "hero-sparkles", path: "/admin/quality" },
-  { key: "custom_formats", hub: "configuration", icon: "hero-language", path: "/admin/custom-formats" },
+  {
+    key: "custom_formats",
+    hub: "configuration",
+    icon: "hero-language",
+    path: "/admin/custom-formats",
+  },
   { key: "clients", hub: "configuration", icon: "hero-arrow-down-tray", path: "/admin/clients" },
   { key: "indexers", hub: "configuration", icon: "hero-magnifying-glass", path: "/admin/indexers" },
   { key: "library_paths", hub: "configuration", icon: "hero-folder", path: "/admin/library-paths" },
-  { key: "path_mappings", hub: "configuration", icon: "hero-arrows-right-left", path: "/admin/path-mappings" },
+  {
+    key: "path_mappings",
+    hub: "configuration",
+    icon: "hero-arrows-right-left",
+    path: "/admin/path-mappings",
+  },
   {
     key: "subtitle_providers",
     hub: "configuration",
     icon: "hero-chat-bubble-bottom-center-text",
     path: "/admin/subtitle-providers",
   },
-  { key: "media_servers", hub: "configuration", icon: "hero-server-stack", path: "/admin/media-servers" },
-  { key: "storage_backends", hub: "configuration", icon: "hero-circle-stack", path: "/admin/storage-backends" },
+  {
+    key: "media_servers",
+    hub: "configuration",
+    icon: "hero-server-stack",
+    path: "/admin/media-servers",
+  },
+  {
+    key: "storage_backends",
+    hub: "configuration",
+    icon: "hero-circle-stack",
+    path: "/admin/storage-backends",
+  },
   { key: "requests", hub: "administration", icon: "hero-inbox-stack", path: "/admin/requests" },
   { key: "jobs", hub: "administration", icon: "hero-queue-list", path: "/admin/jobs" },
-  { key: "release_blacklist", hub: "administration", icon: "hero-no-symbol", path: "/admin/release-blacklist" },
-  { key: "duplicates", hub: "administration", icon: "hero-document-duplicate", path: "/admin/duplicates" },
+  {
+    key: "release_blacklist",
+    hub: "administration",
+    icon: "hero-no-symbol",
+    path: "/admin/release-blacklist",
+  },
+  {
+    key: "duplicates",
+    hub: "administration",
+    icon: "hero-document-duplicate",
+    path: "/admin/duplicates",
+  },
   { key: "trash", hub: "administration", icon: "hero-trash", path: "/admin/trash" },
   { key: "smart_space", hub: "administration", icon: "hero-sparkles", path: "/admin/smart-space" },
   { key: "status", hub: "system", icon: "hero-server", path: "/admin/status" },
@@ -47,7 +95,11 @@ const PAGES: Page[] = [
 ];
 
 function hubLabel(t: Translate, hub: Hub): string {
-  return { configuration: t("Configuration"), administration: t("Administration"), system: t("System") }[hub];
+  return {
+    configuration: t("Configuration"),
+    administration: t("Administration"),
+    system: t("System"),
+  }[hub];
 }
 
 function pageLabel(t: Translate, key: AdminKey): string {
@@ -143,7 +195,11 @@ export function AdminPage({
         )}
       </div>
 
-      <nav id="admin-page-tabs" aria-label={aria} className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden">
+      <nav
+        id="admin-page-tabs"
+        aria-label={aria}
+        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
+      >
         {tabs.map((tab) => (
           <DetailLink
             key={tab.key}
@@ -235,7 +291,10 @@ export function AdminList<T>({
     );
   }
   return (
-    <div id={id} className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-200">
+    <div
+      id={id}
+      className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-200"
+    >
       {items.map(row)}
     </div>
   );
@@ -265,7 +324,9 @@ export function AdminRow({
     <div id={id} className={["p-3 sm:p-4", className].filter(Boolean).join(" ")}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">{title}</div>
+          <div className="flex flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">
+            {title}
+          </div>
           {descriptor && <div className="mt-1 truncate text-xs opacity-60">{descriptor}</div>}
           {details && <div className="mt-2 space-y-1 text-sm">{details}</div>}
         </div>
@@ -334,7 +395,10 @@ export function RowAction({
   );
   if (disabled && disabledReason) {
     return (
-      <div className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]" data-tip={disabledReason}>
+      <div
+        className="tooltip tooltip-left before:max-w-[12rem] sm:before:max-w-[20rem]"
+        data-tip={disabledReason}
+      >
         {button}
       </div>
     );

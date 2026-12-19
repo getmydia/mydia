@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
-import { browseStore, pluginsKeys, type PluginStoreItem } from "./api";
+import { browseStore, type PluginStoreItem, pluginsKeys } from "./api";
 import { EmptyCatalogMessage, PluginDescription } from "./PluginDescription";
 
 function catalogKey(item: PluginStoreItem): string {
@@ -99,7 +99,10 @@ export function PluginStoreModal({
                           </span>
                         )}
                       </div>
-                      <PluginDescription id={`catalog-description-${key}`} text={item.description} />
+                      <PluginDescription
+                        id={`catalog-description-${key}`}
+                        text={item.description}
+                      />
                       {item.state === "other_source" && (
                         <p className="text-xs text-base-content/60">
                           {t("Installed from %{source}", { source: item.installed_from ?? "" })}

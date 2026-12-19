@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
-import { type HealthAlert, alertDuration, alertTitle } from "./healthAlerts";
 import { t } from "../../i18n";
+import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
+import { alertDuration, alertTitle, type HealthAlert } from "./healthAlerts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -41,11 +41,14 @@ function routes(role: "admin" | "user", alerts: HealthAlert[]) {
 test("sidebar_banner_links_a_single_alert_to_its_fix_with_the_duration", async () => {
   stubApi(routes("admin", [vpn]));
   renderApp("/admin/trash");
-  const banner = await waitFor(() => {
-    const el = document.getElementById("sidebar-health-alert");
-    expect(el).not.toBeNull();
-    return el!;
-  }, { timeout: 5000 });
+  const banner = await waitFor(
+    () => {
+      const el = document.getElementById("sidebar-health-alert");
+      expect(el).not.toBeNull();
+      return el!;
+    },
+    { timeout: 5000 },
+  );
   const link = within(banner).getByRole("link");
   expect(link).toHaveAttribute("href", "/admin/settings#vpn-settings-row");
   expect(within(link).getByText("The built-in VPN is not working")).toBeInTheDocument();
@@ -55,11 +58,14 @@ test("sidebar_banner_links_a_single_alert_to_its_fix_with_the_duration", async (
 test("sidebar_banner_collapses_several_alerts_into_a_count_linking_home", async () => {
   stubApi(routes("admin", [vpn, indexers]));
   renderApp("/admin/trash");
-  const banner = await waitFor(() => {
-    const el = document.getElementById("sidebar-health-alert");
-    expect(el).not.toBeNull();
-    return el!;
-  }, { timeout: 5000 });
+  const banner = await waitFor(
+    () => {
+      const el = document.getElementById("sidebar-health-alert");
+      expect(el).not.toBeNull();
+      return el!;
+    },
+    { timeout: 5000 },
+  );
   const link = within(banner).getByRole("link", { name: "2 problems need attention" });
   expect(link).toHaveAttribute("href", "/");
 });
@@ -75,19 +81,30 @@ test("non_admins_never_ask_for_alerts_and_see_no_banner", async () => {
 test("home_card_lists_every_alert_with_detail_duration_and_fix_link", async () => {
   stubApi(routes("admin", [vpn, indexers]));
   renderApp("/");
-  const card = await waitFor(() => {
-    const el = document.getElementById("home-health-alerts");
-    expect(el).not.toBeNull();
-    return el!;
-  }, { timeout: 5000 });
+  const card = await waitFor(
+    () => {
+      const el = document.getElementById("home-health-alerts");
+      expect(el).not.toBeNull();
+      return el!;
+    },
+    { timeout: 5000 },
+  );
   expect(within(card).getByText("2 problems are stopping Mydia from working")).toBeInTheDocument();
   const first = document.getElementById("home-health-alert-0")!;
   expect(within(first).getByText(/The built-in VPN is not working/)).toBeInTheDocument();
-  expect(within(first).getByText("The VPN tunnel is down. Torrents are stopped until it returns.")).toBeInTheDocument();
-  expect(within(first).getByRole("link", { name: /Fix/ })).toHaveAttribute("href", "/admin/settings#vpn-settings-row");
+  expect(
+    within(first).getByText("The VPN tunnel is down. Torrents are stopped until it returns."),
+  ).toBeInTheDocument();
+  expect(within(first).getByRole("link", { name: /Fix/ })).toHaveAttribute(
+    "href",
+    "/admin/settings#vpn-settings-row",
+  );
   const second = document.getElementById("home-health-alert-1")!;
   expect(within(second).getByText(/for 12m/)).toBeInTheDocument();
-  expect(within(second).getByRole("link", { name: /Fix/ })).toHaveAttribute("href", "/admin/indexers");
+  expect(within(second).getByRole("link", { name: /Fix/ })).toHaveAttribute(
+    "href",
+    "/admin/indexers",
+  );
 });
 
 test("titles_translate_by_key_and_unknown_keys_keep_the_servers_title", () => {
@@ -99,7 +116,10 @@ test("titles_translate_by_key_and_unknown_keys_keep_the_servers_title", () => {
 
 test("duration_is_at_least_a_minute_then_minutes_hours_and_days", () => {
   const now = Date.parse("2026-12-18T12:00:00Z");
-  const since = (seconds: number): HealthAlert => ({ ...vpn, since: new Date(now - seconds * 1000).toISOString() });
+  const since = (seconds: number): HealthAlert => ({
+    ...vpn,
+    since: new Date(now - seconds * 1000).toISOString(),
+  });
   expect(alertDuration(t, since(0), now)).toBe("for 1m");
   expect(alertDuration(t, since(61), now)).toBe("for 2m");
   expect(alertDuration(t, since(59 * 60), now)).toBe("for 59m");

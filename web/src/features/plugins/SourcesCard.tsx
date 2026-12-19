@@ -3,17 +3,17 @@ import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { AdminSection, AdminTable, RowAction } from "./AdminKit";
-import { HeroIcon } from "./HeroIcon";
 import {
-  type PluginSource,
   addSource,
   listSources,
+  type PluginSource,
   pluginErrorMessage,
   pluginsKeys,
   previewSource,
   removeSource,
   type SourcePreview,
 } from "./api";
+import { HeroIcon } from "./HeroIcon";
 
 /** `AdminPluginsLive.SourcesComponent`: the official index, declared sources and UI-added ones. */
 export function SourcesCard() {
@@ -82,13 +82,19 @@ export function SourcesCard() {
   };
 
   const rows = sources.data ?? [];
-  const sourceRowId = (source: PluginSource) => (source.official ? "source-row-official" : `source-row-${source.id}`);
+  const sourceRowId = (source: PluginSource) =>
+    source.official ? "source-row-official" : `source-row-${source.id}`;
 
   return (
     <div id="plugin-sources">
       <AdminSection title={t("Plugin sources")} icon="globe-alt">
         <div className="flex justify-end">
-          <button id="add-source" type="button" className="btn btn-sm btn-primary" onClick={openAdd}>
+          <button
+            id="add-source"
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={openAdd}
+          >
             <HeroIcon name="plus" className="w-4 h-4" /> {t("Add source")}
           </button>
         </div>
@@ -114,21 +120,36 @@ export function SourcesCard() {
                   </span>
                 ),
               },
-              { label: "URL", cell: (source) => <span className="text-xs break-all">{source.url}</span> },
-              { label: t("Key"), cell: (source) => <span className="font-mono text-xs">{source.key_id}</span> },
+              {
+                label: "URL",
+                cell: (source) => <span className="text-xs break-all">{source.url}</span>,
+              },
+              {
+                label: t("Key"),
+                cell: (source) => <span className="font-mono text-xs">{source.key_id}</span>,
+              },
               { label: t("Plugins"), cell: (source) => source.plugin_count },
               {
                 label: t("Status"),
                 cell: (source) => (
                   <div className="flex flex-wrap items-center gap-1">
-                    {source.official && <span className="badge badge-sm badge-ghost">{t("Official")}</span>}
+                    {source.official && (
+                      <span className="badge badge-sm badge-ghost">{t("Official")}</span>
+                    )}
                     {source.declared && (
-                      <span className="badge badge-sm badge-ghost" title={t("Set in the environment or config file")}>
+                      <span
+                        className="badge badge-sm badge-ghost"
+                        title={t("Set in the environment or config file")}
+                      >
                         {t("Declared")}
                       </span>
                     )}
-                    {!source.enabled && <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>}
-                    {source.last_error && <span className="text-error text-xs break-words">{source.last_error}</span>}
+                    {!source.enabled && (
+                      <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>
+                    )}
+                    {source.last_error && (
+                      <span className="text-error text-xs break-words">{source.last_error}</span>
+                    )}
                   </div>
                 ),
               },
@@ -235,7 +256,9 @@ export function SourcesCard() {
           onClose={() => setRemoveTarget(null)}
         >
           <p className="text-sm">
-            {t("Remove this source? Plugins installed from it keep running but stop receiving updates.")}
+            {t(
+              "Remove this source? Plugins installed from it keep running but stop receiving updates.",
+            )}
           </p>
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" className="btn btn-ghost" onClick={() => setRemoveTarget(null)}>

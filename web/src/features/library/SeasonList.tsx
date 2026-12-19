@@ -9,7 +9,7 @@ import { progressQuery } from "../streaming/queries";
 import { SubtitleFileControls } from "../subtitles/SubtitleManager";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
-import { ProgressBar, StatusBadge, formatFileSize } from "./PosterCard";
+import { formatFileSize, ProgressBar, StatusBadge } from "./PosterCard";
 
 type Season = components["schemas"]["LibrarySeason"];
 type Episode = components["schemas"]["LibraryEpisode"];
@@ -24,7 +24,9 @@ const CHUNK = 50;
  * `Helpers.episode_chunks/1`: newest first; above 50 episodes, ranges of 50
  * labelled by the numbers they hold. At or below it, one unlabelled chunk.
  */
-export function episodeChunks(episodes: Episode[]): { label: string | null; episodes: Episode[] }[] {
+export function episodeChunks(
+  episodes: Episode[],
+): { label: string | null; episodes: Episode[] }[] {
   const sorted = [...episodes].sort((a, b) => b.episode_number - a.episode_number);
   if (sorted.length <= CHUNK) return [{ label: null, episodes: sorted }];
   const groups = new Map<number, Episode[]>();
@@ -124,7 +126,8 @@ function wanted(p: Preset, e: Episode, now: string): boolean {
   }
 }
 
-const count = (p: Preset, eps: Episode[], now: string) => eps.filter((e) => wanted(p, e, now)).length;
+const count = (p: Preset, eps: Episode[], now: string) =>
+  eps.filter((e) => wanted(p, e, now)).length;
 
 /** What the episode rows read back as; `custom` once none of the presets match. */
 function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
@@ -185,9 +188,13 @@ export function EpisodeMonitoringMenu({
                 >
                   <span>
                     {presetLabel(t, p)}
-                    {p !== "none" && <span className="tabular-nums text-base-content/50"> ({n})</span>}
+                    {p !== "none" && (
+                      <span className="tabular-nums text-base-content/50"> ({n})</span>
+                    )}
                   </span>
-                  {disabled && <span className="text-xs text-base-content/50">{emptyReason(t, p)}</span>}
+                  {disabled && (
+                    <span className="text-xs text-base-content/50">{emptyReason(t, p)}</span>
+                  )}
                 </button>
               </li>
             );
@@ -201,7 +208,8 @@ export function EpisodeMonitoringMenu({
 function bestResolution(files: File[]): string | null {
   const h = (r: string) => Number(/(\d{3,4})p/i.exec(r)?.[1] ?? (/4k/i.test(r) ? 2160 : 0));
   let best: string | null = null;
-  for (const f of files) if (f.resolution && (best === null || h(f.resolution) > h(best))) best = f.resolution;
+  for (const f of files)
+    if (f.resolution && (best === null || h(f.resolution) > h(best))) best = f.resolution;
   return best;
 }
 
@@ -271,7 +279,9 @@ function EpisodeRow({
   const [open, setOpen] = useState(false);
   const quality = bestResolution(episode.files);
   const still = stillUrl(episode.still_path);
-  const monitorLabel = episode.monitored ? t.pt("monitoring", "Unmonitor") : t.pt("monitoring", "Monitor");
+  const monitorLabel = episode.monitored
+    ? t.pt("monitoring", "Unmonitor")
+    : t.pt("monitoring", "Monitor");
   const playable = episode.files.find((f) => !f.extra_kind);
   // Shares its cache entry with the detail page's next-episode lookup.
   const progress = useQuery({ ...progressQuery("episode", episode.id), enabled: !!playable }).data;
@@ -289,7 +299,10 @@ function EpisodeRow({
           aria-controls={`episode-${episode.id}-detail`}
           onClick={() => setOpen(!open)}
         >
-          <Icon name={open ? "chevron-down" : "chevron-right"} className="h-3 w-3 text-base-content/40" />
+          <Icon
+            name={open ? "chevron-down" : "chevron-right"}
+            className="h-3 w-3 text-base-content/40"
+          />
           <span className="w-8 text-right font-mono text-sm tabular-nums text-base-content/70">
             {episode.episode_number}
           </span>
@@ -468,8 +481,13 @@ function Chunks({
                 setToggled(next);
               }}
             >
-              <Icon name={open ? "chevron-down" : "chevron-right"} className="h-4 w-4 text-base-content/40" />
-              <span className="text-sm font-medium">{t("Episodes %{range}", { range: c.label ?? "" })}</span>
+              <Icon
+                name={open ? "chevron-down" : "chevron-right"}
+                className="h-4 w-4 text-base-content/40"
+              />
+              <span className="text-sm font-medium">
+                {t("Episodes %{range}", { range: c.label ?? "" })}
+              </span>
               <span className="text-xs text-base-content/60">{c.episodes.length}</span>
             </button>
             {open && (
@@ -562,14 +580,21 @@ function SeasonSection({
           aria-controls={`season-${season.season_number}-episodes`}
           onClick={onExpand}
         >
-          <Icon name={expanded ? "chevron-down" : "chevron-right"} className="h-4 w-4 text-base-content/40" />
+          <Icon
+            name={expanded ? "chevron-down" : "chevron-right"}
+            className="h-4 w-4 text-base-content/40"
+          />
           <span className="badge badge-primary badge-lg shrink-0 font-bold">
             {t.pt("tv", "S%{number}", { number: season.season_number })}
           </span>
           <span className="shrink-0 text-sm text-base-content/70">
             {season.available}/{season.total}
           </span>
-          <progress className="progress progress-success w-16 shrink-0" value={season.available} max={season.total} />
+          <progress
+            className="progress progress-success w-16 shrink-0"
+            value={season.available}
+            max={season.total}
+          />
           {downloading > 0 && (
             <span className="badge badge-info badge-soft">
               {t.nt("%{count} downloading", "%{count} downloading", downloading)}
@@ -577,7 +602,9 @@ function SeasonSection({
           )}
           {chip && <span className={`badge badge-sm ${chip.cls}`}>{chip.text}</span>}
           {season.size > 0 && (
-            <span className="shrink-0 font-mono text-sm text-base-content/70">{formatFileSize(season.size)}</span>
+            <span className="shrink-0 font-mono text-sm text-base-content/70">
+              {formatFileSize(season.size)}
+            </span>
           )}
         </button>
         {canEdit && (

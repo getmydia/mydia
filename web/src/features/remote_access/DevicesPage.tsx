@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, check } from "../accounts/adminUi";
+import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { Hero, type HeroName } from "../small_admin/Hero";
 import { AppLink, Dialog } from "../small_admin/kit";
 import { formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
@@ -32,12 +32,19 @@ function platformIcon(platform: string): HeroName {
 }
 
 /** `format_relative_time/2`. */
-function lastSeen(t: T, iso: string, display: ReturnType<typeof useTimeDisplay>, now = Date.now()): string {
+function lastSeen(
+  t: T,
+  iso: string,
+  display: ReturnType<typeof useTimeDisplay>,
+  now = Date.now(),
+): string {
   const diff = Math.floor((now - new Date(iso).getTime()) / 1000);
   if (diff < 60) return t("just now");
   if (diff < 3600) return t.nt("%{count} min ago", "%{count} min ago", Math.floor(diff / 60));
-  if (diff < 86_400) return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
-  if (diff < 604_800) return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
+  if (diff < 86_400)
+    return t.nt("%{count} hour ago", "%{count} hours ago", Math.floor(diff / 3600));
+  if (diff < 604_800)
+    return t.nt("%{count} day ago", "%{count} days ago", Math.floor(diff / 86_400));
   return formatDisplay(iso, "datetime", display);
 }
 
@@ -46,7 +53,11 @@ function DeviceRow({ device, onAction }: { device: Device; onAction: (c: Confirm
   const display = useTimeDisplay();
   const revoked = device.is_revoked;
   const online = device.online;
-  const tone = revoked ? "bg-error/10 text-error" : online ? "bg-success/10 text-success" : "bg-base-300 text-base-content/50";
+  const tone = revoked
+    ? "bg-error/10 text-error"
+    : online
+      ? "bg-success/10 text-success"
+      : "bg-base-300 text-base-content/50";
   return (
     <div
       id={`device-${device.id}`}
@@ -64,7 +75,9 @@ function DeviceRow({ device, onAction }: { device: Device; onAction: (c: Confirm
               {revoked ? (
                 <span className="badge badge-error badge-xs">{t("Revoked")}</span>
               ) : (
-                online && <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse shrink-0" />
+                online && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse shrink-0" />
+                )
               )}
             </div>
             <div className="text-xs text-base-content/50 truncate">
@@ -106,7 +119,10 @@ function DeviceRow({ device, onAction }: { device: Device; onAction: (c: Confirm
   );
 }
 
-const DOWNLOADS: { id: "android" | "ios" | "macos" | "windows" | "flatpak" | "linux"; icon: HeroName }[] = [
+const DOWNLOADS: {
+  id: "android" | "ios" | "macos" | "windows" | "flatpak" | "linux";
+  icon: HeroName;
+}[] = [
   { id: "android", icon: "device-phone-mobile" },
   { id: "ios", icon: "device-phone-mobile" },
   { id: "macos", icon: "computer-desktop" },
@@ -115,7 +131,14 @@ const DOWNLOADS: { id: "android" | "ios" | "macos" | "windows" | "flatpak" | "li
   { id: "linux", icon: "archive-box" },
 ];
 const downloadName = (t: T, id: (typeof DOWNLOADS)[number]["id"]) =>
-  ({ android: "Android", ios: "iOS", macos: "macOS", windows: "Windows", flatpak: "Linux", linux: t("Linux tarball") })[id];
+  ({
+    android: "Android",
+    ios: "iOS",
+    macos: "macOS",
+    windows: "Windows",
+    flatpak: "Linux",
+    linux: t("Linux tarball"),
+  })[id];
 const downloadLabel = (t: T, id: (typeof DOWNLOADS)[number]["id"]) =>
   ({
     android: t("Download APK"),
@@ -126,7 +149,8 @@ const downloadLabel = (t: T, id: (typeof DOWNLOADS)[number]["id"]) =>
     linux: t("Download .tar.gz"),
   })[id];
 
-const TILE = "flex items-center gap-3 p-4 rounded-box border border-base-300 hover:border-primary/40 hover:shadow-md transition-all";
+const TILE =
+  "flex items-center gap-3 p-4 rounded-box border border-base-300 hover:border-primary/40 hover:shadow-md transition-all";
 
 function DownloadCard() {
   const t = useT();
@@ -136,7 +160,9 @@ function DownloadCard() {
         <h2 className="card-title text-lg mb-1">
           <Hero name="arrow-down-tray" className="w-5 h-5" /> {t("Get the app")}
         </h2>
-        <p className="text-base-content/70 mb-4">{t("Install the Mydia player, then connect it with a pairing code above.")}</p>
+        <p className="text-base-content/70 mb-4">
+          {t("Install the Mydia player, then connect it with a pairing code above.")}
+        </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {DOWNLOADS.map(({ id, icon }) => (
@@ -155,7 +181,10 @@ function DownloadCard() {
                 <div className="font-semibold truncate">{downloadName(t, id)}</div>
                 <div className="text-xs text-base-content/50 truncate">{downloadLabel(t, id)}</div>
               </div>
-              <Hero name="arrow-top-right-on-square" className="w-4 h-4 text-base-content/30 shrink-0" />
+              <Hero
+                name="arrow-top-right-on-square"
+                className="w-4 h-4 text-base-content/30 shrink-0"
+              />
             </a>
           ))}
 
@@ -165,13 +194,17 @@ function DownloadCard() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold truncate">{t("Web")}</div>
-              <div className="text-xs text-base-content/50 truncate">{t("Play in this browser")}</div>
+              <div className="text-xs text-base-content/50 truncate">
+                {t("Play in this browser")}
+              </div>
             </div>
             <Hero name="chevron-right" className="w-4 h-4 text-base-content/30 shrink-0" />
           </a>
         </div>
 
-        <p className="text-xs text-base-content/50 mt-4">{t("Downloads are served from mydia.dev, so this device needs internet access.")}</p>
+        <p className="text-xs text-base-content/50 mt-4">
+          {t("Downloads are served from mydia.dev, so this device needs internet access.")}
+        </p>
       </div>
     </div>
   );
@@ -191,7 +224,9 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
         <h2 className="card-title text-lg mb-1">
           <Hero name="qr-code" className="w-5 h-5" /> {t("Connect a player")}
         </h2>
-        <p className="text-base-content/70 mb-4">{t("Open the Mydia app on your device and enter a pairing code.")}</p>
+        <p className="text-base-content/70 mb-4">
+          {t("Open the Mydia app on your device and enter a pairing code.")}
+        </p>
         {available ? (
           <button
             type="button"
@@ -203,8 +238,12 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
               <Hero name="qr-code" className="w-5 h-5 text-primary-content" />
             </div>
             <div className="flex-1">
-              <div className="font-semibold group-hover:text-primary transition-colors">{t("Pair a new device")}</div>
-              <div className="text-xs text-base-content/50">{t("Scan a QR code or type a short code")}</div>
+              <div className="font-semibold group-hover:text-primary transition-colors">
+                {t("Pair a new device")}
+              </div>
+              <div className="text-xs text-base-content/50">
+                {t("Scan a QR code or type a short code")}
+              </div>
             </div>
             <Hero
               name="chevron-right"
@@ -212,7 +251,10 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
             />
           </button>
         ) : (
-          <div id="pairing-disabled-notice" className="flex items-center gap-3 p-4 bg-base-200 rounded-box border border-base-300">
+          <div
+            id="pairing-disabled-notice"
+            className="flex items-center gap-3 p-4 bg-base-200 rounded-box border border-base-300"
+          >
             <div className="w-11 h-11 rounded-xl bg-base-300 flex items-center justify-center shrink-0">
               <Hero name="qr-code" className="w-5 h-5 opacity-40" />
             </div>
@@ -225,7 +267,11 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
                   <>
                     {t("Remote access is turned off on this server.")}{" "}
                     {me.data?.role === "admin" ? (
-                      <AppLink id="pairing-enable-remote-access" to="/admin/remote-access" className="link link-primary">
+                      <AppLink
+                        id="pairing-enable-remote-access"
+                        to="/admin/remote-access"
+                        className="link link-primary"
+                      >
                         {t("Turn it on")}
                       </AppLink>
                     ) : (
@@ -242,7 +288,13 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function ConfirmModal({ confirm, inactiveDevices, busy, onCancel, onConfirm }: {
+function ConfirmModal({
+  confirm,
+  inactiveDevices,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
   confirm: Confirm;
   inactiveDevices: Device[];
   busy: boolean;
@@ -262,18 +314,33 @@ function ConfirmModal({ confirm, inactiveDevices, busy, onCancel, onConfirm }: {
   );
   if (confirm.action === "revoke") {
     return (
-      <Dialog id="revoke-modal" title={t("Revoke Access?")} onCancel={onCancel} actions={buttons(t("Revoke"), "btn-warning", "confirm-revoke")}>
+      <Dialog
+        id="revoke-modal"
+        title={t("Revoke Access?")}
+        onCancel={onCancel}
+        actions={buttons(t("Revoke"), "btn-warning", "confirm-revoke")}
+      >
         <p className="text-base-content/70">
-          {t("%{device} will be disconnected and won't be able to access your library until paired again.", { device: confirm.device.device_name })}
+          {t(
+            "%{device} will be disconnected and won't be able to access your library until paired again.",
+            { device: confirm.device.device_name },
+          )}
         </p>
       </Dialog>
     );
   }
   if (confirm.action === "delete") {
     return (
-      <Dialog id="delete-modal" title={t("Remove Device?")} onCancel={onCancel} actions={buttons(t("Remove"), "btn-error", "confirm-delete")}>
+      <Dialog
+        id="delete-modal"
+        title={t("Remove Device?")}
+        onCancel={onCancel}
+        actions={buttons(t("Remove"), "btn-error", "confirm-delete")}
+      >
         <p className="text-base-content/70">
-          {t("%{device} will be removed. You'll need to pair it again to reconnect.", { device: confirm.device.device_name })}
+          {t("%{device} will be removed. You'll need to pair it again to reconnect.", {
+            device: confirm.device.device_name,
+          })}
         </p>
       </Dialog>
     );
@@ -321,13 +388,18 @@ export function DevicesPage() {
   const act = useMutation({
     mutationFn: async (c: Confirm): Promise<number> => {
       if (c.action === "clear") {
-        const { data, error, response } = await api.POST("/api/v1/remote-access/devices/clear-inactive");
+        const { data, error, response } = await api.POST(
+          "/api/v1/remote-access/devices/clear-inactive",
+        );
         check(response.ok, error);
         return data?.deleted ?? 0;
       }
       const params = { params: { path: { id: c.device.id } } };
       if (c.action === "revoke") {
-        const { error, response } = await api.POST("/api/v1/remote-access/devices/{id}/revoke", params);
+        const { error, response } = await api.POST(
+          "/api/v1/remote-access/devices/{id}/revoke",
+          params,
+        );
         check(response.ok, error);
       } else {
         const { error, response } = await api.DELETE("/api/v1/remote-access/devices/{id}", params);
@@ -344,7 +416,11 @@ export function DevicesPage() {
             ? t("Device revoked.")
             : c.action === "delete"
               ? t("Device removed.")
-              : t.nt("Removed %{count} inactive device.", "Removed %{count} inactive devices.", deleted),
+              : t.nt(
+                  "Removed %{count} inactive device.",
+                  "Removed %{count} inactive devices.",
+                  deleted,
+                ),
       });
     },
     onError: (_, c) => {
@@ -367,14 +443,20 @@ export function DevicesPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">{t("Devices")}</h1>
-          <p className="text-base-content/70 mt-1">{t("Players connected to your account, and where to get more.")}</p>
+          <p className="text-base-content/70 mt-1">
+            {t("Players connected to your account, and where to get more.")}
+          </p>
         </div>
       </div>
       <FlashBanner flash={flash} />
 
       <div className="space-y-6">
         <PairingCard onOpen={() => setPairing(true)} />
-        <PairingModal open={pairing} onClose={() => setPairing(false)} onNotice={(text) => setFlash({ kind: "info", text })} />
+        <PairingModal
+          open={pairing}
+          onClose={() => setPairing(false)}
+          onNotice={(text) => setFlash({ kind: "info", text })}
+        />
 
         <div id="device-list" className="card bg-base-100 shadow-sm">
           <div className="card-body">
@@ -390,7 +472,8 @@ export function DevicesPage() {
                   className="btn btn-ghost btn-xs text-base-content/60"
                   onClick={() => setConfirm({ action: "clear" })}
                 >
-                  <Hero name="trash" className="w-3 h-3" /> {t("Clear inactive (%{count})", { count: inactiveDevices.length })}
+                  <Hero name="trash" className="w-3 h-3" />{" "}
+                  {t("Clear inactive (%{count})", { count: inactiveDevices.length })}
                 </button>
               )}
             </div>
@@ -406,7 +489,9 @@ export function DevicesPage() {
                     <Hero name="device-phone-mobile" className="w-8 h-8 opacity-40" />
                   </div>
                   <h4 className="font-medium text-base-content/70">{t("No devices connected")}</h4>
-                  <p className="text-sm text-base-content/50 max-w-xs">{t("Use a pairing code above to connect your first player.")}</p>
+                  <p className="text-sm text-base-content/50 max-w-xs">
+                    {t("Use a pairing code above to connect your first player.")}
+                  </p>
                 </div>
               </div>
             ) : (
@@ -417,13 +502,21 @@ export function DevicesPage() {
               </div>
             )}
             {hidden > 0 && (
-              <button type="button" className="btn btn-ghost btn-sm w-full gap-2" onClick={() => setShowAll(true)}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm w-full gap-2"
+                onClick={() => setShowAll(true)}
+              >
                 <Hero name="chevron-down" className="w-4 h-4" />
                 {t.nt("Show %{count} more device", "Show %{count} more devices", hidden)}
               </button>
             )}
             {showAll && list.length > VISIBLE && (
-              <button type="button" className="btn btn-ghost btn-sm w-full gap-2" onClick={() => setShowAll(false)}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm w-full gap-2"
+                onClick={() => setShowAll(false)}
+              >
                 <Hero name="chevron-up" className="w-4 h-4" /> {t("Show less")}
               </button>
             )}

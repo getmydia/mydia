@@ -50,9 +50,18 @@ export function PosterFigure({
 }) {
   return (
     <div className="hover-3d grid w-full align-top">
-      <figure className={["relative aspect-[2/3] overflow-hidden bg-base-300", className].filter(Boolean).join(" ")}>
+      <figure
+        className={["relative aspect-[2/3] overflow-hidden bg-base-300", className]
+          .filter(Boolean)
+          .join(" ")}
+      >
         {src ? (
-          <img src={src} alt={alt} loading={loading ?? undefined} className="h-full w-full object-cover" />
+          <img
+            src={src}
+            alt={alt}
+            loading={loading ?? undefined}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <HeroIcon name="hero-film" className="h-16 w-16 text-base-content/20" />

@@ -69,7 +69,11 @@ function readMirror(): ThemePrefs {
   try {
     const m = JSON.parse(localStorage.getItem(MIRROR) ?? "null") as Record<string, unknown> | null;
     if (!m || !MODES.includes(m.mode as string)) return {};
-    if (!(typeof m.light === "string" && m.light in LIGHT) || !(typeof m.dark === "string" && m.dark in DARK)) return {};
+    if (
+      !(typeof m.light === "string" && m.light in LIGHT) ||
+      !(typeof m.dark === "string" && m.dark in DARK)
+    )
+      return {};
     return { theme: m.mode, light_theme: m.light, dark_theme: m.dark, radius: m.radius };
   } catch {
     return {};

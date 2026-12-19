@@ -106,7 +106,11 @@ export function HealthAlertBanner({ alerts, now }: { alerts: HealthAlert[]; now:
         >
           <HeroIcon name="hero-exclamation-triangle" className="w-5 h-5 shrink-0" />
           <span className="font-semibold leading-snug">
-            {t.nt("%{count} problem needs attention", "%{count} problems need attention", alerts.length)}
+            {t.nt(
+              "%{count} problem needs attention",
+              "%{count} problems need attention",
+              alerts.length,
+            )}
           </span>
         </AppLink>
       )}
@@ -125,7 +129,10 @@ export function FatalAlertsCard({ alerts, now }: { alerts: HealthAlert[]; now: n
       aria-labelledby="home-health-alerts-title"
     >
       <div className="card-body gap-3 p-4 md:p-6">
-        <h2 id="home-health-alerts-title" className="flex items-center gap-2 text-lg font-semibold text-error">
+        <h2
+          id="home-health-alerts-title"
+          className="flex items-center gap-2 text-lg font-semibold text-error"
+        >
           <HeroIcon name="hero-exclamation-triangle" className="w-5 h-5" />
           {t.nt(
             "%{count} problem is stopping Mydia from working",
@@ -143,9 +150,14 @@ export function FatalAlertsCard({ alerts, now }: { alerts: HealthAlert[]; now: n
               <div className="flex-1 min-w-0">
                 <p className="font-medium">
                   {alertTitle(t, alert)}
-                  <span className="text-sm font-normal text-base-content/60"> · {alertDuration(t, alert, now)}</span>
+                  <span className="text-sm font-normal text-base-content/60">
+                    {" "}
+                    · {alertDuration(t, alert, now)}
+                  </span>
                 </p>
-                {alert.detail && <p className="text-sm text-base-content/70 break-words">{alert.detail}</p>}
+                {alert.detail && (
+                  <p className="text-sm text-base-content/70 break-words">{alert.detail}</p>
+                )}
               </div>
               <AppLink
                 to={alert.fix_path}

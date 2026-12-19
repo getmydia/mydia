@@ -8,7 +8,9 @@ import { createServer } from "node:http";
 import { join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("../../crates/features/metadata/tests/fixtures/relay/", import.meta.url));
+const root = fileURLToPath(
+  new URL("../../crates/features/metadata/tests/fixtures/relay/", import.meta.url),
+);
 const port = Number(process.argv[2]);
 
 createServer(async (req, res) => {
@@ -21,6 +23,8 @@ createServer(async (req, res) => {
     const body = await readFile(file);
     res.writeHead(200, { "content-type": "application/json" }).end(body);
   } catch {
-    res.writeHead(404, { "content-type": "application/json" }).end('{"status_message":"not found"}');
+    res
+      .writeHead(404, { "content-type": "application/json" })
+      .end('{"status_message":"not found"}');
   }
 }).listen(port, "127.0.0.1");

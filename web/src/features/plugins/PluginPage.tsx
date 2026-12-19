@@ -5,10 +5,10 @@ import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
-  type PluginPendingWrite,
   confirmPending,
   denyPending,
   getPending,
+  type PluginPendingWrite,
   pageSession,
   pluginErrorCode,
   pluginsKeys,
@@ -57,7 +57,8 @@ export function PluginPage() {
   };
 
   const pendingQuery = useMutation({
-    mutationFn: (vars: { ids: string[]; sessionId: string }) => getPending(slug, vars.sessionId, vars.ids),
+    mutationFn: (vars: { ids: string[]; sessionId: string }) =>
+      getPending(slug, vars.sessionId, vars.ids),
     onSuccess: (rows) => {
       if (rows.length > 0) setPending(rows);
     },
@@ -67,7 +68,8 @@ export function PluginPage() {
   });
 
   const deny = useMutation({
-    mutationFn: (vars: { ids: string[]; sessionId: string }) => denyPending(slug, vars.sessionId, vars.ids),
+    mutationFn: (vars: { ids: string[]; sessionId: string }) =>
+      denyPending(slug, vars.sessionId, vars.ids),
     onSettled: (_result, _error, vars) => {
       setPending(null);
       postToFrame({ mydia: "denied", ids: vars.ids });
@@ -92,7 +94,10 @@ export function PluginPage() {
     onError: (error, vars) => {
       setPending(null);
       const message = error instanceof Error ? error.message.toLowerCase() : "";
-      if (pluginErrorCode(error) === "capability_denied" || message.includes("choice not allowed")) {
+      if (
+        pluginErrorCode(error) === "capability_denied" ||
+        message.includes("choice not allowed")
+      ) {
         void denyPending(slug, vars.sessionId, vars.ids)
           .catch(() => undefined)
           .finally(() => postToFrame({ mydia: "denied", ids: vars.ids }));
@@ -154,12 +159,19 @@ export function PluginPage() {
     const unavailable = pluginErrorCode(sessionQuery.error) === "not_found";
     if (unavailable) {
       return (
-        <div id="plugin-page-unavailable" className="rounded-lg border border-base-300 bg-base-200 p-8 text-center">
+        <div
+          id="plugin-page-unavailable"
+          className="rounded-lg border border-base-300 bg-base-200 p-8 text-center"
+        >
           <h1 className="text-xl font-semibold">{t("This plugin page is not available.")}</h1>
           <p className="mt-2 text-sm text-base-content/70">
             {t("The plugin may be disabled, removed or not allowed to show a page.")}
           </p>
-          <button type="button" className="btn btn-primary btn-sm mt-4" onClick={() => void navigate({ to: "/" })}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm mt-4"
+            onClick={() => void navigate({ to: "/" })}
+          >
             {t("Home")}
           </button>
         </div>
@@ -208,15 +220,22 @@ export function PluginPage() {
         <Modal
           id="plugin-confirm-modal"
           title={t("%{title} wants to make changes", { title: session.title })}
-          onClose={() => deny.mutate({ ids: pendingRows.map((row) => row.id), sessionId: session.session_id })}
+          onClose={() =>
+            deny.mutate({ ids: pendingRows.map((row) => row.id), sessionId: session.session_id })
+          }
         >
           {[...groupBySurface(pendingRows)].map(([surface, rows]) => (
             <div key={surface} className="mb-4">
-              <p className="text-sm font-medium text-base-content/70">{pageWriteSurface(surface)}</p>
+              <p className="text-sm font-medium text-base-content/70">
+                {pageWriteSurface(surface)}
+              </p>
               <ul className="mt-1 space-y-1">
                 {rows.map((row) => (
                   <li key={row.id} className="flex gap-2 text-sm">
-                    <Icon name="chevron-right" className="mt-0.5 h-4 w-4 shrink-0 text-base-content/50" />
+                    <Icon
+                      name="chevron-right"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-base-content/50"
+                    />
                     <span>{row.description}</span>
                   </li>
                 ))}
@@ -232,7 +251,10 @@ export function PluginPage() {
               type="button"
               className="btn btn-ghost"
               onClick={() =>
-                deny.mutate({ ids: pendingRows.map((row) => row.id), sessionId: session.session_id })
+                deny.mutate({
+                  ids: pendingRows.map((row) => row.id),
+                  sessionId: session.session_id,
+                })
               }
             >
               {t("Deny")}

@@ -90,7 +90,13 @@ function operatorsFor(fields: RuleFields | undefined, field: string): string[] {
  * The smart rules editor (`smart_rules_editor/1`): match type, condition rows
  * (field, operator, value), sort and limit,.
  */
-export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next: Rules) => void }) {
+export function RulesEditor({
+  rules,
+  onChange,
+}: {
+  rules: Rules;
+  onChange: (next: Rules) => void;
+}) {
   const t = useT();
   const fields = useQuery(ruleFieldsQuery);
   const set = (patch: Partial<Rules>) => onChange({ ...rules, ...patch });
@@ -101,14 +107,23 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
     const old = rules.conditions[index]!;
     if (field === old.field) return;
     // A new field resets the value and takes its first operator.
-    if (field !== "") setCondition(index, { field, operator: operatorsFor(fields.data, field)[0] ?? "eq", value: "" });
+    if (field !== "")
+      setCondition(index, {
+        field,
+        operator: operatorsFor(fields.data, field)[0] ?? "eq",
+        value: "",
+      });
     else setCondition(index, { ...old, field });
   };
   const changeOperator = (index: number, operator: string) => {
     const old = rules.conditions[index]!;
     // A list cannot follow a switch to a single-value operator: keep its first entry.
     const narrow = MULTI.includes(old.operator) && !MULTI.includes(operator);
-    setCondition(index, { ...old, operator, value: narrow ? (valueList(old.value)[0] ?? "") : old.value });
+    setCondition(index, {
+      ...old,
+      operator,
+      value: narrow ? (valueList(old.value)[0] ?? "") : old.value,
+    });
   };
   const remove = (index: number) => {
     const next = rules.conditions.filter((_, i) => i !== index);
@@ -151,7 +166,9 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                 key={index}
                 className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-3 shadow-sm sm:flex"
               >
-                <div className="badge badge-sm badge-ghost h-6 w-6 shrink-0 font-mono">{index + 1}</div>
+                <div className="badge badge-sm badge-ghost h-6 w-6 shrink-0 font-mono">
+                  {index + 1}
+                </div>
                 <select
                   className="select select-sm select-bordered w-full min-w-0 bg-base-100 sm:flex-1"
                   value={c.field}
@@ -179,7 +196,11 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
                     </option>
                   ))}
                 </select>
-                <ValueInput fields={fields.data} condition={c} onChange={(value) => setCondition(index, { ...c, value })} />
+                <ValueInput
+                  fields={fields.data}
+                  condition={c}
+                  onChange={(value) => setCondition(index, { ...c, value })}
+                />
                 <button
                   type="button"
                   className={`btn btn-ghost btn-sm btn-square text-base-content/50 hover:bg-error/10 hover:text-error max-sm:col-start-3 max-sm:row-start-1 ${
@@ -253,7 +274,6 @@ export function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (next
           </div>
         </div>
       </div>
-
     </div>
   );
 }
@@ -281,7 +301,12 @@ function ValueInput({
     const stored = valueList(c.value);
     const selected = multi ? stored : stored.slice(0, 1);
     // A stored value the library no longer produces stays visible and selectable.
-    const all = [...options, ...selected.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v }))];
+    const all = [
+      ...options,
+      ...selected
+        .filter((v) => !options.some((o) => o.value === v))
+        .map((v) => ({ value: v, label: v })),
+    ];
     return multi ? (
       <select
         multiple

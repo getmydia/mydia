@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import type { Flash } from "../accounts/adminUi";
-import { type Collection, StatusFailure, checkStatus, refreshAll } from "./api";
+import { type Collection, checkStatus, refreshAll, StatusFailure } from "./api";
 import { HeroIcon } from "./heroIcons";
 import { invalidRulesMessage, serverMessage, typeLabel } from "./labels";
 import { DEFAULT_RULES, type Rules, RulesEditor, rulesFromStored, toForm } from "./RulesEditor";
@@ -50,8 +50,14 @@ export function Dialog({
           </h3>
         )}
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-2">{children}</div>
-        {actions && <div className="modal-action mt-4 shrink-0 border-t border-base-300 pt-3">{actions}</div>}
-        <button type="button" className="btn btn-circle btn-ghost btn-sm absolute top-2 right-2" onClick={onClose}>
+        {actions && (
+          <div className="modal-action mt-4 shrink-0 border-t border-base-300 pt-3">{actions}</div>
+        )}
+        <button
+          type="button"
+          className="btn btn-circle btn-ghost btn-sm absolute top-2 right-2"
+          onClick={onClose}
+        >
           <HeroIcon name="x-mark" className="h-5 w-5" />
         </button>
       </div>
@@ -64,15 +70,29 @@ export function Dialog({
   );
 }
 
-function DialogTitle({ icon, title, subtitle, smart }: { icon: string; title: string; subtitle: ReactNode; smart?: boolean }) {
+function DialogTitle({
+  icon,
+  title,
+  subtitle,
+  smart,
+}: {
+  icon: string;
+  title: string;
+  subtitle: ReactNode;
+  smart?: boolean;
+}) {
   return (
     <div className="flex items-center gap-3">
-      <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${smart ? "bg-secondary/20" : "bg-primary/20"}`}>
+      <div
+        className={`flex h-10 w-10 items-center justify-center rounded-xl ${smart ? "bg-secondary/20" : "bg-primary/20"}`}
+      >
         <HeroIcon name={icon} className={`h-5 w-5 ${smart ? "text-secondary" : "text-primary"}`} />
       </div>
       <div>
         <div className="text-lg font-bold">{title}</div>
-        <div className="flex items-center gap-1 text-xs font-normal text-base-content/60">{subtitle}</div>
+        <div className="flex items-center gap-1 text-xs font-normal text-base-content/60">
+          {subtitle}
+        </div>
       </div>
     </div>
   );
@@ -129,7 +149,9 @@ export function CollectionDialog({
       }
       if (rules) {
         // Elixir validates the rules before saving and flashes every error.
-        const { data: preview } = await api.POST("/api/v1/collections/rules/preview", { body: rules });
+        const { data: preview } = await api.POST("/api/v1/collections/rules/preview", {
+          body: rules,
+        });
         if (preview && preview.errors.length > 0) throw new RulesInvalid(preview.errors);
       }
       const { data, error, response } = await api.PATCH("/api/v1/collections/{id}", {
@@ -146,7 +168,10 @@ export function CollectionDialog({
     },
     onSuccess: (saved) => {
       refreshAll(queryClient);
-      onFlash({ kind: "info", text: collection ? t("Collection updated") : t("Collection created successfully") });
+      onFlash({
+        kind: "info",
+        text: collection ? t("Collection updated") : t("Collection created successfully"),
+      });
       onSaved(saved);
     },
     onError: (e) => onFlash({ kind: "error", text: saveError(e) }),
@@ -155,13 +180,16 @@ export function CollectionDialog({
   function saveError(e: unknown): string {
     if (e instanceof RulesInvalid) return invalidRulesMessage(t, e.errors);
     const status = e instanceof StatusFailure ? e.status : 0;
-    if (!collection && status === 403) return t("You don't have permission to create shared collections");
+    if (!collection && status === 403)
+      return t("You don't have permission to create shared collections");
     if (collection && status === 403) {
       return collection.is_system
         ? t("System collections cannot be edited")
         : t("You don't have permission to edit this collection");
     }
-    const fallback = collection ? t("Failed to update collection") : t("Failed to create collection");
+    const fallback = collection
+      ? t("Failed to update collection")
+      : t("Failed to create collection");
     return serverMessage(t, e instanceof StatusFailure ? e.message : undefined, fallback);
   }
 
@@ -183,13 +211,19 @@ export function CollectionDialog({
             title={t("Edit Collection")}
             subtitle={
               <>
-                <span className={`badge badge-xs ${smart ? "badge-secondary" : "badge-primary"}`}>{typeLabel(t, draft.type)}</span>
+                <span className={`badge badge-xs ${smart ? "badge-secondary" : "badge-primary"}`}>
+                  {typeLabel(t, draft.type)}
+                </span>
                 {collection.name}
               </>
             }
           />
         ) : (
-          <DialogTitle icon="folder-plus" title={t("Create Collection")} subtitle={t("Organize your media into groups")} />
+          <DialogTitle
+            icon="folder-plus"
+            title={t("Create Collection")}
+            subtitle={t("Organize your media into groups")}
+          />
         )
       }
       actions={
@@ -292,7 +326,9 @@ function TypeSelector({ value, onChange }: { value: string; onChange: (type: str
         ? "border-base-300 hover:border-primary/50"
         : "border-base-300 hover:border-secondary/50";
     return (
-      <label className={`flex flex-1 cursor-pointer items-center gap-3 rounded-lg border-2 p-3 transition-all sm:p-4 ${tone}`}>
+      <label
+        className={`flex flex-1 cursor-pointer items-center gap-3 rounded-lg border-2 p-3 transition-all sm:p-4 ${tone}`}
+      >
         <input
           type="radio"
           name="collection[type]"

@@ -58,7 +58,12 @@ export function Modal({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+    <div
+      className="modal modal-open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+    >
       <div className="modal-box">
         <h3 id={`${id}-title`} className="text-lg font-bold">
           {title}
@@ -75,14 +80,19 @@ export function formatDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), { dateStyle: "medium" }).format(date);
+    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), { dateStyle: "medium" }).format(
+      date,
+    );
   } catch {
     return date.toLocaleDateString();
   }
 }
 
 /** `format(value, :datetime, display)`: a date and time in the user's zone and clock preference. */
-export function formatDateTime(iso: string | null | undefined, prefs: Record<string, unknown>): string | null {
+export function formatDateTime(
+  iso: string | null | undefined,
+  prefs: Record<string, unknown>,
+): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   const clock = typeof prefs.clock_format === "string" ? prefs.clock_format : "auto";

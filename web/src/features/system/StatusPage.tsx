@@ -57,7 +57,9 @@ function CountStat({
       </div>
       <div className="stat-title">{title}</div>
       <div className="stat-value text-xl">{count ?? "—"}</div>
-      <div className="stat-desc">{count === 0 ? empty : count == null ? null : t("Configured")}</div>
+      <div className="stat-desc">
+        {count === 0 ? empty : count == null ? null : t("Configured")}
+      </div>
     </div>
   );
 }
@@ -88,7 +90,9 @@ export function StatusPage() {
   const db = s?.database;
   return (
     <AdminPage page="status">
-      {status.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {status.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {status.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -102,10 +106,17 @@ export function StatusPage() {
                 <div className={SYSTEM_STAT}>
                   <div className="stat-title text-xs sm:text-sm">{t("Version")}</div>
                   <div className="stat-value text-base sm:text-xl">
-                    <AppLink to="/changelog" className="link link-hover max-sm:inline-flex max-sm:items-center max-sm:min-h-6">
+                    <AppLink
+                      to="/changelog"
+                      className="link link-hover max-sm:inline-flex max-sm:items-center max-sm:min-h-6"
+                    >
                       {s.system.app_version}
                     </AppLink>
-                    {s.system.dev_mode && <span className="badge badge-warning badge-xs sm:badge-sm ml-1">{t("dev")}</span>}
+                    {s.system.dev_mode && (
+                      <span className="badge badge-warning badge-xs sm:badge-sm ml-1">
+                        {t("dev")}
+                      </span>
+                    )}
                   </div>
                   {s.system.available_update && (
                     <div className="stat-desc mt-1">
@@ -125,15 +136,21 @@ export function StatusPage() {
                 {/* SIMPLIFIED(page:/admin/status): the compiler version stands where Elixir shows its Elixir version. */}
                 <div className={SYSTEM_STAT}>
                   <div className="stat-title text-xs sm:text-sm">Rust</div>
-                  <div className="stat-value text-base sm:text-xl">{s.system.runtime_version.replace(/^rustc /, "")}</div>
+                  <div className="stat-value text-base sm:text-xl">
+                    {s.system.runtime_version.replace(/^rustc /, "")}
+                  </div>
                 </div>
                 <div className={SYSTEM_STAT}>
                   <div className="stat-title text-xs sm:text-sm">{t("Memory")}</div>
-                  <div className="stat-value text-base sm:text-xl">{formatFileSize(s.system.memory_used_bytes)}</div>
+                  <div className="stat-value text-base sm:text-xl">
+                    {formatFileSize(s.system.memory_used_bytes)}
+                  </div>
                 </div>
                 <div className={SYSTEM_STAT}>
                   <div className="stat-title text-xs sm:text-sm">{t("Uptime")}</div>
-                  <div className="stat-value text-base sm:text-xl">{formatUptime(t, s.system.uptime_seconds)}</div>
+                  <div className="stat-value text-base sm:text-xl">
+                    {formatUptime(t, s.system.uptime_seconds)}
+                  </div>
                 </div>
               </div>
             </AdminSection>
@@ -143,7 +160,9 @@ export function StatusPage() {
               title={t("Database")}
               icon="circle-stack"
               actions={
-                <span className={`badge badge-sm sm:badge-md ${db.healthy ? "badge-success" : "badge-error"}`}>
+                <span
+                  className={`badge badge-sm sm:badge-md ${db.healthy ? "badge-success" : "badge-error"}`}
+                >
                   {db.healthy ? t("Healthy") : t("Unhealthy")}
                 </span>
               }
@@ -163,12 +182,16 @@ export function StatusPage() {
                     </div>
                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-2">
                       <span className="text-base-content/70 text-sm">{t("Database")}</span>
-                      <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate">{db.database}</code>
+                      <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate">
+                        {db.database}
+                      </code>
                     </div>
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-base-content/70 text-sm">{t("Size")}</span>
                       <span className="font-medium text-sm">
-                        {db.size_bytes === null || db.size_bytes === undefined ? t("Unknown") : formatFileSize(db.size_bytes)}
+                        {db.size_bytes === null || db.size_bytes === undefined
+                          ? t("Unknown")
+                          : formatFileSize(db.size_bytes)}
                       </span>
                     </div>
                   </>
@@ -186,11 +209,15 @@ export function StatusPage() {
                     </div>
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-base-content/70 text-sm">{t("Size")}</span>
-                      <span className="font-medium text-sm">{formatFileSize(db.size_bytes ?? 0)}</span>
+                      <span className="font-medium text-sm">
+                        {formatFileSize(db.size_bytes ?? 0)}
+                      </span>
                     </div>
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-base-content/70 text-sm">{t("Exists")}</span>
-                      <span className={`badge badge-sm ${db.exists ? "badge-success" : "badge-error"}`}>
+                      <span
+                        className={`badge badge-sm ${db.exists ? "badge-success" : "badge-error"}`}
+                      >
                         {db.exists ? t("Yes") : t("No")}
                       </span>
                     </div>
@@ -200,9 +227,18 @@ export function StatusPage() {
             </AdminSection>
           </div>
 
-          <AdminSection id="status-configuration" title={t("Configuration")} icon="adjustments-horizontal">
+          <AdminSection
+            id="status-configuration"
+            title={t("Configuration")}
+            icon="adjustments-horizontal"
+          >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <CountStat icon="folder" title={t("Library Paths")} count={paths.data?.length} empty={t("No paths configured")} />
+              <CountStat
+                icon="folder"
+                title={t("Library Paths")}
+                count={paths.data?.length}
+                empty={t("No paths configured")}
+              />
               <CountStat
                 icon="arrow-down-tray"
                 title={t("Download Clients")}

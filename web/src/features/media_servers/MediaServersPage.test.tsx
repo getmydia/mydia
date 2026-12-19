@@ -153,14 +153,14 @@ test("renders_servers_with_type_health_watched_sync_and_last_run", async () => {
         },
       },
       "GET /api/v1/media-servers/sync-runs": {
-        body: [
-          syncRun({ status: "skipped", skip_reason: "no_user_mapping", counts: {} }),
-        ],
+        body: [syncRun({ status: "skipped", skip_reason: "no_user_mapping", counts: {} })],
       },
     }),
   );
   renderApp("/admin/media-servers");
-  expect(await screen.findByRole("heading", { level: 1, name: "Configuration" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Configuration" }),
+  ).toBeInTheDocument();
 
   const living = await findRow("Living Room");
   expect(within(living).getByText("Jellyfin")).toBeInTheDocument();
@@ -177,15 +177,16 @@ test("renders_servers_with_type_health_watched_sync_and_last_run", async () => {
 
   const declared = rowOf("Declared");
   expect(within(declared).getByText("ENV")).toBeInTheDocument();
-  expect(within(declared).getByText("Configured via environment variables, read-only")).toBeInTheDocument();
+  expect(
+    within(declared).getByText("Configured via environment variables, read-only"),
+  ).toBeInTheDocument();
   expect(within(declared).getByText("Unknown")).toBeInTheDocument();
   expect(within(declared).getByRole("button", { name: "Edit" })).toBeDisabled();
   expect(within(declared).getByRole("button", { name: "Delete" })).toBeDisabled();
   expect(within(declared).getByRole("button", { name: "Accounts" })).toBeDisabled();
-  expect(within(declared).getByRole("button", { name: "Edit" }).closest("[data-tip]")).toHaveAttribute(
-    "data-tip",
-    "Configured via environment variables (read-only)",
-  );
+  expect(
+    within(declared).getByRole("button", { name: "Edit" }).closest("[data-tip]"),
+  ).toHaveAttribute("data-tip", "Configured via environment variables (read-only)");
 });
 
 test("empty_state_offers_connect_cta_and_opens_create_modal", async () => {
@@ -205,7 +206,10 @@ test("empty_state_offers_connect_cta_and_opens_create_modal", async () => {
 test("error_state_when_configs_fail_to_load", async () => {
   stubApi(
     base({
-      "GET /api/v1/media-servers/configs": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+      "GET /api/v1/media-servers/configs": {
+        status: 500,
+        body: { error: { code: "internal", message: "boom" } },
+      },
     }),
   );
   renderApp("/admin/media-servers");
@@ -217,7 +221,9 @@ test("creates_server_with_connection_settings_and_flashes_success", async () => 
   const calls = stubApi(
     base({
       "GET /api/v1/media-servers/configs": () => ({
-        body: created ? [server({ id: "00000000-0000-4000-8000-0000000000a9", name: "Office" })] : [],
+        body: created
+          ? [server({ id: "00000000-0000-4000-8000-0000000000a9", name: "Office" })]
+          : [],
       }),
       "POST /api/v1/media-servers/configs": () => {
         created = true;
@@ -237,9 +243,13 @@ test("creates_server_with_connection_settings_and_flashes_success", async () => 
   fireEvent.change(within(dialog).getByLabelText("Server URL"), {
     target: { value: "http://office:8096" },
   });
-  fireEvent.change(within(dialog).getByLabelText("API Token"), { target: { value: "office-token" } });
+  fireEvent.change(within(dialog).getByLabelText("API Token"), {
+    target: { value: "office-token" },
+  });
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Enable watched sync" }));
-  fireEvent.change(within(dialog).getByLabelText("Sync Direction"), { target: { value: "import" } });
+  fireEvent.change(within(dialog).getByLabelText("Sync Direction"), {
+    target: { value: "import" },
+  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Server" }));
 
   expect(await screen.findByText("Media server saved successfully")).toBeInTheDocument();
@@ -351,7 +361,12 @@ test("deletes_server_after_confirmation_and_shows_api_refusal", async () => {
       "DELETE /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1": [
         {
           status: 403,
-          body: { error: { code: "forbidden", message: "Server is configured through env and is read-only" } },
+          body: {
+            error: {
+              code: "forbidden",
+              message: "Server is configured through env and is read-only",
+            },
+          },
         },
         () => {
           deleted = true;
@@ -375,7 +390,11 @@ test("deletes_server_after_confirmation_and_shows_api_refusal", async () => {
   fireEvent.click(within(article).getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("Media server deleted successfully")).toBeInTheDocument();
   expect(calls.filter((c) => c.method === "DELETE").length).toBe(2);
-  await waitFor(() => expect(screen.queryByText("Living Room", { selector: ".font-semibold" })).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(
+      screen.queryByText("Living Room", { selector: ".font-semibold" }),
+    ).not.toBeInTheDocument(),
+  );
 });
 
 test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", async () => {
@@ -396,7 +415,15 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
         body: watchStatus(),
       },
       "PUT /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/mapping": {
-        body: [link(), link({ id: "00000000-0000-4000-8000-0000000000l2", user_id: BOB.id, remote_user_id: "remote-2", remote_username: "Other" })],
+        body: [
+          link(),
+          link({
+            id: "00000000-0000-4000-8000-0000000000l2",
+            user_id: BOB.id,
+            remote_user_id: "remote-2",
+            remote_username: "Other",
+          }),
+        ],
       },
       "PATCH /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1": {
         body: server({
@@ -408,10 +435,11 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
           },
         }),
       },
-      "POST /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/watch-sync/trigger": {
-        status: 202,
-        body: { queued: true, job_id: 12 },
-      },
+      "POST /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/watch-sync/trigger":
+        {
+          status: 202,
+          body: { queued: true, job_id: 12 },
+        },
     }),
   );
   renderApp("/admin/media-servers");
@@ -450,9 +478,9 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
   expect(
     await within(dialog).findByText("Watched sync queued for Living Room"),
   ).toBeInTheDocument();
-  expect(
-    calls.some((c) => c.path.endsWith("/watch-sync/trigger") && c.method === "POST"),
-  ).toBe(true);
+  expect(calls.some((c) => c.path.endsWith("/watch-sync/trigger") && c.method === "POST")).toBe(
+    true,
+  );
 });
 
 test("user_links_crud_sends_expected_payloads", async () => {
@@ -480,13 +508,15 @@ test("user_links_crud_sends_expected_payloads", async () => {
         current = [...current, created];
         return { status: 201, body: created };
       },
-      "PATCH /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/links/00000000-0000-4000-8000-0000000000l1": {
-        body: link({ remote_username: "alice-renamed" }),
-      },
-      "DELETE /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/links/00000000-0000-4000-8000-0000000000l1": () => {
-        current = [];
-        return { status: 204 };
-      },
+      "PATCH /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/links/00000000-0000-4000-8000-0000000000l1":
+        {
+          body: link({ remote_username: "alice-renamed" }),
+        },
+      "DELETE /api/v1/media-servers/configs/00000000-0000-4000-8000-0000000000a1/links/00000000-0000-4000-8000-0000000000l1":
+        () => {
+          current = [];
+          return { status: 204 };
+        },
     }),
   );
   renderApp("/admin/media-servers");
@@ -568,7 +598,12 @@ test("last_sync_run_shows_skip_and_error_details", async () => {
       "GET /api/v1/media-servers/sync-runs": {
         body: [
           syncRun({ status: "skipped", skip_reason: "no_token", counts: {} }),
-          syncRun({ provider_instance_id: failing.id, status: "error", error: "Unauthorized", counts: {} }),
+          syncRun({
+            provider_instance_id: failing.id,
+            status: "error",
+            error: "Unauthorized",
+            counts: {},
+          }),
         ],
       },
     }),
@@ -577,7 +612,9 @@ test("last_sync_run_shows_skip_and_error_details", async () => {
   const living = await findRow("Living Room");
   expect(within(living).getByText("No API token configured")).toBeInTheDocument();
   expect(
-    within(living).getByText("This server has no API token, so sync could not authenticate. Add one and save."),
+    within(living).getByText(
+      "This server has no API token, so sync could not authenticate. Add one and save.",
+    ),
   ).toBeInTheDocument();
   expect(within(rowOf("Bedroom")).getByText("Unauthorized")).toBeInTheDocument();
 });

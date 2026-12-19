@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
-import { type User, meQuery } from "../../app/auth";
+import { meQuery, type User } from "../../app/auth";
 import { useT } from "../../i18n";
 import { HeroIcon } from "./kit";
 import type { Flash } from "./ProfilePasskeys";
@@ -19,7 +19,17 @@ function message(error: unknown): string | undefined {
   return undefined;
 }
 
-function Modal({ title, id, onClose, children }: { title: string; id: string; onClose: () => void; children: ReactNode }) {
+function Modal({
+  title,
+  id,
+  onClose,
+  children,
+}: {
+  title: string;
+  id: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={id}>
       <div className="modal-box">
@@ -38,7 +48,9 @@ function CodesList({ codes }: { codes: string[] }) {
   return (
     <>
       <p className="mb-3 text-sm text-base-content/60">
-        {t("Save these recovery codes somewhere safe. Each can be used once and they will not be shown again.")}
+        {t(
+          "Save these recovery codes somewhere safe. Each can be used once and they will not be shown again.",
+        )}
       </p>
       <ul className="mb-4 grid grid-cols-2 gap-2 rounded-box bg-base-200 p-3 font-mono text-sm">
         {codes.map((code) => (
@@ -51,7 +63,13 @@ function CodesList({ codes }: { codes: string[] }) {
   );
 }
 
-function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (codes: string[]) => void }) {
+function SetupModal({
+  onClose,
+  onEnabled,
+}: {
+  onClose: () => void;
+  onEnabled: (codes: string[]) => void;
+}) {
   const t = useT();
   const [step, setStep] = useState<"secret" | "codes">("secret");
   const [code, setCode] = useState("");
@@ -71,7 +89,8 @@ function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (c
       setUri(data.otpauth_uri);
       setError(null);
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
   useEffect(() => {
@@ -94,7 +113,8 @@ function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (c
       setStep("codes");
       setError(null);
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
   const submitCode = (e: FormEvent) => {
@@ -137,7 +157,11 @@ function SetupModal({ onClose, onEnabled }: { onClose: () => void; onEnabled: (c
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t("Cancel")}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={confirm.isPending || !secret}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={confirm.isPending || !secret}
+            >
               {t("Enable two-factor authentication")}
             </button>
           </div>
@@ -189,7 +213,8 @@ function SecondFactorActionModal({
       return data.recovery_codes;
     },
     onSuccess: (codes) => onDone(codes),
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -245,13 +270,7 @@ function SecondFactorActionModal({
   );
 }
 
-export function TwoFactorSection({
-  user,
-  onFlash,
-}: {
-  user: User;
-  onFlash: (f: Flash) => void;
-}) {
+export function TwoFactorSection({ user, onFlash }: { user: User; onFlash: (f: Flash) => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [setupOpen, setSetupOpen] = useState(false);
@@ -297,10 +316,18 @@ export function TwoFactorSection({
       ) : (
         <>
           <p className="text-base-content/70 mb-4">
-            {t("Ask for a code from an authenticator app each time you sign in with your password.")}
+            {t(
+              "Ask for a code from an authenticator app each time you sign in with your password.",
+            )}
           </p>
-          <button type="button" id="totp-enable-btn" className="btn btn-outline" onClick={() => setSetupOpen(true)}>
-            <HeroIcon name="shield-check" className="w-4 h-4" /> {t("Set up two-factor authentication")}
+          <button
+            type="button"
+            id="totp-enable-btn"
+            className="btn btn-outline"
+            onClick={() => setSetupOpen(true)}
+          >
+            <HeroIcon name="shield-check" className="w-4 h-4" />{" "}
+            {t("Set up two-factor authentication")}
           </button>
         </>
       )}
@@ -347,7 +374,11 @@ export function TwoFactorSection({
         />
       )}
       {shownCodes && (
-        <Modal title={t("Recovery codes")} id="recovery-codes-title" onClose={() => setShownCodes(null)}>
+        <Modal
+          title={t("Recovery codes")}
+          id="recovery-codes-title"
+          onClose={() => setShownCodes(null)}
+        >
           <CodesList codes={shownCodes} />
           <div className="modal-action">
             <button type="button" className="btn btn-primary" onClick={() => setShownCodes(null)}>

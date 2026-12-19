@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
 import { AdminSection, ConfigSourceBadge } from "../accounts/kit";
-import { type Row, type Save, list, show } from "./controls";
+import { list, type Row, type Save, show } from "./controls";
 
 /** `MydiaWeb.Languages.all/0`: the ISO 639-1 codes the UI offers, in menu order. */
 const ALL: readonly (readonly [string, string])[] = [
@@ -42,7 +42,9 @@ const nameOf = (code: string) => ALL.find(([c]) => c === code)?.[1] ?? code;
 
 /** `LanguageSettings.language_options/1`: every offered language plus a current value outside them. */
 function languageOptions(current: readonly string[]): (readonly [string, string])[] {
-  const extra = current.filter((c) => c !== "" && c !== "original" && !ALL.some(([a]) => a === c)).map((c) => [c, c] as const);
+  const extra = current
+    .filter((c) => c !== "" && c !== "original" && !ALL.some(([a]) => a === c))
+    .map((c) => [c, c] as const);
   return [...ALL, ...extra];
 }
 
@@ -65,7 +67,9 @@ function LanguageRow({
 }) {
   return (
     <div id={id} className="p-3 sm:p-4">
-      <div className={`flex ${stacked ? "flex-col gap-3" : "flex-col sm:flex-row sm:items-center gap-2 sm:gap-4"}`}>
+      <div
+        className={`flex ${stacked ? "flex-col gap-3" : "flex-col sm:flex-row sm:items-center gap-2 sm:gap-4"}`}
+      >
         <div className="flex-1 min-w-0">
           <div className="font-medium flex items-center gap-2 flex-wrap">
             {label}
@@ -147,7 +151,13 @@ function SubtitleChips({
 }
 
 /** `AdminSettingsLive.LanguageComponents.language_section/1`. */
-export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | undefined>; onSave: Save }) {
+export function LanguageSection({
+  rows,
+  onSave,
+}: {
+  rows: Record<string, Row | undefined>;
+  onSave: Save;
+}) {
   const t = useT();
   const downloadAudio = rows["downloads.audio_language"];
   const playbackAudio = rows["streaming.audio_language"];
@@ -160,7 +170,10 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
   const downloadValue = show(downloadAudio?.value);
   const playback = list(playbackAudio).slice(0, 2);
   const [preferred, fallback] = [playback[0], playback[1]];
-  const playbackOptions = [["original", t("Original language")] as const, ...languageOptions(playback)];
+  const playbackOptions = [
+    ["original", t("Original language")] as const,
+    ...languageOptions(playback),
+  ];
   const savePlayback = (next: { preferred?: string; fallback?: string }) => {
     const p = next.preferred ?? preferred ?? "";
     const f = next.fallback ?? fallback ?? "";
@@ -270,7 +283,9 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
               label={t("Use the file's default track")}
               settingKey="streaming.prefer_default_audio_track"
               row={defaultTrack}
-              description={t("Ignore the playback languages above and play the track the file marks as default.")}
+              description={t(
+                "Ignore the playback languages above and play the track the file marks as default.",
+              )}
             >
               <label className="label cursor-pointer gap-2">
                 <input
@@ -281,7 +296,9 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
                   className="toggle toggle-primary toggle-sm"
                   checked={defaultTrack.value === true}
                   disabled={!defaultTrack.editable}
-                  onChange={(e) => onSave("streaming.prefer_default_audio_track", String(e.target.checked))}
+                  onChange={(e) =>
+                    onSave("streaming.prefer_default_audio_track", String(e.target.checked))
+                  }
                 />
               </label>
             </LanguageRow>
@@ -293,7 +310,9 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
               label={t("Subtitle languages")}
               settingKey="downloads.subtitle_language"
               row={subtitles}
-              description={t("Subtitles fetched for your files, and the languages subtitle search starts with.")}
+              description={t(
+                "Subtitles fetched for your files, and the languages subtitle search starts with.",
+              )}
               stacked
             >
               <SubtitleChips
@@ -301,7 +320,9 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
                 label={t("Subtitle languages")}
                 row={subtitles}
                 canBeEmpty={false}
-                onSave={(codes) => codes.length > 0 && onSave("downloads.subtitle_language", codes.join(","))}
+                onSave={(codes) =>
+                  codes.length > 0 && onSave("downloads.subtitle_language", codes.join(","))
+                }
               />
             </LanguageRow>
           )}
@@ -346,7 +367,10 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
                 placeholder="en-US"
                 disabled={!metadata.editable}
                 className="input input-sm input-bordered w-full sm:w-44 font-mono"
-                onBlur={(e) => e.currentTarget.value.trim() !== show(metadata.value) && onSave("metadata.language", e.currentTarget.value.trim())}
+                onBlur={(e) =>
+                  e.currentTarget.value.trim() !== show(metadata.value) &&
+                  onSave("metadata.language", e.currentTarget.value.trim())
+                }
               />
             </LanguageRow>
           )}
@@ -357,7 +381,9 @@ export function LanguageSection({ rows, onSave }: { rows: Record<string, Row | u
               label={t("Interface language")}
               settingKey="ui.default_locale"
               row={ui}
-              description={t("Used when a user picks Automatic and their browser asks for no language Mydia has.")}
+              description={t(
+                "Used when a user picks Automatic and their browser asks for no language Mydia has.",
+              )}
             >
               <select
                 id="language-ui-language"

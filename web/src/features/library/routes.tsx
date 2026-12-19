@@ -12,7 +12,11 @@ import { ImportPage } from "./ImportPage";
 import { ListingPage } from "./ListingPage";
 import { type ListingKind, parseParams, restoreSearch, toSearch } from "./listingParams";
 
-type Ctx = { context: { queryClient: QueryClient }; search: Record<string, unknown>; cause: string };
+type Ctx = {
+  context: { queryClient: QueryClient };
+  search: Record<string, unknown>;
+  cause: string;
+};
 
 /**
  * `/movies` and `/tv`. The search is normalised (defaults dropped), and
@@ -73,5 +77,10 @@ export const libraryRoutes = (parent: AnyRoute) => [
     beforeLoad: requireAuth("admin"),
     component: AdminStorageBackendsPage,
   }),
-  createRoute({ getParentRoute: () => parent, path: "/admin/trash", beforeLoad: requireAuth("admin"), component: AdminTrashPage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/admin/trash",
+    beforeLoad: requireAuth("admin"),
+    component: AdminTrashPage,
+  }),
 ];

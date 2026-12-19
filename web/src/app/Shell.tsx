@@ -114,7 +114,12 @@ function MobileDock({ me, current }: { me: User; current: string }) {
         <>
           <DockLink path="/movies" current={current} icon="hero-film" label={t("Movies")} />
           <DockLink path="/tv" current={current} icon="hero-tv" label={t("TV")} />
-          <DockLink path="/downloads" current={current} icon="hero-arrow-down-tray" label={t("Downloads")} />
+          <DockLink
+            path="/downloads"
+            current={current}
+            icon="hero-arrow-down-tray"
+            label={t("Downloads")}
+          />
         </>
       )}
     </nav>
@@ -204,7 +209,11 @@ export function Shell() {
         </div>
 
         <div className="drawer-side z-40">
-          <label htmlFor="main-drawer" aria-label={t("Close sidebar")} className="drawer-overlay"></label>
+          <label
+            htmlFor="main-drawer"
+            aria-label={t("Close sidebar")}
+            className="drawer-overlay"
+          ></label>
           <Sidebar me={me.data} counts={counts} flags={flags} pluginPages={pluginPages} />
         </div>
       </div>

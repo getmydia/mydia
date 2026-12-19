@@ -74,7 +74,9 @@ export function LoginPage() {
       <h2 id="login-heading" className="card-title text-2xl font-bold">
         {t("Sign In")}
       </h2>
-      <p className="mb-4 text-sm text-base-content/70">{t("Sign in with your username and password.")}</p>
+      <p className="mb-4 text-sm text-base-content/70">
+        {t("Sign in with your username and password.")}
+      </p>
 
       {shown && (
         <div role="alert" className="alert alert-error mb-4">
@@ -145,7 +147,9 @@ export function LoginPage() {
 
       {bootstrap.data?.oidc_enabled && (
         <>
-          {localEnabled && <div className="divider">{t.pt("divider between login options", "OR")}</div>}
+          {localEnabled && (
+            <div className="divider">{t.pt("divider between login options", "OR")}</div>
+          )}
           <div className="text-center">
             <a href="/auth/oidc" className="btn btn-outline btn-secondary w-full">
               {t("Log in with OIDC")}

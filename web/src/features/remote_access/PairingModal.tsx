@@ -12,7 +12,8 @@ import { type Claim, devicesKey, statusKey } from "./queries";
 /** Mirrors the claim lifetime of `Claims::generate`; the countdown ring is a share of it. */
 const CLAIM_LIFETIME_SECONDS = 300;
 
-const countdownPercent = (seconds: number) => (seconds <= 0 ? 0 : Math.min(100, Math.round((seconds / CLAIM_LIFETIME_SECONDS) * 100)));
+const countdownPercent = (seconds: number) =>
+  seconds <= 0 ? 0 : Math.min(100, Math.round((seconds / CLAIM_LIFETIME_SECONDS) * 100));
 
 function formatCountdown(t: ReturnType<typeof useT>, seconds: number): string {
   if (seconds <= 0) return t("Expired");
@@ -51,7 +52,8 @@ function Qr({ claim }: { claim: Claim }) {
 }
 
 function errorText(t: ReturnType<typeof useT>, status: number): string {
-  if (status === 403) return t("Remote access is turned off on this server. Ask an administrator to turn it on.");
+  if (status === 403)
+    return t("Remote access is turned off on this server. Ask an administrator to turn it on.");
   if (status === 503) return t("P2P service is still starting up. Please try again in a moment.");
   if (status === 429) return t("Too many requests. Please wait a minute and try again.");
   return t("Could not connect to the relay service. Check your connection and try again.");
@@ -101,7 +103,9 @@ export function PairingModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const remaining = claim ? Math.max(0, Math.ceil((new Date(claim.expires_at).getTime() - now) / 1000)) : 0;
+  const remaining = claim
+    ? Math.max(0, Math.ceil((new Date(claim.expires_at).getTime() - now) / 1000))
+    : 0;
   useEffect(() => {
     if (!claim) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -136,7 +140,9 @@ export function PairingModal({
           </span>
           <span>
             <span className="block text-lg font-semibold">{t("Pair a new device")}</span>
-            <span className="block text-sm font-normal text-base-content/50">{t("Open the Mydia app to connect")}</span>
+            <span className="block text-sm font-normal text-base-content/50">
+              {t("Open the Mydia app to connect")}
+            </span>
           </span>
         </span>
       }
@@ -148,7 +154,9 @@ export function PairingModal({
           {claim.relay_registered && (
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-base-300" />
-              <span className="text-xs uppercase tracking-wider text-base-content/40">{t("or enter code")}</span>
+              <span className="text-xs uppercase tracking-wider text-base-content/40">
+                {t("or enter code")}
+              </span>
               <div className="h-px flex-1 bg-base-300" />
             </div>
           )}
@@ -176,11 +184,17 @@ export function PairingModal({
                   <span className="text-success">{t("Ready for pairing")}</span>
                 </div>
                 <p className="mt-2 text-xs text-base-content/50">
-                  {t("Typing the code needs a recent player. On an older one, scan the QR instead.")}
+                  {t(
+                    "Typing the code needs a recent player. On an older one, scan the QR instead.",
+                  )}
                 </p>
               </>
             ) : (
-              <div id="pairing-relay-warning" role="alert" className="alert alert-warning alert-soft alert-vertical mx-auto max-w-sm gap-2">
+              <div
+                id="pairing-relay-warning"
+                role="alert"
+                className="alert alert-warning alert-soft alert-vertical mx-auto max-w-sm gap-2"
+              >
                 <div className="flex items-center gap-2">
                   <Hero name="exclamation-triangle" className="w-5 h-5" />
                   <span className="text-sm font-medium">{t("Typed code unavailable")}</span>
@@ -197,7 +211,13 @@ export function PairingModal({
             <div className="flex items-center gap-3">
               <div
                 className={`radial-progress text-xs ${warm ? "text-success" : "text-warning"}`}
-                style={{ "--value": countdownPercent(remaining), "--size": "2.5rem", "--thickness": "3px" } as React.CSSProperties}
+                style={
+                  {
+                    "--value": countdownPercent(remaining),
+                    "--size": "2.5rem",
+                    "--thickness": "3px",
+                  } as React.CSSProperties
+                }
                 role="progressbar"
                 aria-valuenow={countdownPercent(remaining)}
                 aria-label={t("Expires in")}
@@ -206,7 +226,10 @@ export function PairingModal({
               </div>
               <div className="text-sm">
                 <span className="text-base-content/60">{t("Expires in")}</span>
-                <span id="claim-countdown" className={`ml-1 font-mono font-semibold ${warm ? "" : "text-warning"}`}>
+                <span
+                  id="claim-countdown"
+                  className={`ml-1 font-mono font-semibold ${warm ? "" : "text-warning"}`}
+                >
                   {formatCountdown(t, remaining)}
                 </span>
               </div>

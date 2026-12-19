@@ -29,21 +29,35 @@ test("sidebar_shows_admin_hubs_for_admin", async () => {
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/health": HEALTH,
     "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
-    "GET /api/v1/requests/stats": { body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] } },
+    "GET /api/v1/requests/stats": {
+      body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] },
+    },
     "GET /api/v1/library/import/pending": { body: { pending: 1 } },
     "GET /api/v1/downloads/": { body: { data: [] } },
   });
   renderApp("/admin/trash");
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
   expect(within(nav).getByText("Admin")).toBeInTheDocument();
-  expect(within(nav).getByRole("link", { name: "Configuration" })).toHaveAttribute("href", "/admin/quality");
-  expect(within(nav).getByRole("link", { name: "System" })).toHaveAttribute("href", "/admin/status");
+  expect(within(nav).getByRole("link", { name: "Configuration" })).toHaveAttribute(
+    "href",
+    "/admin/quality",
+  );
+  expect(within(nav).getByRole("link", { name: "System" })).toHaveAttribute(
+    "href",
+    "/admin/status",
+  );
   const administration = await within(nav).findByRole("link", { name: "Administration 2" });
   expect(administration).toHaveAttribute("href", "/admin/requests");
   // The hub holding the current page is active.
   expect(administration).toHaveClass("menu-active");
-  expect(await within(nav).findByRole("link", { name: "Import 1" })).toHaveAttribute("href", "/import");
-  expect(within(nav).getByRole("link", { name: "Import Lists" })).toHaveAttribute("href", "/admin/import-lists");
+  expect(await within(nav).findByRole("link", { name: "Import 1" })).toHaveAttribute(
+    "href",
+    "/import",
+  );
+  expect(within(nav).getByRole("link", { name: "Import Lists" })).toHaveAttribute(
+    "href",
+    "/admin/import-lists",
+  );
   // Hub pages are tabs on the page, not sidebar links.
   expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Player" })).toHaveAttribute("href", "/player");
@@ -61,7 +75,9 @@ test("player_off_hides_player_entry_points", async () => {
   });
   renderApp("/");
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
+  );
   expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
 });
@@ -74,7 +90,10 @@ test("guest_sees_my_requests_and_request_dock", async () => {
   });
   renderApp("/");
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  expect(within(nav).getByRole("link", { name: "My Requests" })).toHaveAttribute("href", "/requests");
+  expect(within(nav).getByRole("link", { name: "My Requests" })).toHaveAttribute(
+    "href",
+    "/requests",
+  );
   const dock = document.getElementById("mobile-dock")!;
   expect(within(dock).getByRole("link", { name: "Requests" })).toHaveAttribute("href", "/requests");
   expect(within(dock).queryByRole("link", { name: "Movies" })).not.toBeInTheDocument();
@@ -125,7 +144,12 @@ test("applies_user_theme_and_locale", async () => {
     "GET /api/v1/accounts/me": {
       body: {
         ...user(),
-        preferences: { theme: "light", light_theme: "nord", dark_theme: "dracula", radius: "sharp" },
+        preferences: {
+          theme: "light",
+          light_theme: "nord",
+          dark_theme: "dracula",
+          radius: "sharp",
+        },
       },
     },
     "GET /api/v1/health": HEALTH,

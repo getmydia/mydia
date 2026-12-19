@@ -202,14 +202,19 @@ function perValue(
   newValues: string[] | undefined,
   labelFor: (value: string) => string,
 ): Entry[] {
-  return list.map((value) => [group, { label: labelFor(value), isNew: newValues !== undefined && newValues.includes(value) }]);
+  return list.map((value) => [
+    group,
+    { label: labelFor(value), isNew: newValues !== undefined && newValues.includes(value) },
+  ]);
 }
 
 function eventLine(events: string[], kind: "reacts" | "also_reacts", isNew: boolean): Entry[] {
   if (events.length === 0) return [];
   const phrases = joinAnd(events.map(eventPhrase));
   const label =
-    kind === "reacts" ? t("reacts to %{events}", { events: phrases }) : t("also reacts to %{events}", { events: phrases });
+    kind === "reacts"
+      ? t("reacts to %{events}", { events: phrases })
+      : t("also reacts to %{events}", { events: phrases });
   return [["also", { label, isNew }]];
 }
 
@@ -219,7 +224,9 @@ function entriesFor(cls: string, payload: unknown, newValues: string[] | undefin
     case "net:http":
       return perValue("talks_to", list, newValues, (value) => value);
     case "net:private":
-      return perValue("talks_to", list, newValues, (value) => t("%{host} (private network)", { host: value }));
+      return perValue("talks_to", list, newValues, (value) =>
+        t("%{host} (private network)", { host: value }),
+      );
     case "data:read":
       return perValue("can_see", list, newValues, dataLabel);
     case "data:search":
@@ -233,8 +240,10 @@ function entriesFor(cls: string, payload: unknown, newValues: string[] | undefin
     case "surfaces:shelf":
       return flag("adds", t("Suggestions on each person's Home page"), newValues);
     case "events:subscribe": {
-      const added = newValues === undefined ? [] : list.filter((value) => newValues.includes(value));
-      const kept = newValues === undefined ? list : list.filter((value) => !newValues.includes(value));
+      const added =
+        newValues === undefined ? [] : list.filter((value) => newValues.includes(value));
+      const kept =
+        newValues === undefined ? list : list.filter((value) => !newValues.includes(value));
       const addedKind = kept.length === 0 ? "reacts" : "also_reacts";
       return [...eventLine(kept, "reacts", false), ...eventLine(added, addedKind, true)];
     }
@@ -288,7 +297,12 @@ export function capabilitySummary(
   for (const group of GROUP_ORDER) {
     const lines = ordered.filter(([key]) => key === group.key).map(([, line]) => line);
     if (lines.length > 0) {
-      groups.push({ key: group.key, title: groupTitle(group.key), emphasized: group.emphasized, lines });
+      groups.push({
+        key: group.key,
+        title: groupTitle(group.key),
+        emphasized: group.emphasized,
+        lines,
+      });
     }
   }
   const also = ordered.filter(([key]) => key === "also").map(([, line]) => line);
@@ -302,11 +316,16 @@ export function newCapabilityCount(summary: CapSummary): number {
 
 export function flatCapabilityLabels(capabilities: unknown): string {
   const summary = capabilitySummary(capabilities);
-  const labels = [...summary.groups.flatMap((group) => group.lines), ...summary.also].map((line) => line.label);
+  const labels = [...summary.groups.flatMap((group) => group.lines), ...summary.also].map(
+    (line) => line.label,
+  );
   return labels.join(", ");
 }
 
-export function originBadge(origin: string, sourceName: string | null): { label: string; cls: string } {
+export function originBadge(
+  origin: string,
+  sourceName: string | null,
+): { label: string; cls: string } {
   switch (origin) {
     case "bundled":
       return { label: t("Bundled"), cls: "badge-ghost" };
@@ -335,7 +354,11 @@ export function pluginToggleLabel(enabled: boolean): string {
 }
 
 export function shelfFailureSummary(failing: number): string {
-  return nt("Suggestions failing for %{count} person", "Suggestions failing for %{count} people", failing);
+  return nt(
+    "Suggestions failing for %{count} person",
+    "Suggestions failing for %{count} people",
+    failing,
+  );
 }
 
 export function shelfFailureText(failing: number, lastError: string | null): string {
@@ -346,7 +369,11 @@ export function shelfFailureText(failing: number, lastError: string | null): str
   return t("%{summary}: %{message}...", { summary, message: message.slice(0, 160) });
 }
 
-export function removeConfirmText(name: string, multiInstance: boolean, instanceCount: number): string {
+export function removeConfirmText(
+  name: string,
+  multiInstance: boolean,
+  instanceCount: number,
+): string {
   if (multiInstance && instanceCount > 0) {
     return npt(
       "",

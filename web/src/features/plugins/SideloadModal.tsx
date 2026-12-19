@@ -27,7 +27,8 @@ export function SideloadModal({
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (input: { manifest: unknown; wasm_base64?: string; approve: boolean }) => installSideload(input),
+    mutationFn: (input: { manifest: unknown; wasm_base64?: string; approve: boolean }) =>
+      installSideload(input),
     onSuccess: (activation) => {
       void queryClient.invalidateQueries({ queryKey: pluginsKeys.installed });
       onSideloaded(activation);
@@ -47,7 +48,11 @@ export function SideloadModal({
       setError(t("The manifest is not valid JSON"));
       return;
     }
-    mutation.mutate({ manifest: parsed, approve, ...(wasmBase64 ? { wasm_base64: wasmBase64 } : {}) });
+    mutation.mutate({
+      manifest: parsed,
+      approve,
+      ...(wasmBase64 ? { wasm_base64: wasmBase64 } : {}),
+    });
   };
 
   return (

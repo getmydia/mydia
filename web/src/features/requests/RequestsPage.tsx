@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { AppLink } from "../small_admin/kit";
 import { Hero } from "../small_admin/Hero";
+import { AppLink } from "../small_admin/kit";
 import { useTimeDisplay } from "../small_admin/timeDisplay";
-import { type MediaRequestView, type StatusFilter, myRequestsQuery } from "./api";
+import { type MediaRequestView, myRequestsQuery, type StatusFilter } from "./api";
 import {
-  RequestDetailModal,
   formatRequestDate,
   isDetailable,
   mediaTypeLabel,
+  RequestDetailModal,
   requestPosterSrc,
   statusBadgeClass,
   statusLabel,
@@ -45,7 +45,13 @@ export function RequestsPage() {
   const items = requests.data ?? [];
 
   const tabLabel = (tab: StatusFilter) =>
-    tab === "all" ? t("All") : tab === "pending" ? t("Pending") : tab === "approved" ? t("Approved") : t("Rejected");
+    tab === "all"
+      ? t("All")
+      : tab === "pending"
+        ? t("Pending")
+        : tab === "approved"
+          ? t("Approved")
+          : t("Rejected");
 
   return (
     <div>
@@ -80,7 +86,9 @@ export function RequestsPage() {
         ))}
       </div>
 
-      {requests.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
+      {requests.isPending && (
+        <span className="loading loading-spinner" aria-label={t("Loading...")} />
+      )}
       {requests.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -106,12 +114,19 @@ export function RequestsPage() {
       {items.length > 0 && (
         <div id="my-requests-list" className="space-y-4">
           {items.map((request) => (
-            <RequestCard key={request.id} request={request} onSelect={() => setDetailRequest(request)} display={display} />
+            <RequestCard
+              key={request.id}
+              request={request}
+              onSelect={() => setDetailRequest(request)}
+              display={display}
+            />
           ))}
         </div>
       )}
 
-      {detailRequest && <RequestDetailModal request={detailRequest} onClose={() => setDetailRequest(null)} />}
+      {detailRequest && (
+        <RequestDetailModal request={detailRequest} onClose={() => setDetailRequest(null)} />
+      )}
     </div>
   );
 }
@@ -128,7 +143,14 @@ function RequestCard({
   const t = useT();
   const detailable = isDetailable(request);
   const poster = requestPosterSrc(request);
-  const img = <img src={poster} alt="" loading="lazy" className="w-full aspect-[2/3] object-cover bg-base-300" />;
+  const img = (
+    <img
+      src={poster}
+      alt=""
+      loading="lazy"
+      className="w-full aspect-[2/3] object-cover bg-base-300"
+    />
+  );
   return (
     <div className="card bg-base-100 shadow-lg" id={`request-${request.id}`}>
       <div className="card-body">
@@ -155,26 +177,42 @@ function RequestCard({
               ) : (
                 <span>{request.title}</span>
               )}
-              {request.year != null && <span className="text-base-content/70 font-normal">({request.year})</span>}
+              {request.year != null && (
+                <span className="text-base-content/70 font-normal">({request.year})</span>
+              )}
             </h3>
 
             <div className="flex flex-wrap items-center gap-2 mt-1">
-              <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>{statusLabel(t, request.status)}</span>
-              <span className="badge badge-sm badge-ghost">{mediaTypeLabel(t, request.media_type)}</span>
+              <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
+                {statusLabel(t, request.status)}
+              </span>
+              <span className="badge badge-sm badge-ghost">
+                {mediaTypeLabel(t, request.media_type)}
+              </span>
             </div>
 
             <div className="mt-4 space-y-2 text-sm">
               <div className="flex items-center gap-2 text-base-content/70">
                 <Hero name="calendar" className="w-4 h-4" />
-                <span>{t("Requested on %{date}", { date: formatRequestDate(t, request.inserted_at, display) })}</span>
+                <span>
+                  {t("Requested on %{date}", {
+                    date: formatRequestDate(t, request.inserted_at, display),
+                  })}
+                </span>
               </div>
               {request.status === "approved" && (
                 <div className="flex items-start gap-2 text-success">
                   <Hero name="check-circle" className="w-4 h-4 mt-0.5" />
                   <div>
-                    <div>{t("Approved on %{date}", { date: formatRequestDate(t, request.approved_at, display) })}</div>
+                    <div>
+                      {t("Approved on %{date}", {
+                        date: formatRequestDate(t, request.approved_at, display),
+                      })}
+                    </div>
                     {request.admin_notes && (
-                      <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>
+                      <div className="text-xs mt-1">
+                        {t("Admin notes: %{notes}", { notes: request.admin_notes })}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -183,12 +221,20 @@ function RequestCard({
                 <div className="flex items-start gap-2 text-error">
                   <Hero name="x-circle" className="w-4 h-4 mt-0.5" />
                   <div>
-                    <div>{t("Rejected on %{date}", { date: formatRequestDate(t, request.rejected_at, display) })}</div>
+                    <div>
+                      {t("Rejected on %{date}", {
+                        date: formatRequestDate(t, request.rejected_at, display),
+                      })}
+                    </div>
                     {request.rejection_reason && (
-                      <div className="text-xs mt-1">{t("Reason: %{reason}", { reason: request.rejection_reason })}</div>
+                      <div className="text-xs mt-1">
+                        {t("Reason: %{reason}", { reason: request.rejection_reason })}
+                      </div>
                     )}
                     {request.admin_notes && (
-                      <div className="text-xs mt-1">{t("Admin notes: %{notes}", { notes: request.admin_notes })}</div>
+                      <div className="text-xs mt-1">
+                        {t("Admin notes: %{notes}", { notes: request.admin_notes })}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -198,7 +244,8 @@ function RequestCard({
             {request.status === "approved" && request.media_item_id && (
               <div className="card-actions mt-4">
                 <AppLink to={`/media/${request.media_item_id}`} className="btn btn-sm btn-success">
-                  <Hero name="arrow-top-right-on-square" className="w-4 h-4" /> {t("View in Library")}
+                  <Hero name="arrow-top-right-on-square" className="w-4 h-4" />{" "}
+                  {t("View in Library")}
                 </AppLink>
               </div>
             )}

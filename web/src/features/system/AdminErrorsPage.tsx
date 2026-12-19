@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getLocale, useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 
 type ErrorRow = components["schemas"]["ErrorSummary"];
 type ErrorDetail = components["schemas"]["ErrorDetailView"];
@@ -146,7 +146,10 @@ export function AdminErrorsPage() {
       )}
 
       {list.data && (
-        <section aria-label={t("Tracked errors")} className="overflow-x-auto rounded-box bg-base-100 shadow-sm">
+        <section
+          aria-label={t("Tracked errors")}
+          className="overflow-x-auto rounded-box bg-base-100 shadow-sm"
+        >
           <table className="table table-sm">
             <thead>
               <tr>
@@ -177,14 +180,22 @@ export function AdminErrorsPage() {
                   <td>{row.occurrences_count}</td>
                   <td className="text-xs">{fmt(row.last_occurrence_at)}</td>
                   <td>
-                    <span className={`badge badge-sm ${row.status === "resolved" ? "badge-success" : "badge-error"}`}>
+                    <span
+                      className={`badge badge-sm ${row.status === "resolved" ? "badge-success" : "badge-error"}`}
+                    >
                       {row.status === "resolved" ? t("Resolved") : t("Unresolved")}
                     </span>
-                    {row.muted && <span className="badge badge-warning badge-sm ml-1">{t("Muted")}</span>}
+                    {row.muted && (
+                      <span className="badge badge-warning badge-sm ml-1">{t("Muted")}</span>
+                    )}
                   </td>
                   <td>
                     <div className="join flex justify-end">
-                      <button type="button" className="btn btn-ghost btn-xs join-item" onClick={() => setDetail(row)}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs join-item"
+                        onClick={() => setDetail(row)}
+                      >
                         {t("Details")}
                       </button>
                       {row.status === "resolved" ? (
@@ -304,7 +315,9 @@ function ErrorDetailModal({
       <div className="space-y-4">
         <div>
           <div className="text-sm text-base-content/60">{t("Message")}</div>
-          <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-base-300 p-3 text-xs">{error.reason}</pre>
+          <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-base-300 p-3 text-xs">
+            {error.reason}
+          </pre>
         </div>
         <div className="text-sm">
           <span className="text-base-content/60">{t("Source")}: </span>
@@ -316,7 +329,9 @@ function ErrorDetailModal({
           <div className="mb-2 text-sm font-semibold text-base-content/60">
             {t("Occurrences")} ({detail.data?.occurrences_total ?? error.occurrences_count})
           </div>
-          {detail.isPending && <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />}
+          {detail.isPending && (
+            <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
+          )}
           {occurrences.length === 0 && !detail.isPending && (
             <p className="text-sm text-base-content/60">{t("No occurrences recorded")}</p>
           )}
@@ -334,20 +349,40 @@ function ErrorDetailModal({
         </div>
         <div className="modal-action flex-wrap">
           {error.status === "resolved" ? (
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAction("unresolve")}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => onAction("unresolve")}
+            >
               {t("Unresolve")}
             </button>
           ) : (
-            <button type="button" className="btn btn-success btn-sm" disabled={busy} onClick={() => onAction("resolve")}>
+            <button
+              type="button"
+              className="btn btn-success btn-sm"
+              disabled={busy}
+              onClick={() => onAction("resolve")}
+            >
               {t("Resolve")}
             </button>
           )}
           {error.muted ? (
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAction("unmute")}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => onAction("unmute")}
+            >
               {t("Unmute")}
             </button>
           ) : (
-            <button type="button" className="btn btn-warning btn-sm" disabled={busy} onClick={() => onAction("mute")}>
+            <button
+              type="button"
+              className="btn btn-warning btn-sm"
+              disabled={busy}
+              onClick={() => onAction("mute")}
+            >
               {t("Mute")}
             </button>
           )}

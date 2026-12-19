@@ -1,22 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { t as globalT, useT } from "../../i18n";
 import { useMe } from "../../app/auth";
+import { t as globalT, useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AppLink } from "./AdminKit";
-import { HeroIcon } from "./HeroIcon";
 import {
-  type PluginConnectable,
   connectPoll,
   connectStart,
   disconnect,
   listAccountLinks,
   listConnectable,
   listGrants,
+  type PluginConnectable,
   pluginErrorMessage,
   pluginsKeys,
   revokeGrant,
 } from "./api";
+import { HeroIcon } from "./HeroIcon";
 import { pageWriteSurface } from "./presentation";
 
 type ConnectState = {
@@ -72,7 +72,8 @@ export function IntegrationsPage() {
   const accountLinks = useQuery({ queryKey: pluginsKeys.accountLinks, queryFn: listAccountLinks });
   const grants = useQuery({ queryKey: pluginsKeys.grants, queryFn: listGrants });
 
-  const invalidateConnectable = () => queryClient.invalidateQueries({ queryKey: pluginsKeys.connectable });
+  const invalidateConnectable = () =>
+    queryClient.invalidateQueries({ queryKey: pluginsKeys.connectable });
 
   const startMutation = useMutation({
     mutationFn: (pc: PluginConnectable) => connectStart(pc.slug),
@@ -124,7 +125,11 @@ export function IntegrationsPage() {
     const state = connect;
     if (!state || state.error || !state.user_code) return;
     if ((state.expires_at ?? 0) <= Date.now()) {
-      setConnect({ slug: state.slug, name: state.name, error: globalT("The code expired. Please try again.") });
+      setConnect({
+        slug: state.slug,
+        name: state.name,
+        error: globalT("The code expired. Please try again."),
+      });
       return;
     }
     const slug = state.slug;
@@ -150,10 +155,18 @@ export function IntegrationsPage() {
             setPollToken((value) => value + 1);
             break;
           case "expired":
-            setConnect({ slug: current.slug, name: current.name, error: globalT("The code expired. Please try again.") });
+            setConnect({
+              slug: current.slug,
+              name: current.name,
+              error: globalT("The code expired. Please try again."),
+            });
             break;
           case "denied":
-            setConnect({ slug: current.slug, name: current.name, error: globalT("Authorization was denied.") });
+            setConnect({
+              slug: current.slug,
+              name: current.name,
+              error: globalT("Authorization was denied."),
+            });
             break;
           default:
             setPollToken((value) => value + 1);
@@ -176,7 +189,9 @@ export function IntegrationsPage() {
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold">{t("Integrations")}</h1>
-          <p className="mt-1 text-base-content/70">{t("Connect external services to sync your watch history.")}</p>
+          <p className="mt-1 text-base-content/70">
+            {t("Connect external services to sync your watch history.")}
+          </p>
         </div>
       </div>
 
@@ -199,21 +214,34 @@ export function IntegrationsPage() {
               </div>
             )}
 
-            {connectable.isSuccess && accountLinks.isSuccess && items.length === 0 && links.length === 0 && (
-              <div id="integrations-empty" className="text-sm text-base-content/60">
-                {isAdmin ? (
-                  <>
-                    <p>{t("No integrations yet. Install a plugin that connects to a service.")}</p>
-                    <AppLink id="integrations-browse-plugins" to="/admin/plugins" className="btn btn-sm btn-outline mt-2">
-                      <HeroIcon name="puzzle-piece" className="w-4 h-4" />
-                      {t("Browse plugins")}
-                    </AppLink>
-                  </>
-                ) : (
-                  <p>{t("No integrations are available yet. Ask your administrator to install one.")}</p>
-                )}
-              </div>
-            )}
+            {connectable.isSuccess &&
+              accountLinks.isSuccess &&
+              items.length === 0 &&
+              links.length === 0 && (
+                <div id="integrations-empty" className="text-sm text-base-content/60">
+                  {isAdmin ? (
+                    <>
+                      <p>
+                        {t("No integrations yet. Install a plugin that connects to a service.")}
+                      </p>
+                      <AppLink
+                        id="integrations-browse-plugins"
+                        to="/admin/plugins"
+                        className="btn btn-sm btn-outline mt-2"
+                      >
+                        <HeroIcon name="puzzle-piece" className="w-4 h-4" />
+                        {t("Browse plugins")}
+                      </AppLink>
+                    </>
+                  ) : (
+                    <p>
+                      {t(
+                        "No integrations are available yet. Ask your administrator to install one.",
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
 
             {items.map((pc, index) => {
               const state = connect && connect.slug === pc.slug ? connect : null;
@@ -229,12 +257,19 @@ export function IntegrationsPage() {
                   </p>
 
                   {state?.error ? (
-                    <div id={`plugin-conn-error-${pc.slug}`} role="alert" className="alert alert-error">
+                    <div
+                      id={`plugin-conn-error-${pc.slug}`}
+                      role="alert"
+                      className="alert alert-error"
+                    >
                       <HeroIcon name="exclamation-circle" className="w-5 h-5" />
                       <span>{state.error}</span>
                     </div>
                   ) : state?.user_code ? (
-                    <div id={`plugin-conn-pending-${pc.slug}`} className="space-y-3 rounded-lg bg-base-200 p-4 text-center">
+                    <div
+                      id={`plugin-conn-pending-${pc.slug}`}
+                      className="space-y-3 rounded-lg bg-base-200 p-4 text-center"
+                    >
                       <p className="text-sm text-base-content/70">
                         {t("Go to the following URL and enter the code below:")}
                       </p>
@@ -257,12 +292,19 @@ export function IntegrationsPage() {
                         <span className="loading loading-spinner loading-xs" />
                         {t("Waiting for authorization...")}
                       </div>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConnect(null)}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setConnect(null)}
+                      >
                         {t("Cancel")}
                       </button>
                     </div>
                   ) : pc.connection && pc.connection.status === "active" ? (
-                    <div id={`plugin-conn-connected-${pc.slug}`} className="flex items-center justify-between">
+                    <div
+                      id={`plugin-conn-connected-${pc.slug}`}
+                      className="flex items-center justify-between"
+                    >
                       <span className="badge badge-success gap-1">
                         <HeroIcon name="check-circle" className="w-3 h-3" />
                         {t("Connected")}
@@ -276,7 +318,10 @@ export function IntegrationsPage() {
                       </button>
                     </div>
                   ) : pc.connection && pc.connection.status === "error" ? (
-                    <div id={`plugin-conn-errored-${pc.slug}`} className="flex items-center justify-between">
+                    <div
+                      id={`plugin-conn-errored-${pc.slug}`}
+                      className="flex items-center justify-between"
+                    >
                       <span className="badge badge-error gap-1">
                         <HeroIcon name="exclamation-triangle" className="w-3 h-3" />
                         {t("Needs reconnect")}
@@ -311,13 +356,21 @@ export function IntegrationsPage() {
               <div id="account-links" className="space-y-2">
                 <h3 className="font-semibold">{t("Linked accounts")}</h3>
                 <p className="text-sm text-base-content/70">
-                  {t("An administrator linked these accounts to you. Watch history syncs for each of them.")}
+                  {t(
+                    "An administrator linked these accounts to you. Watch history syncs for each of them.",
+                  )}
                 </p>
                 <ul className="divide-y divide-base-200">
                   {links.map((link) => (
-                    <li key={link.id} id={`account-link-${link.id}`} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <li
+                      key={link.id}
+                      id={`account-link-${link.id}`}
+                      className="flex items-center justify-between gap-2 py-2 text-sm"
+                    >
                       <span>
-                        <span className="font-medium">{link.external_username || link.external_user_id}</span>{" "}
+                        <span className="font-medium">
+                          {link.external_username || link.external_user_id}
+                        </span>{" "}
                         <span className="text-base-content/60">
                           {t("on %{plugin}", { plugin: link.plugin_slug })}
                         </span>
@@ -344,7 +397,11 @@ export function IntegrationsPage() {
             </p>
             <ul className="divide-y divide-base-300">
               {grantList.map((grant) => (
-                <li key={grant.id} id={`plugin-grant-${grant.id}`} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                <li
+                  key={grant.id}
+                  id={`plugin-grant-${grant.id}`}
+                  className="flex flex-wrap items-center gap-3 py-2 text-sm"
+                >
                   <span className="font-medium">{grant.plugin_slug}</span>
                   <span className="flex-1">{pageWriteSurface(grant.surface)}</span>
                   <span className="badge badge-ghost badge-sm">{t("Always")}</span>
@@ -365,10 +422,18 @@ export function IntegrationsPage() {
       )}
 
       {disconnectTarget && (
-        <Modal id="disconnect-confirm" title={t("Disconnect")} onClose={() => setDisconnectTarget(null)}>
+        <Modal
+          id="disconnect-confirm"
+          title={t("Disconnect")}
+          onClose={() => setDisconnectTarget(null)}
+        >
           <p className="text-sm">{t("Disconnect %{name}?", { name: disconnectTarget.name })}</p>
           <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className="btn btn-ghost" onClick={() => setDisconnectTarget(null)}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setDisconnectTarget(null)}
+            >
               {t("Cancel")}
             </button>
             <button

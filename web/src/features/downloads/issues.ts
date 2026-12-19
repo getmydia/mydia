@@ -1,12 +1,18 @@
 import type { DownloadView } from "./api";
-import { type Translate, displayTitle } from "./format";
+import { displayTitle, type Translate } from "./format";
 
 /**
  * The kinds `DownloadsLive.IssueList` classifies downloads into, in chip order.
  * `needs_matching` (client torrents with no download row) is absent: the client
  * scan that produces them is not ported.
  */
-export const ISSUE_KINDS = ["unresolved", "import_failed", "download_failed", "missing", "removal_failed"] as const;
+export const ISSUE_KINDS = [
+  "unresolved",
+  "import_failed",
+  "download_failed",
+  "missing",
+  "removal_failed",
+] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
 
 export function parseIssueKind(value: string | null | undefined): IssueKind | null {
@@ -49,7 +55,11 @@ export function issueKind(download: DownloadView): IssueKind | null {
  * re-matched as a unit.
  */
 export function rematchEligible(download: DownloadView): boolean {
-  return download.imported_at != null && download.match_status == null && download.rematch_eligible === true;
+  return (
+    download.imported_at != null &&
+    download.match_status == null &&
+    download.rematch_eligible === true
+  );
 }
 
 export type Issue = {
@@ -74,9 +84,13 @@ function reasonFor(t: Translate, kind: IssueKind, download: DownloadView): strin
         error: download.removal_error ?? "",
       });
     case "import_failed":
-      return t("Import failed: %{error}", { error: download.import_last_error ?? t("unknown error") });
+      return t("Import failed: %{error}", {
+        error: download.import_last_error ?? t("unknown error"),
+      });
     case "download_failed":
-      return t("Download failed: %{error}", { error: download.error_message ?? t("unknown error") });
+      return t("Download failed: %{error}", {
+        error: download.error_message ?? t("unknown error"),
+      });
     case "missing":
       return t("Removed from client");
   }
@@ -111,7 +125,10 @@ export function buildIssues(t: Translate, downloads: DownloadView[]): Issue[] {
 }
 
 export function issueCounts(issues: Issue[]): Record<IssueKind, number> {
-  const counts = Object.fromEntries(ISSUE_KINDS.map((kind) => [kind, 0])) as Record<IssueKind, number>;
+  const counts = Object.fromEntries(ISSUE_KINDS.map((kind) => [kind, 0])) as Record<
+    IssueKind,
+    number
+  >;
   for (const issue of issues) counts[issue.kind] += 1;
   return counts;
 }
@@ -123,7 +140,9 @@ export function matchesQuery(fields: (string | null)[], q: string | null): boole
 }
 
 /** `Downloads.removed_client_groups/0`: orphaned rows (`no_client`) grouped by the client they name. */
-export function removedClientGroups(downloads: DownloadView[]): { client: string; count: number }[] {
+export function removedClientGroups(
+  downloads: DownloadView[],
+): { client: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const download of downloads) {
     if (download.import_failure_reason === "no_client" && download.download_client) {
@@ -137,5 +156,10 @@ export function removedClientGroups(downloads: DownloadView[]): { client: string
 
 /** `ListView.slugify/1`: a DOM-id-safe slug for an operator-supplied client name. */
 export function slugify(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "client";
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "client"
+  );
 }

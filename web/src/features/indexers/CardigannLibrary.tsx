@@ -4,9 +4,9 @@ import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
+  configureDefinition,
   type IndexerCardigannDefinition,
   type IndexerCardigannTestResult,
-  configureDefinition,
   testDefinition,
 } from "./api";
 import {
@@ -45,8 +45,7 @@ export function LibraryBrowserModal({
 
   const all = definitions ?? [];
   const languages = useMemo(
-    () =>
-      [...new Set(all.map((d) => d.language).filter((l): l is string => Boolean(l)))].sort(),
+    () => [...new Set(all.map((d) => d.language).filter((l): l is string => Boolean(l)))].sort(),
     [all],
   );
   const filtered = useMemo(() => {
@@ -64,7 +63,8 @@ export function LibraryBrowserModal({
     });
   }, [all, filterType, filterLanguage, filterAdded, search]);
 
-  const hasFilters = search !== "" || filterType !== "all" || filterLanguage !== "all" || filterAdded !== "all";
+  const hasFilters =
+    search !== "" || filterType !== "all" || filterLanguage !== "all" || filterAdded !== "all";
 
   return (
     <Modal
@@ -161,7 +161,9 @@ export function LibraryBrowserModal({
         <p className="py-6 text-center text-sm text-base-content/70">
           {hasFilters
             ? t("No indexers match your filters. Try adjusting your search criteria.")
-            : t('No indexer definitions available. Click "Sync Library" to fetch indexers from the repository.')}
+            : t(
+                'No indexer definitions available. Click "Sync Library" to fetch indexers from the repository.',
+              )}
         </p>
       )}
       {filtered.length > 0 && (
@@ -175,7 +177,9 @@ export function LibraryBrowserModal({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{definition.name}</span>
-                  <span className={`badge badge-sm badge-outline ${libraryTypeBadgeClass(definition.type)}`}>
+                  <span
+                    className={`badge badge-sm badge-outline ${libraryTypeBadgeClass(definition.type)}`}
+                  >
                     {libraryTypeLabel(t, definition.type)}
                   </span>
                   {definition.language && (
@@ -310,7 +314,12 @@ export function DefinitionConfigModal({
     .join(" / ");
 
   return (
-    <Modal id="library-indexer-config-modal" title={t("Configure %{name}", { name: definition.name })} subtitle={subtitle} onClose={onClose}>
+    <Modal
+      id="library-indexer-config-modal"
+      title={t("Configure %{name}", { name: definition.name })}
+      subtitle={subtitle}
+      onClose={onClose}
+    >
       <div role="note" className="alert mb-4">
         <Icon name="information-circle" className="h-5 w-5 shrink-0" />
         <span className="text-sm">
@@ -357,11 +366,12 @@ export function DefinitionConfigModal({
             />
             <div>
               <div className="font-medium">{testResult.message}</div>
-              {testResult.response_time_ms !== null && testResult.response_time_ms !== undefined && (
-                <div className="text-sm opacity-80">
-                  {t("Response time: %{ms}ms", { ms: testResult.response_time_ms })}
-                </div>
-              )}
+              {testResult.response_time_ms !== null &&
+                testResult.response_time_ms !== undefined && (
+                  <div className="text-sm opacity-80">
+                    {t("Response time: %{ms}ms", { ms: testResult.response_time_ms })}
+                  </div>
+                )}
               {testResult.error && <div className="text-sm opacity-80">{testResult.error}</div>}
             </div>
           </div>
@@ -390,7 +400,11 @@ export function DefinitionConfigModal({
               </>
             )}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={configure.isPending || test.isPending}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={configure.isPending || test.isPending}
+          >
             {t("Save")}
           </button>
         </div>

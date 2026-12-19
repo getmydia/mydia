@@ -16,7 +16,7 @@ import {
   RowAction,
   RowActions,
 } from "../small_admin/kit";
-import { type RemoteConfig, configKey, configQuery, statusKey, statusQuery } from "./queries";
+import { configKey, configQuery, type RemoteConfig, statusKey, statusQuery } from "./queries";
 
 type T = ReturnType<typeof useT>;
 type Update = components["schemas"]["ConfigUpdate"];
@@ -32,9 +32,21 @@ class UpdateFailure extends Error {
 }
 
 const connectionTypeLabel = (t: T, kind: string | null | undefined) =>
-  kind === "direct" ? t.pt("connection type", "Direct") : kind === "relay" ? t.pt("connection type", "Relay") : kind === "mixed" ? t.pt("connection type", "Mixed") : null;
+  kind === "direct"
+    ? t.pt("connection type", "Direct")
+    : kind === "relay"
+      ? t.pt("connection type", "Relay")
+      : kind === "mixed"
+        ? t.pt("connection type", "Mixed")
+        : null;
 const connectionTypeClass = (kind: string | null | undefined) =>
-  kind === "direct" ? "text-success font-medium" : kind === "relay" ? "text-warning font-medium" : kind === "mixed" ? "text-primary font-medium" : "";
+  kind === "direct"
+    ? "text-success font-medium"
+    : kind === "relay"
+      ? "text-warning font-medium"
+      : kind === "mixed"
+        ? "text-primary font-medium"
+        : "";
 
 /** `:erlang.phash2/1` stand-in: a stable DOM id suffix for a URL. */
 function urlKey(url: string): number {
@@ -47,7 +59,15 @@ function sourceOf(source: string): "env" | "database" | "yaml" | "default" {
   return source === "env" || source === "database" || source === "yaml" ? source : "default";
 }
 
-function DirectUrlModal({ onClose, onAdd, busy }: { onClose: () => void; onAdd: (url: string) => void; busy: boolean }) {
+function DirectUrlModal({
+  onClose,
+  onAdd,
+  busy,
+}: {
+  onClose: () => void;
+  onAdd: (url: string) => void;
+  busy: boolean;
+}) {
   const t = useT();
   const [url, setUrl] = useState("");
   const submit = (e: FormEvent) => {
@@ -84,7 +104,15 @@ function DirectUrlModal({ onClose, onAdd, busy }: { onClose: () => void; onAdd: 
   );
 }
 
-function RelayForm({ config, save, busy }: { config: RemoteConfig; save: (urls: string[]) => void; busy: boolean }) {
+function RelayForm({
+  config,
+  save,
+  busy,
+}: {
+  config: RemoteConfig;
+  save: (urls: string[]) => void;
+  busy: boolean;
+}) {
   const t = useT();
   const locked = config.relay_urls_source === "env";
   const [value, setValue] = useState(config.relay_urls.join(", "));
@@ -147,8 +175,12 @@ export function AdminRemoteAccessPage() {
     mutationFn: async (body: Update): Promise<RemoteConfig> => {
       const { data, error, response } = await api.PUT("/api/v1/remote-access/config", { body });
       if (!data) {
-        const detail = (error as { details?: { relay_urls?: string[] } } | undefined)?.details?.relay_urls?.[0];
-        throw new UpdateFailure(response.status, detail?.match(/^(.*) is not an https URL$/)?.[1] ?? null);
+        const detail = (error as { details?: { relay_urls?: string[] } } | undefined)?.details
+          ?.relay_urls?.[0];
+        throw new UpdateFailure(
+          response.status,
+          detail?.match(/^(.*) is not an https URL$/)?.[1] ?? null,
+        );
       }
       return data;
     },
@@ -169,7 +201,11 @@ export function AdminRemoteAccessPage() {
         const f = e instanceof UpdateFailure ? e : null;
         setFlash({
           kind: "error",
-          text: f?.badUrl ? t("%{url} is not an https URL.", { url: f.badUrl }) : f?.status === 403 ? locked : failed,
+          text: f?.badUrl
+            ? t("%{url} is not an https URL.", { url: f.badUrl })
+            : f?.status === 403
+              ? locked
+              : failed,
         });
       },
     });
@@ -203,7 +239,10 @@ export function AdminRemoteAccessPage() {
                   enabled && pairingAvailable ? "bg-success/15" : "bg-base-300"
                 }`}
               >
-                <Hero name="signal" className={`w-5 h-5 ${enabled && pairingAvailable ? "text-success" : "opacity-50"}`} />
+                <Hero
+                  name="signal"
+                  className={`w-5 h-5 ${enabled && pairingAvailable ? "text-success" : "opacity-50"}`}
+                />
               </div>
               <div>
                 <div className="font-semibold">{t("Allow player connections")}</div>
@@ -239,19 +278,30 @@ export function AdminRemoteAccessPage() {
           </div>
           {locked && (
             <p id="remote-access-env-note" className="text-xs text-base-content/60">
-              {t("Set by %{var}. Remove the variable to change it here.", { var: "ENABLE_REMOTE_ACCESS" })}
+              {t("Set by %{var}. Remove the variable to change it here.", {
+                var: "ENABLE_REMOTE_ACCESS",
+              })}
             </p>
           )}
 
           {enabled ? (
             <>
               <div className="space-y-3">
-                <div id="p2p-status" className="flex flex-col gap-2 p-4 bg-base-200 rounded-box border border-base-300">
+                <div
+                  id="p2p-status"
+                  className="flex flex-col gap-2 p-4 bg-base-200 rounded-box border border-base-300"
+                >
                   <div className="flex items-center gap-3">
-                    <div className={`w-3 h-3 rounded-full shrink-0 ${pairingAvailable ? "bg-success" : "bg-warning animate-pulse"}`} />
+                    <div
+                      className={`w-3 h-3 rounded-full shrink-0 ${pairingAvailable ? "bg-success" : "bg-warning animate-pulse"}`}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-sm">
-                        {pairingAvailable ? t("P2P Online") : running ? t("P2P Connecting...") : t("P2P Starting...")}
+                        {pairingAvailable
+                          ? t("P2P Online")
+                          : running
+                            ? t("P2P Connecting...")
+                            : t("P2P Starting...")}
                       </div>
                       <div className="text-xs text-base-content/50">
                         {c.relay_connected ? (
@@ -262,11 +312,15 @@ export function AdminRemoteAccessPage() {
                         {peers > 0 && (
                           <>
                             <span className="mx-1">·</span>
-                            <span>{t.nt("%{count} device online", "%{count} devices online", peers)}</span>
+                            <span>
+                              {t.nt("%{count} device online", "%{count} devices online", peers)}
+                            </span>
                             {connection && (
                               <>
                                 <span className="mx-1">·</span>
-                                <span className={connectionTypeClass(c.connection_type)}>{connection}</span>
+                                <span className={connectionTypeClass(c.connection_type)}>
+                                  {connection}
+                                </span>
                               </>
                             )}
                           </>
@@ -294,7 +348,9 @@ export function AdminRemoteAccessPage() {
                       className="btn btn-ghost btn-xs btn-square opacity-50 hover:opacity-100 shrink-0"
                       title={t("Refresh")}
                       onClick={() => {
-                        void Promise.all([config.refetch(), status.refetch()]).then(() => setFlash({ kind: "info", text: t("Status refreshed") }));
+                        void Promise.all([config.refetch(), status.refetch()]).then(() =>
+                          setFlash({ kind: "info", text: t("Status refreshed") }),
+                        );
                       }}
                     >
                       <Hero name="arrow-path" className="w-3.5 h-3.5" />
@@ -304,7 +360,9 @@ export function AdminRemoteAccessPage() {
                   <div className="flex items-center gap-2 pt-1 border-t border-base-300/50 mt-1">
                     <Hero name="server-stack" className="w-3 h-3 text-base-content/40 shrink-0" />
                     <span className="text-xs text-base-content/40">{t("Relay:")}</span>
-                    <code className="text-xs font-mono text-base-content/50 truncate flex-1">{c.relay_url ?? t("(connecting...)")}</code>
+                    <code className="text-xs font-mono text-base-content/50 truncate flex-1">
+                      {c.relay_url ?? t("(connecting...)")}
+                    </code>
                     <a
                       href="https://www.iroh.computer/"
                       target="_blank"
@@ -324,13 +382,19 @@ export function AdminRemoteAccessPage() {
                 icon="link"
                 count={c.direct_urls.length}
                 actions={
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAdding(true)}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setAdding(true)}
+                  >
                     <Hero name="plus" className="w-4 h-4" /> {t("Add URL")}
                   </button>
                 }
               >
                 <p className="text-xs text-base-content/60">
-                  {t("Direct URLs allow the app to bypass the relay when on the same network for faster streaming.")}
+                  {t(
+                    "Direct URLs allow the app to bypass the relay when on the same network for faster streaming.",
+                  )}
                 </p>
                 <AdminList
                   id="direct-urls-list"
@@ -351,7 +415,9 @@ export function AdminRemoteAccessPage() {
                               setDirect(
                                 c.direct_urls.filter((u) => u !== url),
                                 t("Direct URL removed successfully"),
-                                t("Failed to remove direct URL: %{reason}", { reason: t("unknown error") }),
+                                t("Failed to remove direct URL: %{reason}", {
+                                  reason: t("unknown error"),
+                                }),
                               )
                             }
                           />
@@ -362,7 +428,12 @@ export function AdminRemoteAccessPage() {
                 />
               </AdminSection>
 
-              <AdminSection id="detected-urls" title={t("Auto-detected URLs")} icon="signal" count={c.detected_direct_urls.length}>
+              <AdminSection
+                id="detected-urls"
+                title={t("Auto-detected URLs")}
+                icon="signal"
+                count={c.detected_direct_urls.length}
+              >
                 <AdminList
                   id="detected-urls-list"
                   items={c.detected_direct_urls}
@@ -407,11 +478,19 @@ export function AdminRemoteAccessPage() {
                 <Hero name="light-bulb" className="w-5 h-5 text-primary" />
                 <div className="text-xs">
                   <span className="font-semibold">{t("Tip:")}</span>{" "}
-                  {t("Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}.", {
-                    tailscale: "Tailscale",
-                    example: "http://mydia.tail1234.ts.net:4000",
-                  })}{" "}
-                  <a href="https://tailscale.com" target="_blank" rel="noopener" className="link link-info font-medium">
+                  {t(
+                    "Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}.",
+                    {
+                      tailscale: "Tailscale",
+                      example: "http://mydia.tail1234.ts.net:4000",
+                    },
+                  )}{" "}
+                  <a
+                    href="https://tailscale.com"
+                    target="_blank"
+                    rel="noopener"
+                    className="link link-info font-medium"
+                  >
                     {t("About Tailscale")}
                   </a>
                 </div>
@@ -422,7 +501,11 @@ export function AdminRemoteAccessPage() {
               <Hero name="device-phone-mobile" className="w-6 h-6 opacity-40" />
               <div>
                 <div className="font-medium">{t("Connect Players from Anywhere")}</div>
-                <div className="text-sm opacity-70">{t("Enable remote access so your phone and tablet can connect to this Mydia server.")}</div>
+                <div className="text-sm opacity-70">
+                  {t(
+                    "Enable remote access so your phone and tablet can connect to this Mydia server.",
+                  )}
+                </div>
               </div>
             </div>
           )}

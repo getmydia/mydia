@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { type User, meQuery } from "../../app/auth";
+import { meQuery, type User } from "../../app/auth";
 import { useT } from "../../i18n";
 import { formatDate } from "./adminUi";
 import { HeroIcon } from "./kit";
@@ -31,7 +31,17 @@ function message(error: unknown): string | undefined {
   return undefined;
 }
 
-function Modal({ title, id, onClose, children }: { title: string; id: string; onClose: () => void; children: ReactNode }) {
+function Modal({
+  title,
+  id,
+  onClose,
+  children,
+}: {
+  title: string;
+  id: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={id}>
       <div className="modal-box">
@@ -45,7 +55,13 @@ function Modal({ title, id, onClose, children }: { title: string; id: string; on
   );
 }
 
-export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean; onFlash: (f: Flash) => void }) {
+export function PasskeysSection({
+  hasPassword,
+  onFlash,
+}: {
+  hasPassword: boolean;
+  onFlash: (f: Flash) => void;
+}) {
   const t = useT();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
@@ -73,18 +89,21 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       const options = await api.POST("/api/v1/accounts/me/passkeys/options", {
         body: { password },
       });
-      if (options.error || !options.data) throw new ApiFailure(message(options.error), options.error);
+      if (options.error || !options.data)
+        throw new ApiFailure(message(options.error), options.error);
       if (typeof navigator === "undefined" || !navigator.credentials?.create) {
         throw new ApiFailure(t("Passkeys are not supported in this browser"), undefined);
       }
       const raw = options.data.publicKey as unknown as CreationOptions;
-      const created = (await navigator.credentials.create({ publicKey: decodeCreationOptions(raw) })) as
-        | CreatedCredential
-        | null;
+      const created = (await navigator.credentials.create({
+        publicKey: decodeCreationOptions(raw),
+      })) as CreatedCredential | null;
       if (!created) throw new ApiFailure(t("Passkey registration was cancelled"), undefined);
       const { data, error } = await api.POST("/api/v1/accounts/me/passkeys", {
         body: {
-          credential: encodeRegistration(created) as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
+          credential: encodeRegistration(
+            created,
+          ) as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
           name: name.trim() || null,
         },
       });
@@ -99,7 +118,8 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       void refresh();
       onFlash({ kind: "info", text: t("Passkey added") });
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
   const rename = useMutation({
@@ -116,7 +136,8 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       void refresh();
       onFlash({ kind: "info", text: t("Passkey renamed") });
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
   const remove = useMutation({
@@ -134,7 +155,8 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       void refresh();
       onFlash({ kind: "info", text: t("Passkey deleted") });
     },
-    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: (e: Error) =>
+      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
 
   const submitAdd = (e: FormEvent) => {
@@ -221,13 +243,19 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
           </button>
         ) : (
           <p id="passkey-unsupported" className="text-sm text-base-content/60">
-            {t("Adding a passkey needs a browser that supports them and a secure (https) address for Mydia.")}
+            {t(
+              "Adding a passkey needs a browser that supports them and a secure (https) address for Mydia.",
+            )}
           </p>
         ))}
 
       {addOpen && (
         <Modal title={t("Add a passkey")} id="passkey-add-title" onClose={() => setAddOpen(false)}>
-          {error && <div role="alert" className="alert alert-error mb-4"><span>{error}</span></div>}
+          {error && (
+            <div role="alert" className="alert alert-error mb-4">
+              <span>{error}</span>
+            </div>
+          )}
           <form onSubmit={submitAdd} className="space-y-4">
             <label className="form-control w-full">
               <span className="label-text mb-1 block">{t("Current Password")}</span>
@@ -262,8 +290,16 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       )}
 
       {renameTarget && (
-        <Modal title={t("Rename passkey")} id="passkey-rename-title" onClose={() => setRenameTarget(null)}>
-          {error && <div role="alert" className="alert alert-error mb-4"><span>{error}</span></div>}
+        <Modal
+          title={t("Rename passkey")}
+          id="passkey-rename-title"
+          onClose={() => setRenameTarget(null)}
+        >
+          {error && (
+            <div role="alert" className="alert alert-error mb-4">
+              <span>{error}</span>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -293,9 +329,21 @@ export function PasskeysSection({ hasPassword, onFlash }: { hasPassword: boolean
       )}
 
       {deleteTarget && (
-        <Modal title={t("Remove passkey")} id="passkey-delete-title" onClose={() => setDeleteTarget(null)}>
-          {error && <div role="alert" className="alert alert-error mb-4"><span>{error}</span></div>}
-          <p className="mb-4">{t("Remove %{name}? You won't be able to sign in with it again.", { name: deleteTarget.name })}</p>
+        <Modal
+          title={t("Remove passkey")}
+          id="passkey-delete-title"
+          onClose={() => setDeleteTarget(null)}
+        >
+          {error && (
+            <div role="alert" className="alert alert-error mb-4">
+              <span>{error}</span>
+            </div>
+          )}
+          <p className="mb-4">
+            {t("Remove %{name}? You won't be able to sign in with it again.", {
+              name: deleteTarget.name,
+            })}
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -366,11 +414,19 @@ export function OidcSection({
     }
   };
   return (
-    <section id="oidc-section" aria-labelledby="oidc-title" className="mt-6 border-t border-base-300 pt-4">
+    <section
+      id="oidc-section"
+      aria-labelledby="oidc-title"
+      className="mt-6 border-t border-base-300 pt-4"
+    >
       <h3 id="oidc-title" className="font-medium">
         {t("OpenID Connect")}
       </h3>
-      {error && <div role="alert" className="alert alert-error my-3"><span>{error}</span></div>}
+      {error && (
+        <div role="alert" className="alert alert-error my-3">
+          <span>{error}</span>
+        </div>
+      )}
       {user.auth_type === "local" ? (
         <>
           <p className="mb-3 mt-1 text-sm text-base-content/60">
@@ -387,7 +443,12 @@ export function OidcSection({
           <p className="mb-3 mt-1 text-sm text-base-content/60">
             {t("Your account is linked to OpenID Connect and can also sign in with your password.")}
           </p>
-          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void unlink()}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={busy}
+            onClick={() => void unlink()}
+          >
             {t("Unlink OpenID Connect account")}
           </button>
         </>

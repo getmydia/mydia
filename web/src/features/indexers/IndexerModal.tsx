@@ -1,13 +1,13 @@
-import { type FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { type FormEvent, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
+  createIndexer,
   type IndexerConfig,
   type IndexerConfigInput,
   type IndexerDetail,
-  createIndexer,
   indexerDetailQuery,
   prowlarrIndexersQuery,
   testUnsavedIndexer,
@@ -55,7 +55,8 @@ export function IndexerModal({
   });
 
   const title = indexerId === null ? t("Add Indexer") : t("Edit Indexer");
-  const subtitle = indexerId === null ? t("Configure a new search indexer") : t("Update indexer settings");
+  const subtitle =
+    indexerId === null ? t("Configure a new search indexer") : t("Update indexer settings");
 
   if (indexerId !== null && detail.isPending) {
     return (
@@ -113,12 +114,16 @@ function IndexerForm({
   const [apiPath, setApiPath] = useState(initialSettingsValue(existing, "api_path") || "/api");
   const [timeout, setTimeoutValue] = useState(initialSettingsValue(existing, "timeout"));
   const [rateLimit, setRateLimit] = useState(
-    existing?.rate_limit === null || existing?.rate_limit === undefined ? "" : String(existing.rate_limit),
+    existing?.rate_limit === null || existing?.rate_limit === undefined
+      ? ""
+      : String(existing.rate_limit),
   );
   // IndexerDetail omits min_post_age_minutes, so an edit leaves it unchanged (the
   // backend keeps the stored value when the field is null).
   const [minPostAge, setMinPostAge] = useState("");
-  const [selectedIndexerIds, setSelectedIndexerIds] = useState<string[]>(existing?.indexer_ids ?? []);
+  const [selectedIndexerIds, setSelectedIndexerIds] = useState<string[]>(
+    existing?.indexer_ids ?? [],
+  );
   const [failure, setFailure] = useState<string | null>(null);
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -189,8 +194,7 @@ function IndexerForm({
         });
       }
     },
-    onError: (err) =>
-      setTestMessage({ ok: false, text: errorText(err, t("An error occurred")) }),
+    onError: (err) => setTestMessage({ ok: false, text: errorText(err, t("An error occurred")) }),
   });
 
   const submit = (event: FormEvent) => {
@@ -490,10 +494,7 @@ function IndexerForm({
       )}
 
       {testMessage && (
-        <div
-          role="alert"
-          className={`alert ${testMessage.ok ? "alert-success" : "alert-error"}`}
-        >
+        <div role="alert" className={`alert ${testMessage.ok ? "alert-success" : "alert-error"}`}>
           <span>{testMessage.text}</span>
         </div>
       )}

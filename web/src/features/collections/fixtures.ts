@@ -28,14 +28,40 @@ export function collection(over: Record<string, unknown> = {}) {
 
 export const RULE_FIELDS = {
   fields: [
-    { name: "type", label: "Type", group: "Basic", type: "enum", operators: ["eq", "in", "not_in"], has_values: true },
-    { name: "year", label: "Year", group: "Basic", type: "number", operators: ["eq", "gt", "gte", "lt", "lte", "between"], has_values: false },
-    { name: "title", label: "Title", group: "Basic", type: "text", operators: ["eq", "contains"], has_values: false },
+    {
+      name: "type",
+      label: "Type",
+      group: "Basic",
+      type: "enum",
+      operators: ["eq", "in", "not_in"],
+      has_values: true,
+    },
+    {
+      name: "year",
+      label: "Year",
+      group: "Basic",
+      type: "number",
+      operators: ["eq", "gt", "gte", "lt", "lte", "between"],
+      has_values: false,
+    },
+    {
+      name: "title",
+      label: "Title",
+      group: "Basic",
+      type: "text",
+      operators: ["eq", "contains"],
+      has_values: false,
+    },
   ],
   operators: [],
   sidebar_icons: ["hero-sparkles", "hero-film", "hero-tv"],
   sort_fields: ["title", "year", "rating", "added_date"],
-  values: { type: [{ value: "movie", label: "Movie" }, { value: "tv_show", label: "TV Show" }] },
+  values: {
+    type: [
+      { value: "movie", label: "Movie" },
+      { value: "tv_show", label: "TV Show" },
+    ],
+  },
 };
 
 export function base(role: "admin" | "user" = "admin", extra: Parameters<typeof stubApi>[0] = {}) {

@@ -1,10 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider, createMemoryHistory, createRootRouteWithContext, createRoute, createRouter } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { requireAuth } from "../../app/auth";
 import { Root } from "../../app/Root";
 import { Shell } from "../../app/Shell";
-import { requireAuth } from "../../app/auth";
 import { BOOTSTRAP, type Call, stubApi, user } from "../../test/app";
 import { qualityRoutes } from "./routes";
 
@@ -91,19 +97,28 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
       "PUT /api/v1/settings/general/media.default_quality_profile_id": {
         body: { key: "media.default_quality_profile_id", value: p1.id },
       },
-      "POST /api/v1/quality/profiles": { status: 201, body: sampleProfile({ id: "00000000-0000-4000-8000-0000000000q2", name: "4K" }) },
+      "POST /api/v1/quality/profiles": {
+        status: 201,
+        body: sampleProfile({ id: "00000000-0000-4000-8000-0000000000q2", name: "4K" }),
+      },
     }),
   );
 
   renderQualityApp("/admin/quality");
 
   expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
-  await waitFor(() => expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"));
+  await waitFor(() =>
+    expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"),
+  );
 
   // Change default profile
-  fireEvent.change(document.getElementById("default-quality-profile-select")!, { target: { value: p1.id } });
+  fireEvent.change(document.getElementById("default-quality-profile-select")!, {
+    target: { value: p1.id },
+  });
   expect(await screen.findByText("Default quality profile updated")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "PUT" && c.path.includes("default_quality_profile_id"))?.body).toEqual({
+  expect(
+    calls.find((c) => c.method === "PUT" && c.path.includes("default_quality_profile_id"))?.body,
+  ).toEqual({
     value: p1.id,
   });
 
@@ -126,13 +141,20 @@ test("quality_profile_delete_handles_in_use_confirmation", async () => {
           deleted = true;
           return { status: 204 };
         }
-        return { status: 409, body: { error: { code: "conflict", message: "Quality profile is in use by 2 media item(s)" } } };
+        return {
+          status: 409,
+          body: {
+            error: { code: "conflict", message: "Quality profile is in use by 2 media item(s)" },
+          },
+        };
       },
     }),
   );
 
   renderQualityApp("/admin/quality");
-  await waitFor(() => expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"));
+  await waitFor(() =>
+    expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   const dialog = screen.getByRole("dialog");
@@ -140,7 +162,9 @@ test("quality_profile_delete_handles_in_use_confirmation", async () => {
   expect(await within(dialog).findByRole("button", { name: "Delete Anyway" })).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete Anyway" }));
 
-  expect(await screen.findByText("Quality profile deleted and unassigned from media items")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Quality profile deleted and unassigned from media items"),
+  ).toBeInTheDocument();
   await waitFor(() => expect(document.getElementById("quality-profiles")).toBeNull());
 });
 
@@ -195,7 +219,9 @@ test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async (
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   const dialog = screen.getByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Dual Audio" } });
-  fireEvent.change(within(dialog).getByLabelText("Patterns (one per line)"), { target: { value: "\\bDUAL\\b" } });
+  fireEvent.change(within(dialog).getByLabelText("Patterns (one per line)"), {
+    target: { value: "\\bDUAL\\b" },
+  });
   fireEvent.change(within(dialog).getByLabelText("Paste a release title"), {
     target: { value: "Film.2026.DUAL.1080p" },
   });
@@ -203,7 +229,9 @@ test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async (
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Format" }));
   expect(await screen.findByText("Format saved")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/quality/custom-formats")?.body).toMatchObject({
+  expect(
+    calls.find((c) => c.method === "POST" && c.path === "/api/v1/quality/custom-formats")?.body,
+  ).toMatchObject({
     name: "Dual Audio",
     patterns: ["\\bDUAL\\b"],
   });

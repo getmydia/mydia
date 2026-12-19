@@ -12,7 +12,12 @@ test("renders_release_notes_and_new_badge", async () => {
       body: {
         latest: "0.20.0",
         entries: [
-          { version: "0.20.0", markdown: "## Notes", html: "<h2>Notes</h2><p>Fresh stuff</p>", unseen: true },
+          {
+            version: "0.20.0",
+            markdown: "## Notes",
+            html: "<h2>Notes</h2><p>Fresh stuff</p>",
+            unseen: true,
+          },
           { version: "0.19.0", markdown: "## Older", html: "<h2>Older</h2>", unseen: false },
         ],
       },
@@ -36,5 +41,7 @@ test("shows_empty_state", async () => {
     "GET /api/v1/system/changelog": { body: { latest: null, entries: [] } },
   } as Parameters<typeof stubApi>[0]);
   renderApp("/changelog");
-  expect(await screen.findByText("No release notes are bundled with this build.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("No release notes are bundled with this build."),
+  ).toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BOOTSTRAP, UNAUTHORIZED, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, renderApp, stubApi, UNAUTHORIZED, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -76,14 +76,8 @@ test("login_shows_error_query_message", async () => {
 test.each([
   ["oidc_not_configured", "OIDC authentication is not configured."],
   ["oidc_unavailable", "The identity provider did not respond in time. Please try again."],
-  [
-    "oidc_invalid_state",
-    "Authentication failed: Cross-Site Request Forgery attack (csrf_attack)",
-  ],
-  [
-    "oidc_missing_code",
-    "Authentication failed: Query string does not contain field 'code' (code)",
-  ],
+  ["oidc_invalid_state", "Authentication failed: Cross-Site Request Forgery attack (csrf_attack)"],
+  ["oidc_missing_code", "Authentication failed: Query string does not contain field 'code' (code)"],
   ["oidc_invalid_subject", "Authentication failed: Invalid subject (sub)"],
   ["oidc_token_failed", "Authentication failed. Please try again."],
   [
@@ -91,10 +85,7 @@ test.each([
     "An account with this email already exists. Sign in with your password, then link SSO from your profile.",
   ],
   ["oidc_identity_taken", "This SSO account is already linked to another Mydia account."],
-  [
-    "oidc_already_linked",
-    "This account was linked to SSO by another sign-in. Please try again.",
-  ],
+  ["oidc_already_linked", "This account was linked to SSO by another sign-in. Please try again."],
 ])("login_shows_the_oidc_flash_for_%s", async (code, text) => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, oidc_enabled: true } },
@@ -108,7 +99,9 @@ test("totp_page_shows_error_from_form_redirect", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": UNAUTHORIZED,
-    "GET /api/v1/accounts/session/pending": { body: { totp_enabled: true, passkey_available: false } },
+    "GET /api/v1/accounts/session/pending": {
+      body: { totp_enabled: true, passkey_available: false },
+    },
   });
   renderApp("/auth/login/totp?error=invalid_code");
   expect(await screen.findByRole("alert")).toHaveTextContent("Invalid code");
@@ -119,7 +112,9 @@ test("login_goes_to_totp_step", async () => {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": [UNAUTHORIZED, UNAUTHORIZED, { body: user() }],
     "POST /api/v1/accounts/session": { body: { totp_required: true, user: null } },
-    "GET /api/v1/accounts/session/pending": { body: { totp_enabled: true, passkey_available: false } },
+    "GET /api/v1/accounts/session/pending": {
+      body: { totp_enabled: true, passkey_available: false },
+    },
     "POST /api/v1/accounts/session/totp": [
       { status: 401, body: { error: { code: "invalid_code", message: "Invalid code" } } },
       { body: { user: user() } },
@@ -305,7 +300,9 @@ test("totp_page_passkey_failure_shows_the_server_error", async () => {
         body: { totp_enabled: true, passkey_available: true },
       },
       "POST /auth/login/totp/passkey-options": {
-        body: { publicKey: { challenge: "AAAA", allowCredentials: [], userVerification: "preferred" } },
+        body: {
+          publicKey: { challenge: "AAAA", allowCredentials: [], userVerification: "preferred" },
+        },
       },
       "POST /auth/login/totp/passkey": {
         status: 429,
@@ -333,7 +330,9 @@ test("login_shows_the_passkey_button_only_when_the_server_says_passkeys_are_avai
       "GET /api/v1/accounts/me": UNAUTHORIZED,
     });
     renderApp("/auth/login");
-    expect(await screen.findByRole("button", { name: "Sign in with a passkey" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Sign in with a passkey" }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
   } finally {
     restore();
@@ -349,7 +348,9 @@ test("login_hides_the_passkey_button_when_the_host_cannot_use_passkeys", async (
     });
     renderApp("/auth/login");
     await screen.findByRole("heading", { name: "Sign In" });
-    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sign in with a passkey" }),
+    ).not.toBeInTheDocument();
   } finally {
     restore();
   }
@@ -484,7 +485,10 @@ test("setup_custom_password_lands_home", async () => {
   const calls = stubApi({
     "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, needs_setup: true } },
     "GET /api/v1/accounts/me": UNAUTHORIZED,
-    "POST /api/v1/accounts/setup": { status: 201, body: { user: user(), generated_password: null } },
+    "POST /api/v1/accounts/setup": {
+      status: 201,
+      body: { user: user(), generated_password: null },
+    },
     "GET /api/v1/health": HEALTH,
   });
   const { router } = renderApp("/setup");

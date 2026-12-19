@@ -26,12 +26,9 @@ test("admin_restores_and_purges_trashed_files", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "mydia-e2e-trash-"));
   const trashedAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   withDb((db) => {
-    db.prepare("INSERT INTO library_paths (id, path, type, inserted_at, updated_at) VALUES (?, ?, 'movies', ?, ?)").run(
-      LIBRARY,
-      dir,
-      TS,
-      TS,
-    );
+    db.prepare(
+      "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) VALUES (?, ?, 'movies', ?, ?)",
+    ).run(LIBRARY, dir, TS, TS);
     const film = db.prepare(
       "INSERT INTO media_items (id, type, title, library_path_id, inserted_at, updated_at) VALUES (?, 'movie', ?, ?, ?, ?)",
     );

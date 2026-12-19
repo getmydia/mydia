@@ -65,7 +65,9 @@ export function SetupPage() {
         <div className="alert alert-warning my-4">
           <div>
             <h3 className="font-bold">{t("Save this password now!")}</h3>
-            <div className="text-sm">{t("This password will only be shown once and cannot be recovered.")}</div>
+            <div className="text-sm">
+              {t("This password will only be shown once and cannot be recovered.")}
+            </div>
           </div>
         </div>
         <div className="form-control">
@@ -130,7 +132,9 @@ export function SetupPage() {
           {localEnabled && (
             <>
               <div className="divider">{t.pt("divider between login options", "OR")}</div>
-              <p className="mb-4 text-sm text-base-content/70">{t("Create a local admin account:")}</p>
+              <p className="mb-4 text-sm text-base-content/70">
+                {t("Create a local admin account:")}
+              </p>
             </>
           )}
         </>
@@ -224,7 +228,9 @@ export function SetupPage() {
             </div>
           ) : (
             <div className="alert alert-info mt-4">
-              <span>{t("A secure random password will be generated and displayed after creation.")}</span>
+              <span>
+                {t("A secure random password will be generated and displayed after creation.")}
+              </span>
             </div>
           )}
 
@@ -239,7 +245,9 @@ export function SetupPage() {
       {!localEnabled && !oidcEnabled && (
         <div className="alert alert-error">
           <span>
-            {t("No authentication methods are configured. Please enable LOCAL_AUTH_ENABLED or configure OIDC.")}
+            {t(
+              "No authentication methods are configured. Please enable LOCAL_AUTH_ENABLED or configure OIDC.",
+            )}
           </span>
         </div>
       )}

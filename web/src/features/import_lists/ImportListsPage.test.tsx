@@ -120,7 +120,9 @@ test("import_lists_shows_rows_counts_badges_presets_and_errors", async () => {
 
   renderApp("/admin/import-lists");
 
-  expect(await screen.findByRole("heading", { name: "Import Lists", level: 1 })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Import Lists", level: 1 }),
+  ).toBeInTheDocument();
   expect(screen.getByText("Lists that add media automatically")).toBeInTheDocument();
   expect(await screen.findByText("TMDB Trending Movies")).toBeInTheDocument();
   expect(screen.getByText("TMDB Trending · Movies · 6 hours · Synced Never")).toBeInTheDocument();
@@ -147,7 +149,10 @@ test("import_lists_toggle_sync_sync_all_add_pending_and_delete", async () => {
         rows = [{ ...rows[0]!, enabled: false }];
         return { body: rows[0] };
       },
-      [`POST /api/v1/import-lists/${LIST_ID}/sync`]: { status: 202, body: { job_id: 1, conflict: false } },
+      [`POST /api/v1/import-lists/${LIST_ID}/sync`]: {
+        status: 202,
+        body: { job_id: 1, conflict: false },
+      },
       "POST /api/v1/import-lists/sync": { status: 202, body: { count: 1 } },
       [`POST /api/v1/import-lists/${LIST_ID}/items/add-pending`]: { body: { added: 2, failed: 0 } },
       [`DELETE /api/v1/import-lists/${LIST_ID}`]: () => {
@@ -162,20 +167,28 @@ test("import_lists_toggle_sync_sync_all_add_pending_and_delete", async () => {
 
   fireEvent.click(screen.getByRole("checkbox", { name: "Disable TMDB Trending Movies" }));
   expect(await screen.findByText("TMDB Trending Movies disabled")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/toggle`)).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/toggle`),
+  ).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: "Sync" }));
   expect(await screen.findByText("Sync started for TMDB Trending Movies")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/sync`)).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/sync`),
+  ).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: "Sync All" }));
   expect(await screen.findByText("Sync started for 1 list")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/import-lists/sync")).toBe(true);
+  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/import-lists/sync")).toBe(
+    true,
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /2 pending/ }));
   expect(await screen.findByText("Added 2 items to library")).toBeInTheDocument();
   expect(
-    calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/add-pending`),
+    calls.some(
+      (c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/add-pending`,
+    ),
   ).toBe(true);
 
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -183,7 +196,9 @@ test("import_lists_toggle_sync_sync_all_add_pending_and_delete", async () => {
   expect(confirm).toHaveBeenCalledWith("Are you sure you want to delete this import list?");
   confirm.mockRestore();
   expect(await screen.findByText("TMDB Trending Movies deleted")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/import-lists/${LIST_ID}`)).toBe(true);
+  expect(
+    calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/import-lists/${LIST_ID}`),
+  ).toBe(true);
   await waitFor(() => expect(screen.queryByText("TMDB Trending Movies")).not.toBeInTheDocument());
 });
 
@@ -199,7 +214,10 @@ test("import_lists_preset_enable_flow_sends_auto_add_choice", async () => {
       "POST /api/v1/import-lists/presets/tmdb_trending_movies": (call: Call) => {
         const body = call.body;
         const autoAdd =
-          body && typeof body === "object" && "auto_add" in body && typeof body.auto_add === "boolean"
+          body &&
+          typeof body === "object" &&
+          "auto_add" in body &&
+          typeof body.auto_add === "boolean"
             ? body.auto_add
             : undefined;
         return {
@@ -224,7 +242,9 @@ test("import_lists_preset_enable_flow_sends_auto_add_choice", async () => {
   ).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: /No, I'll review first/ }));
   expect(
-    await screen.findByText("TMDB Trending Movies enabled and syncing (you'll review items before adding)"),
+    await screen.findByText(
+      "TMDB Trending Movies enabled and syncing (you'll review items before adding)",
+    ),
   ).toBeInTheDocument();
   expect(
     calls.find((c) => c.path === "/api/v1/import-lists/presets/tmdb_trending_movies")?.body,
@@ -237,7 +257,8 @@ test("import_lists_preset_enable_flow_sends_auto_add_choice", async () => {
     await screen.findByText("TMDB Trending Movies enabled with auto-add and syncing"),
   ).toBeInTheDocument();
   expect(
-    calls.filter((c) => c.path === "/api/v1/import-lists/presets/tmdb_trending_movies").at(-1)?.body,
+    calls.filter((c) => c.path === "/api/v1/import-lists/presets/tmdb_trending_movies").at(-1)
+      ?.body,
   ).toEqual({ auto_add: true });
 });
 
@@ -252,7 +273,12 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
       sync_interval: 360,
     }),
   ];
-  const created = sampleList({ id: LIST_TWO_ID, name: "My List", type: "tmdb_list", media_type: "tv_show" });
+  const created = sampleList({
+    id: LIST_TWO_ID,
+    name: "My List",
+    type: "tmdb_list",
+    media_type: "tv_show",
+  });
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/import-lists": () => ({ body: rows }),
@@ -293,7 +319,9 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
   expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/import-lists")).toBe(false);
 
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "My List" } });
-  fireEvent.change(within(dialog).getByLabelText("List Source"), { target: { value: "tmdb_list" } });
+  fireEvent.change(within(dialog).getByLabelText("List Source"), {
+    target: { value: "tmdb_list" },
+  });
   expect(within(dialog).getByLabelText("TMDB List ID")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
   expect(await within(dialog).findByText("TMDB List ID: can't be blank")).toBeInTheDocument();
@@ -315,7 +343,9 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Monitor new items" }));
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
-  expect(await within(dialog).findByText("Connection successful: 3 items found")).toBeInTheDocument();
+  expect(
+    await within(dialog).findByText("Connection successful: 3 items found"),
+  ).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/import-lists/test-connection")?.body).toEqual({
     type: "tmdb_list",
     media_type: "tv_show",
@@ -324,19 +354,21 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
   expect(await screen.findByText("Import list created")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/import-lists")?.body).toEqual({
-    name: "My List",
-    type: "tmdb_list",
-    media_type: "tv_show",
-    list_url: "12345",
-    sync_interval: 720,
-    quality_profile_id: PROFILE_ID,
-    library_path_id: PATH_TV,
-    target_collection_id: COLLECTION_ID,
-    auto_add: false,
-    monitored: false,
-    enabled: true,
-  });
+  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/import-lists")?.body).toEqual(
+    {
+      name: "My List",
+      type: "tmdb_list",
+      media_type: "tv_show",
+      list_url: "12345",
+      sync_interval: 720,
+      quality_profile_id: PROFILE_ID,
+      library_path_id: PATH_TV,
+      target_collection_id: COLLECTION_ID,
+      auto_add: false,
+      monitored: false,
+      enabled: true,
+    },
+  );
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -363,7 +395,11 @@ test("import_list_create_validates_tests_payload_and_edits", async () => {
 });
 
 test("import_list_items_filters_add_reset_and_ignore", async () => {
-  const pending = sampleItem({ id: ITEM_PENDING_ID, title: "Arrival", effective_status: "pending" });
+  const pending = sampleItem({
+    id: ITEM_PENDING_ID,
+    title: "Arrival",
+    effective_status: "pending",
+  });
   const failed = sampleItem({
     id: ITEM_FAILED_ID,
     tmdb_id: 438631,
@@ -410,10 +446,13 @@ test("import_list_items_filters_add_reset_and_ignore", async () => {
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("TMDB Trending Movies - Items")).toBeInTheDocument();
   expect(await within(dialog).findByText("Arrival")).toBeInTheDocument();
-  expect(
-    within(dialog).getByRole("tab", { name: "To add" }),
-  ).toHaveAttribute("aria-selected", "true");
-  expect(calls.some((c) => c.path === `/api/v1/import-lists/${LIST_ID}/items?status=to_add`)).toBe(true);
+  expect(within(dialog).getByRole("tab", { name: "To add" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(calls.some((c) => c.path === `/api/v1/import-lists/${LIST_ID}/items?status=to_add`)).toBe(
+    true,
+  );
 
   const pendingTile = document.getElementById(`import-list-item-${ITEM_PENDING_ID}`)!;
   fireEvent.click(within(pendingTile).getByRole("button", { name: /Add/ }));
@@ -425,7 +464,9 @@ test("import_list_items_filters_add_reset_and_ignore", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Add All Pending to Library" }));
   expect(await screen.findByText("Added 2 items to library")).toBeInTheDocument();
   expect(
-    calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/add-pending`),
+    calls.some(
+      (c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/add-pending`,
+    ),
   ).toBe(true);
 
   fireEvent.click(within(dialog).getByRole("tab", { name: "All" }));
@@ -437,19 +478,29 @@ test("import_list_items_filters_add_reset_and_ignore", async () => {
   fireEvent.click(within(failedTile).getByRole("button", { name: "Reset" }));
   await waitFor(() =>
     expect(
-      calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/${ITEM_FAILED_ID}/reset`),
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.path === `/api/v1/import-lists/${LIST_ID}/items/${ITEM_FAILED_ID}/reset`,
+      ),
     ).toBe(true),
   );
   fireEvent.click(within(failedTile).getByRole("button", { name: "Ignore" }));
   await waitFor(() =>
     expect(
-      calls.some((c) => c.method === "POST" && c.path === `/api/v1/import-lists/${LIST_ID}/items/${ITEM_FAILED_ID}/ignore`),
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.path === `/api/v1/import-lists/${LIST_ID}/items/${ITEM_FAILED_ID}/ignore`,
+      ),
     ).toBe(true),
   );
 
   fireEvent.click(within(dialog).getByRole("tab", { name: "In library" }));
   await waitFor(() =>
-    expect(calls.some((c) => c.path === `/api/v1/import-lists/${LIST_ID}/items?status=in_library`)).toBe(true),
+    expect(
+      calls.some((c) => c.path === `/api/v1/import-lists/${LIST_ID}/items?status=in_library`),
+    ).toBe(true),
   );
 });
 
@@ -504,14 +555,21 @@ test("import_lists_shows_empty_state_and_all_presets_enabled", async () => {
       "GET /api/v1/import-lists/presets": {
         body: [
           preset({ id: "tmdb_trending_movies", configured: true }),
-          preset({ id: "tmdb_trending_tv", name: "TMDB Trending TV Shows", media_type: "tv_show", configured: true }),
+          preset({
+            id: "tmdb_trending_tv",
+            name: "TMDB Trending TV Shows",
+            media_type: "tv_show",
+            configured: true,
+          }),
         ],
       },
     }),
   );
   renderApp("/admin/import-lists");
   expect(
-    await screen.findByText("No import lists configured. Enable a preset above or create a custom list."),
+    await screen.findByText(
+      "No import lists configured. Enable a preset above or create a custom list.",
+    ),
   ).toBeInTheDocument();
   expect(screen.getByText("All presets enabled")).toBeInTheDocument();
 });

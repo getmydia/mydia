@@ -4,19 +4,19 @@ import { useT } from "../../i18n";
 import { ApiFailure, Modal } from "../accounts/adminUi";
 import {
   type AdminUser,
-  type MediaServerConfigInput,
-  type LinkUpdateInput,
-  type MediaServerConfigView,
-  type RemoteAccountView,
-  type UserLinkView,
   applyMapping,
   createLink,
   deleteLink,
+  type LinkUpdateInput,
   listAccounts,
   listLinks,
   listUsers,
+  type MediaServerConfigInput,
+  type MediaServerConfigView,
   mediaServersKeys,
+  type RemoteAccountView,
   triggerWatchSync,
+  type UserLinkView,
   updateConfig,
   updateLink,
   watchSyncStatus,
@@ -36,7 +36,8 @@ function errorText(err: unknown, fallback: string): string {
   return message || fallback;
 }
 
-const linkName = (link: UserLinkView): string => link.remote_username || link.remote_user_id || link.id;
+const linkName = (link: UserLinkView): string =>
+  link.remote_username || link.remote_user_id || link.id;
 
 function suggestionFor(account: RemoteAccountView, users: AdminUser[], taken: Set<string>): string {
   const name = (account.name ?? "").trim().toLowerCase();
@@ -148,7 +149,10 @@ export function LinksModal({
     },
     onSuccess: (saved) => {
       if (saved.length === 0) {
-        setFlash({ kind: "info", text: t("No accounts are linked to %{name}.", { name: server.name }) });
+        setFlash({
+          kind: "info",
+          text: t("No accounts are linked to %{name}.", { name: server.name }),
+        });
       } else {
         setFlash({
           kind: "info",
@@ -259,7 +263,10 @@ export function LinksModal({
     () => userList.map((u) => ({ id: u.id, label: userDisplayLabel(u) })),
     [userList],
   );
-  const usersById = useMemo(() => new Map(userList.map((u) => [u.id, userDisplayLabel(u)])), [userList]);
+  const usersById = useMemo(
+    () => new Map(userList.map((u) => [u.id, userDisplayLabel(u)])),
+    [userList],
+  );
 
   const onSubmitLink = (e: FormEvent) => {
     e.preventDefault();
@@ -293,7 +300,10 @@ export function LinksModal({
     >
       <div className="mt-4 space-y-5">
         {flash && (
-          <div role={flash.kind === "error" ? "alert" : "status"} className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}>
+          <div
+            role={flash.kind === "error" ? "alert" : "status"}
+            className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
+          >
             <span>{flash.text}</span>
           </div>
         )}
@@ -307,7 +317,9 @@ export function LinksModal({
               </span>
             )}
           </div>
-          {status.isPending && <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />}
+          {status.isPending && (
+            <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
+          )}
           {status.isError && (
             <div role="alert" className="alert alert-error alert-sm">
               <span>{t("An error occurred")}</span>
@@ -324,7 +336,9 @@ export function LinksModal({
                 <dd>{ws.link_count}</dd>
               </div>
               <div>
-                <dt className="text-base-content/60">{t("Last synced %{time}", { time: "" }).trim()}</dt>
+                <dt className="text-base-content/60">
+                  {t("Last synced %{time}", { time: "" }).trim()}
+                </dt>
                 <dd>{formatDateTime(ws.last_synced_at)}</dd>
               </div>
               <div>
@@ -379,7 +393,10 @@ export function LinksModal({
               <span>
                 {errorText(
                   accounts.error,
-                  t("Could not read accounts from %{name}: %{reason}", { name: server.name, reason: t("An error occurred") }),
+                  t("Could not read accounts from %{name}: %{reason}", {
+                    name: server.name,
+                    reason: t("An error occurred"),
+                  }),
                 )}
               </span>
             </div>
@@ -399,7 +416,9 @@ export function LinksModal({
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm font-medium">{account.label}</span>
-                      {account.admin && <span className="badge badge-warning badge-xs">{t("owner")}</span>}
+                      {account.admin && (
+                        <span className="badge badge-warning badge-xs">{t("owner")}</span>
+                      )}
                     </div>
                     <select
                       aria-label={`${t("Mydia user")} ${account.label}`}
@@ -442,7 +461,9 @@ export function LinksModal({
               {t("Add link")}
             </button>
           </div>
-          {links.isPending && <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />}
+          {links.isPending && (
+            <span className="loading loading-spinner loading-sm" aria-label={t("Loading...")} />
+          )}
           {links.isError && (
             <div role="alert" className="alert alert-error">
               <span>{errorText(links.error, t("An error occurred"))}</span>
@@ -467,7 +488,9 @@ export function LinksModal({
                   {linkList.map((link) => (
                     <tr key={link.id}>
                       <td>
-                        <div className="font-medium">{link.remote_username || link.remote_user_id || "—"}</div>
+                        <div className="font-medium">
+                          {link.remote_username || link.remote_user_id || "—"}
+                        </div>
                         {link.remote_username && link.remote_user_id && (
                           <div className="text-xs text-base-content/50">{link.remote_user_id}</div>
                         )}
@@ -475,8 +498,12 @@ export function LinksModal({
                       <td>{usersById.get(link.user_id) ?? link.user_id}</td>
                       <td>{link.access_token ? t("Configured") : t("Not set")}</td>
                       <td>
-                        <span className={`badge badge-xs ${link.enabled ? "badge-success" : "badge-ghost"}`}>
-                          {link.enabled ? t.pt("server status", "Active") : t.pt("server status", "Inactive")}
+                        <span
+                          className={`badge badge-xs ${link.enabled ? "badge-success" : "badge-ghost"}`}
+                        >
+                          {link.enabled
+                            ? t.pt("server status", "Active")
+                            : t.pt("server status", "Inactive")}
                         </span>
                       </td>
                       <td className="flex items-center justify-end gap-1">
@@ -506,7 +533,10 @@ export function LinksModal({
           )}
 
           {form && (
-            <form onSubmit={onSubmitLink} className="space-y-3 rounded-lg border border-base-300 p-3">
+            <form
+              onSubmit={onSubmitLink}
+              className="space-y-3 rounded-lg border border-base-300 p-3"
+            >
               <h5 className="text-sm font-semibold">
                 {form.editing ? t("Edit link") : t("Add link")}
               </h5>
@@ -563,10 +593,18 @@ export function LinksModal({
                 <span className="label-text text-sm">{t("Enabled")}</span>
               </label>
               <div className="flex justify-end gap-2">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm(null)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setForm(null)}
+                >
                   {t("Cancel")}
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={saveLink.isPending}>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={saveLink.isPending}
+                >
                   {saveLink.isPending ? t("Saving...") : t("Save")}
                 </button>
               </div>

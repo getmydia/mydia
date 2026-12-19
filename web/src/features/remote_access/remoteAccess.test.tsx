@@ -25,7 +25,7 @@ const claim = (over: Record<string, unknown> = {}) => ({
   code: "ABC234",
   expires_at: new Date(Date.now() + 300_000).toISOString(),
   relay_registered: true,
-  qr: { instance_id: "inst-1", node_addr: "{\"id\":\"n1\"}", claim_code: "ABC234" },
+  qr: { instance_id: "inst-1", node_addr: '{"id":"n1"}', claim_code: "ABC234" },
   ...over,
 });
 
@@ -34,7 +34,13 @@ const base = (role: "user" | "admin", extra: Record<string, unknown> = {}) =>
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user(role) },
     "GET /api/v1/remote-access/status": {
-      body: { enabled: true, remote_access_enabled: true, connected_peers: 0, endpoint_addr: "{}", relay_connected: true },
+      body: {
+        enabled: true,
+        remote_access_enabled: true,
+        connected_peers: 0,
+        endpoint_addr: "{}",
+        relay_connected: true,
+      },
     },
     "GET /api/v1/remote-access/devices": { body: [device()] },
     ...extra,
@@ -52,12 +58,19 @@ class FakeEventSource {
   }
   close() {}
   emit(type: string, data: unknown) {
-    for (const fn of this.listeners.get(type) ?? []) fn(new MessageEvent(type, { data: JSON.stringify(data) }));
+    for (const fn of this.listeners.get(type) ?? [])
+      fn(new MessageEvent(type, { data: JSON.stringify(data) }));
   }
 }
 
 test("revoke_confirms_then_calls_api", async () => {
-  const calls = stubApi(base("user", { [`POST /api/v1/remote-access/devices/${DEVICE}/revoke`]: { body: device({ is_revoked: true }) } }));
+  const calls = stubApi(
+    base("user", {
+      [`POST /api/v1/remote-access/devices/${DEVICE}/revoke`]: {
+        body: device({ is_revoked: true }),
+      },
+    }),
+  );
   renderApp("/devices");
   const row = await screen.findByText("Living room TV");
   expect(row).toBeInTheDocument();
@@ -79,7 +92,12 @@ test("clear_inactive_confirms_and_reports_count", async () => {
   const other = "00000000-0000-4000-8000-00000000d002";
   const calls = stubApi(
     base("user", {
-      "GET /api/v1/remote-access/devices": { body: [device(), device({ id: other, device_name: "Old phone", online: false, last_seen_at: null })] },
+      "GET /api/v1/remote-access/devices": {
+        body: [
+          device(),
+          device({ id: other, device_name: "Old phone", online: false, last_seen_at: null }),
+        ],
+      },
       "POST /api/v1/remote-access/devices/clear-inactive": { body: { deleted: 1 } },
     }),
   );
@@ -89,7 +107,11 @@ test("clear_inactive_confirms_and_reports_count", async () => {
   expect(within(dialog).getByText("Old phone")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Clear All" }));
   expect(await screen.findByText("Removed 1 inactive device.")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/remote-access/devices/clear-inactive")).toBe(true);
+  expect(
+    calls.some(
+      (c) => c.method === "POST" && c.path === "/api/v1/remote-access/devices/clear-inactive",
+    ),
+  ).toBe(true);
 });
 
 test("pairing_modal_counts_down_and_closes_on_event", async () => {
@@ -102,7 +124,11 @@ test("pairing_modal_counts_down_and_closes_on_event", async () => {
   const dialog = await screen.findByRole("dialog", { name: /Pair a new device/ });
   expect(await within(dialog).findByText("ABC234")).toBeInTheDocument();
   const qr = await within(dialog).findByTestId("pairing-qr");
-  expect(JSON.parse(qr.dataset.content!)).toEqual({ instance_id: "inst-1", node_addr: "{\"id\":\"n1\"}", claim_code: "ABC234" });
+  expect(JSON.parse(qr.dataset.content!)).toEqual({
+    instance_id: "inst-1",
+    node_addr: '{"id":"n1"}',
+    claim_code: "ABC234",
+  });
   expect(qr.querySelector("svg")).not.toBeNull();
   expect(within(dialog).getByText("Ready for pairing")).toBeInTheDocument();
   const countdown = within(dialog).getByText(/^\d:\d\d$/);
@@ -114,15 +140,27 @@ test("pairing_modal_counts_down_and_closes_on_event", async () => {
   await waitFor(() => expect(countdown.textContent).toBe("4:57"));
 
   // Another user's pairing does not close it; this user's does.
-  act(() => FakeEventSource.last!.emit("remote_access.claim_consumed", { payload: { user_id: "00000000-0000-4000-8000-0000000000ff" } }));
+  act(() =>
+    FakeEventSource.last!.emit("remote_access.claim_consumed", {
+      payload: { user_id: "00000000-0000-4000-8000-0000000000ff" },
+    }),
+  );
   expect(screen.getByRole("dialog", { name: /Pair a new device/ })).toBeInTheDocument();
-  act(() => FakeEventSource.last!.emit("remote_access.claim_consumed", { payload: { user_id: user("user").id } }));
+  act(() =>
+    FakeEventSource.last!.emit("remote_access.claim_consumed", {
+      payload: { user_id: user("user").id },
+    }),
+  );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByText("Device connected.")).toBeInTheDocument();
 });
 
 test("unregistered_relay_warns_and_hides_the_code", async () => {
-  stubApi(base("user", { "POST /api/v1/remote-access/claims": { body: claim({ relay_registered: false }) } }));
+  stubApi(
+    base("user", {
+      "POST /api/v1/remote-access/claims": { body: claim({ relay_registered: false }) },
+    }),
+  );
   renderApp("/devices");
   fireEvent.click(await screen.findByRole("button", { name: /Pair a new device/ }));
   const dialog = await screen.findByRole("dialog", { name: /Pair a new device/ });
@@ -135,14 +173,22 @@ test("pairing_is_unavailable_while_remote_access_is_off", async () => {
   stubApi(
     base("admin", {
       "GET /api/v1/remote-access/status": {
-        body: { enabled: false, remote_access_enabled: false, connected_peers: 0, relay_connected: false },
+        body: {
+          enabled: false,
+          remote_access_enabled: false,
+          connected_peers: 0,
+          relay_connected: false,
+        },
       },
     }),
   );
   renderApp("/devices");
   const notice = await screen.findByText("Pairing is unavailable");
   expect(notice).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "Turn it on" })).toHaveAttribute("href", "/admin/remote-access");
+  expect(await screen.findByRole("link", { name: "Turn it on" })).toHaveAttribute(
+    "href",
+    "/admin/remote-access",
+  );
   expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
 });
 
@@ -150,19 +196,29 @@ test("pairing_waits_for_the_relay_connection", async () => {
   stubApi(
     base("user", {
       "GET /api/v1/remote-access/status": {
-        body: { enabled: true, remote_access_enabled: true, connected_peers: 0, endpoint_addr: "{}", relay_connected: false },
+        body: {
+          enabled: true,
+          remote_access_enabled: true,
+          connected_peers: 0,
+          endpoint_addr: "{}",
+          relay_connected: false,
+        },
       },
     }),
   );
   renderApp("/devices");
-  expect(await screen.findByText("Connecting to the relay. Try again in a moment.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Connecting to the relay. Try again in a moment."),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
 });
 
 test("devices_show_platform_icons_and_web_player_tile", async () => {
   stubApi(base("user"));
   renderApp("/devices");
-  const row = (await screen.findByText("Living room TV")).closest("#device-00000000-0000-4000-8000-00000000d001")!;
+  const row = (await screen.findByText("Living room TV")).closest(
+    "#device-00000000-0000-4000-8000-00000000d001",
+  )!;
   expect(row.querySelector('[data-icon="hero-device-phone-mobile"]')).not.toBeNull();
   const web = document.getElementById("download-web");
   expect(web).toHaveAttribute("href", "/player");
@@ -190,11 +246,19 @@ beforeEach(() => {
 test("env_locked_toggle_is_read_only", async () => {
   stubApi(
     base("admin", {
-      "GET /api/v1/remote-access/config": { body: config({ enabled_source: "env", relay_urls: ["https://r.example.com"], relay_urls_source: "env" }) },
+      "GET /api/v1/remote-access/config": {
+        body: config({
+          enabled_source: "env",
+          relay_urls: ["https://r.example.com"],
+          relay_urls_source: "env",
+        }),
+      },
     }),
   );
   renderApp("/admin/remote-access");
-  const toggle = (await screen.findByText(/Set by ENABLE_REMOTE_ACCESS/)) && (document.getElementById("remote-access-toggle") as HTMLInputElement);
+  const toggle =
+    (await screen.findByText(/Set by ENABLE_REMOTE_ACCESS/)) &&
+    (document.getElementById("remote-access-toggle") as HTMLInputElement);
   expect(toggle).toBeDisabled();
   expect(toggle).toBeChecked();
   expect(screen.getAllByText("ENV").length).toBe(2);
@@ -212,7 +276,13 @@ test("admin_toggles_adds_direct_url_and_saves_relay", async () => {
       "PUT /api/v1/remote-access/config": (c: Call) => {
         const body = c.body as Record<string, unknown>;
         if (Array.isArray(body.relay_urls) && body.relay_urls.includes("http://bad.example.com")) {
-          return { status: 422, body: { error: "Validation failed", details: { relay_urls: ["http://bad.example.com is not an https URL"] } } };
+          return {
+            status: 422,
+            body: {
+              error: "Validation failed",
+              details: { relay_urls: ["http://bad.example.com is not an https URL"] },
+            },
+          };
         }
         current = { ...current, ...body } as typeof current;
         return { body: current };
@@ -223,24 +293,36 @@ test("admin_toggles_adds_direct_url_and_saves_relay", async () => {
   await screen.findByText("https://mydia.example.com");
   const direct = document.getElementById("direct-urls")!;
   expect(within(direct).getByText("https://mydia.example.com")).toBeInTheDocument();
-  expect(within(document.getElementById("detected-urls")!).getByText("http://192.168.1.5:4000")).toBeInTheDocument();
+  expect(
+    within(document.getElementById("detected-urls")!).getByText("http://192.168.1.5:4000"),
+  ).toBeInTheDocument();
 
   fireEvent.click(within(direct).getByRole("button", { name: "Add URL" }));
   const modal = await screen.findByRole("dialog", { name: "Add direct URL" });
-  fireEvent.change(within(modal).getByRole("textbox"), { target: { value: "https://new.example.com" } });
+  fireEvent.change(within(modal).getByRole("textbox"), {
+    target: { value: "https://new.example.com" },
+  });
   fireEvent.click(within(modal).getByRole("button", { name: "Add" }));
   expect(await screen.findByText("Direct URL added successfully")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ direct_urls: ["https://mydia.example.com", "https://new.example.com"] });
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+    direct_urls: ["https://mydia.example.com", "https://new.example.com"],
+  });
   expect(await within(direct).findByText("https://new.example.com")).toBeInTheDocument();
 
   const relay = within(document.getElementById("relay-urls-form")!).getByRole("textbox");
   fireEvent.change(relay, { target: { value: "http://bad.example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("http://bad.example.com is not an https URL.")).toBeInTheDocument();
-  fireEvent.change(relay, { target: { value: "https://relay.example.org, https://r2.example.org" } });
+  expect(
+    await screen.findByText("http://bad.example.com is not an https URL."),
+  ).toBeInTheDocument();
+  fireEvent.change(relay, {
+    target: { value: "https://relay.example.org, https://r2.example.org" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Relay saved")).toBeInTheDocument();
-  expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({ relay_urls: ["https://relay.example.org", " https://r2.example.org"] });
+  expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({
+    relay_urls: ["https://relay.example.org", " https://r2.example.org"],
+  });
 
   fireEvent.click(document.getElementById("remote-access-toggle")!);
   expect(await screen.findByText("Remote access disabled")).toBeInTheDocument();

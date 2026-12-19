@@ -22,7 +22,9 @@ function stateList(screen) {
 
 describe("UI parity catalog", () => {
   it("maps every parity page surface", () => {
-    const inventory = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "parity", "inventory.json"), "utf8"));
+    const inventory = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, "parity", "inventory.json"), "utf8"),
+    );
     const pages = inventory.filter((entry) => entry.kind === "page").map((entry) => entry.id);
     const mapped = new Set(allScreens.map((screen) => screen.parityPage).filter(Boolean));
 
@@ -53,7 +55,9 @@ describe("UI parity catalog", () => {
       expect(typeof screen.path).toBe("string");
       expect(typeof screen.slice).toBe("string");
       expect(["full", "empty", "fresh"].includes(screen.seed), screen.id).toBe(true);
-      expect(["admin", "user", "guest", "none", "totp"].includes(screen.auth), screen.id).toBe(true);
+      expect(["admin", "user", "guest", "none", "totp"].includes(screen.auth), screen.id).toBe(
+        true,
+      );
       expect(screen.viewports.length, screen.id).toBeGreaterThan(0);
       for (const viewport of screen.viewports) {
         expect(["desktop", "phone"].includes(viewport), `${screen.id}:${viewport}`).toBe(true);

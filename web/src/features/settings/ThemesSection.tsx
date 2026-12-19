@@ -3,8 +3,16 @@ import { type CSSProperties, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { type Flash, Modal, check } from "../accounts/adminUi";
-import { AdminList, AdminModal, AdminRow, AdminSection, HeroIcon, RowAction, RowActions } from "../accounts/kit";
+import { check, type Flash, Modal } from "../accounts/adminUi";
+import {
+  AdminList,
+  AdminModal,
+  AdminRow,
+  AdminSection,
+  HeroIcon,
+  RowAction,
+  RowActions,
+} from "../accounts/kit";
 
 type Theme = components["schemas"]["CustomThemeBody"];
 
@@ -63,7 +71,12 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
         icon="swatch"
         count={rows.length}
         actions={
-          <button id="import-theme-button" type="button" className="btn btn-sm btn-primary" onClick={() => setImportOpen(true)}>
+          <button
+            id="import-theme-button"
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setImportOpen(true)}
+          >
             <HeroIcon name="arrow-up-tray" className="w-4 h-4" />
             {t("Import theme")}
           </button>
@@ -85,7 +98,9 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
         <AdminList
           id="custom-themes-list"
           isEmpty={rows.length === 0}
-          empty={t("No custom themes yet. Imported themes appear in everyone's theme picker beside the built-in ones.")}
+          empty={t(
+            "No custom themes yet. Imported themes appear in everyone's theme picker beside the built-in ones.",
+          )}
         >
           {rows.map((theme) => (
             <AdminRow
@@ -116,7 +131,12 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
               }
               actions={
                 <RowActions id={`custom-theme-actions-${theme.slug}`}>
-                  <RowAction id={`rename-theme-${theme.slug}`} icon="pencil" title={t("Rename")} onClick={() => setRenameTheme(theme)} />
+                  <RowAction
+                    id={`rename-theme-${theme.slug}`}
+                    icon="pencil"
+                    title={t("Rename")}
+                    onClick={() => setRenameTheme(theme)}
+                  />
                   <a
                     id={`export-theme-${theme.slug}`}
                     href={`/admin/themes/${theme.slug}/export.css`}
@@ -134,7 +154,8 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                     destructive
                     disabled={remove.isPending}
                     onClick={() => {
-                      if (window.confirm(t("Delete %{label}?", { label: theme.label }))) remove.mutate(theme);
+                      if (window.confirm(t("Delete %{label}?", { label: theme.label })))
+                        remove.mutate(theme);
                     }}
                   />
                 </RowActions>
@@ -226,7 +247,11 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
           <button type="button" className="btn" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={create.isPending || css.trim() === ""}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={create.isPending || css.trim() === ""}
+          >
             {t("Import")}
           </button>
         </div>

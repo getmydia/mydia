@@ -7,7 +7,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function status(over: { database?: Record<string, unknown>; system?: Record<string, unknown> } = {}) {
+function status(
+  over: { database?: Record<string, unknown>; system?: Record<string, unknown> } = {},
+) {
   return {
     database: {
       adapter: "sqlite",
@@ -34,7 +36,9 @@ function base(replies: unknown[]) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/system/status": replies.map((body) => ({ body })),
-    "GET /api/v1/settings/library-paths": { body: [{ id: "00000000-0000-4000-8000-0000000000c1" }] },
+    "GET /api/v1/settings/library-paths": {
+      body: [{ id: "00000000-0000-4000-8000-0000000000c1" }],
+    },
     "GET /api/v1/downloads/clients": { body: { data: [{ id: "c1" }, { id: "c2" }] } },
     "GET /api/v1/indexers/": { body: { data: [] } },
   } as Parameters<typeof stubApi>[0];
@@ -74,7 +78,16 @@ test("status_shows_postgres_and_an_unhealthy_database", async () => {
   stubApi(
     base([
       status({
-        database: { adapter: "postgres", path: null, exists: null, hostname: "db", port: 5432, database: "mydia", size_bytes: null, healthy: false },
+        database: {
+          adapter: "postgres",
+          path: null,
+          exists: null,
+          hostname: "db",
+          port: 5432,
+          database: "mydia",
+          size_bytes: null,
+          healthy: false,
+        },
         system: { dev_mode: false, memory_used_bytes: null },
       }),
     ]),
@@ -103,7 +116,10 @@ test("status_refreshes_every_five_seconds", async () => {
 test("status_shows_loading_then_flags_a_failed_path_count", async () => {
   stubApi({
     ...base([status()]),
-    "GET /api/v1/settings/library-paths": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+    "GET /api/v1/settings/library-paths": {
+      status: 500,
+      body: { error: { code: "internal", message: "boom" } },
+    },
   });
   // Hold the status reply until the loading state has been seen.
   let release: () => void = () => {};
@@ -118,14 +134,29 @@ test("status_shows_loading_then_flags_a_failed_path_count", async () => {
   expect(document.getElementById("status-database")).toBeNull();
   release();
   await screen.findByText("Healthy");
-  const paths = within(section("configuration")).getByText("Library Paths").closest<HTMLElement>(".stat")!;
+  const paths = within(section("configuration"))
+    .getByText("Library Paths")
+    .closest<HTMLElement>(".stat")!;
   // A failed count reads as a dash, not as zero.
   expect(paths).toHaveTextContent("—");
   expect(screen.queryByLabelText("Loading...")).not.toBeInTheDocument();
 });
 
 test("status_guards_a_missing_postgres_host", async () => {
-  stubApi(base([status({ database: { adapter: "postgres", path: null, exists: null, hostname: null, port: 5432, database: "mydia" } })]));
+  stubApi(
+    base([
+      status({
+        database: {
+          adapter: "postgres",
+          path: null,
+          exists: null,
+          hostname: null,
+          port: 5432,
+          database: "mydia",
+        },
+      }),
+    ]),
+  );
   renderApp("/admin/status");
   await screen.findByText("PostgreSQL");
   const db = section("database");

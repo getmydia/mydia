@@ -5,14 +5,20 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, stillUrl } from "../../app/media";
-import { getLocale, useT } from "../../i18n";
 import { flash as toastFlash } from "../../components/Flash";
+import { getLocale, useT } from "../../i18n";
 import { check, Modal } from "../accounts/adminUi";
 import { missingEntrySearchMessage, missingSearchAllMessage } from "./autoSearch";
-import { type CalendarParams, DAYS_MAX, DAYS_STEP, calendarHref, parseCalendarParams } from "./calendarParams";
 import {
-  type CalendarView,
+  type CalendarParams,
+  calendarHref,
+  DAYS_MAX,
+  DAYS_STEP,
+  parseCalendarParams,
+} from "./calendarParams";
+import {
   beginningOfMonth,
+  type CalendarView,
   calendarRange,
   eachDay,
   endOfMonth,
@@ -21,7 +27,13 @@ import {
   step,
   todayIn,
 } from "./calendarRange";
-import { episodeCode, monthYear, shortDateUnpadded, shortWeekday, weekdayMonthDay } from "./dateNames";
+import {
+  episodeCode,
+  monthYear,
+  shortDateUnpadded,
+  shortWeekday,
+  weekdayMonthDay,
+} from "./dateNames";
 import { detailPath } from "./HomePage";
 import { Icon } from "./icons";
 import { usePageTitle } from "./usePageTitle";
@@ -34,7 +46,11 @@ type Prefs = Record<string, unknown>;
 const MONTH_CELL_LIMIT = 3;
 
 /** A client-side link; modified clicks keep the browser's behaviour. */
-function Nav({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
+function Nav({
+  href,
+  children,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
   const router = useRouter();
   return (
     <a
@@ -72,7 +88,15 @@ const BADGE: Record<Status, string> = {
   upcoming: "",
 };
 
-function StatusDot({ status, className = "", labelled = false }: { status: Status; className?: string; labelled?: boolean }) {
+function StatusDot({
+  status,
+  className = "",
+  labelled = false,
+}: {
+  status: Status;
+  className?: string;
+  labelled?: boolean;
+}) {
   const t = useT();
   return (
     <span
@@ -104,7 +128,15 @@ function subtitle(t: T, e: Entry): string {
 }
 
 /** 16:9 artwork: the still, then the backdrop, then the poster, then a type icon. */
-function Thumb({ entry, className = "", iconClass = "h-6 w-6" }: { entry: Entry; className?: string; iconClass?: string }) {
+function Thumb({
+  entry,
+  className = "",
+  iconClass = "h-6 w-6",
+}: {
+  entry: Entry;
+  className?: string;
+  iconClass?: string;
+}) {
   const url =
     stillUrl(entry.still_path) ??
     backdropUrl(entry.backdrop_path, "w300") ??
@@ -112,7 +144,12 @@ function Thumb({ entry, className = "", iconClass = "h-6 w-6" }: { entry: Entry;
   return (
     <div className={`relative aspect-video shrink-0 overflow-hidden bg-base-300 ${className}`}>
       {url ? (
-        <img src={url} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+        />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
           <Icon name={typeIcon(entry)} className={`${iconClass} text-base-content/30`} />
@@ -137,13 +174,20 @@ function AgendaItem({ entry, id }: { entry: Entry; id: string }) {
     >
       <Thumb entry={entry} className="w-24 rounded-lg sm:w-36" />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold transition-colors group-hover:text-primary">{entry.media_item_title}</p>
+        <p className="truncate font-semibold transition-colors group-hover:text-primary">
+          {entry.media_item_title}
+        </p>
         <p className="truncate text-sm text-base-content/70">
-          <Icon name={typeIcon(entry)} className="mr-1 inline h-3.5 w-3.5 align-[-2px] opacity-60" />
+          <Icon
+            name={typeIcon(entry)}
+            className="mr-1 inline h-3.5 w-3.5 align-[-2px] opacity-60"
+          />
           {subtitle(t, entry)}
         </p>
       </div>
-      {!entry.monitored && <Icon name="eye-slash" className="h-4 w-4 shrink-0 text-base-content/50" />}
+      {!entry.monitored && (
+        <Icon name="eye-slash" className="h-4 w-4 shrink-0 text-base-content/50" />
+      )}
       <StatusDot status={entry.status} className="sm:hidden" labelled />
       <span className="hidden sm:inline-flex">
         <StatusBadge status={entry.status} />
@@ -179,7 +223,10 @@ function Agenda({
   return (
     <div id={id} className={`flex flex-col ${className}`}>
       {!any ? (
-        <div id={emptyId} className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+        <div
+          id={emptyId}
+          className="flex flex-col items-center justify-center gap-2 py-16 text-center"
+        >
           <div className="mb-2 rounded-full bg-base-200 p-4">
             <Icon name="calendar" className="h-10 w-10 text-base-content/40" />
           </div>
@@ -193,14 +240,21 @@ function Agenda({
           const entries = byDate.get(date) ?? [];
           const isToday = date === today;
           return (
-            <section key={date} id={`${dayPrefix}-${date}`} className="pb-2" aria-label={weekdayMonthDay(t, date)}>
+            <section
+              key={date}
+              id={`${dayPrefix}-${date}`}
+              className="pb-2"
+              aria-label={weekdayMonthDay(t, date)}
+            >
               <h3 className="sticky top-[max(4rem,calc(3.5rem+env(safe-area-inset-top,0px)))] z-10 flex items-center gap-2 border-b border-base-content/10 bg-base-100/95 py-2 backdrop-blur lg:top-0">
                 <span
                   className={`grid size-9 place-items-center rounded-full text-sm font-bold tabular-nums ${isToday ? "bg-primary text-primary-content" : "bg-base-200"}`}
                 >
                   {Number(date.slice(8))}
                 </span>
-                <span className={`font-semibold ${isToday ? "text-primary" : ""}`}>{weekdayMonthDay(t, date)}</span>
+                <span className={`font-semibold ${isToday ? "text-primary" : ""}`}>
+                  {weekdayMonthDay(t, date)}
+                </span>
                 {isToday && <span className="badge badge-primary badge-sm">{t("Today")}</span>}
                 {entries.length > 0 && (
                   <span className="ml-auto text-xs tabular-nums text-base-content/50">
@@ -212,7 +266,11 @@ function Agenda({
                 {entries.map((e) => (
                   <AgendaItem key={itemId(itemPrefix, e)} entry={e} id={itemId(itemPrefix, e)} />
                 ))}
-                {entries.length === 0 && <p className="px-2 py-3 text-sm text-base-content/50">{t("Nothing airing today")}</p>}
+                {entries.length === 0 && (
+                  <p className="px-2 py-3 text-sm text-base-content/50">
+                    {t("Nothing airing today")}
+                  </p>
+                )}
               </div>
             </section>
           );
@@ -220,7 +278,11 @@ function Agenda({
       )}
       {loadMore && (
         <div className="flex justify-center pt-4">
-          <Nav id="calendar-load-more" href={loadMore} className="btn btn-sm gap-1.5 border-base-content/20">
+          <Nav
+            id="calendar-load-more"
+            href={loadMore}
+            className="btn btn-sm gap-1.5 border-base-content/20"
+          >
             <Icon name="chevron-double-down" className="h-4 w-4" />
             {t("Show two more weeks")}
           </Nav>
@@ -230,7 +292,15 @@ function Agenda({
   );
 }
 
-function WeekGrid({ days, byDate, today }: { days: string[]; byDate: Map<string, Entry[]>; today: string }) {
+function WeekGrid({
+  days,
+  byDate,
+  today,
+}: {
+  days: string[];
+  byDate: Map<string, Entry[]>;
+  today: string;
+}) {
   const t = useT();
   return (
     <div id="calendar-week" className="hidden grid-cols-7 gap-2 md:grid">
@@ -241,7 +311,9 @@ function WeekGrid({ days, byDate, today }: { days: string[]; byDate: Map<string,
           className={`flex min-h-64 flex-col gap-2 rounded-box border p-2 ${date === today ? "border-primary bg-primary/5" : "border-base-content/10 bg-base-200/40"}`}
         >
           <div className="flex items-baseline justify-between px-1">
-            <span className="text-xs font-medium tracking-wide text-base-content/60 uppercase">{shortWeekday(t, date)}</span>
+            <span className="text-xs font-medium tracking-wide text-base-content/60 uppercase">
+              {shortWeekday(t, date)}
+            </span>
             <span
               className={`grid size-8 place-items-center rounded-full text-sm font-bold tabular-nums ${date === today ? "bg-primary text-primary-content" : ""}`}
             >
@@ -260,11 +332,19 @@ function WeekGrid({ days, byDate, today }: { days: string[]; byDate: Map<string,
             >
               <div className="relative">
                 <Thumb entry={e} className="w-full" iconClass="h-5 w-5" />
-                <StatusDot status={e.status} className="absolute top-1.5 right-1.5 ring-2 ring-base-100" labelled />
+                <StatusDot
+                  status={e.status}
+                  className="absolute top-1.5 right-1.5 ring-2 ring-base-100"
+                  labelled
+                />
               </div>
               <div className="min-w-0 p-1.5">
-                <p className="truncate text-xs font-semibold transition-colors group-hover:text-primary">{e.media_item_title}</p>
-                <p className="truncate text-xs text-base-content/60">{e.type === "episode" ? episodeCode(e) : t("Movie")}</p>
+                <p className="truncate text-xs font-semibold transition-colors group-hover:text-primary">
+                  {e.media_item_title}
+                </p>
+                <p className="truncate text-xs text-base-content/60">
+                  {e.type === "episode" ? episodeCode(e) : t("Movie")}
+                </p>
               </div>
             </Nav>
           ))}
@@ -309,7 +389,10 @@ function MonthGrid({
     <div id="calendar-month" className="hidden md:block">
       <div className="mb-1.5 grid grid-cols-7 gap-1.5">
         {grid.weeks[0]!.map((date) => (
-          <div key={date} className="py-1 text-center text-xs font-medium tracking-wide text-base-content/60 uppercase">
+          <div
+            key={date}
+            className="py-1 text-center text-xs font-medium tracking-wide text-base-content/60 uppercase"
+          >
             {shortWeekday(t, date)}
           </div>
         ))}
@@ -319,13 +402,17 @@ function MonthGrid({
           week.map((date, col) => {
             const entries = byDate.get(date) ?? [];
             const overflow = entries.length > MONTH_CELL_LIMIT;
-            const inMonth = Number(date.slice(0, 4)) === grid.month.year && Number(date.slice(5, 7)) === grid.month.month;
+            const inMonth =
+              Number(date.slice(0, 4)) === grid.month.year &&
+              Number(date.slice(5, 7)) === grid.month.month;
             return (
               <div
                 key={date}
                 id={`month-day-${date}`}
                 className={`flex min-h-28 flex-col gap-1 rounded-box border p-1.5 transition-colors ${
-                  date === today ? "border-primary bg-primary/5" : `border-base-content/10 ${inMonth ? "bg-base-200/40" : ""}`
+                  date === today
+                    ? "border-primary bg-primary/5"
+                    : `border-base-content/10 ${inMonth ? "bg-base-200/40" : ""}`
                 } ${inMonth ? "" : "opacity-50"}`}
               >
                 <Nav
@@ -337,7 +424,11 @@ function MonthGrid({
                   {Number(date.slice(8))}
                 </Nav>
                 {entries.slice(0, MONTH_CELL_LIMIT).map((e) => (
-                  <MonthItem key={e.type + e.id} entry={e} id={overflow ? undefined : itemId("cal", e)} />
+                  <MonthItem
+                    key={e.type + e.id}
+                    entry={e}
+                    id={overflow ? undefined : itemId("cal", e)}
+                  />
                 ))}
                 {overflow && (
                   <details className={`dropdown ${col >= 4 ? "dropdown-end" : ""}`}>
@@ -391,7 +482,11 @@ function MissingSection({
 }) {
   const t = useT();
   return (
-    <details id="calendar-missing" className="collapse-arrow collapse border border-base-content/10 bg-base-200" open>
+    <details
+      id="calendar-missing"
+      className="collapse-arrow collapse border border-base-content/10 bg-base-200"
+      open
+    >
       <summary className="collapse-title flex items-center gap-2 font-semibold">
         <Icon name="exclamation-triangle" className="h-5 w-5 text-error" />
         {t.pt("download", "Missing")}
@@ -399,7 +494,9 @@ function MissingSection({
       </summary>
       <div className="collapse-content flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-base-content/70">{t("Aired in the last 30 days, monitored, and not downloaded.")}</p>
+          <p className="text-sm text-base-content/70">
+            {t("Aired in the last 30 days, monitored, and not downloaded.")}
+          </p>
           <button
             id="missing-search-all"
             type="button"
@@ -414,7 +511,11 @@ function MissingSection({
           {entries.map((e) => {
             const isQueued = queued.has(missingKey(e));
             return (
-              <li key={e.type + e.id} id={`missing-${e.type}-${e.id}`} className="flex items-center gap-3 py-2">
+              <li
+                key={e.type + e.id}
+                id={`missing-${e.type}-${e.id}`}
+                className="flex items-center gap-3 py-2"
+              >
                 <Thumb entry={e} className="w-24 rounded-md" iconClass="h-5 w-5" />
                 <div className="min-w-0 flex-1">
                   <Nav href={entryHref(e)} className="block truncate font-medium hover:underline">
@@ -521,7 +622,9 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
     <Modal id="calendar-subscribe" title={t("Subscribe to this calendar")} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-base-content/70">
-          {t("Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link.")}
+          {t(
+            "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link.",
+          )}
         </p>
         {error && (
           <div role="alert" className="alert alert-error">
@@ -552,21 +655,35 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
                 {copied ? t("Copied") : t("Copy")}
               </button>
             </div>
-            <p className="text-xs text-base-content/60">{t("This link is shown only once. Copy it now.")}</p>
+            <p className="text-xs text-base-content/60">
+              {t("This link is shown only once. Copy it now.")}
+            </p>
           </>
         ) : enabled ? (
-          <p className="text-sm">{t("Your feed is on. The link is only shown when it is created, so regenerate it to get a new one.")}</p>
+          <p className="text-sm">
+            {t(
+              "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one.",
+            )}
+          </p>
         ) : (
           <p className="text-sm">{t("The feed is off. Generate a link to turn it on.")}</p>
         )}
         <div role="alert" className="alert alert-warning alert-soft text-sm">
           <Icon name="exclamation-triangle" className="h-4 w-4" />
-          <span>{t("Anyone with this link can see your calendar. Regenerate it if it leaks.")}</span>
+          <span>
+            {t("Anyone with this link can see your calendar. Regenerate it if it leaks.")}
+          </span>
         </div>
       </div>
       <div className="modal-action">
         {!enabled && (
-          <button id="feed-generate" type="button" className="btn btn-sm btn-primary" disabled={issue.isPending} onClick={() => issue.mutate()}>
+          <button
+            id="feed-generate"
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={issue.isPending}
+            onClick={() => issue.mutate()}
+          >
             {t("Generate link")}
           </button>
         )}
@@ -576,13 +693,21 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
             type="button"
             className="btn btn-sm"
             disabled={issue.isPending}
-            onClick={() => window.confirm(t("The current link will stop working. Continue?")) && issue.mutate()}
+            onClick={() =>
+              window.confirm(t("The current link will stop working. Continue?")) && issue.mutate()
+            }
           >
             {t("Regenerate")}
           </button>
         )}
         {enabled && (
-          <button id="feed-disable" type="button" className="btn btn-ghost btn-sm text-error" disabled={disable.isPending} onClick={() => disable.mutate()}>
+          <button
+            id="feed-disable"
+            type="button"
+            className="btn btn-ghost btn-sm text-error"
+            disabled={disable.isPending}
+            onClick={() => disable.mutate()}
+          >
             {t("Turn off")}
           </button>
         )}
@@ -677,7 +802,9 @@ export function CalendarPage() {
   });
   const searchMissingAll = useMutation({
     mutationFn: async (entries: Entry[]) => {
-      const { data, error, response } = await api.POST("/api/v1/library/calendar/missing/search-all");
+      const { data, error, response } = await api.POST(
+        "/api/v1/library/calendar/missing/search-all",
+      );
       if (error || !data || !response.ok) {
         throw new Error("could not queue the searches", { cause: error });
       }
@@ -691,7 +818,8 @@ export function CalendarPage() {
   });
 
   const byDate = new Map<string, Entry[]>();
-  for (const e of entries.data ?? []) byDate.set(e.air_date, [...(byDate.get(e.air_date) ?? []), e]);
+  for (const e of entries.data ?? [])
+    byDate.set(e.air_date, [...(byDate.get(e.air_date) ?? []), e]);
 
   const views: [CalendarView, string, "list-bullet" | "view-columns" | "calendar"][] = [
     ["agenda", t("Agenda"), "list-bullet"],
@@ -703,7 +831,10 @@ export function CalendarPage() {
       ? capitalize(monthYear(t, date))
       : `${shortDateUnpadded(t, range.from)} - ${shortDateUnpadded(t, range.to)}`;
   const onToday = today >= range.from && today <= range.to;
-  const loadMore = params.view === "agenda" && params.days < DAYS_MAX ? href({ days: params.days + DAYS_STEP }) : null;
+  const loadMore =
+    params.view === "agenda" && params.days < DAYS_MAX
+      ? href({ days: params.days + DAYS_STEP })
+      : null;
   const monthDays = eachDay(beginningOfMonth(date), endOfMonth(date));
   const weekDays = eachDay(range.from, range.to);
 
@@ -717,7 +848,12 @@ export function CalendarPage() {
           <h1 id="calendar-heading" className="text-3xl font-bold">
             {t("Calendar")}
           </h1>
-          <div id="calendar-view-switcher" className="join" role="group" aria-label={t("Calendar view")}>
+          <div
+            id="calendar-view-switcher"
+            className="join"
+            role="group"
+            aria-label={t("Calendar view")}
+          >
             {views.map(([value, label, icon]) => (
               <Nav
                 key={value}
@@ -746,7 +882,11 @@ export function CalendarPage() {
               >
                 <Icon name="chevron-left" className="h-4 w-4" />
               </Nav>
-              <Nav id="calendar-today" href={href({ date: today })} className={`${btn} ${onToday ? "text-primary" : ""}`}>
+              <Nav
+                id="calendar-today"
+                href={href({ date: today })}
+                className={`${btn} ${onToday ? "text-primary" : ""}`}
+              >
                 {t("Today")}
               </Nav>
               <Nav
@@ -764,7 +904,11 @@ export function CalendarPage() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <form id="calendar-filter-form" className="flex items-center gap-2" onSubmit={(e) => e.preventDefault()}>
+            <form
+              id="calendar-filter-form"
+              className="flex items-center gap-2"
+              onSubmit={(e) => e.preventDefault()}
+            >
               <select
                 name="type"
                 aria-label={t("Filter by media type")}
@@ -788,14 +932,22 @@ export function CalendarPage() {
                 />
               </div>
             </form>
-            <button id="calendar-subscribe" type="button" className="btn btn-ghost btn-sm" onClick={() => setSubscribe(true)}>
+            <button
+              id="calendar-subscribe"
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setSubscribe(true)}
+            >
               <Icon name="rss" className="h-4 w-4" />
               {t("Subscribe")}
             </button>
           </div>
         </div>
 
-        <div id="calendar-legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/70">
+        <div
+          id="calendar-legend"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/70"
+        >
           {(["upcoming", "downloading", "downloaded", "missing"] as const).map((s) => (
             <span key={s} className="inline-flex items-center gap-1.5">
               <StatusDot status={s} />
@@ -820,7 +972,13 @@ export function CalendarPage() {
               onSearchAll={() => searchMissingAll.mutate(missing.data.entries)}
             />
           )}
-          <Agenda id="calendar-agenda" dates={weekDays} byDate={byDate} today={today} loadMore={loadMore} />
+          <Agenda
+            id="calendar-agenda"
+            dates={weekDays}
+            byDate={byDate}
+            today={today}
+            loadMore={loadMore}
+          />
         </>
       )}
       {params.view === "week" && (

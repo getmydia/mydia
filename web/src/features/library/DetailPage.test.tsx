@@ -22,7 +22,11 @@ const episode = (season: number, n: number, over: Record<string, unknown> = {}) 
 
 const season = (number: number, count: number) => {
   const episodes = Array.from({ length: count }, (_, i) =>
-    episode(number, count - i, number === 2 && i === 0 ? { status: "upcoming", air_date: "2999-01-01" } : {}),
+    episode(
+      number,
+      count - i,
+      number === 2 && i === 0 ? { status: "upcoming", air_date: "2999-01-01" } : {},
+    ),
   );
   return { season_number: number, available: 0, total: count, size: 0, episodes };
 };
@@ -66,7 +70,9 @@ function routes(role: "admin" | "readonly" | "guest", item: unknown | unknown[],
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user(role) },
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 1 } },
-    ["GET /api/v1/library/items/" + SHOW]: Array.isArray(item) ? item.map((body) => ({ body })) : { body: item },
+    ["GET /api/v1/library/items/" + SHOW]: Array.isArray(item)
+      ? item.map((body) => ({ body }))
+      : { body: item },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
@@ -78,9 +84,18 @@ test("renders_seasons_desc_with_chunks_over_50", async () => {
   expect(screen.getByText("Lang Show")).toBeInTheDocument();
   expect(screen.getByText("2h 15m")).toBeInTheDocument();
   expect(screen.getByText("8.3/10")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "TMDB" })).toHaveAttribute("href", "https://www.themoviedb.org/tv/11");
-  expect(screen.getByRole("link", { name: "TVDB" })).toHaveAttribute("href", "https://thetvdb.com/?tab=series&id=22");
-  expect(screen.getByRole("link", { name: "IMDb" })).toHaveAttribute("href", "https://www.imdb.com/title/tt33/");
+  expect(screen.getByRole("link", { name: "TMDB" })).toHaveAttribute(
+    "href",
+    "https://www.themoviedb.org/tv/11",
+  );
+  expect(screen.getByRole("link", { name: "TVDB" })).toHaveAttribute(
+    "href",
+    "https://thetvdb.com/?tab=series&id=22",
+  );
+  expect(screen.getByRole("link", { name: "IMDb" })).toHaveAttribute(
+    "href",
+    "https://www.imdb.com/title/tt33/",
+  );
 
   const headers = screen.getAllByRole("button", { name: /^S\d/ });
   expect(headers.map((h) => within(h).getByText(/^S\d$/).textContent)).toEqual(["S2", "S1"]);
@@ -92,7 +107,11 @@ test("renders_seasons_desc_with_chunks_over_50", async () => {
 
   fireEvent.click(headers[1]!);
   const chunks = await screen.findAllByRole("button", { name: /^Episodes \d+-\d+/ });
-  expect(chunks.map((c) => c.textContent)).toEqual(["Episodes 101-12020", "Episodes 51-10050", "Episodes 1-5050"]);
+  expect(chunks.map((c) => c.textContent)).toEqual([
+    "Episodes 101-12020",
+    "Episodes 51-10050",
+    "Episodes 1-5050",
+  ]);
   // Only the newest chunk starts open.
   expect(screen.getByText("Episode 120")).toBeInTheDocument();
   expect(screen.queryByText("Episode 100")).not.toBeInTheDocument();
@@ -112,7 +131,12 @@ test("monitor_toggle_calls_api_and_updates", async () => {
   expect(toggle).toHaveAttribute("aria-pressed", "true");
   expect(toggle).toHaveTextContent("Monitored");
   fireEvent.click(toggle);
-  await waitFor(() => expect(document.querySelector("#media-monitor-toggle")).toHaveAttribute("aria-pressed", "false"));
+  await waitFor(() =>
+    expect(document.querySelector("#media-monitor-toggle")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    ),
+  );
   expect(document.querySelector("#media-monitor-toggle")).toHaveTextContent("Not Monitored");
   const patch = calls.find((c) => c.method === "PATCH")!;
   expect(patch.path).toBe(`/api/v1/library/items/${SHOW}`);
@@ -133,23 +157,34 @@ test("episode_toggle_and_preset_menu_call_api", async () => {
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   const row = screen.getByText("Episode 3").closest("li")!;
   fireEvent.click(within(row).getByRole("button", { name: "Unmonitor" }));
-  await waitFor(() => expect(calls.some((c) => c.method === "PATCH" && c.path.endsWith(ep.id))).toBe(true));
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "PATCH" && c.path.endsWith(ep.id))).toBe(true),
+  );
   expect(calls.find((c) => c.path.endsWith(ep.id))!.body).toEqual({ monitored: false });
 
   fireEvent.click(screen.getAllByRole("button", { name: "Unmonitor season" })[0]!);
-  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/seasons/2/monitoring"))).toBe(true));
-  expect(calls.find((c) => c.path.endsWith("/seasons/2/monitoring"))!.body).toEqual({ monitored: false });
+  await waitFor(() =>
+    expect(calls.some((c) => c.path.endsWith("/seasons/2/monitoring"))).toBe(true),
+  );
+  expect(calls.find((c) => c.path.endsWith("/seasons/2/monitoring"))!.body).toEqual({
+    monitored: false,
+  });
 
   fireEvent.click(screen.getByRole("button", { name: /All Episodes/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: /Future Episodes/ }));
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/episode-monitoring"))).toBe(true));
-  expect(calls.find((c) => c.path.endsWith("/episode-monitoring"))!.body).toEqual({ preset: "future" });
+  expect(calls.find((c) => c.path.endsWith("/episode-monitoring"))!.body).toEqual({
+    preset: "future",
+  });
 });
 
 test("season_subtitles_fetch_queues_the_season_job", async () => {
   const calls = stubApi(
     routes("admin", detail(), {
-      [`POST /api/v1/subtitles/seasons/2/fetch`]: { status: 202, body: { job_id: 1, conflict: false } },
+      [`POST /api/v1/subtitles/seasons/2/fetch`]: {
+        status: 202,
+        body: { job_id: 1, conflict: false },
+      },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -158,7 +193,10 @@ test("season_subtitles_fetch_queues_the_season_job", async () => {
   expect(fetch).toHaveAttribute("aria-label", "Get subtitles for this season");
   fireEvent.click(fetch);
   await waitFor(() =>
-    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/subtitles/seasons/2/fetch")?.body).toEqual({
+    expect(
+      calls.find((c) => c.method === "POST" && c.path === "/api/v1/subtitles/seasons/2/fetch")
+        ?.body,
+    ).toEqual({
       media_item_id: SHOW,
     }),
   );
@@ -184,7 +222,18 @@ test("edit_controls_hidden_for_readonly", async () => {
 });
 
 test("missing_item_renders_not_found", async () => {
-  stubApi(routes("admin", {}, { ["GET /api/v1/library/items/" + SHOW]: { status: 404, body: { error: "Media item not found" } } }));
+  stubApi(
+    routes(
+      "admin",
+      {},
+      {
+        ["GET /api/v1/library/items/" + SHOW]: {
+          status: 404,
+          body: { error: "Media item not found" },
+        },
+      },
+    ),
+  );
   renderApp(`/media/${SHOW}`);
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
 });
@@ -200,17 +249,28 @@ test("category_editor_sets_and_resets", async () => {
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
   const dialog = await screen.findByRole("dialog", { name: "Change Category" });
-  fireEvent.change(within(dialog).getByRole("combobox", { name: "Select Category" }), { target: { value: "cartoon_series" } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Select Category" }), {
+    target: { value: "cartoon_series" },
+  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Category" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
-  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ category: "cartoon_series", category_override: true });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({
+    category: "cartoon_series",
+    category_override: true,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
-  fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Reset to Auto" }));
+  fireEvent.click(
+    await within(await screen.findByRole("dialog")).findByRole("button", { name: "Reset to Auto" }),
+  );
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/category/reset"))).toBe(true));
 });
 
 test("failed_edit_shows_elixir_message_and_can_be_dismissed", async () => {
-  stubApi(routes("admin", detail(), { ["PATCH /api/v1/library/items/" + SHOW]: { status: 500, body: { error: "x" } } }));
+  stubApi(
+    routes("admin", detail(), {
+      ["PATCH /api/v1/library/items/" + SHOW]: { status: 500, body: { error: "x" } },
+    }),
+  );
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   fireEvent.click(document.querySelector("#media-monitor-toggle")!);
@@ -231,8 +291,12 @@ test("lock_category_checkbox_starts_from_the_current_override", async () => {
 test("category_edits_flash_success_and_failure_and_reset_reports_the_category", async () => {
   const calls = stubApi(
     routes("admin", detail({ category_override: true }), {
-      [`PATCH /api/v1/library/items/${SHOW}`]: { body: detail({ category: "anime_series", category_override: true }) },
-      [`POST /api/v1/library/items/${SHOW}/category/reset`]: { body: detail({ category: "tv_show", category_override: false }) },
+      [`PATCH /api/v1/library/items/${SHOW}`]: {
+        body: detail({ category: "anime_series", category_override: true }),
+      },
+      [`POST /api/v1/library/items/${SHOW}/category/reset`]: {
+        body: detail({ category: "tv_show", category_override: false }),
+      },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -242,7 +306,10 @@ test("category_edits_flash_success_and_failure_and_reset_reports_the_category", 
   fireEvent.change(screen.getByLabelText("Select Category"), { target: { value: "anime_series" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Category" }));
   await waitFor(() =>
-    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ category: "anime_series", category_override: false }),
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+      category: "anime_series",
+      category_override: false,
+    }),
   );
   expect(await screen.findByText("Category updated successfully")).toBeInTheDocument();
 
@@ -294,19 +361,27 @@ const mediaFile = (id: string, over: Record<string, unknown> = {}) => ({
 
 test("delete_movie_item_deletes_everything_and_redirects", async () => {
   const movieId = "00000000-0000-4000-8000-00000000c001";
-  const calls = stubApi(
-    {
-      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
-      "GET /api/v1/accounts/me": { body: user("admin") },
-      "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
-      "GET /api/v1/library/items": { body: listing },
-      "GET /api/v1/settings/library-paths/options": { body: [] },
-      [`GET /api/v1/library/items/${movieId}`]: {
-        body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, seasons: [], files: [] }),
-      },
-      [`DELETE /api/v1/library/items/${movieId}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
-    } as Parameters<typeof stubApi>[0],
-  );
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+    "GET /api/v1/library/items": { body: listing },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    [`GET /api/v1/library/items/${movieId}`]: {
+      body: detail({
+        id: movieId,
+        type: "movie",
+        title: "The Matrix",
+        original_title: null,
+        seasons: [],
+        files: [],
+      }),
+    },
+    [`DELETE /api/v1/library/items/${movieId}`]: {
+      status: 200,
+      body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] },
+    },
+  } as Parameters<typeof stubApi>[0]);
   const { router } = renderApp(`/movies/${movieId}`);
   await screen.findByRole("heading", { level: 1, name: "The Matrix" });
   fireEvent.click(document.getElementById("delete-media-button")!);
@@ -324,19 +399,27 @@ test("delete_movie_item_deletes_everything_and_redirects", async () => {
 
 test("delete_movie_item_can_keep_files_and_flashes_preserved", async () => {
   const movieId = "00000000-0000-4000-8000-00000000c002";
-  const calls = stubApi(
-    {
-      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
-      "GET /api/v1/accounts/me": { body: user("admin") },
-      "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
-      "GET /api/v1/library/items": { body: listing },
-      "GET /api/v1/settings/library-paths/options": { body: [] },
-      [`GET /api/v1/library/items/${movieId}`]: {
-        body: detail({ id: movieId, type: "movie", title: "Akira", original_title: null, seasons: [], files: [] }),
-      },
-      [`DELETE /api/v1/library/items/${movieId}`]: { status: 200, body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] } },
-    } as Parameters<typeof stubApi>[0],
-  );
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
+    "GET /api/v1/library/items": { body: listing },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    [`GET /api/v1/library/items/${movieId}`]: {
+      body: detail({
+        id: movieId,
+        type: "movie",
+        title: "Akira",
+        original_title: null,
+        seasons: [],
+        files: [],
+      }),
+    },
+    [`DELETE /api/v1/library/items/${movieId}`]: {
+      status: 200,
+      body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] },
+    },
+  } as Parameters<typeof stubApi>[0]);
   const { router } = renderApp(`/media/${movieId}`);
   await screen.findByRole("heading", { level: 1, name: "Akira" });
   fireEvent.click(document.getElementById("delete-media-button")!);
@@ -349,7 +432,9 @@ test("delete_movie_item_can_keep_files_and_flashes_preserved", async () => {
     ),
   );
   await waitFor(() => expect(router.state.location.pathname).toBe("/movies"));
-  expect(await screen.findByText("Akira removed from library (files preserved)")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Akira removed from library (files preserved)"),
+  ).toBeInTheDocument();
 });
 
 test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => {
@@ -357,8 +442,14 @@ test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => 
   const fileB = mediaFile("00000000-0000-4000-8000-00000000f002");
   const calls = stubApi(
     routes("admin", detail({ files: [fileA, fileB] }), {
-      [`DELETE /api/v1/library/files/${fileA.id}`]: { status: 200, body: { file_delete_failed: false } },
-      [`DELETE /api/v1/library/files/${fileB.id}`]: { status: 200, body: { file_delete_failed: false } },
+      [`DELETE /api/v1/library/files/${fileA.id}`]: {
+        status: 200,
+        body: { file_delete_failed: false },
+      },
+      [`DELETE /api/v1/library/files/${fileB.id}`]: {
+        status: 200,
+        body: { file_delete_failed: false },
+      },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -370,9 +461,13 @@ test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => 
   fireEvent.click(within(dialog).getByRole("radio", { name: /Delete permanently/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
   await waitFor(() =>
-    expect(calls.some((c) => c.path === `/api/v1/library/files/${fileA.id}?mode=permanent`)).toBe(true),
+    expect(calls.some((c) => c.path === `/api/v1/library/files/${fileA.id}?mode=permanent`)).toBe(
+      true,
+    ),
   );
-  expect(await screen.findByText("Media file deleted, including the file on disk")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Media file deleted, including the file on disk"),
+  ).toBeInTheDocument();
 
   await waitFor(() => expect(document.getElementById(`file-delete-${fileB.id}`)).not.toBeNull());
   fireEvent.click(document.getElementById(`file-delete-${fileB.id}`)!);
@@ -382,7 +477,9 @@ test("delete_file_modes_call_the_routes_and_flash_elixir_messages", async () => 
     expect(calls.some((c) => c.path === `/api/v1/library/files/${fileB.id}?mode=trash`)).toBe(true),
   );
   expect(
-    await screen.findByText("Moved to trash. Restore it from Configuration > Trash until it's purged."),
+    await screen.findByText(
+      "Moved to trash. Restore it from Configuration > Trash until it's purged.",
+    ),
   ).toBeInTheDocument();
 });
 
@@ -395,7 +492,14 @@ test("delete_item_flashes_files_that_could_not_be_removed_and_kept_folders", asy
     "GET /api/v1/library/items": { body: listing },
     "GET /api/v1/settings/library-paths/options": { body: [] },
     [`GET /api/v1/library/items/${movieId}`]: {
-      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, seasons: [], files: [] }),
+      body: detail({
+        id: movieId,
+        type: "movie",
+        title: "The Matrix",
+        original_title: null,
+        seasons: [],
+        files: [],
+      }),
     },
     [`DELETE /api/v1/library/items/${movieId}`]: {
       status: 200,
@@ -428,7 +532,10 @@ test("delete_file_permanent_flashes_when_the_file_stayed_on_disk", async () => {
   const file = mediaFile("00000000-0000-4000-8000-00000000f301");
   stubApi(
     routes("admin", detail({ files: [file] }), {
-      [`DELETE /api/v1/library/files/${file.id}`]: { status: 200, body: { file_delete_failed: true } },
+      [`DELETE /api/v1/library/files/${file.id}`]: {
+        status: 200,
+        body: { file_delete_failed: true },
+      },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -502,20 +609,32 @@ test("delete_season_files_skips_shared_files_and_unmonitors_released_episodes", 
   const dialog = await screen.findByRole("dialog", { name: "Delete files for season 2?" });
   expect(within(dialog).getByText("1 file")).toBeInTheDocument();
   expect(
-    within(dialog).getByText("1 file is skipped because it also holds episodes from another season"),
+    within(dialog).getByText(
+      "1 file is skipped because it also holds episodes from another season",
+    ),
   ).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
 
   await waitFor(() =>
-    expect(calls.some((c) => c.path === `/api/v1/library/files/${removableFile.id}?mode=trash`)).toBe(true),
+    expect(
+      calls.some((c) => c.path === `/api/v1/library/files/${removableFile.id}?mode=trash`),
+    ).toBe(true),
   );
   expect(calls.some((c) => c.method === "DELETE" && c.path.includes(sharedFile.id))).toBe(false);
   await waitFor(() =>
-    expect(calls.some((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`)).toBe(true),
+    expect(
+      calls.some(
+        (c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`,
+      ),
+    ).toBe(true),
   );
-  const unmonitor = calls.find((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`)!;
+  const unmonitor = calls.find(
+    (c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epReleased}`,
+  )!;
   expect(unmonitor.body).toEqual({ monitored: false });
-  expect(calls.some((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epShared}`)).toBe(false);
+  expect(
+    calls.some((c) => c.method === "PATCH" && c.path === `/api/v1/library/episodes/${epShared}`),
+  ).toBe(false);
   expect(await screen.findByText("Moved 1 file to trash")).toBeInTheDocument();
 });
 
@@ -655,7 +774,9 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
   expect(within(dialog).getByRole("heading", { name: "Manual Search" })).toBeInTheDocument();
   expect(within(dialog).getByText("for Long Show")).toBeInTheDocument();
   await waitFor(() =>
-    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/search/manual")?.body).toEqual({
+    expect(
+      calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/search/manual")?.body,
+    ).toEqual({
       query: "Long Show",
       media_item_id: SHOW,
     }),
@@ -663,23 +784,34 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
 
   expect(await within(dialog).findByText("Long.Show.S02.1080p.BluRay.x264")).toBeInTheDocument();
   expect(within(dialog).getByText("Searching for:")).toBeInTheDocument();
-  expect(within(dialog).getByText("1/3 episodes on disk · mostly 1080p BluRay AVC")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("1/3 episodes on disk · mostly 1080p BluRay AVC"),
+  ).toBeInTheDocument();
   expect(within(dialog).getByText(/Long\.Show\.S02\.1080p\.WEB-DL/)).toBeInTheDocument();
   expect(within(dialog).getByText("is already downloading.")).toBeInTheDocument();
   expect(
-    within(dialog).getByText("New grabs for this movie are blocked until it finishes or is removed."),
+    within(dialog).getByText(
+      "New grabs for this movie are blocked until it finishes or is removed.",
+    ),
   ).toBeInTheDocument();
   expect(within(dialog).getByText("Failed 3h ago")).toBeInTheDocument();
   expect(within(dialog).getByText("permission denied")).toBeInTheDocument();
   expect(within(dialog).getByText("daily grab limit reached (5/5)")).toBeInTheDocument();
-  expect(within(dialog).getByText("Outside profile limits: resolution too low")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText("Outside profile limits: resolution too low"),
+  ).toBeInTheDocument();
   expect(within(dialog).getByText(/Bad Indexer: Timed out/)).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
   await waitFor(() =>
-    expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/grab")?.body).toMatchObject({
+    expect(
+      calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/grab")?.body,
+    ).toMatchObject({
       media_item_id: SHOW,
-      result: { download_url: "https://example.com/dl/long-show", title: "Long.Show.S02.1080p.BluRay.x264" },
+      result: {
+        download_url: "https://example.com/dl/long-show",
+        title: "Long.Show.S02.1080p.BluRay.x264",
+      },
     }),
   );
   expect(await within(dialog).findByTitle("Grabbed")).toBeDisabled();
@@ -690,7 +822,9 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
 test("detail_manual_search_grab_is_hidden_for_readonly", async () => {
   stubApi(
     routes("readonly", detail(), {
-      "POST /api/v1/indexers/search/manual": { body: manualSearchResponse({ existing_files: null, blocking_downloads: [] }) },
+      "POST /api/v1/indexers/search/manual": {
+        body: manualSearchResponse({ existing_files: null, blocking_downloads: [] }),
+      },
     }),
   );
   renderApp(`/tv/${SHOW}`);
@@ -748,12 +882,35 @@ test("detail_movie_manual_search_uses_title_and_year", async () => {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
-    "GET /api/v1/library/items": { body: { rows: [], total: 0, total_size: 0, letter_offsets: {}, description_match_start: null } },
+    "GET /api/v1/library/items": {
+      body: {
+        rows: [],
+        total: 0,
+        total_size: 0,
+        letter_offsets: {},
+        description_match_start: null,
+      },
+    },
     "GET /api/v1/settings/library-paths/options": { body: [] },
     [`GET /api/v1/library/items/${movieId}`]: {
-      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, year: 1999, seasons: [], files: [] }),
+      body: detail({
+        id: movieId,
+        type: "movie",
+        title: "The Matrix",
+        original_title: null,
+        year: 1999,
+        seasons: [],
+        files: [],
+      }),
     },
-    "POST /api/v1/indexers/search/manual": { body: manualSearchResponse({ query: "The Matrix 1999", results: [], existing_files: null, blocking_downloads: [] }) },
+    "POST /api/v1/indexers/search/manual": {
+      body: manualSearchResponse({
+        query: "The Matrix 1999",
+        results: [],
+        existing_files: null,
+        blocking_downloads: [],
+      }),
+    },
   } as Parameters<typeof stubApi>[0]);
   renderApp(`/movies/${movieId}`);
   await screen.findByRole("heading", { level: 1, name: "The Matrix" });
@@ -782,15 +939,21 @@ test("auto_search_item_queues_and_flashes_conflict_and_failure", async () => {
   const button = document.getElementById("auto-search-button")!;
   expect(button).toHaveTextContent("Auto");
   fireEvent.click(button);
-  expect(await screen.findByText("Searching for all missing episodes of Long Show...")).toBeInTheDocument();
-  const first = calls.find((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`)!;
+  expect(
+    await screen.findByText("Searching for all missing episodes of Long Show..."),
+  ).toBeInTheDocument();
+  const first = calls.find(
+    (c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`,
+  )!;
   expect(first.headers.get("x-mydia-csrf")).toBe("1");
 
   fireEvent.click(document.getElementById("auto-search-button")!);
   expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
   fireEvent.click(document.getElementById("auto-search-button")!);
   expect(await screen.findByText("Could not queue the search")).toBeInTheDocument();
-  expect(calls.filter((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`)).toHaveLength(3);
+  expect(
+    calls.filter((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/search`),
+  ).toHaveLength(3);
 });
 
 test("auto_search_movie_uses_the_movie_message", async () => {
@@ -799,25 +962,47 @@ test("auto_search_movie_uses_the_movie_message", async () => {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 0 } },
-    "GET /api/v1/library/items": { body: { rows: [], total: 0, total_size: 0, letter_offsets: {}, description_match_start: null } },
+    "GET /api/v1/library/items": {
+      body: {
+        rows: [],
+        total: 0,
+        total_size: 0,
+        letter_offsets: {},
+        description_match_start: null,
+      },
+    },
     "GET /api/v1/settings/library-paths/options": { body: [] },
     [`GET /api/v1/library/items/${movieId}`]: {
-      body: detail({ id: movieId, type: "movie", title: "The Matrix", original_title: null, year: 1999, seasons: [], files: [] }),
+      body: detail({
+        id: movieId,
+        type: "movie",
+        title: "The Matrix",
+        original_title: null,
+        year: 1999,
+        seasons: [],
+        files: [],
+      }),
     },
-    [`POST /api/v1/library/items/${movieId}/search`]: { body: { queued: true, conflict: false, job_id: 1 } },
+    [`POST /api/v1/library/items/${movieId}/search`]: {
+      body: { queued: true, conflict: false, job_id: 1 },
+    },
   } as Parameters<typeof stubApi>[0]);
   renderApp(`/movies/${movieId}`);
   await screen.findByRole("heading", { level: 1, name: "The Matrix" });
   fireEvent.click(document.getElementById("auto-search-button")!);
   expect(await screen.findByText("Searching indexers for The Matrix...")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/items/${movieId}/search`)).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/items/${movieId}/search`),
+  ).toBe(true);
 });
 
 test("auto_search_season_and_episode_queue_and_flash", async () => {
   const ep = episode(2, 3);
   const calls = stubApi(
     routes("admin", detail(), {
-      [`POST /api/v1/library/items/${SHOW}/seasons/2/search`]: { body: { queued: true, conflict: false, job_id: 1 } },
+      [`POST /api/v1/library/items/${SHOW}/seasons/2/search`]: {
+        body: { queued: true, conflict: false, job_id: 1 },
+      },
       [`POST /api/v1/library/episodes/${ep.id}/search`]: [
         { body: { queued: true, conflict: false, job_id: 2 } },
         { body: { queued: true, conflict: true, job_id: 2 } },
@@ -831,15 +1016,23 @@ test("auto_search_season_and_episode_queue_and_flash", async () => {
   expect(season).toHaveAttribute("aria-label", "Auto search season");
   expect(season).toHaveTextContent("Auto");
   fireEvent.click(season);
-  expect(await screen.findByText("Searching for season 2 (preferring season pack)...")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/seasons/2/search`)).toBe(true);
+  expect(
+    await screen.findByText("Searching for season 2 (preferring season pack)..."),
+  ).toBeInTheDocument();
+  expect(
+    calls.some(
+      (c) => c.method === "POST" && c.path === `/api/v1/library/items/${SHOW}/seasons/2/search`,
+    ),
+  ).toBe(true);
 
   const row = screen.getByText("Episode 3").closest("li")!;
   const episodeButton = within(row).getByRole("button", { name: "Auto search" });
   expect(episodeButton).toHaveAttribute("id", `episode-${ep.id}-auto-search`);
   fireEvent.click(episodeButton);
   expect(await screen.findByText("Searching for S2E3...")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/episodes/${ep.id}/search`)).toBe(true);
+  expect(
+    calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/episodes/${ep.id}/search`),
+  ).toBe(true);
 
   fireEvent.click(within(row).getByRole("button", { name: "Auto search" }));
   expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();

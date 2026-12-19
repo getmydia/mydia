@@ -74,7 +74,13 @@ export function nt(singular: string, plural: string, n: number, vars?: Vars): st
   return npt("", singular, plural, n, vars);
 }
 
-export function npt(context: string, singular: string, plural: string, n: number, vars?: Vars): string {
+export function npt(
+  context: string,
+  singular: string,
+  plural: string,
+  n: number,
+  vars?: Vars,
+): string {
   const all = { ...vars, count: n };
   const e = catalog[context ? context + CTX + singular : singular];
   if (Array.isArray(e) && e.length > 0) {

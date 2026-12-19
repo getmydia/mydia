@@ -3,22 +3,29 @@ import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { atLeast, useMe } from "../../app/auth";
-import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
 import { backdropUrl, posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
-import { shortDate, episodeCode } from "./dateNames";
+import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
+import { episodeCode, shortDate } from "./dateNames";
 import { HeroIcon } from "./HeroIcon";
 import {
-  type WidgetKey,
   cells,
+  defaultKeys,
   hidden as hiddenWidgets,
   resolveWidgets as resolve,
   toggle,
-  defaultKeys,
+  type WidgetKey,
 } from "./homeLayout";
 import { Icon } from "./icons";
 import { DetailLink } from "./PosterCard";
-import { BACKDROP_CARD_FLUID, PosterCardBody, PosterCardRailSkeleton, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
+import {
+  BACKDROP_CARD_FLUID,
+  PosterCardBody,
+  PosterCardRailSkeleton,
+  PosterFigure,
+  PosterRail,
+  RAIL_CARD_FLUID,
+} from "./Rails";
 import { usePageTitle } from "./usePageTitle";
 
 /**
@@ -46,7 +53,8 @@ export const homeQuery = {
   },
 } as const;
 
-export const detailPath = (type: string, id: string) => `/${type === "movie" ? "movies" : "tv"}/${id}`;
+export const detailPath = (type: string, id: string) =>
+  `/${type === "movie" ? "movies" : "tv"}/${id}`;
 
 /** `DashboardLive.Text.format_bytes/1`. */
 function formatBytes(bytes: number): string {
@@ -74,7 +82,15 @@ const Hover3dZones = () => (
   </>
 );
 
-function StatTile({ id, icon, label, value, caption, href, detail }: {
+function StatTile({
+  id,
+  icon,
+  label,
+  value,
+  caption,
+  href,
+  detail,
+}: {
   id: string;
   icon: string;
   label: string;
@@ -131,7 +147,10 @@ function useDownloadActivity(): Activity {
   const speed = live.length > 0 ? live.reduce((a, d) => a + (d.download_speed ?? 0), 0) : null;
   const sized = live.filter((d) => d.size > 0);
   const total = sized.reduce((a, d) => a + d.size, 0);
-  const done = sized.reduce((a, d) => a + (d.size * Math.min(Math.max(d.progress ?? 0, 0), 100)) / 100, 0);
+  const done = sized.reduce(
+    (a, d) => a + (d.size * Math.min(Math.max(d.progress ?? 0, 0), 100)) / 100,
+    0,
+  );
   return { active: active.length, speed, progress: total > 0 ? done / total : null };
 }
 
@@ -143,7 +162,9 @@ function isActive(d: components["schemas"]["DownloadView"]): boolean {
 function downloadsCaption(t: T, a: Activity): string {
   if (a.active === 0) return t("Nothing downloading");
   const count = t.nt("%{count} downloading", "%{count} downloading", a.active, { count: a.active });
-  return a.speed === null ? count : `${count} · ${t("%{speed}/s", { speed: formatBytes(a.speed) })}`;
+  return a.speed === null
+    ? count
+    : `${count} · ${t("%{speed}/s", { speed: formatBytes(a.speed) })}`;
 }
 
 type Segment = { key: string; label: string; cls: string; percent: number };
@@ -288,7 +309,15 @@ function rollupOf(statuses: string[]): Rollup {
   const unknown = live.filter((s) => s === "unknown").length;
   const total = live.length;
   const state =
-    total === 0 ? "none" : unknown === total ? "checking" : unhealthy === total ? "down" : unhealthy > 0 ? "degraded" : "ok";
+    total === 0
+      ? "none"
+      : unknown === total
+        ? "checking"
+        : unhealthy === total
+          ? "down"
+          : unhealthy > 0
+            ? "degraded"
+            : "ok";
   return { healthy, unhealthy, unknown, total, state };
 }
 
@@ -297,7 +326,11 @@ function rollupLabel(t: T, r: Rollup): string {
   if (r.state === "none") return "";
   if (r.state === "checking") return t("Checking…");
   if (r.unknown > 0)
-    return t("%{healthy}/%{total} healthy, %{unknown} checking", { healthy: r.healthy, total: r.total, unknown: r.unknown });
+    return t("%{healthy}/%{total} healthy, %{unknown} checking", {
+      healthy: r.healthy,
+      total: r.total,
+      unknown: r.unknown,
+    });
   return t("%{healthy}/%{total} healthy", { healthy: r.healthy, total: r.total });
 }
 
@@ -307,7 +340,13 @@ const STATE_BADGE: Record<string, string> = {
   down: "badge-error text-error-content",
 };
 
-function HealthTile({ id, href, icon, label, children }: {
+function HealthTile({
+  id,
+  href,
+  icon,
+  label,
+  children,
+}: {
   id: string;
   href: string;
   icon: string;
@@ -374,14 +413,19 @@ function SystemHealth({ compact }: { compact: boolean }) {
   const duplicates = useQuery({
     queryKey: ["library", "home", "duplicates"],
     queryFn: async () => {
-      const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", { body: { keepers: {} } });
-      if (!response.ok || error || !data) throw new Error("could not plan duplicates", { cause: error });
+      const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", {
+        body: { keepers: {} },
+      });
+      if (!response.ok || error || !data)
+        throw new Error("could not plan duplicates", { cause: error });
       return data.decisions.length;
     },
     retry: false,
   });
 
-  const clientsRollup = rollupOf((clients.data ?? []).filter((c) => c.enabled).map((c) => c.health.status));
+  const clientsRollup = rollupOf(
+    (clients.data ?? []).filter((c) => c.enabled).map((c) => c.health.status),
+  );
   // While a list is loading (an indexer check can take a moment) its tile counts as checking.
   const indexersRollup = indexers.isPending
     ? rollupOf(["unknown"])
@@ -389,7 +433,14 @@ function SystemHealth({ compact }: { compact: boolean }) {
   const serversRollup = rollupOf(Object.values(servers.data ?? {}).map((h) => h.status));
   const summary = trash.data ?? { count: 0, bytes: 0 };
 
-  const rollupTile = (id: string, href: string, icon: string, label: string, r: Rollup, empty?: string) => (
+  const rollupTile = (
+    id: string,
+    href: string,
+    icon: string,
+    label: string,
+    r: Rollup,
+    empty?: string,
+  ) => (
     <HealthTile id={id} href={href} icon={icon} label={label}>
       <div className="flex items-center gap-2">
         <span className={`badge badge-sm font-medium ${STATE_BADGE[r.state] ?? "badge-ghost"}`}>
@@ -408,7 +459,13 @@ function SystemHealth({ compact }: { compact: boolean }) {
         className={`grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 ${compact ? "xl:grid-cols-2 2xl:grid-cols-5" : "lg:grid-cols-5"}`}
       >
         {clientsRollup.state !== "none" &&
-          rollupTile("health-tile-clients", "/admin/clients", "hero-arrow-down-tray", t("Clients"), clientsRollup)}
+          rollupTile(
+            "health-tile-clients",
+            "/admin/clients",
+            "hero-arrow-down-tray",
+            t("Clients"),
+            clientsRollup,
+          )}
         {rollupTile(
           "health-tile-indexers",
           "/admin/indexers",
@@ -418,8 +475,19 @@ function SystemHealth({ compact }: { compact: boolean }) {
           t("Not set up"),
         )}
         {serversRollup.state !== "none" &&
-          rollupTile("health-tile-media-servers", "/admin/media-servers", "hero-server-stack", t("Media Servers"), serversRollup)}
-        <HealthTile id="health-tile-duplicates" href="/admin/duplicates" icon="hero-document-duplicate" label={t("Duplicates")}>
+          rollupTile(
+            "health-tile-media-servers",
+            "/admin/media-servers",
+            "hero-server-stack",
+            t("Media Servers"),
+            serversRollup,
+          )}
+        <HealthTile
+          id="health-tile-duplicates"
+          href="/admin/duplicates"
+          icon="hero-document-duplicate"
+          label={t("Duplicates")}
+        >
           {duplicates.isError ? (
             <span className="badge badge-ghost badge-sm font-medium">{t("Unavailable")}</span>
           ) : duplicates.data === undefined ? (
@@ -428,7 +496,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
             <span className="badge badge-success badge-sm font-medium">{t("None")}</span>
           ) : (
             <span className="badge badge-warning badge-sm font-medium">
-              {t.nt("%{count} to review", "%{count} to review", duplicates.data, { count: duplicates.data })}
+              {t.nt("%{count} to review", "%{count} to review", duplicates.data, {
+                count: duplicates.data,
+              })}
             </span>
           )}
         </HealthTile>
@@ -461,7 +531,17 @@ const COLOR_TEXT: Record<Color, string> = {
   warning: "text-warning",
 };
 
-function QuickAction({ id, href, icon, title, description, color, badge, borderClass, compact }: {
+function QuickAction({
+  id,
+  href,
+  icon,
+  title,
+  description,
+  color,
+  badge,
+  borderClass,
+  compact,
+}: {
   id: string;
   href: string;
   icon: string;
@@ -479,7 +559,10 @@ function QuickAction({ id, href, icon, title, description, color, badge, borderC
           <div
             className={`flex shrink-0 items-center justify-center rounded-full ${compact ? "h-9 w-9" : "h-12 w-12"} ${COLOR_BG[color]}`}
           >
-            <HeroIcon name={icon} className={`${compact ? "h-5 w-5" : "h-6 w-6"} ${COLOR_TEXT[color]}`} />
+            <HeroIcon
+              name={icon}
+              className={`${compact ? "h-5 w-5" : "h-6 w-6"} ${COLOR_TEXT[color]}`}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <h3 className={`font-semibold ${compact ? "leading-tight" : "truncate"}`}>{title}</h3>
@@ -513,26 +596,80 @@ function QuickActions({ role, compact }: { role: string | undefined; compact: bo
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
         {role === "guest" ? (
           <>
-            <QuickAction {...common} id="qa-request-movie" href="/discover?type=movie" icon="hero-film"
-              title={t("Request Movie")} description={t("Submit a movie request")} color="primary" />
-            <QuickAction {...common} id="qa-request-tv" href="/discover?type=tv_show" icon="hero-tv"
-              title={t("Request Series")} description={t("Submit a series request")} color="secondary" />
-            <QuickAction {...common} id="qa-my-requests" href="/requests" icon="hero-queue-list"
-              title={t("My Requests")} description={t("View your requests")} color="accent" />
+            <QuickAction
+              {...common}
+              id="qa-request-movie"
+              href="/discover?type=movie"
+              icon="hero-film"
+              title={t("Request Movie")}
+              description={t("Submit a movie request")}
+              color="primary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-request-tv"
+              href="/discover?type=tv_show"
+              icon="hero-tv"
+              title={t("Request Series")}
+              description={t("Submit a series request")}
+              color="secondary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-my-requests"
+              href="/requests"
+              icon="hero-queue-list"
+              title={t("My Requests")}
+              description={t("View your requests")}
+              color="accent"
+            />
           </>
         ) : (
           <>
-            <QuickAction {...common} id="qa-add-movie" href="/discover?type=movie" icon="hero-plus"
-              title={t("Add Movie")} description={t("Search and add movies")} color="primary" />
-            <QuickAction {...common} id="qa-add-tv" href="/discover?type=tv_show" icon="hero-plus"
-              title={t("Add TV Show")} description={t("Search and add series")} color="secondary" />
-            <QuickAction {...common} id="qa-import" href="/import" icon="hero-arrow-down-tray"
-              title={t("Import Files")} description={t("Scan and import media")} color="accent" />
+            <QuickAction
+              {...common}
+              id="qa-add-movie"
+              href="/discover?type=movie"
+              icon="hero-plus"
+              title={t("Add Movie")}
+              description={t("Search and add movies")}
+              color="primary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-add-tv"
+              href="/discover?type=tv_show"
+              icon="hero-plus"
+              title={t("Add TV Show")}
+              description={t("Search and add series")}
+              color="secondary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-import"
+              href="/import"
+              icon="hero-arrow-down-tray"
+              title={t("Import Files")}
+              description={t("Scan and import media")}
+              color="accent"
+            />
             {pending > 0 && (
-              <QuickAction {...common} id="qa-pending-requests" href="/admin/requests" icon="hero-inbox-stack"
+              <QuickAction
+                {...common}
+                id="qa-pending-requests"
+                href="/admin/requests"
+                icon="hero-inbox-stack"
                 title={t("Pending Requests")}
-                description={t.nt("%{count} request awaiting review", "%{count} requests awaiting review", pending, { count: pending })}
-                color="warning" badge={pending} borderClass="border-2 border-warning" />
+                description={t.nt(
+                  "%{count} request awaiting review",
+                  "%{count} requests awaiting review",
+                  pending,
+                  { count: pending },
+                )}
+                color="warning"
+                badge={pending}
+                borderClass="border-2 border-warning"
+              />
             )}
           </>
         )}
@@ -541,7 +678,15 @@ function QuickActions({ role, compact }: { role: string | undefined; compact: bo
   );
 }
 
-function RecentlyAddedRail({ id, title, entries }: { id: string; title: string; entries: Added[] }) {
+function RecentlyAddedRail({
+  id,
+  title,
+  entries,
+}: {
+  id: string;
+  title: string;
+  entries: Added[];
+}) {
   const t = useT();
   if (entries.length === 0) return null;
   return (
@@ -557,7 +702,11 @@ function RecentlyAddedRail({ id, title, entries }: { id: string; title: string; 
               ? t.nt("%{count} new episode", "%{count} new episodes", count)
               : null;
           return (
-            <div key={entry.id} id={`${id}-item-${entry.id}`} className={`flex-shrink-0 snap-start ${RAIL_CARD_FLUID}`}>
+            <div
+              key={entry.id}
+              id={`${id}-item-${entry.id}`}
+              className={`flex-shrink-0 snap-start ${RAIL_CARD_FLUID}`}
+            >
               <div className="group card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
                 <DetailLink href={`/media/${entry.id}`}>
                   <PosterFigure
@@ -599,7 +748,8 @@ function trendingQuery(type: "movie" | "tv_show") {
   };
 }
 
-const titleOf = (item: Item) => item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
+const titleOf = (item: Item) =>
+  item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
 const RAIL_LIMIT = 20;
 const SLIDE_LIMIT = 5;
 
@@ -619,7 +769,7 @@ function TrendingRail({ type, hero }: { type: "movie" | "tv_show"; hero: Set<str
   const items = (q.data ?? []).slice(0, RAIL_LIMIT).filter((i) => !hero.has(i.provider_id));
   return (
     <div id={`${id}-widget`} className="mb-6 md:mb-8">
-      {q.isPending || q.isFetching && q.isError ? (
+      {q.isPending || (q.isFetching && q.isError) ? (
         <>
           {heading}
           <PosterCardRailSkeleton id={`${id}-skeleton`} count={RAIL_LIMIT} variant="backdrop" />
@@ -630,7 +780,9 @@ function TrendingRail({ type, hero }: { type: "movie" | "tv_show"; hero: Set<str
           <div className="alert alert-info">
             <HeroIcon name="hero-information-circle" className="h-5 w-5" />
             <span>
-              {movie ? t("No trending movies available at the moment.") : t("No trending TV shows available at the moment.")}
+              {movie
+                ? t("No trending movies available at the moment.")
+                : t("No trending TV shows available at the moment.")}
             </span>
           </div>
         </>
@@ -646,12 +798,26 @@ function TrendingRail({ type, hero }: { type: "movie" | "tv_show"; hero: Set<str
           </div>
           <PosterRail id={`${id}-rail-items`}>
             {items.map((item) => (
-              <div key={item.provider_id} className={`flex-shrink-0 snap-start ${BACKDROP_CARD_FLUID}`}>
-                <DetailLink href={item.library_item_id ? `/media/${item.library_item_id}` : `/discover?type=${type}`}>
+              <div
+                key={item.provider_id}
+                className={`flex-shrink-0 snap-start ${BACKDROP_CARD_FLUID}`}
+              >
+                <DetailLink
+                  href={
+                    item.library_item_id
+                      ? `/media/${item.library_item_id}`
+                      : `/discover?type=${type}`
+                  }
+                >
                   <div className="card h-full bg-base-100 shadow-lg">
                     <figure className="relative aspect-video overflow-hidden rounded-t-box bg-base-300">
                       {item.backdrop_path && (
-                        <img src={backdropUrl(item.backdrop_path, "w780") ?? ""} alt={titleOf(item)} loading="lazy" className="h-full w-full object-cover" />
+                        <img
+                          src={backdropUrl(item.backdrop_path, "w780") ?? ""}
+                          alt={titleOf(item)}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
                       )}
                     </figure>
                     <div className="card-body p-3">
@@ -671,9 +837,17 @@ function TrendingRail({ type, hero }: { type: "movie" | "tv_show"; hero: Set<str
 }
 
 const slidesOf = (items: Item[] | undefined) =>
-  (items ?? []).filter((i) => typeof i.backdrop_path === "string" && i.backdrop_path !== "").slice(0, SLIDE_LIMIT);
+  (items ?? [])
+    .filter((i) => typeof i.backdrop_path === "string" && i.backdrop_path !== "")
+    .slice(0, SLIDE_LIMIT);
 
-function HeroSide({ type, full, label, loading, slides }: {
+function HeroSide({
+  type,
+  full,
+  label,
+  loading,
+  slides,
+}: {
   type: "movie" | "tv_show";
   full: boolean;
   label: string;
@@ -684,10 +858,18 @@ function HeroSide({ type, full, label, loading, slides }: {
   const side = type === "movie" ? "movie" : "tv";
   const aspect = full ? "aspect-video lg:aspect-[21/9]" : "aspect-video min-[1920px]:aspect-[21/9]";
   if (loading) {
-    return <div id={`hero-${side}-skeleton`} className={`skeleton rounded-box ${aspect} ${full ? "lg:col-span-2" : ""}`} />;
+    return (
+      <div
+        id={`hero-${side}-skeleton`}
+        className={`skeleton rounded-box ${aspect} ${full ? "lg:col-span-2" : ""}`}
+      />
+    );
   }
   const item = slides[0] as Item;
-  const rating = typeof item.vote_average === "number" && item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
+  const rating =
+    typeof item.vote_average === "number" && item.vote_average > 0
+      ? item.vote_average.toFixed(1)
+      : null;
   return (
     <section
       id={`hero-${side}`}
@@ -702,17 +884,29 @@ function HeroSide({ type, full, label, loading, slides }: {
         aria-label={titleOf(item)}
         className="absolute inset-0"
       >
-        <img src={backdropUrl(item.backdrop_path) ?? ""} alt="" loading="eager" className="absolute inset-0 h-full w-full object-cover" />
+        <img
+          src={backdropUrl(item.backdrop_path) ?? ""}
+          alt=""
+          loading="eager"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-base-300 via-base-300/60 to-transparent" />
         {rating && (
-          <span data-role="hero-rating" className="badge badge-warning badge-sm absolute top-3 right-3 gap-1 font-semibold">
+          <span
+            data-role="hero-rating"
+            className="badge badge-warning badge-sm absolute top-3 right-3 gap-1 font-semibold"
+          >
             <HeroIcon name="hero-star-solid" className="h-3 w-3" />
             {rating}
           </span>
         )}
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-4 md:p-6">
-          <span className="badge badge-primary badge-sm font-semibold tracking-wider uppercase">{label}</span>
-          <h3 className="line-clamp-2 text-2xl leading-tight font-bold xl:text-3xl">{titleOf(item)}</h3>
+          <span className="badge badge-primary badge-sm font-semibold tracking-wider uppercase">
+            {label}
+          </span>
+          <h3 className="line-clamp-2 text-2xl leading-tight font-bold xl:text-3xl">
+            {titleOf(item)}
+          </h3>
           {item.year != null && (
             <p data-role="hero-meta" className="text-sm text-base-content/70">
               {item.year}
@@ -720,7 +914,9 @@ function HeroSide({ type, full, label, loading, slides }: {
           )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <DetailLink
-              href={item.library_item_id ? `/media/${item.library_item_id}` : `/discover?type=${type}`}
+              href={
+                item.library_item_id ? `/media/${item.library_item_id}` : `/discover?type=${type}`
+              }
               className="btn btn-sm btn-ghost bg-base-100/30 backdrop-blur"
             >
               <HeroIcon name="hero-information-circle" className="h-4 w-4" /> {t("Details")}
@@ -747,9 +943,23 @@ function Hero() {
   return (
     <div id="hero-widget" className="mb-6 grid grid-cols-1 gap-3 md:mb-8 md:gap-4 lg:grid-cols-2">
       {movieSide && (
-        <HeroSide type="movie" full={single} label={t("Trending movies")} loading={moviesLoading} slides={movieSlides} />
+        <HeroSide
+          type="movie"
+          full={single}
+          label={t("Trending movies")}
+          loading={moviesLoading}
+          slides={movieSlides}
+        />
       )}
-      {tvSide && <HeroSide type="tv_show" full={single} label={t("Trending TV shows")} loading={tvLoading} slides={tvSlides} />}
+      {tvSide && (
+        <HeroSide
+          type="tv_show"
+          full={single}
+          label={t("Trending TV shows")}
+          loading={tvLoading}
+          slides={tvSlides}
+        />
+      )}
     </div>
   );
 }
@@ -760,7 +970,12 @@ function useHeroIds(widgets: WidgetKey[], type: "movie" | "tv_show"): Set<string
   return widgets.includes("hero") ? new Set(slidesOf(q.data).map((i) => i.provider_id)) : new Set();
 }
 
-function EpisodeList({ title, icon, entries, showFiles }: {
+function EpisodeList({
+  title,
+  icon,
+  entries,
+  showFiles,
+}: {
   title: string;
   icon: "clock" | "calendar";
   entries: Entry[];
@@ -775,7 +990,10 @@ function EpisodeList({ title, icon, entries, showFiles }: {
         </h3>
         <div className="space-y-2">
           {entries.map((e) => (
-            <div key={e.id} className="flex items-start gap-3 rounded p-2 transition-colors hover:bg-base-200">
+            <div
+              key={e.id}
+              className="flex items-start gap-3 rounded p-2 transition-colors hover:bg-base-200"
+            >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{e.media_item_title}</p>
                 <p className="text-xs text-base-content/70">
@@ -809,10 +1027,20 @@ function Episodes({ home }: { home: Home }) {
       <h2 className="mb-3 text-lg font-semibold md:mb-4 md:text-xl">{t("Your Activity")}</h2>
       <div className="grid grid-cols-1 gap-3 md:gap-4 lg:grid-cols-2">
         {home.episodes_recent.length > 0 && (
-          <EpisodeList title={t("Recently Aired")} icon="clock" entries={home.episodes_recent} showFiles />
+          <EpisodeList
+            title={t("Recently Aired")}
+            icon="clock"
+            entries={home.episodes_recent}
+            showFiles
+          />
         )}
         {home.episodes_upcoming.length > 0 && (
-          <EpisodeList title={t("Coming Soon")} icon="calendar" entries={home.episodes_upcoming} showFiles={false} />
+          <EpisodeList
+            title={t("Coming Soon")}
+            icon="calendar"
+            entries={home.episodes_upcoming}
+            showFiles={false}
+          />
         )}
       </div>
     </div>
@@ -822,7 +1050,10 @@ function Episodes({ home }: { home: Home }) {
 const WIDGET_TEXT = (t: T): Record<WidgetKey, [string, string]> => ({
   hero: [t("Trending hero"), t("Trending movies and TV shows with trailers")],
   library_stats: [t("Library stats"), t("Movies, TV shows, downloads, and storage counters")],
-  system_health: [t("System health"), t("Health status for clients, indexers, media servers, duplicates, and trash")],
+  system_health: [
+    t("System health"),
+    t("Health status for clients, indexers, media servers, duplicates, and trash"),
+  ],
   quick_actions: [t("Quick actions"), t("Shortcuts to add, import, or request media")],
   recently_added: [t("Recently added"), t("Recently added movies and TV shows")],
   shelves: [t("Picked for you"), t("Suggestions from your plugins, such as the Assistant")],
@@ -835,7 +1066,12 @@ const WIDGET_TEXT = (t: T): Record<WidgetKey, [string, string]> => ({
 });
 
 /** `EditHomeComponents.edit_home_modal/1`. */
-function EditHomeModal({ role, visible, onChange, onClose }: {
+function EditHomeModal({
+  role,
+  visible,
+  onChange,
+  onClose,
+}: {
   role: string | undefined;
   visible: WidgetKey[];
   onChange: (keys: WidgetKey[]) => void;
@@ -854,13 +1090,21 @@ function EditHomeModal({ role, visible, onChange, onClose }: {
     onChange(next);
   };
   return (
-    <dialog id="edit-home-modal" open className="modal modal-open" aria-modal="true" onCancel={onClose}>
+    <dialog
+      id="edit-home-modal"
+      open
+      className="modal modal-open"
+      aria-modal="true"
+      onCancel={onClose}
+    >
       <div className="modal-box">
         <div className="space-y-6">
           <div>
             <h2 className="text-xl font-bold">{t("Customize Home")}</h2>
             <p className="mt-1 text-sm text-base-content/70">
-              {t("Choose which sections appear on your dashboard. Drag the handle to reorder them.")}
+              {t(
+                "Choose which sections appear on your dashboard. Drag the handle to reorder them.",
+              )}
             </p>
           </div>
           <div className="space-y-2">
@@ -876,7 +1120,9 @@ function EditHomeModal({ role, visible, onChange, onClose }: {
                     id={`edit-home-handle-${key}`}
                     type="button"
                     className="btn btn-ghost btn-xs btn-square shrink-0 cursor-grab touch-none active:cursor-grabbing"
-                    aria-label={t("Reorder %{widget}. Use arrow keys to move.", { widget: text[key][0] })}
+                    aria-label={t("Reorder %{widget}. Use arrow keys to move.", {
+                      widget: text[key][0],
+                    })}
                     onKeyDown={(e) => {
                       if (e.key === "ArrowUp") {
                         e.preventDefault();
@@ -906,7 +1152,9 @@ function EditHomeModal({ role, visible, onChange, onClose }: {
             </div>
             {hiddenKeys.length > 0 && (
               <>
-                <div className="divider my-4 text-xs text-base-content/50 uppercase">{t("Hidden")}</div>
+                <div className="divider my-4 text-xs text-base-content/50 uppercase">
+                  {t("Hidden")}
+                </div>
                 {hiddenKeys.map((key) => (
                   <div
                     key={key}
@@ -921,7 +1169,9 @@ function EditHomeModal({ role, visible, onChange, onClose }: {
                         className="checkbox checkbox-primary checkbox-sm"
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-base-content/70">{text[key][0]}</p>
+                        <p className="truncate text-sm font-medium text-base-content/70">
+                          {text[key][0]}
+                        </p>
                         <p className="truncate text-xs text-base-content/50">{text[key][1]}</p>
                       </div>
                     </label>
@@ -950,7 +1200,17 @@ function EditHomeModal({ role, visible, onChange, onClose }: {
   );
 }
 
-function renderWidget(key: WidgetKey, ctx: { home: Home; role: string | undefined; compact: boolean; heroMovies: Set<string>; heroTv: Set<string>; t: T }) {
+function renderWidget(
+  key: WidgetKey,
+  ctx: {
+    home: Home;
+    role: string | undefined;
+    compact: boolean;
+    heroMovies: Set<string>;
+    heroTv: Set<string>;
+    t: T;
+  },
+) {
   const { home, role, compact, t } = ctx;
   switch (key) {
     case "hero":
@@ -962,13 +1222,29 @@ function renderWidget(key: WidgetKey, ctx: { home: Home; role: string | undefine
     case "quick_actions":
       return <QuickActions role={role} compact={compact} />;
     case "recently_added":
-      return <RecentlyAddedRail id="recently-added-rail" title={t("Recently Added")} entries={home.recently_added} />;
+      return (
+        <RecentlyAddedRail
+          id="recently-added-rail"
+          title={t("Recently Added")}
+          entries={home.recently_added}
+        />
+      );
     case "recently_added_movies":
       return (
-        <RecentlyAddedRail id="recently-added-movies-rail" title={t("Recently Added Movies")} entries={home.recently_added_movies} />
+        <RecentlyAddedRail
+          id="recently-added-movies-rail"
+          title={t("Recently Added Movies")}
+          entries={home.recently_added_movies}
+        />
       );
     case "recently_added_tv":
-      return <RecentlyAddedRail id="recently-added-tv-rail" title={t("Recently Added TV Shows")} entries={home.recently_added_tv} />;
+      return (
+        <RecentlyAddedRail
+          id="recently-added-tv-rail"
+          title={t("Recently Added TV Shows")}
+          entries={home.recently_added_tv}
+        />
+      );
     case "trending_movies":
       return <TrendingRail type="movie" hero={ctx.heroMovies} />;
     case "trending_tv":
@@ -1002,7 +1278,9 @@ export function HomePage() {
 
   const save = useMutation({
     mutationFn: async (keys: WidgetKey[]) => {
-      const { data: merged, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: { home_widgets: keys } });
+      const { data: merged, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
+        body: { home_widgets: keys },
+      });
       if (error || !merged) throw new Error("could not save preferences", { cause: error });
       return merged as Record<string, unknown>;
     },
@@ -1018,7 +1296,9 @@ export function HomePage() {
   // server's ENABLE_PLAYER switch is off, which the SPA cannot read yet.
   const dismiss = useMutation({
     mutationFn: async () => {
-      const { error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: { player_banner_dismissed: true } });
+      const { error } = await api.PATCH("/api/v1/accounts/me/preferences", {
+        body: { player_banner_dismissed: true },
+      });
       if (error) throw new Error("could not dismiss the banner", { cause: error });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
@@ -1046,13 +1326,18 @@ export function HomePage() {
       {!prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
         <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
           <div className="card-body flex-col gap-4 sm:flex-row sm:items-center">
-            <a href="/player" className="group flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center">
+            <a
+              href="/player"
+              className="group flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center"
+            >
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
                 <HeroIcon name="hero-play-circle-solid" className="h-6 w-6 text-primary" />
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-semibold">{t("Open the Mydia Player")}</h3>
-                <p className="text-sm text-base-content/60">{t("Watch your library right here, no separate app needed.")}</p>
+                <p className="text-sm text-base-content/60">
+                  {t("Watch your library right here, no separate app needed.")}
+                </p>
               </div>
               <span className="btn btn-primary btn-sm shrink-0 self-start transition-shadow group-hover:shadow-md sm:self-center">
                 {t("Launch Player")} <HeroIcon name="hero-arrow-right" className="h-4 w-4" />
@@ -1074,8 +1359,19 @@ export function HomePage() {
       {data && (
         <div id="home-widgets" className="grid grid-cols-1 xl:grid-cols-2 xl:gap-x-4">
           {cells(widgets).map(({ key, span }) => (
-            <div key={key} id={`home-widget-${key}`} className={`min-w-0 ${span === "full" ? "xl:col-span-2" : ""}`}>
-              {renderWidget(key, { home: data, role, compact: span === "half", heroMovies, heroTv, t })}
+            <div
+              key={key}
+              id={`home-widget-${key}`}
+              className={`min-w-0 ${span === "full" ? "xl:col-span-2" : ""}`}
+            >
+              {renderWidget(key, {
+                home: data,
+                role,
+                compact: span === "half",
+                heroMovies,
+                heroTv,
+                t,
+              })}
             </div>
           ))}
         </div>
@@ -1088,7 +1384,9 @@ export function HomePage() {
           </div>
           <h2 className="mb-2 text-xl font-bold">{t("Your Home is empty")}</h2>
           <p className="mx-auto mb-6 max-w-md text-base-content/70">
-            {t("All sections are currently hidden. Choose which widgets to show to customize your dashboard.")}
+            {t(
+              "All sections are currently hidden. Choose which widgets to show to customize your dashboard.",
+            )}
           </p>
           <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
             <HeroIcon name="hero-adjustments-horizontal" className="h-4 w-4" /> {t("Edit Home")}

@@ -29,7 +29,11 @@ export function parseCalendarParams(raw: Record<string, unknown>): CalendarParam
   const view = VIEWS.find((v) => v === raw.view) ?? "agenda";
   const date = typeof raw.date === "string" && parseIso(raw.date) ? raw.date : null;
   const type = TYPES.find((t) => t === raw.type) ?? "all";
-  const monitored = raw.monitored === "1" || raw.monitored === 1 || raw.monitored === "true" || raw.monitored === true;
+  const monitored =
+    raw.monitored === "1" ||
+    raw.monitored === 1 ||
+    raw.monitored === "true" ||
+    raw.monitored === true;
   return { view, date, type, monitored, days: parseDays(raw.days) };
 }
 
@@ -50,7 +54,13 @@ export function calendarHref(p: CalendarParams, today: string): string {
 }
 
 /** The URL search as the router keeps it: only what the URL set, with default values dropped. */
-export type CalendarSearch = { view?: string; date?: string; type?: string; monitored?: string; days?: string };
+export type CalendarSearch = {
+  view?: string;
+  date?: string;
+  type?: string;
+  monitored?: string;
+  days?: string;
+};
 
 export function rawCalendarSearch(raw: Record<string, unknown>): CalendarSearch {
   return calendarSearch(parseCalendarParams(raw), "");

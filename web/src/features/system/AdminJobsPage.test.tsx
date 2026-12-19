@@ -52,9 +52,13 @@ function base(extra: Record<string, unknown> = {}) {
 test("renders_scheduled_jobs_and_job_history", async () => {
   stubApi(base());
   renderApp("/admin/jobs");
-  expect(await screen.findByRole("heading", { level: 1, name: "Administration" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Administration" }),
+  ).toBeInTheDocument();
 
-  await waitFor(() => expect(document.getElementById("cron-job-mydia-jobs-updatecheck")).not.toBeNull());
+  await waitFor(() =>
+    expect(document.getElementById("cron-job-mydia-jobs-updatecheck")).not.toBeNull(),
+  );
   const cronRow = document.getElementById("cron-job-mydia-jobs-updatecheck")!;
   expect(within(cronRow).getByText("Update Check")).toBeInTheDocument();
   expect(within(cronRow).getByText("0 */6 * * *")).toBeInTheDocument();
@@ -72,8 +76,12 @@ test("triggers_a_scheduled_job_after_confirming", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Trigger now" }));
   const dialog = await screen.findByRole("dialog", { name: "Trigger Job" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Trigger Now" }));
-  expect(await screen.findByText("Job triggered successfully and added to queue")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST" && c.path === "/api/v1/system/jobs/trigger")!.body).toEqual({
+  expect(
+    await screen.findByText("Job triggered successfully and added to queue"),
+  ).toBeInTheDocument();
+  expect(
+    calls.find((c) => c.method === "POST" && c.path === "/api/v1/system/jobs/trigger")!.body,
+  ).toEqual({
     worker: "Mydia.Jobs.UpdateCheck",
   });
 });
@@ -95,9 +103,13 @@ test("cancels_a_scheduled_job_after_confirming", async () => {
   const calls = stubApi(base({ "POST /api/v1/system/jobs/7/cancel": { body: {} } }));
   renderApp("/admin/jobs");
   await waitFor(() => expect(document.getElementById("job-7")).not.toBeNull());
-  fireEvent.click(within(document.getElementById("job-7")!).getByRole("button", { name: "Cancel job" }));
+  fireEvent.click(
+    within(document.getElementById("job-7")!).getByRole("button", { name: "Cancel job" }),
+  );
   expect(await screen.findByText("Job cancelled")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/jobs/7/cancel")).toBe(true);
+  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/jobs/7/cancel")).toBe(
+    true,
+  );
 });
 
 test("state_filter_requests_filtered_page", async () => {

@@ -4,26 +4,22 @@ import { type FormEvent, useId, useState } from "react";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../library/HeroIcon";
 import {
-  type SubtitleSearchCandidate,
-  type SubtitleSearchProvider,
-  type SubtitleTrack,
-  type SubtitleTrackFile,
   deleteSubtitle,
   downloadSubtitle,
   failureMessage,
   rescanSubtitles,
   resyncSubtitle,
+  type SubtitleSearchCandidate,
+  type SubtitleSearchProvider,
+  type SubtitleTrack,
+  type SubtitleTrackFile,
   searchSubtitles,
   setSubtitleOffset,
   subtitleKeys,
   subtitleTracksQuery,
   uploadSubtitle,
 } from "./api";
-import {
-  COMMON_SUBTITLE_LANGUAGES,
-  SUBTITLE_LANGUAGES,
-  subtitleLanguageName,
-} from "./languages";
+import { COMMON_SUBTITLE_LANGUAGES, SUBTITLE_LANGUAGES, subtitleLanguageName } from "./languages";
 
 type T = ReturnType<typeof useT>;
 type Flash = { kind: "info" | "error"; text: string };
@@ -160,7 +156,10 @@ function scoreBadgeClass(score: number): string {
 
 /** `SubtitleEvents.search_error_message/1`: the top-level search failures Elixir can return. */
 function searchErrorMessage(t: T, error: unknown): string {
-  const status = error instanceof Error && "status" in error ? Number((error as { status?: unknown }).status) : null;
+  const status =
+    error instanceof Error && "status" in error
+      ? Number((error as { status?: unknown }).status)
+      : null;
   switch (status) {
     case 404:
       return t("That file is no longer in the library.");
@@ -202,13 +201,7 @@ export function SubtitleFileControls({
       >
         <HeroIcon name="hero-language" className="size-4" />
       </button>
-      {open && (
-        <SubtitleManager
-          file={file}
-          canEdit={canEdit}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <SubtitleManager file={file} canEdit={canEdit} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -231,7 +224,8 @@ function SubtitleManager({
   const [mode, setMode] = useState<Mode>("manage");
   const [flash, setFlash] = useState<Flash | null>(null);
 
-  const refreshTracks = () => queryClient.invalidateQueries({ queryKey: subtitleKeys.tracks(file.id) });
+  const refreshTracks = () =>
+    queryClient.invalidateQueries({ queryKey: subtitleKeys.tracks(file.id) });
 
   const remove = useMutation({
     mutationFn: (trackRef: string) => deleteSubtitle(trackRef),
@@ -273,7 +267,8 @@ function SubtitleManager({
   });
 
   const resync = useMutation({
-    mutationFn: (trackRef: string) => resyncSubtitle({ media_file_id: file.id, track_ref: trackRef }),
+    mutationFn: (trackRef: string) =>
+      resyncSubtitle({ media_file_id: file.id, track_ref: trackRef }),
     onMutate: () => setFlash(null),
     onSuccess: () => {
       setFlash({ kind: "info", text: t("Re-syncing this subtitle in the background.") });
@@ -331,10 +326,7 @@ function SubtitleManager({
               <h3 id="subtitle-manage-title" className="text-xl font-bold sm:text-2xl">
                 {t("Subtitles")}
               </h3>
-              <p
-                className="mt-1 truncate text-sm text-base-content/70"
-                title={displayPath(file)}
-              >
+              <p className="mt-1 truncate text-sm text-base-content/70" title={displayPath(file)}>
                 {displayName(t, file)}
               </p>
             </div>
@@ -369,7 +361,9 @@ function SubtitleManager({
           {tracksQuery.isPending ? (
             <span className="loading loading-spinner loading-md" role="status" />
           ) : tracks.length === 0 ? (
-            <p className="text-sm italic text-base-content/60">{t("No subtitle tracks for this file yet.")}</p>
+            <p className="text-sm italic text-base-content/60">
+              {t("No subtitle tracks for this file yet.")}
+            </p>
           ) : (
             <div>
               {tracks.map((track) => (
@@ -404,7 +398,8 @@ function SubtitleManager({
                 setMode("search");
               }}
             >
-              <HeroIcon name="hero-magnifying-glass" className="size-4" /> {t.pt("search", "Search")}
+              <HeroIcon name="hero-magnifying-glass" className="size-4" />{" "}
+              {t.pt("search", "Search")}
             </button>
             <button
               id="subtitle-manage-upload"
@@ -522,11 +517,16 @@ function SubtitleTrackRow({
         <span className="badge badge-outline badge-sm">{track.language}</span>
         <span className="truncate text-sm">{track.title}</span>
         <span className="text-xs uppercase opacity-60">{track.format}</span>
-        <span className={`badge badge-sm ${originClass(track.origin)}`}>{originLabel(t, track.origin)}</span>
+        <span className={`badge badge-sm ${originClass(track.origin)}`}>
+          {originLabel(t, track.origin)}
+        </span>
       </div>
 
       {!canEdit && offset !== 0 && (
-        <span id={`subtitle-offset-${fileId}-${trackRef}`} className="text-xs opacity-70 sm:shrink-0">
+        <span
+          id={`subtitle-offset-${fileId}-${trackRef}`}
+          className="text-xs opacity-70 sm:shrink-0"
+        >
           {t("Offset %{offset} ms", { offset })}
         </span>
       )}
@@ -636,13 +636,18 @@ function SubtitleSearchModal({
 
   const toggleLanguage = (code: string, checked: boolean) => {
     setSelected((current) =>
-      checked ? (current.includes(code) ? current : [...current, code]) : current.filter((c) => c !== code),
+      checked
+        ? current.includes(code)
+          ? current
+          : [...current, code]
+        : current.filter((c) => c !== code),
     );
   };
 
   const search = useMutation({
     mutationFn: (languages: string[]) => searchSubtitles(file.id, languages),
-    onSuccess: (data) => setState({ kind: "loaded", results: data.results, providers: data.providers }),
+    onSuccess: (data) =>
+      setState({ kind: "loaded", results: data.results, providers: data.providers }),
     onError: (error) => setState({ kind: "error", message: searchErrorMessage(t, error) }),
   });
 
@@ -775,7 +780,8 @@ function SubtitleSearchModal({
                 </>
               ) : (
                 <>
-                  <HeroIcon name="hero-magnifying-glass" className="size-4" /> {t.pt("search", "Search")}
+                  <HeroIcon name="hero-magnifying-glass" className="size-4" />{" "}
+                  {t.pt("search", "Search")}
                 </>
               )}
             </button>
@@ -833,9 +839,7 @@ function SubtitleSearchModal({
               providers={state.providers}
               canRetry={selected.length > 0}
               onRetry={performSearch}
-              downloadingToken={
-                download.isPending ? download.variables?.token ?? null : null
-              }
+              downloadingToken={download.isPending ? (download.variables?.token ?? null) : null}
               downloadDisabled={download.isPending}
               onDownload={(candidate) => {
                 setDownloadError(null);
@@ -942,7 +946,9 @@ function SearchResults({
         <ProviderFailureBanner failed={failed} total={providers.length} />
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <HeroIcon name="hero-magnifying-glass" className="mb-4 size-16 text-base-content/20" />
-          <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No subtitles found")}</h3>
+          <h3 className="mb-2 text-xl font-semibold text-base-content/70">
+            {t("No subtitles found")}
+          </h3>
           <p className="max-w-sm text-base-content/50">
             {t("Your providers answered but had nothing for this file. Try more languages.")}
           </p>
@@ -958,7 +964,10 @@ function SearchResults({
         {results.map((result, index) => {
           const name = subtitleLanguageName(result.language);
           return (
-            <li key={`${result.token}-${index}`} className="list-row transition-colors hover:bg-base-200/50">
+            <li
+              key={`${result.token}-${index}`}
+              className="list-row transition-colors hover:bg-base-200/50"
+            >
               <div className="list-col-grow flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{result.release_name || name}</div>
@@ -972,10 +981,7 @@ function SearchResults({
                       <span className="badge badge-success badge-sm">{t("Exact match")}</span>
                     )}
                     {result.hearing_impaired && (
-                      <span
-                        className="tooltip"
-                        data-tip={t("Includes hearing impaired captions")}
-                      >
+                      <span className="tooltip" data-tip={t("Includes hearing impaired captions")}>
                         <span className="badge badge-outline badge-sm">
                           {t.pt("hearing impaired abbreviation", "HI")}
                         </span>
@@ -1061,7 +1067,8 @@ function SubtitleUploadModal({
   const upload = useMutation({
     mutationFn: async () => {
       if (!uploadFile) return Promise.reject(new Error(t("Choose a file first")));
-      if (uploadFile.size > MAX_UPLOAD_BYTES) return Promise.reject(new Error(t("That file is larger than 2 MB")));
+      if (uploadFile.size > MAX_UPLOAD_BYTES)
+        return Promise.reject(new Error(t("That file is larger than 2 MB")));
       const content = await fileToBase64(uploadFile);
       return uploadSubtitle({
         media_file_id: file.id,
@@ -1072,7 +1079,8 @@ function SubtitleUploadModal({
       });
     },
     onSuccess: onUploaded,
-    onError: (e) => setError(failureMessage(e) ?? (e instanceof Error ? e.message : t("An error occurred"))),
+    onError: (e) =>
+      setError(failureMessage(e) ?? (e instanceof Error ? e.message : t("An error occurred"))),
   });
 
   const submit = (e: FormEvent) => {

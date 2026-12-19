@@ -70,13 +70,19 @@ test("renders_connectable_states_linked_accounts_and_grant_permissions", async (
   );
   renderApp("/integrations");
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeInTheDocument();
-  expect(screen.getByText("Connect external services to sync your watch history.")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Integrations" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Connect external services to sync your watch history."),
+  ).toBeInTheDocument();
 
   const trakt = await screen.findByText("Trakt", { selector: "h3" });
   expect(trakt).toBeInTheDocument();
   expect(
-    screen.getByText(/This connection is managed by the third-party plugin Trakt; it will be able to read your watch history/),
+    screen.getByText(
+      /This connection is managed by the third-party plugin Trakt; it will be able to read your watch history/,
+    ),
   ).toBeInTheDocument();
   const traktConn = document.getElementById("plugin-conn-trakt")!;
   expect(within(traktConn).getByText("Connected")).toBeInTheDocument();
@@ -87,7 +93,9 @@ test("renders_connectable_states_linked_accounts_and_grant_permissions", async (
   expect(within(simkl).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
 
   const letterboxd = document.getElementById("plugin-conn-letterboxd")!;
-  expect(within(letterboxd).getByRole("button", { name: "Connect Letterboxd" })).toBeInTheDocument();
+  expect(
+    within(letterboxd).getByRole("button", { name: "Connect Letterboxd" }),
+  ).toBeInTheDocument();
 
   expect(screen.getByText("Linked accounts")).toBeInTheDocument();
   expect(screen.getByText(/An administrator linked these accounts to you/)).toBeInTheDocument();
@@ -100,7 +108,13 @@ test("renders_connectable_states_linked_accounts_and_grant_permissions", async (
   expect(screen.getByText("Always")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
   await waitFor(() =>
-    expect(calls.some((call) => call.method === "DELETE" && call.path === "/api/v1/plugins/grants/00000000-0000-4000-8000-0000000000g1")).toBe(true),
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "DELETE" &&
+          call.path === "/api/v1/plugins/grants/00000000-0000-4000-8000-0000000000g1",
+      ),
+    ).toBe(true),
   );
 });
 
@@ -112,8 +126,13 @@ test("empty_state_for_admin_and_non_admin", async () => {
     }),
   );
   renderApp("/integrations");
-  expect(await screen.findByText("No integrations yet. Install a plugin that connects to a service.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Browse plugins" })).toHaveAttribute("href", "/admin/plugins");
+  expect(
+    await screen.findByText("No integrations yet. Install a plugin that connects to a service."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Browse plugins" })).toHaveAttribute(
+    "href",
+    "/admin/plugins",
+  );
 });
 
 test("non_admin_sees_install_request_message", async () => {
@@ -126,7 +145,9 @@ test("non_admin_sees_install_request_message", async () => {
   );
   renderApp("/integrations");
   expect(
-    await screen.findByText("No integrations are available yet. Ask your administrator to install one."),
+    await screen.findByText(
+      "No integrations are available yet. Ask your administrator to install one.",
+    ),
   ).toBeInTheDocument();
 });
 
@@ -136,7 +157,9 @@ test("connect_polls_device_flow_until_connected_and_flashes", async () => {
     base({
       "GET /api/v1/plugins/connectable": () => ({
         body: [
-          connectable({ connection: connected ? link({ status: "active", source: "user_flow" }) : null }),
+          connectable({
+            connection: connected ? link({ status: "active", source: "user_flow" }) : null,
+          }),
         ],
       }),
       "POST /api/v1/plugins/integrations/trakt/connect": {
@@ -171,9 +194,13 @@ test("connect_polls_device_flow_until_connected_and_flashes", async () => {
   expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
 
   expect(await screen.findByText("Trakt connected.", {}, { timeout: 2000 })).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByText("Waiting for authorization...")).not.toBeInTheDocument());
   await waitFor(() =>
-    expect(calls.filter((call) => call.path === "/api/v1/plugins/integrations/trakt/poll").length).toBeGreaterThanOrEqual(3),
+    expect(screen.queryByText("Waiting for authorization...")).not.toBeInTheDocument(),
+  );
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.path === "/api/v1/plugins/integrations/trakt/poll").length,
+    ).toBeGreaterThanOrEqual(3),
   );
   const poll = calls.find((call) => call.path === "/api/v1/plugins/integrations/trakt/poll");
   expect(poll?.body).toEqual({ user_code: "ABCD-1234", device_code: "device-1" });
@@ -190,7 +217,9 @@ test("connect_reports_start_failure", async () => {
   );
   renderApp("/integrations");
   fireEvent.click(await screen.findByRole("button", { name: "Connect Trakt" }));
-  expect(await screen.findByText("Could not start the connection. Please try again.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Could not start the connection. Please try again."),
+  ).toBeInTheDocument();
 });
 
 test("poll_denied_shows_authorization_denied", async () => {
@@ -210,7 +239,9 @@ test("poll_denied_shows_authorization_denied", async () => {
   );
   renderApp("/integrations");
   fireEvent.click(await screen.findByRole("button", { name: "Connect Trakt" }));
-  expect(await screen.findByText("Authorization was denied.", {}, { timeout: 2000 })).toBeInTheDocument();
+  expect(
+    await screen.findByText("Authorization was denied.", {}, { timeout: 2000 }),
+  ).toBeInTheDocument();
 });
 
 test("poll_expired_shows_code_expired", async () => {
@@ -230,7 +261,9 @@ test("poll_expired_shows_code_expired", async () => {
   );
   renderApp("/integrations");
   fireEvent.click(await screen.findByRole("button", { name: "Connect Trakt" }));
-  expect(await screen.findByText("The code expired. Please try again.", {}, { timeout: 2000 })).toBeInTheDocument();
+  expect(
+    await screen.findByText("The code expired. Please try again.", {}, { timeout: 2000 }),
+  ).toBeInTheDocument();
 });
 
 test("disconnect_confirms_deletes_and_refreshes", async () => {
@@ -258,6 +291,10 @@ test("disconnect_confirms_deletes_and_refreshes", async () => {
   expect(within(dialog).getByText("Disconnect Trakt?")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
   expect(await screen.findByText("Disconnected.")).toBeInTheDocument();
-  expect(calls.some((call) => call.method === "DELETE" && call.path === "/api/v1/plugins/integrations/trakt")).toBe(true);
+  expect(
+    calls.some(
+      (call) => call.method === "DELETE" && call.path === "/api/v1/plugins/integrations/trakt",
+    ),
+  ).toBe(true);
   expect(await screen.findByRole("button", { name: "Connect Trakt" })).toBeInTheDocument();
 });

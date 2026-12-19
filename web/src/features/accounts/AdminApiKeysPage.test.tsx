@@ -41,36 +41,55 @@ test("api_key_created_is_shown_once_then_masked", async () => {
     }),
   );
   const { queryClient } = renderApp("/admin/api-keys");
-  expect(await screen.findByText("No API keys yet. Create one to use the Library API.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("No API keys yet. Create one to use the Library API."),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Home automation" } });
   fireEvent.change(screen.getByLabelText("Expires"), { target: { value: "30" } });
   fireEvent.click(screen.getByRole("button", { name: "Create key" }));
 
   expect(await screen.findByDisplayValue(PLAIN)).toBeInTheDocument();
-  expect(screen.getByText("Copy it now. It is shown only once and cannot be recovered.")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Home automation", expires_in_days: 30 });
+  expect(
+    screen.getByText("Copy it now. It is shown only once and cannot be recovered."),
+  ).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+    name: "Home automation",
+    expires_in_days: 30,
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByDisplayValue(PLAIN)).not.toBeInTheDocument());
   // Only the prefix is listed afterwards.
   expect(await screen.findByText("mydia_ak_abcd1234...")).toBeInTheDocument();
   expect(screen.queryByText(PLAIN)).not.toBeInTheDocument();
-  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain(PLAIN);
+  expect(
+    JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((m) => m.state),
+    ),
+  ).not.toContain(PLAIN);
   expect(screen.getByText("Library API")).toBeInTheDocument();
   expect(screen.getByText("Active")).toBeInTheDocument();
 });
 
 test("never_expiry_sends_null", async () => {
   const calls = stubApi(
-    base({ "POST /api/v1/accounts/api-keys": { status: 201, body: { key: KEY, plain_key: PLAIN } } }),
+    base({
+      "POST /api/v1/accounts/api-keys": { status: 201, body: { key: KEY, plain_key: PLAIN } },
+    }),
   );
   renderApp("/admin/api-keys");
   fireEvent.click(await screen.findByRole("button", { name: "New" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "k" } });
   fireEvent.click(screen.getByRole("button", { name: "Create key" }));
   await screen.findByDisplayValue(PLAIN);
-  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "k", expires_in_days: null });
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+    name: "k",
+    expires_in_days: null,
+  });
 });
 
 test("env_key_note_is_shown", async () => {

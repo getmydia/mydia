@@ -36,8 +36,9 @@ export function ProxySection({ rows, onSave }: { rows: Rows; onSave: Save }) {
   const url = show(urlRow.value);
   const bypass = show(bypassRow?.value);
   const vpn = show(targetRow?.value) === "vpn";
-  const labels = CATEGORIES.filter(([key]) => rows[`proxy.${key}`]?.value !== false).map(([key, label]) =>
-    ({ indexers: t("Indexers"), metadata: t("Metadata"), other: t("Other") })[key] ?? label,
+  const labels = CATEGORIES.filter(([key]) => rows[`proxy.${key}`]?.value !== false).map(
+    ([key, label]) =>
+      ({ indexers: t("Indexers"), metadata: t("Metadata"), other: t("Other") })[key] ?? label,
   );
   const configured = url !== "" || vpn;
 
@@ -68,11 +69,16 @@ export function ProxySection({ rows, onSave }: { rows: Rows; onSave: Save }) {
           details={
             <>
               <span id="proxy-categories-value" className="block">
-                {t("Used for: %{categories}", { categories: labels.length > 0 ? labels.join(", ") : t("nothing") })}
+                {t("Used for: %{categories}", {
+                  categories: labels.length > 0 ? labels.join(", ") : t("nothing"),
+                })}
               </span>
               <span id="proxy-bypass-value">
                 {t("Bypass: %{hosts}", {
-                  hosts: bypass !== "" ? bypass : t("none (local and private addresses always go direct)"),
+                  hosts:
+                    bypass !== ""
+                      ? bypass
+                      : t("none (local and private addresses always go direct)"),
                 })}
               </span>
             </>
@@ -86,9 +92,18 @@ export function ProxySection({ rows, onSave }: { rows: Rows; onSave: Save }) {
                 icon="signal"
                 title={t("Test proxy")}
                 disabled
-                disabledReason={configured ? t("Testing the proxy is not available yet") : t("No proxy is configured")}
+                disabledReason={
+                  configured
+                    ? t("Testing the proxy is not available yet")
+                    : t("No proxy is configured")
+                }
               />
-              <RowAction id="proxy-edit" icon="pencil" title={t("Edit")} onClick={() => setEditing(true)} />
+              <RowAction
+                id="proxy-edit"
+                icon="pencil"
+                title={t("Edit")}
+                onClick={() => setEditing(true)}
+              />
             </RowActions>
           }
         />
@@ -114,16 +129,26 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
       ["proxy.target", target, show(get("proxy.target")?.value) || "url"],
       ["proxy.url", url, show(get("proxy.url")?.value)],
       ["proxy.bypass", bypass, show(get("proxy.bypass")?.value)],
-      ...CATEGORIES.map(([key]) => [`proxy.${key}`, String(cats[key]), get(`proxy.${key}`)?.value !== false ? "true" : "false"] as [string, string, unknown]),
+      ...CATEGORIES.map(
+        ([key]) =>
+          [
+            `proxy.${key}`,
+            String(cats[key]),
+            get(`proxy.${key}`)?.value !== false ? "true" : "false",
+          ] as [string, string, unknown],
+      ),
     ];
     for (const [key, value, current] of changes) {
       // The password shows as ****: submitted unchanged, the saved one is kept.
-      if (value !== current && !(key === "proxy.url" && value === mask(show(current)))) onSave(key, value);
+      if (value !== current && !(key === "proxy.url" && value === mask(show(current))))
+        onSave(key, value);
     }
     onClose();
   };
   const sourceHint = (key: string) =>
-    locked(key) ? <span className="text-xs text-base-content/50">{t("read-only (set via environment)")}</span> : null;
+    locked(key) ? (
+      <span className="text-xs text-base-content/50">{t("read-only (set via environment)")}</span>
+    ) : null;
   return (
     <AdminModal
       id="proxy-modal"
@@ -141,7 +166,9 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
         <div>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{t("Send requests through")}</span>
-            {get("proxy.target") && <ConfigSourceBadge source={get("proxy.target")!.source} size="xs" />}
+            {get("proxy.target") && (
+              <ConfigSourceBadge source={get("proxy.target")!.source} size="xs" />
+            )}
             {sourceHint("proxy.target")}
           </div>
           <SelectField
@@ -150,7 +177,12 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
             value={target}
             disabled={locked("proxy.target")}
             onChange={(e) => setTarget(e.target.value)}
-            options={[[t("External proxy URL"), "url"], ...(rows["vpn.enabled"]?.value === true ? ([[t("Built-in VPN"), "vpn"]] as const) : [])]}
+            options={[
+              [t("External proxy URL"), "url"],
+              ...(rows["vpn.enabled"]?.value === true
+                ? ([[t("Built-in VPN"), "vpn"]] as const)
+                : []),
+            ]}
           />
           <p className="text-xs text-base-content/60 mb-3">
             {t("The built-in VPN is offered once it is set up in the VPN row below.")}
@@ -166,7 +198,9 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
                 type="checkbox"
                 className="btn btn-sm"
                 value="true"
-                aria-label={{ indexers: t("Indexers"), metadata: t("Metadata"), other: t("Other") }[key]}
+                aria-label={
+                  { indexers: t("Indexers"), metadata: t("Metadata"), other: t("Other") }[key]
+                }
                 checked={cats[key]}
                 disabled={locked(`proxy.${key}`)}
                 onChange={(e) => setCats({ ...cats, [key]: e.target.checked })}
@@ -199,7 +233,9 @@ function ProxyModal({ rows, onSave, onClose }: { rows: Rows; onSave: Save; onClo
         <div>
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{t("Bypass")}</span>
-            {get("proxy.bypass") && <ConfigSourceBadge source={get("proxy.bypass")!.source} size="xs" />}
+            {get("proxy.bypass") && (
+              <ConfigSourceBadge source={get("proxy.bypass")!.source} size="xs" />
+            )}
             {sourceHint("proxy.bypass")}
           </div>
           <Field
@@ -251,11 +287,18 @@ export function VpnSection({ rows, onSave }: { rows: Rows; onSave: Save }) {
           descriptor={
             // SIMPLIFIED(settings): the VPN's live status (connected, leak checks, warnings) is not reported by
             // the API; the row says only whether it is switched on.
-            <span id="vpn-state-value">{enabled.value === true ? t("Enabled") : t("Not configured")}</span>
+            <span id="vpn-state-value">
+              {enabled.value === true ? t("Enabled") : t("Not configured")}
+            </span>
           }
           actions={
             <RowActions>
-              <RowAction id="vpn-edit" icon="pencil" title={t("Edit")} onClick={() => setEditing(true)} />
+              <RowAction
+                id="vpn-edit"
+                icon="pencil"
+                title={t("Edit")}
+                onClick={() => setEditing(true)}
+              />
             </RowActions>
           }
         />
@@ -275,9 +318,14 @@ export function VpnSection({ rows, onSave }: { rows: Rows; onSave: Save }) {
         >
           <div className="divide-y divide-base-300 rounded-box bg-base-200">
             {vpnRows.map((row) => (
-              <div key={row.key} data-setting={row.key} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <div
+                key={row.key}
+                data-setting={row.key}
+                className="flex flex-wrap items-center justify-between gap-3 p-3"
+              >
                 <div className="min-w-0">
-                  <span className="font-medium">{t(row.label)}</span> <ConfigSourceBadge source={row.source} />
+                  <span className="font-medium">{t(row.label)}</span>{" "}
+                  <ConfigSourceBadge source={row.source} />
                   <div className="font-mono text-xs text-base-content/50">{row.key}</div>
                 </div>
                 <SettingControl row={row} onSave={(value) => onSave(row.key, value)} />

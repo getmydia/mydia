@@ -15,7 +15,14 @@ const session = {
   title: "The Matrix",
   episode: null,
   mode: "transcode",
-  plan: { encode_video: true, encode_audio: false, hardware: "software", video_codec: "h264", audio_codec: "aac", bitrate: 4000 },
+  plan: {
+    encode_video: true,
+    encode_audio: false,
+    hardware: "software",
+    video_codec: "h264",
+    audio_codec: "aac",
+    bitrate: 4000,
+  },
   progress: { position_seconds: 65, duration_seconds: 130 },
   started_at: "2026-12-15T10:00:00Z",
 };
@@ -45,7 +52,14 @@ function routes(over: Record<string, unknown> = {}) {
     "GET /api/v1/system/playback-stats": {
       body: {
         plays_per_day: days(30),
-        recent_plays: [{ user_id: "00000000-0000-4000-8000-000000000001", resource_type: "media_item", resource_id: MOVIE, played_at: "2026-12-15T09:00:00Z" }],
+        recent_plays: [
+          {
+            user_id: "00000000-0000-4000-8000-000000000001",
+            resource_type: "media_item",
+            resource_id: MOVIE,
+            played_at: "2026-12-15T09:00:00Z",
+          },
+        ],
       },
     },
     [`GET /api/v1/library/items/${MOVIE}`]: { body: { id: MOVIE, title: "Heat" } },
@@ -75,14 +89,36 @@ test("renders_sessions_and_cancels_job", async () => {
 
   fireEvent.click(within(jobs).getByRole("button", { name: "Cancel transcode" }));
   expect(await screen.findByText("Transcode job cancelled")).toBeInTheDocument();
-  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/streaming/jobs/${JOB}`)).toBe(true));
+  await waitFor(() =>
+    expect(
+      calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/streaming/jobs/${JOB}`),
+    ).toBe(true),
+  );
   expect(calls.find((c) => c.method === "DELETE")?.headers.get("x-mydia-csrf")).toBe("1");
 });
 
 test("renders_direct_and_remux_sessions", async () => {
-  const direct = { ...session, id: "00000000-0000-4000-8000-00000000b002", title: "Heat", mode: "direct", plan: null };
-  const remux = { ...session, id: "00000000-0000-4000-8000-00000000b003", title: "Alien", mode: "remux", plan: { encode_video: false, encode_audio: false } };
-  stubApi(routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [direct, remux], jobs: [], recent: [] } } }));
+  const direct = {
+    ...session,
+    id: "00000000-0000-4000-8000-00000000b002",
+    title: "Heat",
+    mode: "direct",
+    plan: null,
+  };
+  const remux = {
+    ...session,
+    id: "00000000-0000-4000-8000-00000000b003",
+    title: "Alien",
+    mode: "remux",
+    plan: { encode_video: false, encode_audio: false },
+  };
+  stubApi(
+    routes({
+      "GET /api/v1/streaming/dashboard": {
+        body: { sessions: [direct, remux], jobs: [], recent: [] },
+      },
+    }),
+  );
   renderApp("/admin/dashboard");
   const now = await screen.findByText("Heat").then(() => document.getElementById("now-playing")!);
   expect(within(now).getByText("Heat")).toBeInTheDocument();
@@ -98,14 +134,18 @@ test("chart_has_one_bar_per_day", async () => {
   const plays = document.getElementById("plays")!;
   expect(within(plays).getByText("Episodes")).toBeInTheDocument();
   // The y axis ticks 0, the middle and the peak; the x axis labels at most five days.
-  expect(within(document.getElementById("plays-chart-y-axis")!).getAllByText(/^\d+$/)).toHaveLength(3);
+  expect(within(document.getElementById("plays-chart-y-axis")!).getAllByText(/^\d+$/)).toHaveLength(
+    3,
+  );
   expect(document.getElementById("plays-chart-x-axis")!.children.length).toBeLessThanOrEqual(5);
   fireEvent.click(within(plays).getByRole("button", { name: "7d" }));
   await waitFor(() => expect(screen.getAllByTestId("plays-bar")).toHaveLength(7));
 });
 
 test("idle_dashboard_says_nobody_is_watching", async () => {
-  stubApi(routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [], jobs: [], recent: [] } } }));
+  stubApi(
+    routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [], jobs: [], recent: [] } } }),
+  );
   renderApp("/admin/dashboard");
   expect(await screen.findByText(/Nobody is watching\. Last played/)).toBeInTheDocument();
   expect(document.getElementById("background-transcodes")).toBeNull();

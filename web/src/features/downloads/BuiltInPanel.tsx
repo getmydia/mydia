@@ -76,7 +76,9 @@ export function BuiltInPanel() {
     },
     onError: () =>
       setError(
-        t("The built-in torrent client could not be turned on. Open Configure to check its settings."),
+        t(
+          "The built-in torrent client could not be turned on. Open Configure to check its settings.",
+        ),
       ),
   });
 
@@ -238,7 +240,11 @@ function BuiltInSettingsForm({
   const initial = (field: Field): string => {
     const row = rows.get(keyOf(field));
     if (field === "enabled") {
-      return row?.value === true || row?.value === "true" ? "true" : row?.value === false || row?.value === "false" ? "false" : "automatic";
+      return row?.value === true || row?.value === "true"
+        ? "true"
+        : row?.value === false || row?.value === "false"
+          ? "false"
+          : "automatic";
     }
     return show(row?.value);
   };
@@ -257,8 +263,10 @@ function BuiltInSettingsForm({
       if (raw === "" || locked(field)) return;
       const n = Number(raw);
       if (!Number.isInteger(n)) out[field] = t("is invalid");
-      else if (n < min) out[field] = t("must be greater than or equal to %{number}", { number: min });
-      else if (max !== undefined && n > max) out[field] = t("must be less than or equal to %{number}", { number: max });
+      else if (n < min)
+        out[field] = t("must be greater than or equal to %{number}", { number: min });
+      else if (max !== undefined && n > max)
+        out[field] = t("must be less than or equal to %{number}", { number: max });
     };
     number("listen_port", 1, 65535);
     number("api_port", 1, 65535);
@@ -268,7 +276,11 @@ function BuiltInSettingsForm({
     number("download_limit_kib", 16);
     number("upload_limit_kib", 16);
     const ratio = values.seed_ratio.trim();
-    if (ratio !== "" && !locked("seed_ratio") && (!Number.isFinite(Number(ratio)) || Number(ratio) < 0)) {
+    if (
+      ratio !== "" &&
+      !locked("seed_ratio") &&
+      (!Number.isFinite(Number(ratio)) || Number(ratio) < 0)
+    ) {
       out.seed_ratio = t("must be greater than or equal to %{number}", { number: 0 });
     }
     return out;
@@ -290,7 +302,9 @@ function BuiltInSettingsForm({
     },
     onSuccess: onSaved,
     onError: (e) =>
-      setErrors({ enabled: e instanceof ApiFailure && e.message ? e.message : t("Invalid setting value") }),
+      setErrors({
+        enabled: e instanceof ApiFailure && e.message ? e.message : t("Invalid setting value"),
+      }),
   });
 
   const submit = (e: FormEvent) => {
@@ -308,13 +322,19 @@ function BuiltInSettingsForm({
           id={`built-in-source-${field}`}
           title={
             locked(field)
-              ? t("Set by %{variable}; change it in the container environment.", { variable: ENV_VARS[field] })
+              ? t("Set by %{variable}; change it in the container environment.", {
+                  variable: ENV_VARS[field],
+                })
               : undefined
           }
         >
           {sourceBadge(source(field), t)}
         </span>
-        {locked(field) && <span className="text-xs font-normal opacity-60 font-mono break-all">{ENV_VARS[field]}</span>}
+        {locked(field) && (
+          <span className="text-xs font-normal opacity-60 font-mono break-all">
+            {ENV_VARS[field]}
+          </span>
+        )}
       </legend>
       {body}
       {errors[field] && <p className="mt-1.5 text-sm text-error">{errors[field]}</p>}
@@ -329,7 +349,13 @@ function BuiltInSettingsForm({
   const textField = (
     field: Field,
     label: string,
-    opts: { type?: string; min?: string; placeholder?: string; hint?: string; inputMode?: "decimal" } = {},
+    opts: {
+      type?: string;
+      min?: string;
+      placeholder?: string;
+      hint?: string;
+      inputMode?: "decimal";
+    } = {},
   ) =>
     fieldRow(
       field,
@@ -351,7 +377,9 @@ function BuiltInSettingsForm({
 
   const choice = (field: Field, label: string, options: { value: string; label: string }[]) =>
     locked(field) ? (
-      <p className="text-sm">{options.find((o) => o.value === values[field])?.label ?? values[field]}</p>
+      <p className="text-sm">
+        {options.find((o) => o.value === values[field])?.label ?? values[field]}
+      </p>
     ) : (
       <SegmentedControl
         id={`built-in-${field}`}
@@ -407,15 +435,24 @@ function BuiltInSettingsForm({
           })}
         </div>
 
-        <fieldset id="built-in-seeding" className="fieldset bg-base-200 border border-base-300 rounded-box p-4 space-y-2">
+        <fieldset
+          id="built-in-seeding"
+          className="fieldset bg-base-200 border border-base-300 rounded-box p-4 space-y-2"
+        >
           <legend className="fieldset-legend">{t("Seeding")}</legend>
           <p className="text-sm text-base-content/70">
             {t(
               "Torrents keep seeding until a target below is reached. With both blank they seed forever; set a ratio of 0 to stop as soon as the download finishes. A tracker's own minimum always applies on top.",
             )}
           </p>
-          {textField("seed_ratio", t("Seed ratio"), { inputMode: "decimal", placeholder: t("Blank: seed forever") })}
-          {textField("seed_time", t("Seed time (minutes)"), { type: "number", placeholder: t("Blank: seed forever") })}
+          {textField("seed_ratio", t("Seed ratio"), {
+            inputMode: "decimal",
+            placeholder: t("Blank: seed forever"),
+          })}
+          {textField("seed_time", t("Seed time (minutes)"), {
+            type: "number",
+            placeholder: t("Blank: seed forever"),
+          })}
           {fieldRow(
             "seed_goal_action",
             t("When a target is reached"),
@@ -429,7 +466,10 @@ function BuiltInSettingsForm({
           )}
         </fieldset>
 
-        <details id="built-in-advanced" className="collapse collapse-arrow bg-base-200 border border-base-300">
+        <details
+          id="built-in-advanced"
+          className="collapse collapse-arrow bg-base-200 border border-base-300"
+        >
           <summary className="collapse-title text-sm font-medium">{t("Advanced")}</summary>
           <div className="collapse-content space-y-4">
             {textField("state_path", t("State path"), {
@@ -446,7 +486,12 @@ function BuiltInSettingsForm({
         <button id="built-in-settings-cancel" type="button" className="btn" onClick={onClose}>
           {t("Cancel")}
         </button>
-        <button id="built-in-settings-save" type="submit" className="btn btn-primary" disabled={save.isPending}>
+        <button
+          id="built-in-settings-save"
+          type="submit"
+          className="btn btn-primary"
+          disabled={save.isPending}
+        >
           {t("Save")}
         </button>
       </AdminModalActions>

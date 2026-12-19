@@ -8,7 +8,13 @@ const MOVIE = "00000000-0000-4000-8000-00000000d001";
 const SHOW = "00000000-0000-4000-8000-00000000d002";
 const FILE = "00000000-0000-4000-8000-00000000d0f1";
 
-const file = (id: string) => ({ id, path: `/m/${id}.mp4`, relative_path: `${id}.mp4`, size: 100, resolution: "1080p" });
+const file = (id: string) => ({
+  id,
+  path: `/m/${id}.mp4`,
+  relative_path: `${id}.mp4`,
+  size: 100,
+  resolution: "1080p",
+});
 const episode = (season: number, n: number) => ({
   id: `00000000-0000-4000-8000-0000000d${season}${String(n).padStart(4, "0")}`,
   season_number: season,
@@ -50,13 +56,28 @@ const base = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-const movie = { ...base, id: MOVIE, type: "movie", title: "Film", files: [file(FILE)], seasons: [] };
+const movie = {
+  ...base,
+  id: MOVIE,
+  type: "movie",
+  title: "Film",
+  files: [file(FILE)],
+  seasons: [],
+};
 
 const season = (number: number) => {
   const episodes = [episode(number, 1), episode(number, 2), episode(number, 3)];
   return { season_number: number, available: 3, total: 3, size: 300, episodes };
 };
-const show = { ...base, id: SHOW, type: "tv_show", title: "Serial", category: "tv_show", files: [], seasons: [season(2), season(1)] };
+const show = {
+  ...base,
+  id: SHOW,
+  type: "tv_show",
+  title: "Serial",
+  category: "tv_show",
+  files: [],
+  seasons: [season(2), season(1)],
+};
 
 const progress = (over: Record<string, unknown>) => ({
   position_seconds: 0,
@@ -79,7 +100,9 @@ test("movie_detail_has_play_progress_and_copies_a_stream_link", async () => {
   const calls = stubApi({
     ...shell,
     [`GET /api/v1/library/items/${MOVIE}`]: { body: movie },
-    [`GET /api/v1/playback/movie/${MOVIE}`]: { body: progress({ position_seconds: 400, completion_percentage: 40 }) },
+    [`GET /api/v1/playback/movie/${MOVIE}`]: {
+      body: progress({ position_seconds: 400, completion_percentage: 40 }),
+    },
     "POST /api/v1/streaming/stream-link": { body: { url: "/stream/tok/film.mp4" } },
   });
   renderApp(`/movies/${MOVIE}`);
@@ -88,22 +111,32 @@ test("movie_detail_has_play_progress_and_copies_a_stream_link", async () => {
   expect(await screen.findByTestId("progress-bar")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /Copy stream link/ }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/stream/tok/film.mp4`));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/stream/tok/film.mp4`),
+  );
   expect(calls.find((c) => c.method === "POST")!.body).toEqual({ media_file_id: FILE });
   expect(await screen.findByText("Copied")).toBeInTheDocument();
 });
 
 test("show_detail_plays_the_next_episode_and_opens_its_season", async () => {
   const s1 = season(1).episodes;
-  const half = progress({ position_seconds: 500, completion_percentage: 50, last_watched_at: "2026-01-02T00:00:00Z" });
+  const half = progress({
+    position_seconds: 500,
+    completion_percentage: 50,
+    last_watched_at: "2026-01-02T00:00:00Z",
+  });
   const calls = stubApi({
     ...shell,
     [`GET /api/v1/library/items/${SHOW}`]: { body: show },
     // One read for the whole show: the server picks the episode.
-    [`GET /api/v1/playback/show/${SHOW}/next`]: { body: { next_up: { state: "continue", episode_id: s1[1]!.id } } },
+    [`GET /api/v1/playback/show/${SHOW}/next`]: {
+      body: { next_up: { state: "continue", episode_id: s1[1]!.id } },
+    },
     [`GET /api/v1/playback/episode/${s1[1]!.id}`]: { body: half },
     // Season 2's progress reads fail (unstubbed: 404); the button does not depend on them.
-    ...Object.fromEntries([s1[0]!, s1[2]!].map((e) => [`GET /api/v1/playback/episode/${e.id}`, { body: progress({}) }])),
+    ...Object.fromEntries(
+      [s1[0]!, s1[2]!].map((e) => [`GET /api/v1/playback/episode/${e.id}`, { body: progress({}) }]),
+    ),
   });
   renderApp(`/tv/${SHOW}`);
   const next = await screen.findByRole("link", { name: /Continue Watching/ });
@@ -113,7 +146,10 @@ test("show_detail_plays_the_next_episode_and_opens_its_season", async () => {
   await waitFor(() => expect(headers[1]).toHaveAttribute("aria-expanded", "true"));
   expect(headers[0]).toHaveAttribute("aria-expanded", "false");
   const row = screen.getByText("S1E2").closest("li")!;
-  expect(within(row).getByRole("link", { name: "Play" })).toHaveAttribute("href", `/play/episode/${s1[1]!.id}`);
+  expect(within(row).getByRole("link", { name: "Play" })).toHaveAttribute(
+    "href",
+    `/play/episode/${s1[1]!.id}`,
+  );
   expect(await within(row).findByTestId("progress-bar")).toBeInTheDocument();
   expect(calls.filter((c) => c.path === `/api/v1/playback/show/${SHOW}/next`)).toHaveLength(1);
 });
@@ -133,5 +169,7 @@ test("show_detail_hides_the_play_button_when_nothing_is_next", async () => {
   renderApp(`/tv/${SHOW}`);
   expect(await screen.findByRole("heading", { level: 1, name: "Serial" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getAllByRole("button", { name: /^S\d/ }).length).toBe(2));
-  expect(screen.queryByRole("link", { name: /Continue Watching|Play Next Episode|Start Watching/ })).toBeNull();
+  expect(
+    screen.queryByRole("link", { name: /Continue Watching|Play Next Episode|Start Watching/ }),
+  ).toBeNull();
 });

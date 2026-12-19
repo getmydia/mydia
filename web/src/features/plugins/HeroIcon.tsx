@@ -31,5 +31,10 @@ export function HeroIcon({ name, className }: { name: string; className?: string
   const mask = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
   // Longhands only: the `mask` shorthand would reset the layered `mask-repeat`.
   const style: CSSProperties = { WebkitMaskImage: mask, maskImage: mask };
-  return <span className={[`hero-${key}`, "hero-mask", className].filter(Boolean).join(" ")} style={style} />;
+  return (
+    <span
+      className={[`hero-${key}`, "hero-mask", className].filter(Boolean).join(" ")}
+      style={style}
+    />
+  );
 }

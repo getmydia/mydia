@@ -1,8 +1,8 @@
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
+import type { PluginStoreItem } from "./api";
 import { CapabilitySummaryView } from "./CapabilitySummary";
 import { asMap, capabilitySummary, newCapabilityCount } from "./presentation";
-import type { PluginStoreItem } from "./api";
 
 export type Approval = {
   kind: "catalog" | "installed";
@@ -30,17 +30,24 @@ export function ApprovalModal({
 }) {
   const t = useT();
   const reapproval = Object.keys(approval.ungranted).length > 0;
-  const summary = capabilitySummary(approval.capabilities, approval.ungranted, approval.settingsSchema);
+  const summary = capabilitySummary(
+    approval.capabilities,
+    approval.ungranted,
+    approval.settingsSchema,
+  );
   const newCount = newCapabilityCount(summary);
 
   const replacesNote =
     approval.replaces === null
       ? null
       : approval.publisher === null
-        ? t("This replaces %{name} from %{source}. Future updates will come from the Mydia plugin index.", {
-            name: approval.name,
-            source: approval.replaces,
-          })
+        ? t(
+            "This replaces %{name} from %{source}. Future updates will come from the Mydia plugin index.",
+            {
+              name: approval.name,
+              source: approval.replaces,
+            },
+          )
         : t("This replaces %{name} from %{source}. Future updates will come from %{publisher}.", {
             name: approval.name,
             source: approval.replaces,
@@ -48,9 +55,19 @@ export function ApprovalModal({
           });
 
   return (
-    <Modal id="plugin-approval-modal" title={reapproval ? t("Re-approve %{name}", { name: approval.name }) : t("Approve %{name}", { name: approval.name })} onClose={onDecline}>
+    <Modal
+      id="plugin-approval-modal"
+      title={
+        reapproval
+          ? t("Re-approve %{name}", { name: approval.name })
+          : t("Approve %{name}", { name: approval.name })
+      }
+      onClose={onDecline}
+    >
       {!reapproval ? (
-        <p className="text-sm text-base-content/70">{t("It can't run until you approve. Approval is all-or-nothing.")}</p>
+        <p className="text-sm text-base-content/70">
+          {t("It can't run until you approve. Approval is all-or-nothing.")}
+        </p>
       ) : (
         <p id="approval-reapproval-note" className="text-sm text-base-content/70">
           {t.npt(
@@ -110,9 +127,13 @@ export function approvalFromItem(item: PluginStoreItem): Approval {
     version: item.version,
     capabilities,
     ungranted: {},
-    settingsSchema: multiInstance ? [] : Array.isArray(manifest.settings_schema) ? manifest.settings_schema : [],
+    settingsSchema: multiInstance
+      ? []
+      : Array.isArray(manifest.settings_schema)
+        ? manifest.settings_schema
+        : [],
     publisher: item.source_id ? publisherLabel(item.source_name, item.source_url) : null,
-    replaces: item.state === "other_source" ? item.installed_from ?? null : null,
+    replaces: item.state === "other_source" ? (item.installed_from ?? null) : null,
     item,
   };
 }

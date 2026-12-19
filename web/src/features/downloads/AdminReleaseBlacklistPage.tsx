@@ -5,16 +5,16 @@ import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminTable, RowAction } from "./AdminList";
 import { AdminPage } from "./AdminPage";
-import { HeroIcon } from "./heroIcons";
 import {
   BLACKLIST_PAGE_SIZE,
-  type ReleaseBlacklistView,
   blacklistQuery,
   blockBlacklistForever,
   deleteBlacklist,
   downloadsKeys,
+  type ReleaseBlacklistView,
 } from "./api";
 import { failureReasonLabel, formatDisplayDateTime, timeDisplayFor } from "./format";
+import { HeroIcon } from "./heroIcons";
 
 function errorText(e: unknown, fallback: string): string {
   return e instanceof ApiFailure && e.message ? e.message : fallback;
@@ -83,14 +83,19 @@ export function AdminReleaseBlacklistPage() {
       <FlashBanner flash={flash} />
 
       <p id="blacklist-ttl-note" className="text-sm text-base-content/70">
-        {t("Releases that failed to download are temporarily blocked so the next search avoids them.")}{" "}
+        {t(
+          "Releases that failed to download are temporarily blocked so the next search avoids them.",
+        )}{" "}
         {t(
           'Default TTL is 30 days. Use "Block Forever" to make a block permanent, or "Remove" to lift it immediately.',
         )}
       </p>
 
       <div className="flex flex-col md:flex-row md:items-end gap-4">
-        <form id="blacklist-filter-form" className="flex flex-col sm:flex-row gap-2 sm:items-end flex-1">
+        <form
+          id="blacklist-filter-form"
+          className="flex flex-col sm:flex-row gap-2 sm:items-end flex-1"
+        >
           <label className="form-control w-full sm:max-w-xs">
             <span className="label label-text">{t("Failure reason")}</span>
             <select
@@ -109,7 +114,12 @@ export function AdminReleaseBlacklistPage() {
             </select>
           </label>
           {failureReason !== "" && (
-            <button type="button" id="clear-filter-btn" className="btn btn-ghost btn-sm" onClick={() => changeReason("")}>
+            <button
+              type="button"
+              id="clear-filter-btn"
+              className="btn btn-ghost btn-sm"
+              onClick={() => changeReason("")}
+            >
               {t("Clear filter")}
             </button>
           )}
@@ -169,7 +179,11 @@ export function AdminReleaseBlacklistPage() {
               label: t("Expires"),
               className: "text-xs",
               render: (row) => (
-                <span className={row.expires_at == null ? "badge badge-error badge-sm" : "text-base-content/80"}>
+                <span
+                  className={
+                    row.expires_at == null ? "badge badge-error badge-sm" : "text-base-content/80"
+                  }
+                >
                   {expiresLabel(row)}
                 </span>
               ),
@@ -193,7 +207,8 @@ export function AdminReleaseBlacklistPage() {
                 title={t("Remove")}
                 destructive
                 onClick={() => {
-                  if (window.confirm(t("Remove this release from the blacklist?"))) remove.mutate(row);
+                  if (window.confirm(t("Remove this release from the blacklist?")))
+                    remove.mutate(row);
                 }}
               />
             </>
@@ -212,7 +227,9 @@ export function AdminReleaseBlacklistPage() {
           >
             <HeroIcon name="chevron-left" className="w-4 h-4" /> {t("Previous")}
           </button>
-          <span className="text-sm text-base-content/70">{t("Page %{page} of %{total}", { page, total: totalPages })}</span>
+          <span className="text-sm text-base-content/70">
+            {t("Page %{page} of %{total}", { page, total: totalPages })}
+          </span>
           <button
             type="button"
             id="next-page-btn"

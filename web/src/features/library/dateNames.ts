@@ -17,8 +17,29 @@ const MONTHS = [
   "November",
   "December",
 ] as const;
-const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+const DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
 const DAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 /**
@@ -50,16 +71,21 @@ function strftime(t: T, iso: string, pattern: string): string {
 /** `October 2026`. */
 export const monthYear = (t: T, iso: string) => strftime(t, iso, t.pt("date format", "%B %Y"));
 /** `Saturday, October 24`. */
-export const weekdayMonthDay = (t: T, iso: string) => strftime(t, iso, t.pt("date format", "%A, %B %-d"));
+export const weekdayMonthDay = (t: T, iso: string) =>
+  strftime(t, iso, t.pt("date format", "%A, %B %-d"));
 /** `Oct 04, 2026`. */
 export const shortDate = (t: T, iso: string) => strftime(t, iso, t.pt("date format", "%b %d, %Y"));
 /** `Oct 4, 2026`. */
-export const shortDateUnpadded = (t: T, iso: string) => strftime(t, iso, t.pt("date format", "%b %-d, %Y"));
+export const shortDateUnpadded = (t: T, iso: string) =>
+  strftime(t, iso, t.pt("date format", "%b %-d, %Y"));
 /** `Sat`. */
 export const shortWeekday = (t: T, iso: string) => strftime(t, iso, "%a");
 
 /** `S01E02` (a missing number is `00`). */
-export function episodeCode(e: { season_number?: number | null; episode_number?: number | null }): string {
+export function episodeCode(e: {
+  season_number?: number | null;
+  episode_number?: number | null;
+}): string {
   const pad = (n: number | null | undefined) => String(n ?? 0).padStart(2, "0");
   return `S${pad(e.season_number)}E${pad(e.episode_number)}`;
 }

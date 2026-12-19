@@ -4,20 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { captureScreen, fillAndSubmitLogin, resolvePath, VIEWPORTS } from "./capture.mjs";
 import { screens as catalogScreens } from "./catalog.mjs";
-import {
-  VIEWPORTS,
-  resolvePath,
-  fillAndSubmitLogin,
-  captureScreen,
-} from "./capture.mjs";
-import {
-  diffModels,
-  diffImages,
-  failureSummary,
-  modelFailures,
-  writeReport,
-} from "./compare.mjs";
+import { diffImages, diffModels, failureSummary, modelFailures, writeReport } from "./compare.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(HERE, "..");
@@ -73,10 +62,22 @@ if (bool(args["list-seeds"])) {
 }
 
 if (bool(args["list-screens"])) {
-  console.log(JSON.stringify(matchingScreens.map((screen) => {
-    const stateNames = ["default", ...(screen.states || []).map((state) => state.name)];
-    return { id: screen.id, slice: screen.slice, seed: screen.seed, parityPage: screen.parityPage || null, states: stateNames };
-  }), null, 2));
+  console.log(
+    JSON.stringify(
+      matchingScreens.map((screen) => {
+        const stateNames = ["default", ...(screen.states || []).map((state) => state.name)];
+        return {
+          id: screen.id,
+          slice: screen.slice,
+          seed: screen.seed,
+          parityPage: screen.parityPage || null,
+          states: stateNames,
+        };
+      }),
+      null,
+      2,
+    ),
+  );
   process.exit(0);
 }
 
@@ -90,7 +91,10 @@ for (const screen of selectedScreens) {
     for (const viewport of screen.viewports) {
       if (state.viewports && !state.viewports.includes(viewport)) continue;
       for (const theme of screen.themes) {
-        const slug = `${screen.id}__${state.name}__${viewport}__${theme}`.replace(/[^A-Za-z0-9_.-]+/g, "_");
+        const slug = `${screen.id}__${state.name}__${viewport}__${theme}`.replace(
+          /[^A-Za-z0-9_.-]+/g,
+          "_",
+        );
         items.push({ screen, state, viewport, theme, seed, slug });
       }
     }
@@ -104,7 +108,8 @@ const baselineConfig = {
   elixirCommit: str(args["elixir-commit"]) || "unknown",
   seedRevision: str(args["seed-revision"]) || "",
   assetsRevision: str(args["assets-revision"]) || "",
-  browserVersion: str(args["browser-version"]) || process.env.MYDIA_NIX_PLAYWRIGHT_VERSION || "playwright-1.64",
+  browserVersion:
+    str(args["browser-version"]) || process.env.MYDIA_NIX_PLAYWRIGHT_VERSION || "playwright-1.64",
 };
 
 function baselineKey(item) {
@@ -271,7 +276,12 @@ try {
         elixirResult = readBaseline(key, slug);
       }
     } catch (error) {
-      elixirResult = { side: "elixir", errors: [String(error?.message ?? error)], screenshots: {}, model: null };
+      elixirResult = {
+        side: "elixir",
+        errors: [String(error?.message ?? error)],
+        screenshots: {},
+        model: null,
+      };
     }
 
     if (writeBaseline && elixirUrl && elixirResult.errors.length === 0 && elixirResult.model) {
@@ -282,15 +292,19 @@ try {
       fs.writeFileSync(files.model, JSON.stringify(elixirResult.model, null, 2));
       fs.writeFileSync(
         path.join(files.dir, "meta.json"),
-        JSON.stringify({
-          key,
-          screenId: screen.id,
-          state: state.name,
-          viewport,
-          theme,
-          seed,
-          generatedAt: new Date().toISOString(),
-        }, null, 2),
+        JSON.stringify(
+          {
+            key,
+            screenId: screen.id,
+            state: state.name,
+            viewport,
+            theme,
+            seed,
+            generatedAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        ),
       );
     }
 
@@ -311,7 +325,12 @@ try {
         outDir,
       });
     } catch (error) {
-      spaResult = { side: "spa", errors: [String(error?.message ?? error)], screenshots: {}, model: null };
+      spaResult = {
+        side: "spa",
+        errors: [String(error?.message ?? error)],
+        screenshots: {},
+        model: null,
+      };
     }
 
     Object.assign(result, {
@@ -331,16 +350,26 @@ try {
       modelDiff: null,
     });
 
-    if (elixirResult.errors.length > 0) result.errors.push(...elixirResult.errors.map((e) => `elixir: ${e}`));
-    if (spaResult.errors.length > 0) result.errors.push(...spaResult.errors.map((e) => `spa: ${e}`));
+    if (elixirResult.errors.length > 0)
+      result.errors.push(...elixirResult.errors.map((e) => `elixir: ${e}`));
+    if (spaResult.errors.length > 0)
+      result.errors.push(...spaResult.errors.map((e) => `spa: ${e}`));
 
     if (result.errors.length === 0) {
       const diffDir = path.join(outDir, "diff");
       fs.mkdirSync(diffDir, { recursive: true });
       const viewportDiffPath = path.join(diffDir, `${slug}-viewport.png`);
       const fullDiffPath = path.join(diffDir, `${slug}-full.png`);
-      const viewportDiff = diffImages(elixirResult.screenshots.viewport, spaResult.screenshots.viewport, viewportDiffPath);
-      const fullDiff = diffImages(elixirResult.screenshots.full, spaResult.screenshots.full, fullDiffPath);
+      const viewportDiff = diffImages(
+        elixirResult.screenshots.viewport,
+        spaResult.screenshots.viewport,
+        viewportDiffPath,
+      );
+      const fullDiff = diffImages(
+        elixirResult.screenshots.full,
+        spaResult.screenshots.full,
+        fullDiffPath,
+      );
       const modelDiff = diffModels(elixirResult.model, spaResult.model);
       const failures = [
         ...failureSummary("viewport", viewportDiff),
@@ -366,5 +395,14 @@ try {
 
 const meta = { runId, seed };
 const summary = writeReport({ outDir, results, meta });
-console.log(JSON.stringify({ runId, seed, total: summary.total, passed: summary.passed, failed: summary.failed, report: path.join(outDir, "report.md") }));
+console.log(
+  JSON.stringify({
+    runId,
+    seed,
+    total: summary.total,
+    passed: summary.passed,
+    failed: summary.failed,
+    report: path.join(outDir, "report.md"),
+  }),
+);
 process.exit(summary.failed > 0 ? 1 : 0);

@@ -73,7 +73,8 @@ export const pluginsKeys = {
   installed: ["plugins", "installed"] as const,
   store: ["plugins", "store"] as const,
   sources: ["plugins", "sources"] as const,
-  logs: (slug: string, level: string, query: string) => ["plugins", "logs", slug, level, query] as const,
+  logs: (slug: string, level: string, query: string) =>
+    ["plugins", "logs", slug, level, query] as const,
   journal: (slug: string) => ["plugins", "journal", slug] as const,
   connectable: ["plugins", "connectable"] as const,
   grants: ["plugins", "grants"] as const,
@@ -84,7 +85,9 @@ export const pluginsKeys = {
 
 const BASE = "/api/v1/plugins";
 
-async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+async function unwrap<T>(
+  request: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
   const { data, error, response } = await request;
   if (!response.ok) throw new ApiFailure(errorMessage(error), error);
   return data as T;
@@ -143,7 +146,9 @@ function parsePageSession(body: unknown): PageSession {
   const sessionId = text(body.session_id);
   const frameToken = text(body.frame_token);
   const frameUrl = text(body.frame_url);
-  const choices = Array.isArray(body.choices) ? body.choices.filter((c): c is string => typeof c === "string") : null;
+  const choices = Array.isArray(body.choices)
+    ? body.choices.filter((c): c is string => typeof c === "string")
+    : null;
   if (!slug || !title || !icon || !sessionId || !frameToken || !frameUrl || !choices) {
     throw new Error("invalid page session response");
   }
@@ -178,7 +183,9 @@ export function getInstalled(slug: string) {
 }
 
 export function setEnabled(slug: string, enabled: boolean) {
-  return unwrap(api.PATCH(`${BASE}/{slug}/enabled`, { params: { path: { slug } }, body: { enabled } }));
+  return unwrap(
+    api.PATCH(`${BASE}/{slug}/enabled`, { params: { path: { slug } }, body: { enabled } }),
+  );
 }
 
 export function approvePlugin(slug: string) {
@@ -194,11 +201,15 @@ export function removePlugin(slug: string) {
 }
 
 export function updateSettings(slug: string, settings: Record<string, unknown>) {
-  return unwrap(api.PATCH(`${BASE}/{slug}/settings`, { params: { path: { slug } }, body: { settings } }));
+  return unwrap(
+    api.PATCH(`${BASE}/{slug}/settings`, { params: { path: { slug } }, body: { settings } }),
+  );
 }
 
 export function putCeilings(slug: string, ceilings: Record<string, unknown>) {
-  return unwrap(api.PUT(`${BASE}/{slug}/ceilings`, { params: { path: { slug } }, body: { ceilings } }));
+  return unwrap(
+    api.PUT(`${BASE}/{slug}/ceilings`, { params: { path: { slug } }, body: { ceilings } }),
+  );
 }
 
 export function browseStore() {
@@ -253,12 +264,19 @@ export function listConnectable() {
 }
 
 export async function connectStart(slug: string): Promise<DeviceCode> {
-  const body = await unwrap(api.POST(`${BASE}/integrations/{slug}/connect`, { params: { path: { slug } } }));
+  const body = await unwrap(
+    api.POST(`${BASE}/integrations/{slug}/connect`, { params: { path: { slug } } }),
+  );
   return parseDeviceCode(body);
 }
 
-export async function connectPoll(slug: string, input: PluginConnectPollInput): Promise<PollOutcome> {
-  const body = await unwrap(api.POST(`${BASE}/integrations/{slug}/poll`, { params: { path: { slug } }, body: input }));
+export async function connectPoll(
+  slug: string,
+  input: PluginConnectPollInput,
+): Promise<PollOutcome> {
+  const body = await unwrap(
+    api.POST(`${BASE}/integrations/{slug}/poll`, { params: { path: { slug } }, body: input }),
+  );
   return parsePollOutcome(body);
 }
 
@@ -279,7 +297,9 @@ export function listAccountLinks() {
 }
 
 export async function pageSession(slug: string): Promise<PageSession> {
-  const body = await unwrap(api.POST(`${BASE}/{slug}/page-session`, { params: { path: { slug } } }));
+  const body = await unwrap(
+    api.POST(`${BASE}/{slug}/page-session`, { params: { path: { slug } } }),
+  );
   return parsePageSession(body);
 }
 

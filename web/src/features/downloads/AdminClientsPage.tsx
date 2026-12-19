@@ -4,8 +4,6 @@ import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
 import { AdminPage } from "./AdminPage";
-import { BuiltInPanel } from "./BuiltInPanel";
-import { HeroIcon } from "./heroIcons";
 import {
   type ClientConfigInput,
   type ClientSummary,
@@ -19,12 +17,10 @@ import {
   testClient,
   updateClient,
 } from "./api";
-import {
-  healthBadgeClass,
-  healthDetails,
-  healthLabel,
-} from "./format";
+import { BuiltInPanel } from "./BuiltInPanel";
 import type { Translate } from "./format";
+import { healthBadgeClass, healthDetails, healthLabel } from "./format";
+import { HeroIcon } from "./heroIcons";
 
 const CLIENT_TYPES: { value: ClientType; label: string }[] = [
   { value: "qbittorrent", label: "qBittorrent" },
@@ -37,7 +33,13 @@ const CLIENT_TYPES: { value: ClientType; label: string }[] = [
   { value: "debrid", label: "Debrid" },
 ];
 
-const CATEGORY_TYPES: ClientType[] = ["qbittorrent", "transmission", "rtorrent", "sabnzbd", "nzbget"];
+const CATEGORY_TYPES: ClientType[] = [
+  "qbittorrent",
+  "transmission",
+  "rtorrent",
+  "sabnzbd",
+  "nzbget",
+];
 const PRIORITY_PROFILE_TYPES: ClientType[] = CATEGORY_TYPES;
 const EXTERNAL_TORRENT_TYPES: ClientType[] = ["qbittorrent", "transmission", "rqbit"];
 const DEBRID_PROVIDERS = [
@@ -78,10 +80,18 @@ const CATEGORY_KEYS = [
 ] as const;
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
-const CATEGORY_AWARE_TYPES: ClientType[] = ["qbittorrent", "transmission", "rtorrent", "sabnzbd", "nzbget"];
+const CATEGORY_AWARE_TYPES: ClientType[] = [
+  "qbittorrent",
+  "transmission",
+  "rtorrent",
+  "sabnzbd",
+  "nzbget",
+];
 
 function providerLabel(provider: string | null | undefined): string {
   switch (provider) {
@@ -101,14 +111,16 @@ function providerLabel(provider: string | null | undefined): string {
 /** `Components.endpoint_label/1`. */
 function endpointLabel(t: Translate, client: ClientSummary): string {
   if (client.type === "blackhole") return client.watch_folder || t("No watch folder");
-  if (client.type === "debrid") return client.provider ? providerLabel(client.provider) : t("No provider");
+  if (client.type === "debrid")
+    return client.provider ? providerLabel(client.provider) : t("No provider");
   return `${client.use_ssl ? "https://" : "http://"}${client.host ?? ""}:${client.port ?? ""}`;
 }
 
 /** `CategoryRoutingComponents.category_summary/1`. */
 function categorySummary(t: Translate, client: ClientSummary): string {
   const categories = asRecord(client.categories);
-  const present = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+  const present = (value: unknown) =>
+    typeof value === "string" && value.trim() !== "" ? value.trim() : null;
   const legacy = present(client.category);
   const resolved: [string, string][] = [];
   for (const [key, label] of [
@@ -121,9 +133,12 @@ function categorySummary(t: Translate, client: ClientSummary): string {
   }
   const unique = new Set(resolved.map(([, value]) => value));
   if (unique.size === 0) return t("No category");
-  if (unique.size === 1 && resolved.length === 3) return t("Category: %{category}", { category: resolved[0][1] });
+  if (unique.size === 1 && resolved.length === 3)
+    return t("Category: %{category}", { category: resolved[0][1] });
   return resolved
-    .map(([label, value]) => t("%{content_type}: %{category}", { content_type: label, category: value }))
+    .map(([label, value]) =>
+      t("%{content_type}: %{category}", { content_type: label, category: value }),
+    )
     .join(", ");
 }
 
@@ -238,12 +253,17 @@ export function AdminClientsPage() {
         <AdminList
           id="download-clients"
           items={rows}
-          empty={t("No download clients configured yet. Add qBittorrent or Transmission to get started.")}
+          empty={t(
+            "No download clients configured yet. Add qBittorrent or Transmission to get started.",
+          )}
           row={(client) => {
             const health = client.health;
             const details = healthDetails(health);
             const version = typeof details.version === "string" ? details.version : null;
-            const status = health.status === "healthy" || health.status === "unhealthy" ? health.status : "unknown";
+            const status =
+              health.status === "healthy" || health.status === "unhealthy"
+                ? health.status
+                : "unknown";
             const external = client.external_torrents;
             return (
               <AdminRow
@@ -287,13 +307,19 @@ export function AdminClientsPage() {
                         <HeroIcon name="cloud-arrow-down" className="w-3 h-3" /> {t("Seedbox")}
                       </span>
                     )}
-                    <span className={`badge badge-sm ${client.enabled ? "badge-success" : "badge-ghost"}`}>
+                    <span
+                      className={`badge badge-sm ${client.enabled ? "badge-success" : "badge-ghost"}`}
+                    >
                       {client.enabled ? t("Enabled") : t("Disabled")}
                     </span>
                     <span className={`badge badge-sm ${healthBadgeClass(status)}`}>
                       <HeroIcon
                         name={
-                          status === "healthy" ? "check-circle" : status === "unhealthy" ? "x-circle" : "question-mark-circle"
+                          status === "healthy"
+                            ? "check-circle"
+                            : status === "unhealthy"
+                              ? "x-circle"
+                              : "question-mark-circle"
                         }
                         className="w-3 h-3 mr-1"
                       />
@@ -305,7 +331,10 @@ export function AdminClientsPage() {
                       </div>
                     )}
                     {status === "healthy" && version && (
-                      <div className="tooltip tooltip-left" data-tip={t("Version: %{version}", { version })}>
+                      <div
+                        className="tooltip tooltip-left"
+                        data-tip={t("Version: %{version}", { version })}
+                      >
                         <HeroIcon name="information-circle" className="w-4 h-4 text-success" />
                       </div>
                     )}
@@ -325,7 +354,9 @@ export function AdminClientsPage() {
                       icon="pencil"
                       title={t("Edit")}
                       disabled={client.runtime}
-                      disabledReason={client.runtime ? t("Cannot edit runtime-configured clients") : null}
+                      disabledReason={
+                        client.runtime ? t("Cannot edit runtime-configured clients") : null
+                      }
                       onClick={() => setEditing(client.id)}
                     />
                     <RowAction
@@ -334,7 +365,9 @@ export function AdminClientsPage() {
                       title={t("Delete")}
                       destructive
                       disabled={client.runtime}
-                      disabledReason={client.runtime ? t("Cannot delete runtime-configured clients") : null}
+                      disabledReason={
+                        client.runtime ? t("Cannot delete runtime-configured clients") : null
+                      }
                       onClick={() => setDeleting(client)}
                     />
                   </RowActions>
@@ -346,7 +379,10 @@ export function AdminClientsPage() {
       )}
 
       {rows.length > 0 && (
-        <div id="download-clients-seeding-note" className="flex gap-2 mt-4 text-sm text-base-content/70">
+        <div
+          id="download-clients-seeding-note"
+          className="flex gap-2 mt-4 text-sm text-base-content/70"
+        >
           <HeroIcon name="arrow-up-circle" className="size-4 shrink-0 mt-0.5" />
           <p>
             {t(
@@ -713,7 +749,9 @@ function ClientForm({
           <div className="space-y-3">
             <h4 className="text-sm font-medium text-base-content/80">{t("Connection")}</h4>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              {field("download-client-host", t("Host"), host, setHost, { placeholder: "localhost" })}
+              {field("download-client-host", t("Host"), host, setHost, {
+                placeholder: "localhost",
+              })}
               {field("download-client-port", t("Port"), port, setPort, { type: "number" })}
               <label className="flex cursor-pointer items-center gap-2 pt-6">
                 <input
@@ -766,10 +804,17 @@ function ClientForm({
                 onChange={(e) => setWebUiUrl(e.target.value)}
               />
               <p className="mt-1 text-xs text-base-content/60">
-                {t("Address your browser uses to open this client. Leave blank to use host and port.")}
+                {t(
+                  "Address your browser uses to open this client. Leave blank to use host and port.",
+                )}
               </p>
             </div>
-            {field("download-client-download-directory", t("Download Directory"), downloadDirectory, setDownloadDirectory)}
+            {field(
+              "download-client-download-directory",
+              t("Download Directory"),
+              downloadDirectory,
+              setDownloadDirectory,
+            )}
           </div>
         )}
 
@@ -780,9 +825,15 @@ function ClientForm({
               {t("Blackhole writes .torrent files to a watch folder for external processing.")}
             </p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {field("download-client-watch-folder", t("Watch Folder"), watchFolder, setWatchFolder, {
-                placeholder: "/path/to/watch",
-              })}
+              {field(
+                "download-client-watch-folder",
+                t("Watch Folder"),
+                watchFolder,
+                setWatchFolder,
+                {
+                  placeholder: "/path/to/watch",
+                },
+              )}
               {field(
                 "download-client-completed-folder",
                 t("Completed Folder"),
@@ -801,7 +852,9 @@ function ClientForm({
               />
               <span className="label-text">
                 {t("Category Subfolders")}
-                <span className="block text-xs text-base-content/50">{t("Create movies/tv subfolders")}</span>
+                <span className="block text-xs text-base-content/50">
+                  {t("Create movies/tv subfolders")}
+                </span>
               </span>
             </label>
           </div>
@@ -878,7 +931,10 @@ function ClientForm({
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {CATEGORY_KEYS.map(([key, label]) => (
                 <div key={key}>
-                  <label htmlFor={`download-client-categories-${key}`} className="label-text mb-1 block">
+                  <label
+                    htmlFor={`download-client-categories-${key}`}
+                    className="label-text mb-1 block"
+                  >
                     {t(label)}
                   </label>
                   <input
@@ -895,7 +951,10 @@ function ClientForm({
 
         {externalCapable && (
           <div className="space-y-2" id="download-client-external-torrents-section">
-            <label htmlFor="download-client-external-torrents" className="text-sm font-medium text-base-content/80">
+            <label
+              htmlFor="download-client-external-torrents"
+              className="text-sm font-medium text-base-content/80"
+            >
               {t("External torrents")}
             </label>
             <select
@@ -910,7 +969,9 @@ function ClientForm({
               <option value="ignore">{t("Ignore")}</option>
             </select>
             <p className="text-xs text-base-content/60">
-              {t("Ignore never imports from this client. Use this for a client you manage yourself.")}
+              {t(
+                "Ignore never imports from this client. Use this for a client you manage yourself.",
+              )}
             </p>
           </div>
         )}
@@ -930,8 +991,13 @@ function ClientForm({
         </div>
 
         {profileCapable && (
-          <details className="collapse collapse-arrow bg-base-200" id="download-client-priority-profile">
-            <summary className="collapse-title text-sm font-medium">{t("Advanced: Priority profile")}</summary>
+          <details
+            className="collapse collapse-arrow bg-base-200"
+            id="download-client-priority-profile"
+          >
+            <summary className="collapse-title text-sm font-medium">
+              {t("Advanced: Priority profile")}
+            </summary>
             <div className="collapse-content space-y-2">
               <p className="text-xs text-base-content/50">
                 {t(
@@ -941,7 +1007,10 @@ function ClientForm({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {PRIORITY_TIERS.map(([key, label]) => (
                   <div key={key}>
-                    <label htmlFor={`download-client-priority-${key}`} className="label-text mb-1 block">
+                    <label
+                      htmlFor={`download-client-priority-${key}`}
+                      className="label-text mb-1 block"
+                    >
                       {t(label)}
                     </label>
                     <input
