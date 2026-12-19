@@ -384,72 +384,21 @@
                 </h2>
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
-                  <!-- Recent Episodes -->
-                  <%= if @recent_episodes != [] do %>
-                    <div class="card bg-base-100 shadow-sm">
-                      <div class="card-body">
-                        <h3 class="card-title text-base font-semibold">
-                          <.icon name="hero-clock" class="w-5 h-5" /> {gettext("Recently Aired")}
-                        </h3>
-                        <div class="space-y-2">
-                          <%= for episode <- @recent_episodes do %>
-                            <div class="flex items-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
-                              <div class="flex-1 min-w-0">
-                                <p class="font-medium text-sm truncate">
-                                  {episode.media_item_title}
-                                </p>
-                                <p class="text-xs text-base-content/70">
-                                  {episode_line(episode)}
-                                </p>
-                                <p class="text-xs text-base-content/50">
-                                  {MydiaWeb.DateNames.short_date(episode.air_date)}
-                                </p>
-                              </div>
-                              <%= if episode.has_files do %>
-                                <.icon
-                                  name="hero-check-circle"
-                                  class="w-5 h-5 text-success flex-shrink-0"
-                                />
-                              <% else %>
-                                <.icon
-                                  name="hero-arrow-down-tray"
-                                  class="w-5 h-5 text-warning flex-shrink-0"
-                                />
-                              <% end %>
-                            </div>
-                          <% end %>
-                        </div>
-                      </div>
-                    </div>
-                  <% end %>
-
-                  <!-- Upcoming Episodes -->
-                  <%= if @upcoming_episodes != [] do %>
-                    <div class="card bg-base-100 shadow-sm">
-                      <div class="card-body">
-                        <h3 class="card-title text-base font-semibold">
-                          <.icon name="hero-calendar" class="w-5 h-5" /> {gettext("Coming Soon")}
-                        </h3>
-                        <div class="space-y-2">
-                          <%= for episode <- @upcoming_episodes do %>
-                            <div class="flex items-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
-                              <div class="flex-1 min-w-0">
-                                <p class="font-medium text-sm truncate">
-                                  {episode.media_item_title}
-                                </p>
-                                <p class="text-xs text-base-content/70">
-                                  {episode_line(episode)}
-                                </p>
-                                <p class="text-xs text-base-content/50">
-                                  {MydiaWeb.DateNames.short_date(episode.air_date)}
-                                </p>
-                              </div>
-                            </div>
-                          <% end %>
-                        </div>
-                      </div>
-                    </div>
-                  <% end %>
+                  <ActivityComponents.activity_card
+                    :if={@recent_episodes != []}
+                    id="recent-episodes"
+                    icon="hero-clock"
+                    title={gettext("Recently Aired")}
+                    episodes={@recent_episodes}
+                    show_file_status
+                  />
+                  <ActivityComponents.activity_card
+                    :if={@upcoming_episodes != []}
+                    id="upcoming-episodes"
+                    icon="hero-calendar"
+                    title={gettext("Coming Soon")}
+                    episodes={@upcoming_episodes}
+                  />
                 </div>
               </div>
             <% end %>

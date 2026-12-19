@@ -2850,7 +2850,7 @@ msgstr ""
 msgid "All libraries"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:469
+#: lib/mydia_web/live/dashboard_live/index.html.heex:418
 #, elixir-autogen, elixir-format
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr ""
@@ -3205,7 +3205,7 @@ msgstr ""
 msgid "Blocked"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:492
+#: lib/mydia_web/live/dashboard_live/index.html.heex:441
 #, elixir-autogen, elixir-format
 msgid "Browse Discover"
 msgstr ""
@@ -3677,7 +3677,7 @@ msgstr ""
 msgid "Comfortable"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:431
+#: lib/mydia_web/live/dashboard_live/index.html.heex:399
 #, elixir-autogen, elixir-format
 msgid "Coming Soon"
 msgstr ""
@@ -4742,7 +4742,7 @@ msgid "Edit Collection"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:478
+#: lib/mydia_web/live/dashboard_live/index.html.heex:427
 #, elixir-autogen, elixir-format
 msgid "Edit Home"
 msgstr ""
@@ -5476,7 +5476,7 @@ msgid "Get the app"
 msgstr ""
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:488
+#: lib/mydia_web/live/dashboard_live/index.html.heex:437
 #, elixir-autogen, elixir-format
 msgid "Getting Started"
 msgstr ""
@@ -7830,7 +7830,7 @@ msgstr ""
 msgid "Recently Added TV Shows"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:392
+#: lib/mydia_web/live/dashboard_live/index.html.heex:391
 #, elixir-autogen, elixir-format
 msgid "Recently Aired"
 msgstr ""
@@ -10561,7 +10561,7 @@ msgstr ""
 msgid "Your Activity"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:467
+#: lib/mydia_web/live/dashboard_live/index.html.heex:416
 #, elixir-autogen, elixir-format
 msgid "Your Home is empty"
 msgstr ""
@@ -10587,7 +10587,7 @@ msgstr ""
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:490
+#: lib/mydia_web/live/dashboard_live/index.html.heex:439
 #, elixir-autogen, elixir-format
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr ""
