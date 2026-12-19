@@ -17,6 +17,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias Mydia.Metadata.Ref
   alias Mydia.Plugins.Shelves
   alias Mydia.Accounts.Authorization
+  alias MydiaWeb.DashboardLive.ActivityComponents
   alias MydiaWeb.DashboardLive.Components
   alias MydiaWeb.DashboardLive.ShelfComponents
   alias MydiaWeb.DashboardLive.{Hero, HeroComponents, LibraryStats, ShelfFeedback, ShelfRail}
@@ -30,8 +31,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias MydiaWeb.Live.Helpers.MediaRequestHelpers
   alias MydiaWeb.Live.Helpers.PersonModal
 
-  import MydiaWeb.DashboardLive.Text,
-    only: [episode_line: 1, request_error_message: 1]
+  import MydiaWeb.DashboardLive.Text, only: [request_error_message: 1]
 
   # How many trending items each rail keeps after a successful fetch (see the
   # Enum.take/2 calls below). The skeleton grid's `count` must match this or
