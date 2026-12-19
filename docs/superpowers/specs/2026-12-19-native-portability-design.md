@@ -9,7 +9,7 @@ End users run mydia natively on macOS and Windows, without Docker, from one down
 
 **Success criteria**
 
-1. `cargo nextest run --workspace --exclude mydia-relay` and `cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings` pass on a `macos-14` (arm64) and a `windows-latest` (x64) CI runner, on SQLite, with `MYDIA_REQUIRE_FFMPEG=1`.
+1. `cargo nextest run --workspace --exclude mydia-relay` and `cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings` pass on a `macos-latest` (arm64) and a `windows-latest` (x64) CI runner, on SQLite, with `MYDIA_REQUIRE_FFMPEG=1`.
 2. On Windows, a library rooted at a drive path (`D:\Media\TV`, entered with either separator) scans, imports, organizes and plays; every stored `relative_path` uses `/`.
 3. A database written on Linux (or by Elixir) opens on Windows; after changing its library roots to local paths, every file resolves without migrating rows.
 4. Linux behaviour, the Linux CI jobs and `parity check` are unchanged.
@@ -80,7 +80,7 @@ Decisions already taken for 2 and 3, recorded so their specs start from them:
 
 ## 6. CI and tests
 
-- **Jobs.** `test-macos` (`macos-14`) and `test-windows` (`windows-latest`) in `ci.yml`, on every PR and on `main`. Each installs the pinned Rust toolchain with rustup (no Node: debug builds embed the placeholder SPA) and ffmpeg (Homebrew, Chocolatey); runs clippy and nextest as in criterion 1 with `MYDIA_REQUIRE_FFMPEG=1`. No devenv (it is Linux only), no kache unless it supports the runner. Postgres, Redis, e2e and the relay stay on Linux. If runner minutes become a problem, fall back to `main` plus PRs labelled `platform`.
+- **Jobs.** `test-macos` (`macos-latest`; `macos-14` was retired) and `test-windows` (`windows-latest`) in `ci.yml`, on every PR and on `main`. Each installs the pinned Rust toolchain with rustup (no Node: debug builds embed the placeholder SPA) and ffmpeg (Homebrew, Chocolatey); runs clippy and nextest as in criterion 1 with `MYDIA_REQUIRE_FFMPEG=1`. No devenv (it is Linux only), no kache unless it supports the runner. Postgres, Redis, e2e and the relay stay on Linux. If runner minutes become a problem, fall back to `main` plus PRs labelled `platform`.
 - **Test gating.** A test that relies on Unix semantics (modes, symlink creation, `PermissionsExt`: e.g. `library/tests/delete.rs`, `server/tests/library_api.rs`, `streaming/tests/downloads.rs`, `settings/tests/library_paths.rs`) is gated with `#[cfg(unix)]` on the test, never by deleting assertions. A Windows counterpart is added where the behaviour exists there.
 - **New tests.** `mydia_core::paths` unit tests run on all three OSes (drive letters, mixed separators, verbatim prefixes, UNC, outside-root, `s3://`). `find_tool` tests with a fake `ffmpeg.exe` on a temp `PATH` and `PATHEXT`. A Windows scan/import test against a temp directory asserts `/` in stored relative paths.
 - **Docs.** README gains a short "building on macOS and Windows" note (rustup, ffmpeg on `PATH`); AGENTS.md records the path rule (section 3) and the new CI jobs.

@@ -103,7 +103,7 @@ Test and run switches for the player (Phase 2):
 - `ENABLE_PLAYER` (default on; `false` or `0` turns off `/player`, `/api/graphql`, the stream, HLS, playback and download routes, thumbnails and `/api/player/v1`, answering 404) and `ENABLE_REMOTE_ACCESS` (default on, and only while the player is on). `MYDIA_PLAYER_WEB_DIR` is the Flutter web build `/player` serves (none: 404; the server ships no build). `P2P_KEYPAIR_PATH` (else `$MYDIA_DATA_DIR/p2p_keypair.bin`) is the p2p identity: reuse an Elixir install's file to keep its node id.
 - `scripts/replay.sh --requests parity/replay/player.toml` replays the player GraphQL and routes against Elixir (see "Differential replay").
 
-CI also runs the suite natively on macOS 14 and Windows (the `native` matrix job, `test-macos-14`/`test-windows-latest`): clippy and nextest over the workspace except `mydia-relay`, with ffmpeg installed. Gate a test that needs Unix-only APIs with `#[cfg(unix)]`; build expected stored paths with `mydia_core::paths::to_stored`, not `display()`.
+CI also runs the suite natively on macOS (arm64) and Windows (the `native` matrix job, `test-macos-latest`/`test-windows-latest`): clippy and nextest over the workspace except `mydia-relay`, with ffmpeg installed. Gate a test that needs Unix-only APIs with `#[cfg(unix)]`; build expected stored paths with `mydia_core::paths::to_stored`, not `display()`.
 
 Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set and a server answers there. The dev shell sets it to the worktree's own server, which runs under `devenv up` (below); start it with `devenv up -d postgres` before running database tests. CI starts it and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL or server a failure.
 

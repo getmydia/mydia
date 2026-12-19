@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             ffmpeg: brew install ffmpeg
           - os: windows-latest
             ffmpeg: choco install ffmpeg -y --no-progress
@@ -81,7 +81,14 @@ jobs:
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
+      # The relay replay's recorded upstream answers have `?` in their file
+      # names, which Windows cannot check out; no test here reads them.
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/parity/relay/upstream/
       # Installs the toolchain rust-toolchain.toml names.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
