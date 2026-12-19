@@ -9,7 +9,9 @@
     "gen:api": "cargo run -q -p mydia-server -- openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts",
     "test": "vitest run",
     "i18n:import": "node ../scripts/import-gettext.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "lint": "biome ci --error-on-warnings .",
+    "fix": "biome check --write ."
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
@@ -21,6 +23,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@catppuccin/palette": "^1.8.0",
     "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.5",

@@ -89,6 +89,10 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm -C web install --frozen-lockfile
+      # Biome (web/biome.json): formatting, import order and lint rules; any
+      # diagnostic, warnings included, fails the job.
+      - name: Lint and format
+        run: pnpm -C web lint
       - name: Generated API client is committed and current
         run: |
           pnpm -C web gen:api
