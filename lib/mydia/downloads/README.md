@@ -189,7 +189,10 @@ decides auto-enable, and runs one `BuiltIn.Supervisor` tree under the
 `BuiltIn.Instances` `DynamicSupervisor`. It subscribes to the reload topic and
 restarts the tree only when `Config.restart_key/1` changes, so a save that
 leaves the effective config alone restarts nothing, and rqbit resumes its
-session after one that does. Of the VPN, `BuiltIn.Config` holds only whether
+session after one that does. It runs with `--fastresume`, so a restart
+restores each torrent's verified pieces from `<state_dir>/<info_hash>.bitv`
+and re-hashes only a sample, not every piece (`BuiltIn.Engine.args/4` says
+why that matters with the VPN on). Of the VPN, `BuiltIn.Config` holds only whether
 torrents go through it (`tunnel?`, the VPN on and `through_vpn`) and the
 interface rqbit binds to, so editing a VPN setting never interrupts a running
 client. `Mydia.Vpn.Manager` is the same pattern for the VPN: it builds

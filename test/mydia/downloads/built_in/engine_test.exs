@@ -115,6 +115,7 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
              "--disable-upnp-port-forward",
              "server",
              "start",
+             "--fastresume",
              "--persistence-location",
              ctx.config.state_dir,
              ctx.config.download_path

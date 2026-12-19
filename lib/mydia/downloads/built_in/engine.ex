@@ -69,8 +69,21 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
       bind ++
       rate_limit_arg("--ratelimit-download", config.download_limit_bps) ++
       rate_limit_arg("--ratelimit-upload", config.upload_limit_bps) ++
-      ["server", "start", "--persistence-location", config.state_dir, config.download_path]
+      ["server", "start", "--fastresume"] ++
+      ["--persistence-location", config.state_dir, config.download_path]
   end
+
+  # `--fastresume` keeps each torrent's have-bitfield in the persistence
+  # directory (`<info_hash>.bitv`) and restores it on start. Without it rqbit
+  # re-hashes every piece of every torrent on each start, and with the VPN on
+  # it starts on every tunnel reconnect (a new `listen_ip`): on one install
+  # that was 19 restarts a day at ~50 GB read each, during which adding a
+  # torrent timed out against rqbit and the disks starved everything else.
+  #
+  # rqbit still re-hashes one piece per file plus a random sample on start,
+  # and a file deleted or moved since (an import that moved it out) reads short
+  # there, which drops the bitfield and falls back to a full check. The first
+  # start after this change has no bitfield yet, so it checks in full once.
 
   # rqbit's rate limits are global options in bytes per second; nil is unlimited.
   defp rate_limit_arg(_flag, nil), do: []
