@@ -86,6 +86,13 @@ fn age_ok(age: Option<i32>, restrictions: &Restrictions) -> bool {
     }
 }
 
+/// `Restrictions.allowed?/3` for a title that is not in the library, given
+/// its category and minimum age: a missing category or age fails an active
+/// limit.
+pub fn allowed(category: Option<&str>, age: Option<i32>, restrictions: &Restrictions) -> bool {
+    category_ok(category, restrictions) && age_ok(age, restrictions)
+}
+
 impl Metadata {
     /// Keeps only the catalog results this scope may see
     /// (`RemoteFilter.filter/3`), adding `content_rating` when a lookup found
@@ -148,7 +155,7 @@ impl Metadata {
                 Some(classify_result(self, &mut genre_names, &result).await)
             };
             let age = found.as_ref().and_then(|s| s.age);
-            if !(category_ok(category.as_deref(), restrictions) && age_ok(age, restrictions)) {
+            if !allowed(category.as_deref(), age, restrictions) {
                 continue;
             }
             let mut result = result;

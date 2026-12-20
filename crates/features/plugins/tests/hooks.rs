@@ -37,12 +37,13 @@ use mydia_library::add::{AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::{ItemKey, ProviderEpisode};
 use mydia_plugins::error::PluginError;
 use mydia_plugins::hooks::{
-    ContentRef, DefaultHooks, PlatformHooks, ProgressWrite, ProviderKey, WatchWriteStatus,
+    ContentRef, DefaultHooks, MediaRef, PlatformHooks, ProgressWrite, ProviderKey, WatchWriteStatus,
 };
 use mydia_plugins::host_functions::HostContext;
 use mydia_plugins::page::WriteOutcome;
 use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler};
 use mydia_plugins::service::PluginsService;
+use mydia_plugins::shelves::ShelfFillOutcome;
 use mydia_streaming::playback::{Attr, Playback};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -203,6 +204,39 @@ impl GuestRuntime for NoopRuntime {
     }
 }
 
+struct ShelfRuntime {
+    items: Vec<Value>,
+}
+
+#[async_trait]
+impl GuestRuntime for ShelfRuntime {
+    async fn validate_component(&self, _wasm: &[u8]) -> Result<ContractVersion, PluginError> {
+        Ok(ContractVersion::V18)
+    }
+
+    async fn start_plugin(
+        &self,
+        _slug: &str,
+        _wasm: &[u8],
+    ) -> Result<ContractVersion, PluginError> {
+        Ok(ContractVersion::V18)
+    }
+
+    async fn stop_plugin(&self, _slug: &str) {}
+
+    fn running(&self, _slug: &str) -> bool {
+        true
+    }
+
+    fn contract_version(&self, _slug: &str) -> Option<ContractVersion> {
+        Some(ContractVersion::V18)
+    }
+
+    async fn call(&self, _call: GuestCall) -> Result<GuestCallResult, PluginError> {
+        Ok(GuestCallResult::Shelf(self.items.clone()))
+    }
+}
+
 struct Fixture {
     db: TestDb,
     clock: Arc<FixedClock>,
@@ -335,13 +369,17 @@ impl Fixture {
     }
 
     fn service(&self) -> PluginsService {
+        self.service_with_runtime(Arc::new(NoopRuntime))
+    }
+
+    fn service_with_runtime(&self, runtime: Arc<dyn GuestRuntime>) -> PluginsService {
         PluginsService::new(
             self.db_conn().clone(),
             self.config.clone(),
             self.events.clone(),
             self.clock.clone(),
             Arc::new(self.hooks.clone()),
-            Arc::new(NoopRuntime),
+            runtime,
         )
     }
 }
@@ -367,6 +405,29 @@ fn page_manifest(slug: &str, surfaces: &[&str]) -> Value {
             "surfaces:write": surfaces
         },
         "page": {"title": "Hooks", "icon": "hero-film"}
+    })
+}
+
+fn shelf_manifest(slug: &str) -> Value {
+    json!({
+        "slug": slug,
+        "name": "Shelf Plugin",
+        "version": "1.0.0",
+        "description": "Shelf test plugin",
+        "author": "Mydia",
+        "capabilities": {
+            "events:subscribe": ["media_item.added"],
+            "surfaces:shelf": true,
+            "data:read": ["media_item"]
+        },
+        "shelves": [{
+            "key": "recommended",
+            "title": "Recommended",
+            "placement": "home",
+            "scope": "user",
+            "ttl_seconds": 7200,
+            "refresh_on": ["media_item.added"]
+        }]
     })
 }
 
@@ -452,6 +513,74 @@ async fn default_hooks_owned_external_keys_cover_the_whole_library() {
                 key("tv_show", "tvdb", 600),
                 key("movie", "tmdb", 700),
             ])
+        );
+    }
+}
+
+#[tokio::test]
+async fn default_hooks_shelf_verification_applies_content_restrictions() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let summary = f
+            .hooks
+            .resolve_metadata(&MediaRef {
+                media_type: "movie".to_owned(),
+                tmdb_id: Some(3),
+                tvdb_id: None,
+                imdb_id: None,
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(summary.provider, "tmdb");
+        assert_eq!(summary.provider_id, "3");
+        assert_eq!(summary.genres, vec!["Animation".to_owned()]);
+        assert_eq!(summary.origin_country, vec!["JP".to_owned()]);
+        assert_eq!(summary.original_language.as_deref(), Some("ja"));
+
+        let user_id = f.user(Role::User).await;
+        let accounts = Accounts::new(f.db_conn().clone(), f.clock.clone(), f.events.clone());
+        accounts
+            .set_restrictions(user_id, vec!["movie".to_owned()], Some(12))
+            .await
+            .unwrap();
+        let runtime = Arc::new(ShelfRuntime {
+            items: vec![
+                json!({"item": {"media_type": "movie", "tmdb_id": 1}, "reason": "allowed"}),
+                json!({"item": {"media_type": "movie", "tmdb_id": 2}, "reason": "over age"}),
+                json!({"item": {"media_type": "movie", "tmdb_id": 3}, "reason": "wrong category"}),
+                json!({"item": {"media_type": "movie", "tmdb_id": 55}, "reason": "allowed 2"}),
+                json!({"item": {"media_type": "movie", "tmdb_id": 56}, "reason": "allowed 3"}),
+            ],
+        });
+        let service = f.service_with_runtime(runtime);
+        service
+            .install_sideload(
+                shelf_manifest("restricted-shelf"),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let views = service.shelves_for_user(user_id, "home").await.unwrap();
+        assert_eq!(views.len(), 1);
+        let outcome = service.fill_shelf(views[0].shelf.id).await.unwrap();
+        assert_eq!(outcome, ShelfFillOutcome::Filled);
+        let views = service.shelves_for_user(user_id, "home").await.unwrap();
+        assert_eq!(
+            views[0]
+                .items
+                .iter()
+                .map(|i| i.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["G Movie", "Add Movie", "Add Movie 2"]
+        );
+        assert!(
+            views[0]
+                .items
+                .iter()
+                .all(|i| i.provider_id != 2 && i.provider_id != 3)
         );
     }
 }
