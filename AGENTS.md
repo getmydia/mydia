@@ -14,7 +14,7 @@ crates/
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
 parity/        inventory generator, reports
 Dockerfile.relay  the relay image (released by relay-v* tags, docs/relay/cutover.md)
-docs/          roadmap (docs/plan), decisions (docs/decisions) and relay cutover (docs/relay)
+docs/          roadmap (docs/plan), decisions (docs/decisions), relay cutover (docs/relay) and release runbook (docs/release.md)
 ```
 
 `Cargo.toml` lists workspace `members` explicitly (no globs). A new crate must be added to `members`.
@@ -124,6 +124,10 @@ Each git worktree is its own devenv project, with its state under `.devenv/` (gi
 - **Overrides.** `devenv.local.nix` (gitignored) is merged into `devenv.nix`, for example `{ env.PORT = "31330"; }` when two worktrees land on the same slot; the other ports follow `PORT`.
 
 Dev builds keep only line tables (`[profile.dev]` in `Cargo.toml`); set `CARGO_PROFILE_DEV_DEBUG=true` for full debug info. The dev environment's tests are `devenv shell -- scripts/test-dev-env.sh [case...]`.
+
+## Releases
+
+Native macOS (arm64) and Windows (x64) binaries are published by `.github/workflows/release.yml` from strict-semver `v<major>.<minor>.<patch>[-prerelease]` tags (no leading zeros, no `+build` metadata) on commits reachable from `origin/main`; `relay-v*` tags stay with `relay-release.yml` (see `docs/relay/cutover.md`). The workflow is not devenv-based: `meta` validates the tag or dispatch input, `web` builds `web/dist`, `macos` and `windows` build and smoke-test the binaries, and `publish` writes `SHA256SUMS`, attests both assets and creates or updates the GitHub Release. `workflow_dispatch` (input `version`, default `0.0.0-dev`) is a dry run that never runs `publish`. Builds get `BUILD_VERSION` (the tag without `v`) and `BUILD_COMMIT` (`github.sha`) through the environment at compile time: `mydia_http::build_version()` is the bare version used for OpenAPI `info.version`, `mydia_http::server_version()` the display string (`<version>*<sha7>`, used by `--version`, `/api/v1/health`, `serverCompatibility` and `mydia_build_info`), and `mydia_system::compat::release_version()` the bare version used by update-check. Cargo.toml versions are not bumped per release. Secrets are repository Actions secrets: Apple (`APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`) are required on tags, so missing ones fail the `macos` job and block publishing; Windows (`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`) are optional, so an unsigned Windows binary is allowed, while a PFX without its password fails on tags. Operator steps, verification and rollback: [`docs/release.md`](docs/release.md); spec: https://board.mydia.dev/NEXT/pages/180, plan: https://board.mydia.dev/NEXT/pages/181.
 
 ## SPA (`web/`)
 
