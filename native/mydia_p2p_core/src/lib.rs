@@ -1884,10 +1884,17 @@ async fn forward_type_change(
         return;
     }
 
+    // Send the type the connection has now, not the one queued in `change`.
+    // A survivor announcement from `prune_disconnected_peer` can be handled
+    // between the report and this, and the older queued value would then
+    // overwrite the fresher one.
+    let Some(conn) = current_connection(connected_peers, &change.peer_id) else {
+        return;
+    };
     let _ = event_tx
         .send(Event::ConnectionTypeChanged {
             peer_id: change.peer_id,
-            connection_type: change.connection_type,
+            connection_type: PeerConnectionType::from_connection(conn),
         })
         .await;
 }
@@ -1952,17 +1959,18 @@ async fn prune_disconnected_peer(
         // announced in its place: its own watcher stays silent unless its
         // paths change, and may already have stopped (it gives up at Direct
         // and after two minutes).
-        let was_newest = entry.get().keys().all(|id| *id < conn_id);
-        if was_newest {
-            if let Some((_, conn)) = newest_open(entry.get(), |conn| conn.close_reason().is_none())
-            {
-                let _ = event_tx
-                    .send(Event::ConnectionTypeChanged {
-                        peer_id: peer_id.to_string(),
-                        connection_type: PeerConnectionType::from_connection(conn),
-                    })
-                    .await;
-            }
+        // Only open connections count, as in `current_connection`: a newer
+        // one that has closed but is not yet pruned must not hide the
+        // survivor.
+        let survivor = newest_open(entry.get(), |conn| conn.close_reason().is_none())
+            .filter(|(survivor_id, _)| *survivor_id < conn_id);
+        if let Some((_, conn)) = survivor {
+            let _ = event_tx
+                .send(Event::ConnectionTypeChanged {
+                    peer_id: peer_id.to_string(),
+                    connection_type: PeerConnectionType::from_connection(conn),
+                })
+                .await;
         }
         return;
     }
