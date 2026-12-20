@@ -1,6 +1,6 @@
 # Metadata relay cutover (Elixir to `mydia-relay`)
 
-Runbook for spec section 9.2 (`docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md`). The Rust relay is a drop-in: same image name, port, volume layout, environment and Redis keys. Set `RELAY` to the production base URL below.
+Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust relay is a drop-in: same image name, port, volume layout, environment and Redis keys. Set `RELAY` to the production base URL below.
 
 ## Before the tag
 

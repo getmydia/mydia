@@ -60,10 +60,10 @@ jobs:
           name: junit
           path: target/nextest/ci/junit.xml
 
-  # Native macOS and Windows builds (docs/superpowers/specs/
-  # 2026-12-19-native-portability-design.md): clippy and the test suite on
-  # SQLite. No devenv (Linux only), so no Postgres, Redis or Node; the relay
-  # ships as a Linux image only and is excluded.
+  # Native macOS and Windows builds (spec: https://board.mydia.dev/NEXT/pages/172):
+  # clippy and the test suite on SQLite. No devenv (Linux only), so no
+  # Postgres, Redis or Node; the relay ships as a Linux image only and is
+  # excluded.
   native:
     strategy:
       fail-fast: false

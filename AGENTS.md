@@ -1,6 +1,6 @@
 # AGENTS.md
 
-mydia-rs is a Rust port of the Elixir [mydia](../mydia) media server: one binary (`mydia`), a SeaORM data layer that runs on SQLite or Postgres against the same schema Elixir uses, a REST/OpenAPI API for a TypeScript SPA, and a player GraphQL API. See the [design spec](docs/superpowers/specs/2026-12-14-mydia-rs-port-design.md) for goals, decisions and phases.
+mydia-rs is a Rust port of the Elixir [mydia](../mydia) media server: one binary (`mydia`), a SeaORM data layer that runs on SQLite or Postgres against the same schema Elixir uses, a REST/OpenAPI API for a TypeScript SPA, and a player GraphQL API. See the [design spec](https://board.mydia.dev/NEXT/pages/169) for goals, decisions and phases.
 
 ## Directory map
 
@@ -14,7 +14,7 @@ crates/
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
 parity/        inventory generator, reports
 Dockerfile.relay  the relay image (released by relay-v* tags, docs/relay/cutover.md)
-docs/          roadmap (docs/plan) and design specs (docs/superpowers/specs)
+docs/          roadmap (docs/plan), decisions (docs/decisions) and relay cutover (docs/relay)
 ```
 
 `Cargo.toml` lists workspace `members` explicitly (no globs). A new crate must be added to `members`.

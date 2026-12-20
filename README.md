@@ -9,7 +9,7 @@ It is built as a drop-in replacement for existing Elixir deployments:
 - **Unchanged clients and plugins.** Serves the exact Player GraphQL and Library GraphQL SDLs (enforced in CI against the tracked Elixir commit) and runs existing WebAssembly plugins on Wasmtime.
 - **One binary, embedded SPA.** Embeds the React + TypeScript web UI directly in the `mydia` executable and selects SQLite or PostgreSQL at runtime from the connection string.
 
-See the [port design spec](docs/superpowers/specs/2026-12-14-mydia-rs-port-design.md), [roadmap](docs/plan/roadmap.md), and generated [parity report](docs/plan/parity.md) for current surface coverage against the tracked Elixir baseline.
+See the [port design spec](https://board.mydia.dev/NEXT/pages/169), [roadmap](docs/plan/roadmap.md), and generated [parity report](docs/plan/parity.md) for current surface coverage against the tracked Elixir baseline.
 
 ---
 

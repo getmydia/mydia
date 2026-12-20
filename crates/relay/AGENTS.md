@@ -1,6 +1,6 @@
 # crates/relay
 
-`mydia-relay`: the Rust port of the Elixir metadata relay (relay.mydia.dev), a drop-in replacement shipped as its own image (`Dockerfile.relay`, tags `relay-v*`). Spec: `docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md`. It depends on `mydia-core` and `mydia-db` only, is not a slice, and has no `Feature`. Configuration is the Elixir relay's environment variables (`src/config.rs`); `MYDIA_RELAY_ENV=prod` turns on the production boot checks.
+`mydia-relay`: the Rust port of the Elixir metadata relay (relay.mydia.dev), a drop-in replacement shipped as its own image (`Dockerfile.relay`, tags `relay-v*`). Spec: https://board.mydia.dev/NEXT/pages/171. It depends on `mydia-core` and `mydia-db` only, is not a slice, and has no `Feature`. Configuration is the Elixir relay's environment variables (`src/config.rs`); `MYDIA_RELAY_ENV=prod` turns on the production boot checks.
 
 ## Modules (`src/`)
 

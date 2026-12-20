@@ -1,4 +1,4 @@
-# Parity ledger for the metadata relay (spec: docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md).
+# Parity ledger for the metadata relay (spec: https://board.mydia.dev/NEXT/pages/171).
 # Not generated: `parity sync` never touches it. `parity check` validates it
 # against parity/relay/routes.txt and parity/relay/COMMIT.
 
