@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::TimeDelta;
 use mydia_db::DbError;
 use mydia_db::types::{DbDate, DbFloat, DbUuid, UtcSeconds};
+use mydia_events::activity::{ActivityRecord, Severity};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, DatabaseTransaction,
@@ -389,10 +390,19 @@ pub struct PromotionSuccess {
     pub skipped: Vec<(Uuid, PromotionError)>,
     pub media_item_id: Uuid,
     changed_item: bool,
-    /// The item's type and provider ids when this promotion created it
-    /// (`Media.create_media_item/3` ran), which auto-approves matching
-    /// pending requests.
-    created_item: Option<(String, Option<i32>, Option<i32>)>,
+    /// The item `Media.create_media_item/3` created when this promotion ran.
+    created_item: Option<CreatedItem>,
+}
+
+/// The new item a promotion created (`Media.create_media_item/3`): it
+/// publishes `media_item.added` and auto-approves matching pending requests.
+#[derive(Debug)]
+struct CreatedItem {
+    media_type: String,
+    title: String,
+    year: Option<i32>,
+    tmdb_id: Option<i32>,
+    tvdb_id: Option<i32>,
 }
 
 enum FileOutcome {
@@ -925,13 +935,14 @@ impl Library {
                             .exec(txn)
                             .await?;
                     }
-                    let created_item = (prepare.operation == PrepareOperation::Create).then(|| {
-                        (
-                            media_item.r#type.clone(),
-                            media_item.tmdb_id,
-                            media_item.tvdb_id,
-                        )
-                    });
+                    let created_item =
+                        (prepare.operation == PrepareOperation::Create).then(|| CreatedItem {
+                            media_type: media_item.r#type.clone(),
+                            title: media_item.title.clone(),
+                            year: media_item.year,
+                            tmdb_id: media_item.tmdb_id,
+                            tvdb_id: media_item.tvdb_id,
+                        });
                     Ok(PromotionSuccess {
                         media_files,
                         skipped,
@@ -950,13 +961,29 @@ impl Library {
         self.write_media_nfos(result.media_item_id).await;
         let _ = self.reconcile_sidecars_for_files(&result.media_files).await;
         // The promotion's `Media.create_media_item(Scope.system(), ..)`
-        // auto-approves pending requests for a created item, as `add_media`
+        // records `media_item.added` as `system`/`media_context` and
+        // auto-approves pending requests for the created item, as `add_media`
         // does; the system actor leaves `approved_by` unset.
-        if let Some((media_type, tmdb_id, tvdb_id)) = &result.created_item {
+        if let Some(created) = &result.created_item {
+            self.events.publish(ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.added".into(),
+                actor_type: Some("system".into()),
+                actor_id: Some("media_context".into()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(result.media_item_id),
+                severity: Severity::Info,
+                metadata: json!({
+                    "title": created.title,
+                    "media_type": created.media_type,
+                    "year": created.year,
+                    "tmdb_id": created.tmdb_id,
+                }),
+            });
             self.auto_approve_matching_requests(
-                media_type,
-                *tmdb_id,
-                *tvdb_id,
+                &created.media_type,
+                created.tmdb_id,
+                created.tvdb_id,
                 result.media_item_id,
                 None,
             )

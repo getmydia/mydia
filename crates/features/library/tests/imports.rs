@@ -20,6 +20,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_jobs::{Engine, Jobs};
 use mydia_library::hooks::{
     CandidateMatchOutcome, CandidateMatchResult, LibraryPathData, LibraryPathDirectory,
@@ -33,6 +34,7 @@ use mydia_library::imports::runs::{ImportMode, ImportPhaseOutcome, ImportStatus}
 use mydia_library::scan::OutstandingCandidate;
 use mydia_library::{Library, LibraryFeature};
 use sea_orm::{ConnectionTrait as _, Statement};
+use serde_json::json;
 use uuid::Uuid;
 
 const TS: &str = "2026-08-18T21:01:36Z";
@@ -419,6 +421,7 @@ struct Env {
     root: tempfile::TempDir,
     lp_id: Uuid,
     lib: Library,
+    events: EventBus,
     jobs: Arc<Jobs>,
     lookup: FakeLookup,
 }
@@ -456,7 +459,8 @@ async fn env(
         .unwrap()
         .push(path_data(lp_id, &root_path, kind, tv_source));
     let lookup = FakeLookup::default();
-    let lib = Library::new(db.clone(), clock.clone(), EventBus::new(32))
+    let events = EventBus::new(32);
+    let lib = Library::new(db.clone(), clock.clone(), events.clone())
         .with_library_paths(dir)
         .with_metadata_lookup(Arc::new(lookup.clone()) as Arc<dyn MetadataLookup>);
     let jobs = Arc::new(Jobs::new(db.clone(), clock));
@@ -466,6 +470,7 @@ async fn env(
         root,
         lp_id,
         lib,
+        events,
         jobs,
         lookup,
     }
@@ -685,6 +690,51 @@ async fn scan_promotion_of_a_new_item_auto_approves_matching_requests() {
         );
         assert_eq!(calls[0].3.to_string(), items[0]["id"], "{backend:?}");
         assert_eq!(calls[0].4, None, "{backend:?}: system actor");
+    }
+}
+
+/// `MetadataEnricher.persist_media_item/1` creates the item through
+/// `Media.create_media_item(Scope.system(), ..)`, which records the
+/// `media_item.added` activity as `system`/`media_context` with the item's
+/// title, type, year and TMDB id, matching `Library::add_media`.
+#[tokio::test]
+async fn scan_promotion_of_a_new_item_publishes_media_item_added() {
+    for backend in backends() {
+        let e = env(backend, "movies", None, &["The.Matrix.1999.1080p.mkv"]).await;
+        let mut records = e.events.subscribe::<ActivityRecord>();
+        e.lib
+            .start_import_run(&admin(), e.lp_id, ImportMode::Unattended, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+
+        let items = e.query("SELECT id, tmdb_id FROM media_items").await;
+        assert_eq!(items.len(), 1, "{backend:?}");
+        let mut added = Vec::new();
+        while let Ok(record) = records.try_recv() {
+            if record.kind == "media_item.added" {
+                added.push(record);
+            }
+        }
+        assert_eq!(
+            added,
+            vec![ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.added".into(),
+                actor_type: Some("system".into()),
+                actor_id: Some("media_context".into()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(Uuid::parse_str(&items[0]["id"]).unwrap()),
+                severity: Severity::Info,
+                metadata: json!({
+                    "title": "The Matrix",
+                    "media_type": "movie",
+                    "year": 1999,
+                    "tmdb_id": 603,
+                }),
+            }],
+            "{backend:?}"
+        );
     }
 }
 
