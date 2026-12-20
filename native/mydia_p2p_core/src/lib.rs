@@ -1590,14 +1590,23 @@ async fn run_event_loop(
                     }
                 }
 
+                // Both arms await `event_tx`, which a consumer that stops
+                // draining can hold up indefinitely; racing shutdown keeps
+                // `Host::shutdown` answerable meanwhile.
                 Some((peer_id, stable_id)) = disconnect_rx.recv() => {
-                    prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id).await;
-                    true
+                    unless_shutdown(
+                        &mut shutdown_rx,
+                        prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id),
+                    )
+                    .await
                 }
 
                 Some(change) = type_change_rx.recv() => {
-                    forward_type_change(&connected_peers, &event_tx, change).await;
-                    true
+                    unless_shutdown(
+                        &mut shutdown_rx,
+                        forward_type_change(&connected_peers, &event_tx, change),
+                    )
+                    .await
                 }
 
                 Some(InternalMessage::DialFinished { node_id, attempt, result }) = internal_rx.recv() => {
@@ -1662,14 +1671,23 @@ async fn run_event_loop(
                     }
                 }
 
+                // Both arms await `event_tx`, which a consumer that stops
+                // draining can hold up indefinitely; racing shutdown keeps
+                // `Host::shutdown` answerable meanwhile.
                 Some((peer_id, stable_id)) = disconnect_rx.recv() => {
-                    prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id).await;
-                    true
+                    unless_shutdown(
+                        &mut shutdown_rx,
+                        prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id),
+                    )
+                    .await
                 }
 
                 Some(change) = type_change_rx.recv() => {
-                    forward_type_change(&connected_peers, &event_tx, change).await;
-                    true
+                    unless_shutdown(
+                        &mut shutdown_rx,
+                        forward_type_change(&connected_peers, &event_tx, change),
+                    )
+                    .await
                 }
 
                 Some(InternalMessage::DialFinished { node_id, attempt, result }) = internal_rx.recv() => {
@@ -2088,7 +2106,7 @@ async fn register_connection(
     // event loop rather than to consumers: see `reports_current_type`.
     let type_change_tx = ctx.type_change_tx.clone();
     runtime::spawn(async move {
-        monitor_connection_type(conn, peer_id, conn_id, type_change_tx).await;
+        monitor_connection_type(conn, peer_id, conn_id, connection_type, type_change_tx).await;
     });
 }
 
@@ -2511,16 +2529,51 @@ async fn monitor_connection_type(
     conn: Connection,
     peer_id: String,
     conn_id: ConnectionId,
+    announced: PeerConnectionType,
     type_change_tx: mpsc::Sender<TypeChange>,
 ) {
-    let mut current_type = PeerConnectionType::from_connection(&conn);
+    // Start from the type `Event::Connected` carried, not a fresh sample: a
+    // path that changed between that announcement and the subscription below
+    // would otherwise become the baseline without ever being reported.
+    let mut current_type = announced;
     let mut events = conn.path_events();
 
     let monitor = async {
-        while let Some(event) = events.next().await {
+        // Compare once before waiting, which catches exactly that change.
+        let mut should_recheck = true;
+        loop {
+            if should_recheck {
+                let new_type = PeerConnectionType::from_connection(&conn);
+                if new_type != current_type {
+                    tracing::info!(
+                        "Connection type changed for {} (connection {}): {:?} -> {:?}",
+                        peer_id,
+                        conn_id,
+                        current_type,
+                        new_type
+                    );
+                    let _ = type_change_tx
+                        .send(TypeChange {
+                            peer_id: peer_id.clone(),
+                            conn_id,
+                            connection_type: new_type,
+                        })
+                        .await;
+                    current_type = new_type;
+
+                    if new_type == PeerConnectionType::Direct {
+                        break;
+                    }
+                }
+            }
+
+            let Some(event) = events.next().await else {
+                break;
+            };
+
             // Decide whether this event warrants a recompute. PathEvent is #[non_exhaustive],
             // so the wildcard arm safely ignores future variants.
-            let should_recheck = match event {
+            should_recheck = match event {
                 PathEvent::Selected {
                     ref remote_addr, ..
                 } => {
@@ -2563,35 +2616,6 @@ async fn monitor_connection_type(
                 }
                 _ => false,
             };
-
-            if !should_recheck {
-                continue;
-            }
-
-            let new_type = PeerConnectionType::from_connection(&conn);
-            if new_type == current_type {
-                continue;
-            }
-
-            tracing::info!(
-                "Connection type changed for {} (connection {}): {:?} -> {:?}",
-                peer_id,
-                conn_id,
-                current_type,
-                new_type
-            );
-            let _ = type_change_tx
-                .send(TypeChange {
-                    peer_id: peer_id.clone(),
-                    conn_id,
-                    connection_type: new_type,
-                })
-                .await;
-            current_type = new_type;
-
-            if new_type == PeerConnectionType::Direct {
-                break;
-            }
         }
     };
 
