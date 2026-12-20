@@ -1,5 +1,6 @@
 //! The shared outbound client.
 
+use std::path::Path;
 use std::sync::{Arc, Once, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use mydia_config::Config;
 use reqwest::header::HeaderValue;
 use serde::Serialize;
 use serde_json::Value;
+use tokio::io::AsyncWriteExt;
 use url::Url;
 
 use crate::proxy::{Egress, ProxyRule};
@@ -41,6 +43,10 @@ pub enum NetError {
     /// The body was not the JSON expected.
     #[error("invalid response body: {0}")]
     Decode(String),
+    /// Creating, writing or flushing the destination file failed. The path
+    /// is not included, like the URL in [`NetError::Request`].
+    #[error("file write failed: {0}")]
+    Io(String),
 }
 
 /// A response to [`Client::post_json`]: its status and its body as JSON
@@ -316,6 +322,44 @@ impl Client {
             .text()
             .await
             .map_err(|e| NetError::Request(describe(e)))
+    }
+
+    /// `GET url`, streaming a 2xx body into `dest` in chunks (never buffered
+    /// whole) and returning the number of bytes written. The destination is
+    /// created (or truncated) only after a 2xx answer, so a non-success
+    /// status leaves an existing file untouched and creates none. Neither
+    /// error text carries the URL or the destination path.
+    pub async fn download_to_file(
+        &self,
+        url: &str,
+        dest: &Path,
+        timeout: Duration,
+    ) -> Result<u64, NetError> {
+        let url = self.url(url)?;
+        let inner = self.clients().inner.clone();
+        let mut response = self.send(inner.get(url).timeout(timeout)).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(NetError::Status(status.as_u16()));
+        }
+        let mut file = tokio::fs::File::create(dest)
+            .await
+            .map_err(|e| NetError::Io(e.to_string()))?;
+        let mut written = 0_u64;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| NetError::Request(describe(e)))?
+        {
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| NetError::Io(e.to_string()))?;
+            written += chunk.len() as u64;
+        }
+        file.flush()
+            .await
+            .map_err(|e| NetError::Io(e.to_string()))?;
+        Ok(written)
     }
 
     /// `POST url` with a JSON body. Any status is an answer.

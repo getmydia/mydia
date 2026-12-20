@@ -10,18 +10,20 @@ mydia-config = { path = "../config" }
 percent-encoding = "2"
 # `rustls-no-provider`: the ring provider iroh already uses is installed
 # before the first client is built, so aws-lc-rs never enters the build.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
 mydia-db = { path = "../db", features = ["harness"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
 
 [lints]
 workspace = true

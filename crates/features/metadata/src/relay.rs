@@ -103,7 +103,7 @@ impl Relay {
             NetError::ProxyUnavailable => Fail::Err(MetadataError::Network(
                 "the outbound proxy is unavailable".into(),
             )),
-            NetError::Request(msg) => Fail::Err(MetadataError::Network(msg)),
+            NetError::Request(msg) | NetError::Io(msg) => Fail::Err(MetadataError::Network(msg)),
         })
     }
 

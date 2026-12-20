@@ -36,6 +36,7 @@ fn map_net_error(err: NetError) -> ClientError {
             ClientError::api_error(format!("Unexpected response status: HTTP {status}"))
         }
         NetError::Decode(message) => ClientError::parse_error(message),
+        NetError::Io(message) => ClientError::connection_failed(message),
     }
 }
 

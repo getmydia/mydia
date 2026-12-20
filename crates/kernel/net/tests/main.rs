@@ -10,3 +10,6 @@
 
 #[path = "client.rs"]
 mod client;
+
+#[path = "download.rs"]
+mod download;

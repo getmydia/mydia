@@ -163,7 +163,7 @@ impl DatabaseConfig {
     /// stays relative).
     fn default_sqlite_path(&self, env: &HashMap<String, String>) -> PathBuf {
         #[cfg(any(target_os = "macos", windows))]
-        if self.path == PathBuf::from(DEFAULT_SQLITE_FILE) {
+        if self.path.as_os_str() == DEFAULT_SQLITE_FILE {
             return data_root(env).join(DEFAULT_SQLITE_FILE);
         }
         let _ = env;
