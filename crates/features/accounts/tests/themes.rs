@@ -201,6 +201,35 @@ async fn custom_theme_crud_on_every_backend() {
 }
 
 #[tokio::test]
+async fn custom_theme_is_valid_for_its_own_preference_slot() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let accounts = app.accounts();
+        let user = app.create_user("theme-user", Role::User, "password1").await;
+        accounts
+            .import_custom_theme(THEME_CSS, false)
+            .await
+            .unwrap();
+
+        let delta = |key: &str| {
+            serde_json::json!({ key: "custom-harbor-dusk" })
+                .as_object()
+                .unwrap()
+                .clone()
+        };
+        accounts
+            .update_preferences(user, delta("dark_theme"))
+            .await
+            .unwrap();
+        let error = accounts
+            .update_preferences(user, delta("light_theme"))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AccountsError::Invalid { .. }), "{error:?}");
+    }
+}
+
+#[tokio::test]
 async fn theme_export_route_requires_admin_and_serves_css() {
     for backend in backends_or_sqlite() {
         let app = App::new(backend).await;

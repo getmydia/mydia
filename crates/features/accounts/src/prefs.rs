@@ -51,18 +51,64 @@ enum Rule {
     Language,
     /// A zone the tz database knows; only when changed.
     TimeZone,
+    /// A theme id of the slot's scheme (`Themes.valid_id?/2`); only when
+    /// changed.
+    ThemeSlot(&'static str),
+    /// One of the curated country codes (`Countries.valid_code?/1`); only
+    /// when changed.
+    HomeCountry,
+    /// Discover's streaming-service list; only when changed.
+    StreamingServices,
+    /// Unique strings from a catalogue. `poster_fields` is checked only when
+    /// changed; Elixir checks `home_widgets` on every write.
+    KeyList {
+        allowed: &'static [&'static str],
+        changed_only: bool,
+    },
+    /// The remembered per-page listing state; only when changed.
+    LibraryListing,
 }
 
-/// `UserPreference.validate_preferences/1`, in Elixir's order, for the keys
-/// this port validates. `add_quality_profile_id` is not checked against
-/// quality profiles.
-// SIMPLIFIED(table:user_preferences): `light_theme`, `dark_theme`,
-// `discover_home_country`, `discover_streaming_services`, `home_widgets`,
-// `poster_fields`, `library_listing` and `add_quality_profile_id` are stored
-// unchecked; a full port validates them like Elixir's
-// `UserPreference.validate_preferences/1`.
+/// `Mydia.Accounts.HomeLayout.valid_key_strings/0`.
+const HOME_WIDGET_KEYS: &[&str] = &[
+    "hero",
+    "library_stats",
+    "system_health",
+    "quick_actions",
+    "recently_added",
+    "shelves",
+    "recently_added_movies",
+    "recently_added_tv",
+    "trending_movies",
+    "trending_tv",
+    "regional",
+    "episodes",
+];
+
+/// `Mydia.Accounts.PosterFields.valid_key_strings/0`.
+const POSTER_FIELD_KEYS: &[&str] = &[
+    "playback",
+    "quality",
+    "status",
+    "category",
+    "year",
+    "episodes",
+    "content_rating",
+    "show_status",
+];
+
+/// `Mydia.Metadata.Countries` codes.
+const COUNTRIES: &[&str] = &[
+    "AR", "AU", "AT", "BE", "BR", "CA", "CL", "CN", "CO", "CZ", "DK", "EG", "FI", "FR", "DE", "GR",
+    "HK", "HU", "IS", "IN", "ID", "IR", "IE", "IL", "IT", "JP", "MX", "NL", "NZ", "NG", "NO", "PH",
+    "PL", "PT", "RO", "RU", "ZA", "KR", "ES", "SE", "CH", "TW", "TH", "TR", "UA", "GB", "US",
+];
+
+/// `UserPreference.validate_preferences/1`, in Elixir's order.
 const RULES: &[(&str, Rule)] = &[
     ("theme", Rule::OneOf(&["system", "light", "dark"])),
+    ("light_theme", Rule::ThemeSlot("light")),
+    ("dark_theme", Rule::ThemeSlot("dark")),
     (
         "radius",
         Rule::ChangedOneOf(&["theme", "sharp", "soft", "round"]),
@@ -76,6 +122,8 @@ const RULES: &[(&str, Rule)] = &[
     ("recommendations_expanded", Rule::Bool),
     ("discover_hide_owned", Rule::Bool),
     ("discover_show_ignored", Rule::Bool),
+    ("discover_home_country", Rule::HomeCountry),
+    ("discover_streaming_services", Rule::StreamingServices),
     ("add_monitored", Rule::Bool),
     ("add_search_on_add", Rule::Bool),
     (
@@ -87,6 +135,21 @@ const RULES: &[(&str, Rule)] = &[
     ("clock_format", Rule::OneOf(&["auto", "12", "24"])),
     ("week_start", Rule::OneOf(&["auto", "monday", "sunday"])),
     ("time_zone", Rule::TimeZone),
+    (
+        "home_widgets",
+        Rule::KeyList {
+            allowed: HOME_WIDGET_KEYS,
+            changed_only: false,
+        },
+    ),
+    (
+        "poster_fields",
+        Rule::KeyList {
+            allowed: POSTER_FIELD_KEYS,
+            changed_only: true,
+        },
+    ),
+    ("library_listing", Rule::LibraryListing),
 ];
 
 /// Preferences that hold a `library_paths` id; checked against the delta only.
@@ -103,12 +166,101 @@ fn one_of(value: &Value, allowed: &[&str]) -> bool {
     value.as_str().is_some_and(|v| allowed.contains(&v))
 }
 
+/// `Themes.valid_id?/2`: the id belongs to `scheme` among the built-in and
+/// custom themes.
+fn valid_theme_slot(value: &Value, scheme: &str, themes: &[(String, String)]) -> bool {
+    value
+        .as_str()
+        .is_some_and(|id| themes.iter().any(|(theme, s)| theme == id && s == scheme))
+}
+
+/// `valid_services?/1`: a list of `%{"id" => positive integer, "name" =>
+/// non-blank string}` maps with unique ids.
+fn valid_streaming_services(value: &Value) -> bool {
+    let Some(items) = value.as_array() else {
+        return false;
+    };
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(object) = item.as_object() else {
+            return false;
+        };
+        let Some(id) = object
+            .get("id")
+            .and_then(Value::as_u64)
+            .filter(|id| *id > 0)
+        else {
+            return false;
+        };
+        let Some(name) = object.get("name").and_then(Value::as_str) else {
+            return false;
+        };
+        !name.trim().is_empty() && ids.insert(id)
+    })
+}
+
+/// `home_widgets` and `poster_fields`: a list of unique strings from
+/// `allowed`.
+fn valid_key_list(value: &Value, allowed: &[&str]) -> bool {
+    let Some(items) = value.as_array() else {
+        return false;
+    };
+    let mut seen = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        item.as_str()
+            .is_some_and(|key| allowed.contains(&key) && seen.insert(key))
+    })
+}
+
+/// `valid_library_listing?/1`: page name to string-pair map.
+fn valid_library_listing(value: &Value) -> bool {
+    let Some(pages) = value.as_object() else {
+        return false;
+    };
+    pages.values().all(|entry| {
+        entry
+            .as_object()
+            .is_some_and(|pairs| pairs.values().all(Value::is_string))
+    })
+}
+
+/// Elixir's `inspect/1` over a JSON value: strings and scalars, lists with
+/// `, ` and maps as `%{"key" => value}`.
+fn inspect_value(value: &Value) -> String {
+    match value {
+        Value::Null => "nil".to_owned(),
+        Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(inspect_value)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Object(map) => format!(
+            "%{{{}}}",
+            map.iter()
+                .map(|(key, value)| format!(
+                    "{} => {}",
+                    Value::String(key.clone()),
+                    inspect_value(value)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        scalar => scalar.to_string(),
+    }
+}
+
 /// Validates `merged` (the stored map with the delta applied) against
-/// [`RULES`]; `stored` is the row as it was. A JSON `null` is skipped, as
-/// Elixir skips `nil`. The message is Elixir's
-/// `"invalid value for <key>: <inspect(value)>"`; a string or scalar's JSON
-/// text reads the same as `inspect/1`.
-fn validate(merged: &Map<String, Value>, stored: &Map<String, Value>) -> Result<(), AccountsError> {
+/// [`RULES`]; `stored` is the row as it was and `themes` the valid theme
+/// choices (`Themes.all/0`). A JSON `null` is skipped, as Elixir skips `nil`.
+/// The message is Elixir's `"invalid value for <key>: <inspect(value)>"`.
+fn validate(
+    merged: &Map<String, Value>,
+    stored: &Map<String, Value>,
+    themes: &[(String, String)],
+) -> Result<(), AccountsError> {
     for (key, rule) in RULES {
         let Some(value) = merged.get(*key).filter(|v| !v.is_null()) else {
             continue;
@@ -120,11 +272,19 @@ fn validate(merged: &Map<String, Value>, stored: &Map<String, Value>) -> Result<
             Rule::ChangedOneOf(allowed) => !changed || one_of(value, allowed),
             Rule::Language => !changed || value.as_str() == Some("auto") || one_of(value, LOCALES),
             Rule::TimeZone => !changed || valid_time_zone(value),
+            Rule::ThemeSlot(scheme) => !changed || valid_theme_slot(value, scheme, themes),
+            Rule::HomeCountry => !changed || one_of(value, COUNTRIES),
+            Rule::StreamingServices => !changed || valid_streaming_services(value),
+            Rule::KeyList {
+                allowed,
+                changed_only,
+            } => (!changed && *changed_only) || valid_key_list(value, allowed),
+            Rule::LibraryListing => !changed || valid_library_listing(value),
         };
         if !ok {
             return Err(AccountsError::invalid(
                 "preferences",
-                format!("invalid value for {key}: {value}"),
+                format!("invalid value for {key}: {}", inspect_value(value)),
             ));
         }
     }
@@ -209,8 +369,9 @@ impl Accounts {
     }
 
     /// Merges `delta` into the stored preferences and returns the result over
-    /// `@defaults`. Validated like Elixir; `add_*_library_path_id` values in
-    /// the delta must name an existing library path (`""` means inherit).
+    /// `@defaults`. Validated like Elixir; `add_*_library_path_id` and
+    /// `add_quality_profile_id` values in the delta must name an existing row
+    /// (`""` means inherit).
     pub async fn update_preferences(
         &self,
         user_id: Uuid,
@@ -227,11 +388,22 @@ impl Accounts {
                 None => false,
             };
             if !exists {
-                let shown = id.as_str().map_or_else(|| id.to_string(), str::to_owned);
-                return Err(AccountsError::invalid(
-                    "preferences",
-                    format!("unknown {key}: {shown}"),
-                ));
+                return Err(unknown_reference(key, id));
+            }
+        }
+        if let Some(id) = delta
+            .get("add_quality_profile_id")
+            .filter(|value| !value.is_null())
+            .filter(|value| value.as_str() != Some(""))
+        {
+            let exists = match id.as_str().and_then(|s| Uuid::parse_str(s).ok()) {
+                Some(uuid) => {
+                    mydia_quality::profiles::quality_profile_exists(&self.db, uuid).await?
+                }
+                None => false,
+            };
+            if !exists {
+                return Err(unknown_reference("add_quality_profile_id", id));
             }
         }
         let now = self.now();
@@ -241,7 +413,8 @@ impl Accounts {
                 let stored = stored_map(&row);
                 let mut merged = stored.clone();
                 merged.extend(delta);
-                if let Err(err) = validate(&merged, &stored) {
+                let themes = crate::themes::theme_choices(txn).await?;
+                if let Err(err) = validate(&merged, &stored, &themes) {
                     return Ok(Err(err));
                 }
                 let mut active = row.into_active_model();
@@ -257,6 +430,12 @@ impl Accounts {
             other => other,
         })
     }
+}
+
+/// The message for an `add_*` reference that names no existing row.
+fn unknown_reference(key: &str, id: &Value) -> AccountsError {
+    let shown = id.as_str().map_or_else(|| id.to_string(), str::to_owned);
+    AccountsError::invalid("preferences", format!("unknown {key}: {shown}"))
 }
 
 /// The insert fails its foreign key when the user does not exist.
@@ -279,21 +458,33 @@ mod tests {
         }
     }
 
+    fn builtin_themes() -> Vec<(String, String)> {
+        [
+            ("mydia-light", "light"),
+            ("nord", "light"),
+            ("mydia-dark", "dark"),
+            ("dracula", "dark"),
+        ]
+        .into_iter()
+        .map(|(id, scheme)| (id.to_owned(), scheme.to_owned()))
+        .collect()
+    }
+
     #[test]
     fn stale_values_are_checked_only_when_changed() {
         let stored = obj(json!({"time_zone": "Gone/Zone", "radius": "blobby"}));
-        assert!(validate(&stored, &stored).is_ok());
+        assert!(validate(&stored, &stored, &[]).is_ok());
         let merged = obj(json!({"time_zone": "Other/Gone", "radius": "blobby"}));
-        assert!(validate(&merged, &stored).is_err());
+        assert!(validate(&merged, &stored, &[]).is_err());
     }
 
     #[test]
     fn enums_are_checked_on_every_write() {
         let stored = obj(json!({"theme": "neon"}));
-        assert!(validate(&stored, &stored).is_err());
-        assert!(validate(&obj(json!({"theme": null})), &Map::new()).is_ok());
-        assert!(validate(&obj(json!({"clock_format": "24"})), &Map::new()).is_ok());
-        assert!(validate(&obj(json!({"clock_format": 24})), &Map::new()).is_err());
+        assert!(validate(&stored, &stored, &[]).is_err());
+        assert!(validate(&obj(json!({"theme": null})), &Map::new(), &[]).is_ok());
+        assert!(validate(&obj(json!({"clock_format": "24"})), &Map::new(), &[]).is_ok());
+        assert!(validate(&obj(json!({"clock_format": 24})), &Map::new(), &[]).is_err());
     }
 
     #[test]
@@ -302,5 +493,156 @@ mod tests {
         assert!(valid_time_zone(&json!("UTC")));
         assert!(!valid_time_zone(&json!("")));
         assert!(!valid_time_zone(&json!(1)));
+    }
+
+    #[test]
+    fn theme_slots_accept_only_their_scheme() {
+        let themes = builtin_themes();
+        let ok = obj(json!({"light_theme": "nord", "dark_theme": "dracula"}));
+        assert!(validate(&ok, &Map::new(), &themes).is_ok());
+        let wrong_slot = obj(json!({"light_theme": "dracula"}));
+        assert!(validate(&wrong_slot, &Map::new(), &themes).is_err());
+        let unknown = obj(json!({"dark_theme": "not-a-theme"}));
+        assert!(validate(&unknown, &Map::new(), &themes).is_err());
+        let custom = vec![("custom-harbor-dusk".to_owned(), "dark".to_owned())];
+        assert!(
+            validate(
+                &obj(json!({"dark_theme": "custom-harbor-dusk"})),
+                &Map::new(),
+                &custom
+            )
+            .is_ok()
+        );
+        assert!(
+            validate(
+                &obj(json!({"light_theme": "custom-harbor-dusk"})),
+                &Map::new(),
+                &custom
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn discover_country_and_services_follow_elixir() {
+        assert!(
+            validate(
+                &obj(json!({"discover_home_country": "CA"})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        assert!(
+            validate(
+                &obj(json!({"discover_home_country": "ca"})),
+                &Map::new(),
+                &[]
+            )
+            .is_err()
+        );
+        assert!(validate(&obj(json!({"discover_home_country": 42})), &Map::new(), &[]).is_err());
+        let ok = obj(json!({
+            "discover_streaming_services": [{"id": 8001, "name": "Maplestream"}]
+        }));
+        assert!(validate(&ok, &Map::new(), &[]).is_ok());
+        assert!(
+            validate(
+                &obj(json!({"discover_streaming_services": []})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        for bad in [
+            json!([{"id": 0, "name": "Maplestream"}]),
+            json!([{"id": "8001", "name": "Maplestream"}]),
+            json!([{"id": 8001, "name": "   "}]),
+            json!([{"id": 8001}]),
+            json!([{"id": 8001, "name": "A"}, {"id": 8001, "name": "B"}]),
+            json!("8001"),
+        ] {
+            assert!(
+                validate(
+                    &obj(json!({"discover_streaming_services": bad})),
+                    &Map::new(),
+                    &[]
+                )
+                .is_err(),
+                "{bad} should be rejected"
+            );
+        }
+        let stale = obj(json!({"discover_streaming_services": [{"id": 8001}]}));
+        assert!(validate(&stale, &stale, &[]).is_ok());
+    }
+
+    #[test]
+    fn widget_and_poster_key_lists_follow_elixir() {
+        assert!(
+            validate(
+                &obj(json!({"home_widgets": ["library_stats"]})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        assert!(validate(&obj(json!({"home_widgets": []})), &Map::new(), &[]).is_ok());
+        for bad in [
+            json!(["library_stats", "invalid_key"]),
+            json!(["library_stats", "library_stats"]),
+            json!("library_stats"),
+            json!([123]),
+        ] {
+            assert!(validate(&obj(json!({"home_widgets": bad})), &Map::new(), &[]).is_err());
+        }
+        assert!(
+            validate(
+                &obj(json!({"poster_fields": ["year", "show_status"]})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        for bad in [
+            json!(["year", "bogus"]),
+            json!(["year", "year"]),
+            json!("year"),
+            json!([1]),
+        ] {
+            assert!(validate(&obj(json!({"poster_fields": bad})), &Map::new(), &[]).is_err());
+        }
+        // Elixir checks home_widgets on every write, poster_fields only when changed.
+        let stale_widgets = obj(json!({"home_widgets": ["bogus"]}));
+        assert!(validate(&stale_widgets, &stale_widgets, &[]).is_err());
+        let stale_posters = obj(json!({"poster_fields": ["retired_field"]}));
+        assert!(validate(&stale_posters, &stale_posters, &[]).is_ok());
+    }
+
+    #[test]
+    fn library_listing_requires_string_pair_entries() {
+        let ok = obj(json!({"library_listing": {"movies": {"sort": "added_desc"}}}));
+        assert!(validate(&ok, &Map::new(), &[]).is_ok());
+        assert!(validate(&obj(json!({"library_listing": {}})), &Map::new(), &[]).is_ok());
+        for bad in [
+            json!({"movies": "junk"}),
+            json!({"movies": {"sort": 3}}),
+            json!("junk"),
+        ] {
+            assert!(validate(&obj(json!({"library_listing": bad})), &Map::new(), &[]).is_err());
+        }
+        let stale = obj(json!({"library_listing": "junk"}));
+        assert!(validate(&stale, &stale, &[]).is_ok());
+    }
+
+    #[test]
+    fn inspect_matches_elixir_for_lists_and_maps() {
+        assert_eq!(inspect_value(&json!("neon")), "\"neon\"");
+        assert_eq!(inspect_value(&json!(42)), "42");
+        assert_eq!(inspect_value(&json!(null)), "nil");
+        assert_eq!(inspect_value(&json!(["a", "b"])), "[\"a\", \"b\"]");
+        assert_eq!(
+            inspect_value(&json!({"id": 8001, "name": "Maplestream"})),
+            "%{\"id\" => 8001, \"name\" => \"Maplestream\"}"
+        );
     }
 }

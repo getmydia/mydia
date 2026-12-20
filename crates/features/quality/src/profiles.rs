@@ -1,8 +1,9 @@
-//! Quality profile reads other slices need (library's quality hooks and
-//! `library_api` path options).
+//! Quality profile reads other slices need (library's quality hooks,
+//! `library_api` path options and accounts' add-preference validation).
 
+use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
-use sea_orm::{EntityTrait as _, QueryOrder as _};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
 use uuid::Uuid;
 
 use crate::entities::quality_profiles;
@@ -28,4 +29,15 @@ pub async fn profile_names(db: &Db) -> Result<Vec<ProfileName>, DbError> {
             name: p.name,
         })
         .collect())
+}
+
+/// Whether a quality profile with this id exists (Elixir
+/// `Settings.quality_profile_exists?/1`).
+pub async fn quality_profile_exists(db: &Db, id: Uuid) -> Result<bool, DbError> {
+    Ok(quality_profiles::Entity::find()
+        .filter(quality_profiles::Column::Id.eq(DbUuid(id)))
+        .one(db.conn())
+        .await
+        .map_err(DbError::Query)?
+        .is_some())
 }

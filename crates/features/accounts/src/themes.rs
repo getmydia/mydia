@@ -6,8 +6,8 @@ use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, JsonMap};
 use regex::Regex;
 use sea_orm::{
-    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _,
-    IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _,
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, ConnectionTrait, DbErr,
+    EntityTrait as _, IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _,
 };
 use serde_json::{Map, Value};
 use uuid::Uuid;
@@ -17,6 +17,41 @@ use crate::{Accounts, AccountsError};
 
 /// How many custom themes an instance may hold (`CustomThemes.max_themes/0`).
 pub const MAX_CUSTOM_THEMES: u64 = 50;
+
+/// `Themes.builtin/0`, as `(id, scheme)` in picker order.
+const BUILTIN_THEMES: &[(&str, &str)] = &[
+    ("mydia-light", "light"),
+    ("nord", "light"),
+    ("emerald", "light"),
+    ("zinc-light", "light"),
+    ("mydia-dark", "dark"),
+    ("mydia-oled", "dark"),
+    ("dim", "dark"),
+    ("dracula", "dark"),
+    ("night", "dark"),
+    ("sunset", "dark"),
+    ("frappe", "dark"),
+    ("macchiato", "dark"),
+    ("mocha", "dark"),
+    ("zinc-dark", "dark"),
+];
+
+/// `Themes.all/0` as `(id, scheme)`: the built-ins, then the imported custom
+/// themes (`custom-<slug>`).
+pub(crate) async fn theme_choices<C: ConnectionTrait>(
+    conn: &C,
+) -> Result<Vec<(String, String)>, DbErr> {
+    let mut themes: Vec<(String, String)> = BUILTIN_THEMES
+        .iter()
+        .map(|(id, scheme)| ((*id).to_owned(), (*scheme).to_owned()))
+        .collect();
+    for model in custom_themes::Entity::find().all(conn).await? {
+        let theme = CustomTheme::from_model(model);
+        let id = theme.theme_id();
+        themes.push((id, theme.scheme));
+    }
+    Ok(themes)
+}
 
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_SLUG_CHARS: usize = 40;

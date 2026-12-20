@@ -541,6 +541,142 @@ async fn preferences_reject_bad_time_zone() {
 }
 
 #[tokio::test]
+async fn preferences_reject_invalid_values_for_every_validated_key() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let user = accounts
+            .create_user(new_user("alice", Role::User, None))
+            .await
+            .unwrap();
+
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"light_theme": "dracula"})))
+                .await,
+            "preferences",
+            "invalid value for light_theme: \"dracula\"",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"dark_theme": "nord"})))
+                .await,
+            "preferences",
+            "invalid value for dark_theme: \"nord\"",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"discover_home_country": "XX"})))
+                .await,
+            "preferences",
+            "invalid value for discover_home_country: \"XX\"",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({
+                        "discover_streaming_services": [{"id": 0, "name": "Maplestream"}]
+                    })),
+                )
+                .await,
+            "preferences",
+            "invalid value for discover_streaming_services: [%{\"id\" => 0, \"name\" => \"Maplestream\"}]",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"home_widgets": ["library_stats", "library_stats"]})),
+                )
+                .await,
+            "preferences",
+            "invalid value for home_widgets: [\"library_stats\", \"library_stats\"]",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"poster_fields": ["year", "bogus"]})))
+                .await,
+            "preferences",
+            "invalid value for poster_fields: [\"year\", \"bogus\"]",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"library_listing": {"movies": "junk"}})))
+                .await,
+            "preferences",
+            "invalid value for library_listing: %{\"movies\" => \"junk\"}",
+        );
+        let missing = Uuid::new_v4();
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"add_quality_profile_id": missing.to_string()})),
+                )
+                .await,
+            "preferences",
+            &format!("unknown add_quality_profile_id: {missing}"),
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"add_quality_profile_id": "not-a-uuid"})),
+                )
+                .await,
+            "preferences",
+            "unknown add_quality_profile_id: not-a-uuid",
+        );
+
+        let profile = Uuid::new_v4();
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                 VALUES ('{profile}', 'Any', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            )],
+        )
+        .await;
+        let merged = accounts
+            .update_preferences(
+                user.id,
+                map(json!({
+                    "light_theme": "nord",
+                    "dark_theme": "dracula",
+                    "discover_home_country": "CA",
+                    "discover_streaming_services": [{"id": 8001, "name": "Maplestream"}],
+                    "home_widgets": ["library_stats", "trending_movies"],
+                    "poster_fields": ["year", "show_status"],
+                    "library_listing": {"movies": {"sort": "added_desc"}},
+                    "add_quality_profile_id": profile.to_string(),
+                })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(merged["light_theme"], "nord");
+        assert_eq!(merged["discover_home_country"], "CA");
+        assert_eq!(merged["add_quality_profile_id"], profile.to_string());
+
+        // A stored reference the admin deleted later does not block an
+        // unrelated save.
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "DELETE FROM quality_profiles WHERE id = '{profile}'"
+            )],
+        )
+        .await;
+        let merged = accounts
+            .update_preferences(user.id, map(json!({"theme": "dark"})))
+            .await
+            .unwrap();
+        assert_eq!(merged["theme"], "dark");
+        assert_eq!(merged["add_quality_profile_id"], profile.to_string());
+    }
+}
+
+#[tokio::test]
 async fn restrictions_rejected_for_admin_and_bad_age() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;

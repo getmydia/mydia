@@ -752,10 +752,12 @@ status = "ported"
 evidence = [
     "mydia-accounts::integration::entities::entities_load_from_baseline",
     "mydia-accounts::integration::users::preferences_defaults_and_merge_keep_unknown_keys",
+    "mydia-accounts::integration::users::preferences_reject_invalid_values_for_every_validated_key",
     "mydia-accounts::integration::session::me_updates_profile_password_and_preferences",
+    "mydia-accounts::integration::themes::custom_theme_is_valid_for_its_own_preference_slot",
     "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
 ]
-notes = "SIMPLIFIED: light_theme, dark_theme, discover_home_country, discover_streaming_services, home_widgets, poster_fields, library_listing and add_quality_profile_id are stored unchecked (add-defaults is now surfaced in the profile UI; its library-path ids are checked against library paths); a full port validates those remaining keys like Elixir's UserPreference.validate_preferences/1."
+notes = "User preference writes validate every key with Elixir's UserPreference.validate_preferences/1 order and messages (theme, metadata_language, booleans, season monitoring, clock format, week start and home_widgets over the merged map; light_theme/dark_theme against the built-in and imported custom themes of their slot; radius, interface_language, time_zone, discover_home_country, discover_streaming_services, poster_fields and library_listing only when changed), and add_quality_profile_id plus the add library path ids in the delta must name existing rows (\"unknown <key>: <id>\"). add-defaults is surfaced in the profile UI. Remaining: the add library path ids are checked for existence only, not the library path's type."
 
 [[entry]]
 id = "table:user_recovery_codes"
