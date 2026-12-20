@@ -19,6 +19,7 @@ mod service;
 pub mod settings;
 pub mod stats;
 pub mod status;
+pub mod tools;
 pub mod update_check;
 pub mod visibility;
 
@@ -27,6 +28,10 @@ pub use activity::{
 };
 pub use health::{HealthAlert, HealthAlerts, HealthAlertsChanged};
 pub use service::{System, SystemError};
+pub use tools::{
+    ArchiveKind, PinnedArtifact, ToolStatus, ToolsProvisioner, ToolsStatus, apply_lookup,
+    boot_provision, lookup_from_config,
+};
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -73,7 +78,10 @@ impl Feature for SystemFeature {
         services.insert::<dyn mydia_core::error_report::ErrorReporter>(Arc::new(
             errors::SystemErrorReporter::new(System::new(ctx.db.clone(), ctx.clock.clone())),
         ))?;
-        services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))
+        services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))?;
+        // Downloads the pinned media tools when they are missing at boot.
+        services.insert(Arc::new(ToolsProvisioner::new(ctx.config.clone())))?;
+        Ok(())
     }
 
     /// Starts the uptime clock and the activity recorder.

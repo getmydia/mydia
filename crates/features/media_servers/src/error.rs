@@ -34,9 +34,10 @@ impl From<NetError> for ClientError {
             NetError::Status(404) => ClientError::NotFound(err.to_string()),
             NetError::Status(code) => ClientError::Unexpected(format!("HTTP {code}")),
             NetError::Request(detail) => ClientError::Unreachable(detail),
-            NetError::ProxyUnavailable | NetError::Url(_) | NetError::Decode(_) | NetError::Io(_) => {
-                ClientError::Unexpected(err.to_string())
-            }
+            NetError::ProxyUnavailable
+            | NetError::Url(_)
+            | NetError::Decode(_)
+            | NetError::Io(_) => ClientError::Unexpected(err.to_string()),
         }
     }
 }

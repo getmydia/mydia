@@ -41,11 +41,52 @@ pub const UPDATE_CHECK_ENABLED: SettingDef = SettingDef::new(
 .default("true")
 .direct_lookup();
 
+/// Native runtime: download missing media tools at boot.
+pub const TOOLS_AUTO_PROVISION: SettingDef = SettingDef::new(
+    "tools.auto_provision",
+    "tools",
+    "Download media tools automatically",
+    SettingKind::Bool,
+)
+.env(&["MYDIA_TOOLS_AUTO_PROVISION"])
+.default("true");
+
+/// Native runtime: an explicit ffmpeg executable, a stored path.
+pub const TOOLS_FFMPEG_PATH: SettingDef = SettingDef::new(
+    "tools.ffmpeg_path",
+    "tools",
+    "FFmpeg path",
+    SettingKind::String,
+)
+.env(&["FFMPEG_PATH"]);
+
+/// Native runtime: an explicit ffprobe executable, a stored path.
+pub const TOOLS_FFPROBE_PATH: SettingDef = SettingDef::new(
+    "tools.ffprobe_path",
+    "tools",
+    "FFprobe path",
+    SettingKind::String,
+)
+.env(&["FFPROBE_PATH"]);
+
+/// Native runtime: an explicit fpcalc executable, a stored path.
+pub const TOOLS_FPCALC_PATH: SettingDef = SettingDef::new(
+    "tools.fpcalc_path",
+    "tools",
+    "Fpcalc path",
+    SettingKind::String,
+)
+.env(&["FPCALC_PATH"]);
+
 /// The slice's setting definitions, in the Elixir admin page's order.
 pub fn defs() -> Vec<SettingDef> {
     vec![
         CRASH_REPORTING_ENABLED,
         FEEDBACK_ENABLED,
         UPDATE_CHECK_ENABLED,
+        TOOLS_AUTO_PROVISION,
+        TOOLS_FFMPEG_PATH,
+        TOOLS_FFPROBE_PATH,
+        TOOLS_FPCALC_PATH,
     ]
 }

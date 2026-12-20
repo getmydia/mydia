@@ -290,6 +290,7 @@ pub async fn run_with(
         services: services.build(),
         settings: Arc::new(settings),
     };
+    mydia_system::tools::apply_lookup(&state.config.current());
     for feature in &features {
         feature.start(&state);
     }
@@ -350,6 +351,12 @@ pub async fn run_with(
             shutdown.await;
             let _ = shutdown_tx.send(true);
         });
+        let reloads = tokio::spawn(watch_tool_config_reloads(
+            state.events.clone(),
+            state.config.clone(),
+            state.services.clone(),
+            shutdown_rx.clone(),
+        ));
         let http = axum::serve(
             listener,
             router
@@ -371,6 +378,7 @@ pub async fn run_with(
             http.await
         };
         let _ = shutdown_task.await;
+        reloads.abort();
         engine.shutdown(JOBS_SHUTDOWN_GRACE).await;
         for feature in features.iter().rev() {
             feature.stop(&state).await;
@@ -397,6 +405,37 @@ fn https_port(env: &std::collections::HashMap<String, String>) -> Result<u16, Bo
 
 async fn wait_for_shutdown(mut shutdown: watch::Receiver<bool>) {
     while !*shutdown.borrow() && shutdown.changed().await.is_ok() {}
+}
+
+/// Rebuilds the tool lookup and asks the provisioner to recheck after every
+/// `settings.config_reloaded`; stops when the server shuts down.
+async fn watch_tool_config_reloads(
+    events: EventBus,
+    config: ConfigHandle,
+    services: mydia_http::services::Services,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let mut reloads = events.subscribe::<mydia_settings::ConfigReloaded>();
+    loop {
+        if *shutdown.borrow() {
+            break;
+        }
+        tokio::select! {
+            _ = shutdown.changed() => break,
+            result = reloads.recv() => match result {
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let current = config.current();
+                    mydia_system::tools::apply_lookup(&current);
+                    if let Some(provisioner) =
+                        services.get::<mydia_system::tools::ToolsProvisioner>()
+                    {
+                        provisioner.on_config_reload(&current);
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            },
+        }
+    }
 }
 
 #[allow(deprecated, reason = "ring is the TLS provider this build ships")]

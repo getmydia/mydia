@@ -243,6 +243,7 @@ fn display_category(key: &str) -> Option<&'static str> {
         "proxy" => "Proxy",
         "vpn" => "VPN",
         "smart_space" => "Smart Space",
+        "tools" => "Tools",
         _ => return None,
     })
 }

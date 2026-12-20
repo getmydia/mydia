@@ -30,6 +30,8 @@ use crate::jobs_admin::{
 };
 use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
+use crate::tools::provisioner::status_without_provisioner;
+use crate::tools::{ToolStatus, ToolsProvisioner, ToolsStatus};
 use crate::update_check::{AvailableUpdate, UpdateCheckSlot};
 use crate::{System, SystemError};
 
@@ -53,6 +55,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/jobs/{id}/cancel", post(cancel_job))
         .route("/jobs/{id}/discard", post(discard_job))
         .route("/changelog", get(list_changelog))
+        .route("/tools", get(tools_status))
+        .route("/tools/retry", post(retry_tools))
 }
 
 #[derive(OpenApi)]
@@ -76,7 +80,9 @@ pub(crate) fn routes() -> Router<AppState> {
         retry_job,
         cancel_job,
         discard_job,
-        list_changelog
+        list_changelog,
+        tools_status,
+        retry_tools
     ),
     components(schemas(
         ActivityPage,
@@ -110,9 +116,11 @@ pub(crate) fn routes() -> Router<AppState> {
         ScheduledJobStats,
         TriggerJobRequest,
         ChangelogEntry,
-        ChangelogResponse
+        ChangelogResponse,
+        ToolsStatus,
+        ToolStatus
     )),
-    tags((name = "system", description = "Activity feed, error tracker, jobs, changelog and server status"))
+    tags((name = "system", description = "Activity feed, error tracker, jobs, changelog, media tools and server status"))
 )]
 pub(crate) struct Doc;
 
@@ -732,4 +740,51 @@ pub(crate) async fn list_changelog(
         return Json(response);
     }
     Json(changelog::entries(params.since.as_deref()))
+}
+
+/// The media tools' provisioning status (`ffmpeg`, `ffprobe`, `fpcalc`).
+#[utoipa::path(
+    get,
+    path = "/tools",
+    operation_id = "system_get_tools",
+    tag = "system",
+    responses(
+        (status = 200, description = "Media tools status", body = ToolsStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn tools_status(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Json<ToolsStatus> {
+    let status = match state.services.get::<ToolsProvisioner>() {
+        Some(provisioner) => provisioner.status(),
+        None => status_without_provisioner(&state.config.current()),
+    };
+    Json(status)
+}
+
+/// Starts a run for missing or failed media tools and returns the status.
+/// Works even when automatic provisioning is off.
+#[utoipa::path(
+    post,
+    path = "/tools/retry",
+    operation_id = "system_retry_tools",
+    tag = "system",
+    responses(
+        (status = 200, description = "Media tools status after starting provisioning", body = ToolsStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn retry_tools(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Json<ToolsStatus> {
+    let status = match state.services.get::<ToolsProvisioner>() {
+        Some(provisioner) => provisioner.retry(),
+        None => status_without_provisioner(&state.config.current()),
+    };
+    Json(status)
 }

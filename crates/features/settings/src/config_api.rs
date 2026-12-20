@@ -67,6 +67,7 @@ fn determine_category(key: &str) -> &'static str {
         "oban",
         "remote_access",
         "cardigann",
+        "tools",
     ];
     let section = key.split('.').next().unwrap_or("");
     KNOWN

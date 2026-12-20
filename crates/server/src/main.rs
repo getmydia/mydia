@@ -181,17 +181,20 @@ fn main() -> ExitCode {
             };
             runtime.block_on(async move {
                 match run(opts, shutdown_signal()).await {
-                    Ok(server) => match server.handle.await {
-                        Ok(Ok(())) => ExitCode::SUCCESS,
-                        Ok(Err(err)) => {
-                            eprintln!("error: server failed: {err}");
-                            ExitCode::FAILURE
+                    Ok(server) => {
+                        mydia_system::tools::boot_provision(&server.services);
+                        match server.handle.await {
+                            Ok(Ok(())) => ExitCode::SUCCESS,
+                            Ok(Err(err)) => {
+                                eprintln!("error: server failed: {err}");
+                                ExitCode::FAILURE
+                            }
+                            Err(err) => {
+                                eprintln!("error: server task failed: {err}");
+                                ExitCode::FAILURE
+                            }
                         }
-                        Err(err) => {
-                            eprintln!("error: server task failed: {err}");
-                            ExitCode::FAILURE
-                        }
-                    },
+                    }
                     Err(err) => {
                         eprintln!("error: {err}");
                         ExitCode::FAILURE
@@ -243,6 +246,7 @@ async fn serve_windows_service(opts: LoadOptions) -> Result<(), String> {
             return Err(error.to_string());
         }
     };
+    mydia_system::tools::boot_provision(&server.services);
     status.running()?;
     let mut handle = server.handle;
     let stop_requested =
