@@ -107,6 +107,16 @@ impl DownloadActivity for DownloadsActivity {
             .await
     }
 
+    async fn occupying_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        self.chunked(downloads::Column::EpisodeId, episode_ids, occupying)
+            .await
+    }
+
+    async fn occupying_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        self.chunked(downloads::Column::MediaItemId, media_item_ids, occupying)
+            .await
+    }
+
     /// `Deletion.client_torrents/1`'s downloads-table half: rows attached to
     /// `media_item_id` or any of `episode_ids` whose client pair is set.
     async fn client_torrents(

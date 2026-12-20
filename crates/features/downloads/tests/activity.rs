@@ -174,3 +174,75 @@ async fn in_flight_items_matches_media_item_id() {
         assert!(hook.in_flight_items(&[]).await.unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn occupying_episodes_ignore_removal_columns() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let show = item(db, "tv_show").await;
+        let mut eps = Vec::new();
+        for n in 1..=8 {
+            eps.push(episode(db, show, n).await);
+        }
+        download(db, None, Some(eps[0]), &[]).await;
+        download(db, None, Some(eps[1]), &["completed_at"]).await;
+        download(db, None, Some(eps[2]), &["removal_requested_at"]).await;
+        download(db, None, Some(eps[3]), &["client_removed_at"]).await;
+        download(db, None, Some(eps[4]), &["imported_at"]).await;
+        download(db, None, Some(eps[5]), &["error_message"]).await;
+        download(db, None, Some(eps[6]), &["import_failed_at"]).await;
+        download(
+            db,
+            None,
+            Some(eps[7]),
+            &["import_failed_at", "import_next_retry_at"],
+        )
+        .await;
+
+        let hook = DownloadsActivity::new(db.clone());
+        let got = hook.occupying_episodes(&eps).await.unwrap();
+        assert_eq!(
+            got,
+            HashSet::from([eps[0], eps[1], eps[2], eps[3], eps[7]]),
+            "{backend:?}"
+        );
+        assert!(hook.occupying_episodes(&[]).await.unwrap().is_empty());
+        let in_flight = hook.in_flight_episodes(&eps).await.unwrap();
+        assert_eq!(
+            in_flight,
+            HashSet::from([eps[0], eps[1], eps[7]]),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn occupying_items_include_rows_queued_for_removal() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let active = item(db, "movie").await;
+        let removal = item(db, "movie").await;
+        let client_removed = item(db, "movie").await;
+        let imported = item(db, "movie").await;
+        let unasked = item(db, "movie").await;
+        download(db, Some(active), None, &[]).await;
+        download(db, Some(removal), None, &["removal_requested_at"]).await;
+        download(db, Some(client_removed), None, &["client_removed_at"]).await;
+        download(db, Some(imported), None, &["imported_at"]).await;
+        download(db, Some(unasked), None, &[]).await;
+
+        let hook = DownloadsActivity::new(db.clone());
+        let got = hook
+            .occupying_items(&[active, removal, client_removed, imported])
+            .await
+            .unwrap();
+        assert_eq!(
+            got,
+            HashSet::from([active, removal, client_removed]),
+            "{backend:?}"
+        );
+        assert!(hook.occupying_items(&[]).await.unwrap().is_empty());
+    }
+}

@@ -82,6 +82,24 @@ impl DownloadActivity for FakeDownloads {
             .copied()
             .collect())
     }
+
+    async fn occupying_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        let occupied = self.episodes.lock().unwrap();
+        Ok(ids
+            .iter()
+            .filter(|id| occupied.contains(id))
+            .copied()
+            .collect())
+    }
+
+    async fn occupying_items(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        let occupied = self.items.lock().unwrap();
+        Ok(ids
+            .iter()
+            .filter(|id| occupied.contains(id))
+            .copied()
+            .collect())
+    }
 }
 
 struct App {

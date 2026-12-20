@@ -411,6 +411,14 @@ impl DownloadActivity for FakeActivity {
     async fn in_flight_items(&self, _ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
         Ok(HashSet::new())
     }
+
+    async fn occupying_episodes(&self, _episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn occupying_items(&self, _ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
 }
 
 #[tokio::test]

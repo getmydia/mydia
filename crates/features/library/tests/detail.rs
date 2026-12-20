@@ -85,6 +85,14 @@ impl DownloadActivity for InFlight {
     async fn in_flight_items(&self, _ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
         Ok(HashSet::new())
     }
+
+    async fn occupying_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(ids.iter().filter(|i| self.0.contains(i)).copied().collect())
+    }
+
+    async fn occupying_items(&self, _ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
 }
 
 #[tokio::test]

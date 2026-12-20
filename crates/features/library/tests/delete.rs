@@ -61,6 +61,14 @@ impl DownloadActivity for FakeActivity {
         Ok(HashSet::new())
     }
 
+    async fn occupying_episodes(&self, _episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn occupying_items(&self, _media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
     async fn client_torrents(
         &self,
         media_item_id: Uuid,

@@ -67,6 +67,22 @@ impl DownloadActivity for InFlight {
             .copied()
             .collect())
     }
+
+    async fn occupying_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(ids
+            .iter()
+            .filter(|i| self.episodes.contains(i))
+            .copied()
+            .collect())
+    }
+
+    async fn occupying_items(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(ids
+            .iter()
+            .filter(|i| self.items.contains(i))
+            .copied()
+            .collect())
+    }
 }
 
 fn lib(db: &Db, in_flight: InFlight) -> Library {

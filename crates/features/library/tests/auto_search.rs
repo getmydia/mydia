@@ -32,13 +32,15 @@ fn now() -> DateTime<Utc> {
 }
 
 #[derive(Default)]
-struct InFlight {
-    items: HashSet<Uuid>,
-    episodes: HashSet<Uuid>,
+struct FakeDownloads {
+    in_flight_items: HashSet<Uuid>,
+    in_flight_episodes: HashSet<Uuid>,
+    occupying_items: HashSet<Uuid>,
+    occupying_episodes: HashSet<Uuid>,
 }
 
 #[async_trait]
-impl DownloadActivity for InFlight {
+impl DownloadActivity for FakeDownloads {
     async fn active(&self, _ids: &[Uuid]) -> Result<ActiveDownloads, String> {
         Ok(ActiveDownloads::default())
     }
@@ -46,7 +48,7 @@ impl DownloadActivity for InFlight {
     async fn in_flight_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
         Ok(ids
             .iter()
-            .filter(|i| self.episodes.contains(i))
+            .filter(|i| self.in_flight_episodes.contains(i))
             .copied()
             .collect())
     }
@@ -54,19 +56,35 @@ impl DownloadActivity for InFlight {
     async fn in_flight_items(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
         Ok(ids
             .iter()
-            .filter(|i| self.items.contains(i))
+            .filter(|i| self.in_flight_items.contains(i))
+            .copied()
+            .collect())
+    }
+
+    async fn occupying_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(ids
+            .iter()
+            .filter(|i| self.occupying_episodes.contains(i))
+            .copied()
+            .collect())
+    }
+
+    async fn occupying_items(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(ids
+            .iter()
+            .filter(|i| self.occupying_items.contains(i))
             .copied()
             .collect())
     }
 }
 
-fn lib(db: &Db, in_flight: InFlight) -> Library {
+fn lib(db: &Db, downloads: FakeDownloads) -> Library {
     Library::new(
         db.clone(),
         Arc::new(FixedClock::new(now())),
         EventBus::new(16),
     )
-    .with_download_activity(Arc::new(in_flight))
+    .with_download_activity(Arc::new(downloads))
 }
 
 fn principal(role: Role, restrictions: Restrictions) -> Principal {
@@ -114,9 +132,10 @@ async fn partition_movies_by_files_monitoring_and_downloads() {
 
         let lib = lib(
             db,
-            InFlight {
-                items: HashSet::from([occupied]),
-                ..InFlight::default()
+            FakeDownloads {
+                in_flight_items: HashSet::from([occupied]),
+                occupying_items: HashSet::from([occupied]),
+                ..FakeDownloads::default()
             },
         );
 
@@ -210,9 +229,10 @@ async fn partition_shows_by_monitoring_air_date_files_specials_and_downloads() {
 
         let lib = lib(
             db,
-            InFlight {
-                episodes: HashSet::from([occupied_ep]),
-                ..InFlight::default()
+            FakeDownloads {
+                in_flight_episodes: HashSet::from([occupied_ep]),
+                occupying_episodes: HashSet::from([occupied_ep]),
+                ..FakeDownloads::default()
             },
         );
 
@@ -268,7 +288,7 @@ async fn partition_counts_movies_and_shows_together_and_respects_restrictions() 
         let hidden = fx.insert_show(Item::new("Hidden")).await;
         fx.insert_episode(hidden, 1, Some("2026-06-14"), true).await;
 
-        let lib = lib(db, InFlight::default());
+        let lib = lib(db, FakeDownloads::default());
         let all = lib
             .partition_for_auto_search(
                 &user(),
@@ -298,5 +318,37 @@ async fn partition_counts_movies_and_shows_together_and_respects_restrictions() 
             .unwrap();
         assert_eq!(ids(&visible.items), [show], "{backend:?}");
         assert_eq!(visible.skipped, 1);
+    }
+}
+
+/// A download queued for removal is no longer in flight but still occupies
+/// (`Download.occupying/1` ignores `removal_requested_at` and
+/// `client_removed_at`), so the batch search skips its item.
+#[tokio::test]
+async fn partition_skips_items_with_a_download_queued_for_removal() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+
+        let movie = fx.insert_movie(Item::new("Removal Queued")).await;
+        let show = fx.insert_show(Item::new("Removal Queued Show")).await;
+        let episode = fx.insert_episode(show, 1, Some("2026-06-14"), true).await;
+
+        let lib = lib(
+            db,
+            FakeDownloads {
+                occupying_items: HashSet::from([movie]),
+                occupying_episodes: HashSet::from([episode]),
+                ..FakeDownloads::default()
+            },
+        );
+
+        let partition = lib
+            .partition_for_auto_search(&user(), &[movie, show])
+            .await
+            .unwrap();
+        assert!(partition.items.is_empty(), "{backend:?}");
+        assert_eq!(partition.skipped, 2);
     }
 }

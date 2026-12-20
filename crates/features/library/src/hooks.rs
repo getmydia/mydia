@@ -59,6 +59,18 @@ pub trait DownloadActivity: Send + Sync {
     /// `downloads.media_item_id`. For the calendar's movies.
     async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
 
+    /// Of `episode_ids`, those with an occupying download (Elixir's
+    /// `Download.occupying/1`): `imported_at` and `error_message` NULL, and
+    /// either `import_failed_at` NULL or `import_next_retry_at` set.
+    /// `removal_requested_at` and `client_removed_at` are ignored, so a
+    /// download queued for removal still occupies. For the batch auto search.
+    async fn occupying_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
+
+    /// Of `media_item_ids`, those with an occupying download by the same
+    /// rule as [`DownloadActivity::occupying_episodes`], matched on
+    /// `downloads.media_item_id`. For the batch auto search's movies.
+    async fn occupying_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
+
     /// The client torrents of the downloads attached to a media item or its
     /// episodes (`Deletion.client_torrents/1`): `download_client` and
     /// `download_client_id` where both are set. Read before the delete

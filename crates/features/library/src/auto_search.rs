@@ -175,12 +175,8 @@ impl Library {
         Ok(shows)
     }
 
-    /// Of `ids`, the media items with an occupying download (the library
-    /// hook's in-flight rows; no hook means none).
-    // SIMPLIFIED(library): Elixir `Download.occupying/1` ignores
-    // `removal_requested_at`/`client_removed_at`; the library hook exposes
-    // Elixir's `in_flight/1` rule instead, so a download queued for removal
-    // does not block a batch search here.
+    /// Of `ids`, the media items with an occupying download
+    /// (`Download.occupying/1`; no hook means none).
     async fn auto_search_in_flight_items(
         &self,
         ids: &[Uuid],
@@ -191,15 +187,13 @@ impl Library {
         if ids.is_empty() {
             return Ok(HashSet::new());
         }
-        hook.in_flight_items(ids)
+        hook.occupying_items(ids)
             .await
             .map_err(LibraryError::DownloadActivity)
     }
 
-    /// Of `ids`, the episodes with an occupying download (the library hook's
-    /// in-flight rows; no hook means none).
-    // SIMPLIFIED(library): same occupying/in_flight difference as
-    // `auto_search_in_flight_items`.
+    /// Of `ids`, the episodes with an occupying download
+    /// (`Download.occupying/1`; no hook means none).
     async fn auto_search_in_flight_episodes(
         &self,
         ids: &[Uuid],
@@ -210,7 +204,7 @@ impl Library {
         if ids.is_empty() {
             return Ok(HashSet::new());
         }
-        hook.in_flight_episodes(ids)
+        hook.occupying_episodes(ids)
             .await
             .map_err(LibraryError::DownloadActivity)
     }
