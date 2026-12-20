@@ -2550,7 +2550,8 @@ async fn handle_command(
 /// recheck the peer after each one; the loop decides what consumers are told
 /// (`announce_current_type`). The watcher does not dedupe: a value it judged
 /// unchanged may not be what the loop last announced.
-/// Stops after 2 minutes (hole-punching window) or when Direct is reached.
+/// Stops after 2 minutes (the hole-punching window) or when the connection's
+/// path events end.
 async fn monitor_connection_type(
     conn: Connection,
     peer_id: String,
@@ -2568,8 +2569,7 @@ async fn monitor_connection_type(
         loop {
             if should_recheck {
                 let new_type = PeerConnectionType::from_connection(&conn);
-                let changed = new_type != current_type;
-                if changed {
+                if new_type != current_type {
                     tracing::info!(
                         "Connection type changed for {} (connection {}): {:?} -> {:?}",
                         peer_id,
@@ -2579,17 +2579,15 @@ async fn monitor_connection_type(
                     );
                     current_type = new_type;
                 }
+                // Not stopped at Direct, as this used to be: a recheck
+                // prompted by another of the peer's connections can sample
+                // this one in a moment it is not Direct, and only this
+                // watcher's next recheck would correct that announcement.
                 let _ = type_recheck_tx
                     .send(TypeRecheck {
                         peer_id: peer_id.clone(),
                     })
                     .await;
-
-                // Reaching Direct is what hole punching was for; a connection
-                // that started Direct is still watched, as it always was.
-                if changed && new_type == PeerConnectionType::Direct {
-                    break;
-                }
             }
 
             let Some(event) = events.next().await else {
