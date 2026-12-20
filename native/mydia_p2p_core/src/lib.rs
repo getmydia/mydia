@@ -1476,6 +1476,9 @@ async fn run_event_loop(
     // guards against a stale disconnect signal evicting a *fresh*
     // reconnection under the same peer_id that raced ahead of it.
     let (disconnect_tx, mut disconnect_rx) = mpsc::channel::<(String, ConnectionId)>(64);
+    // Type changes come back here for the same reason: only this loop can
+    // tell whether the connection reporting one is still the peer's current.
+    let (type_change_tx, mut type_change_rx) = mpsc::channel::<TypeChange>(64);
     let (internal_tx, mut internal_rx) = mpsc::channel::<InternalMessage>(64);
 
     // Connects in flight, with everyone waiting on each.
@@ -1507,6 +1510,7 @@ async fn run_event_loop(
         shared_state: &shared_state,
         event_tx: &event_tx,
         disconnect_tx: &disconnect_tx,
+        type_change_tx: &type_change_tx,
         internal_tx: &internal_tx,
         #[cfg(feature = "host")]
         hls_registry: &hls_registry,
@@ -1553,14 +1557,7 @@ async fn run_event_loop(
                 Some(incoming) = endpoint.accept() => {
                     unless_shutdown(
                         &mut shutdown_rx,
-                        accept_inbound(
-                            incoming,
-                            &mut connected_peers,
-                            &event_tx,
-                            &shared_state,
-                            &disconnect_tx,
-                            &hls_registry,
-                        ),
+                        accept_inbound(incoming, &mut connected_peers, &ctx),
                     )
                     .await
                 }
@@ -1595,6 +1592,11 @@ async fn run_event_loop(
 
                 Some((peer_id, stable_id)) = disconnect_rx.recv() => {
                     prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id).await;
+                    true
+                }
+
+                Some(change) = type_change_rx.recv() => {
+                    forward_type_change(&connected_peers, &event_tx, change).await;
                     true
                 }
 
@@ -1662,6 +1664,11 @@ async fn run_event_loop(
 
                 Some((peer_id, stable_id)) = disconnect_rx.recv() => {
                     prune_disconnected_peer(&mut connected_peers, &event_tx, &peer_id, stable_id).await;
+                    true
+                }
+
+                Some(change) = type_change_rx.recv() => {
+                    forward_type_change(&connected_peers, &event_tx, change).await;
                     true
                 }
 
@@ -1791,12 +1798,80 @@ fn current_connection<'a>(
     connected_peers: &'a HashMap<String, PeerConnections>,
     peer_id: &str,
 ) -> Option<&'a Connection> {
-    connected_peers
-        .get(peer_id)?
+    newest_open(connected_peers.get(peer_id)?, |conn| {
+        conn.close_reason().is_none()
+    })
+    .map(|(_, conn)| conn)
+}
+
+/// The highest-numbered entry of `conns` that `is_open` accepts. Generic over
+/// the connection so the choice can be tested without a live endpoint.
+fn newest_open<T>(
+    conns: &HashMap<ConnectionId, T>,
+    is_open: impl Fn(&T) -> bool,
+) -> Option<(ConnectionId, &T)> {
+    conns
         .iter()
-        .filter(|(_, conn)| conn.close_reason().is_none())
-        .max_by_key(|(id, _)| *id)
-        .map(|(_, conn)| conn)
+        .filter(|(_, conn)| is_open(conn))
+        .max_by_key(|(id, _)| **id)
+        .map(|(id, conn)| (*id, conn))
+}
+
+/// A connection's type watcher reporting a transition back to the event loop.
+#[derive(Debug)]
+struct TypeChange {
+    peer_id: String,
+    conn_id: ConnectionId,
+    connection_type: PeerConnectionType,
+}
+
+/// Whether a type change reported by connection `conn_id` describes the peer.
+///
+/// Only the peer's current connection (see [`current_connection`]) does. A
+/// peer is routinely connected more than once, each connection with its own
+/// watcher, and consumers keep a single type per peer. Forwarding every
+/// watcher's transitions let a connection the peer had already replaced
+/// overwrite the live one's type as it died: in production a player relaunch
+/// left its old connection to lose its direct path ten seconds later, that
+/// watcher reported `Relay`, and the server kept believing the peer was on a
+/// relay. Its streaming resolver offers only a transcode to a relayed peer, so
+/// every file re-encoded until the player reconnected.
+fn reports_current_type<T>(
+    conns: Option<&HashMap<ConnectionId, T>>,
+    conn_id: ConnectionId,
+    is_open: impl Fn(&T) -> bool,
+) -> bool {
+    conns
+        .and_then(|conns| newest_open(conns, is_open))
+        .is_some_and(|(current, _)| current == conn_id)
+}
+
+/// Forward a watcher's type change to consumers if it describes the peer.
+async fn forward_type_change(
+    connected_peers: &HashMap<String, PeerConnections>,
+    event_tx: &mpsc::Sender<Event>,
+    change: TypeChange,
+) {
+    if !reports_current_type(
+        connected_peers.get(&change.peer_id),
+        change.conn_id,
+        |conn| conn.close_reason().is_none(),
+    ) {
+        tracing::debug!(
+            "Ignoring type change to {:?} for {} from superseded connection {}",
+            change.connection_type,
+            change.peer_id,
+            change.conn_id
+        );
+        return;
+    }
+
+    let _ = event_tx
+        .send(Event::ConnectionTypeChanged {
+            peer_id: change.peer_id,
+            connection_type: change.connection_type,
+        })
+        .await;
 }
 
 /// Record a newly established connection, and report whether the peer was
@@ -1853,8 +1928,24 @@ async fn prune_disconnected_peer(
     entry.get_mut().remove(&conn_id);
 
     if !entry.get().is_empty() {
-        // The peer is still here on another connection, so nothing is
-        // announced.
+        // The peer is still here on another connection, so it is not
+        // announced gone. If the connection that closed was its newest, the
+        // type consumers hold described that one, so the survivor's is
+        // announced in its place: its own watcher stays silent unless its
+        // paths change, and may already have stopped (it gives up at Direct
+        // and after two minutes).
+        let was_newest = entry.get().keys().all(|id| *id < conn_id);
+        if was_newest {
+            if let Some((_, conn)) = newest_open(entry.get(), |conn| conn.close_reason().is_none())
+            {
+                let _ = event_tx
+                    .send(Event::ConnectionTypeChanged {
+                        peer_id: peer_id.to_string(),
+                        connection_type: PeerConnectionType::from_connection(conn),
+                    })
+                    .await;
+            }
+        }
         return;
     }
 
@@ -1874,6 +1965,7 @@ struct LoopCtx<'a> {
     shared_state: &'a Arc<Mutex<SharedState>>,
     event_tx: &'a mpsc::Sender<Event>,
     disconnect_tx: &'a mpsc::Sender<(String, ConnectionId)>,
+    type_change_tx: &'a mpsc::Sender<TypeChange>,
     internal_tx: &'a mpsc::Sender<InternalMessage>,
     #[cfg(feature = "host")]
     hls_registry: &'a HlsStreamRegistry,
@@ -1905,17 +1997,7 @@ async fn handle_dial_finished(
 ) {
     match result {
         Ok(conn) => {
-            register_connection(
-                conn.clone(),
-                node_id.clone(),
-                connected_peers,
-                ctx.event_tx,
-                ctx.shared_state,
-                ctx.disconnect_tx,
-                #[cfg(feature = "host")]
-                ctx.hls_registry,
-            )
-            .await;
+            register_connection(conn.clone(), node_id.clone(), connected_peers, ctx).await;
 
             // Whichever attempt lands first answers everyone waiting, not
             // just the ones this particular attempt started. If no entry is
@@ -1960,11 +2042,14 @@ async fn register_connection(
     conn: Connection,
     peer_id: String,
     connected_peers: &mut HashMap<String, PeerConnections>,
-    event_tx: &mpsc::Sender<Event>,
-    shared_state: &Arc<Mutex<SharedState>>,
-    disconnect_tx: &mpsc::Sender<(String, ConnectionId)>,
-    #[cfg(feature = "host")] hls_registry: &HlsStreamRegistry,
+    ctx: &LoopCtx<'_>,
 ) {
+    let event_tx = ctx.event_tx;
+    let shared_state = ctx.shared_state;
+    let disconnect_tx = ctx.disconnect_tx;
+    #[cfg(feature = "host")]
+    let hls_registry = ctx.hls_registry;
+
     let connection_type = PeerConnectionType::from_connection(&conn);
     tracing::info!("Peer connected: {} ({:?})", peer_id, connection_type);
 
@@ -1999,10 +2084,11 @@ async fn register_connection(
         .await;
     });
 
-    // Monitor connection type changes (relay -> direct)
-    let monitor_tx = event_tx.clone();
+    // Monitor connection type changes (relay -> direct). Reported to the
+    // event loop rather than to consumers: see `reports_current_type`.
+    let type_change_tx = ctx.type_change_tx.clone();
     runtime::spawn(async move {
-        monitor_connection_type(conn, peer_id, monitor_tx).await;
+        monitor_connection_type(conn, peer_id, conn_id, type_change_tx).await;
     });
 }
 
@@ -2014,10 +2100,7 @@ async fn register_connection(
 async fn accept_inbound(
     incoming: Incoming,
     connected_peers: &mut HashMap<String, PeerConnections>,
-    event_tx: &mpsc::Sender<Event>,
-    shared_state: &Arc<Mutex<SharedState>>,
-    disconnect_tx: &mpsc::Sender<(String, ConnectionId)>,
-    hls_registry: &HlsStreamRegistry,
+    ctx: &LoopCtx<'_>,
 ) {
     // Paired with the client's "Dial to ... connected in" line, this splits a
     // launch's connect time between the relay path and the handshake here.
@@ -2074,16 +2157,7 @@ async fn accept_inbound(
         started.elapsed().as_millis()
     );
 
-    register_connection(
-        conn,
-        peer_id,
-        connected_peers,
-        event_tx,
-        shared_state,
-        disconnect_tx,
-        hls_registry,
-    )
-    .await;
+    register_connection(conn, peer_id, connected_peers, ctx).await;
 }
 
 #[cfg(feature = "host")]
@@ -2429,9 +2503,16 @@ async fn handle_command(
 }
 
 /// Monitor a peer connection for type changes (e.g. relay -> direct after hole-punching).
-/// Awaits `PathEvent` notifications from iroh and emits `ConnectionTypeChanged` on transitions.
+/// Awaits `PathEvent` notifications from iroh and reports transitions to the
+/// event loop, which decides whether they describe the peer
+/// (`forward_type_change`).
 /// Stops after 2 minutes (hole-punching window) or when Direct is reached.
-async fn monitor_connection_type(conn: Connection, peer_id: String, event_tx: mpsc::Sender<Event>) {
+async fn monitor_connection_type(
+    conn: Connection,
+    peer_id: String,
+    conn_id: ConnectionId,
+    type_change_tx: mpsc::Sender<TypeChange>,
+) {
     let mut current_type = PeerConnectionType::from_connection(&conn);
     let mut events = conn.path_events();
 
@@ -2493,14 +2574,16 @@ async fn monitor_connection_type(conn: Connection, peer_id: String, event_tx: mp
             }
 
             tracing::info!(
-                "Connection type changed for {}: {:?} -> {:?}",
+                "Connection type changed for {} (connection {}): {:?} -> {:?}",
                 peer_id,
+                conn_id,
                 current_type,
                 new_type
             );
-            let _ = event_tx
-                .send(Event::ConnectionTypeChanged {
+            let _ = type_change_tx
+                .send(TypeChange {
                     peer_id: peer_id.clone(),
+                    conn_id,
                     connection_type: new_type,
                 })
                 .await;
@@ -3476,6 +3559,41 @@ async fn forward_hls_chunks(
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A peer's connections as `ConnectionId -> open?`.
+    fn conns(entries: &[(ConnectionId, bool)]) -> HashMap<ConnectionId, bool> {
+        entries.iter().copied().collect()
+    }
+
+    /// The production sequence: a player relaunch opens connection 2 while
+    /// connection 1 is still dying. Connection 1 losing its direct path made
+    /// its watcher report `Relay`, and that overwrote the live connection's
+    /// type on the server.
+    #[test]
+    fn a_superseded_connection_does_not_report_the_peers_type() {
+        let peer = conns(&[(1, true), (2, true)]);
+
+        assert!(!reports_current_type(Some(&peer), 1, |open| *open));
+        assert!(reports_current_type(Some(&peer), 2, |open| *open));
+    }
+
+    /// The newest connection closing hands "current" back to the older one,
+    /// which matches `current_connection`: requests go out on it too.
+    #[test]
+    fn the_newest_connection_closing_makes_the_older_one_current() {
+        let peer = conns(&[(1, true), (2, false)]);
+
+        assert!(reports_current_type(Some(&peer), 1, |open| *open));
+        assert!(!reports_current_type(Some(&peer), 2, |open| *open));
+    }
+
+    #[test]
+    fn a_peer_with_no_open_connection_reports_no_type() {
+        let peer = conns(&[(1, false)]);
+
+        assert!(!reports_current_type(Some(&peer), 1, |open| *open));
+        assert!(!reports_current_type::<bool>(None, 1, |open| *open));
+    }
 
     #[test]
     fn test_request_serialization() {
