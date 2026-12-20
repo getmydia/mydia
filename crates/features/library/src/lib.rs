@@ -13,6 +13,7 @@ pub mod detail;
 pub mod download_imports;
 pub mod duplicates;
 pub mod edits;
+mod edl_sidecars;
 pub mod entities;
 mod episode_links;
 pub mod export;

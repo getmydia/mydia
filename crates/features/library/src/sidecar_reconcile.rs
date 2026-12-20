@@ -49,7 +49,7 @@ pub(crate) fn basename_for(path: &str) -> String {
         .unwrap_or_default()
 }
 
-fn dir_of(path: &str) -> String {
+pub(crate) fn dir_of(path: &str) -> String {
     Path::new(path)
         .parent()
         .map_or_else(String::new, |p| p.to_string_lossy().into_owned())

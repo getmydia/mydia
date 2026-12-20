@@ -216,15 +216,14 @@ impl Scanner {
             }
         };
 
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): after a successful scan
-        // Elixir also reconciles EDL commercial segments
-        // (`EdlSidecars.reconcile_library/2`), which is not ported; subtitle
-        // sidecars are adopted below through the `subtitles` hook.
+        // Sidecar adoption (EDL commercial breaks, then subtitles) runs after
+        // media files are upserted, because it needs their rows to attach to.
         match self.process(lp, &found).await {
             Ok(summary) => {
                 if let Some(lib) = &self.lib
                     && let Some(id) = updatable(&lp.id)
                 {
+                    lib.reconcile_library_edl(id).await;
                     let tally = lib.reconcile_library_sidecars(id).await;
                     if !tally.errors.is_empty() {
                         tracing::warn!(

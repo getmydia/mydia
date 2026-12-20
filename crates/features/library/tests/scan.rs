@@ -11,9 +11,11 @@ use chrono::{TimeZone as _, Utc};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::types::{DbFloat, DbUuid};
 use mydia_http::Feature as _;
 use mydia_jobs::{Engine, Jobs, Worker};
 use mydia_library::LibraryFeature;
+use mydia_library::entities::media_segments;
 use mydia_library::hooks::{
     LibraryPathData, LibraryPathDirectory, ScanRecord, SidecarReconcileFile, SidecarTally,
     SubtitleTrackData, SubtitleTracks,
@@ -23,7 +25,10 @@ use mydia_library::scan::{
     OutstandingCandidate, Scanner,
 };
 use mydia_library::{Library, PlayableFile};
-use sea_orm::{ConnectionTrait as _, Statement};
+use sea_orm::{
+    ColumnTrait as _, ConnectionTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    Statement,
+};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -592,6 +597,69 @@ async fn scan_reconciles_sidecar_subtitles_through_the_library_service() {
             mydia_core::paths::to_stored(&e.root.path().join("Movie (2010)/Movie.en.srt"))
         );
         assert_eq!(calls[0].entries[0].content.as_deref(), Some(&[0u8; 20][..]));
+    }
+}
+
+async fn edl_rows(e: &Env, file_id: Uuid) -> Vec<media_segments::Model> {
+    media_segments::Entity::find()
+        .filter(media_segments::Column::MediaFileId.eq(DbUuid(file_id)))
+        .filter(media_segments::Column::Source.eq("edl"))
+        .order_by_asc(media_segments::Column::StartMs)
+        .all(e.db.conn())
+        .await
+        .unwrap()
+}
+
+fn edl_ranges(rows: &[media_segments::Model]) -> Vec<(i32, i32)> {
+    rows.iter().map(|row| (row.start_ms, row.end_ms)).collect()
+}
+
+/// A successful scan adopts a `.edl` sidecar's commercial breaks, replaces
+/// them when the sidecar changes, and reaps them when it is removed
+/// (`EdlSidecars.reconcile_library/2`).
+#[tokio::test]
+async fn scan_reconciles_edl_commercial_segments() {
+    for backend in backends() {
+        let e = env(backend, "movies", false).await;
+        e.put("Movie (2010)/Movie.mkv", 4);
+        let sidecar = e.root.path().join("Movie (2010)/Movie.edl");
+        std::fs::write(&sidecar, "0.00\t25.03\t0\r\n612.48\t735.10\t3\r\n").unwrap();
+        let file_id = e.row("Movie (2010)/Movie.mkv", 4, "").await;
+        let lib = Library::new(
+            e.db.clone(),
+            Arc::new(FixedClock::new(now())),
+            mydia_events::EventBus::new(16),
+        )
+        .with_library_paths(e.dir.clone());
+        let scanner = e.scanner.clone().with_library(lib);
+
+        scanner.scan_library_path(&e.lp()).await.unwrap();
+        let rows = edl_rows(&e, file_id).await;
+        assert_eq!(
+            edl_ranges(&rows),
+            vec![(0, 25_030), (612_480, 735_100)],
+            "{backend:?}"
+        );
+        for row in &rows {
+            assert_eq!(row.r#type, "commercial", "{backend:?}");
+            assert_eq!(row.source, "edl", "{backend:?}");
+            assert_eq!(row.confidence, DbFloat(1.0), "{backend:?}");
+        }
+
+        std::fs::write(&sidecar, "100 200 3\n").unwrap();
+        scanner.scan_library_path(&e.lp()).await.unwrap();
+        assert_eq!(
+            edl_ranges(&edl_rows(&e, file_id).await),
+            vec![(100_000, 200_000)],
+            "{backend:?}"
+        );
+
+        std::fs::remove_file(&sidecar).unwrap();
+        scanner.scan_library_path(&e.lp()).await.unwrap();
+        assert!(
+            edl_rows(&e, file_id).await.is_empty(),
+            "{backend:?}: a removed sidecar reaps its breaks"
+        );
     }
 }
 
