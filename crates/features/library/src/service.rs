@@ -17,10 +17,10 @@ use uuid::Uuid;
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
-    AddPreferences, DownloadActivity, DownloadImporter, LibraryPathDirectory, MediaNfoWriter,
-    MediaServerNotifier, MetadataLookup, RequestAutoApprover, SectionExclusions, SubtitleRemoval,
-    SubtitleTracks, TorrentRemoval, UpgradeBackoffs, UpgradeDownloads, UpgradeJobFactory,
-    WatchState,
+    AddPreferences, DownloadActivity, DownloadImporter, EpisodeKeeps, LibraryPathDirectory,
+    MediaNfoWriter, MediaServerNotifier, MetadataLookup, RequestAutoApprover, SectionExclusions,
+    SubtitleRemoval, SubtitleTracks, TorrentRemoval, UpgradeBackoffs, UpgradeDownloads,
+    UpgradeJobFactory, WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -107,6 +107,7 @@ pub struct Library {
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) watch: Option<Arc<dyn WatchState>>,
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
+    pub(crate) episode_keeps: Option<Arc<dyn EpisodeKeeps>>,
     pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
     pub(crate) subtitles: Option<Arc<dyn SubtitleTracks>>,
     pub(crate) subtitle_removal: Option<Arc<dyn SubtitleRemoval>>,
@@ -151,6 +152,7 @@ impl Library {
             paths: None,
             watch: None,
             sections: None,
+            episode_keeps: None,
             quality: None,
             subtitles: None,
             subtitle_removal: None,
@@ -226,6 +228,7 @@ impl Library {
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
         lib.sections = state.services.get::<dyn SectionExclusions>();
+        lib.episode_keeps = state.services.get::<dyn EpisodeKeeps>();
         lib.quality = state.services.get::<dyn QualityDirectory>();
         lib.subtitles = state.services.get::<dyn SubtitleTracks>();
         lib.subtitle_removal = state.services.get::<dyn SubtitleRemoval>();
@@ -426,6 +429,14 @@ impl Library {
     #[must_use]
     pub fn with_metadata_lookup(mut self, metadata: Arc<dyn MetadataLookup>) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Uses `keeps` to carry Smart Space episode keeps to seasons before a
+    /// provider switch deletes episodes.
+    #[must_use]
+    pub fn with_episode_keeps(mut self, keeps: Arc<dyn EpisodeKeeps>) -> Self {
+        self.episode_keeps = Some(keeps);
         self
     }
 

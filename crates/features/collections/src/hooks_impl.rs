@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
-use mydia_library::hooks::{FavoriteState, SearchExtras};
+use mydia_library::hooks::{EpisodeKeeps, FavoriteState, SearchExtras};
 use mydia_library::search::{
     Normalized, SearchKind, SearchResult, SearchSection, contains_expr, rank_expr,
 };
@@ -33,6 +33,20 @@ impl FavoriteState for Hooks {
     ) -> Result<HashSet<Uuid>, String> {
         self.0
             .favorited(user, media_item_ids)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[async_trait]
+impl EpisodeKeeps for Hooks {
+    async fn carry_to_seasons(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        media_item_id: Uuid,
+    ) -> Result<usize, String> {
+        self.0
+            .carry_episode_keeps_to_seasons_on(txn, media_item_id)
             .await
             .map_err(|e| e.to_string())
     }

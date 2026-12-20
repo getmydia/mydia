@@ -50,6 +50,9 @@ mod library_graphql;
 #[path = "library_paths_api.rs"]
 mod library_paths_api;
 
+#[path = "media_fix_match_api.rs"]
+mod media_fix_match_api;
+
 #[path = "media_match_api.rs"]
 mod media_match_api;
 

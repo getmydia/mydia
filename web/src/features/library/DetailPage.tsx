@@ -30,6 +30,7 @@ import {
   type SeasonFilePlan,
   seasonFilePlan,
 } from "./deleteUi";
+import { FixMatchModal } from "./FixMatchModal";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
@@ -717,6 +718,7 @@ function Detail({ item }: { item: Detail }) {
   const edits = useEdits(item.id);
   const deletes = useDeletes(item);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [fixMatchOpen, setFixMatchOpen] = useState(false);
   const [searchTarget, setSearchTarget] = useState<ManualSearchTarget | null>(null);
   const openManualSearch = (target: ManualSearchTarget) => setSearchTarget(target);
 
@@ -764,23 +766,36 @@ function Detail({ item }: { item: Detail }) {
               <h1 className="text-2xl font-bold md:text-4xl">{item.title}</h1>
               <div className="flex items-center gap-2">
                 {canEdit && (item.type === "movie" || item.type === "tv_show") && (
-                  <button
-                    type="button"
-                    id="auto-search-button"
-                    className="btn btn-primary btn-sm gap-1"
-                    disabled={edits.autoItem.isPending}
-                    onClick={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
-                  >
-                    {edits.autoItem.isPending ? (
-                      <>
-                        <span className="loading loading-spinner loading-sm" /> {t("Searching...")}
-                      </>
-                    ) : (
-                      <>
-                        <HeroIcon name="hero-bolt" className="h-4 w-4" /> {t("Auto")}
-                      </>
-                    )}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      id="fix-match-button"
+                      className="btn btn-ghost btn-sm btn-square"
+                      title={t("Fix match")}
+                      aria-label={t("Fix match: this is the wrong title")}
+                      onClick={() => setFixMatchOpen(true)}
+                    >
+                      <Icon name="magnifying-glass" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      id="auto-search-button"
+                      className="btn btn-primary btn-sm gap-1"
+                      disabled={edits.autoItem.isPending}
+                      onClick={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
+                    >
+                      {edits.autoItem.isPending ? (
+                        <>
+                          <span className="loading loading-spinner loading-sm" />{" "}
+                          {t("Searching...")}
+                        </>
+                      ) : (
+                        <>
+                          <HeroIcon name="hero-bolt" className="h-4 w-4" /> {t("Auto")}
+                        </>
+                      )}
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
@@ -1151,6 +1166,7 @@ function Detail({ item }: { item: Detail }) {
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
         />
       )}
+      {fixMatchOpen && <FixMatchModal item={item} onClose={() => setFixMatchOpen(false)} />}
       {searchTarget && (
         <ManualSearchModal
           key={`${searchTarget.kind}-${searchTarget.mediaItemId}-${"episodeId" in searchTarget ? searchTarget.episodeId : ""}-${"seasonNumber" in searchTarget ? searchTarget.seasonNumber : ""}`}

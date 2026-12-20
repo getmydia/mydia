@@ -6,9 +6,9 @@
 //! - `downloads` implements [`DownloadActivity`].
 //! - `streaming` implements [`WatchState`] and [`MediaPreferences`].
 //! - `subtitles` implements [`SubtitleTracks`].
-//! - `collections` implements [`FavoriteState`], [`SearchExtras`] and
-//!   [`SectionExclusions`].
-//! - `metadata` implements [`CuratedLists`].
+//! - `collections` implements [`FavoriteState`], [`SearchExtras`],
+//!   [`SectionExclusions`] and [`EpisodeKeeps`].
+//! - `metadata` implements [`CuratedLists`] and [`MetadataLookup`].
 //! - `settings`, which owns `library_paths`, implements
 //!   [`LibraryPathDirectory`].
 //!
@@ -19,7 +19,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
-use mydia_core::auth::Principal;
+use mydia_core::auth::{Principal, Restrictions};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -525,9 +526,24 @@ impl std::fmt::Display for MetadataFetchError {
     }
 }
 
+/// One catalog search hit from [`MetadataLookup::search`], restricted to what
+/// the Fix Match picker shows (`Mydia.Metadata.Structs.SearchResult`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProviderSearchResult {
+    pub provider_id: String,
+    /// `tmdb` or `tvdb`.
+    pub provider: String,
+    /// `movie` or `tv_show`.
+    pub media_type: String,
+    pub title: Option<String>,
+    pub year: Option<i32>,
+    pub poster_path: Option<String>,
+}
+
 /// External metadata lookup and candidate matching, provided by `metadata`
-/// (`Metadata.fetch_by_ref/3`, `BatchMatcher.match_paths/2`). Without a hook,
-/// manual match reports the provider unavailable and import runs / rematch
+/// (`Metadata.fetch_by_ref/3`, `Metadata.search/2` and
+/// `BatchMatcher.match_paths/2`). Without a hook, manual match reports the
+/// provider unavailable, Fix Match search fails and import runs / rematch
 /// defer matching.
 #[async_trait]
 pub trait MetadataLookup: Send + Sync {
@@ -545,6 +561,39 @@ pub trait MetadataLookup: Send + Sync {
         library_path: &LibraryPathData,
         candidates: &[OutstandingCandidate],
     ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String>;
+
+    /// `Metadata.search/3` plus `RemoteFilter.filter/3` (`FixMatch.search/6`):
+    /// searches `provider_type` for `media_type`, retrying without `year`
+    /// when the year filter finds nothing, and drops hits `restrictions`
+    /// may not see. Without an override there is no search.
+    async fn search(
+        &self,
+        _provider_type: &str,
+        _media_type: &str,
+        _query: &str,
+        _year: Option<i32>,
+        _restrictions: &Restrictions,
+    ) -> Result<Vec<ProviderSearchResult>, MetadataFetchError> {
+        Err(MetadataFetchError::Unavailable(
+            "metadata search unavailable".into(),
+        ))
+    }
+
+    /// `Metadata.fetch_season_by_ref_cached/4` (`ProviderSwitch`'s season
+    /// prefetch): one season's episodes. A TVDB season needs its
+    /// `tvdb_season_id`. Without an override there is no season data.
+    async fn fetch_season(
+        &self,
+        _provider_type: &str,
+        _provider_id: i64,
+        _season_number: i32,
+        _tvdb_season_id: Option<i64>,
+        _original_language: Option<&str>,
+    ) -> Result<Vec<ProviderEpisode>, MetadataFetchError> {
+        Err(MetadataFetchError::Unavailable(
+            "metadata season unavailable".into(),
+        ))
+    }
 }
 
 /// Download row data needed by [`DownloadImporter`] consumers
@@ -769,6 +818,22 @@ pub trait MediaNfoWriter: Send + Sync {
         library: &crate::Library,
         media_item_id: Uuid,
     ) -> Result<(), String>;
+}
+
+/// Smart Space episode keeps carried to their seasons before a provider
+/// switch deletes the episodes (`SmartSpace.Rules.carry_episode_keeps_to_seasons/1`),
+/// provided by `collections`. It runs inside the switch transaction so a
+/// failed insert rolls the whole switch back. Without a hook no keeps are
+/// carried and the switch proceeds.
+#[async_trait]
+pub trait EpisodeKeeps: Send + Sync {
+    async fn carry_to_seasons(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        _media_item_id: Uuid,
+    ) -> Result<usize, String> {
+        Ok(0)
+    }
 }
 
 /// Account add preferences (`UserPreference.add_*` keys), provided by

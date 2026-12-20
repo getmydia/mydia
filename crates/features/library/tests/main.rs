@@ -47,6 +47,9 @@ mod episode_titles;
 #[path = "export_and_posters.rs"]
 mod export_and_posters;
 
+#[path = "fix_match.rs"]
+mod fix_match;
+
 #[path = "graphql_browse.rs"]
 mod graphql_browse;
 

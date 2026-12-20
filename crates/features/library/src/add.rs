@@ -7,7 +7,7 @@ use mydia_events::activity::{ActivityRecord, Severity};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set, TransactionTrait as _,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -235,7 +235,7 @@ impl Library {
                     };
                     let saved = model.insert(txn).await?;
                     if saved.r#type == "tv_show" && !episodes_input.is_empty() {
-                        upsert_episodes_txn(txn, &saved, &episodes_input, now).await?;
+                        upsert_episodes_txn(txn, &saved, &episodes_input, now, None).await?;
                     }
                     Ok(saved)
                 })
@@ -524,7 +524,7 @@ impl Library {
                     else {
                         return Ok((0, Vec::new()));
                     };
-                    upsert_episodes_txn(txn, &show, &episodes_owned, now).await
+                    upsert_episodes_txn(txn, &show, &episodes_owned, now, None).await
                 })
             })
             .await?;
@@ -643,11 +643,12 @@ impl Library {
     }
 }
 
-async fn upsert_episodes_txn(
+pub(crate) async fn upsert_episodes_txn(
     txn: &sea_orm::DatabaseTransaction,
     show: &media_items::Model,
     episodes_data: &[ProviderEpisode],
     now: UtcSeconds,
+    monitor_new: Option<bool>,
 ) -> Result<(usize, Vec<EpisodeTitleChange>), mydia_db::DbError> {
     let mut written = 0usize;
     let mut changes = Vec::new();
@@ -655,7 +656,10 @@ async fn upsert_episodes_txn(
         let existing = find_existing_episode(txn, show.id, ep).await?;
         match existing {
             None => {
-                let monitored = should_monitor_new_episode(txn, show, ep.season_number).await?;
+                let monitored = match monitor_new {
+                    Some(monitored) => monitored,
+                    None => should_monitor_new_episode(txn, show, ep.season_number).await?,
+                };
                 let model = episodes::ActiveModel {
                     id: Set(DbUuid(Uuid::new_v4())),
                     media_item_id: Set(show.id),
@@ -672,8 +676,15 @@ async fn upsert_episodes_txn(
                     provider_episode_id: Set(ep.provider_episode_id.clone()),
                     last_language_check_at: Set(None),
                 };
-                if model.insert(txn).await.is_ok() {
+                // A failed insert (a unique coordinate) must not abort the
+                // surrounding transaction, as Elixir swallows the changeset
+                // error and keeps the rows already written.
+                let sp = txn.begin().await?;
+                if model.insert(&sp).await.is_ok() {
+                    sp.commit().await?;
                     written += 1;
+                } else {
+                    let _ = sp.rollback().await;
                 }
             }
             Some(row) => {
@@ -687,7 +698,9 @@ async fn upsert_episodes_txn(
                 am.absolute_number = Set(ep.absolute_number);
                 am.provider_episode_id = Set(ep.provider_episode_id.clone());
                 am.updated_at = Set(now);
-                if am.update(txn).await.is_ok() {
+                let sp = txn.begin().await?;
+                if am.update(&sp).await.is_ok() {
+                    sp.commit().await?;
                     written += 1;
                     if episode_title_change(old_title.as_deref(), ep.title.as_deref()) {
                         changes.push(EpisodeTitleChange {
@@ -697,6 +710,8 @@ async fn upsert_episodes_txn(
                             new: ep.title.clone(),
                         });
                     }
+                } else {
+                    let _ = sp.rollback().await;
                 }
             }
         }
@@ -804,116 +819,164 @@ pub struct RefreshedMetadata {
     pub actor_id: String,
 }
 
+/// The identity fields a metadata write sets (`Refresh.identity_attrs/1` plus
+/// the provider ids), shared by a refresh, Fix Match's movie write and the
+/// provider switch's show write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProviderIdWrite {
+    /// Keep a stored id when the field's value is `None`, and fill absent ids
+    /// from the metadata's free cross-reference, reporting ids another item
+    /// owns (`Refresh.write_metadata` and movie fix match).
+    PreserveAndFill,
+    /// Set both id columns to the write's values, without free-id fill (the
+    /// provider switch clears the old provider's id).
+    Replace,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct IdentityWrite {
+    pub title: Option<String>,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    pub imdb_id: Option<String>,
+    pub metadata_json: Option<String>,
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub provider_ids: ProviderIdWrite,
+    pub metadata_source: Option<String>,
+    /// `None` leaves the pin untouched (refresh and movie fix match); the
+    /// provider switch sets it.
+    pub metadata_source_pinned: Option<bool>,
+    pub clear_season_order: bool,
+    pub reclassify: bool,
+    pub content_rating_age: Option<i32>,
+    pub reason: String,
+    pub actor_type: String,
+    pub actor_id: String,
+}
+
+pub(crate) struct IdentityWriteOutcome {
+    pub old: media_items::Model,
+    pub saved: media_items::Model,
+    pub conflicts: Vec<(String, i32, Uuid, String)>,
+}
+
+/// The database half of an identity write, over `txn` so a caller can fold
+/// it into its own transaction (the provider switch).
+#[allow(
+    clippy::similar_names,
+    clippy::too_many_lines,
+    reason = "one transaction port of write_metadata and reclassify_after_refresh; TMDB, TVDB and IMDB ids"
+)]
+pub(crate) async fn write_identity_txn(
+    txn: &sea_orm::DatabaseTransaction,
+    item_id: Uuid,
+    write: &IdentityWrite,
+    now: UtcSeconds,
+) -> Result<Option<IdentityWriteOutcome>, mydia_db::DbError> {
+    let Some(row) = media_items::Entity::find_by_id(DbUuid(item_id))
+        .one(txn)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let old = row.clone();
+    let new_category = if write.reclassify && !row.category_override {
+        Some(classify(&row.r#type, write.metadata_json.as_deref()).to_owned())
+    } else {
+        row.category.clone()
+    };
+    let mut new_tmdb = write.tmdb_id;
+    let mut new_tvdb = write.tvdb_id;
+    let mut conflicts: Vec<(String, i32, Uuid, String)> = Vec::new();
+    if write.provider_ids == ProviderIdWrite::PreserveAndFill {
+        let xrefs = metadata_xrefs_in(write.metadata_json.as_deref());
+        // `Refresh.write_metadata/4`: the attrs carry the fetched provider id,
+        // then `ExternalIds.put_free_ids/3` fills every *absent* provider id
+        // with the metadata's free cross-reference, so a free cross-reference
+        // replaces a stored id of the other provider (an id another item owns
+        // is reported and left out).
+        for (provider, slot, xref) in [
+            ("tmdb", &mut new_tmdb, xrefs.0),
+            ("tvdb", &mut new_tvdb, xrefs.1),
+        ] {
+            if slot.is_some() {
+                continue;
+            }
+            let Some(id) = xref else {
+                continue;
+            };
+            let column = if provider == "tmdb" {
+                media_items::Column::TmdbId
+            } else {
+                media_items::Column::TvdbId
+            };
+            let owner = media_items::Entity::find()
+                .filter(media_items::Column::Type.eq(&old.r#type))
+                .filter(column.eq(id))
+                .filter(media_items::Column::Id.ne(old.id))
+                .one(txn)
+                .await?;
+            match owner {
+                None => *slot = Some(id),
+                Some(other) => {
+                    conflicts.push((provider.to_owned(), id, other.id.0, other.title.clone()));
+                }
+            }
+        }
+    }
+    let (new_tmdb, new_tvdb) = if write.provider_ids == ProviderIdWrite::PreserveAndFill {
+        (new_tmdb.or(old.tmdb_id), new_tvdb.or(old.tvdb_id))
+    } else {
+        (new_tmdb, new_tvdb)
+    };
+    let title = write.title.clone().unwrap_or_else(|| old.title.clone());
+    let mut am = row.into_active_model();
+    am.title = Set(title);
+    am.original_title = Set(write.original_title.clone());
+    am.year = Set(write.year);
+    // `Refresh.identity_attrs/1` writes `metadata.imdb_id` as is, a nil
+    // included.
+    am.imdb_id = Set(write.imdb_id.clone());
+    am.metadata = Set(write.metadata_json.clone());
+    am.tmdb_id = Set(new_tmdb);
+    am.tvdb_id = Set(new_tvdb);
+    if old.r#type == "tv_show"
+        && let Some(source) = &write.metadata_source
+    {
+        am.metadata_source = Set(Some(source.clone()));
+    }
+    if let Some(pinned) = write.metadata_source_pinned {
+        am.metadata_source_pinned = Set(pinned);
+    }
+    if write.clear_season_order {
+        am.season_order = Set(None);
+    }
+    am.content_rating_age = Set(write.content_rating_age);
+    am.category = Set(new_category);
+    am.updated_at = Set(now);
+    let saved = am.update(txn).await?;
+    Ok(Some(IdentityWriteOutcome {
+        old,
+        saved,
+        conflicts,
+    }))
+}
+
 impl Library {
-    /// `Refresh.write_metadata/5` plus `Refresh.reclassify_after_refresh/1`:
-    /// writes the refreshed provider fields and metadata, derives and stores
-    /// `content_rating_age`, reclassifies unless the category is overridden,
-    /// records the `media_item.updated` audit record and publishes
-    /// `ItemUpdated`.
-    #[allow(
-        clippy::too_many_lines,
-        clippy::similar_names,
-        reason = "one transaction + audit + event port of write_metadata and reclassify_after_refresh; TMDB, TVDB and IMDB ids"
-    )]
-    pub async fn apply_refreshed_metadata(
+    /// Publishes what an identity write did after its transaction committed:
+    /// duplicate-provider warnings, the `media_item.updated` audit record and
+    /// `ItemUpdated`. Returns the saved row.
+    pub(crate) fn publish_identity_write(
         &self,
-        item_id: Uuid,
-        update: RefreshedMetadata,
-    ) -> Result<(), LibraryError> {
-        let now = UtcSeconds::new(self.clock.now());
-        let update_for_txn = update.clone();
-        let xrefs = metadata_xrefs_in(update.metadata_json.as_deref());
-        let outcome = self
-            .db
-            .write_txn(move |txn| {
-                Box::pin(async move {
-                    let Some(row) = media_items::Entity::find_by_id(DbUuid(item_id))
-                        .one(txn)
-                        .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let old = row.clone();
-                    let new_category = if row.category_override {
-                        row.category.clone()
-                    } else {
-                        Some(
-                            classify(&row.r#type, update_for_txn.metadata_json.as_deref())
-                                .to_owned(),
-                        )
-                    };
-                    // `Refresh.write_metadata/4`: the attrs carry the fetched
-                    // provider id, then `ExternalIds.put_free_ids/3` fills every
-                    // *absent* provider id with the metadata's free
-                    // cross-reference, so a free cross-reference replaces a
-                    // stored id of the other provider (an id another item owns
-                    // is reported and left out). An attr that stays absent
-                    // leaves the stored column untouched.
-                    let mut new_tmdb = update_for_txn.tmdb_id;
-                    let mut new_tvdb = update_for_txn.tvdb_id;
-                    let mut conflicts: Vec<(String, i32, Uuid, String)> = Vec::new();
-                    for (provider, slot, xref) in [
-                        ("tmdb", &mut new_tmdb, xrefs.0),
-                        ("tvdb", &mut new_tvdb, xrefs.1),
-                    ] {
-                        if slot.is_some() {
-                            continue;
-                        }
-                        let Some(id) = xref else {
-                            continue;
-                        };
-                        let column = if provider == "tmdb" {
-                            media_items::Column::TmdbId
-                        } else {
-                            media_items::Column::TvdbId
-                        };
-                        let owner = media_items::Entity::find()
-                            .filter(media_items::Column::Type.eq(&old.r#type))
-                            .filter(column.eq(id))
-                            .filter(media_items::Column::Id.ne(old.id))
-                            .one(txn)
-                            .await?;
-                        match owner {
-                            None => *slot = Some(id),
-                            Some(other) => {
-                                conflicts.push((
-                                    provider.to_owned(),
-                                    id,
-                                    other.id.0,
-                                    other.title.clone(),
-                                ));
-                            }
-                        }
-                    }
-                    let new_tmdb = new_tmdb.or(old.tmdb_id);
-                    let new_tvdb = new_tvdb.or(old.tvdb_id);
-                    // `Refresh.identity_attrs/1` writes `metadata.imdb_id` as
-                    // is, a nil included.
-                    let new_imdb = update_for_txn.imdb_id.clone();
-                    let mut am = row.into_active_model();
-                    am.title = Set(update_for_txn.title.clone());
-                    am.original_title = Set(update_for_txn.original_title.clone());
-                    am.year = Set(update_for_txn.year);
-                    am.imdb_id = Set(new_imdb);
-                    am.metadata = Set(update_for_txn.metadata_json.clone());
-                    am.tmdb_id = Set(new_tmdb);
-                    am.tvdb_id = Set(new_tvdb);
-                    if old.r#type == "tv_show"
-                        && let Some(source) = &update_for_txn.metadata_source
-                    {
-                        am.metadata_source = Set(Some(source.clone()));
-                    }
-                    am.content_rating_age = Set(update_for_txn.content_rating_age);
-                    am.category = Set(new_category);
-                    am.updated_at = Set(now);
-                    let saved = am.update(txn).await?;
-                    Ok(Some((old, saved, conflicts)))
-                })
-            })
-            .await?;
-        let Some((old, saved, conflicts)) = outcome else {
-            return Err(LibraryError::NotFound);
-        };
+        outcome: IdentityWriteOutcome,
+        write: &IdentityWrite,
+    ) -> media_items::Model {
+        let IdentityWriteOutcome {
+            old,
+            saved,
+            conflicts,
+        } = outcome;
         for (provider, provider_id, owner_id, existing_title) in conflicts {
             tracing::warn!(
                 provider,
@@ -953,25 +1016,80 @@ impl Library {
         );
         put("year", json!(old.year), json!(saved.year));
         put("imdb_id", json!(old.imdb_id), json!(saved.imdb_id));
+        put("tmdb_id", json!(old.tmdb_id), json!(saved.tmdb_id));
+        put("tvdb_id", json!(old.tvdb_id), json!(saved.tvdb_id));
         put("category", json!(old.category), json!(saved.category));
         let mut metadata = Map::new();
         metadata.insert("title".into(), json!(saved.title));
         metadata.insert("media_type".into(), json!(saved.r#type));
-        metadata.insert("reason".into(), json!(update.reason));
+        metadata.insert("reason".into(), json!(write.reason));
         if !changes.is_empty() {
             metadata.insert("changes".into(), Value::Object(changes));
         }
         self.events.publish(ActivityRecord {
             category: "media".into(),
             kind: "media_item.updated".into(),
-            actor_type: Some(update.actor_type),
-            actor_id: Some(update.actor_id),
+            actor_type: Some(write.actor_type.clone()),
+            actor_id: Some(write.actor_id.clone()),
             resource_type: Some("media_item".into()),
             resource_id: Some(saved.id.0),
             severity: Severity::Info,
             metadata: Value::Object(metadata),
         });
         self.events.publish(ItemUpdated { id: saved.id.0 });
+        saved
+    }
+
+    /// [`write_identity_txn`] in its own transaction, followed by
+    /// [`Library::publish_identity_write`].
+    pub(crate) async fn write_identity_update(
+        &self,
+        item_id: Uuid,
+        write: IdentityWrite,
+    ) -> Result<media_items::Model, LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let write_for_txn = write.clone();
+        let outcome = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move { write_identity_txn(txn, item_id, &write_for_txn, now).await })
+            })
+            .await?;
+        let Some(outcome) = outcome else {
+            return Err(LibraryError::NotFound);
+        };
+        Ok(self.publish_identity_write(outcome, &write))
+    }
+
+    /// `Refresh.write_metadata/5` plus `Refresh.reclassify_after_refresh/1`:
+    /// writes the refreshed provider fields and metadata, derives and stores
+    /// `content_rating_age`, reclassifies unless the category is overridden,
+    /// records the `media_item.updated` audit record and publishes
+    /// `ItemUpdated`.
+    pub async fn apply_refreshed_metadata(
+        &self,
+        item_id: Uuid,
+        update: RefreshedMetadata,
+    ) -> Result<(), LibraryError> {
+        let write = IdentityWrite {
+            title: Some(update.title),
+            original_title: update.original_title,
+            year: update.year,
+            imdb_id: update.imdb_id,
+            metadata_json: update.metadata_json,
+            tmdb_id: update.tmdb_id,
+            tvdb_id: update.tvdb_id,
+            provider_ids: ProviderIdWrite::PreserveAndFill,
+            metadata_source: update.metadata_source,
+            metadata_source_pinned: None,
+            clear_season_order: false,
+            reclassify: true,
+            content_rating_age: update.content_rating_age,
+            reason: update.reason,
+            actor_type: update.actor_type,
+            actor_id: update.actor_id,
+        };
+        self.write_identity_update(item_id, write).await?;
         Ok(())
     }
 

@@ -18,6 +18,7 @@ mod episode_links;
 pub mod export;
 pub mod files;
 pub mod filter;
+pub mod fix_match;
 pub mod franchise;
 mod fs_identity;
 pub mod graphql;

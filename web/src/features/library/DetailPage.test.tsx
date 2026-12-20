@@ -1,8 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { clearFlash } from "../../components/Flash";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  clearFlash("info");
+  clearFlash("error");
+});
 
 const SHOW = "00000000-0000-4000-8000-00000000b001";
 
@@ -210,6 +215,7 @@ test("edit_controls_hidden_for_readonly", async () => {
   expect(document.querySelector("#media-monitor-toggle")).toBeNull();
   expect(screen.queryByRole("button", { name: /Unmonitor/ })).toBeNull();
   expect(document.getElementById("auto-search-button")).toBeNull();
+  expect(document.getElementById("fix-match-button")).toBeNull();
   expect(document.getElementById("season-2-auto-search")).toBeNull();
   expect(screen.queryByRole("button", { name: "Auto search" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Click to change category" })).toBeNull();
@@ -1043,6 +1049,179 @@ test("auto_search_controls_hidden_for_guest", async () => {
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   expect(document.getElementById("auto-search-button")).toBeNull();
+  expect(document.getElementById("fix-match-button")).toBeNull();
   expect(document.getElementById("season-2-auto-search")).toBeNull();
   expect(screen.queryByRole("button", { name: "Auto search" })).toBeNull();
+});
+
+test("fix_match_search_pick_and_confirm_adopts_and_flashes", async () => {
+  const results = [
+    {
+      provider_id: "11",
+      provider: "tmdb",
+      media_type: "tv_show",
+      title: "Long Show",
+      year: 2020,
+      poster_path: "/p.jpg",
+    },
+    {
+      provider_id: "33",
+      provider: "tmdb",
+      media_type: "tv_show",
+      title: "Other Show",
+      year: 2021,
+      poster_path: null,
+    },
+  ];
+  const calls = stubApi(
+    routes("admin", [detail(), detail({ title: "Other Show" })], {
+      [`GET /api/v1/media/${SHOW}/fix-match`]: {
+        body: { provider: "tmdb", current_provider_id: "11" },
+      },
+      [`POST /api/v1/media/${SHOW}/fix-match/search`]: {
+        body: { provider: "tmdb", results },
+      },
+      [`POST /api/v1/media/${SHOW}/fix-match/adopt`]: {
+        body: { id: SHOW, title: "Other Show", message: "Match changed to Other Show" },
+      },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("fix-match-button")!);
+  const searchButton = await screen.findByRole("button", { name: "Search" });
+  const dialog = screen.getByRole("dialog", { name: "Fix match" });
+  expect(within(dialog).getByText("Search TMDB for the title this really is.")).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "TVDB" })).toBeInTheDocument();
+
+  // The query starts at the stored (wrong) title; submit runs the search.
+  expect(within(dialog).getByPlaceholderText("Title")).toHaveValue("Long Show");
+  expect(within(dialog).getByPlaceholderText("Year")).toHaveValue("2020");
+  fireEvent.click(searchButton);
+  const current = await within(dialog).findByRole("button", { name: /Long Show/ });
+  expect(current).toBeDisabled();
+  expect(within(current).getByText("Current match")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/fix-match/search"))!.body).toEqual({
+    query: "Long Show",
+    year: "2020",
+    provider: "tmdb",
+  });
+
+  // Picking another result asks for confirmation and warns about the rebuild.
+  fireEvent.click(within(dialog).getByRole("button", { name: /Other Show/ }));
+  expect(
+    within(dialog).getByText("Change Long Show (2020) to Other Show (2021)?"),
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(/Episodes are rebuilt from TMDB\. Files go back to Import/),
+  ).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+  expect(await within(dialog).findByRole("button", { name: /Other Show/ })).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: /Other Show/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/fix-match/adopt"))).toBe(
+      true,
+    ),
+  );
+  expect(calls.find((c) => c.path.endsWith("/fix-match/adopt"))!.body).toEqual({
+    provider_id: "33",
+    provider: "tmdb",
+    candidate_provider: "tmdb",
+  });
+  expect(await screen.findByText("Match changed to Other Show")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fix match" })).toBeNull());
+  await waitFor(() =>
+    expect(
+      calls.filter((c) => c.method === "GET" && c.path === `/api/v1/library/items/${SHOW}`).length,
+    ).toBeGreaterThan(1),
+  );
+});
+
+test("fix_match_provider_toggle_searches_the_other_provider", async () => {
+  const calls = stubApi(
+    routes("admin", detail(), {
+      [`GET /api/v1/media/${SHOW}/fix-match`]: {
+        body: { provider: "tmdb", current_provider_id: "11" },
+      },
+      [`POST /api/v1/media/${SHOW}/fix-match/search`]: {
+        body: {
+          provider: "tvdb",
+          results: [
+            {
+              provider_id: "22",
+              provider: "tvdb",
+              media_type: "tv_show",
+              title: "Other Show",
+              year: 2021,
+              poster_path: null,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("fix-match-button")!);
+  const toggle = await screen.findByRole("button", { name: "TVDB" });
+  const dialog = screen.getByRole("dialog", { name: "Fix match" });
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/fix-match/search"))).toBe(
+      true,
+    ),
+  );
+  // The toggle clears the old provider's results and re-searches immediately.
+  expect(calls.find((c) => c.path.endsWith("/fix-match/search"))!.body).toEqual({
+    query: "Long Show",
+    year: "2020",
+    provider: "tvdb",
+  });
+  expect(within(dialog).getByText("Search TVDB for the title this really is.")).toBeInTheDocument();
+  expect(await within(dialog).findByRole("button", { name: /TVDB ID 22/ })).toBeInTheDocument();
+});
+
+test("fix_match_adopt_conflict_flashes_the_server_message", async () => {
+  stubApi(
+    routes("admin", detail(), {
+      [`GET /api/v1/media/${SHOW}/fix-match`]: {
+        body: { provider: "tmdb", current_provider_id: "11" },
+      },
+      [`POST /api/v1/media/${SHOW}/fix-match/search`]: {
+        body: {
+          provider: "tmdb",
+          results: [
+            {
+              provider_id: "33",
+              provider: "tmdb",
+              media_type: "tv_show",
+              title: "Other Show",
+              year: 2021,
+              poster_path: null,
+            },
+          ],
+        },
+      },
+      [`POST /api/v1/media/${SHOW}/fix-match/adopt`]: {
+        status: 409,
+        body: {
+          error:
+            'Other Show is already in your library. Use "Not this show" on the files to move them there.',
+        },
+      },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("fix-match-button")!);
+  const search = await screen.findByRole("button", { name: "Search" });
+  const dialog = screen.getByRole("dialog", { name: "Fix match" });
+  fireEvent.click(search);
+  fireEvent.click(await within(dialog).findByRole("button", { name: /Other Show/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    'Other Show is already in your library. Use "Not this show" on the files to move them there.',
+  );
+  expect(screen.queryByRole("dialog", { name: "Fix match" })).toBeNull();
 });

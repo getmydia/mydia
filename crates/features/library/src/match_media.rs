@@ -76,7 +76,7 @@ fn actor_id(p: &Principal) -> String {
     }
 }
 
-fn min_age(rating: Option<&str>) -> Option<i32> {
+pub(crate) fn min_age(rating: Option<&str>) -> Option<i32> {
     let raw = rating?;
     let normalized = raw.trim().to_uppercase();
     if normalized.is_empty() {
