@@ -5,6 +5,7 @@ pub mod error_tracker;
 mod features;
 pub mod graphql;
 pub mod logging;
+pub mod service;
 pub mod shell;
 pub mod spa;
 

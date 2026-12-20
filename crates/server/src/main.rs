@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use mydia_config::LoadOptions;
 use mydia_http::merged_openapi;
-use mydia_server::cli::{CliFailure, PluginCommand, UserCommand};
+use mydia_server::cli::{CliFailure, PluginCommand, ServiceCommand, UserCommand};
 use mydia_server::{features, run};
 
 #[derive(Parser)]
@@ -23,6 +23,10 @@ struct Cli {
     /// Data root for this invocation (sets `MYDIA_DATA_DIR`).
     #[arg(long = "data-dir", value_name = "PATH", global = true)]
     data_dir: Option<PathBuf>,
+    /// Run as a Windows service (used by the Service Control Manager).
+    #[cfg(windows)]
+    #[arg(long = "windows-service", hide = true, global = true)]
+    windows_service: bool,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -42,6 +46,11 @@ enum Command {
     Plugin {
         #[command(subcommand)]
         command: PluginCommand,
+    },
+    /// Manage the OS service (`mydia service install|uninstall|start|stop`).
+    Service {
+        #[command(subcommand)]
+        command: ServiceCommand,
     },
 }
 
@@ -93,8 +102,37 @@ fn cli_exit(result: Result<(), CliFailure>) -> ExitCode {
     }
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn init_logging() {
+    let env: std::collections::HashMap<_, _> = std::env::vars().collect();
+    let filter = mydia_server::logging::log_filter_for(&env);
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
+        .init();
+}
+
+fn build_runtime() -> Result<tokio::runtime::Runtime, ExitCode> {
+    tokio::runtime::Runtime::new().map_err(|error| {
+        eprintln!("error: cannot start the async runtime: {error}");
+        ExitCode::FAILURE
+    })
+}
+
+fn main() -> ExitCode {
+    // The SCM starts the service with `--windows-service`; start the service
+    // dispatcher before clap parses or a tokio runtime exists.
+    #[cfg(windows)]
+    if std::env::args_os()
+        .skip(1)
+        .any(|argument| argument == "--windows-service")
+    {
+        return match mydia_server::service::start_windows_service_dispatcher(windows_service_main) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("error: cannot run as a Windows service: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let cli = Cli::parse();
     match cli.command.unwrap_or(Command::Serve) {
         Command::Openapi => match serde_json::to_string_pretty(&merged_openapi(&features())) {
@@ -107,39 +145,129 @@ async fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Service { command } => {
+            let opts = load_options(cli.config, cli.data_dir);
+            cli_exit(mydia_server::cli::run_service_command(opts, command))
+        }
         Command::User { command } => {
             let opts = load_options(cli.config, cli.data_dir);
-            cli_exit(mydia_server::cli::run_user_command(opts, command).await)
+            let runtime = match build_runtime() {
+                Ok(runtime) => runtime,
+                Err(code) => return code,
+            };
+            cli_exit(runtime.block_on(mydia_server::cli::run_user_command(opts, command)))
         }
         Command::Plugin { command } => {
             let opts = load_options(cli.config, cli.data_dir);
-            cli_exit(mydia_server::cli::run_plugin_command(opts, command).await)
+            let runtime = match build_runtime() {
+                Ok(runtime) => runtime,
+                Err(code) => return code,
+            };
+            cli_exit(runtime.block_on(mydia_server::cli::run_plugin_command(opts, command)))
         }
         Command::Serve => {
-            let env: std::collections::HashMap<_, _> = std::env::vars().collect();
-            let filter = mydia_server::logging::log_filter_for(&env);
-            tracing_subscriber::fmt()
-                .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
-                .init();
-            let opts = load_options(cli.config, cli.data_dir);
-            match run(opts, shutdown_signal()).await {
-                Ok(server) => match server.handle.await {
-                    Ok(Ok(())) => ExitCode::SUCCESS,
-                    Ok(Err(err)) => {
-                        eprintln!("error: server failed: {err}");
-                        ExitCode::FAILURE
-                    }
-                    Err(err) => {
-                        eprintln!("error: server task failed: {err}");
-                        ExitCode::FAILURE
-                    }
-                },
-                Err(err) => {
-                    eprintln!("error: {err}");
-                    ExitCode::FAILURE
-                }
+            #[cfg(windows)]
+            if cli.windows_service {
+                eprintln!(
+                    "error: --windows-service is only used by the Windows service dispatcher"
+                );
+                return ExitCode::FAILURE;
             }
+            init_logging();
+            let opts = load_options(cli.config, cli.data_dir);
+            let runtime = match build_runtime() {
+                Ok(runtime) => runtime,
+                Err(code) => return code,
+            };
+            runtime.block_on(async move {
+                match run(opts, shutdown_signal()).await {
+                    Ok(server) => match server.handle.await {
+                        Ok(Ok(())) => ExitCode::SUCCESS,
+                        Ok(Err(err)) => {
+                            eprintln!("error: server failed: {err}");
+                            ExitCode::FAILURE
+                        }
+                        Err(err) => {
+                            eprintln!("error: server task failed: {err}");
+                            ExitCode::FAILURE
+                        }
+                    },
+                    Err(err) => {
+                        eprintln!("error: {err}");
+                        ExitCode::FAILURE
+                    }
+                }
+            })
         }
+    }
+}
+
+/// Enters the `serve` path for the Windows service dispatcher and reports
+/// `StartPending`, `Running`, `StopPending` and `Stopped` to the Service
+/// Control Manager. `Stop` and `Shutdown` controls trigger the server's
+/// shutdown future.
+#[cfg(windows)]
+fn windows_service_main(_arguments: Vec<std::ffi::OsString>) {
+    let cli = match Cli::try_parse_from(std::env::args_os()) {
+        Ok(cli) => cli,
+        Err(error) => {
+            eprintln!("error: cannot parse the service arguments: {error}");
+            return;
+        }
+    };
+    init_logging();
+    let opts = load_options(cli.config, cli.data_dir);
+    let Ok(runtime) = build_runtime() else {
+        return;
+    };
+    if let Err(error) = runtime.block_on(serve_windows_service(opts)) {
+        eprintln!("error: mydia service: {error}");
+    }
+}
+
+#[cfg(windows)]
+async fn serve_windows_service(opts: LoadOptions) -> Result<(), String> {
+    let (shutdown_tx, mut shutdown_rx) = tokio::sync::watch::channel(false);
+    let status = mydia_server::service::WindowsServiceStatus::register(move || {
+        let _ = shutdown_tx.send(true);
+    })?;
+    status.start_pending()?;
+    let shutdown = {
+        let mut rx = shutdown_rx.clone();
+        async move { while !*rx.borrow() && rx.changed().await.is_ok() {} }
+    };
+    let server = match run(opts, shutdown).await {
+        Ok(server) => server,
+        Err(error) => {
+            let _ = status.stopped();
+            return Err(error.to_string());
+        }
+    };
+    status.running()?;
+    let mut handle = server.handle;
+    let stop_requested =
+        async { while !*shutdown_rx.borrow() && shutdown_rx.changed().await.is_ok() {} };
+    tokio::pin!(stop_requested);
+    tokio::select! {
+        () = &mut stop_requested => {
+            status.stop_pending()?;
+        }
+        result = &mut handle => {
+            let _ = status.stopped();
+            return server_exit(result);
+        }
+    }
+    let result = handle.await;
+    status.stopped()?;
+    server_exit(result)
+}
+
+#[cfg(windows)]
+fn server_exit(result: Result<std::io::Result<()>, tokio::task::JoinError>) -> Result<(), String> {
+    match result {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(format!("server failed: {error}")),
+        Err(error) => Err(format!("server task failed: {error}")),
     }
 }
 
@@ -192,5 +320,50 @@ mod tests {
             opts.env.get("MYDIA_DATA_DIR").cloned(),
             std::env::var("MYDIA_DATA_DIR").ok()
         );
+    }
+
+    #[test]
+    fn service_subcommands_parse() {
+        for (name, expected) in [
+            ("install", ServiceCommand::Install),
+            ("uninstall", ServiceCommand::Uninstall),
+            ("start", ServiceCommand::Start),
+            ("stop", ServiceCommand::Stop),
+        ] {
+            let cli = Cli::try_parse_from(["mydia", "service", name]).unwrap();
+            assert!(
+                matches!(cli.command, Some(Command::Service { command }) if command == expected),
+                "service {name}"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_service_flag_is_global_and_hidden() {
+        for args in [
+            vec![
+                "mydia",
+                "--windows-service",
+                "serve",
+                "--data-dir",
+                "/srv/mydia",
+                "--config",
+                "/etc/mydia.yml",
+            ],
+            vec![
+                "mydia",
+                "--data-dir",
+                "/srv/mydia",
+                "--config",
+                "/etc/mydia.yml",
+                "--windows-service",
+                "serve",
+            ],
+        ] {
+            let cli = Cli::try_parse_from(args).unwrap();
+            assert!(cli.windows_service);
+            assert!(matches!(cli.command, Some(Command::Serve)));
+        }
     }
 }

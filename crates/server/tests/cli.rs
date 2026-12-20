@@ -493,3 +493,42 @@ async fn plugin_install_and_mydia_cli_alias() {
     assert!(out.contains("✓ User created successfully"), "{out}");
     let _ = Path::new(".");
 }
+
+/// `mydia service` parses every subcommand on every platform. On platforms
+/// other than macOS and Windows each subcommand explains that service
+/// management is unsupported and exits non-zero without booting the database.
+#[test]
+fn service_subcommands_parse_and_unsupported_platform_explains() {
+    for subcommand in ["install", "uninstall", "start", "stop"] {
+        let assert = Command::cargo_bin("mydia")
+            .unwrap()
+            .env_clear()
+            .args(["service", subcommand, "--help"])
+            .assert()
+            .success();
+        let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+        assert!(
+            out.contains("Usage:") && out.contains(&format!("service {subcommand}")),
+            "service {subcommand} --help: {out}"
+        );
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    for subcommand in ["install", "uninstall", "start", "stop"] {
+        let assert = Command::cargo_bin("mydia")
+            .unwrap()
+            .env_clear()
+            .args(["service", subcommand])
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+        assert!(
+            stderr.contains("Service management is supported on macOS and Windows only"),
+            "service {subcommand}: {stderr}"
+        );
+        assert!(
+            !stderr.contains("error: configuration"),
+            "service {subcommand} must not boot the database: {stderr}"
+        );
+    }
+}

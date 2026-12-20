@@ -83,6 +83,9 @@ uuid.workspace = true
 [lints]
 workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+
 [[test]]
 name = "integration"
 path = "tests/main.rs"

@@ -78,6 +78,19 @@ pub enum PluginCommand {
     },
 }
 
+/// The `service` subcommands (`mydia service install|uninstall|start|stop`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
+pub enum ServiceCommand {
+    /// Install and start the OS service for this binary.
+    Install,
+    /// Stop and remove the installed OS service.
+    Uninstall,
+    /// Start the installed OS service.
+    Start,
+    /// Stop the running OS service.
+    Stop,
+}
+
 /// Why a CLI command failed.
 #[derive(Debug)]
 pub enum CliFailure {
@@ -211,6 +224,31 @@ fn require_password_length(password: &str) -> Result<(), CliFailure> {
         return Err(CliFailure::Reported);
     }
     Ok(())
+}
+
+/// Runs one `mydia service` subcommand. Unlike the `user` and `plugin`
+/// commands it does not boot the database, run migrations or hold the data
+/// directory lock: it only resolves the data root and an absolute config path
+/// for the service it registers.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "the CLI entry point takes LoadOptions by value, like run_user_command and run_plugin_command"
+)]
+pub fn run_service_command(opts: LoadOptions, command: ServiceCommand) -> Result<(), CliFailure> {
+    let data_root = mydia_config::data_root(&opts.env);
+    let config_file = absolute_config_path(&opts.config_file);
+    crate::service::run(&opts, &data_root, &config_file, command)
+}
+
+/// The config path a service launches with: a relative path is made absolute
+/// against the current working directory (whether or not the file exists), so
+/// the service does not depend on its working directory.
+fn absolute_config_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path))
+    }
 }
 
 /// Runs one `mydia user` subcommand.
@@ -525,6 +563,12 @@ async fn install_plugin(
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
     use clap::CommandFactory as _;
 
     use super::*;
@@ -533,6 +577,17 @@ mod tests {
     struct Probe {
         #[command(subcommand)]
         command: UserCommand,
+    }
+
+    #[test]
+    fn service_config_path_is_made_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let absolute = cwd.join("mydia.yml");
+        assert_eq!(absolute_config_path(&absolute), absolute);
+        assert_eq!(
+            absolute_config_path(Path::new("config/config.yml")),
+            cwd.join("config/config.yml")
+        );
     }
 
     #[test]
