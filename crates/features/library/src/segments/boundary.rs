@@ -26,8 +26,8 @@ pub async fn refine_end(tools: &Tools, path: &Path, end_ms: i64) -> i64 {
     let out = std::env::temp_dir().join(format!("mydia_bd_{}.txt", uuid::Uuid::new_v4().simple()));
     let filter = format!(
         "blackdetect=d={MIN_BLACK_DURATION}:pic_th={PICTURE_THRESHOLD},\
-         metadata=mode=print:key=lavfi.black_start:file='{}'",
-        out.display()
+         metadata=mode=print:key=lavfi.black_start:file={}",
+        filter_value(&mydia_core::paths::to_stored(&out))
     );
     let args: Vec<OsString> = vec![
         "-nostdin".into(),
@@ -54,6 +54,14 @@ pub async fn refine_end(tools: &Tools, path: &Path, end_ms: i64) -> i64 {
             end_ms
         }
     }
+}
+
+/// `value` quoted for a filtergraph option: the option parser still splits
+/// on `:` and unescapes `\\` inside the quotes (a Windows drive), and a `'`
+/// leaves the quotes as an escaped quote for both levels.
+fn filter_value(value: &str) -> String {
+    let inner = value.replace('\\', "\\\\").replace(':', "\\:");
+    format!("'{}'", inner.replace('\'', "'\\\\\\''"))
 }
 
 #[allow(
@@ -109,5 +117,12 @@ mod tests {
         assert_eq!(parse_black_intervals(log, 80_000), vec![82_500, 84_040]);
         assert_eq!(pick_end(&[82_500, 84_040], 1), 84_040);
         assert_eq!(pick_end(&[], 7), 7);
+    }
+
+    #[test]
+    fn filter_values_escape_drives_and_quotes() {
+        assert_eq!(filter_value("/tmp/a.txt"), "'/tmp/a.txt'");
+        assert_eq!(filter_value("C:/Temp/a.txt"), r"'C\:/Temp/a.txt'");
+        assert_eq!(filter_value("C:/O'Brien/a"), r"'C\:/O'\\\''Brien/a'");
     }
 }

@@ -119,11 +119,10 @@ async fn lists_files_maps_paths_and_reads_record_fields() {
         let mapped = importer.map_path("/remote/downloads/bh-1").await;
         assert_eq!(
             mapped,
-            test_root
-                .path()
-                .join("completed/bh-1")
-                .display()
-                .to_string()
+            format!(
+                "{}/bh-1",
+                mydia_core::paths::to_stored(&test_root.path().join("completed"))
+            )
         );
     }
 }
@@ -245,7 +244,7 @@ async fn records_success_failure_and_metadata_updates() {
         );
         assert_eq!(
             updated.path_mapping_local_prefix.as_deref(),
-            Some(root_str.as_str())
+            Some(mydia_core::paths::to_stored(root).as_str())
         );
         assert_eq!(
             updated.path_mapping_searched_at.map(UtcSeconds::get),

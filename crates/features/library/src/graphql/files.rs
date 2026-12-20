@@ -128,7 +128,7 @@ impl MediaFile {
     /// Absolute directory containing the file
     async fn directory(&self) -> Option<String> {
         let path = absolute_path(self.root.as_deref(), self.row.relative_path.as_deref())?;
-        Some(path.parent()?.to_string_lossy().into_owned())
+        Some(mydia_core::paths::to_stored(path.parent()?))
     }
 
     /// Container format (e.g. mkv, mp4)

@@ -152,22 +152,15 @@ pub fn destination_path(
     }
 }
 
-/// Whether two local paths refer to the same inode (`FileMove.same_file?/2`).
-#[cfg(unix)]
+/// Whether two local paths refer to the same file (`FileMove.same_file?/2`).
 pub async fn same_file(a: &str, b: &str) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    let Ok(ma) = tokio::fs::metadata(a).await else {
-        return false;
-    };
-    let Ok(mb) = tokio::fs::metadata(b).await else {
-        return false;
-    };
-    ma.dev() == mb.dev() && ma.ino() == mb.ino()
-}
-
-#[cfg(not(unix))]
-pub async fn same_file(_a: &str, _b: &str) -> bool {
-    false
+    let (a, b) = (
+        mydia_core::paths::to_native(a),
+        mydia_core::paths::to_native(b),
+    );
+    tokio::task::spawn_blocking(move || crate::fs_identity::same_file(&a, &b))
+        .await
+        .unwrap_or(false)
 }
 
 /// Places a file at `dest` from `source` (`FileOrganizer.place_file/3`).
@@ -378,24 +371,15 @@ async fn atomic_copy_local(source: &str, dest: &str) -> Result<(), String> {
     result
 }
 
-#[cfg(unix)]
+/// Whether `source` and the directory `dest` goes into share a filesystem.
 async fn same_filesystem(source: &str, dest: &str) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    let Ok(m1) = tokio::fs::metadata(source).await else {
-        return false;
-    };
     let Some(parent) = Path::new(dest).parent() else {
         return false;
     };
-    let Ok(m2) = tokio::fs::metadata(parent).await else {
-        return false;
-    };
-    m1.dev() == m2.dev()
-}
-
-#[cfg(not(unix))]
-async fn same_filesystem(_source: &str, _dest: &str) -> bool {
-    false
+    let (source, parent) = (mydia_core::paths::to_native(source), parent.to_owned());
+    tokio::task::spawn_blocking(move || crate::fs_identity::same_volume(&source, &parent))
+        .await
+        .unwrap_or(false)
 }
 
 impl Library {

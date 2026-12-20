@@ -225,6 +225,8 @@ impl Source {
 
     /// A local file by absolute path (`Storage.at/1` on a local path).
     pub fn local_file(path: &str) -> Self {
+        let stored = mydia_core::paths::to_stored(std::path::Path::new(path));
+        let path = stored.as_str();
         let (dir, base) = match path.rfind('/') {
             Some(0) => ("/", &path[1..]),
             Some(i) => (&path[..i], &path[i + 1..]),
@@ -240,7 +242,7 @@ impl Source {
     /// The local path, `None` for an object.
     pub fn local_path(&self) -> Option<PathBuf> {
         match &self.location {
-            Location::Local { .. } => Some(PathBuf::from(&self.path)),
+            Location::Local { .. } => Some(mydia_core::paths::to_native(&self.path)),
             Location::S3 { .. } => None,
         }
     }

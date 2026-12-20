@@ -598,7 +598,10 @@ async fn path_mapping_suggestions_and_backfill_job() {
             updated.path_mapping_remote_prefix.as_deref(),
             Some("/remote/downloads/complete")
         );
-        let expected_local = format!("{}/downloads/complete", root.path().display());
+        let expected_local = format!(
+            "{}/downloads/complete",
+            mydia_core::paths::to_stored(root.path())
+        );
         assert_eq!(
             updated.path_mapping_local_prefix.as_deref(),
             Some(expected_local.as_str())

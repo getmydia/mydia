@@ -128,6 +128,8 @@ pub fn load_or_create_keypair(path: &Path) -> io::Result<[u8; 32]> {
     let key = iroh::SecretKey::generate().to_bytes();
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
+    // SIMPLIFIED(remote_access): Windows has no mode bits; the keypair is
+    // created with the default ACL. A full port sets an owner-only ACL.
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     match options.open(path) {

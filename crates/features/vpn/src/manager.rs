@@ -127,7 +127,15 @@ impl Manager {
             Ok((mut vpn_config, expected_hash)) => {
                 let mut warnings = vpn_config.warnings.clone();
                 let env = config.env_snapshot();
-                if let Err(error) = settings_file::write(&vpn_config, &env) {
+                // SIMPLIFIED(vpn): gluetun runs only in the Linux container, so
+                // off Linux the settings file is never written (Elixir has no
+                // native builds). A native VPN needs its own runtime.
+                let written = if cfg!(target_os = "linux") {
+                    settings_file::write(&vpn_config, &env).map(drop)
+                } else {
+                    Ok(())
+                };
+                if let Err(error) = written {
                     let posix = match &error {
                         SettingsWriteError::Write { posix } => posix.clone(),
                         SettingsWriteError::Render(render) => render.to_string(),
@@ -281,6 +289,7 @@ mod tests {
     )]
 
     use super::*;
+    #[cfg(target_os = "linux")]
     use crate::settings_file;
     use mydia_config::{LoadOptions, load};
     use mydia_db::Backend;
@@ -300,6 +309,7 @@ mod tests {
         (ConfigHandle::new(cfg, opts), db)
     }
 
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn disabled_vpn_writes_the_off_settings_file_and_does_not_start_a_gate() {
         reset_current();
@@ -329,6 +339,31 @@ mod tests {
         reset_current();
     }
 
+    // Off Linux there is no gluetun: apply() leaves the filesystem alone.
+    #[cfg(not(target_os = "linux"))]
+    #[tokio::test]
+    async fn off_linux_apply_writes_no_gluetun_settings_file() {
+        reset_current();
+        vpn::reset();
+        status::reset();
+        let dir = tempfile::tempdir().unwrap();
+        let (handle, _db) = handle(&[]).await;
+        let mut manager = Manager::new(
+            handle,
+            EventBus::new(16),
+            ManagerOptions {
+                gluetun_dir: Some(dir.path().join("gluetun")),
+                ..ManagerOptions::default()
+            },
+        );
+        manager.apply();
+        assert!(!current().unwrap().enabled);
+        assert!(!dir.path().join("gluetun").exists());
+        manager.shutdown();
+        reset_current();
+    }
+
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn enabled_vpn_writes_settings_expected_hash_and_restart_key() {
         reset_current();

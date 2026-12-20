@@ -257,7 +257,7 @@ async fn relay_search_and_download_through_graphql() {
         assert_eq!(rows[0].provider, "relay");
         assert_eq!(rows[0].origin, "provider");
         assert_eq!(rows[0].id.0, row_id);
-        assert_eq!(rows[0].file_path, path.to_str().unwrap());
+        assert_eq!(rows[0].file_path, mydia_core::paths::to_stored(&path));
 
         // The same candidate again returns the stored row.
         let again = env.gql(Some(&user), &download(file, &token)).await;

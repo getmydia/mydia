@@ -17,22 +17,23 @@ pub fn normalize(path: &str) -> String {
             .unwrap_or_else(|_| PathBuf::from("/"))
             .join(p)
     };
-    let mut stack: Vec<std::ffi::OsString> = Vec::new();
+    // A Windows drive or share prefix is kept (and `..` never removes it);
+    // the result is a stored path: `/a/b`, or `C:/a/b` on Windows.
+    let mut prefix = String::new();
+    let mut stack: Vec<String> = Vec::new();
     for comp in abs.components() {
         match comp {
-            Component::Prefix(prefix) => stack.push(prefix.as_os_str().to_owned()),
+            Component::Prefix(p) => {
+                prefix = mydia_core::paths::to_stored(Path::new(p.as_os_str()));
+            }
             Component::RootDir | Component::CurDir => {}
             Component::ParentDir => {
                 stack.pop();
             }
-            Component::Normal(part) => stack.push(part.to_owned()),
+            Component::Normal(part) => stack.push(part.to_string_lossy().into_owned()),
         }
     }
-    let mut out = PathBuf::from("/");
-    for part in stack {
-        out.push(part);
-    }
-    out.to_string_lossy().into_owned()
+    format!("{prefix}/{}", stack.join("/"))
 }
 
 /// True when `path` sits strictly below `root`. A path is never inside itself
@@ -70,10 +71,7 @@ pub fn join_storage(root: &str, rel: &str) -> String {
             format!("{r}/{rel}")
         }
     } else {
-        Path::new(root)
-            .join(rel.trim_start_matches('/'))
-            .to_string_lossy()
-            .into_owned()
+        mydia_core::paths::absolute(root, rel)
     }
 }
 
@@ -89,9 +87,12 @@ pub fn relative_to(path: &str, root: &str) -> String {
     }
     let norm_path = normalize(path);
     let norm_root = normalize(root);
-    Path::new(&norm_path)
-        .strip_prefix(&norm_root)
-        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned())
+    let rel = mydia_core::paths::relative(&norm_path, &norm_root);
+    if rel == norm_path {
+        path.to_owned()
+    } else {
+        rel
+    }
 }
 
 /// Removes `dir` if empty, then its parent, stopping at `root`
@@ -115,6 +116,6 @@ pub async fn prune_empty(dir: &str, root: &str) {
         let Some(parent) = Path::new(&current).parent() else {
             break;
         };
-        current = parent.to_string_lossy().into_owned();
+        current = mydia_core::paths::to_stored(parent);
     }
 }

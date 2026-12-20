@@ -1230,11 +1230,45 @@ fn jobs_to_library(error: JobsError) -> LibraryError {
 }
 
 fn local_node_name() -> String {
-    std::env::var("HOSTNAME")
-        .ok()
-        .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+    node_name_from(std::env::var("HOSTNAME").ok())
+}
+
+/// The node name from `HOSTNAME` (`env`), else the machine's host name, else
+/// `mydia`.
+fn node_name_from(env: Option<String>) -> String {
+    env.or_else(machine_name)
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty() && !s.contains(char::is_whitespace))
         .unwrap_or_else(|| "mydia".to_owned())
+}
+
+#[cfg(target_os = "linux")]
+fn machine_name() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn machine_name() -> Option<String> {
+    hostname::get()
+        .ok()
+        .map(|name| name.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod node_name_tests {
+    use super::node_name_from;
+
+    #[test]
+    fn node_name_prefers_the_environment() {
+        assert_eq!(node_name_from(Some(" box-1 \n".to_owned())), "box-1");
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn node_name_is_machine_name_off_linux() {
+        let machine = hostname::get().unwrap();
+        assert_eq!(node_name_from(None), machine.to_string_lossy().trim());
+    }
 }

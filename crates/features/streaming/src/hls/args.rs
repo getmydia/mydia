@@ -322,10 +322,24 @@ pub fn hls(
     args.extend(["-hls_list_size", "0", "-start_number"].map(OsString::from));
     args.push(start_number.to_string().into());
     args.extend(["-hls_flags", "temp_file", "-hls_segment_filename"].map(OsString::from));
-    args.push(dir.join("segment_%05d.ts").into_os_string());
+    args.push(output_file(dir, "segment_%05d.ts"));
     args.extend(["-progress", "pipe:1", "-loglevel", "info"].map(OsString::from));
-    args.push(dir.join("index.m3u8").into_os_string());
+    args.push(output_file(dir, "index.m3u8"));
     args
+}
+
+/// An ffmpeg output path in the session directory. On Windows it is written
+/// with `/` (which ffmpeg accepts), so the arguments are the same on every
+/// OS; elsewhere the directory's bytes are kept as they are.
+fn output_file(dir: &Path, name: &str) -> OsString {
+    #[cfg(windows)]
+    {
+        format!("{}/{name}", mydia_core::paths::to_stored(dir)).into()
+    }
+    #[cfg(not(windows))]
+    {
+        dir.join(name).into_os_string()
+    }
 }
 
 fn strings(args: &[&str]) -> Vec<String> {

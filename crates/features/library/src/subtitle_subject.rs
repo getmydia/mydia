@@ -9,7 +9,6 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
 use crate::entities::{episodes, media_files, media_items};
-use crate::files::absolute_path;
 use crate::ranking::{self, Ranked};
 use crate::{Library, LibraryError, PlayableFile};
 
@@ -144,9 +143,8 @@ impl Library {
                     Some(root) if root.starts_with("s3://") => {
                         crate::maintenance::dirs::join_storage(root, rel)
                     }
-                    _ => absolute_path(root, Some(rel))?
-                        .to_string_lossy()
-                        .into_owned(),
+                    Some(root) => mydia_core::paths::absolute(root, rel),
+                    None => return None,
                 };
                 let parent = path.rsplit_once('/').map_or("", |(p, _)| p);
                 (parent == target).then(|| SiblingFile {

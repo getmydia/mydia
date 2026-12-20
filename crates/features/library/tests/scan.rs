@@ -589,10 +589,7 @@ async fn scan_reconciles_sidecar_subtitles_through_the_library_service() {
         assert_eq!(calls[0].entries[0].name, "Movie.en.srt");
         assert_eq!(
             calls[0].entries[0].path,
-            e.root
-                .path()
-                .join("Movie (2010)/Movie.en.srt")
-                .to_string_lossy()
+            mydia_core::paths::to_stored(&e.root.path().join("Movie (2010)/Movie.en.srt"))
         );
         assert_eq!(calls[0].entries[0].content.as_deref(), Some(&[0u8; 20][..]));
     }

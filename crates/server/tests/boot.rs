@@ -384,13 +384,6 @@ async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
 
 #[tokio::test]
 async fn https_listener_serves_the_self_signed_certificate() {
-    if std::process::Command::new("openssl")
-        .arg("version")
-        .output()
-        .is_err()
-    {
-        return;
-    }
     let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
     let (server, stop) = start(&db).await;
     let https_addr = server

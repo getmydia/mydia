@@ -4,7 +4,7 @@
 //! and hosted artwork files (`PosterStore.path_for/1`).
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
@@ -245,7 +245,9 @@ pub(crate) fn absolute_path(root: Option<&str>, relative: Option<&str>) -> Optio
     if root.starts_with("s3://") {
         return None;
     }
-    Some(Path::new(root).join(relative.trim_start_matches('/')))
+    Some(mydia_core::paths::to_native(&mydia_core::paths::absolute(
+        root, relative,
+    )))
 }
 
 /// Builds a [`PlayableFile`] from its row and library root, with the mtime
@@ -441,6 +443,15 @@ mod tests {
         assert_eq!(hdr_display(Some("hdr10_plus"), None), Some("HDR10+"));
         assert_eq!(hdr_display(Some("hlg"), None), Some("HLG"));
         assert_eq!(hdr_display(None, None), None);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn absolute_path_keeps_foreign_root_on_windows() {
+        assert_eq!(
+            absolute_path(Some("/media/tv"), Some("/Show/a.mkv")),
+            Some(PathBuf::from(r"\media\tv\Show\a.mkv"))
+        );
     }
 
     #[test]

@@ -845,7 +845,7 @@ impl Library {
     /// library path; S3 roots are skipped.
     async fn trash_roots(&self) -> Result<Vec<String>, LibraryError> {
         match self.trash_dir() {
-            Some(dir) if !dir.as_os_str().is_empty() => Ok(vec![dir.display().to_string()]),
+            Some(dir) if !dir.as_os_str().is_empty() => Ok(vec![mydia_core::paths::to_stored(dir)]),
             _ => {
                 let all = match &self.paths {
                     Some(paths) => paths

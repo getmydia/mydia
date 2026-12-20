@@ -424,28 +424,17 @@ async fn same_device_for_move(source: &str, target_root: &str) -> bool {
     if is_s3_path(source) || is_s3_path(target_root) {
         return false;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        let Ok(ma) = tokio::fs::metadata(source).await else {
-            return false;
+    let mut cur = Path::new(target_root);
+    while !tokio::fs::try_exists(cur).await.unwrap_or(false) {
+        let Some(p) = cur.parent() else {
+            break;
         };
-        let mut cur = Path::new(target_root);
-        while !tokio::fs::try_exists(cur).await.unwrap_or(false) {
-            let Some(p) = cur.parent() else {
-                break;
-            };
-            cur = p;
-        }
-        let Ok(mb) = tokio::fs::metadata(cur).await else {
-            return false;
-        };
-        ma.dev() == mb.dev()
+        cur = p;
     }
-    #[cfg(not(unix))]
-    {
-        false
-    }
+    let (source, cur) = (Path::new(source).to_owned(), cur.to_owned());
+    tokio::task::spawn_blocking(move || crate::fs_identity::same_volume(&source, &cur))
+        .await
+        .unwrap_or(false)
 }
 
 /// Computes deduplicated non-nested folders owning `files` (`ItemFolders.folders_for/1`).

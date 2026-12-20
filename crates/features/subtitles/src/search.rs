@@ -651,7 +651,7 @@ pub(crate) fn destination(media: &str, language: &str, format: &str) -> String {
 /// `MediaFile.storage_path/1` for a subtitle subject's file.
 pub(crate) fn media_storage_path(subject: &SubtitleSubject) -> Option<String> {
     if let Some(local) = &subject.file.local_path {
-        return Some(local.to_string_lossy().into_owned());
+        return Some(mydia_core::paths::to_stored(local));
     }
     let root = subject.file.library_root.as_deref()?;
     let rel = subject.file.relative_path.as_deref()?;

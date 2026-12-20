@@ -159,8 +159,9 @@ async fn library_paths_api_gates_and_shapes() {
         let root = tempfile::tempdir().unwrap();
         let env_dir = root.path().join("env-movies");
         std::fs::create_dir_all(&env_dir).unwrap();
-        let env_path = env_dir.to_string_lossy().into_owned();
-        let app = App::new(backend, &[("MOVIES_PATH", &env_path)]).await;
+        let env_path = mydia_core::paths::to_stored(&env_dir);
+        let native = env_dir.to_string_lossy().into_owned();
+        let app = App::new(backend, &[("MOVIES_PATH", &native)]).await;
         let admin = app.session("admin", Role::Admin).await;
         let user = app.session("viewer", Role::User).await;
 

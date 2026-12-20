@@ -9,10 +9,16 @@
     clippy::too_many_lines,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
+#![cfg_attr(
+    not(unix),
+    allow(
+        unused,
+        reason = "most tests drive a bash stand-in for ffmpeg and only run on Unix"
+    )
+)]
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -36,7 +42,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_media::Tools;
-use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::DownloadJobUpdated;
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::downloads::manager::Slot;
@@ -208,7 +214,11 @@ impl Env {
                 "#!/usr/bin/env bash\nfor last; do :; done\necho partial > \"$last\"\nexec tail -f \"$last\"\n",
             )
             .unwrap();
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
             manager = manager.with_tools(Tools::new(script, PathBuf::from("ffprobe")));
         }
         let jobs = Arc::new(manager);
@@ -429,30 +439,6 @@ impl Env {
     }
 }
 
-/// The pids of live (not zombie) processes whose command line has `needle`.
-fn live_pids(needle: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
-        };
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
-            continue;
-        };
-        let zombie = stat
-            .rsplit(')')
-            .next()
-            .is_some_and(|rest| rest.trim_start().starts_with('Z'));
-        if !zombie && String::from_utf8_lossy(&cmdline).contains(needle) {
-            pids.push(pid);
-        }
-    }
-    pids
-}
-
 async fn eventually(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
     let deadline = tokio::time::Instant::now() + timeout;
     while !done() {
@@ -465,6 +451,8 @@ fn id(reply: &Reply) -> String {
     reply.json()["job_id"].as_str().unwrap().to_owned()
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn options_skip_resolutions_above_source_and_estimate_size() {
     for backend in backends() {
@@ -547,6 +535,8 @@ async fn options_skip_resolutions_above_source_and_estimate_size() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn prepare_original_is_ready_immediately() {
     for backend in backends() {
@@ -629,6 +619,8 @@ async fn prepare_original_is_ready_immediately() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn prepare_validates_resolution_and_defaults_to_720p() {
     for backend in backends() {
@@ -729,6 +721,8 @@ async fn prepare_480p_transcodes_and_serves_file() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn third_job_queues_until_slot_free() {
     for backend in backends() {
@@ -809,6 +803,8 @@ async fn third_job_queues_until_slot_free() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn cancel_kills_transcode_and_deletes_output() {
     for backend in backends() {
@@ -870,6 +866,8 @@ async fn cancel_kills_transcode_and_deletes_output() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn interrupted_jobs_marked_failed_on_boot() {
     for backend in backends() {
@@ -926,6 +924,8 @@ async fn interrupted_jobs_marked_failed_on_boot() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn media_token_download_permission_on_file_route() {
     for backend in backends() {
@@ -980,6 +980,8 @@ async fn media_token_download_permission_on_file_route() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn restricted_user_cannot_prepare_hidden_item() {
     for backend in backends() {
@@ -1062,6 +1064,8 @@ async fn restricted_user_cannot_prepare_hidden_item() {
     }
 }
 
+// The stand-in ffmpeg is a bash script.
+#[cfg(unix)]
 #[tokio::test]
 async fn graphql_download_fields() {
     for backend in backends() {

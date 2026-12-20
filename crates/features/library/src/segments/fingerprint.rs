@@ -49,13 +49,7 @@ const FPCALC_TIMEOUT: Duration = Duration::from_mins(10);
 // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): `fpcalc` is looked up on `PATH`
 // only; Elixir's `config :mydia, :fpcalc_path` override is not ported.
 fn executable() -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join("fpcalc"))
-        .find(|c| {
-            std::fs::metadata(c).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
+    mydia_media::find_tool("fpcalc")
 }
 
 /// Removes the temporary WAV however the fingerprint ends.

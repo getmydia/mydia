@@ -1,7 +1,7 @@
 //! Locating ffmpeg/ffprobe and owning the processes spawned from them.
 
 use std::collections::VecDeque;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
@@ -117,16 +117,60 @@ impl Tools {
 }
 
 fn find_on_path(name: &'static str) -> Result<PathBuf, MediaError> {
-    let path = std::env::var_os("PATH").ok_or(MediaError::ToolMissing(name))?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|candidate| is_executable(candidate))
-        .ok_or(MediaError::ToolMissing(name))
+    find_tool(name).ok_or(MediaError::ToolMissing(name))
 }
 
+/// The first `name` executable on `PATH`. On Windows each entry is tried
+/// with every `PATHEXT` extension (default `.COM;.EXE;.BAT;.CMD`), and any
+/// regular file counts; on Unix the file needs an execute bit.
+pub fn find_tool(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let pathext = std::env::var_os("PATHEXT");
+    find_tool_in(name, &path, pathext.as_deref())
+}
+
+fn find_tool_in(name: &str, path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    let names = candidate_names(name, pathext);
+    std::env::split_paths(path).find_map(|dir| {
+        names
+            .iter()
+            .map(|n| dir.join(n))
+            .find(|candidate| is_executable(candidate))
+    })
+}
+
+#[cfg(windows)]
+fn candidate_names(name: &str, pathext: Option<&OsStr>) -> Vec<String> {
+    let exts = pathext.map_or_else(
+        || ".COM;.EXE;.BAT;.CMD".to_owned(),
+        |p| p.to_string_lossy().into_owned(),
+    );
+    let mut names = Vec::new();
+    if Path::new(name).extension().is_some() {
+        names.push(name.to_owned());
+    }
+    names.extend(
+        exts.split(';')
+            .filter(|e| !e.is_empty())
+            .map(|e| format!("{name}{e}")),
+    );
+    names
+}
+
+#[cfg(not(windows))]
+fn candidate_names(name: &str, _pathext: Option<&OsStr>) -> Vec<String> {
+    vec![name.to_owned()]
+}
+
+#[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 /// A spawned tool process. Dropping it kills the process.
@@ -175,5 +219,70 @@ impl ManagedChild {
 impl Drop for ManagedChild {
     fn drop(&mut self) {
         let _ = self.child.start_kill();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn touch(path: &Path) {
+        std::fs::write(path, b"").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_executable_and_skips_non_executable() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        touch(&a.path().join("ffmpeg"));
+        std::fs::set_permissions(
+            a.path().join("ffmpeg"),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
+        touch(&b.path().join("ffmpeg"));
+        std::fs::set_permissions(
+            b.path().join("ffmpeg"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let path = std::env::join_paths([a.path(), b.path()]).unwrap();
+        assert_eq!(
+            find_tool_in("ffmpeg", &path, None),
+            Some(b.path().join("ffmpeg"))
+        );
+        assert_eq!(find_tool_in("ffprobe", &path, None), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_tool_with_pathext() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(&dir.path().join("ffmpeg.exe"));
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        assert_eq!(
+            find_tool_in("ffmpeg", &path, Some(OsStr::new(".COM;.EXE"))),
+            Some(dir.path().join("ffmpeg.EXE"))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_tool_with_pathext_case_insensitively() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(&dir.path().join("ffmpeg.EXE"));
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        assert!(find_tool_in("ffmpeg", &path, Some(OsStr::new(".exe"))).is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn missing_pathext_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(&dir.path().join("fpcalc.exe"));
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        assert!(find_tool_in("fpcalc", &path, None).is_some());
+        assert!(find_tool_in("ffprobe", &path, None).is_none());
     }
 }

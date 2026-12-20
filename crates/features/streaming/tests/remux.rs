@@ -16,7 +16,7 @@ use axum::body::Body;
 use base64::Engine as _;
 use http_body_util::BodyExt as _;
 use mydia_library::files::{PlayableFile, StreamInfo, StreamKind};
-use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_media::{Probe, Tools, probe};
 use mydia_streaming::hls::audio;
 use mydia_streaming::remux::{self, Heartbeat, Watch};
@@ -148,30 +148,6 @@ async fn remux_copies_flac_audio_when_the_profile_accepts_it() {
         Some(1),
         &browser
     ));
-}
-
-/// The pids of live (not zombie) processes whose command line has `needle`.
-fn live_pids(needle: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
-        };
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
-            continue;
-        };
-        let zombie = stat
-            .rsplit(')')
-            .next()
-            .is_some_and(|rest| rest.trim_start().starts_with('Z'));
-        if !zombie && String::from_utf8_lossy(&cmdline).contains(needle) {
-            pids.push(pid);
-        }
-    }
-    pids
 }
 
 #[tokio::test]

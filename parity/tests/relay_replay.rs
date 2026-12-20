@@ -2,6 +2,14 @@
 //! upstream and `relay-state`.
 
 #![allow(clippy::unwrap_used, reason = "test code")]
+#![cfg_attr(
+    not(unix),
+    allow(
+        unused_imports,
+        dead_code,
+        reason = "the fake upstream tests run on Unix only"
+    )
+)]
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -237,6 +245,9 @@ fn client() -> reqwest::Client {
     reqwest::Client::new()
 }
 
+// Recordings are named after the request query (`?`), which Windows forbids;
+// the relay replay runs on Linux only.
+#[cfg(unix)]
 #[tokio::test]
 async fn fake_upstream_counts_per_side() {
     let dir = tempfile::tempdir().unwrap();
@@ -334,6 +345,9 @@ async fn fake_upstream_counts_per_side() {
     assert_eq!(report.warnings.len(), 1, "{report:#?}");
 }
 
+// Recordings are named after the request query (`?`), which Windows forbids;
+// the relay replay runs on Linux only.
+#[cfg(unix)]
 #[tokio::test]
 async fn fake_upstream_records_misses() {
     let hits = Arc::new(AtomicUsize::new(0));
@@ -394,7 +408,7 @@ async fn fake_upstream_records_misses() {
 
 /// Creates the SQLite file at `path` and runs `sql`.
 async fn sqlite(path: &Path, sql: &[&str]) {
-    let db = Database::connect(format!("sqlite://{}?mode=rwc", path.display()))
+    let db = Database::connect(format!("sqlite:{}?mode=rwc", path.display()))
         .await
         .unwrap();
     for s in sql {

@@ -58,11 +58,11 @@ async fn child_is_killed_on_drop() {
         .collect();
     let child = tools.spawn(Tool::Ffmpeg, &args).unwrap();
     let pid = child.id().unwrap();
-    assert!(std::path::Path::new(&format!("/proc/{pid}")).exists());
+    assert!(mydia_media::synth::process_alive(pid));
     drop(child);
 
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    while std::path::Path::new(&format!("/proc/{pid}")).exists() {
+    while mydia_media::synth::process_alive(pid) {
         assert!(
             std::time::Instant::now() < deadline,
             "ffmpeg {pid} outlived its handle"

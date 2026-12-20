@@ -598,7 +598,7 @@ async fn sidecar_cleanup_previews_and_moves_only_orphans() {
         assert_eq!(preview.count, 1);
         assert_eq!(preview.bytes, 10);
         let found_paths: Vec<String> = preview.folders.into_iter().flat_map(|(_, ps)| ps).collect();
-        assert_eq!(found_paths, vec![orphan_srt.to_string_lossy().into_owned()]);
+        assert_eq!(found_paths, vec![mydia_core::paths::to_stored(&orphan_srt)]);
 
         let mut started_rx = state.events.subscribe::<SidecarCleanupStarted>();
         let mut completed_rx = state.events.subscribe::<SidecarCleanupCompleted>();
@@ -802,7 +802,7 @@ async fn sidecars_tie_break_by_file_ranking() {
         hd_sidecars.sort();
         let expected: Vec<String> = ["Movie-thumb.jpg", "Movie.en.srt", "Movie.nfo"]
             .into_iter()
-            .map(|n| folder.join(n).to_string_lossy().into_owned())
+            .map(|n| mydia_core::paths::to_stored(&folder.join(n)))
             .collect();
         assert_eq!(hd_sidecars, expected, "{backend:?}");
         assert!(

@@ -989,15 +989,18 @@ async fn ensure_episode_link(
 
 /// `MediaFiles.calculate_relative_path/2`: the stored library (longest
 /// matching root, compared with a trailing `/`) and the path under it.
+/// Roots saved with native Windows separators compare in their stored form.
 fn calculate_relative_path(path: &str, lps: &[(Uuid, String)]) -> Option<(Uuid, String)> {
+    let path = mydia_core::paths::to_stored(Path::new(path));
     lps.iter()
+        .map(|(id, root)| (id, mydia_core::paths::to_stored(Path::new(root))))
         .filter(|(_, root)| path.starts_with(&format!("{}/", root.trim_end_matches('/'))))
         .max_by_key(|(_, root)| root.chars().count())
         .map(|(id, root)| {
             (
                 *id,
                 path.strip_prefix(root.as_str())
-                    .unwrap_or(path)
+                    .unwrap_or(&path)
                     .trim_start_matches('/')
                     .to_owned(),
             )

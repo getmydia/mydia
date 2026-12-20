@@ -485,6 +485,7 @@ async fn library_detail_and_edit_routes() {
     }
 }
 
+#[cfg(unix)]
 /// A library path rooted at `root` and a movie in it, for the delete routes.
 async fn movie_in_library(db: &mydia_db::Db, root: &str) -> (Uuid, Uuid) {
     let lp = Uuid::new_v4();
@@ -499,6 +500,7 @@ async fn movie_in_library(db: &mydia_db::Db, root: &str) -> (Uuid, Uuid) {
     (movie(db, "Film", None).await, lp)
 }
 
+#[cfg(unix)]
 async fn file_row(db: &mydia_db::Db, lp: Uuid, item: Uuid, relative_path: &str) -> Uuid {
     let id = Uuid::new_v4();
     execute_all(
@@ -513,6 +515,7 @@ async fn file_row(db: &mydia_db::Db, lp: Uuid, item: Uuid, relative_path: &str) 
     id
 }
 
+#[cfg(unix)]
 fn read_only(path: &std::path::Path, locked: bool) {
     use std::os::unix::fs::PermissionsExt as _;
     let mode = if locked { 0o555 } else { 0o755 };
@@ -520,6 +523,7 @@ fn read_only(path: &std::path::Path, locked: bool) {
 }
 
 /// Whether a read-only directory still lets this process delete (root).
+#[cfg(unix)]
 fn permissions_are_ignored(dir: &std::path::Path) -> bool {
     let probe = dir.join("probe");
     let ignored = std::fs::write(&probe, b"").is_ok();
@@ -527,6 +531,8 @@ fn permissions_are_ignored(dir: &std::path::Path) -> bool {
     ignored
 }
 
+// Locks a directory with Unix mode bits, which Windows does not have.
+#[cfg(unix)]
 #[tokio::test]
 async fn delete_item_route_reports_the_disk_removal_outcome() {
     for backend in backends() {
@@ -597,6 +603,8 @@ async fn delete_item_route_without_files_has_an_empty_outcome() {
     }
 }
 
+// Locks a directory with Unix mode bits, which Windows does not have.
+#[cfg(unix)]
 #[tokio::test]
 async fn delete_file_route_reports_a_file_that_stayed_on_disk() {
     for backend in backends() {

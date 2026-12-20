@@ -459,7 +459,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::integration::service::path_mapping_suggestions_and_backfill_job",
 ]
-notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/mounts` entries (or MYDIA_PATH_MAPPING_ROOTS), not intersected with configured library paths owned by the settings slice; a full port intersects with the configured library top-level directories."
+notes = "SIMPLIFIED(path_mapping): suggestion search roots are data-like `/proc/mounts` entries (or MYDIA_PATH_MAPPING_ROOTS), not intersected with configured library paths owned by the settings slice; a full port intersects with the configured library top-level directories. SIMPLIFIED: off Linux there is no mount table, so only MYDIA_PATH_MAPPING_ROOTS is searched; a full port reads getmntinfo (macOS) / GetLogicalDriveStrings (Windows)."
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveClientTorrent"

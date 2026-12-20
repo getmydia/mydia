@@ -32,7 +32,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{FileRef, Library, PlayableFile};
-use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::entities::transcode_jobs;
 use mydia_streaming::hls::args::PlaylistMode;
 use mydia_streaming::hls::manager::{
@@ -338,30 +338,6 @@ fn full(start_position: u64) -> SessionOpts {
     }
 }
 
-/// The pids of live (not zombie) processes whose command line has `needle`.
-fn live_pids(needle: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
-        };
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
-            continue;
-        };
-        let zombie = stat
-            .rsplit(')')
-            .next()
-            .is_some_and(|rest| rest.trim_start().starts_with('Z'));
-        if !zombie && String::from_utf8_lossy(&cmdline).contains(needle) {
-            pids.push(pid);
-        }
-    }
-    pids
-}
-
 async fn eventually(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
     let deadline = tokio::time::Instant::now() + timeout;
     while !done() {
@@ -468,9 +444,9 @@ async fn relocate_restarts_ffmpeg_once() {
 
         // Never more than one encoder for the session.
         let dir = env.hls.session_dir(info.id).unwrap();
-        assert!(live_pids(dir.to_str().unwrap()).len() <= 1);
+        assert!(live_pids(&mydia_core::paths::to_stored(&dir)).len() <= 1);
         env.hls.stop_all().await;
-        assert!(live_pids(dir.to_str().unwrap()).is_empty());
+        assert!(live_pids(&mydia_core::paths::to_stored(&dir)).is_empty());
     }
 }
 
@@ -561,7 +537,7 @@ async fn same_discriminators_reuse_session() {
         assert_ne!(replaced.id, first.id);
         assert!(replaced.started);
         assert!(!old_dir.exists());
-        assert!(live_pids(old_dir.to_str().unwrap()).is_empty());
+        assert!(live_pids(&mydia_core::paths::to_stored(&old_dir)).is_empty());
         assert!(env.hls.get(&p, first.id).is_none());
         let jobs = env.jobs().await;
         assert_eq!(jobs.len(), 1, "{jobs:?}");
@@ -619,7 +595,8 @@ async fn idle_session_is_reaped_and_dir_removed() {
         let file = env.playable(&p, file_id).await;
         let info = env.hls.start(&p, &file, full(0)).await.unwrap();
         let dir = env.hls.session_dir(info.id).unwrap();
-        let needle = dir.to_str().unwrap().to_owned();
+        // ffmpeg gets its output paths in stored form (`/` on Windows).
+        let needle = mydia_core::paths::to_stored(&dir);
         assert!(dir.is_dir());
         // Requests keep it alive past the timeout.
         for _ in 0..4 {
@@ -653,7 +630,8 @@ async fn end_kills_ffmpeg_and_deletes_job_row() {
         let file = env.playable(&p, file_id).await;
         let info = env.hls.start(&p, &file, full(0)).await.unwrap();
         let dir = env.hls.session_dir(info.id).unwrap();
-        let needle = dir.to_str().unwrap().to_owned();
+        // ffmpeg gets its output paths in stored form (`/` on Windows).
+        let needle = mydia_core::paths::to_stored(&dir);
         assert_eq!(live_pids(&needle).len(), 1, "one encoder while running");
         assert_eq!(env.jobs().await.len(), 1);
 
@@ -719,10 +697,7 @@ async fn boot_cleanup_removes_stale_dirs_and_jobs() {
             std::fs::write(dir.join("segment_00000.ts"), b"ts").unwrap();
         }
         let day_ago = SystemTime::now() - Duration::from_hours(25);
-        std::fs::File::open(&stale)
-            .unwrap()
-            .set_modified(day_ago)
-            .unwrap();
+        set_dir_modified(&stale, day_ago);
 
         StreamingFeature.after_start(&env.state).await;
 
@@ -930,4 +905,22 @@ async fn stream_route_hls_strategy_redirects_to_playlist() {
         env.hls.stop_all().await;
         assert!(!env.base.path().join(sid).exists());
     }
+}
+
+/// Sets a directory's modification time (Windows opens a directory only
+/// with backup semantics).
+fn set_dir_modified(dir: &std::path::Path, time: SystemTime) {
+    #[cfg(windows)]
+    let handle = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)
+            .unwrap()
+    };
+    #[cfg(not(windows))]
+    let handle = std::fs::File::open(dir).unwrap();
+    handle.set_modified(time).unwrap();
 }

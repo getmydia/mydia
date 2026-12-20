@@ -222,7 +222,9 @@ async fn open(dir: &Path, cfg: &StateConfig) -> Result<DatabaseConnection> {
     if !path.is_file() {
         bail!("no database at {}", path.display());
     }
-    Database::connect(format!("sqlite://{}?mode=ro", path.display()))
+    // `sqlite:<path>`, not `sqlite://<path>`: a URL parser reads a Windows
+    // drive (`C:`) after `//` as a host and port.
+    Database::connect(format!("sqlite:{}?mode=ro", path.display()))
         .await
         .with_context(|| format!("opening {}", path.display()))
 }

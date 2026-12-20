@@ -23,7 +23,7 @@ use tokio::sync::watch;
 use crate::config::VpnConfig;
 use crate::gluetun::{GluetunClient, GluetunError};
 use crate::leak_check::{self, LeakOptions, LeakReport, Side};
-use crate::preflight::{self, PreflightError};
+use crate::preflight::{self, PreflightError, PreflightReason};
 use crate::settings_file;
 use crate::status::{
     self, LeakResult, LeakStatus, NetnsId, PortState, Reason, StatusSnapshot, VpnState,
@@ -238,6 +238,9 @@ impl Gate {
     }
 
     fn preflight(dir: &Path) -> Result<(), Reason> {
+        if !cfg!(target_os = "linux") {
+            return Err(Reason::new(PreflightReason::UnsupportedPlatform.code()));
+        }
         match preflight::read(dir) {
             Ok(parsed) => match parsed.blocking_reason() {
                 Some(reason) => Err(Reason::new(reason.code())),
@@ -771,6 +774,14 @@ mod tests {
         clippy::expect_used,
         reason = "test: a setup or assertion failure must fail the test"
     )]
+    #![cfg_attr(
+        not(target_os = "linux"),
+        allow(
+            dead_code,
+            unused_imports,
+            reason = "the mock gluetun serves only the Linux-only gate tests"
+        )
+    )]
 
     use super::*;
     use crate::config::VpnConfig;
@@ -874,6 +885,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(target_os = "linux")]
     async fn running_tunnel_with_passing_leak_check_sets_proxy_ready() {
         vpn::reset();
         status::reset();
@@ -951,6 +963,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(target_os = "linux")]
     async fn falls_back_to_last_log_error_and_clears_proxy_ready() {
         vpn::reset();
         status::reset();
@@ -988,6 +1001,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(target_os = "linux")]
     async fn preflight_missing_and_settings_hash_gate_the_tunnel() {
         vpn::reset();
         status::reset();
@@ -1065,5 +1079,16 @@ mod tests {
         assert!(failure_line(
             "2026-11-04T19:52:12Z WARN [openvpn] TLS Error: handshake"
         ));
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn gate_preflight_is_unsupported_off_linux() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("preflight"), "net_admin=ok\n").unwrap();
+        assert_eq!(
+            Gate::preflight(dir.path()).unwrap_err().code,
+            "unsupported_platform"
+        );
     }
 }

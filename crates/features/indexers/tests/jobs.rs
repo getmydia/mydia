@@ -296,7 +296,8 @@ search:
 #[tokio::test]
 async fn definition_sync_job_skips_when_cardigann_disabled() {
     for backend in backends() {
-        let env = common::test_env(backend, &[], "").await;
+        // Cardigann is on by default, and on it fetches definitions from GitHub.
+        let env = common::test_env(backend, &[("ENABLE_CARDIGANN", "false")], "").await;
         let state = build_state(&env, |_| {});
         let worker = jobs::workers(&state)
             .into_iter()

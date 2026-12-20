@@ -226,6 +226,16 @@ pub struct LibraryPathOption {
     pub r#type: String,
 }
 
+/// A library path as stored: `/` separators on every OS (`s3://` paths are
+/// kept as typed).
+fn stored_path(path: &str) -> String {
+    if path.starts_with("s3://") {
+        path.to_owned()
+    } else {
+        mydia_core::paths::to_stored(Path::new(path))
+    }
+}
+
 /// `LibraryPath.display_name/1`: the name, else the folder name, else the path.
 fn display_name(path: &str, name: Option<&str>) -> String {
     if let Some(name) = name.filter(|n| !n.is_empty()) {
@@ -353,7 +363,7 @@ impl RawEntry {
             }
         });
         Some(RuntimeEntry {
-            path,
+            path: stored_path(&path),
             name,
             r#type: kind,
             monitored,
@@ -485,6 +495,7 @@ fn runtime_paths(config: &Config) -> Vec<LibraryPathView> {
         let Some(Value::String(path)) = config.typed(def) else {
             continue;
         };
+        let path = stored_path(&path);
         if path.is_empty() || paths.iter().any(|p| p.path == path) {
             continue;
         }
@@ -580,7 +591,7 @@ impl Draft {
     fn cast(&mut self, input: &LibraryPathInput) -> Result<(), SettingsError> {
         let blank_to_none = |s: &String| (!s.trim().is_empty()).then(|| s.clone());
         if let Some(path) = &input.path {
-            self.path = blank_to_none(path);
+            self.path = blank_to_none(path).map(|p| stored_path(&p));
         }
         if let Some(kind) = &input.r#type {
             match blank_to_none(kind) {
@@ -1342,13 +1353,14 @@ async fn check_directory(path: &str) -> Result<(), SettingsError> {
         return Ok(());
     }
     // `File.exists?/1` is false on any error.
-    let Ok(meta) = tokio::fs::metadata(path).await else {
+    let native = mydia_core::paths::to_native(path);
+    let Ok(meta) = tokio::fs::metadata(&native).await else {
         return Err(SettingsError::invalid("path", "directory does not exist"));
     };
     if !meta.is_dir() {
         return Err(SettingsError::invalid("path", "path is not a directory"));
     }
-    match tokio::fs::read_dir(path).await {
+    match tokio::fs::read_dir(&native).await {
         Ok(_) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(SettingsError::invalid(
             "path",
