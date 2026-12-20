@@ -140,6 +140,11 @@ pub fn parse_filters(output: &str) -> Filters {
 /// no device); libplacebo and `tonemap_vaapi` are each run for real, the
 /// VAAPI one only when `vaapi` is usable, on an HDR10 clip made with
 /// libx265 (it rejects input without mastering-display data).
+///
+/// Every command names `ffmpeg`; the real runner
+/// ([`crate::hls::hwaccel::SystemRunner`]) resolves it through
+/// `mydia_media::find_tool` (setting, provisioned copy, then `PATH`), and
+/// fake runners match the literal name.
 pub async fn probe(runner: &dyn CommandRunner, device: Option<&str>, vaapi: bool) -> Tonemap {
     let output = match runner
         .run(

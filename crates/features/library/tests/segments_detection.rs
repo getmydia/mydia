@@ -350,6 +350,59 @@ async fn failures_count_attempts_until_failed() {
     }
 }
 
+#[cfg(unix)]
+struct LookupReset;
+
+#[cfg(unix)]
+impl Drop for LookupReset {
+    fn drop(&mut self) {
+        mydia_media::configure_tools(None);
+    }
+}
+
+#[cfg(unix)]
+fn write_script(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(path, body).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A detector built before tools exist resolves them on each analysis, so a
+/// tool provisioned after boot works without a restart.
+#[cfg(unix)]
+#[tokio::test]
+async fn detector_resolves_a_provisioned_tool_configured_after_construction() {
+    let tools_dir = tempfile::tempdir().unwrap();
+    write_script(
+        &tools_dir.path().join("ffprobe"),
+        "#!/bin/sh\nprintf '%s' '{\"chapters\":[{\"start_time\":\"0\",\"end_time\":\"5\",\"tags\":{\"title\":\"Intro\"}}]}'\n",
+    );
+    let _reset = LookupReset;
+    for backend in backends() {
+        let e = Env::new(backend).await;
+        let show = Fixture::new(e.db()).insert_show(Item::new("Show")).await;
+        let id = e.episode_file(show, 1, 1, Some(30.0)).await;
+        // No `with_tools`: tools are resolved per analysis rather than captured.
+        let d = SegmentDetector::new(e.db().clone(), e.clock.clone(), Stub::new(true))
+            .with_library_paths(Arc::new(Roots(e.lib, e.dir.path().display().to_string())))
+            .with_generated_media_base(e.dir.path().join("generated"));
+        // The provisioned copy appears only after the detector was built.
+        mydia_media::configure_tools(Some(mydia_media::ToolLookup {
+            tools_dir: tools_dir.path().to_path_buf(),
+            ffmpeg: None,
+            ffprobe: None,
+            fpcalc: None,
+        }));
+        d.analyze_season(show, 1).await.unwrap();
+        let segs = e.segments(id).await;
+        assert_eq!(segs.len(), 1, "{backend:?}");
+        assert_eq!(segs[0].r#type, "intro");
+        assert_eq!(segs[0].source, "chapters");
+        assert_eq!((segs[0].start_ms, segs[0].end_ms), (0, 5_000));
+        assert_eq!(e.file(id).await.segment_analysis_state, "detected");
+    }
+}
+
 #[tokio::test]
 async fn seasons_wait_for_durations_and_lone_files_need_chapters() {
     for backend in backends() {

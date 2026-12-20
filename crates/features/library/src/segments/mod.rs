@@ -318,6 +318,29 @@ fn file_to_episode() -> RelationDef {
     media_files::Relation::Episodes.def()
 }
 
+/// Where a [`SegmentDetector`] gets its ffmpeg/ffprobe from. `Auto` resolves
+/// them through `mydia_media::find_tool` on each analysis, so a tool
+/// provisioned or configured after construction starts working without a
+/// restart; `Fixed` is the `with_tools` test seam.
+#[derive(Clone)]
+enum ToolsSource {
+    Auto,
+    Fixed(Option<Tools>),
+}
+
+impl ToolsSource {
+    fn resolve(&self) -> Option<Tools> {
+        self.resolve_with(|| Tools::from_env().ok())
+    }
+
+    fn resolve_with(&self, auto: impl FnOnce() -> Option<Tools>) -> Option<Tools> {
+        match self {
+            Self::Auto => auto(),
+            Self::Fixed(tools) => tools.clone(),
+        }
+    }
+}
+
 /// The detection service. Cheap to clone.
 #[derive(Clone)]
 pub struct SegmentDetector {
@@ -325,15 +348,16 @@ pub struct SegmentDetector {
     clock: Arc<dyn Clock>,
     paths: Option<Arc<dyn LibraryPathDirectory>>,
     fingerprinter: Arc<dyn Fingerprinter>,
-    tools: Option<Tools>,
+    tools: ToolsSource,
     cache: Cache,
     /// Reads S3 objects through the storage facade (`Storage.media_input/1`).
     library: Option<Library>,
 }
 
 impl SegmentDetector {
-    /// ffmpeg/ffprobe from `PATH`, the default generated-media base, no
-    /// library paths (no file resolves until [`Self::with_library_paths`]).
+    /// Resolves ffmpeg/ffprobe per analysis through `mydia_media::find_tool`
+    /// (the default generated-media base, no library paths: no file resolves
+    /// until [`Self::with_library_paths`]).
     pub fn new(db: Db, clock: Arc<dyn Clock>, fingerprinter: Arc<dyn Fingerprinter>) -> Self {
         Self {
             cache: Cache {
@@ -344,7 +368,7 @@ impl SegmentDetector {
             clock,
             paths: None,
             fingerprinter,
-            tools: Tools::from_env().ok(),
+            tools: ToolsSource::Auto,
             library: None,
         }
     }
@@ -386,11 +410,18 @@ impl SegmentDetector {
         self
     }
 
-    /// Replaces the ffmpeg/ffprobe tools (`None`: neither is available).
+    /// Replaces the ffmpeg/ffprobe tools (`None`: neither is available) for
+    /// this detector; default detectors resolve tools per analysis.
     #[must_use]
     pub fn with_tools(mut self, tools: Option<Tools>) -> Self {
-        self.tools = tools;
+        self.tools = ToolsSource::Fixed(tools);
         self
+    }
+
+    /// The ffmpeg/ffprobe this analysis uses: the fixed `with_tools` seam,
+    /// or (default) resolved now through `mydia_media::find_tool`.
+    fn tools(&self) -> Option<Tools> {
+        self.tools.resolve()
     }
 
     /// Whether fingerprinting can run (`Fingerprint.available?/0`).
@@ -570,11 +601,11 @@ impl SegmentDetector {
     /// Chapter spans; any failure reads as "no chapters".
     async fn chapter_segments(&self, file: &SeasonFile) -> chapters::Segments {
         let (Some(tools), Some(path), Some(duration)) =
-            (&self.tools, self.input(file).await, file.duration())
+            (self.tools(), self.input(file).await, file.duration())
         else {
             return chapters::Segments::new();
         };
-        chapters::detect(tools, &path, chapters::round(duration * 1000.0))
+        chapters::detect(&tools, &path, chapters::round(duration * 1000.0))
             .await
             .unwrap_or_default()
     }
@@ -649,10 +680,10 @@ impl SegmentDetector {
         if kind != "credits" {
             return end;
         }
-        let (Some(tools), Some(path)) = (&self.tools, self.input(file).await) else {
+        let (Some(tools), Some(path)) = (self.tools(), self.input(file).await) else {
             return end;
         };
-        let refined = boundary::refine_end(tools, &path, end).await;
+        let refined = boundary::refine_end(&tools, &path, end).await;
         if refined > start { refined } else { end }
     }
 
@@ -1007,6 +1038,9 @@ pub(crate) fn cron() -> Vec<CronEntry> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -1022,5 +1056,38 @@ mod tests {
         assert_eq!(SEGMENT_DETECTION_SCHEDULER.max_attempts, 1);
         assert_eq!(SEGMENT_DETECTION.queue, "segments");
         assert_eq!(SEGMENT_DETECTION.max_attempts, 3);
+    }
+
+    #[test]
+    fn tools_source_resolves_auto_per_call_and_fixed_directly() {
+        let calls = Cell::new(0_u32);
+        let auto = || {
+            calls.set(calls.get() + 1);
+            Some(Tools::new(
+                PathBuf::from("/tools/ffmpeg"),
+                PathBuf::from("/tools/ffprobe"),
+            ))
+        };
+
+        assert!(
+            ToolsSource::Fixed(None).resolve_with(auto).is_none(),
+            "with_tools(None) forces no tools"
+        );
+        assert_eq!(calls.get(), 0, "fixed tools do not consult the environment");
+
+        let fixed = Tools::new(PathBuf::from("/x/ffmpeg"), PathBuf::from("/x/ffprobe"));
+        let resolved = ToolsSource::Fixed(Some(fixed))
+            .resolve_with(auto)
+            .expect("fixed tools");
+        assert_eq!(
+            resolved.path(mydia_media::Tool::Ffmpeg),
+            Path::new("/x/ffmpeg")
+        );
+        assert_eq!(calls.get(), 0);
+
+        let source = ToolsSource::Auto;
+        assert!(source.resolve_with(auto).is_some());
+        assert!(source.resolve_with(auto).is_some());
+        assert_eq!(calls.get(), 2, "auto resolves on every analysis");
     }
 }

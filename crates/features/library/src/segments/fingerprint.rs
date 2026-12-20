@@ -38,7 +38,9 @@ pub trait Fingerprinter: Send + Sync {
     ) -> Result<FpResult, SegError>;
 }
 
-/// `fpcalc` from `PATH`, fed by ffmpeg.
+/// `fpcalc`, resolved through `mydia_media::find_tool` (the
+/// `tools.fpcalc_path` setting, a provisioned copy, then `PATH`), fed by
+/// ffmpeg.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Fpcalc;
 
@@ -46,8 +48,6 @@ const SAMPLE_RATE: &str = "11025";
 const DECODE_TIMEOUT: Duration = Duration::from_mins(10);
 const FPCALC_TIMEOUT: Duration = Duration::from_mins(10);
 
-// SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): `fpcalc` is looked up on `PATH`
-// only; Elixir's `config :mydia, :fpcalc_path` override is not ported.
 fn executable() -> Option<PathBuf> {
     mydia_media::find_tool("fpcalc")
 }

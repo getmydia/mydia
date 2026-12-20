@@ -145,8 +145,9 @@ impl fmt::Display for RunError {
 /// render nodes. [`SystemRunner`] is the real one; tests inject a fake.
 #[async_trait::async_trait]
 pub trait CommandRunner: Send + Sync {
-    /// Runs `program` (found on `PATH`) to completion within `timeout`,
-    /// killing it past that. Output is stdout then stderr.
+    /// Runs `program` (resolved through `mydia_media::find_tool` by
+    /// [`SystemRunner`]) to completion within `timeout`, killing it past
+    /// that. Output is stdout then stderr.
     async fn run(
         &self,
         program: &str,
@@ -185,7 +186,14 @@ impl CommandRunner for SystemRunner {
         args: &[String],
         timeout: Duration,
     ) -> Result<String, RunError> {
-        let child = Command::new(program)
+        // Resolve media tools (and anything else the lookup knows) through the
+        // configured/provisioned/PATH order; an unknown program falls back to
+        // the literal name so the OS reports it as not found.
+        let mut command = match mydia_media::find_tool(program) {
+            Some(path) => Command::new(path),
+            None => Command::new(program),
+        };
+        let child = command
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
