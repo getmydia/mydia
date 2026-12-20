@@ -118,12 +118,22 @@ docker build -f Dockerfile.relay -t mydia-relay:local .
 The server also builds and runs natively on macOS (arm64) and Windows (x64). devenv is Linux only, so install the tools directly:
 
 - Rust through [rustup](https://rustup.rs) (it reads `rust-toolchain.toml`), Node 24 and `pnpm` for the SPA.
-- `ffmpeg` and `ffprobe` on `PATH`: `brew install ffmpeg` on macOS, `choco install ffmpeg` or `winget install Gyan.FFmpeg` on Windows.
+- Optional `ffmpeg` and `ffprobe` on `PATH` (`brew install ffmpeg` on macOS, `choco install ffmpeg` on Windows). When they or `fpcalc` are missing, the server downloads pinned builds into `<data root>/tools/` automatically at boot (verify checksums first). Set `tools.auto_provision=false` (or `MYDIA_TOOLS_AUTO_PROVISION=false`) to opt out; `/admin/status` shows each tool and offers Retry.
 
 ```bash
 pnpm -C web install && pnpm -C web build
 cargo run --release -p mydia-server -- serve
 ```
+
+**Data root and service.** Without `MYDIA_DATA_DIR` (or `--data-dir <PATH>`), runtime state lives in `~/Library/Application Support/mydia` on macOS, `%ProgramData%\mydia` on Windows and `priv/data` on Linux. The self-signed HTTPS certificates, `p2p_keypair.bin`, relay cache, provisioned tools and (on macOS/Windows) the default SQLite database are there. Register the current binary as an OS service (launchd user agent on macOS, the `mydia` Windows service; run elevated on Windows):
+
+```bash
+mydia service install     # install and start
+mydia service start|stop  # start or stop the installed service
+mydia service uninstall   # stop and remove it
+```
+
+Service management is macOS/Windows only; Linux containers manage their own lifecycle. `tools.ffmpeg_path`, `tools.ffprobe_path` and `tools.fpcalc_path` override the provisioned copy and `PATH` (lookup order: setting, `<data root>/tools/`, `PATH`). Linux and Docker defaults are unchanged.
 
 The built-in VPN needs the Linux container image and reports `unsupported_platform` elsewhere. Hardware transcoding (VAAPI) is Linux only; other systems transcode in software. Without an `openssl` binary the server makes its self-signed HTTPS certificate itself.
 
