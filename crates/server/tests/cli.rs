@@ -356,6 +356,58 @@ async fn user_delete_sweeps_plugin_data_and_allows_the_last_admin() {
     );
 }
 
+/// `--data-dir` is a global option that sets `MYDIA_DATA_DIR` before the
+/// configuration loads: on macOS and Windows the default SQLite file moves
+/// under it; on Linux the relative default stays in the working directory.
+#[test]
+fn data_dir_flag_sets_mydia_data_dir_for_every_subcommand() {
+    let dir = TempDir::new().unwrap();
+    let data = dir.path().join("data-root");
+    std::fs::create_dir_all(&data).unwrap();
+    let data_arg = data.to_str().unwrap();
+
+    let assert = Command::cargo_bin("mydia")
+        .unwrap()
+        .current_dir(dir.path())
+        .env_clear()
+        .args(["--data-dir", data_arg, "user", "list"])
+        .assert()
+        .success();
+    let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+    assert_eq!(out.trim(), "No users found.");
+
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        assert!(
+            data.join("mydia_dev.db").exists(),
+            "the default SQLite file lives under --data-dir: {data:?}"
+        );
+        assert!(
+            !dir.path().join("mydia_dev.db").exists(),
+            "not under the working directory"
+        );
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        assert!(dir.path().join("mydia_dev.db").exists());
+        assert!(
+            !data.join("mydia_dev.db").exists(),
+            "--data-dir only sets the environment on Linux"
+        );
+    }
+
+    // Global: accepted after the subcommand too.
+    let out = stdout(
+        Command::cargo_bin("mydia")
+            .unwrap()
+            .current_dir(dir.path())
+            .env_clear()
+            .args(["user", "list", "--data-dir", data_arg])
+            .assert(),
+    );
+    assert_eq!(out.trim(), "No users found.");
+}
+
 #[tokio::test]
 async fn plugin_install_and_mydia_cli_alias() {
     let dir = TempDir::new().unwrap();

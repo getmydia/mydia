@@ -8,7 +8,12 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::ConfigError;
+#[cfg(any(target_os = "macos", windows))]
+use crate::data_root::data_root;
 use crate::sections::Section;
+
+/// The default SQLite file name: Elixir's relative `mydia_dev.db`.
+const DEFAULT_SQLITE_FILE: &str = "mydia_dev.db";
 
 /// Database settings. Never read from the `config_settings` overlay: it
 /// lives in the database it would configure.
@@ -31,7 +36,7 @@ pub const POSTGRES_POOL_SIZE: u32 = 10;
 impl Default for DatabaseConfig {
     fn default() -> Self {
         Self {
-            path: PathBuf::from("mydia_dev.db"),
+            path: PathBuf::from(DEFAULT_SQLITE_FILE),
             pool_size: None,
         }
     }
@@ -65,7 +70,9 @@ impl DatabaseConfig {
     ///    `DATABASE_HOST/PORT/NAME/USER/PASSWORD/SSL_MODE`, with Elixir's
     ///    defaults (`localhost`, `5432`, `mydia`, `postgres`). Credentials are
     ///    percent-encoded.
-    /// 3. Otherwise SQLite at `DATABASE_PATH`, falling back to `self.path`.
+    /// 3. Otherwise SQLite at `DATABASE_PATH`, falling back to `self.path`
+    ///    (the default `mydia_dev.db` lives under the data root on macOS and
+    ///    Windows; Linux keeps the relative path).
     ///
     /// The pool size is `self.pool_size`, or when unset the chosen backend's
     /// default: [`POSTGRES_POOL_SIZE`] on Postgres, [`SQLITE_POOL_SIZE`]
@@ -92,8 +99,10 @@ impl DatabaseConfig {
             t.eq_ignore_ascii_case("postgres") || t.eq_ignore_ascii_case("postgresql")
         });
         if !is_pg {
-            let path = get(env, "DATABASE_PATH")
-                .map_or_else(|| self.path.display().to_string(), str::to_owned);
+            let path = match get(env, "DATABASE_PATH") {
+                Some(path) => path.to_owned(),
+                None => self.default_sqlite_path(env).display().to_string(),
+            };
             return Ok(DbConfig {
                 url: format!("sqlite://{path}"),
                 pool_size,
@@ -146,5 +155,18 @@ impl DatabaseConfig {
             url: url.into(),
             pool_size,
         })
+    }
+
+    /// The SQLite file when `DATABASE_PATH` is unset: the default
+    /// `mydia_dev.db` under the per-OS data root on macOS and Windows, and
+    /// `self.path` as written everywhere else (Linux's relative default
+    /// stays relative).
+    fn default_sqlite_path(&self, env: &HashMap<String, String>) -> PathBuf {
+        #[cfg(any(target_os = "macos", windows))]
+        if self.path == PathBuf::from(DEFAULT_SQLITE_FILE) {
+            return data_root(env).join(DEFAULT_SQLITE_FILE);
+        }
+        let _ = env;
+        self.path.clone()
     }
 }

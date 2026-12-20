@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[cfg(any(target_os = "macos", windows))]
+use mydia_config::data_root;
 use mydia_config::{ConfigError, DatabaseConfig, LoadOptions, ServerConfig, load_bootstrap};
 
 fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
@@ -12,6 +14,25 @@ fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect()
+}
+
+/// The SQLite URL for the default database path with `pairs` as the
+/// environment: relative on Linux, under the per-OS data root on macOS and
+/// Windows.
+fn default_db_url(pairs: &[(&str, &str)]) -> String {
+    let environment = env(pairs);
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        format!(
+            "sqlite://{}",
+            data_root(&environment).join("mydia_dev.db").display()
+        )
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = environment;
+        "sqlite://mydia_dev.db".to_owned()
+    }
 }
 
 fn opts(file: Option<&str>, pairs: &[(&str, &str)]) -> (LoadOptions, tempfile::TempDir) {
@@ -40,7 +61,7 @@ fn defaults_match_elixir() {
     assert_eq!(b.server.secret_key_base, None);
     assert_eq!(b.database.path, PathBuf::from("mydia_dev.db"));
     assert_eq!(b.database.pool_size, None);
-    assert_eq!(b.db.url, "sqlite://mydia_dev.db");
+    assert_eq!(b.db.url, default_db_url(&[]));
     assert_eq!(b.db.pool_size, 5);
     assert_eq!(
         LoadOptions::default().config_file,
@@ -267,6 +288,72 @@ fn sqlite_path_from_env() {
     let b = load_bootstrap(&o).unwrap();
     assert_eq!(b.db.url, "sqlite:///config/mydia.db");
     assert_eq!(b.database.path, PathBuf::from("/config/mydia.db"));
+}
+
+#[test]
+fn sqlite_default_follows_the_platform_data_root_on_macos_and_windows() {
+    #[cfg(target_os = "macos")]
+    {
+        let (o, _d) = opts(None, &[("HOME", "/Users/me")]);
+        assert_eq!(
+            load_bootstrap(&o).unwrap().db.url,
+            "sqlite:///Users/me/Library/Application Support/mydia/mydia_dev.db"
+        );
+    }
+    #[cfg(windows)]
+    {
+        let (o, _d) = opts(None, &[("ProgramData", r"C:\ProgramData")]);
+        let expected = format!(
+            "sqlite://{}",
+            PathBuf::from(r"C:\ProgramData")
+                .join("mydia")
+                .join("mydia_dev.db")
+                .display()
+        );
+        assert_eq!(load_bootstrap(&o).unwrap().db.url, expected);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        // Linux keeps the relative default even with HOME set.
+        let (o, _d) = opts(None, &[("HOME", "/home/me")]);
+        assert_eq!(load_bootstrap(&o).unwrap().db.url, "sqlite://mydia_dev.db");
+    }
+}
+
+#[test]
+fn sqlite_default_uses_mydia_data_dir_on_macos_and_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir_text = dir.path().display().to_string();
+    let (o, _d) = opts(None, &[("MYDIA_DATA_DIR", &dir_text)]);
+    let b = load_bootstrap(&o).unwrap();
+    #[cfg(any(target_os = "macos", windows))]
+    assert_eq!(
+        b.db.url,
+        format!("sqlite://{}", dir.path().join("mydia_dev.db").display())
+    );
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        // On Linux the data root does not move the relative default.
+        assert_eq!(b.db.url, "sqlite://mydia_dev.db");
+    }
+}
+
+#[test]
+fn database_path_and_yaml_path_win_over_the_data_root() {
+    let (o, _d) = opts(
+        None,
+        &[
+            ("MYDIA_DATA_DIR", "/srv/mydia"),
+            ("DATABASE_PATH", "/config/my.db"),
+        ],
+    );
+    assert_eq!(load_bootstrap(&o).unwrap().db.url, "sqlite:///config/my.db");
+
+    let (o, _d) = opts(
+        Some("database:\n  path: custom.db\n"),
+        &[("MYDIA_DATA_DIR", "/srv/mydia")],
+    );
+    assert_eq!(load_bootstrap(&o).unwrap().db.url, "sqlite://custom.db");
 }
 
 #[test]

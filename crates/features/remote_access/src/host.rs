@@ -3,8 +3,9 @@
 //! peer requests to the [`P2pHandler`].
 //!
 //! Identity: the secret key is the raw 32 bytes of the keypair file
-//! (`P2P_KEYPAIR_PATH`, else `$MYDIA_DATA_DIR/p2p_keypair.bin`, else
-//! `priv/data/p2p_keypair.bin`), created only when absent. Paired players
+//! (`P2P_KEYPAIR_PATH`, else `<data root>/p2p_keypair.bin`, where the data
+//! root is `MYDIA_DATA_DIR`, else the per-OS default from
+//! `mydia_config::data_root`), created only when absent. Paired players
 //! store the node address, so the same file must always give the same node
 //! id; a file of the wrong size is refused rather than replaced.
 
@@ -88,13 +89,8 @@ impl HostSettings {
                 .filter(|v| !v.is_empty())
                 .cloned()
         };
-        let keypair_path = env("P2P_KEYPAIR_PATH").map_or_else(
-            || {
-                PathBuf::from(env("MYDIA_DATA_DIR").unwrap_or_else(|| "priv/data".to_owned()))
-                    .join("p2p_keypair.bin")
-            },
-            PathBuf::from,
-        );
+        let keypair_path = env("P2P_KEYPAIR_PATH")
+            .map_or_else(|| config.data_root().join("p2p_keypair.bin"), PathBuf::from);
         let bind_port = env("P2P_BIND_PORT").and_then(|raw| {
             let port = raw.trim().parse::<u16>().ok();
             if port.is_none() {

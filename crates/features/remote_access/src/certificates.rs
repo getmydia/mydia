@@ -2,10 +2,10 @@
 //! (`Mydia.RemoteAccess.Certificates`).
 //!
 //! Mirrors Elixir's openssl invocation and file layout: the certificate and
-//! key live in the direct-URLs data directory (`MYDIA_DATA_DIR`, else
-//! `priv/data`) as `mydia-self-signed.pem` and `mydia-self-signed-key.pem`.
-//! The fingerprint is the SHA-256 of the DER certificate, uppercase hex with
-//! colons.
+//! key live in the server data root (`mydia_config::data_root`: `MYDIA_DATA_DIR`,
+//! else the per-OS default) as `mydia-self-signed.pem` and
+//! `mydia-self-signed-key.pem`. The fingerprint is the SHA-256 of the DER
+//! certificate, uppercase hex with colons.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -54,13 +54,11 @@ impl fmt::Display for CertificateError {
 impl std::error::Error for CertificateError {}
 
 /// The direct-URLs data directory (`:direct_urls` `data_dir` in
-/// `config/runtime.exs`: `MYDIA_DATA_DIR`, else `priv/data`).
+/// `config/runtime.exs`), resolved by [`mydia_config::data_root`]:
+/// `MYDIA_DATA_DIR` when non-empty, else the per-OS default (`priv/data` on
+/// Linux).
 pub fn data_dir(config: &Config) -> PathBuf {
-    config
-        .env_with_prefix("MYDIA_DATA_DIR")
-        .get("MYDIA_DATA_DIR")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| PathBuf::from("priv/data"), PathBuf::from)
+    config.data_root()
 }
 
 /// Ensures a self-signed certificate exists under `data_dir`, generating one

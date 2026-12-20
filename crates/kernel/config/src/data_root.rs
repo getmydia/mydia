@@ -1,0 +1,176 @@
+//! The per-OS data root: the one directory the server keeps its runtime
+//! state under, resolved from the environment map before any database exists.
+//!
+//! `MYDIA_DATA_DIR` wins when non-empty. Otherwise the default is
+//! `$HOME/Library/Application Support/mydia` on macOS and
+//! `%ProgramData%\mydia` on Windows; Linux (and any platform whose variable
+//! is missing or empty) falls back to `priv/data`, the Elixir value Docker
+//! images keep.
+
+use std::collections::HashMap;
+use std::hash::BuildHasher;
+use std::path::PathBuf;
+
+/// The data root for `env`:
+///
+/// 1. `MYDIA_DATA_DIR`, when non-empty;
+/// 2. macOS: `$HOME/Library/Application Support/mydia`;
+/// 3. Windows: `%ProgramData%\mydia`;
+/// 4. `priv/data` (Linux, and when a platform variable is missing or empty).
+///
+/// Windows environment lookups are case-insensitive; elsewhere only the exact
+/// variable names are read.
+pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
+    if let Some(dir) = var(env, "MYDIA_DATA_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    platform_data_root(env)
+}
+
+/// The relative fallback (Elixir's value, kept by the Linux/Docker defaults).
+fn default_data_root() -> PathBuf {
+    PathBuf::from("priv/data")
+}
+
+#[cfg(target_os = "macos")]
+fn platform_data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
+    var(env, "HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(default_data_root, |home| {
+            PathBuf::from(home).join("Library/Application Support/mydia")
+        })
+}
+
+#[cfg(windows)]
+fn platform_data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
+    var(env, "ProgramData")
+        .filter(|v| !v.is_empty())
+        .map_or_else(default_data_root, |dir| PathBuf::from(dir).join("mydia"))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn platform_data_root<S: BuildHasher>(_env: &HashMap<String, String, S>) -> PathBuf {
+    default_data_root()
+}
+
+/// One environment variable, case-insensitively on Windows.
+#[cfg(windows)]
+fn var<'a, S: BuildHasher>(env: &'a HashMap<String, String, S>, name: &str) -> Option<&'a str> {
+    env.iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
+}
+
+/// One environment variable, matching the exact name.
+#[cfg(not(windows))]
+fn var<'a, S: BuildHasher>(env: &'a HashMap<String, String, S>, name: &str) -> Option<&'a str> {
+    env.get(name).map(String::as_str)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn mydia_data_dir_wins() {
+        let e = env(&[
+            ("MYDIA_DATA_DIR", "/srv/mydia"),
+            ("HOME", "/Users/me"),
+            ("ProgramData", r"C:\ProgramData"),
+        ]);
+        assert_eq!(data_root(&e), PathBuf::from("/srv/mydia"));
+    }
+
+    #[test]
+    fn empty_override_is_ignored() {
+        let with_empty = env(&[
+            ("MYDIA_DATA_DIR", ""),
+            ("HOME", "/Users/me"),
+            ("ProgramData", r"C:\ProgramData"),
+        ]);
+        let without = env(&[("HOME", "/Users/me"), ("ProgramData", r"C:\ProgramData")]);
+        assert_eq!(data_root(&with_empty), data_root(&without));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_default_is_home_library_application_support() {
+        assert_eq!(
+            data_root(&env(&[("HOME", "/Users/me")])),
+            PathBuf::from("/Users/me/Library/Application Support/mydia")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_default_is_program_data_case_insensitively() {
+        let expected = PathBuf::from(r"C:\ProgramData").join("mydia");
+        for key in ["ProgramData", "PROGRAMDATA", "programdata"] {
+            assert_eq!(
+                data_root(&env(&[(key, r"C:\ProgramData")])),
+                expected,
+                "{key}"
+            );
+        }
+        // `MYDIA_DATA_DIR` is case-insensitive on Windows too.
+        for key in ["MYDIA_DATA_DIR", "mydia_data_dir", "Mydia_Data_Dir"] {
+            assert_eq!(
+                data_root(&env(&[(key, r"D:\mydia")])),
+                PathBuf::from(r"D:\mydia"),
+                "{key}"
+            );
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    #[test]
+    fn linux_default_is_priv_data() {
+        assert_eq!(
+            data_root(&env(&[("HOME", "/home/me")])),
+            PathBuf::from("priv/data")
+        );
+        // Only the exact override name is read off Windows.
+        assert_eq!(
+            data_root(&env(&[("mydia_data_dir", "/srv/mydia")])),
+            PathBuf::from("priv/data")
+        );
+    }
+
+    /// A missing or empty platform variable falls back to `priv/data`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn missing_home_falls_back_to_priv_data() {
+        assert_eq!(data_root(&env(&[])), PathBuf::from("priv/data"));
+        assert_eq!(data_root(&env(&[("HOME", "")])), PathBuf::from("priv/data"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn missing_program_data_falls_back_to_priv_data() {
+        assert_eq!(data_root(&env(&[])), PathBuf::from("priv/data"));
+        assert_eq!(
+            data_root(&env(&[("ProgramData", "")])),
+            PathBuf::from("priv/data")
+        );
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    #[test]
+    fn empty_environment_falls_back_to_priv_data() {
+        assert_eq!(data_root(&env(&[])), PathBuf::from("priv/data"));
+        assert_eq!(data_root(&env(&[("HOME", "")])), PathBuf::from("priv/data"));
+    }
+}

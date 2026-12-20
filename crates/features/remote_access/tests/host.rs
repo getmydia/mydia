@@ -18,7 +18,7 @@ use axum::routing::get;
 use chrono::{DateTime, TimeDelta, TimeZone as _, Utc};
 use mydia_accounts::crypto::api_key;
 use mydia_accounts::hooks::{DeviceDirectory, DeviceStatus};
-use mydia_config::{Config, ConfigHandle, LoadOptions, load};
+use mydia_config::{Config, ConfigHandle, LoadOptions, data_root, load};
 use mydia_core::clock::{Clock, FixedClock};
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -331,10 +331,82 @@ async fn existing_keypair_file_keeps_node_id() {
         created
     );
 
-    // Neither variable: priv/data.
+    // Neither variable: the per-OS data root (priv/data on Linux).
+    let default_config = config(&db, &[]).await;
     assert_eq!(
-        HostSettings::from_config(&config(&db, &[]).await).keypair_path,
-        PathBuf::from("priv/data/p2p_keypair.bin")
+        HostSettings::from_config(&default_config).keypair_path,
+        default_config.data_root().join("p2p_keypair.bin")
+    );
+}
+
+#[tokio::test]
+async fn host_keypair_default_follows_the_data_root() {
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let default = HostSettings::from_config(&config(&db, &[]).await);
+    assert_eq!(
+        default.keypair_path,
+        data_root(&HashMap::new()).join("p2p_keypair.bin")
+    );
+    #[cfg(not(any(target_os = "macos", windows)))]
+    assert_eq!(
+        default.keypair_path,
+        PathBuf::from("priv/data/p2p_keypair.bin"),
+        "Linux keeps Elixir's relative default"
+    );
+    #[cfg(target_os = "macos")]
+    {
+        let settings = HostSettings::from_config(&config(&db, &[("HOME", "/Users/me")]).await);
+        assert_eq!(
+            settings.keypair_path,
+            PathBuf::from("/Users/me/Library/Application Support/mydia/p2p_keypair.bin")
+        );
+    }
+    #[cfg(windows)]
+    {
+        let settings =
+            HostSettings::from_config(&config(&db, &[("ProgramData", r"C:\ProgramData")]).await);
+        assert_eq!(
+            settings.keypair_path,
+            PathBuf::from(r"C:\ProgramData\mydia\p2p_keypair.bin")
+        );
+    }
+
+    // The flag's environment (`--data-dir` inserts MYDIA_DATA_DIR) moves it.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().display().to_string();
+    let settings = HostSettings::from_config(&config(&db, &[("MYDIA_DATA_DIR", &path)]).await);
+    assert_eq!(settings.keypair_path, dir.path().join("p2p_keypair.bin"));
+
+    // P2P_KEYPAIR_PATH still wins over the data root.
+    let explicit = dir.path().join("explicit.bin");
+    let explicit_text = explicit.display().to_string();
+    let settings = HostSettings::from_config(
+        &config(
+            &db,
+            &[
+                ("MYDIA_DATA_DIR", &path),
+                ("P2P_KEYPAIR_PATH", &explicit_text),
+            ],
+        )
+        .await,
+    );
+    assert_eq!(settings.keypair_path, explicit);
+}
+
+#[tokio::test]
+async fn certificate_data_dir_follows_the_data_root() {
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().display().to_string();
+    let configured = config(&db, &[("MYDIA_DATA_DIR", &path)]).await;
+    assert_eq!(
+        mydia_remote_access::certificates::data_dir(&configured),
+        dir.path()
+    );
+    let default = config(&db, &[]).await;
+    assert_eq!(
+        mydia_remote_access::certificates::data_dir(&default),
+        data_root(&HashMap::new())
     );
 }
 

@@ -5,6 +5,7 @@
 //! never read from the overlay.
 
 mod auth;
+mod data_root;
 mod database;
 mod handle;
 mod overlay;
@@ -20,6 +21,7 @@ use figment::value::{Dict, Num, Value};
 use figment::{Figment, Metadata, Profile, Provider};
 use mydia_db::{Db, DbConfig};
 
+pub use data_root::data_root;
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
@@ -162,6 +164,12 @@ impl Config {
             tracing::warn!("TZ={value:?} is not an IANA time zone name; showing times in UTC");
         }
         zone
+    }
+
+    /// The server data root for this configuration's environment
+    /// ([`data_root`]): `MYDIA_DATA_DIR`, else the per-OS default.
+    pub fn data_root(&self) -> PathBuf {
+        data_root(&self.layers.env)
     }
 
     /// The environment map this configuration was loaded with (a snapshot).
@@ -628,6 +636,20 @@ mod overlay_tests {
         assert!(messages.is_empty(), "{messages:?}");
         assert!(dict.is_empty());
         assert!(l.section::<ServerConfig>().is_err());
+    }
+
+    #[test]
+    fn data_root_reads_the_loaded_environment() {
+        let config = Config {
+            layers: layers(&[], &[("MYDIA_DATA_DIR", "/srv/mydia")]),
+            warned: Arc::default(),
+        };
+        assert_eq!(config.data_root(), PathBuf::from("/srv/mydia"));
+        let empty = Config {
+            layers: layers(&[], &[]),
+            warned: Arc::default(),
+        };
+        assert_eq!(empty.data_root(), data_root(&HashMap::new()));
     }
 
     #[test]

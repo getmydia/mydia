@@ -20,6 +20,9 @@ struct Cli {
     /// Path to the YAML config file.
     #[arg(long, global = true)]
     config: Option<PathBuf>,
+    /// Data root for this invocation (sets `MYDIA_DATA_DIR`).
+    #[arg(long = "data-dir", value_name = "PATH", global = true)]
+    data_dir: Option<PathBuf>,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -63,10 +66,18 @@ async fn shutdown_signal() {
     }
 }
 
-fn load_options(config: Option<PathBuf>) -> LoadOptions {
+fn load_options(config: Option<PathBuf>, data_dir: Option<PathBuf>) -> LoadOptions {
     let mut opts = LoadOptions::default();
     if let Some(path) = config {
         opts.config_file = path;
+    }
+    // `--data-dir` is the command-line form of `MYDIA_DATA_DIR`; an empty
+    // path is treated as unset, as an empty environment variable is.
+    if let Some(path) = data_dir
+        && !path.as_os_str().is_empty()
+    {
+        let value = path.into_os_string().to_string_lossy().into_owned();
+        opts.env.insert("MYDIA_DATA_DIR".to_owned(), value);
     }
     opts
 }
@@ -97,11 +108,11 @@ async fn main() -> ExitCode {
             }
         },
         Command::User { command } => {
-            let opts = load_options(cli.config);
+            let opts = load_options(cli.config, cli.data_dir);
             cli_exit(mydia_server::cli::run_user_command(opts, command).await)
         }
         Command::Plugin { command } => {
-            let opts = load_options(cli.config);
+            let opts = load_options(cli.config, cli.data_dir);
             cli_exit(mydia_server::cli::run_plugin_command(opts, command).await)
         }
         Command::Serve => {
@@ -110,7 +121,7 @@ async fn main() -> ExitCode {
             tracing_subscriber::fmt()
                 .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
                 .init();
-            let opts = load_options(cli.config);
+            let opts = load_options(cli.config, cli.data_dir);
             match run(opts, shutdown_signal()).await {
                 Ok(server) => match server.handle.await {
                     Ok(Ok(())) => ExitCode::SUCCESS,
@@ -129,5 +140,57 @@ async fn main() -> ExitCode {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn data_dir_flag_is_global_and_sets_mydia_data_dir() {
+        let cli =
+            Cli::try_parse_from(["mydia", "--data-dir", "/srv/mydia", "user", "list"]).unwrap();
+        assert_eq!(cli.data_dir, Some(PathBuf::from("/srv/mydia")));
+        let opts = load_options(cli.config, cli.data_dir);
+        assert_eq!(
+            opts.env.get("MYDIA_DATA_DIR").map(String::as_str),
+            Some("/srv/mydia")
+        );
+
+        // A global option: accepted after the subcommand as well.
+        let cli =
+            Cli::try_parse_from(["mydia", "user", "list", "--data-dir", "/srv/other"]).unwrap();
+        assert_eq!(cli.data_dir, Some(PathBuf::from("/srv/other")));
+
+        // `--config` is still honoured alongside it.
+        let cli = Cli::try_parse_from([
+            "mydia",
+            "--config",
+            "/etc/mydia.yml",
+            "--data-dir",
+            "/srv/mydia",
+            "serve",
+        ])
+        .unwrap();
+        let opts = load_options(cli.config, cli.data_dir);
+        assert_eq!(opts.config_file, PathBuf::from("/etc/mydia.yml"));
+        assert_eq!(
+            opts.env.get("MYDIA_DATA_DIR").map(String::as_str),
+            Some("/srv/mydia")
+        );
+
+        // An empty path is ignored, exactly like an empty MYDIA_DATA_DIR.
+        let opts = load_options(None, Some(PathBuf::new()));
+        assert_eq!(
+            opts.env.get("MYDIA_DATA_DIR").cloned(),
+            std::env::var("MYDIA_DATA_DIR").ok()
+        );
     }
 }
