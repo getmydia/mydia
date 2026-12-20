@@ -15,7 +15,7 @@ use mydia_server::cli::{CliFailure, PluginCommand, ServiceCommand, UserCommand};
 use mydia_server::{features, run};
 
 #[derive(Parser)]
-#[command(name = "mydia", version, about = "mydia media server")]
+#[command(name = "mydia", version = mydia_http::server_version(), about = "mydia media server")]
 struct Cli {
     /// Path to the YAML config file.
     #[arg(long, global = true)]

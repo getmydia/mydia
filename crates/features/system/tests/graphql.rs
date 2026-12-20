@@ -88,8 +88,8 @@ async fn server_compatibility_is_public_and_reports_build_version() {
         assert_eq!(
             body,
             json!({"data": {"serverCompatibility": {
-                // No BUILD_VERSION or BUILD_COMMIT at build time.
-                "version": "0.0.0-dev",
+                // Matches the build values this binary compiled with.
+                "version": mydia_system::compat::server_version(),
                 "minPlayerVersion": "0.9.0",
                 "recommendedPlayerVersion": "0.9.0",
                 "instanceId": null,

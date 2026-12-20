@@ -242,7 +242,7 @@ pub async fn run_against_with_store(
 
     let payload = json!({
         "install_id": id,
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::compat::release_version(),
         "arch": std::env::consts::ARCH,
         "db": db_kind,
     });
@@ -276,7 +276,7 @@ pub async fn run_against_with_store(
 /// Returns the cached release if update checks are enabled and the reported
 /// version is strictly newer than the running server version.
 pub fn available_update(config: &Config, slot: &UpdateCheckSlot) -> Option<AvailableUpdate> {
-    available_update_against(config, slot, env!("CARGO_PKG_VERSION"))
+    available_update_against(config, slot, crate::compat::release_version())
 }
 
 /// [`available_update`] compared against an explicit `current_version`.

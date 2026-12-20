@@ -24,7 +24,7 @@ path = "src/main.rs"
 async-graphql = { workspace = true, features = ["graphiql"] }
 async-trait.workspace = true
 axum.workspace = true
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "string"] }
 mydia-accounts = { path = "../features/accounts" }
 mydia-collections = { path = "../features/collections" }
 mydia-config = { path = "../kernel/config" }

@@ -1731,7 +1731,7 @@ fn warn_stale_grant(descriptor: &Plugin) {
 
 pub fn host_version() -> String {
     std::env::var("MYDIA_PLUGIN_HOST_VERSION")
-        .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_owned())
+        .unwrap_or_else(|_| mydia_http::build_version().to_owned())
 }
 
 fn check_host_version_floor(slug: &str, manifest: &Manifest) -> Result<(), PluginError> {

@@ -183,6 +183,22 @@ async fn refuses_to_boot_on_older_elixir_database() {
 }
 
 #[test]
+fn version_flag_prints_the_build_version() {
+    let output = assert_cmd::Command::cargo_bin("mydia")
+        .unwrap()
+        .arg("--version")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        format!("mydia {}\n", mydia_http::server_version())
+    );
+}
+
+#[test]
 fn openapi_subcommand_prints_valid_json() {
     let output = assert_cmd::Command::cargo_bin("mydia")
         .unwrap()

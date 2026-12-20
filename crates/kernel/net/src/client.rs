@@ -14,15 +14,15 @@ use url::Url;
 use crate::proxy::{Egress, ProxyRule};
 use crate::vpn;
 
-/// `BUILD_VERSION` at compile time, `0.0.0-dev` when the build set none.
-const BUILD_VERSION: &str = match option_env!("BUILD_VERSION") {
-    Some(v) => v,
-    None => "0.0.0-dev",
-};
+/// `BUILD_VERSION` at compile time, `0.0.0-dev` when unset or empty.
+const BUILD_VERSION: Option<&str> = option_env!("BUILD_VERSION");
 
 /// The generic user agent every request carries: `mydia/<BUILD_VERSION>`.
 pub fn user_agent() -> String {
-    format!("mydia/{BUILD_VERSION}")
+    let version = BUILD_VERSION
+        .filter(|version| !version.is_empty())
+        .unwrap_or("0.0.0-dev");
+    format!("mydia/{version}")
 }
 
 /// Why a request produced no usable answer.

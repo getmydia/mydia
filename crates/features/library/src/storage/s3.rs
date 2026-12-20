@@ -94,7 +94,7 @@ fn client(b: &BackendConfig, mode: Mode) -> Result<Arc<AmazonS3>, StorageError> 
         .with_allow_http(true)
         .with_connect_timeout(CONNECT_TIMEOUT)
         .with_user_agent(
-            format!("mydia/{}", env!("CARGO_PKG_VERSION"))
+            format!("mydia/{}", mydia_http::build_version())
                 .parse()
                 .map_err(|_| misconfigured(b))?,
         );

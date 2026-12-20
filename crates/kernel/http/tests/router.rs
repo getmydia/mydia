@@ -167,6 +167,7 @@ async fn openapi_merges_feature_paths() {
     let (status, _, body) = get_json("/api/v1/openapi.json").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["info"]["title"], "mydia");
+    assert_eq!(body["info"]["version"], mydia_http::build_version());
     assert!(body["paths"]["/api/v1/demo/ping"]["get"].is_object());
     assert!(body["paths"]["/ping"].is_null());
     assert!(body["paths"]["/api/v1/x-legacy"]["get"].is_object());

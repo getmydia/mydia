@@ -27,7 +27,7 @@ use mydia_system::hooks::InstallIdStore;
 use mydia_system::jobs::{
     EVENT_CLEANUP, EventCleanup, UPDATE_CHECK, UpdateCheck, enqueue_after_boot,
 };
-use mydia_system::update_check::{self, RunOutcome, UpdateCheckSlot};
+use mydia_system::update_check::{self, AvailableUpdate, RunOutcome, UpdateCheckSlot};
 use mydia_system::{System, SystemFeature};
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::{Value, json};
@@ -228,7 +228,10 @@ async fn update_check_schedules_spread_and_fetches_latest() {
         let install_id = payloads[0]["install_id"].as_str().unwrap();
         assert_eq!(install_id.len(), 64);
         assert!(install_id.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_eq!(payloads[0]["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            payloads[0]["version"],
+            mydia_system::compat::release_version()
+        );
         assert_eq!(payloads[0]["arch"], std::env::consts::ARCH);
         assert_eq!(
             payloads[0]["db"],
@@ -298,6 +301,33 @@ async fn update_check_schedules_spread_and_fetches_latest() {
         );
         assert!(slot.get().is_none());
     }
+}
+
+#[tokio::test]
+async fn release_version_is_bare_and_compared_as_clean_semver() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let cfg = config(&test_db, &[]).await;
+    let version = mydia_system::compat::release_version();
+    assert!(!version.is_empty());
+    assert!(!version.contains('*'), "{version}");
+
+    let slot = UpdateCheckSlot::default();
+    let check = |latest: &str, current: &str| {
+        slot.set(Some(AvailableUpdate {
+            version: latest.to_owned(),
+            url: None,
+        }));
+        update_check::available_update_against(&cfg.current(), &slot, current)
+            .map(|update| update.version)
+    };
+
+    // The bare version is a valid semver baseline: the same version is not
+    // newer, a newer one is reported.
+    assert_eq!(check(version, version), None);
+    assert_eq!(check("99.0.0", version), Some("99.0.0".to_owned()));
+    // Older releases and prereleases of the same version are ignored.
+    assert_eq!(check("99.0.0", "99.1.0"), None);
+    assert_eq!(check("99.1.0-rc.1", "99.1.0"), None);
 }
 
 #[tokio::test]

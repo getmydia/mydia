@@ -18,13 +18,25 @@ const BUILD_VERSION: Option<&str> = option_env!("BUILD_VERSION");
 /// `BUILD_COMMIT` at compile time.
 const BUILD_COMMIT: Option<&str> = option_env!("BUILD_COMMIT");
 
-/// The version this binary was built as: `BUILD_VERSION` (`0.0.0-dev`
-/// when unset; never the crate version, which the player would read as a
-/// real release), plus `*<first 7 of BUILD_COMMIT>` when that is set.
-/// Elixir's `Mydia.System.app_version/0`; `/health`, `/api/v1/health`,
+/// `BUILD_VERSION` when set at compile time, `0.0.0-dev` otherwise (never the
+/// crate version, which the player would read as a real release).
+pub fn build_version() -> &'static str {
+    BUILD_VERSION
+        .filter(|version| !version.is_empty())
+        .unwrap_or("0.0.0-dev")
+}
+
+/// `BUILD_COMMIT` when set and non-empty at compile time.
+pub fn build_commit() -> Option<&'static str> {
+    BUILD_COMMIT.filter(|commit| !commit.is_empty())
+}
+
+/// The version this binary was built as: [`build_version`] plus `*<first 7 of
+/// BUILD_COMMIT>` when [`build_commit`] is set. Elixir's
+/// `Mydia.System.app_version/0`; `/health`, `/api/v1/health`,
 /// `mydia_build_info` and `serverCompatibility` all report it.
 pub fn server_version() -> String {
-    version_with(BUILD_VERSION, BUILD_COMMIT)
+    version_with(Some(build_version()), build_commit())
 }
 
 /// [`server_version`] for explicit build values.
@@ -131,7 +143,7 @@ pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
 
 #[cfg(test)]
 mod tests {
-    use super::version_with;
+    use super::{build_commit, build_version, server_version, version_with};
 
     #[test]
     fn version_defaults_and_commit_suffix() {
@@ -143,5 +155,19 @@ mod tests {
             "0.16.0*0123456"
         );
         assert_eq!(version_with(None, Some("abc")), "0.0.0-dev*abc");
+    }
+
+    #[test]
+    fn build_helpers_reflect_the_compiled_values() {
+        let expected_version = option_env!("BUILD_VERSION")
+            .filter(|value| !value.is_empty())
+            .unwrap_or("0.0.0-dev");
+        assert_eq!(build_version(), expected_version);
+        let expected_commit = option_env!("BUILD_COMMIT").filter(|value| !value.is_empty());
+        assert_eq!(build_commit(), expected_commit);
+        assert_eq!(
+            server_version(),
+            version_with(Some(expected_version), expected_commit)
+        );
     }
 }

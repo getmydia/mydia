@@ -17,7 +17,7 @@ struct KernelDoc;
 /// documents already use absolute paths and are merged as they are.
 pub fn merged_openapi(features: &[Arc<dyn Feature>]) -> utoipa::openapi::OpenApi {
     let mut doc = KernelDoc::openapi();
-    doc.info = Info::new("mydia", env!("CARGO_PKG_VERSION"));
+    doc.info = Info::new("mydia", crate::router::build_version());
     for feature in features {
         let prefix = format!("/api/v1/{}", feature.name());
         let mut sub = feature.openapi();
