@@ -1974,7 +1974,7 @@ async fn prune_disconnected_peer(
         // announced gone. If the connection that closed was the one whose
         // type consumers hold, the survivor's is announced in its place: its
         // own watcher stays silent unless its paths change, and may already
-        // have stopped (it gives up at Direct and after two minutes).
+        // have stopped (it gives up after two minutes).
         announce_current_type(connected_peers, ctx, peer_id).await;
         return;
     }
