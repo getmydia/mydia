@@ -54,6 +54,7 @@ const PAGE_KEYS: Record<string, readonly string[]> = {
   Media: ["media.movies_path", "media.tv_path", "media.minimum_availability"],
   Server: ["server.port", "server.host", "server.url_scheme", "server.url_host"],
   Streaming: ["streaming.max_transcode_height"],
+  Tools: ["tools.auto_provision", "tools.ffmpeg_path", "tools.ffprobe_path", "tools.fpcalc_path"],
   Updates: ["update_check.enabled"],
 };
 
@@ -67,6 +68,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   "Crash Reporting": "bug-ant",
   Notifications: "bell",
   Library: "folder-open",
+  Tools: "cog-6-tooth",
   Updates: "arrow-path",
 };
 
@@ -274,4 +276,12 @@ const DESCRIPTIONS: Record<string, string> = {
   "library.auto_repair_enabled":
     "Automatically queue a library re-scan on startup when database issues (orphaned files) are detected",
   "library.auto_repair_threshold": "Minimum number of issues required to trigger auto-repair",
+  "tools.auto_provision":
+    "Download missing ffmpeg, ffprobe and fpcalc builds at startup from the pinned upstream releases. Turn off to stop automatic downloads; Retry on the Status page still runs one when you ask.",
+  "tools.ffmpeg_path":
+    "Full path to an ffmpeg executable to use instead of a provisioned copy or one found on PATH.",
+  "tools.ffprobe_path":
+    "Full path to an ffprobe executable to use instead of a provisioned copy or one found on PATH.",
+  "tools.fpcalc_path":
+    "Full path to an fpcalc executable to use instead of a provisioned copy or one found on PATH.",
 };

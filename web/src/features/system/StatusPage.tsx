@@ -1,13 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../../api/client";
+import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
 import { clientsQuery } from "../downloads/api";
 import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "./admin/AdminPage";
 import { Hero, type HeroName } from "./admin/Hero";
-import { AdminSection, AppLink } from "./admin/kit";
+import { AdminList, AdminRow, AdminSection, AppLink } from "./admin/kit";
 import { roundFloat } from "./presentation";
 
 type T = ReturnType<typeof useT>;
@@ -82,9 +83,79 @@ function CountStat({
 
 const SYSTEM_STAT = "stat p-3 sm:p-4 bg-base-200 rounded-lg";
 
+const TOOL_STATE_TONES: Record<string, string> = {
+  ready: "badge-success",
+  downloading: "badge-info",
+  failed: "badge-error",
+  missing: "badge-warning",
+  unsupported: "badge-ghost",
+};
+
+const TOOL_SOURCE_LABELS: Record<string, string> = {
+  setting: "Setting",
+  provisioned: "Provisioned",
+  path: "PATH",
+};
+
+function toolStateLabel(t: T, state: string): string {
+  return (
+    {
+      ready: t("Ready"),
+      downloading: t("Downloading"),
+      failed: t("Failed"),
+      missing: t("Missing"),
+      unsupported: t("Unsupported"),
+    }[state] ?? state
+  );
+}
+
+/** One media tool's row in the Media tools section. */
+function ToolRow({ tool }: { tool: components["schemas"]["ToolStatus"] }) {
+  const t = useT();
+  const source = tool.source ? (TOOL_SOURCE_LABELS[tool.source] ?? tool.source) : null;
+  const details =
+    tool.path || tool.error ? (
+      <>
+        {tool.path && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+            <span className="text-base-content/70 text-xs">{t("Path")}</span>
+            <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate max-w-full">
+              {tool.path}
+            </code>
+          </div>
+        )}
+        {tool.error && (
+          <p className="text-error text-sm flex items-start gap-1.5">
+            <Hero name="exclamation-circle" className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>{tool.error}</span>
+          </p>
+        )}
+      </>
+    ) : undefined;
+  return (
+    <AdminRow
+      id={`status-tool-${tool.name}`}
+      title={<span className="font-mono">{tool.name}</span>}
+      descriptor={
+        tool.version ? <span>{t("Version %{version}", { version: tool.version })}</span> : undefined
+      }
+      details={details}
+      badges={
+        <>
+          {source && <span className="badge badge-ghost badge-sm">{source}</span>}
+          <span className={`badge badge-sm ${TOOL_STATE_TONES[tool.state] ?? "badge-ghost"}`}>
+            {toolStateLabel(t, tool.state)}
+          </span>
+        </>
+      }
+    />
+  );
+}
+
 /** `/admin/status` (`AdminSystemLive.Index`): server, database and configuration figures. */
 export function StatusPage() {
   const t = useT();
+  const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: ["system", "status"],
     queryFn: async () => {
@@ -99,6 +170,29 @@ export function StatusPage() {
   const paths = useQuery(libraryPathsQuery);
   const clients = useQuery(clientsQuery());
   const indexers = useQuery(indexersQuery());
+  const tools = useQuery({
+    queryKey: ["system", "tools"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/system/tools");
+      if (error || !data) {
+        throw new Error("could not load the media tools status", { cause: error });
+      }
+      return data;
+    },
+    refetchInterval: REFRESH_MS,
+  });
+  const retryTools = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST("/api/v1/system/tools/retry");
+      if (error || !data) {
+        throw new Error("could not start media tools provisioning", { cause: error });
+      }
+      return data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["system", "tools"] });
+    },
+  });
 
   useEffect(() => {
     document.title = `${t("Configuration - Status")} · Mydia`;
@@ -271,6 +365,68 @@ export function StatusPage() {
                 empty={t("No indexers configured")}
               />
             </div>
+          </AdminSection>
+
+          <AdminSection
+            id="status-tools"
+            title={t("Media tools")}
+            icon="cog-6-tooth"
+            actions={
+              <button
+                id="status-tools-retry"
+                type="button"
+                className="btn btn-sm"
+                disabled={retryTools.isPending}
+                onClick={() => retryTools.mutate()}
+              >
+                {retryTools.isPending ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <Hero name="arrow-path" className="w-4 h-4" />
+                )}
+                {t("Retry")}
+              </button>
+            }
+          >
+            {tools.isPending && (
+              // biome-ignore lint/a11y/useAriaPropsSupportedByRole: matches the page's loading spinner
+              <span className="loading loading-spinner" aria-label={t("Loading media tools...")} />
+            )}
+            {tools.isError && (
+              <div role="alert" className="alert alert-error">
+                <span>{t("An error occurred")}</span>
+              </div>
+            )}
+            {retryTools.isError && (
+              <div role="alert" className="alert alert-error">
+                <span>{t("An error occurred")}</span>
+              </div>
+            )}
+            {tools.data && (
+              <>
+                <div
+                  id="status-tools-summary"
+                  className="flex flex-wrap items-center gap-2 text-sm bg-base-200 rounded-lg p-3"
+                >
+                  <span className="text-base-content/70">{t("Tools directory")}</span>
+                  <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate max-w-full">
+                    {tools.data.tools_dir}
+                  </code>
+                  <span className="text-base-content/70">{t("Auto-provision")}</span>
+                  <span
+                    className={`badge badge-sm ${tools.data.auto_provision ? "badge-success" : "badge-ghost"}`}
+                  >
+                    {tools.data.auto_provision ? t("Enabled") : t("Disabled")}
+                  </span>
+                </div>
+                <AdminList
+                  id="status-tools-list"
+                  items={tools.data.tools}
+                  row={(tool) => <ToolRow key={tool.name} tool={tool} />}
+                  empty={t("No media tools reported.")}
+                />
+              </>
+            )}
           </AdminSection>
         </>
       )}

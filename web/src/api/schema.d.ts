@@ -6289,6 +6289,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The media tools' provisioning status (`ffmpeg`, `ffprobe`, `fpcalc`). */
+        get: operations["system_get_tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/tools/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts a run for missing or failed media tools and returns the status.
+         *     Works even when automatic provisioning is off.
+         */
+        post: operations["system_retry_tools"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vpn/restart": {
         parameters: {
             query?: never;
@@ -11480,6 +11517,29 @@ export interface components {
             item_count: number;
             ok: boolean;
             sample_items: components["schemas"]["ProviderItem"][];
+        };
+        /** @description One media tool's state, source and location. */
+        ToolStatus: {
+            /** @description Why provisioning failed. */
+            error?: string | null;
+            /** @description `ffmpeg`, `ffprobe` or `fpcalc`. */
+            name: string;
+            /** @description The resolved executable, as a stored path. */
+            path?: string | null;
+            /** @description `setting`, `provisioned` or `path` when ready. */
+            source?: string | null;
+            /** @description `ready`, `downloading`, `failed`, `missing` or `unsupported`. */
+            state: string;
+            /** @description The pinned build's version, when the platform has a manifest entry. */
+            version?: string | null;
+        };
+        /** @description The provisioning status the admin endpoint returns. */
+        ToolsStatus: {
+            /** @description `tools.auto_provision`: whether boot downloads missing tools. */
+            auto_provision: boolean;
+            tools: components["schemas"]["ToolStatus"][];
+            /** @description `<data root>/tools`, as a stored path. */
+            tools_dir: string;
         };
         TotpSetupResponse: {
             /** @description `otpauth://` provisioning URI. */
@@ -27547,6 +27607,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media tools status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolsStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_retry_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media tools status after starting provisioning */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolsStatus"];
                 };
             };
             /** @description Not signed in */

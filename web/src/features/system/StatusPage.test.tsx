@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
 
@@ -31,7 +31,34 @@ function status(
   };
 }
 
-function base(replies: unknown[]) {
+function toolsStatus(over: Record<string, unknown> = {}) {
+  return {
+    auto_provision: true,
+    tools_dir: "/data/tools",
+    tools: [
+      {
+        name: "ffmpeg",
+        version: "9.1",
+        source: "setting",
+        state: "ready",
+        path: "/usr/bin/ffmpeg",
+        error: null,
+      },
+      { name: "ffprobe", version: "9.1", source: null, state: "missing", path: null, error: null },
+      {
+        name: "fpcalc",
+        version: "1.6.2",
+        source: null,
+        state: "unsupported",
+        path: null,
+        error: null,
+      },
+    ],
+    ...over,
+  };
+}
+
+function base(replies: unknown[], extra: Record<string, unknown> = {}) {
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
@@ -41,6 +68,8 @@ function base(replies: unknown[]) {
     },
     "GET /api/v1/downloads/clients": { body: { data: [{ id: "c1" }, { id: "c2" }] } },
     "GET /api/v1/indexers/": { body: { data: [] } },
+    "GET /api/v1/system/tools": { body: toolsStatus() },
+    ...extra,
   } as Parameters<typeof stubApi>[0];
 }
 
@@ -163,4 +192,143 @@ test("status_guards_a_missing_postgres_host", async () => {
   await screen.findByText("PostgreSQL");
   const db = section("database");
   expect(db).not.toHaveTextContent("null");
+});
+
+test("status_renders_media_tools_states_source_and_paths", async () => {
+  stubApi(base([status()]));
+  renderApp("/admin/status");
+  expect(await screen.findByRole("heading", { name: "Media tools" })).toBeInTheDocument();
+  const tools = section("tools");
+  const summary = document.getElementById("status-tools-summary") as HTMLElement;
+  expect(summary).toHaveTextContent("Tools directory");
+  expect(summary).toHaveTextContent("/data/tools");
+  expect(summary).toHaveTextContent("Enabled");
+
+  const ffmpegRow = within(tools).getByText("ffmpeg").closest<HTMLElement>("[id]") as HTMLElement;
+  expect(ffmpegRow.id).toBe("status-tool-ffmpeg");
+  expect(within(ffmpegRow).getByText("Ready")).toHaveClass("badge-success");
+  expect(within(ffmpegRow).getByText("Setting")).toBeInTheDocument();
+  expect(within(ffmpegRow).getByText("Version 9.1")).toBeInTheDocument();
+  expect(within(ffmpegRow).getByText("/usr/bin/ffmpeg")).toBeInTheDocument();
+
+  const ffprobeRow = document.getElementById("status-tool-ffprobe") as HTMLElement;
+  expect(within(ffprobeRow).getByText("Missing")).toHaveClass("badge-warning");
+  expect(within(ffprobeRow).queryByText("/usr/bin/ffmpeg")).not.toBeInTheDocument();
+
+  const fpcalcRow = document.getElementById("status-tool-fpcalc") as HTMLElement;
+  expect(within(fpcalcRow).getByText("Unsupported")).toHaveClass("badge-ghost");
+});
+
+test("status_media_tools_shows_failures_and_disabled_auto_provision", async () => {
+  stubApi(
+    base([status()], {
+      "GET /api/v1/system/tools": {
+        body: toolsStatus({
+          auto_provision: false,
+          tools: [
+            { name: "ffmpeg", version: "9.1", source: null, state: "downloading" },
+            {
+              name: "ffprobe",
+              version: "9.1",
+              source: null,
+              state: "failed",
+              error: "SHA-256 mismatch for ffprobe 9.1",
+            },
+            {
+              name: "fpcalc",
+              version: "1.6.2",
+              source: "provisioned",
+              state: "ready",
+              path: "/data/tools/fpcalc",
+            },
+          ],
+        }),
+      },
+    }),
+  );
+  renderApp("/admin/status");
+  expect(await screen.findByText("SHA-256 mismatch for ffprobe 9.1")).toBeInTheDocument();
+  const summary = document.getElementById("status-tools-summary") as HTMLElement;
+  expect(summary).toHaveTextContent("Disabled");
+
+  const ffmpegRow = document.getElementById("status-tool-ffmpeg") as HTMLElement;
+  expect(within(ffmpegRow).getByText("Downloading")).toHaveClass("badge-info");
+  const ffprobeRow = document.getElementById("status-tool-ffprobe") as HTMLElement;
+  expect(within(ffprobeRow).getByText("Failed")).toHaveClass("badge-error");
+  expect(within(ffprobeRow).getByText("SHA-256 mismatch for ffprobe 9.1")).toBeInTheDocument();
+  const fpcalcRow = document.getElementById("status-tool-fpcalc") as HTMLElement;
+  expect(within(fpcalcRow).getByText("Provisioned")).toBeInTheDocument();
+  expect(within(fpcalcRow).getByText("/data/tools/fpcalc")).toBeInTheDocument();
+});
+
+test("status_media_tools_retry_posts_and_refreshes", async () => {
+  let retried = false;
+  let releaseRetry: () => void = () => {};
+  const retryGate = new Promise<void>((resolve) => {
+    releaseRetry = resolve;
+  });
+  const calls = stubApi(
+    base([status()], {
+      "GET /api/v1/system/tools": () => ({
+        body: retried
+          ? toolsStatus({
+              tools: [
+                {
+                  name: "ffmpeg",
+                  version: "9.1",
+                  source: "setting",
+                  state: "ready",
+                  path: "/usr/bin/ffmpeg",
+                },
+                {
+                  name: "ffprobe",
+                  version: "9.1",
+                  source: null,
+                  state: "downloading",
+                },
+                {
+                  name: "fpcalc",
+                  version: "1.6.2",
+                  source: null,
+                  state: "missing",
+                },
+              ],
+            })
+          : toolsStatus(),
+      }),
+      "POST /api/v1/system/tools/retry": () => {
+        retried = true;
+        return { body: toolsStatus() };
+      },
+    }),
+  );
+  const stubbed = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: Request) => {
+    if (new URL(input.url).pathname === "/api/v1/system/tools/retry") {
+      await retryGate;
+    }
+    return stubbed(input);
+  });
+  renderApp("/admin/status");
+  const tools = await waitFor(() => {
+    const el = document.getElementById("status-tools");
+    if (!el) {
+      throw new Error("no media tools section");
+    }
+    return el;
+  });
+  const retry = within(tools).getByRole("button", { name: "Retry" });
+  expect(retry).toBeEnabled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(retry).toBeDisabled());
+  releaseRetry();
+  expect(await screen.findByText("Downloading")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/tools/retry")).toBe(
+    true,
+  );
+  await waitFor(() =>
+    expect(
+      calls.filter((c) => c.method === "GET" && c.path === "/api/v1/system/tools").length,
+    ).toBeGreaterThanOrEqual(2),
+  );
 });

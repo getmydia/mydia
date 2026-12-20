@@ -431,6 +431,86 @@ test("language_section_renders_the_elixir_rows", async () => {
   );
 });
 
+test("tools_section_renders_auto_provision_and_path_overrides", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/settings/general": {
+        body: {
+          ...GENERAL,
+          categories: [
+            ...GENERAL.categories,
+            {
+              name: "Tools",
+              rows: [
+                row({
+                  key: "tools.auto_provision",
+                  label: "Download media tools automatically",
+                  kind: "bool",
+                  value: true,
+                  source: "database",
+                }),
+                row({
+                  key: "tools.ffmpeg_path",
+                  label: "FFmpeg path",
+                  value: "/usr/bin/ffmpeg",
+                  source: "database",
+                }),
+                row({
+                  key: "tools.ffprobe_path",
+                  label: "FFprobe path",
+                  value: null,
+                  source: "default",
+                }),
+                row({
+                  key: "tools.fpcalc_path",
+                  label: "Fpcalc path",
+                  value: "/usr/bin/fpcalc",
+                  source: "database",
+                }),
+              ],
+            },
+          ],
+        },
+      },
+      "PUT /api/v1/settings/general/tools.auto_provision": {
+        body: row({
+          key: "tools.auto_provision",
+          label: "Download media tools automatically",
+          kind: "bool",
+          value: false,
+          source: "database",
+        }),
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  expect(await screen.findByRole("heading", { name: "Tools" })).toBeInTheDocument();
+  const section = document.getElementById("settings-tools") as HTMLElement;
+  const ffmpeg = rowOf("setting-tools-ffmpeg_path");
+  expect(ffmpeg).toHaveTextContent("FFmpeg path");
+  expect(ffmpeg).toHaveTextContent("tools.ffmpeg_path");
+  expect(ffmpeg).toHaveTextContent("Full path to an ffmpeg executable");
+  expect((ffmpeg.querySelector("input") as HTMLInputElement).value).toBe("/usr/bin/ffmpeg");
+  expect(
+    (rowOf("setting-tools-fpcalc_path").querySelector("input") as HTMLInputElement).value,
+  ).toBe("/usr/bin/fpcalc");
+  const ffprobe = rowOf("setting-tools-ffprobe_path");
+  expect(ffprobe).toHaveTextContent("FFprobe path");
+  expect((ffprobe.querySelector("input") as HTMLInputElement).value).toBe("");
+  expect(within(section).getByText("Download media tools automatically")).toBeInTheDocument();
+  expect(within(section).getByText(/Download missing ffmpeg/)).toBeInTheDocument();
+
+  const box = rowOf("setting-tools-auto_provision").querySelector(
+    "input[type=checkbox]",
+  ) as HTMLInputElement;
+  expect(box).toBeChecked();
+  fireEvent.click(box);
+  expect(await screen.findByText("Setting updated successfully")).toBeInTheDocument();
+  const put = calls.find((c) => c.method === "PUT");
+  expect(put?.path).toBe("/api/v1/settings/general/tools.auto_provision");
+  expect(put?.body).toEqual({ value: "false" });
+});
+
 test("themes_section_imports_renames_and_deletes", async () => {
   let imported = false;
   const theme = (over: Record<string, unknown> = {}) => ({
