@@ -1337,6 +1337,11 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
                         poster_path: Some(format!("/p{id}.jpg")),
                         media_type: "movie".to_owned(),
                         content_rating: Some("PG".to_owned()),
+                        provider: "tmdb".to_owned(),
+                        provider_id: id.to_string(),
+                        genres: vec!["Action".to_owned()],
+                        origin_country: vec!["US".to_owned()],
+                        original_language: Some("en".to_owned()),
                     },
                 );
             }
@@ -2946,6 +2951,11 @@ async fn page_media_add_prepares_and_executes_through_hooks() {
                 poster_path: Some("/p55.jpg".to_owned()),
                 media_type: "movie".to_owned(),
                 content_rating: Some("PG".to_owned()),
+                provider: "tmdb".to_owned(),
+                provider_id: "55".to_owned(),
+                genres: vec!["Action".to_owned()],
+                origin_country: vec!["US".to_owned()],
+                original_language: Some("en".to_owned()),
             },
         );
         let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-add")

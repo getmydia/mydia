@@ -329,6 +329,14 @@ pub struct MetadataSummary {
     pub poster_path: Option<String>,
     pub media_type: String,
     pub content_rating: Option<String>,
+    /// The provider ref the metadata was resolved from.
+    pub provider: String,
+    pub provider_id: String,
+    /// Genre names, origin countries and original language, classified as
+    /// `RemoteFilter` does for a title outside the library.
+    pub genres: Vec<String>,
+    pub origin_country: Vec<String>,
+    pub original_language: Option<String>,
 }
 
 /// A provider-keyed title (`ProviderKey`).
@@ -1040,10 +1048,6 @@ impl DefaultHooks {
 
     fn playback(&self) -> Playback {
         Playback::new(self.db.clone(), self.events.clone(), self.clock.clone())
-    }
-
-    async fn accounts(&self) -> Accounts {
-        Accounts::new(self.db.clone(), self.clock.clone(), self.events.clone())
     }
 }
 
@@ -2152,6 +2156,11 @@ impl PlatformHooks for DefaultHooks {
                 poster_path: meta.poster_path.clone(),
                 media_type: target.media_type.clone(),
                 content_rating: meta.content_rating.clone(),
+                provider: reference.provider.as_str().to_owned(),
+                provider_id: reference.id.to_string(),
+                genres: meta.genres,
+                origin_country: meta.origin_country,
+                original_language: meta.original_language,
             })),
             Err(_) => Ok(None),
         }
@@ -2160,17 +2169,28 @@ impl PlatformHooks for DefaultHooks {
     async fn metadata_allowed(
         &self,
         user: &Principal,
-        _summary: &MetadataSummary,
+        summary: &MetadataSummary,
     ) -> Result<bool, PluginError> {
-        // SIMPLIFIED(plugins): shelf verification gets only a title/year/
-        // content-rating summary, with no provider ref or genre signals for
-        // `Metadata::filter_results`, so a restricted user gets fail-closed
-        // filtering here (catalog search itself applies RemoteFilter).
         if user.is_admin() || user.restrictions.is_unrestricted() {
             return Ok(true);
         }
-        let _ = self.accounts().await;
-        Ok(false)
+        let media_type = match summary.media_type.as_str() {
+            "movie" => MediaKind::Movie,
+            "tv_show" => MediaKind::TvShow,
+            _ => return Ok(false),
+        };
+        let category = mydia_metadata::classify_category(
+            media_type,
+            &summary.genres,
+            &summary.origin_country,
+            summary.original_language.as_deref(),
+        );
+        let age = mydia_metadata::content_rating::min_age(summary.content_rating.as_deref());
+        Ok(mydia_metadata::remote_filter::allowed(
+            Some(category),
+            age,
+            &user.restrictions,
+        ))
     }
 
     async fn owned_external_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
