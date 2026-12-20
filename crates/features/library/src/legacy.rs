@@ -21,7 +21,7 @@ use mydia_http::{ApiError, AppState};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use utoipa::{IntoParams, OpenApi};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::detail::{Meta, effective_poster};
@@ -104,12 +104,33 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/media/{id}", get(show))
         .route("/api/v1/media/{id}/match", post(match_media))
+        .route("/api/v1/media/{id}/fix-match", get(fix_match_state))
+        .route(
+            "/api/v1/media/{id}/fix-match/search",
+            post(fix_match_search),
+        )
+        .route("/api/v1/media/{id}/fix-match/adopt", post(fix_match_adopt))
         .route("/api/v1/library/export", get(export_catalog))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(show, match_media, export_catalog),
+    paths(
+        show,
+        match_media,
+        fix_match_state,
+        fix_match_search,
+        fix_match_adopt,
+        export_catalog
+    ),
+    components(schemas(
+        FixMatchSearchBody,
+        FixMatchAdoptBody,
+        crate::fix_match::FixMatchState,
+        crate::fix_match::FixMatchResult,
+        crate::fix_match::FixMatchSearchOutcome,
+        crate::fix_match::FixMatchAdoptOutcome,
+    )),
     tags((name = "media", description = "Elixir media API"))
 )]
 pub(crate) struct Doc;
@@ -185,6 +206,164 @@ pub(crate) async fn match_media(
             StatusCode::UNPROCESSABLE_ENTITY,
             format!("Failed to update media item: {reason}"),
         ),
+    }
+}
+
+/// The Fix Match search form (`FixMatchEvents.search/2`).
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct FixMatchSearchBody {
+    pub query: Option<String>,
+    /// Year filter as typed; values outside 1800..3000 are ignored.
+    pub year: Option<String>,
+    /// A show's provider toggle (`tmdb` or `tvdb`); a movie is always TMDB.
+    pub provider: Option<String>,
+}
+
+/// The Fix Match confirm form (`FixMatchEvents.confirm/2`).
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct FixMatchAdoptBody {
+    pub provider_id: Option<String>,
+    /// The modal's provider (`tmdb` or `tvdb`).
+    pub provider: Option<String>,
+    /// The picked result's provider, checked against the modal's.
+    pub candidate_provider: Option<String>,
+}
+
+fn parse_search_year(value: Option<&str>) -> Option<i32> {
+    let year = value?.trim().parse::<i32>().ok()?;
+    (year > 1800 && year < 3000).then_some(year)
+}
+
+fn fix_match_error(error: crate::fix_match::FixMatchError) -> Result<Response, ApiError> {
+    use crate::fix_match::FixMatchError as E;
+    let error_body = |status: StatusCode, message: String| {
+        Ok((status, Json(json!({"error": message}))).into_response())
+    };
+    match &error {
+        E::NotAllowed => error_body(
+            StatusCode::FORBIDDEN,
+            "You do not have permission to modify media items".into(),
+        ),
+        E::NotFound => error_body(StatusCode::NOT_FOUND, "Media item not found".into()),
+        E::InvalidProviderType => error_body(StatusCode::BAD_REQUEST, error.to_string()),
+        E::ProviderIdRequired | E::InvalidProviderId => {
+            error_body(StatusCode::BAD_REQUEST, error.to_string())
+        }
+        E::Restricted => error_body(
+            StatusCode::FORBIDDEN,
+            "This title is outside what your account is allowed to access.".into(),
+        ),
+        E::AlreadyInLibrary { .. } => error_body(StatusCode::CONFLICT, error.to_string()),
+        E::SearchFailed(_)
+        | E::FetchFailed(_)
+        | E::ProviderMismatch { .. }
+        | E::SeasonFetchFailed { .. }
+        | E::MissingTvdbSeasonId { .. }
+        | E::NoEpisodes
+        | E::IncompleteEpisodeRecreation { .. }
+        | E::ProviderSwitchFailed(_)
+        | E::UpdateFailed(_) => error_body(StatusCode::UNPROCESSABLE_ENTITY, error.to_string()),
+        E::Db(_) => Err(error.into()),
+    }
+}
+
+/// The Fix Match modal's starting provider and current provider id for an item.
+#[utoipa::path(
+    get,
+    path = "/api/v1/media/{id}/fix-match",
+    operation_id = "library_get_media_fix_match",
+    tag = "media",
+    params(("id" = String, Path, description = "Media item id")),
+    responses(
+        (status = 200, description = "Provider and current id", body = crate::fix_match::FixMatchState),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not allowed to modify media items"),
+        (status = 404, description = "`{\"error\": \"Media item not found\"}`")
+    )
+)]
+pub(crate) async fn fix_match_state(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    match crate::api::library(&state).fix_match_state(&p, &id).await {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(error) => fix_match_error(error),
+    }
+}
+
+/// Searches the item's provider for the title it really is.
+#[utoipa::path(
+    post,
+    path = "/api/v1/media/{id}/fix-match/search",
+    operation_id = "library_post_media_fix_match_search",
+    tag = "media",
+    params(("id" = String, Path, description = "Media item id")),
+    request_body = FixMatchSearchBody,
+    responses(
+        (status = 200, description = "Provider and hits", body = crate::fix_match::FixMatchSearchOutcome),
+        (status = 400, description = "Invalid provider"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not allowed to modify media items"),
+        (status = 404, description = "`{\"error\": \"Media item not found\"}`"),
+        (status = 422, description = "`{\"error\": \"Search failed: ...\"}`")
+    )
+)]
+pub(crate) async fn fix_match_search(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<FixMatchSearchBody>,
+) -> Result<Response, ApiError> {
+    let input = crate::fix_match::FixMatchSearchInput {
+        query: body.query.unwrap_or_default(),
+        year: parse_search_year(body.year.as_deref()),
+        provider: body.provider,
+    };
+    match crate::api::library(&state)
+        .fix_match_search(&p, &id, &input)
+        .await
+    {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(error) => fix_match_error(error),
+    }
+}
+
+/// Re-points the item at the picked candidate (and rewrites its `.nfo` files).
+#[utoipa::path(
+    post,
+    path = "/api/v1/media/{id}/fix-match/adopt",
+    operation_id = "library_post_media_fix_match_adopt",
+    tag = "media",
+    params(("id" = String, Path, description = "Media item id")),
+    request_body = FixMatchAdoptBody,
+    responses(
+        (status = 200, description = "The adopted match", body = crate::fix_match::FixMatchAdoptOutcome),
+        (status = 400, description = "Missing or invalid provider_id/provider"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not allowed to modify media items, or the title is outside the caller's restrictions"),
+        (status = 404, description = "`{\"error\": \"Media item not found\"}`"),
+        (status = 409, description = "`{\"error\": \"<title> is already in your library...\"}`"),
+        (status = 422, description = "The match could not be changed")
+    )
+)]
+pub(crate) async fn fix_match_adopt(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<FixMatchAdoptBody>,
+) -> Result<Response, ApiError> {
+    let input = crate::fix_match::FixMatchAdoptInput {
+        provider_id: body.provider_id.unwrap_or_default(),
+        provider: body.provider,
+        candidate_provider: body.candidate_provider,
+    };
+    match crate::api::library(&state)
+        .fix_match_adopt(&p, &id, &input)
+        .await
+    {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(error) => fix_match_error(error),
     }
 }
 

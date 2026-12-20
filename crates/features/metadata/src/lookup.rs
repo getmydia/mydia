@@ -6,10 +6,11 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
+use mydia_core::auth::Restrictions;
 use mydia_library::Library;
 use mydia_library::hooks::{
     CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderEpisode,
-    ProviderMetadata,
+    ProviderMetadata, ProviderSearchResult,
 };
 use mydia_library::scan::OutstandingCandidate;
 
@@ -17,9 +18,9 @@ use crate::error::MetadataError;
 use crate::matcher::{
     BatchMatcher, MetadataMatcher, outcome_for_candidate, tv_provider_for_library,
 };
-use crate::options::{FetchOptions, SeasonOptions};
+use crate::options::{FetchOptions, SearchOptions, SeasonOptions};
 use crate::service::{Metadata, default_append_to_response};
-use crate::types::{MediaKind, MediaMetadata, Provider, Ref, SeasonData};
+use crate::types::{MediaKind, MediaMetadata, Provider, Ref, SearchResult, SeasonData};
 
 /// Implements [`MetadataLookup`] over [`Metadata`] and a [`Library`] for
 /// local-item matching.
@@ -99,6 +100,17 @@ fn season_episodes(season_data: &SeasonData, season_number: i64) -> Vec<Provider
             })
         })
         .collect()
+}
+
+fn search_hit(result: SearchResult) -> ProviderSearchResult {
+    ProviderSearchResult {
+        provider_id: result.provider_id,
+        provider: result.provider.as_str().to_owned(),
+        media_type: result.media_type.as_str().to_owned(),
+        title: result.title.or(result.name),
+        year: result.year,
+        poster_path: result.poster_path,
+    }
 }
 
 #[async_trait]
@@ -218,5 +230,84 @@ impl MetadataLookup for MetadataLookupImpl {
             );
         }
         Ok(out)
+    }
+
+    async fn search(
+        &self,
+        provider_type: &str,
+        media_type: &str,
+        query: &str,
+        year: Option<i32>,
+        restrictions: &Restrictions,
+    ) -> Result<Vec<ProviderSearchResult>, MetadataFetchError> {
+        let provider = Provider::parse(provider_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown metadata provider {provider_type}"))
+        })?;
+        let kind = MediaKind::parse(media_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown media type {media_type}"))
+        })?;
+        let opts = |year: Option<i32>| SearchOptions {
+            media_type: Some(kind),
+            year,
+            provider: Some(provider),
+            ..SearchOptions::default()
+        };
+        let results = match year {
+            Some(y) => {
+                let with_year = self
+                    .metadata
+                    .search(query, &opts(Some(y)))
+                    .await
+                    .map_err(map_error)?;
+                if with_year.is_empty() {
+                    self.metadata
+                        .search(query, &opts(None))
+                        .await
+                        .map_err(map_error)?
+                } else {
+                    with_year
+                }
+            }
+            None => self
+                .metadata
+                .search(query, &opts(None))
+                .await
+                .map_err(map_error)?,
+        };
+        let visible = self.metadata.filter_results(results, restrictions).await;
+        Ok(visible.into_iter().map(search_hit).collect())
+    }
+
+    async fn fetch_season(
+        &self,
+        provider_type: &str,
+        provider_id: i64,
+        season_number: i32,
+        tvdb_season_id: Option<i64>,
+        original_language: Option<&str>,
+    ) -> Result<Vec<ProviderEpisode>, MetadataFetchError> {
+        let provider = Provider::parse(provider_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown metadata provider {provider_type}"))
+        })?;
+        if provider_id <= 0 {
+            return Err(MetadataFetchError::Invalid(format!(
+                "invalid provider id {provider_id}"
+            )));
+        }
+        let opts = SeasonOptions {
+            language: None,
+            tvdb_season_id,
+            original_language: original_language.map(str::to_owned),
+        };
+        let reference = Ref {
+            provider,
+            id: provider_id,
+        };
+        let season = self
+            .metadata
+            .fetch_season(reference, i64::from(season_number), &opts)
+            .await
+            .map_err(map_error)?;
+        Ok(season_episodes(&season, i64::from(season_number)))
     }
 }

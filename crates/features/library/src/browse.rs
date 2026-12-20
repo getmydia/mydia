@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
 use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, QueryTrait as _,
+    ColumnTrait as _, Condition, ConnectionTrait, EntityTrait as _, QueryFilter as _,
+    QueryOrder as _, QuerySelect as _, QueryTrait as _,
 };
 use uuid::Uuid;
 
@@ -225,12 +225,23 @@ impl Library {
         &self,
         ids: &[Uuid],
     ) -> Result<HashMap<Uuid, episodes::Model>, LibraryError> {
+        self.episodes_by_id_on(self.db.conn(), ids).await
+    }
+
+    /// [`Library::episodes_by_id`] over a caller's connection or transaction,
+    /// for a hook that must read episodes inside the library's transaction
+    /// (the provider switch's Smart Space keep carry).
+    pub async fn episodes_by_id_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, episodes::Model>, LibraryError> {
         let mut out = HashMap::new();
         for chunk in ids.chunks(500) {
             let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
             let rows = episodes::Entity::find()
                 .filter(episodes::Column::Id.is_in(keys))
-                .all(self.db.conn())
+                .all(conn)
                 .await?;
             out.extend(rows.into_iter().map(|e| (e.id.0, e)));
         }

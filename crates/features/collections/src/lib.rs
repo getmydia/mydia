@@ -25,7 +25,7 @@ use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature, ProvideCtx};
 use mydia_library::Library;
-use mydia_library::hooks::{FavoriteState, SearchExtras, SectionExclusions};
+use mydia_library::hooks::{EpisodeKeeps, FavoriteState, SearchExtras, SectionExclusions};
 use utoipa::OpenApi as _;
 
 pub use service::{CollectionView, Collections, CollectionsError};
@@ -60,9 +60,11 @@ impl Feature for CollectionsFeature {
         let collections = Collections::new(ctx.db.clone(), ctx.clock.clone(), library);
         let favorites: Arc<dyn FavoriteState> = Arc::new(hooks_impl::Hooks(collections.clone()));
         let search: Arc<dyn SearchExtras> = Arc::new(hooks_impl::Hooks(collections.clone()));
+        let keeps: Arc<dyn EpisodeKeeps> = Arc::new(hooks_impl::Hooks(collections.clone()));
         let sections: Arc<dyn SectionExclusions> = Arc::new(sections::Exclusions(collections));
         services.insert(favorites)?;
         services.insert(search)?;
+        services.insert(keeps)?;
         services.insert(sections)
     }
 

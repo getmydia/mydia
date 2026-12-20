@@ -18,6 +18,7 @@ use axum::Router;
 use axum::routing::get;
 use common::{FakeRelay, config, now};
 use mydia_config::SettingsRegistry;
+use mydia_core::auth::Restrictions;
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
@@ -500,6 +501,147 @@ async fn metadata_lookup_fetches_provider_metadata_and_matches_candidates() {
         assert!(matches!(
             outcomes.get(&unknown_candidate.id),
             Some(CandidateMatchOutcome::NoMatch | CandidateMatchOutcome::Error(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn metadata_lookup_searches_with_year_fallback_filters_and_fetches_seasons() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+        let library = Library::new(test_db.db().clone(), clock.clone(), events);
+        let lookup = MetadataLookupImpl::new(metadata, library);
+
+        // TMDB movie search maps the provider id, title, year and poster.
+        let results = lookup
+            .search(
+                "tmdb",
+                "movie",
+                "The Matrix",
+                Some(1999),
+                &Restrictions::default(),
+            )
+            .await
+            .unwrap();
+        assert!(results.len() >= 2, "{backend:?}");
+        let first = &results[0];
+        assert_eq!(first.provider_id, "603");
+        assert_eq!(first.provider, "tmdb");
+        assert_eq!(first.media_type, "movie");
+        assert_eq!(first.title.as_deref(), Some("The Matrix"));
+        assert_eq!(first.year, Some(1999));
+        assert!(first.poster_path.is_some());
+        let hits = relay.hits("/tmdb/movies/search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].param("year"), Some("1999"));
+
+        // Same query, but the year filter finds nothing: retried without it.
+        relay.answer_query(
+            "/tmdb/movies/search",
+            "year",
+            "1900",
+            json!({"results": []}),
+        );
+        let fallback = lookup
+            .search(
+                "tmdb",
+                "movie",
+                "The Matrix",
+                Some(1900),
+                &Restrictions::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(fallback[0].provider_id, "603");
+        let hits = relay.hits("/tmdb/movies/search");
+        assert_eq!(hits.len(), 3, "the year search and the retry");
+        assert_eq!(hits[1].param("year"), Some("1900"));
+        assert_eq!(hits[2].param("year"), None);
+
+        // A restricted category limit drops hits `RemoteFilter` refuses.
+        let hidden = lookup
+            .search(
+                "tmdb",
+                "movie",
+                "The Matrix",
+                Some(1999),
+                &Restrictions::new(Some(vec!["cartoon_movie".into()]), None),
+            )
+            .await
+            .unwrap();
+        assert!(hidden.is_empty(), "{backend:?}");
+        let visible = lookup
+            .search(
+                "tmdb",
+                "movie",
+                "The Matrix",
+                Some(1999),
+                &Restrictions::new(Some(vec!["movie".into()]), None),
+            )
+            .await
+            .unwrap();
+        assert!(visible.iter().any(|r| r.provider_id == "603"));
+
+        // TVDB show search keeps the TVDB provider and id.
+        let shows = lookup
+            .search(
+                "tvdb",
+                "tv_show",
+                "Breaking Bad",
+                Some(2008),
+                &Restrictions::default(),
+            )
+            .await
+            .unwrap();
+        let show = shows.iter().find(|r| r.provider_id == "81189").unwrap();
+        assert_eq!(show.provider, "tvdb");
+        assert_eq!(show.media_type, "tv_show");
+        assert_eq!(show.year, Some(2008));
+
+        // Season fetches map to provider episodes, TVDB by its season id and
+        // TMDB without one.
+        let episodes = lookup
+            .fetch_season("tvdb", 81189, 1, Some(30272), None)
+            .await
+            .unwrap();
+        assert!(episodes.len() >= 2, "{backend:?}");
+        let pilot = episodes
+            .iter()
+            .find(|ep| ep.season_number == 1 && ep.episode_number == 1)
+            .unwrap();
+        assert_eq!(pilot.provider_episode_id.as_deref(), Some("349232"));
+        let tmdb_episodes = lookup
+            .fetch_season("tmdb", 1396, 1, None, Some("en"))
+            .await
+            .unwrap();
+        assert!(
+            tmdb_episodes
+                .iter()
+                .any(|ep| ep.title.as_deref() == Some("Pilot"))
+        );
+
+        // Unknown providers and unknown ids are errors.
+        assert!(matches!(
+            lookup
+                .search(
+                    "imdb",
+                    "movie",
+                    "The Matrix",
+                    None,
+                    &Restrictions::default()
+                )
+                .await,
+            Err(mydia_library::hooks::MetadataFetchError::Invalid(_))
+        ));
+        assert!(matches!(
+            lookup.fetch_season("tvdb", 81189, 99, Some(1), None).await,
+            Err(mydia_library::hooks::MetadataFetchError::NotFound
+                | mydia_library::hooks::MetadataFetchError::Unavailable(_))
         ));
     }
 }

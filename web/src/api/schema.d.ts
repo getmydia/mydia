@@ -4109,6 +4109,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{id}/fix-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Fix Match modal's starting provider and current provider id for an item. */
+        get: operations["library_get_media_fix_match"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/fix-match/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-points the item at the picked candidate (and rewrites its `.nfo` files). */
+        post: operations["library_post_media_fix_match_adopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/fix-match/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Searches the item's provider for the title it really is. */
+        post: operations["library_post_media_fix_match_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}/match": {
         parameters: {
             query?: never;
@@ -7707,6 +7758,52 @@ export interface components {
             /** Format: int64 */
             length: number;
             path: string;
+        };
+        /** @description The Fix Match confirm form (`FixMatchEvents.confirm/2`). */
+        FixMatchAdoptBody: {
+            /** @description The picked result's provider, checked against the modal's. */
+            candidate_provider?: string | null;
+            /** @description The modal's provider (`tmdb` or `tvdb`). */
+            provider?: string | null;
+            provider_id?: string | null;
+        };
+        /** @description Outcome of adopting a candidate. */
+        FixMatchAdoptOutcome: {
+            id: string;
+            message: string;
+            title: string;
+        };
+        /** @description One search hit as the picker shows it. */
+        FixMatchResult: {
+            media_type: string;
+            poster_path?: string | null;
+            provider: string;
+            provider_id: string;
+            title?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description The Fix Match search form (`FixMatchEvents.search/2`). */
+        FixMatchSearchBody: {
+            /** @description A show's provider toggle (`tmdb` or `tvdb`); a movie is always TMDB. */
+            provider?: string | null;
+            query?: string | null;
+            /** @description Year filter as typed; values outside 1800..3000 are ignored. */
+            year?: string | null;
+        };
+        /** @description The search outcome: the provider searched and its visible hits. */
+        FixMatchSearchOutcome: {
+            provider: string;
+            results: components["schemas"]["FixMatchResult"][];
+        };
+        /**
+         * @description The Fix Match modal's starting state for an item: the provider it
+         *     searches (`FixMatch.provider_for/1`) and the item's id there.
+         */
+        FixMatchState: {
+            current_provider_id?: string | null;
+            /** @description `tmdb` or `tvdb`. */
+            provider: string;
         };
         /**
          * @description The saved FlareSolverr config: `enabled`, the `url`, whether one is set and
@@ -22086,6 +22183,181 @@ export interface operations {
             };
             /** @description `{"error": "Media item not found"}` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_media_fix_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider and current id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixMatchState"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed to modify media items */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media item not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_post_media_fix_match_adopt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixMatchAdoptBody"];
+            };
+        };
+        responses: {
+            /** @description The adopted match */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixMatchAdoptOutcome"];
+                };
+            };
+            /** @description Missing or invalid provider_id/provider */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed to modify media items, or the title is outside the caller's restrictions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media item not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "<title> is already in your library..."}` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The match could not be changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_post_media_fix_match_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixMatchSearchBody"];
+            };
+        };
+        responses: {
+            /** @description Provider and hits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixMatchSearchOutcome"];
+                };
+            };
+            /** @description Invalid provider */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed to modify media items */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media item not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Search failed: ..."}` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
