@@ -3858,6 +3858,7 @@ dependencies = [
  "mydia-graphql",
  "mydia-http",
  "mydia-net",
+ "mydia-quality",
  "mydia-settings",
  "mydia-system",
  "p256",

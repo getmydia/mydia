@@ -31,6 +31,7 @@ mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
 mydia-net = { path = "../../kernel/net" }
+mydia-quality = { path = "../quality" }
 mydia-settings = { path = "../settings" }
 mydia-system = { path = "../system" }
 url.workspace = true
