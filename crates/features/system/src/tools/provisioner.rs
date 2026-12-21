@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::archive::{ToolError, extract_tools, verify_sha256};
-use super::manifest::{PinnedArtifact, artifacts_for_current_platform};
+use super::manifest::{ArchiveKind, PinnedArtifact, artifacts_for_current_platform};
 use crate::settings::{
     TOOLS_AUTO_PROVISION, TOOLS_FFMPEG_PATH, TOOLS_FFPROBE_PATH, TOOLS_FPCALC_PATH,
 };
@@ -40,6 +40,73 @@ fn download_temp_path(tools_dir: &Path, index: usize, extension: &str) -> PathBu
         ".download-{index}-{}.{extension}",
         Uuid::new_v4().simple()
     ))
+}
+
+/// Whether `name` is exactly a name `download_temp_path` produces:
+/// `.download-<artifact index>-<32 lowercase hex>.<zip|tar.gz>`.
+fn is_download_temp_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(".download-") else {
+        return false;
+    };
+    let Some((index, rest)) = rest.split_once('-') else {
+        return false;
+    };
+    let Some((uuid, extension)) = rest.split_once('.') else {
+        return false;
+    };
+    !index.is_empty()
+        && index.bytes().all(|byte| byte.is_ascii_digit())
+        && uuid.len() == 32
+        && uuid
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && [ArchiveKind::Zip, ArchiveKind::TarGz]
+            .iter()
+            .any(|kind| kind.extension() == extension)
+}
+
+/// Removes download archives a crashed run (SIGKILL, power loss) left in
+/// `tools_dir`. Only regular files named exactly like `download_temp_path`
+/// are touched, never directories, links or binaries. Runs under the
+/// provisioner's single-flight guard, so no other run of this process is
+/// downloading; failures are logged and never fail provisioning.
+fn sweep_stale_downloads(tools_dir: &Path) {
+    let entries = match std::fs::read_dir(tools_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::warn!(
+                dir = %tools_dir.display(),
+                %error,
+                "Media tools: could not list the tools directory for stale downloads"
+            );
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !is_download_temp_name(&name) {
+            continue;
+        }
+        // `DirEntry::file_type` does not follow links.
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                tracing::info!(path = %path.display(), "Media tools: removed a stale download");
+            }
+            Err(error) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    %error,
+                    "Media tools: could not remove a stale download"
+                );
+            }
+        }
+    }
 }
 
 /// The tools the server resolves, in status order.
@@ -386,6 +453,12 @@ impl ToolsProvisioner {
             }
             return;
         }
+        let sweep_dir = tools_dir.clone();
+        if let Err(error) =
+            tokio::task::spawn_blocking(move || sweep_stale_downloads(&sweep_dir)).await
+        {
+            tracing::warn!(%error, "Media tools: stale download sweep failed");
+        }
         let mut provisioned = false;
         for (index, tools) in plan {
             let Some(artifact) = self.manifest.get(index).copied() else {
@@ -474,5 +547,37 @@ impl ToolsProvisioner {
         let state = states.entry(tool).or_default();
         state.downloading = false;
         state.failed = Some(error);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_temp_names_match_only_the_provisioner_pattern() {
+        let dir = Path::new("tools");
+        for extension in ["zip", "tar.gz"] {
+            let path = download_temp_path(dir, 3, extension);
+            let name = path.file_name().unwrap().to_str().unwrap();
+            assert!(is_download_temp_name(name), "{name}");
+        }
+        let uuid = "0123456789abcdef0123456789abcdef";
+        for name in [
+            "ffmpeg",
+            "ffmpeg.exe",
+            ".download-",
+            ".download-0.zip",
+            &format!(".download--{uuid}.zip"),
+            &format!(".download-x-{uuid}.zip"),
+            &format!(".download-0-{uuid}.tar"),
+            &format!(".download-0-{uuid}.zip.part"),
+            &format!(".download-0-{}.zip", uuid.to_uppercase()),
+            &format!(".download-0-{}.zip", &uuid[1..]),
+            &format!(".tmp-ffmpeg-1-{uuid}"),
+            &format!("download-0-{uuid}.zip"),
+        ] {
+            assert!(!is_download_temp_name(name), "{name}");
+        }
     }
 }
