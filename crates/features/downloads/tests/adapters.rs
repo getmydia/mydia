@@ -978,6 +978,8 @@ async fn rqbit_adapter_uses_info_hash_and_mbps_stats() {
     assert_eq!(statuses[0].download_speed, 1_048_576);
     assert_eq!(statuses[0].eta, Some(60));
     assert_eq!(statuses[0].files, Some(vec!["/dl/Movie.mkv".to_owned()]));
+    assert!(statuses[0].uploaded_session_only);
+    assert!(statuses[0].observed_at.is_some());
 
     adapter.get_status(&cfg, &hash).await.unwrap();
     adapter.pause_torrent(&cfg, &hash).await.unwrap();
@@ -993,6 +995,41 @@ async fn rqbit_adapter_uses_info_hash_and_mbps_stats() {
             .any(|entry| entry.contains("\"is_url\": \"true\"")
                 && entry.contains("\"output_folder\": \"/dl\""))
     );
+}
+
+#[derive(Clone)]
+struct RqbitSlowState {
+    delay_ms: Arc<AtomicUsize>,
+}
+
+async fn rqbit_slow_list(State(state): State<RqbitSlowState>) -> Json<Value> {
+    let delay = state.delay_ms.load(Ordering::SeqCst);
+    if delay > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(delay as u64)).await;
+    }
+    rqbit_list().await
+}
+
+#[tokio::test]
+async fn rqbit_slow_status_read_is_not_marked_session_only() {
+    let state = RqbitSlowState {
+        delay_ms: Arc::new(AtomicUsize::new(50)),
+    };
+    let app = Router::new()
+        .route("/torrents", get(rqbit_slow_list))
+        .with_state(state);
+    let url = spawn_router(app).await;
+    let mut cfg = config(ClientType::Rqbit, &url);
+    cfg.connection_settings = json!({"max_ordered_read_ms": 5});
+    let adapter = adapter_for(ClientType::Rqbit);
+
+    let statuses = adapter
+        .list_torrents(&cfg, &ListOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(statuses.len(), 1);
+    assert!(!statuses[0].uploaded_session_only);
+    assert_eq!(statuses[0].observed_at, None);
 }
 
 // ── Blackhole ──────────────────────────────────────────────────────────────

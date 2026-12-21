@@ -299,10 +299,8 @@ fn enrich_torrent(
     view.client_completed_at = status.completed_at;
     view.client_failure_category = status.failure_category.clone();
     view.client_error_detail = status.failure_detail.clone();
-    view.live_uploaded = Some(status.uploaded);
-    view.live_uploaded_at = status.observed_at;
-    view.uploaded_session_only = status.uploaded_session_only;
     view.in_client = Some(true);
+    crate::observed_upload::put_upload(&mut view, status);
     view
 }
 
@@ -1041,6 +1039,7 @@ impl Downloads {
                         let mut view = enrich_torrent(row, &metadata, status);
                         view.client_config_state = Some("present".to_owned());
                         view.status_as_of = Some(fetched_at);
+                        crate::observed_upload::overlay_view(&mut view);
                         view
                     } else {
                         // Absent from the last answer may simply be newer than

@@ -17,6 +17,9 @@ mod activity;
 #[path = "adapters.rs"]
 mod adapters;
 
+#[path = "client_removal.rs"]
+mod client_removal;
+
 #[path = "debrid.rs"]
 mod debrid;
 

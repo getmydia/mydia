@@ -1,6 +1,7 @@
 //! rqbit HTTP adapter (`Mydia.Downloads.Client.Rqbit`).
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use mydia_net::{Method, RawRequest};
 use serde_json::{Value, json};
 
@@ -13,6 +14,34 @@ use crate::model::{
 pub struct Rqbit;
 
 const BYTES_PER_MIB: f64 = 1_048_576.0;
+
+// A status read that took longer cannot be ordered against another read;
+// see `ordered_read_at`. Well under ObservedUpload's 300-second window.
+const MAX_ORDERED_READ_MS: i64 = 120_000;
+
+fn request_clock() -> (DateTime<Utc>, std::time::Instant) {
+    (Utc::now(), std::time::Instant::now())
+}
+
+// The time the upload counter was asked for, or `None` when the answer took
+// longer than `MAX_ORDERED_READ_MS` (the `max_ordered_read_ms` option can only
+// lower it). `ObservedUpload` counts a lower counter as a reset only when read
+// 300 seconds after the last one; a read that finished within this bound
+// cannot be older than one asked for that much later.
+fn ordered_read_at(
+    config: &AdapterConfig,
+    requested_at: DateTime<Utc>,
+    started: std::time::Instant,
+) -> Option<DateTime<Utc>> {
+    let override_ms = config
+        .connection_settings
+        .get("max_ordered_read_ms")
+        .and_then(Value::as_i64)
+        .unwrap_or(MAX_ORDERED_READ_MS);
+    let bound = override_ms.min(MAX_ORDERED_READ_MS);
+    let elapsed = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+    (elapsed <= bound).then_some(requested_at)
+}
 
 fn endpoint(config: &AdapterConfig, path: &str) -> String {
     format!("{}{path}", config.base_url())
@@ -122,7 +151,11 @@ fn speed_bytes(stats: &Value, key: &str) -> i64 {
         .map_or(0, |mbps| (mbps * BYTES_PER_MIB).round() as i64)
 }
 
-fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
+fn build_status(
+    details: &Value,
+    transfer_stats: &Value,
+    read_at: Option<DateTime<Utc>>,
+) -> DownloadStatus {
     let finished = transfer_stats.get("finished").and_then(Value::as_bool) == Some(true);
     let total_bytes = transfer_stats
         .get("total_bytes")
@@ -214,8 +247,8 @@ fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
     status.save_path = output_folder.to_owned();
     status.files = files.filter(|paths| !paths.is_empty());
     status.file_progress = file_progress;
-    status.uploaded_session_only = true;
-    status.observed_at = Some(chrono::Utc::now());
+    status.uploaded_session_only = read_at.is_some();
+    status.observed_at = read_at;
     status
 }
 
@@ -387,6 +420,7 @@ impl DownloadClient for Rqbit {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<DownloadStatus, ClientError> {
+        let (requested_at, started) = request_clock();
         let (_, details) = request_json(
             config,
             Method::Get,
@@ -401,7 +435,8 @@ impl DownloadClient for Rqbit {
             Vec::new(),
         )
         .await?;
-        Ok(build_status(&details, &stats))
+        let read_at = ordered_read_at(config, requested_at, started);
+        Ok(build_status(&details, &stats, read_at))
     }
 
     async fn list_torrents(
@@ -409,6 +444,7 @@ impl DownloadClient for Rqbit {
         config: &AdapterConfig,
         opts: &ListOptions,
     ) -> Result<Vec<DownloadStatus>, ClientError> {
+        let (requested_at, started) = request_clock();
         let (_, body) = request_json(
             config,
             Method::Get,
@@ -416,6 +452,7 @@ impl DownloadClient for Rqbit {
             vec![("with_stats".to_owned(), "true".to_owned())],
         )
         .await?;
+        let read_at = ordered_read_at(config, requested_at, started);
         let torrents = body
             .get("torrents")
             .and_then(Value::as_array)
@@ -423,7 +460,13 @@ impl DownloadClient for Rqbit {
             .unwrap_or_default();
         let statuses: Vec<_> = torrents
             .iter()
-            .map(|torrent| build_status(torrent, torrent.get("stats").unwrap_or(&Value::Null)))
+            .map(|torrent| {
+                build_status(
+                    torrent,
+                    torrent.get("stats").unwrap_or(&Value::Null),
+                    read_at,
+                )
+            })
             .collect();
         Ok(super::helpers::filter_statuses(
             statuses,

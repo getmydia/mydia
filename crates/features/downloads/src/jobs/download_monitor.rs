@@ -821,6 +821,8 @@ impl Worker for DownloadMonitor {
             .into_iter()
             .filter(|view| view.removal_requested_at.is_none())
             .collect();
+        let views = self.downloads.record_observed_seed_time(views, now).await;
+        let views = self.downloads.record_observed_upload(views, now).await;
         let completed: Vec<(Uuid, Option<String>)> = views
             .iter()
             .filter(|view| collect_completed(view))
