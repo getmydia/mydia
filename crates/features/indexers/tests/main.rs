@@ -18,6 +18,9 @@ mod common;
 #[path = "adapters.rs"]
 mod adapters;
 
+#[path = "cardigann_auth.rs"]
+mod cardigann_auth;
+
 #[path = "configs.rs"]
 mod configs;
 

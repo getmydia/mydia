@@ -2,12 +2,16 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): login flows, FlareSolverr clearance, the wasm guest
-//! engine, `replaces`/overrides, charset transcoding beyond UTF-8 and the
-//! full template language are not ported. See `PARITY.toml`.
+//! SIMPLIFIED(cardigann): the wasm guest engine, `replaces`/overrides, charset
+//! transcoding beyond UTF-8 and the full template language are not ported. See
+//! `PARITY.toml`.
 
 pub mod filters;
+pub mod flaresolverr;
+pub mod login;
 pub mod result;
+pub mod scope;
+pub mod session;
 pub mod template;
 
 use std::collections::BTreeMap;
@@ -18,6 +22,7 @@ use serde_yaml::Value as Yaml;
 use crate::category::{CategoryMappingEntry, map_site_category_to_torznab};
 use crate::error::IndexerError;
 
+pub use login::LoginSpec;
 pub use template::TemplateContext;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -120,7 +125,7 @@ pub struct ParsedDefinition {
     pub caps: Caps,
     pub search: SearchConfig,
     pub download: Option<DownloadSpec>,
-    pub login_path: Option<String>,
+    pub login: Option<LoginSpec>,
     pub settings: Vec<SettingSpec>,
     pub request_delay_ms: Option<u64>,
     pub follow_redirect: bool,
@@ -182,18 +187,18 @@ pub fn value_to_string(value: &Yaml) -> String {
     }
 }
 
-fn map_get<'a>(map: &'a serde_yaml::Mapping, key: &str) -> Option<&'a Yaml> {
+pub(crate) fn map_get<'a>(map: &'a serde_yaml::Mapping, key: &str) -> Option<&'a Yaml> {
     map.get(Yaml::String(key.to_owned()))
 }
 
-fn yaml_string(value: Option<&Yaml>) -> Option<String> {
+pub(crate) fn yaml_string(value: Option<&Yaml>) -> Option<String> {
     match value? {
         Yaml::Null => None,
         other => Some(value_to_string(other)),
     }
 }
 
-fn yaml_bool(value: Option<&Yaml>, default: bool) -> bool {
+pub(crate) fn yaml_bool(value: Option<&Yaml>, default: bool) -> bool {
     match value {
         Some(Yaml::Bool(b)) => *b,
         Some(Yaml::String(s)) => matches!(s.to_ascii_lowercase().as_str(), "true" | "1"),
@@ -215,7 +220,7 @@ fn parse_filter(value: &Yaml) -> Option<FilterSpec> {
     Some(FilterSpec { name, args })
 }
 
-fn parse_filters(value: Option<&Yaml>) -> Vec<FilterSpec> {
+pub(crate) fn parse_filters(value: Option<&Yaml>) -> Vec<FilterSpec> {
     match value {
         Some(Yaml::Sequence(items)) => items.iter().filter_map(parse_filter).collect(),
         Some(item) if item.as_mapping().is_some() => parse_filter(item).into_iter().collect(),
@@ -639,9 +644,7 @@ pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerErro
             fields,
         },
         download: parse_download(map),
-        login_path: map_get(map, "login")
-            .and_then(Yaml::as_mapping)
-            .and_then(|login| yaml_string(map_get(login, "path"))),
+        login: login::parse_login(map).map_err(IndexerError::InvalidConfig)?,
         settings: parse_settings(map_get(map, "settings").unwrap_or(&Yaml::Null)),
         request_delay_ms,
         follow_redirect,

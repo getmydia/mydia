@@ -1,13 +1,13 @@
 //! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`).
 //!
-//! SIMPLIFIED(integration:indexer:cardigann): login/post-login flows,
-//! FlareSolverr clearance, the Prowlarr wasm engine and charset conversion are
-//! not implemented.
+//! SIMPLIFIED(integration:indexer:cardigann): the Prowlarr wasm engine and
+//! charset conversion are not implemented.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
+use mydia_config::ConfigHandle;
 use mydia_net::{Client, Method, RawReply, RawRequest};
 use serde_json::Value;
 
@@ -15,11 +15,16 @@ use super::{
     AdapterConfig, Capabilities, CapabilitiesCategory, ConnectionInfo, DEFAULT_SEARCH_TIMEOUT_MS,
     SearchCapabilities, SearchMode, SearchOptions,
 };
+use crate::cardigann::flaresolverr::{self, FlareSolverrSettings, SolveRequest, SolvedResponse};
+use crate::cardigann::login::{logged_out_error, logged_out_reply};
 use crate::cardigann::result::parse_results;
+use crate::cardigann::scope;
+use crate::cardigann::session::SessionManager;
 use crate::cardigann::template::{render, try_render, try_render_encoded};
 use crate::cardigann::{
     ParsedDefinition, build_context, has_mode, matching_search_paths, value_to_string,
 };
+use crate::entities::cardigann_definitions;
 use crate::error::IndexerError;
 use crate::model::SearchResult;
 
@@ -34,6 +39,10 @@ pub struct CardigannConfig {
     pub config: Value,
     pub active_link: Option<String>,
     pub timeout_ms: u64,
+    /// Login session cookies to send with the search (`user_config.cookies`).
+    pub cookies: Vec<String>,
+    /// FlareSolverr clearance options; absent when none are configured.
+    pub flaresolverr: Option<FlareSolverrOptions>,
 }
 
 impl CardigannConfig {
@@ -43,16 +52,44 @@ impl CardigannConfig {
             config: config.unwrap_or(Value::Null),
             active_link: None,
             timeout_ms: DEFAULT_SEARCH_TIMEOUT_MS,
+            cookies: Vec::new(),
+            flaresolverr: None,
         }
     }
 }
 
-/// Outcome of one Cardigann search: results and the mirror that answered when
-/// failover chose a different one.
+/// The FlareSolverr clearance options of one definition
+/// (`AdapterSupport.build_flaresolverr_opts/1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlareSolverrOptions {
+    /// `CardigannDefinition.use_flaresolverr?/1`: the definition opts in.
+    pub definition_enabled: bool,
+    pub settings: FlareSolverrSettings,
+}
+
+impl FlareSolverrOptions {
+    pub fn for_definition(model: &cardigann_definitions::Model, config: &ConfigHandle) -> Self {
+        Self {
+            definition_enabled: use_flaresolverr(model),
+            settings: FlareSolverrSettings::from_config(config),
+        }
+    }
+}
+
+/// `CardigannDefinition.use_flaresolverr?/1`.
+pub fn use_flaresolverr(model: &cardigann_definitions::Model) -> bool {
+    model.flaresolverr_required.unwrap_or(false) && model.flaresolverr_enabled.unwrap_or(true)
+}
+
+/// Outcome of one Cardigann search: results, the mirror that answered when
+/// failover chose a different one, whether a Cloudflare challenge was solved
+/// and whether the tracker answered as a logged-out visitor.
 #[derive(Debug, Clone)]
 pub struct SearchOutcome {
     pub results: Vec<SearchResult>,
     pub promoted_link: Option<String>,
+    pub flaresolverr_required: bool,
+    pub logged_out: bool,
 }
 
 pub fn capabilities(definition: &ParsedDefinition) -> Capabilities {
@@ -165,42 +202,6 @@ fn candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<S
     out
 }
 
-fn request_headers(
-    definition: &ParsedDefinition,
-    config: &CardigannConfig,
-    ctx: &crate::cardigann::TemplateContext,
-) -> Vec<(String, String)> {
-    let mut headers = vec![(
-        "Accept".to_owned(),
-        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".to_owned(),
-    )];
-    let encoding = definition.encoding.trim();
-    if !(encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8")) {
-        headers.push((
-            "Accept-Charset".to_owned(),
-            format!("{};q=0.9,*/*;q=0.8", definition.encoding),
-        ));
-    }
-    let mut has_user_agent = false;
-    for (name, values) in &definition.search.headers {
-        if name.eq_ignore_ascii_case("user-agent") {
-            has_user_agent = true;
-        }
-        for value in values {
-            headers.push((name.clone(), render(value, ctx)));
-        }
-    }
-    if !has_user_agent {
-        headers.insert(0, ("User-Agent".to_owned(), DEFAULT_USER_AGENT.to_owned()));
-    }
-    if let Some(cookie) = config.config.get("cookie").and_then(Value::as_str)
-        && !cookie.is_empty()
-    {
-        headers.push(("Cookie".to_owned(), cookie.to_owned()));
-    }
-    headers
-}
-
 fn build_inputs(
     definition: &ParsedDefinition,
     path: &crate::cardigann::SearchPath,
@@ -272,6 +273,408 @@ async fn throttle_definition(definition_id: &str, delay_ms: Option<u64>) {
     }
 }
 
+fn now_seconds() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+/// Whether the definition's own `cookie` header is built from the operator's
+/// settings (`RequestHeaders.credential_cookie?/1`).
+fn credential_cookie(definition: &ParsedDefinition) -> bool {
+    definition
+        .search
+        .headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+        .flat_map(|(_, values)| values.iter())
+        .any(|value| value.contains(".Config"))
+}
+
+/// The session cookies that may ride a request to `url`, and whether any were
+/// attached (`Cardigann.SessionCookies.pairs/4`).
+fn session_pairs(
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    url: &str,
+) -> (Vec<String>, bool) {
+    if config.cookies.is_empty() {
+        return (Vec::new(), false);
+    }
+    if !scope::credential_allowed(definition, &config.config, url) {
+        tracing::warn!(
+            indexer = %config.name,
+            url = %url,
+            "Cardigann: withholding session cookies from a URL that is not a trusted https host of this definition. Searching anonymously."
+        );
+        return (Vec::new(), false);
+    }
+    let pairs: Vec<String> = config
+        .cookies
+        .iter()
+        .map(|cookie| cookie.trim().to_owned())
+        .filter(|cookie| !cookie.is_empty())
+        .collect();
+    let attached = !pairs.is_empty();
+    (pairs, attached)
+}
+
+struct BuiltHeaders {
+    headers: Vec<(String, String)>,
+    clearance_attached: bool,
+}
+
+/// Builds the header list for a request to `url`
+/// (`Cardigann.RequestHeaders.build/3`): the definition's own headers, the
+/// session cookies the caller allowed and a cached clearance for the host.
+fn build_headers(
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    ctx: &crate::cardigann::TemplateContext,
+    url: &str,
+    session: &[String],
+) -> BuiltHeaders {
+    let clearance = flaresolverr::clearance_lookup(url, now_seconds());
+    let mut headers = vec![(
+        "Accept".to_owned(),
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".to_owned(),
+    )];
+    let encoding = definition.encoding.trim();
+    if !(encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8")) {
+        headers.push((
+            "Accept-Charset".to_owned(),
+            format!("{encoding};q=0.9,*/*;q=0.8"),
+        ));
+    }
+    let mut defined_ua = None;
+    let mut defined_cookies = Vec::new();
+    if let Some(cookie) = config
+        .config
+        .get("cookie")
+        .and_then(Value::as_str)
+        .filter(|cookie| !cookie.is_empty())
+    {
+        defined_cookies.push(cookie.to_owned());
+    }
+    for (name, values) in &definition.search.headers {
+        for value in values {
+            let rendered = render(value, ctx);
+            if name.eq_ignore_ascii_case("user-agent") {
+                defined_ua = Some(rendered);
+            } else if name.eq_ignore_ascii_case("cookie") {
+                defined_cookies.push(rendered);
+            } else {
+                headers.push((name.clone(), rendered));
+            }
+        }
+    }
+    // A solved clearance is bound to the user-agent that solved it, so it wins.
+    let user_agent = clearance
+        .as_ref()
+        .and_then(|clearance| clearance.user_agent.clone())
+        .or(defined_ua)
+        .unwrap_or_else(|| DEFAULT_USER_AGENT.to_owned());
+    headers.insert(0, ("User-Agent".to_owned(), user_agent));
+    let clearance_pairs: Vec<String> = clearance
+        .as_ref()
+        .map(|clearance| {
+            clearance
+                .cookies
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect()
+        })
+        .unwrap_or_default();
+    let clearance_attached = !clearance_pairs.is_empty();
+    let mut cookie_parts = defined_cookies;
+    cookie_parts.extend(session.iter().cloned());
+    cookie_parts.extend(clearance_pairs);
+    if !cookie_parts.is_empty() {
+        headers.push(("Cookie".to_owned(), cookie_parts.join("; ")));
+    }
+    BuiltHeaders {
+        headers,
+        clearance_attached,
+    }
+}
+
+fn map_net_error(error: mydia_net::NetError) -> IndexerError {
+    match error {
+        mydia_net::NetError::ProxyUnavailable => {
+            IndexerError::ConnectionFailed("the outbound proxy is unavailable".to_owned())
+        }
+        other => {
+            let text = other.to_string();
+            if text.contains("timed out") || text.contains("timeout") {
+                IndexerError::Timeout("Request timeout".to_owned())
+            } else {
+                IndexerError::ConnectionFailed(format!("Connection failed: {text}"))
+            }
+        }
+    }
+}
+
+/// Sends one search request with the definition's headers, session cookies and
+/// clearance, after the definition's `requestDelay`. Returns whether session
+/// cookies went out.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a search request carries the definition, its config, the rendered inputs and the path flags"
+)]
+async fn send_search_request(
+    net: &Client,
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    url: &str,
+    is_post: bool,
+    inputs: &[(String, String)],
+    ctx: &crate::cardigann::TemplateContext,
+    follow_redirect: bool,
+) -> Result<(RawReply, bool), IndexerError> {
+    let timeout = Duration::from_millis(config.timeout_ms.max(1));
+    let mut req = if is_post {
+        let mut form = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in inputs {
+            form.append_pair(key, value);
+        }
+        RawRequest::method(Method::Post, url.to_owned(), timeout).raw_body(
+            form.finish().into_bytes(),
+            Some("application/x-www-form-urlencoded"),
+        )
+    } else {
+        let mut req = RawRequest::get(url.to_owned(), timeout);
+        for (key, value) in inputs {
+            req = req.query(key.clone(), value.clone());
+        }
+        req
+    };
+    let (session, session_sent) = session_pairs(definition, config, url);
+    let built = build_headers(definition, config, ctx, url, &session);
+    // Neither a session cookie nor a clearance cookie may ride a redirect to
+    // another host.
+    let follow = follow_redirect
+        && !session_sent
+        && !built.clearance_attached
+        && !credential_cookie(definition);
+    if !follow {
+        req = req.no_redirects();
+    }
+    for (name, value) in built.headers {
+        req = req.header(name, value);
+    }
+    throttle_definition(&definition.id, definition.request_delay_ms).await;
+    match net.raw(req).await {
+        Ok(reply) => Ok((reply, session_sent)),
+        Err(error) => Err(map_net_error(error)),
+    }
+}
+
+/// `FlareSolverrFlow.solve_first?/2`: an indexer known to sit behind
+/// Cloudflare skips the doomed direct request, unless a clearance for the host
+/// is cached.
+fn solve_first(config: &CardigannConfig, url: &str) -> bool {
+    config.flaresolverr.as_ref().is_some_and(|options| {
+        options.definition_enabled
+            && options.settings.configured()
+            && flaresolverr::clearance_lookup(url, now_seconds()).is_none()
+    })
+}
+
+fn form_encode(inputs: &[(String, String)]) -> String {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in inputs {
+        serializer.append_pair(key, value);
+    }
+    serializer.finish()
+}
+
+fn append_query_params(url: &str, inputs: &[(String, String)]) -> String {
+    if inputs.is_empty() {
+        return url.to_owned();
+    }
+    let separator = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{separator}{}", form_encode(inputs))
+}
+
+/// `FlareSolverrFlow.earn_clearance/3`: solves the challenge for `url` and
+/// caches the clearance for its host. FlareSolverr gets the bare request, never
+/// cookies.
+async fn earn_clearance(
+    net: &Client,
+    definition: &ParsedDefinition,
+    settings: &FlareSolverrSettings,
+    url: &str,
+    is_post: bool,
+    inputs: &[(String, String)],
+) -> Result<SolvedResponse, IndexerError> {
+    let post_data = is_post.then(|| form_encode(inputs));
+    let get_url = append_query_params(url, inputs);
+    let request = match post_data.as_deref() {
+        Some(data) => SolveRequest::Post {
+            url,
+            post_data: data,
+        },
+        None => SolveRequest::Get { url: &get_url },
+    };
+    match flaresolverr::solve(net, settings, request, None).await {
+        Ok(solved) => {
+            flaresolverr::clearance_put(
+                url,
+                &solved.cookies,
+                solved.user_agent.as_deref(),
+                now_seconds(),
+            );
+            Ok(solved)
+        }
+        Err(failure) => {
+            tracing::error!(
+                definition = %definition.id,
+                failure = ?failure,
+                "FlareSolverr failed for Cardigann definition"
+            );
+            Err(failure.into_indexer_error())
+        }
+    }
+}
+
+/// `FlareSolverrFlow.rendered_response/1`: the page FlareSolverr's Chrome
+/// rendered, shaped like a direct response.
+fn rendered_response(solved: &SolvedResponse) -> RawReply {
+    RawReply {
+        status: solved.http_status.unwrap_or(200),
+        headers: solved
+            .headers
+            .iter()
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.clone()))
+            .collect(),
+        body: solved.body.as_bytes().to_vec(),
+    }
+}
+
+/// `FlareSolverrFlow.solve_and_repeat/5`: solves the challenge, then repeats
+/// the request directly with the earned clearance and parses that response.
+/// Chrome's rendered page is the fallback when the repeat is still challenged.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the repeat carries the definition, its config, the request inputs and the path flags"
+)]
+async fn solve_and_repeat(
+    net: &Client,
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    url: &str,
+    is_post: bool,
+    inputs: &[(String, String)],
+    ctx: &crate::cardigann::TemplateContext,
+    follow_redirect: bool,
+) -> Result<(RawReply, bool), IndexerError> {
+    let Some(options) = config.flaresolverr.as_ref() else {
+        return Err(IndexerError::ConnectionFailed(
+            "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
+                .to_owned(),
+        ));
+    };
+    let solved = earn_clearance(net, definition, &options.settings, url, is_post, inputs).await?;
+    let (reply, session_sent) = send_search_request(
+        net,
+        definition,
+        config,
+        url,
+        is_post,
+        inputs,
+        ctx,
+        follow_redirect,
+    )
+    .await?;
+    let body = decode_body(&reply, &definition.encoding);
+    if cloudflare_challenge(reply.status, &body) {
+        tracing::info!(
+            definition = %definition.id,
+            "Cardigann: still challenged after FlareSolverr; using the rendered page"
+        );
+        // The clearance did not carry over, so caching it only makes every
+        // later search pay a doomed direct request first.
+        flaresolverr::clearance_delete(url);
+        return Ok((rendered_response(&solved), session_sent));
+    }
+    Ok((reply, session_sent))
+}
+
+/// `CardigannSearchEngine.handle_cloudflare_challenge/6`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the challenge handler owns the same request inputs as the direct attempt"
+)]
+async fn handle_cloudflare_challenge(
+    net: &Client,
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    url: &str,
+    is_post: bool,
+    inputs: &[(String, String)],
+    ctx: &crate::cardigann::TemplateContext,
+    follow_redirect: bool,
+) -> Result<(RawReply, bool), IndexerError> {
+    tracing::info!(
+        definition = %definition.id,
+        "Cloudflare challenge detected for {}, attempting FlareSolverr",
+        definition.id
+    );
+    if config
+        .flaresolverr
+        .as_ref()
+        .is_some_and(|options| options.settings.configured())
+    {
+        // A challenge despite a cached clearance means that clearance is stale.
+        flaresolverr::clearance_delete(url);
+        solve_and_repeat(
+            net,
+            definition,
+            config,
+            url,
+            is_post,
+            inputs,
+            ctx,
+            follow_redirect,
+        )
+        .await
+    } else {
+        tracing::warn!(
+            definition = %definition.id,
+            "Cloudflare detected for {} but FlareSolverr not available",
+            definition.id
+        );
+        Err(IndexerError::ConnectionFailed(
+            "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
+                .to_owned(),
+        ))
+    }
+}
+
+struct Attempt {
+    reply: RawReply,
+    used_base: String,
+    flaresolverr_required: bool,
+    session_sent: bool,
+}
+
+fn status_error(reply: &RawReply) -> IndexerError {
+    match reply.status {
+        429 => IndexerError::rate_limited(
+            "Rate limit exceeded",
+            retry_after(reply.header("retry-after")),
+            None,
+            None,
+        ),
+        301..=399 => {
+            IndexerError::search_failed(redirect_message(reply.status, reply.header("location")))
+        }
+        401 | 403 => IndexerError::ConnectionFailed("Authentication failed".to_owned()),
+        status if status >= 500 => {
+            IndexerError::search_failed_status(format!("Server error: HTTP {status}"), status)
+        }
+        status => IndexerError::search_failed_status(format!("HTTP {status}"), status),
+    }
+}
+
 async fn execute_on_candidates(
     net: &Client,
     definition: &ParsedDefinition,
@@ -280,110 +683,106 @@ async fn execute_on_candidates(
     path: &crate::cardigann::SearchPath,
     ctx: &crate::cardigann::TemplateContext,
     first_tried: &str,
-) -> Result<(RawReply, String), IndexerError> {
-    let timeout = Duration::from_millis(config.timeout_ms.max(1));
+) -> Result<Attempt, IndexerError> {
     let mut last_error = None;
     let rendered_path = try_render_encoded(&path.path, ctx)
         .ok_or_else(|| IndexerError::search_failed("Search path failed to render"))?;
     for candidate in base_candidates {
         let url = join_url(candidate, &rendered_path);
         let inputs = build_inputs(definition, path, ctx);
+        let inputs: Vec<(String, String)> = inputs.into_iter().collect();
         let is_post = path.method.trim().eq_ignore_ascii_case("post");
-        let mut req = if is_post {
-            let mut form = url::form_urlencoded::Serializer::new(String::new());
-            for (key, value) in inputs {
-                form.append_pair(&key, &value);
-            }
-            RawRequest::method(Method::Post, url, timeout).raw_body(
-                form.finish().into_bytes(),
-                Some("application/x-www-form-urlencoded"),
-            )
-        } else {
-            let mut req = RawRequest::get(url, timeout);
-            for (key, value) in inputs {
-                req = req.query(key, value);
-            }
-            req
-        };
         let follow_redirect = path.follow_redirect.unwrap_or(definition.follow_redirect);
-        if !follow_redirect {
-            req = req.no_redirects();
-        }
-        for (name, value) in request_headers(definition, config, ctx) {
-            req = req.header(name, value);
-        }
-        throttle_definition(&definition.id, definition.request_delay_ms).await;
-        match net.raw(req).await {
-            Ok(reply) => {
-                let body = String::from_utf8_lossy(&reply.body).into_owned();
-                if cloudflare_challenge(reply.status, &body) {
-                    let error = IndexerError::ConnectionFailed(
-                        "Cloudflare protection detected. Configure FlareSolverr to access this indexer."
-                            .to_owned(),
-                    );
-                    if is_retryable(&error) {
-                        last_error = Some(error);
-                        continue;
-                    }
-                    return Err(error);
-                }
-                let error = match reply.status {
-                    200 => {
-                        if let Some(title) = block_page_fingerprint(&body)
-                            && !row_selector_has_rows(definition, &body)
+        let mut flaresolverr_required = false;
+        let attempt = if solve_first(config, &url) {
+            flaresolverr_required = true;
+            solve_and_repeat(
+                net,
+                definition,
+                config,
+                &url,
+                is_post,
+                &inputs,
+                ctx,
+                follow_redirect,
+            )
+            .await
+        } else {
+            match send_search_request(
+                net,
+                definition,
+                config,
+                &url,
+                is_post,
+                &inputs,
+                ctx,
+                follow_redirect,
+            )
+            .await
+            {
+                Ok((reply, session_sent)) => {
+                    let body = decode_body(&reply, &definition.encoding);
+                    if cloudflare_challenge(reply.status, &body) {
+                        match handle_cloudflare_challenge(
+                            net,
+                            definition,
+                            config,
+                            &url,
+                            is_post,
+                            &inputs,
+                            ctx,
+                            follow_redirect,
+                        )
+                        .await
                         {
-                            last_error = Some(IndexerError::search_failed(format!(
-                                "Blocked page: {title}"
-                            )));
-                            continue;
+                            Ok((reply, _)) => {
+                                flaresolverr_required = true;
+                                Ok((reply, session_sent))
+                            }
+                            Err(error) => Err(error),
                         }
-                        let promoted = (candidate != first_tried).then(|| candidate.clone());
-                        let _ = promoted;
-                        return Ok((reply, candidate.clone()));
+                    } else {
+                        Ok((reply, session_sent))
                     }
-                    429 => {
-                        return Err(IndexerError::rate_limited(
-                            "Rate limit exceeded",
-                            retry_after(reply.header("retry-after")),
-                            None,
-                            None,
-                        ));
-                    }
-                    301..=399 => IndexerError::search_failed(redirect_message(
-                        reply.status,
-                        reply.header("location"),
-                    )),
-                    401 | 403 => IndexerError::ConnectionFailed("Authentication failed".to_owned()),
-                    status if status >= 500 => IndexerError::search_failed_status(
-                        format!("Server error: HTTP {status}"),
-                        status,
-                    ),
-                    status => IndexerError::search_failed_status(format!("HTTP {status}"), status),
-                };
+                }
+                Err(error) => Err(error),
+            }
+        };
+        let (reply, session_sent) = match attempt {
+            Ok(attempt) => attempt,
+            Err(error) => {
                 if is_retryable(&error) {
                     last_error = Some(error);
                     continue;
                 }
                 return Err(error);
             }
-            Err(error) => {
-                let mapped = match error {
-                    mydia_net::NetError::ProxyUnavailable => IndexerError::ConnectionFailed(
-                        "the outbound proxy is unavailable".to_owned(),
-                    ),
-                    other => {
-                        let text = other.to_string();
-                        if text.contains("timed out") || text.contains("timeout") {
-                            IndexerError::Timeout("Request timeout".to_owned())
-                        } else {
-                            IndexerError::ConnectionFailed(format!("Connection failed: {text}"))
-                        }
-                    }
-                };
-                last_error = Some(mapped);
+        };
+        let body = decode_body(&reply, &definition.encoding);
+        if reply.status == 200 {
+            if let Some(title) = block_page_fingerprint(&body)
+                && !row_selector_has_rows(definition, &body)
+            {
+                last_error = Some(IndexerError::search_failed(format!(
+                    "Blocked page: {title}"
+                )));
+                continue;
             }
+            return Ok(Attempt {
+                reply,
+                used_base: candidate.clone(),
+                flaresolverr_required,
+                session_sent,
+            });
         }
+        let error = status_error(&reply);
+        if is_retryable(&error) {
+            last_error = Some(error);
+            continue;
+        }
+        return Err(error);
     }
+    let _ = first_tried;
     Err(last_error
         .unwrap_or_else(|| IndexerError::ConnectionFailed("No reachable base URL".to_owned())))
 }
@@ -622,7 +1021,7 @@ pub async fn search_defined(
         Some(&first_tried),
     );
 
-    let (first_reply, used_base) = execute_on_candidates(
+    let attempt = execute_on_candidates(
         net,
         definition,
         config,
@@ -632,6 +1031,9 @@ pub async fn search_defined(
         &first_tried,
     )
     .await?;
+    let used_base = attempt.used_base;
+    let flaresolverr_required = attempt.flaresolverr_required;
+    let first_reply = attempt.reply;
     let promoted_link = (used_base != first_tried).then(|| used_base.clone());
     let parse_ctx = build_context(
         definition,
@@ -646,6 +1048,19 @@ pub async fn search_defined(
         Some(&used_base),
     );
     let first_body = decode_body(&first_reply, &definition.encoding);
+    if logged_out_reply(
+        definition,
+        &first_reply.headers,
+        &first_body,
+        attempt.session_sent,
+    ) {
+        return Ok(SearchOutcome {
+            results: Vec::new(),
+            promoted_link,
+            flaresolverr_required,
+            logged_out: true,
+        });
+    }
     let mut results = parse_results(
         definition,
         &first_body,
@@ -658,6 +1073,8 @@ pub async fn search_defined(
         return Ok(SearchOutcome {
             results: filter_results(results, opts, &config.name),
             promoted_link,
+            flaresolverr_required,
+            logged_out: false,
         });
     }
     let pinned = vec![used_base.clone()];
@@ -678,12 +1095,12 @@ pub async fn search_defined(
             &categories,
             Some(&used_base),
         );
-        let Ok((reply, _)) =
+        let Ok(page) =
             execute_on_candidates(net, definition, config, &pinned, path, &ctx, &used_base).await
         else {
             break;
         };
-        let body = decode_body(&reply, &definition.encoding);
+        let body = decode_body(&page.reply, &definition.encoding);
         let Ok(page_results) =
             parse_results(definition, &body, &config.name, &used_base, path, &ctx)
         else {
@@ -705,7 +1122,82 @@ pub async fn search_defined(
     Ok(SearchOutcome {
         results: filter_results(results, opts, &config.name),
         promoted_link,
+        flaresolverr_required,
+        logged_out: false,
     })
+}
+
+enum SessionAttempt {
+    Done(SearchOutcome),
+    LoggedOut,
+}
+
+/// Whether session cookies would go out to the first base URL a search tries.
+fn credentials_reach_first_candidate(
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+) -> bool {
+    candidates(definition, config.active_link.as_deref())
+        .first()
+        .is_some_and(|candidate| scope::credential_allowed(definition, &config.config, candidate))
+}
+
+async fn session_attempt(
+    net: &Client,
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    cookies: &[String],
+    query: &str,
+    opts: &SearchOptions,
+) -> Result<SessionAttempt, IndexerError> {
+    let mut attempt_config = config.clone();
+    attempt_config.cookies = cookies.to_vec();
+    let has_login = definition.login.is_some();
+    let session_sent =
+        !cookies.is_empty() && credentials_reach_first_candidate(definition, &attempt_config);
+    match search_defined(net, definition, &attempt_config, query, opts).await {
+        Ok(outcome) if outcome.logged_out => Ok(SessionAttempt::LoggedOut),
+        Ok(outcome) => Ok(SessionAttempt::Done(outcome)),
+        Err(error) if logged_out_error(&error, has_login, session_sent) => {
+            Ok(SessionAttempt::LoggedOut)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Search a stored definition with its login session
+/// (`SessionManager.with_session/3`): logs in when there is no session, and
+/// when the tracker answers as a logged-out visitor, drops that session, logs
+/// in once and retries once.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a session search carries the database, the definition row and the search options"
+)]
+pub async fn search_defined_with_session(
+    db: &mydia_db::Db,
+    net: &Client,
+    definition: &ParsedDefinition,
+    model: &cardigann_definitions::Model,
+    config: &CardigannConfig,
+    query: &str,
+    opts: &SearchOptions,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<SearchOutcome, IndexerError> {
+    let manager = SessionManager::new(db, net, now);
+    let cookies = manager.user_config(definition, model).await?;
+    match session_attempt(net, definition, config, &cookies, query, opts).await? {
+        SessionAttempt::Done(outcome) => Ok(outcome),
+        SessionAttempt::LoggedOut => {
+            let fresh = manager.fresh_session(definition, model, &cookies).await?;
+            match session_attempt(net, definition, config, &fresh, query, opts).await? {
+                SessionAttempt::Done(outcome) => Ok(outcome),
+                SessionAttempt::LoggedOut => Err(IndexerError::AuthenticationFailed(format!(
+                    "Logged in, but {} still treats searches as logged out",
+                    model.name
+                ))),
+            }
+        }
+    }
 }
 
 fn decode_body(reply: &RawReply, encoding: &str) -> String {
@@ -737,10 +1229,16 @@ pub async fn test_defined(
     let mut reachable = None;
     for candidate in &base_candidates {
         let mut req = RawRequest::get(candidate.clone(), timeout);
+        let mut cookies = Vec::new();
         if let Some(cookie) = config.config.get("cookie").and_then(Value::as_str)
             && !cookie.is_empty()
         {
-            req = req.header("Cookie", cookie);
+            cookies.push(cookie.to_owned());
+        }
+        let (session, _) = session_pairs(definition, config, candidate);
+        cookies.extend(session);
+        if !cookies.is_empty() {
+            req = req.header("Cookie", cookies.join("; "));
         }
         match net.raw(req).await {
             Ok(reply) if (200..400).contains(&reply.status) => {
@@ -800,6 +1298,8 @@ pub async fn search_with_adapter_config(
         config: Value::Null,
         active_link: None,
         timeout_ms: config.timeout_ms,
+        cookies: Vec::new(),
+        flaresolverr: None,
     };
     Ok(
         search_defined(net, definition, &cardigann_config, query, opts)

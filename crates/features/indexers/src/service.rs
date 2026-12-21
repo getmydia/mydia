@@ -587,7 +587,7 @@ impl IndexersService {
     ) -> Result<CardigannTestResult, IndexerError> {
         let net = self.net();
         self.definitions()
-            .check_definition(&net, id, self.now())
+            .check_definition(&net, &self.config, id, self.now())
             .await
     }
 
@@ -595,7 +595,9 @@ impl IndexersService {
         &self,
     ) -> Result<std::collections::BTreeMap<String, CardigannTestResult>, IndexerError> {
         let net = self.net();
-        self.definitions().check_all_enabled(&net, self.now()).await
+        self.definitions()
+            .check_all_enabled(&net, &self.config, self.now())
+            .await
     }
 
     pub async fn sync_definitions(&self, limit: Option<usize>) -> Result<SyncStats, IndexerError> {
@@ -1019,6 +1021,11 @@ impl IndexersService {
             config: config_json,
             active_link: definition.active_link.clone(),
             timeout_ms: adapters::DEFAULT_SEARCH_TIMEOUT_MS,
+            cookies: Vec::new(),
+            flaresolverr: Some(adapters::cardigann::FlareSolverrOptions::for_definition(
+                definition,
+                &self.config,
+            )),
         };
         let search_opts = SearchOptions {
             categories: opts.categories.clone(),
@@ -1032,12 +1039,15 @@ impl IndexersService {
                 let result = match self.guard_tracker_query(&name, rules) {
                     Ok(()) => {
                         let net = self.net();
-                        match adapters::cardigann::search_defined(
+                        match adapters::cardigann::search_defined_with_session(
+                            &self.db,
                             &net,
                             &parsed,
+                            definition,
                             &adapter_config,
                             query,
                             &search_opts,
+                            self.now(),
                         )
                         .await
                         {
@@ -1046,6 +1056,12 @@ impl IndexersService {
                                     let _ = self
                                         .definitions()
                                         .set_active_link(definition.id, Some(link), self.now())
+                                        .await;
+                                }
+                                if outcome.flaresolverr_required {
+                                    let _ = self
+                                        .definitions()
+                                        .mark_flaresolverr_required(definition, self.now())
                                         .await;
                                 }
                                 Ok(outcome.results)
