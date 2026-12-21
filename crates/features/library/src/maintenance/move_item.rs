@@ -566,21 +566,6 @@ pub(crate) enum FolderFinish {
     Absent,
 }
 
-/// `File.posix()` as Elixir names it, for the errors a folder removal can hit.
-fn posix_name(error: &std::io::Error) -> String {
-    use std::io::ErrorKind;
-    match error.kind() {
-        ErrorKind::PermissionDenied => "eacces".to_owned(),
-        ErrorKind::NotFound => "enoent".to_owned(),
-        ErrorKind::DirectoryNotEmpty => "enotempty".to_owned(),
-        ErrorKind::ReadOnlyFilesystem => "erofs".to_owned(),
-        ErrorKind::NotADirectory => "enotdir".to_owned(),
-        _ => error
-            .raw_os_error()
-            .map_or_else(|| error.to_string(), |code| format!("os error {code}")),
-    }
-}
-
 /// `ItemFolders.finish/1`: removes `folder` when nothing media-like beyond
 /// the deleted item's files remains. Local folders are removed only when both
 /// the library root and the folder exist and the recursive disk walk finds no
@@ -621,7 +606,7 @@ pub(crate) async fn finish_folder(lib: &Library, folder: &Folder) -> FolderFinis
                 %error,
                 "Failed to remove item folder"
             );
-            FolderFinish::KeptError(posix_name(&error))
+            FolderFinish::KeptError(crate::posix::name(&error))
         }
     }
 }
