@@ -32,6 +32,9 @@ mod grab;
 #[path = "grab_counts.rs"]
 mod grab_counts;
 
+#[path = "grab_recency.rs"]
+mod grab_recency;
+
 #[path = "health.rs"]
 mod health;
 

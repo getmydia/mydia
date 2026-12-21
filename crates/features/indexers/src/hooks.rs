@@ -6,8 +6,9 @@
 //! `DownloadsFeature::provide` backed by
 //! `Mydia.Downloads.Queue.initiate_download/2`, and [`ReleaseBlacklist`]
 //! backed by `Mydia.Downloads.Blacklists.reject_blacklisted/2`;
-//! [`TrackerGrabCounts`] is backed by `downloads` over its `downloads` rows
-//! (`Mydia.Indexers.TrackerLimits.grab_counts/0`).
+//! [`TrackerGrabCounts`] and [`TrackerGrabRecency`] are backed by `downloads`
+//! over its `downloads` rows (`Mydia.Indexers.TrackerLimits.grab_counts/0`,
+//! `Mydia.Indexers.TrackerSightings.recently_grabbed_keys/1`).
 //! `UpgradeFinalize` is implemented by `library_api`, delegating to the
 //! library slice's `Mydia.Upgrades` domain (`Library::finalize_upgrade`).
 //! Search workers resolve the hooks from `Services`; a missing grab hook is a
@@ -16,6 +17,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::model::{
@@ -144,4 +146,21 @@ pub trait UpgradeFinalize: Send + Sync {
 #[async_trait]
 pub trait TrackerGrabCounts: Send + Sync {
     async fn grab_counts(&self) -> Result<HashMap<String, i64>, String>;
+}
+
+/// Latest grab time per tracker key among grabs at or after a cutoff, keyed by
+/// [`crate::configs::tracker_key`]
+/// (`Mydia.Indexers.TrackerSightings.recently_grabbed_keys/1`).
+///
+/// `downloads` owns the `downloads` rows those grabs come from and registers
+/// an implementation in `Services` (`DownloadsFeature::provide`); the tracker
+/// list uses it so an override whose tracker was grabbed inside the 30-day
+/// window is not reported stale. A missing implementation treats no tracker as
+/// recently grabbed.
+#[async_trait]
+pub trait TrackerGrabRecency: Send + Sync {
+    async fn last_grabs_since(
+        &self,
+        cutoff: DateTime<Utc>,
+    ) -> Result<HashMap<String, DateTime<Utc>>, String>;
 }
