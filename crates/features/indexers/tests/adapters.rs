@@ -1339,6 +1339,55 @@ async fn cardigann_path_template_values_are_url_encoded() {
     );
 }
 
+#[tokio::test]
+async fn cardigann_windows_1251_definition_transcodes_request_and_response() {
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        br#"<html><body><table>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title">"#,
+    );
+    body.extend_from_slice(&[0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2]);
+    body.extend_from_slice(
+        br#" 2026 1080p</td>
+  <td class="dl"><a href="/download/1.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">42</td>
+</tr>
+</table></body></html>"#,
+    );
+    let server = FakeServer::start(FakeServer::handler(move |_| {
+        (
+            200,
+            vec![(
+                "content-type".to_owned(),
+                "text/html; charset=windows-1251".to_owned(),
+            )],
+            body.clone(),
+        )
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "cp1251", "search/{{ .Keywords }}/", "", "")
+        .replace("encoding: UTF-8", "encoding: windows-1251");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let outcome = search_defined(
+        &Client::direct(),
+        &parsed,
+        &CardigannConfig::new("CP1251", None),
+        "Привет",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.results.len(), 1);
+    assert_eq!(outcome.results[0].title, "Привет 2026 1080p");
+
+    let req = server.last_request();
+    assert_eq!(req.path, "/search/%CF%F0%E8%E2%E5%F2/");
+    assert_eq!(req.raw_query.as_deref(), Some("q=%CF%F0%E8%E2%E5%F2"));
+}
+
 fn ctx_for(keywords: &str) -> TemplateContext {
     let mut ctx = TemplateContext::default();
     keywords.clone_into(&mut ctx.keywords);

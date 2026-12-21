@@ -2,9 +2,10 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): the wasm guest engine and charset transcoding
-//! beyond UTF-8 are not ported. See `PARITY.toml`.
+//! SIMPLIFIED(cardigann): the wasm guest engine is not ported. See
+//! `PARITY.toml`.
 
+pub mod charset;
 pub mod filters;
 pub mod flaresolverr;
 pub mod login;

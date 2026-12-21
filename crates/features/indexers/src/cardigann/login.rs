@@ -9,6 +9,7 @@ use scraper::ElementRef;
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
+use super::charset;
 use super::result::apply_filters;
 use super::scope::{allows, cleartext, resolve, resolve_page, trusted_origins};
 use super::selector::HtmlDocument;
@@ -478,7 +479,7 @@ async fn form_begin(
     let landing = http
         .request(net, Method::Get, &login_url, LoginParams::None)
         .await?;
-    let document = landing.text();
+    let document = landing.text(&parsed.encoding);
     // The parsed page never crosses a request: a scraper tree is not `Send`.
     let (scraped, submit_url, captcha_src) = {
         let doc = HtmlDocument::parse(&document, &login_form_selectors(login));
@@ -830,7 +831,7 @@ fn check_errors(parsed: &ParsedDefinition, reply: &Reply) -> Result<(), IndexerE
             selectors.push(message.to_owned());
         }
     }
-    let doc = HtmlDocument::parse(&reply.text(), &selectors);
+    let doc = HtmlDocument::parse(&reply.text(&parsed.encoding), &selectors);
     for error in &login.errors {
         if error.selector.trim().is_empty() {
             continue;
@@ -888,7 +889,7 @@ async fn check_test(
     let reply = http
         .request(net, Method::Get, &url, LoginParams::None)
         .await?;
-    match selector_matches(&reply.text(), selector) {
+    match selector_matches(&reply.text(&parsed.encoding), selector) {
         Ok(true) => Ok(()),
         Ok(false) => Err(IndexerError::AuthenticationFailed(
             "Logged in, but the tracker does not show a logged-in page".to_owned(),
@@ -988,8 +989,8 @@ struct Reply {
 }
 
 impl Reply {
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
+    fn text(&self, encoding: &str) -> String {
+        charset::decode(&self.body, encoding)
     }
 
     fn header(&self, name: &str) -> Option<&str> {

@@ -55,6 +55,7 @@ pub fn base_env() -> Vec<(&'static str, &'static str)> {
 pub struct RequestRecord {
     pub method: String,
     pub path: String,
+    pub raw_query: Option<String>,
     pub query: HashMap<String, Vec<String>>,
     pub headers: HashMap<String, String>,
     pub body: String,
@@ -96,6 +97,7 @@ async fn fake_fallback(State(state): State<FakeState>, req: Request<Body>) -> Re
     let method = req.method().to_string();
     let uri = req.uri().clone();
     let path = uri.path().to_owned();
+    let raw_query = uri.query().map(str::to_owned);
     let mut query: HashMap<String, Vec<String>> = HashMap::new();
     if let Some(raw) = uri.query() {
         for (k, v) in url::form_urlencoded::parse(raw.as_bytes()) {
@@ -116,6 +118,7 @@ async fn fake_fallback(State(state): State<FakeState>, req: Request<Body>) -> Re
     let record = RequestRecord {
         method,
         path,
+        raw_query,
         query,
         headers,
         body: String::from_utf8_lossy(&body).into_owned(),

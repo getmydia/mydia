@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use chrono::Datelike;
 use serde_json::Value;
 
+use super::charset;
+
 #[derive(Debug, Clone, Default)]
 pub struct TemplateContext {
     pub keywords: String,
@@ -117,13 +119,16 @@ fn truthy(value: &TplValue) -> bool {
     }
 }
 
-fn format_output(value: &TplValue, url_encode: bool) -> String {
+fn format_output(value: &TplValue, url_encode: bool, definition_encoding: Option<&str>) -> String {
     match value {
         TplValue::Nil => String::new(),
         TplValue::String(s) if s.is_empty() => String::new(),
         TplValue::String(s) => {
             if url_encode {
-                percent_encode_unreserved(s)
+                match definition_encoding {
+                    Some(encoding) => percent_encode_bytes(&charset::encode(s, encoding)),
+                    None => percent_encode_unreserved(s),
+                }
             } else {
                 s.clone()
             }
@@ -1323,13 +1328,25 @@ fn eval_value_expr(expr: &ValueExpr, env: &Env<'_>) -> TplValue {
     }
 }
 
-fn render_with(template: &str, ctx: &TemplateContext, url_encode: bool) -> String {
+fn render_with(
+    template: &str,
+    ctx: &TemplateContext,
+    url_encode: bool,
+    definition_encoding: Option<&str>,
+) -> String {
     let Ok(nodes) = parse_template(template) else {
         return template.to_owned();
     };
     let mut env = Env::new(ctx);
     let mut out = String::new();
-    render_nodes(&nodes, &mut env, url_encode, &mut out, 0);
+    render_nodes(
+        &nodes,
+        &mut env,
+        url_encode,
+        definition_encoding,
+        &mut out,
+        0,
+    );
     out
 }
 
@@ -1353,6 +1370,7 @@ fn render_nodes(
     nodes: &[Node],
     env: &mut Env<'_>,
     url_encode: bool,
+    definition_encoding: Option<&str>,
     out: &mut String,
     depth: usize,
 ) {
@@ -1369,7 +1387,7 @@ fn render_nodes(
             } => {
                 trim_left(out, *trim_l);
                 let value = eval_expr(expr, env);
-                let rendered = format_output(&value, url_encode);
+                let rendered = format_output(&value, url_encode, definition_encoding);
                 push_trimmed(out, &rendered, *trim_r);
             }
             Node::Assign {
@@ -1403,7 +1421,14 @@ fn render_nodes(
                 }
                 if let Some(body) = matched.or(else_body.as_ref()) {
                     env.push_scope();
-                    render_nodes(body, env, url_encode, &mut rendered, depth + 1);
+                    render_nodes(
+                        body,
+                        env,
+                        url_encode,
+                        definition_encoding,
+                        &mut rendered,
+                        depth + 1,
+                    );
                     env.pop_scope();
                 }
                 push_trimmed(out, &rendered, *trim_r);
@@ -1427,7 +1452,14 @@ fn render_nodes(
                             env.push_scope();
                             bind_range_vars(env, &action.names, index, &item);
                             let previous = env.dot.replace(item);
-                            render_nodes(body, env, url_encode, &mut rendered, depth + 1);
+                            render_nodes(
+                                body,
+                                env,
+                                url_encode,
+                                definition_encoding,
+                                &mut rendered,
+                                depth + 1,
+                            );
                             env.dot = previous;
                             env.pop_scope();
                         }
@@ -1435,7 +1467,14 @@ fn render_nodes(
                     TplValue::Nil | TplValue::List(_) => {
                         if let Some(else_body) = else_body {
                             env.push_scope();
-                            render_nodes(else_body, env, url_encode, &mut rendered, depth + 1);
+                            render_nodes(
+                                else_body,
+                                env,
+                                url_encode,
+                                definition_encoding,
+                                &mut rendered,
+                                depth + 1,
+                            );
                             env.pop_scope();
                         }
                     }
@@ -1462,12 +1501,26 @@ fn render_nodes(
                         env.assign(name, value.clone(), true);
                     }
                     let previous = env.dot.replace(value);
-                    render_nodes(body, env, url_encode, &mut rendered, depth + 1);
+                    render_nodes(
+                        body,
+                        env,
+                        url_encode,
+                        definition_encoding,
+                        &mut rendered,
+                        depth + 1,
+                    );
                     env.dot = previous;
                     env.pop_scope();
                 } else if let Some(else_body) = else_body {
                     env.push_scope();
-                    render_nodes(else_body, env, url_encode, &mut rendered, depth + 1);
+                    render_nodes(
+                        else_body,
+                        env,
+                        url_encode,
+                        definition_encoding,
+                        &mut rendered,
+                        depth + 1,
+                    );
                     env.pop_scope();
                 }
                 push_trimmed(out, &rendered, *trim_r);
@@ -1895,13 +1948,23 @@ pub fn urldecode(value: &str) -> String {
 /// Render a template string with `ctx` without URL-encoding interpolated
 /// values (`CardigannTemplate.render/3` with `url_encode: false`).
 pub fn render(template: &str, ctx: &TemplateContext) -> String {
-    render_with(template, ctx, false)
+    render_with(template, ctx, false, None)
 }
 
 /// Render a template string with `URL-encoded` interpolated values
 /// (`CardigannTemplate.render/3`'s default for search path templates).
 pub fn render_encoded(template: &str, ctx: &TemplateContext) -> String {
-    render_with(template, ctx, true)
+    render_with(template, ctx, true, None)
+}
+
+/// Like [`render_encoded`], converting interpolated values to `encoding`
+/// before percent-encoding them (`CardigannTemplate.render/3`'s `charset:`).
+pub fn render_encoded_with_charset(
+    template: &str,
+    ctx: &TemplateContext,
+    encoding: &str,
+) -> String {
+    render_with(template, ctx, true, Some(encoding))
 }
 
 /// Render `template` exactly as `render/2`, or `None` when the template fails
@@ -1909,28 +1972,56 @@ pub fn render_encoded(template: &str, ctx: &TemplateContext) -> String {
 pub fn try_render(template: &str, ctx: &TemplateContext) -> Option<String> {
     parse_template(template)
         .ok()
-        .map(|nodes| render_parsed(&nodes, ctx, false))
+        .map(|nodes| render_parsed(&nodes, ctx, false, None))
 }
 
 /// Like [`try_render`], with URL-encoded interpolated values.
 pub fn try_render_encoded(template: &str, ctx: &TemplateContext) -> Option<String> {
     parse_template(template)
         .ok()
-        .map(|nodes| render_parsed(&nodes, ctx, true))
+        .map(|nodes| render_parsed(&nodes, ctx, true, None))
 }
 
-fn render_parsed(nodes: &[Node], ctx: &TemplateContext, url_encode: bool) -> String {
+/// Like [`try_render_encoded`], converting interpolated values to `encoding`
+/// before percent-encoding them.
+pub fn try_render_encoded_with_charset(
+    template: &str,
+    ctx: &TemplateContext,
+    encoding: &str,
+) -> Option<String> {
+    parse_template(template)
+        .ok()
+        .map(|nodes| render_parsed(&nodes, ctx, true, Some(encoding)))
+}
+
+fn render_parsed(
+    nodes: &[Node],
+    ctx: &TemplateContext,
+    url_encode: bool,
+    definition_encoding: Option<&str>,
+) -> String {
     let mut env = Env::new(ctx);
     let mut out = String::new();
-    render_nodes(nodes, &mut env, url_encode, &mut out, 0);
+    render_nodes(
+        nodes,
+        &mut env,
+        url_encode,
+        definition_encoding,
+        &mut out,
+        0,
+    );
     out
 }
 
 /// `CardigannTemplate.url_encode/1`: percent-encodes bytes outside the URI
 /// unreserved set (`A-Z a-z 0-9 - . _ ~`).
 pub fn percent_encode_unreserved(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
+    percent_encode_bytes(value.as_bytes())
+}
+
+fn percent_encode_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &byte in bytes {
         let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~');
         if keep {
             out.push(byte as char);

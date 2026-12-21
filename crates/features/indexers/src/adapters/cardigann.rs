@@ -1,7 +1,7 @@
 //! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`).
 //!
-//! SIMPLIFIED(integration:indexer:cardigann): the Prowlarr wasm engine and
-//! charset conversion are not implemented.
+//! SIMPLIFIED(integration:indexer:cardigann): the Prowlarr wasm engine is not
+//! implemented.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -15,12 +15,13 @@ use super::{
     AdapterConfig, Capabilities, CapabilitiesCategory, ConnectionInfo, DEFAULT_SEARCH_TIMEOUT_MS,
     SearchCapabilities, SearchMode, SearchOptions,
 };
+use crate::cardigann::charset;
 use crate::cardigann::flaresolverr::{self, FlareSolverrSettings, SolveRequest, SolvedResponse};
 use crate::cardigann::login::{logged_out_error, logged_out_reply};
 use crate::cardigann::result::parse_results;
 use crate::cardigann::scope;
 use crate::cardigann::session::SessionManager;
-use crate::cardigann::template::{render, try_render, try_render_encoded};
+use crate::cardigann::template::{render, try_render, try_render_encoded_with_charset};
 use crate::cardigann::{
     ParsedDefinition, build_context, has_mode, matching_search_paths, value_to_string,
 };
@@ -408,13 +409,6 @@ fn build_headers(
         "Accept".to_owned(),
         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".to_owned(),
     )];
-    let encoding = definition.encoding.trim();
-    if !(encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8")) {
-        headers.push((
-            "Accept-Charset".to_owned(),
-            format!("{encoding};q=0.9,*/*;q=0.8"),
-        ));
-    }
     let mut defined_ua = None;
     let mut defined_cookies = Vec::new();
     if let Some(cookie) = config
@@ -502,20 +496,14 @@ async fn send_search_request(
 ) -> Result<(RawReply, bool), IndexerError> {
     let timeout = config.request_timeout();
     let mut req = if is_post {
-        let mut form = url::form_urlencoded::Serializer::new(String::new());
-        for (key, value) in inputs {
-            form.append_pair(key, value);
-        }
-        RawRequest::method(Method::Post, url.to_owned(), timeout).raw_body(
-            form.finish().into_bytes(),
-            Some("application/x-www-form-urlencoded"),
-        )
+        let form = form_encode(inputs, &definition.encoding);
+        RawRequest::method(Method::Post, url.to_owned(), timeout)
+            .raw_body(form.into_bytes(), Some("application/x-www-form-urlencoded"))
     } else {
-        let mut req = RawRequest::get(url.to_owned(), timeout);
-        for (key, value) in inputs {
-            req = req.query(key.clone(), value.clone());
-        }
-        req
+        RawRequest::get(
+            append_query_params(url, inputs, &definition.encoding),
+            timeout,
+        )
     };
     let (session, session_sent) = session_pairs(definition, config, url);
     let built = build_headers(definition, config, ctx, url, &session);
@@ -549,20 +537,30 @@ fn solve_first(config: &CardigannConfig, url: &str) -> bool {
     })
 }
 
-fn form_encode(inputs: &[(String, String)]) -> String {
-    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
-    for (key, value) in inputs {
-        serializer.append_pair(key, value);
-    }
-    serializer.finish()
+fn form_encode_component(bytes: &[u8]) -> String {
+    url::form_urlencoded::byte_serialize(bytes).collect()
 }
 
-fn append_query_params(url: &str, inputs: &[(String, String)]) -> String {
+fn form_encode(inputs: &[(String, String)], encoding: &str) -> String {
+    inputs
+        .iter()
+        .map(|(key, value)| {
+            format!(
+                "{}={}",
+                form_encode_component(key.as_bytes()),
+                form_encode_component(&charset::encode(value, encoding))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+fn append_query_params(url: &str, inputs: &[(String, String)], encoding: &str) -> String {
     if inputs.is_empty() {
         return url.to_owned();
     }
     let separator = if url.contains('?') { '&' } else { '?' };
-    format!("{url}{separator}{}", form_encode(inputs))
+    format!("{url}{separator}{}", form_encode(inputs, encoding))
 }
 
 /// `FlareSolverrFlow.earn_clearance/3`: solves the challenge for `url` and
@@ -576,8 +574,8 @@ async fn earn_clearance(
     is_post: bool,
     inputs: &[(String, String)],
 ) -> Result<SolvedResponse, IndexerError> {
-    let post_data = is_post.then(|| form_encode(inputs));
-    let get_url = append_query_params(url, inputs);
+    let post_data = is_post.then(|| form_encode(inputs, &definition.encoding));
+    let get_url = append_query_params(url, inputs, &definition.encoding);
     let request = match post_data.as_deref() {
         Some(data) => SolveRequest::Post {
             url,
@@ -756,7 +754,7 @@ async fn execute_on_candidates(
     first_tried: &str,
 ) -> Result<Attempt, IndexerError> {
     let mut last_error = None;
-    let rendered_path = try_render_encoded(&path.path, ctx)
+    let rendered_path = try_render_encoded_with_charset(&path.path, ctx, &definition.encoding)
         .ok_or_else(|| IndexerError::search_failed("Search path failed to render"))?;
     for candidate in base_candidates {
         let url = join_url(candidate, &rendered_path);
@@ -1342,16 +1340,7 @@ pub async fn search_defined_with_session(
 }
 
 fn decode_body(reply: &RawReply, encoding: &str) -> String {
-    // SIMPLIFIED(cardigann): non-UTF-8 definitions are lossily decoded as
-    // UTF-8; Elixir transcodes Windows-1251 and other charsets.
-    if encoding.trim().is_empty()
-        || encoding.eq_ignore_ascii_case("utf-8")
-        || encoding.eq_ignore_ascii_case("utf8")
-    {
-        String::from_utf8_lossy(&reply.body).into_owned()
-    } else {
-        String::from_utf8_lossy(&reply.body).into_owned()
-    }
+    charset::decode(&reply.body, encoding)
 }
 
 /// Probe a Cardigann definition's connection (`CardigannHealthCheck`).
