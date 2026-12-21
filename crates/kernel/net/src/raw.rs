@@ -2,6 +2,7 @@
 //! provider clients that map statuses to their own errors and download
 //! bytes that are not JSON (subtitle files, archives).
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -15,6 +16,9 @@ pub enum Method {
     Delete,
     Patch,
     Head,
+    Options,
+    Trace,
+    Connect,
 }
 
 /// A request built by the caller: query pairs are appended to the URL. The
@@ -33,6 +37,13 @@ pub struct RawRequest {
     /// Follow redirects automatically. Off for a caller that revalidates
     /// each hop itself (the custom-URL import provider's SSRF guard).
     pub redirects: bool,
+    /// Connect `host` only to `addr` (and no other resolved address), keeping
+    /// the URL host for TLS SNI and the `Host` header (the plugin SSRF gate's
+    /// validated-address pinning).
+    pub resolve: Option<(String, SocketAddr)>,
+    /// Fail with [`crate::NetError::TooLarge`] once the body exceeds this
+    /// many bytes, instead of buffering it whole.
+    pub max_bytes: Option<usize>,
 }
 
 impl RawRequest {
@@ -53,6 +64,8 @@ impl RawRequest {
             content_type: None,
             timeout,
             redirects: true,
+            resolve: None,
+            max_bytes: None,
         }
     }
 
@@ -78,6 +91,21 @@ impl RawRequest {
     #[must_use]
     pub fn no_redirects(mut self) -> Self {
         self.redirects = false;
+        self
+    }
+
+    /// Connects `host` only to `addr`, keeping the URL host for TLS SNI and
+    /// the `Host` header.
+    #[must_use]
+    pub fn resolve(mut self, host: impl Into<String>, addr: SocketAddr) -> Self {
+        self.resolve = Some((host.into(), addr));
+        self
+    }
+
+    /// Caps the response body; a larger answer fails with `NetError::TooLarge`.
+    #[must_use]
+    pub fn max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = Some(max_bytes);
         self
     }
 

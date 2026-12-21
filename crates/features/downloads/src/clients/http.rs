@@ -37,6 +37,7 @@ fn map_net_error(err: NetError) -> ClientError {
         }
         NetError::Decode(message) => ClientError::parse_error(message),
         NetError::Io(message) => ClientError::connection_failed(message),
+        NetError::TooLarge(_) => ClientError::connection_failed(err.to_string()),
     }
 }
 

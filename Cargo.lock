@@ -4398,7 +4398,6 @@ dependencies = [
  "regex",
  "reqwest",
  "ring",
- "rustls",
  "sea-orm",
  "serde",
  "serde_json",

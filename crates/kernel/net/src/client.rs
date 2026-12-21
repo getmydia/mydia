@@ -1,5 +1,6 @@
 //! The shared outbound client.
 
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Once, PoisonError, RwLock};
 use std::time::Duration;
@@ -40,6 +41,9 @@ pub enum NetError {
     /// The server answered with a non-success status.
     #[error("HTTP {0}")]
     Status(u16),
+    /// The body passed the caller's byte cap; nothing further was read.
+    #[error("response exceeded {0} bytes")]
+    TooLarge(usize),
     /// The body was not the JSON expected.
     #[error("invalid response body: {0}")]
     Decode(String),
@@ -111,6 +115,7 @@ fn build_clients(
     category: Egress,
     explicit: Option<&ExplicitProxy>,
     vpn_auth: Option<&str>,
+    resolve: Option<(&str, SocketAddr)>,
 ) -> Clients {
     install_crypto_provider();
     let builder = || {
@@ -119,6 +124,9 @@ fn build_clients(
             // Proxies come from the rule alone, never from the process
             // environment behind its back.
             .no_proxy();
+        if let Some((host, addr)) = resolve {
+            builder = builder.resolve(host, addr);
+        }
         if let Some(explicit) = explicit {
             if let Ok(mut proxy) = reqwest::Proxy::all(explicit.url.clone()) {
                 if let Some(auth) = &explicit.auth {
@@ -190,6 +198,7 @@ impl Client {
             category,
             None,
             vpn_auth.as_deref(),
+            None,
         ));
         Self {
             clients: Arc::new(RwLock::new(clients)),
@@ -210,7 +219,13 @@ impl Client {
             url: proxy_url.clone(),
             auth,
         };
-        let clients = Arc::new(build_clients(None, Egress::Other, Some(&explicit), None));
+        let clients = Arc::new(build_clients(
+            None,
+            Egress::Other,
+            Some(&explicit),
+            None,
+            None,
+        ));
         Self {
             clients: Arc::new(RwLock::new(clients)),
             rule: None,
@@ -221,7 +236,7 @@ impl Client {
 
     /// A client that is never proxied (Elixir's `:direct` category).
     pub fn direct() -> Self {
-        let clients = Arc::new(build_clients(None, Egress::Other, None, None));
+        let clients = Arc::new(build_clients(None, Egress::Other, None, None, None));
         Self {
             clients: Arc::new(RwLock::new(clients)),
             rule: None,
@@ -247,6 +262,7 @@ impl Client {
                 self.category,
                 self.explicit.as_ref(),
                 desired.as_deref(),
+                None,
             ));
         }
         Arc::clone(&guard)
@@ -273,6 +289,14 @@ impl Client {
             return Err(NetError::ProxyUnavailable);
         }
         Ok(url)
+    }
+
+    /// Checks `url` for this client's egress category before any DNS lookup
+    /// or connection: a malformed URL is [`NetError::Url`], and a request the
+    /// category's proxy cannot carry (the VPN target while the VPN gate is
+    /// down) is [`NetError::ProxyUnavailable`].
+    pub fn check_url(&self, url: &str) -> Result<(), NetError> {
+        self.url(url).map(|_| ())
     }
 
     pub(crate) async fn send(
@@ -404,7 +428,19 @@ impl Client {
                 pairs.append_pair(k, v);
             }
         }
-        let clients = self.clients();
+        let clients = match &request.resolve {
+            Some((host, addr)) => {
+                let vpn_auth = self.desired_vpn_auth();
+                Arc::new(build_clients(
+                    self.rule.as_deref(),
+                    self.category,
+                    self.explicit.as_ref(),
+                    vpn_auth.as_deref(),
+                    Some((host.as_str(), *addr)),
+                ))
+            }
+            None => self.clients(),
+        };
         let client = if request.redirects {
             &clients.inner
         } else {
@@ -417,6 +453,9 @@ impl Client {
             crate::raw::Method::Delete => client.delete(url),
             crate::raw::Method::Patch => client.patch(url),
             crate::raw::Method::Head => client.head(url),
+            crate::raw::Method::Options => client.request(reqwest::Method::OPTIONS, url),
+            crate::raw::Method::Trace => client.request(reqwest::Method::TRACE, url),
+            crate::raw::Method::Connect => client.request(reqwest::Method::CONNECT, url),
         }
         .timeout(request.timeout);
         if let Some(content_type) = &request.content_type {
@@ -430,18 +469,26 @@ impl Client {
         } else if let Some(json) = &request.json {
             builder = builder.json(json);
         }
-        let response = self.send(builder).await?;
+        let mut response = self.send(builder).await?;
         let status = response.status().as_u16();
         let headers = response
             .headers()
             .iter()
             .filter_map(|(k, v)| Some((k.as_str().to_owned(), v.to_str().ok()?.to_owned())))
             .collect();
-        let body = response
-            .bytes()
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
             .await
             .map_err(|e| NetError::Request(describe(e)))?
-            .to_vec();
+        {
+            if let Some(max_bytes) = request.max_bytes
+                && body.len() + chunk.len() > max_bytes
+            {
+                return Err(NetError::TooLarge(max_bytes));
+            }
+            body.extend_from_slice(&chunk);
+        }
         Ok(crate::raw::RawReply {
             status,
             headers,

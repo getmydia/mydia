@@ -1666,6 +1666,7 @@ async fn connect_start(
         &slug,
         &opts,
         Some(&state.events),
+        &state.config.current(),
     )
     .await?;
     Ok(Json(json!({
@@ -1721,6 +1722,7 @@ async fn connect_poll(
         &slug,
         &opts,
         Some(&state.events),
+        &state.config.current(),
     )
     .await;
     match result {

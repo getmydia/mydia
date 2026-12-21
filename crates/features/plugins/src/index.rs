@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use mydia_config::Config;
 use mydia_events::EventBus;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -188,12 +189,13 @@ pub async fn fetch_catalog(
     source: &Source,
     opts: &FetchOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<Vec<Entry>, PluginError> {
     require_https(&source.url, opts.allow_private)?;
-    let body = gate_get(&source.url, opts, events).await?;
+    let body = gate_get(&source.url, opts, events, config).await?;
     let json = decode_json(&body, "catalog")?;
     same_embedded_key(&json, &source.public_key)?;
-    let minisig = gate_get(&format!("{}.minisig", source.url), opts, events).await?;
+    let minisig = gate_get(&format!("{}.minisig", source.url), opts, events, config).await?;
     let minisig = String::from_utf8(minisig).map_err(|_| {
         PluginError::new(
             PluginErrorType::InvalidConfig,
@@ -209,13 +211,14 @@ pub async fn preview_source(
     url: &str,
     opts: &FetchOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<SourcePreview, PluginError> {
     let url = url.trim();
     require_https(url, opts.allow_private)?;
-    let body = gate_get(url, opts, events).await?;
+    let body = gate_get(url, opts, events, config).await?;
     let json = decode_json(&body, "catalog")?;
     let key = embedded_key(&json)?;
-    let minisig = gate_get(&format!("{url}.minisig"), opts, events).await?;
+    let minisig = gate_get(&format!("{url}.minisig"), opts, events, config).await?;
     let minisig = String::from_utf8(minisig).map_err(|_| {
         PluginError::new(
             PluginErrorType::InvalidConfig,
@@ -256,13 +259,14 @@ pub async fn fetch_package(
     entry: &Entry,
     opts: &FetchOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<(Vec<u8>, String), PluginError> {
     require_https(&entry.package_url, opts.allow_private)?;
     let mut package_opts = opts.clone();
     if package_opts.max_bytes.is_none() {
         package_opts.max_bytes = Some(PACKAGE_MAX_BYTES);
     }
-    let wasm = gate_get(&entry.package_url, &package_opts, events).await?;
+    let wasm = gate_get(&entry.package_url, &package_opts, events, config).await?;
     verify_integrity(&wasm, &entry.integrity)
 }
 
@@ -505,6 +509,7 @@ async fn gate_get(
     url: &str,
     opts: &FetchOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<Vec<u8>, PluginError> {
     let host = url::Url::parse(url)
         .ok()
@@ -522,7 +527,7 @@ async fn gate_get(
         allow_private: opts.allow_private,
         audit: AuditMode::Full,
     };
-    let response = net_gate::request(url, &gate_opts, events).await?;
+    let response = net_gate::request(url, &gate_opts, events, config).await?;
     if (200..300).contains(&response.status) {
         Ok(response.body)
     } else {

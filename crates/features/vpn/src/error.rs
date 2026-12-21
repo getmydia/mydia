@@ -29,9 +29,10 @@ pub enum VpnError {
 impl From<NetError> for VpnError {
     fn from(err: NetError) -> Self {
         match err {
-            NetError::ProxyUnavailable | NetError::Request(_) | NetError::Io(_) => {
-                Self::Unreachable(err.to_string())
-            }
+            NetError::ProxyUnavailable
+            | NetError::Request(_)
+            | NetError::TooLarge(_)
+            | NetError::Io(_) => Self::Unreachable(err.to_string()),
             NetError::Url(msg) => Self::InvalidUrl(msg),
             NetError::Status(status) => Self::ControlHttp {
                 status,

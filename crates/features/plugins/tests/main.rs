@@ -17,6 +17,9 @@ mod hooks;
 #[path = "jobs.rs"]
 mod jobs;
 
+#[path = "net_gate.rs"]
+mod net_gate;
+
 #[path = "platform.rs"]
 mod platform;
 

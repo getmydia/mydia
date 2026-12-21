@@ -37,6 +37,7 @@ impl From<NetError> for ClientError {
             NetError::ProxyUnavailable
             | NetError::Url(_)
             | NetError::Decode(_)
+            | NetError::TooLarge(_)
             | NetError::Io(_) => ClientError::Unexpected(err.to_string()),
         }
     }

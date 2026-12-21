@@ -193,7 +193,8 @@ impl PluginsService {
             max_bytes: None,
             timeout_ms: Some(settings.page_http_timeout_ms.max(1) as u64),
         };
-        let (wasm, hash) = index::fetch_package(entry, &opts, Some(&self.events)).await?;
+        let (wasm, hash) =
+            index::fetch_package(entry, &opts, Some(&self.events), &self.config.current()).await?;
         let grants = grants.unwrap_or_else(|| entry.manifest.capabilities.clone());
         let manifest_map = entry.manifest.to_map();
         let config = self
@@ -1049,7 +1050,8 @@ impl PluginsService {
             max_bytes: None,
             timeout_ms: Some(settings.page_http_timeout_ms.max(1) as u64),
         };
-        let result = index::fetch_catalog(source, &opts, Some(&self.events)).await;
+        let result =
+            index::fetch_catalog(source, &opts, Some(&self.events), &self.config.current()).await;
         match &result {
             Ok(entries) => {
                 sources::record_fetch(&self.db, source.id, Ok((None, entries.len()))).await?;
@@ -1063,7 +1065,7 @@ impl PluginsService {
 
     pub async fn preview_source(&self, url: &str) -> Result<index::SourcePreview, PluginError> {
         let opts = FetchOptions::default();
-        index::preview_source(url, &opts, Some(&self.events)).await
+        index::preview_source(url, &opts, Some(&self.events), &self.config.current()).await
     }
 
     pub async fn add_source(

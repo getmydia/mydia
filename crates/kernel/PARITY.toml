@@ -95,15 +95,17 @@ notes = "Boolean proxy.metadata (MYDIA_PROXY_METADATA, default true). The metada
 
 [[entry]]
 id = "config:proxy.other"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-net::integration::client::proxy_settings_match_elixir_schema",
     "mydia-net::integration::client::proxy_url_applies_to_other_category",
     "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
     "mydia-net::integration::client::proxy_categories_route_independently",
+    "mydia-plugins::integration::net_gate::plugin_request_uses_the_other_egress_category_proxy",
+    "mydia-plugins::integration::net_gate::plugin_request_refuses_when_the_vpn_proxy_is_down",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Boolean proxy.other (MYDIA_PROXY_OTHER, default true) switches the generic/untagged egress category off. SIMPLIFIED: the plugins net gate uses its own reqwest client and does not consult proxy settings."
+notes = "Boolean proxy.other (MYDIA_PROXY_OTHER, default true) switches the generic/untagged egress category off. Plugin egress (the SSRF gate's allowlisted and approved requests) uses the `other` category: the configured proxy carries them, a pinned private approved endpoint goes direct, and a `proxy.target = vpn` request refuses with `ProxyUnavailable` while the VPN gate is down."
 
 [[entry]]
 id = "config:proxy.target"

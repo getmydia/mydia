@@ -307,7 +307,8 @@ impl PluginsService {
             allow_private,
             audit: AuditMode::Full,
         };
-        let response = net_gate::request(url, &gate_opts, Some(&self.events)).await?;
+        let response =
+            net_gate::request(url, &gate_opts, Some(&self.events), &self.config.current()).await?;
         let ok = (200..300).contains(&response.status);
         let mut out = Map::new();
         out.insert("status".into(), Value::from(response.status));

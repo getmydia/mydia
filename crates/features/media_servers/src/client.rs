@@ -358,6 +358,8 @@ fn request(
         content_type: None,
         timeout,
         redirects: true,
+        resolve: None,
+        max_bytes: None,
     }
 }
 

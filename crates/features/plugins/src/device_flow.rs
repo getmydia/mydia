@@ -1,5 +1,6 @@
 //! Host-run OAuth device (PIN) flow (`Mydia.Plugins.DeviceFlow`).
 
+use mydia_config::Config;
 use mydia_events::EventBus;
 use serde_json::Value;
 
@@ -44,6 +45,7 @@ pub async fn request_code(
     slug: &str,
     opts: &DeviceFlowOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<CodeResult, PluginError> {
     let code_url = descriptor
         .get("code_url")
@@ -56,8 +58,17 @@ pub async fn request_code(
     }
     let url = render(code_url, client_id, &Codes::default());
     let method = request_method(descriptor);
-    let (status, body) =
-        send_request(descriptor, method, &url, allowed_hosts, slug, opts, events).await?;
+    let (status, body) = send_request(
+        descriptor,
+        method,
+        &url,
+        allowed_hosts,
+        slug,
+        opts,
+        events,
+        config,
+    )
+    .await?;
     if status != 200 {
         return Err(PluginError::new(
             PluginErrorType::NetworkError,
@@ -108,13 +119,25 @@ pub async fn poll(
     slug: &str,
     opts: &DeviceFlowOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> PollResult {
     let poll_url = descriptor
         .get("poll_url")
         .and_then(Value::as_str)
         .unwrap_or_default();
     let url = render(poll_url, client_id, codes);
-    match send_request(descriptor, "GET", &url, allowed_hosts, slug, opts, events).await {
+    match send_request(
+        descriptor,
+        "GET",
+        &url,
+        allowed_hosts,
+        slug,
+        opts,
+        events,
+        config,
+    )
+    .await
+    {
         Ok((200, body)) => classify_200(&body),
         Ok((429, _)) => PollResult::SlowDown,
         Ok((status, body)) if (400..500).contains(&status) => classify_4xx(&body),
@@ -183,6 +206,7 @@ async fn send_request(
     slug: &str,
     opts: &DeviceFlowOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<(u16, Vec<u8>), PluginError> {
     let mut headers: Vec<(String, String)> = descriptor
         .get("headers")
@@ -209,7 +233,7 @@ async fn send_request(
         allow_private: opts.allow_private,
         audit: AuditMode::Redacted,
     };
-    let response = net_gate::request(url, &gate_opts, events).await?;
+    let response = net_gate::request(url, &gate_opts, events, config).await?;
     Ok((response.status, response.body))
 }
 

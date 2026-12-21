@@ -437,7 +437,9 @@ fn net_error(error: NetError) -> OidcHttpError {
         NetError::Url(message) | NetError::Request(message) | NetError::Io(message) => {
             OidcHttpError::Network(message)
         }
-        NetError::ProxyUnavailable => OidcHttpError::Network(error.to_string()),
+        NetError::ProxyUnavailable | NetError::TooLarge(_) => {
+            OidcHttpError::Network(error.to_string())
+        }
     }
 }
 

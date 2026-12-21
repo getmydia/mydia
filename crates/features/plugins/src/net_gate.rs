@@ -3,17 +3,20 @@
 //! Every plugin egress goes through [`request`]: parse and reject numeric/
 //! userinfo URLs, enforce an exact hostname allowlist or approved endpoint,
 //! resolve and validate every address (private/loopback/link-local/CGNAT/
-//! ULA/multicast/reserved), pin the connection to the validated IP (reqwest
+//! ULA/multicast/reserved), pin the connection to the validated IP (mydia-net
 //! `resolve` override keeps TLS SNI + Host), never follow redirects, and cap
-//! the body. Each call publishes a `plugin.http_request` activity record.
+//! the body. Requests go through mydia-net's `other` egress category, so the
+//! configured `proxy.*` rules apply and a `proxy.target = vpn` request is
+//! refused with `ProxyUnavailable` while the VPN gate is down. Each call
+//! publishes a `plugin.http_request` activity record.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Once;
 use std::time::{Duration, Instant};
 
+use mydia_config::Config;
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
-use reqwest::redirect::Policy;
+use mydia_net::{Client, Egress, Method as NetMethod, NetError, RawRequest};
 use serde_json::{Value, json};
 
 use crate::error::{PluginError, PluginErrorType};
@@ -115,9 +118,10 @@ pub async fn request(
     url: &str,
     opts: &GateOptions,
     events: Option<&EventBus>,
+    config: &Config,
 ) -> Result<GateResponse, PluginError> {
     let started = Instant::now();
-    let outcome = perform(url, opts).await;
+    let outcome = perform(url, opts, config).await;
     let duration_ms = started.elapsed().as_millis();
     if let Some(events) = events {
         audit(events, url, &outcome, duration_ms, opts);
@@ -125,7 +129,11 @@ pub async fn request(
     outcome
 }
 
-async fn perform(url: &str, opts: &GateOptions) -> Result<GateResponse, PluginError> {
+async fn perform(
+    url: &str,
+    opts: &GateOptions,
+    config: &Config,
+) -> Result<GateResponse, PluginError> {
     let parsed = parse_url(url)?;
     let host = parsed
         .host_str()
@@ -140,10 +148,24 @@ async fn perform(url: &str, opts: &GateOptions) -> Result<GateResponse, PluginEr
         check_allowlist(&host, &opts.allowed_hosts)?;
     }
 
+    // Plugin egress is the `other` category. A request the proxy cannot carry
+    // (the VPN target while the VPN gate is down) is refused before any DNS
+    // lookup or connection, like Elixir's `Gate.choose_resolver/2`.
+    let gateway = Client::for_category(Egress::Other, config);
+    gateway.check_url(parsed.as_str()).map_err(map_net_error)?;
+
     let addrs = resolve(&host, port).await?;
     let ip = validate_resolved(&addrs, opts.allow_private, approved)?;
 
-    perform_request(&parsed, &host, port, ip, opts).await
+    // An approved endpoint pinned to a private address goes direct (the proxy
+    // cannot reach the operator's LAN, or treats loopback as its own), as
+    // `Mydia.Net.ProxyAdapter` does.
+    let net = if public_ip(ip) {
+        gateway
+    } else {
+        Client::direct()
+    };
+    perform_request(&parsed, &host, port, ip, opts, &net).await
 }
 
 fn invalid_url(message: &str) -> PluginError {
@@ -352,29 +374,18 @@ fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
     None
 }
 
-fn install_crypto_provider() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        #[allow(
-            deprecated,
-            reason = "the ring provider iroh's TLS uses; the post-quantum one needs aws-lc-rs"
-        )]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-}
-
-fn normalize_method(method: &str) -> Result<reqwest::Method, PluginError> {
+fn normalize_method(method: &str) -> Result<NetMethod, PluginError> {
     let down = method.trim().to_ascii_lowercase();
     let parsed = match down.as_str() {
-        "get" => reqwest::Method::GET,
-        "head" => reqwest::Method::HEAD,
-        "post" => reqwest::Method::POST,
-        "put" => reqwest::Method::PUT,
-        "patch" => reqwest::Method::PATCH,
-        "delete" => reqwest::Method::DELETE,
-        "options" => reqwest::Method::OPTIONS,
-        "trace" => reqwest::Method::TRACE,
-        "connect" => reqwest::Method::CONNECT,
+        "get" => NetMethod::Get,
+        "head" => NetMethod::Head,
+        "post" => NetMethod::Post,
+        "put" => NetMethod::Put,
+        "patch" => NetMethod::Patch,
+        "delete" => NetMethod::Delete,
+        "options" => NetMethod::Options,
+        "trace" => NetMethod::Trace,
+        "connect" => NetMethod::Connect,
         _ => {
             return Err(PluginError::invalid_request(format!(
                 "unsupported HTTP method: {method}"
@@ -390,36 +401,28 @@ async fn perform_request(
     port: u16,
     ip: IpAddr,
     opts: &GateOptions,
+    net: &Client,
 ) -> Result<GateResponse, PluginError> {
-    install_crypto_provider();
     let method = normalize_method(&opts.method)?;
     let addr = SocketAddr::new(ip, port);
     let host_trimmed = host.trim_matches(|c| c == '[' || c == ']');
-    // SIMPLIFIED(config:proxy.other): the plugin net gate uses its own reqwest
-    // client and does not consult proxy settings. A full port routes plugin
-    // egress through mydia-net's egress categories.
-    let mut builder = reqwest::Client::builder()
-        .redirect(Policy::none())
-        .no_proxy()
-        .timeout(Duration::from_millis(opts.timeout_ms));
+    let mut request = RawRequest::method(
+        method,
+        parsed.as_str(),
+        Duration::from_millis(opts.timeout_ms),
+    )
+    .no_redirects()
+    .max_bytes(opts.max_bytes);
     if host_trimmed.parse::<IpAddr>().is_err() {
-        builder = builder.resolve(host_trimmed, addr);
+        request = request.resolve(host_trimmed, addr);
     }
-    let client = builder.build().map_err(|e| {
-        PluginError::new(
-            PluginErrorType::NetworkError,
-            format!("could not build HTTP client: {e}"),
-        )
-    })?;
-
-    let mut request = client.request(method, parsed.clone());
     for (name, value) in &opts.headers {
-        let header_name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+        reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| PluginError::invalid_request(format!("invalid header name {name}")))?;
-        let header_value = reqwest::header::HeaderValue::from_str(value).map_err(|_| {
+        reqwest::header::HeaderValue::from_str(value).map_err(|_| {
             PluginError::invalid_request(format!("invalid header value for {name}"))
         })?;
-        request = request.header(header_name, header_value);
+        request = request.header(name.clone(), value.clone());
     }
     // The Host header keeps the original authority even when the connection
     // is pinned to the IP literal.
@@ -428,43 +431,21 @@ async fn perform_request(
             Some(p) => format!("{authority}:{p}"),
             None => authority.to_owned(),
         };
-        if let Ok(value) = reqwest::header::HeaderValue::from_str(&host_header) {
-            request = request.header(reqwest::header::HOST, value);
+        if reqwest::header::HeaderValue::from_str(&host_header).is_ok() {
+            request = request.header("host", host_header);
         }
     }
     if let Some(body) = &opts.body {
-        request = request.body(body.clone());
+        request = request.raw_body(body.clone(), None);
     }
 
     let timeout = Duration::from_millis(opts.timeout_ms);
     let future = async {
-        let response = request.send().await.map_err(map_reqwest_error)?;
-        let status = response.status().as_u16();
-        let headers: Vec<(String, String)> = response
-            .headers()
-            .iter()
-            .map(|(k, v)| {
-                (
-                    k.as_str().to_ascii_lowercase(),
-                    String::from_utf8_lossy(v.as_bytes()).into_owned(),
-                )
-            })
-            .collect();
-        let mut response = response;
-        let mut body: Vec<u8> = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(map_reqwest_error)? {
-            if body.len() + chunk.len() > opts.max_bytes {
-                return Err(PluginError::new(
-                    PluginErrorType::TooLarge,
-                    format!("response exceeded {} bytes", opts.max_bytes),
-                ));
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let reply = net.raw(request).await.map_err(map_net_error)?;
         Ok(GateResponse {
-            status,
-            headers,
-            body,
+            status: reply.status,
+            headers: reply.headers,
+            body: reply.body,
         })
     };
 
@@ -477,14 +458,27 @@ async fn perform_request(
     }
 }
 
-fn map_reqwest_error(error: reqwest::Error) -> PluginError {
-    if error.is_timeout() {
-        PluginError::new(PluginErrorType::Timeout, "connection or receive timed out")
-    } else {
-        PluginError::new(
+fn map_net_error(error: NetError) -> PluginError {
+    match error {
+        NetError::ProxyUnavailable => {
+            let message = mydia_net::vpn::blocking_message().unwrap_or_else(|| error.to_string());
+            PluginError::new(PluginErrorType::NetworkError, message)
+        }
+        NetError::TooLarge(max_bytes) => PluginError::new(
+            PluginErrorType::TooLarge,
+            format!("response exceeded {max_bytes} bytes"),
+        ),
+        NetError::Request(message)
+            if message.to_ascii_lowercase().contains("timed out")
+                || message.to_ascii_lowercase().contains("timeout") =>
+        {
+            PluginError::new(PluginErrorType::Timeout, "connection or receive timed out")
+        }
+        NetError::Request(message) => PluginError::new(
             PluginErrorType::NetworkError,
-            format!("request failed: {error}"),
-        )
+            format!("request failed: {message}"),
+        ),
+        other => PluginError::new(PluginErrorType::NetworkError, other.to_string()),
     }
 }
 
