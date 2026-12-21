@@ -21,6 +21,9 @@ mod adapters;
 #[path = "cardigann_auth.rs"]
 mod cardigann_auth;
 
+#[path = "cardigann_definitions.rs"]
+mod cardigann_definitions;
+
 #[path = "configs.rs"]
 mod configs;
 
