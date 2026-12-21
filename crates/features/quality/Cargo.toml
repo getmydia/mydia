@@ -9,13 +9,13 @@ autotests = false
 async-trait.workspace = true
 axum.workspace = true
 chrono = { workspace = true, features = ["serde"] }
-fancy-regex = "0.19.2"
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-release-parser = { path = "../../shared/mydia_release_parser" }
+pcre2-sys = "0.2.10"
 regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true

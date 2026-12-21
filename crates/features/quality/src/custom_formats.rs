@@ -4,11 +4,11 @@
 
 use std::collections::HashSet;
 
-use fancy_regex::{Error as PcreError, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::error::QualityError;
+pub use crate::pcre::Regex;
 
 /// Maximum number of patterns a single custom format may carry.
 pub const MAX_PATTERNS: usize = 20;
@@ -116,200 +116,15 @@ pub fn unique_slug<S: std::hash::BuildHasher>(name: &str, taken: &HashSet<String
     format!("{base}-{}", uuid::Uuid::new_v4())
 }
 
-/// `Matcher`'s `:re` match limit: a backtracking pattern aborts instead of
-/// stalling a search.
-const MATCH_LIMIT: usize = 10_000;
-
 /// Compiles one pattern case-insensitively (`Matcher.compile_pattern/1`).
 ///
-/// Elixir compiles with `[:unicode, :caseless]` and no `:ucp`, so `\d`, `\w`,
-/// `\s` and `\b` are ASCII-only while matching still runs over code points;
-/// [`ascii_classes`] rewrites them before the pattern reaches fancy-regex
-/// (whose own classes are Unicode-aware, on its `regex` fast path too).
-///
-/// SIMPLIFIED(quality): PCRE-only constructs fancy-regex lacks (recursion and
-/// subroutine calls such as `(?R)`/`(?1)`, `\Q..\E`, callouts) are rejected
-/// as invalid patterns, and `backtrack_limit` bounds fancy-regex's backtracking
-/// where PCRE's `match_limit` bounds its internal `match()` calls, so the same
-/// pathological pattern aborts at a different point. A full port needs a
-/// PCRE2 engine.
+/// Elixir compiles with `[:unicode, :caseless]` and no `:ucp`, so PCRE2's
+/// UTF mode keeps `\d`, `\w`, `\s` and `\b` ASCII-only while matching runs
+/// over code points. The match context carries Elixir's `:re` match limit
+/// (10,000) and depth limit (10,000), so a pathological pattern aborts at
+/// the same point it does in Elixir.
 pub fn compile_pattern(pattern: &str) -> Result<Regex, String> {
-    let (rewritten, spans) = ascii_classes(pattern);
-    let mut builder = RegexBuilder::new(&rewritten);
-    builder
-        .case_insensitive(true)
-        .backtrack_limit(MATCH_LIMIT)
-        .delegate_size_limit(1_048_576);
-    builder
-        .build()
-        .map_err(|error| format_compile_error(error, &spans))
-}
-
-const ASCII_WORD: &str = "A-Za-z0-9_";
-const ASCII_SPACE: &str = "\\t\\n\\x0B\\f\\r\\x20";
-
-/// `\b` without `:ucp`: an edge between an ASCII word character and anything
-/// else (including a non-ASCII letter).
-const WORD_BOUNDARY: &str =
-    "(?:(?<=[A-Za-z0-9_])(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]))";
-const NOT_WORD_BOUNDARY: &str =
-    "(?:(?<=[A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<![A-Za-z0-9_])(?![A-Za-z0-9_]))";
-
-/// One rewritten escape: its byte range in the rewritten pattern and in the
-/// original, so a parse error position maps back to what the operator typed.
-#[derive(Debug, Clone, Copy)]
-struct Span {
-    out: (usize, usize),
-    original: (usize, usize),
-}
-
-/// Appends `[<members>]`, or `[^<members>]` when `negated`.
-fn push_class(out: &mut String, members: &str, negated: bool) {
-    out.push('[');
-    if negated {
-        out.push('^');
-    }
-    out.push_str(members);
-    out.push(']');
-}
-
-/// Rewrites the Unicode-aware class escapes to PCRE's non-`:ucp` meaning:
-/// `\d`, `\w`, `\s` (and their negations) become explicit ASCII classes and
-/// `\b`/`\B` become ASCII word-boundary lookarounds. Everything else,
-/// including escaped backslashes and `\b` (backspace) inside a character
-/// class, is copied untouched.
-fn ascii_classes(pattern: &str) -> (String, Vec<Span>) {
-    let mut out = String::with_capacity(pattern.len() + 16);
-    let mut spans = Vec::new();
-    let mut chars = pattern.char_indices().peekable();
-    let mut class_depth = 0usize;
-    while let Some((start, c)) = chars.next() {
-        let out_start = out.len();
-        match c {
-            '\\' => {
-                let Some((_, escaped)) = chars.next() else {
-                    out.push('\\');
-                    break;
-                };
-                let in_class = class_depth > 0;
-                let rewritten = match (escaped, in_class) {
-                    ('d', false) => {
-                        push_class(&mut out, "0-9", false);
-                        true
-                    }
-                    ('D', _) => {
-                        push_class(&mut out, "0-9", true);
-                        true
-                    }
-                    ('w', false) => {
-                        push_class(&mut out, ASCII_WORD, false);
-                        true
-                    }
-                    ('W', _) => {
-                        push_class(&mut out, ASCII_WORD, true);
-                        true
-                    }
-                    ('s', false) => {
-                        push_class(&mut out, ASCII_SPACE, false);
-                        true
-                    }
-                    ('S', _) => {
-                        push_class(&mut out, ASCII_SPACE, true);
-                        true
-                    }
-                    ('b', false) => {
-                        out.push_str(WORD_BOUNDARY);
-                        true
-                    }
-                    ('B', false) => {
-                        out.push_str(NOT_WORD_BOUNDARY);
-                        true
-                    }
-                    ('d' | 'w' | 's', true) => {
-                        out.push_str(match escaped {
-                            'd' => "0-9",
-                            'w' => ASCII_WORD,
-                            _ => ASCII_SPACE,
-                        });
-                        // PCRE reads a `-` after a class escape as a literal.
-                        let mut lookahead = chars.clone();
-                        if lookahead.next().is_some_and(|(_, next)| next == '-')
-                            && lookahead.next().is_some_and(|(_, next)| next != ']')
-                        {
-                            chars.next();
-                            out.push_str("\\-");
-                        }
-                        true
-                    }
-                    _ => {
-                        out.push('\\');
-                        out.push(escaped);
-                        false
-                    }
-                };
-                if rewritten {
-                    let end = chars.peek().map_or(pattern.len(), |(index, _)| *index);
-                    spans.push(Span {
-                        out: (out_start, out.len()),
-                        original: (start, end),
-                    });
-                }
-            }
-            '[' if class_depth == 0 => {
-                class_depth = 1;
-                out.push('[');
-                if chars.peek().is_some_and(|(_, next)| *next == '^') {
-                    out.push('^');
-                    chars.next();
-                }
-                // A leading `]` is a literal member.
-                if chars.peek().is_some_and(|(_, next)| *next == ']') {
-                    out.push_str("\\]");
-                    chars.next();
-                }
-            }
-            '[' => {
-                class_depth += 1;
-                out.push('[');
-            }
-            ']' if class_depth > 0 => {
-                class_depth -= 1;
-                out.push(']');
-            }
-            other => out.push(other),
-        }
-    }
-    (out, spans)
-}
-
-/// Maps a byte position in the rewritten pattern back to the original.
-fn original_position(position: usize, spans: &[Span]) -> usize {
-    // Bytes the rewritten pattern is ahead of the original at the last span
-    // that ended before `position`: its end in the rewritten pattern, and in
-    // the original.
-    let mut anchor = (0usize, 0usize);
-    for span in spans {
-        if position < span.out.0 {
-            break;
-        }
-        if position < span.out.1 {
-            return span.original.0;
-        }
-        anchor = (span.out.1, span.original.1);
-    }
-    anchor.1 + (position - anchor.0)
-}
-
-fn format_compile_error(error: PcreError, spans: &[Span]) -> String {
-    match error {
-        PcreError::ParseError(position, parse_error) => {
-            format!(
-                "{parse_error} at position {}",
-                original_position(position, spans)
-            )
-        }
-        other => other.to_string(),
-    }
+    Regex::compile(pattern)
 }
 
 /// Compiles a list of patterns, failing on the first invalid one.

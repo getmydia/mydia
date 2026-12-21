@@ -459,8 +459,7 @@ fn custom_formats_match_pcre_lookaround_and_backreferences() {
     assert_eq!(tested[1].result, PatternMatchStatus::Match);
 
     let invalid = compile_pattern("(unclosed").unwrap_err();
-    assert!(invalid.contains("parenthesis"), "{invalid}");
-    assert!(invalid.contains("position"), "{invalid}");
+    assert_eq!(invalid, "missing closing parenthesis at position 9");
 }
 
 /// Elixir compiles `[:unicode, :caseless]` without `:ucp`: `\d`, `\w`, `\s`
@@ -489,28 +488,74 @@ fn custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp() {
     assert!(matches(r"foo\B", "foox"));
     assert!(!matches(r"foo\B", "foo.x"));
 
-    // Inside a character class, with a literal hyphen after the escape.
+    // Inside a character class. PCRE2 reads `-` after a `\w` escape as a
+    // range, so Elixir rejects `[\w-.]`; the escaped hyphen is a literal.
     assert!(!matches(r"^[\d]+$", "\u{663}"));
-    assert!(matches(r"^[\w-.]+$", "a-b.c"));
-    assert!(!matches(r"^[\w-.]+$", "caf\u{e9}"));
+    assert_eq!(
+        compile_pattern(r"^[\w-.]+$").unwrap_err(),
+        "invalid range in character class at position 5"
+    );
+    assert!(matches(r"^[\w\-.]+$", "a-b.c"));
+    assert!(!matches(r"^[\w\-.]+$", "caf\u{e9}"));
     assert!(matches(r"^[^\d]+$", "\u{663}"));
     assert!(matches(r"[\D]", "\u{663}"));
 
     // Groups and backreferences keep their numbering.
     assert!(matches(r"\b(\w+)-\1\b", "x 1080p-1080p"));
 
-    // A parse error reports the position in the pattern as typed.
+    // A compile error reports PCRE2's message and position in the pattern.
     let invalid = compile_pattern(r"\d\w)x").unwrap_err();
-    assert!(invalid.ends_with("at position 4"), "{invalid}");
+    assert_eq!(invalid, "unmatched closing parenthesis at position 4");
     let invalid = compile_pattern(r"\d\w(unclosed").unwrap_err();
-    assert!(invalid.ends_with("at position 13"), "{invalid}");
+    assert_eq!(invalid, "missing closing parenthesis at position 13");
 }
 
 #[test]
 fn catastrophic_custom_format_pattern_is_bounded_and_misses() {
     let evil = compile_pattern("(a+)+$").unwrap();
     let subject = format!("{}!", "a".repeat(60));
-    assert!(!evil.is_match(&subject).unwrap_or(false));
+
+    // The pattern exhausts PCRE2's match limit, as Elixir's :re.run/3 does.
+    let error = evil.is_match(&subject).unwrap_err();
+    assert!(error.contains("match limit"), "{error}");
+
+    // A pattern that aborts is treated as a miss.
+    let formats = vec![CompiledFormat {
+        slug: "evil".to_owned(),
+        name: "Evil".to_owned(),
+        score: 100,
+        reject: false,
+        patterns: vec![evil],
+    }];
+    let result = score_title(&subject, &formats);
+    assert_eq!(result.score, 0);
+    assert!(result.matched.is_empty());
+}
+
+#[test]
+fn custom_formats_support_pcre_recursion_and_literal_quoting() {
+    // Named group recursion matches balanced parentheses.
+    let parens = compile_pattern(r"^(?<paren>\((?:[^()]|(?&paren))*\))$").unwrap();
+    assert!(parens.is_match("(a(b)c)").unwrap());
+    assert!(!parens.is_match("(a(b)c").unwrap());
+
+    // Numeric subroutine call matches palindromes.
+    let palindrome = compile_pattern(r"^(.|(.)(?1)\2)$").unwrap();
+    assert!(palindrome.is_match("abcba").unwrap());
+    assert!(!palindrome.is_match("abcab").unwrap());
+
+    // Whole-pattern recursion compiles as in Elixir.
+    assert!(validate_patterns(&[r"(?R)".to_owned()]).is_ok());
+
+    // \Q..\E quotes metacharacters literally, case-insensitively.
+    let quoted = compile_pattern(r"\Qa.b\E").unwrap();
+    assert!(quoted.is_match("A.B").unwrap());
+    assert!(!quoted.is_match("AxB").unwrap());
+
+    // Escapes and class delimiters inside \Q..\E are literal too.
+    let quoted_class = compile_pattern(r"\Q\d[\E").unwrap();
+    assert!(quoted_class.is_match(r"x\d[y").unwrap());
+    assert!(!quoted_class.is_match("x1y").unwrap());
 }
 
 fn detected(languages: &[&str], assumed: bool) -> ReleaseLanguages {

@@ -8,6 +8,12 @@ pub mod entities;
 mod error;
 pub mod languages;
 pub mod parser;
+#[allow(
+    unsafe_code,
+    reason = "pcre.rs is a thin wrapper over pcre2-sys: the PCRE2 code, match context and match \
+              data pointers are owned and freed by the wrapper"
+)]
+mod pcre;
 pub mod presets;
 pub mod profiles;
 mod service;

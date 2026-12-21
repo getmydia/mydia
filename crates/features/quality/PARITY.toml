@@ -27,12 +27,13 @@ evidence = [
     "mydia-quality::integration::entities::entities_load_from_baseline",
     "mydia-quality::integration::service::custom_formats_builtins_overrides_scores_and_release_scoring",
     "mydia-quality::integration::scoring::custom_formats_match_pcre_lookaround_and_backreferences",
+    "mydia-quality::integration::scoring::custom_formats_support_pcre_recursion_and_literal_quoting",
     "mydia-quality::integration::scoring::catastrophic_custom_format_pattern_is_bounded_and_misses",
     "mydia-quality::integration::scoring::custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp",
     "mydia-quality::integration::service::custom_format_pcre_lookaround_rejects_a_release",
     "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
 ]
-notes = "Full CRUD, built-in manifest merge, overrides, resets, and PCRE-compatible regex validation/matching (fancy-regex: lookaround, lookbehind and backreferences, case-insensitive, Elixir's 10,000 match limit with aborts treated as a miss) verified on SQLite and Postgres. Invalid patterns are rejected with Elixir's `reason at position N` message shape (the position is mapped back to the pattern as typed). `\\d`, `\\w`, `\\s`, `\\b` and their negations are ASCII-only like Elixir's `[:unicode, :caseless]` compile without `:ucp` (rewritten to explicit ASCII classes/lookarounds before fancy-regex, so its Unicode-aware `regex` fast path cannot widen them). SIMPLIFIED: PCRE-only constructs fancy-regex lacks (recursion/subroutine calls such as `(?R)`, `\\Q..\\E`, callouts) are rejected as invalid patterns, and `backtrack_limit` 10,000 bounds backtracking where PCRE's `match_limit` bounds match() calls, so a pathological pattern aborts at a different point; a full port needs a PCRE2 engine."
+notes = "Full CRUD, built-in manifest merge, overrides, resets, and PCRE2 regex validation/matching (PCRE2 via pcre2-sys: lookaround, lookbehind, backreferences, recursion and subroutine calls, `\\Q..\\E` literal quoting, case-insensitive UTF without UCP, Elixir's 10,000 match and depth limits with aborts treated as a miss) verified on SQLite and Postgres. Invalid patterns are rejected with Elixir's `reason at position N` message shape. `\\d`, `\\w`, `\\s`, `\\b` and their negations are ASCII-only like Elixir's `[:unicode, :caseless]` compile without `:ucp`."
 
 [[entry]]
 id = "table:quality_profile_custom_formats"
