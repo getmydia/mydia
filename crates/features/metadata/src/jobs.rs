@@ -666,7 +666,16 @@ fn season_to_episodes(
         .collect()
 }
 
-/// Fetches season payloads from the relay for a TV show.
+/// The episodes a show's seasons yielded and how many seasons failed to fetch
+/// (`EpisodeSync.refresh_episodes_for_tv_show/2`'s `failed_seasons`, and the
+/// count behind `refresh_seasons/3`'s `{:error, {:failed_seasons, count}}`).
+struct FetchedEpisodes {
+    episodes: Vec<ProviderEpisode>,
+    failed_seasons: usize,
+}
+
+/// Fetches season payloads from the relay for a TV show. A season that fails
+/// is counted and left out, so the other seasons' episodes still come back.
 async fn fetch_show_episodes(
     metadata: &Metadata,
     provider: Provider,
@@ -675,33 +684,40 @@ async fn fetch_show_episodes(
     season_order: Option<SeasonOrder>,
     stored_seasons: Option<&[crate::types::SeasonInfo]>,
     original_language: Option<&str>,
-) -> Result<Vec<ProviderEpisode>, String> {
+) -> Result<FetchedEpisodes, String> {
     let series_ref = Ref {
         provider,
         id: provider_id,
     };
+    let mut fetched = FetchedEpisodes {
+        episodes: Vec::new(),
+        failed_seasons: 0,
+    };
     match provider {
         Provider::Tmdb => {
-            let mut episodes = Vec::new();
             for &season_num in season_numbers {
-                // `EpisodeSync.refresh_episodes_for_tv_show/2`: invalidate the
-                // season's cache before the refresh fetch, so a warm 24 h
-                // entry never hides a provider-side change.
-                metadata.invalidate_season(provider_id, i64::from(season_num), None, None);
-                let s = metadata
-                    .fetch_season(
-                        series_ref,
-                        i64::from(season_num),
-                        &SeasonOptions {
-                            original_language: original_language.map(str::to_owned),
-                            ..SeasonOptions::default()
-                        },
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                episodes.extend(season_to_episodes(&s, i64::from(season_num)));
+                match fetch_season_episodes(
+                    metadata,
+                    series_ref,
+                    provider_id,
+                    season_num,
+                    None,
+                    original_language,
+                )
+                .await
+                {
+                    Ok(episodes) => fetched.episodes.extend(episodes),
+                    Err(error) => {
+                        tracing::error!(
+                            provider_id,
+                            season_number = season_num,
+                            %error,
+                            "Failed to create episodes for season"
+                        );
+                        fetched.failed_seasons += 1;
+                    }
+                }
             }
-            Ok(episodes)
         }
         Provider::Tvdb => {
             let mut tvdb_season_ids: HashMap<i64, i64> = stored_seasons
@@ -734,36 +750,61 @@ async fn fetch_show_episodes(
                     }
                 }
             }
-            let mut episodes = Vec::new();
             for &season_num in season_numbers {
                 let Some(&tvdb_sid) = tvdb_season_ids.get(&i64::from(season_num)) else {
                     continue;
                 };
-                // `refresh_seasons/3` and `refresh_episodes_for_tv_show/2`:
-                // drop the season's cached entry before refreshing it.
-                metadata.invalidate_season(
+                match fetch_season_episodes(
+                    metadata,
+                    series_ref,
                     provider_id,
-                    i64::from(season_num),
-                    None,
+                    season_num,
                     Some(tvdb_sid),
-                );
-                let s = metadata
-                    .fetch_season(
-                        series_ref,
-                        i64::from(season_num),
-                        &SeasonOptions {
-                            tvdb_season_id: Some(tvdb_sid),
-                            original_language: original_language.map(str::to_owned),
-                            ..SeasonOptions::default()
-                        },
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                episodes.extend(season_to_episodes(&s, i64::from(season_num)));
+                    original_language,
+                )
+                .await
+                {
+                    Ok(episodes) => fetched.episodes.extend(episodes),
+                    Err(error) => {
+                        tracing::error!(
+                            provider_id,
+                            season_number = season_num,
+                            %error,
+                            "Failed to create episodes for season"
+                        );
+                        fetched.failed_seasons += 1;
+                    }
+                }
             }
-            Ok(episodes)
         }
     }
+    Ok(fetched)
+}
+
+/// One season's episodes. `EpisodeSync.refresh_episodes_for_tv_show/2` and
+/// `refresh_seasons/3` drop the season's cached entry before the refresh
+/// fetch, so a warm 24 h entry never hides a provider-side change.
+async fn fetch_season_episodes(
+    metadata: &Metadata,
+    series_ref: Ref,
+    provider_id: i64,
+    season_number: i32,
+    tvdb_season_id: Option<i64>,
+    original_language: Option<&str>,
+) -> Result<Vec<ProviderEpisode>, crate::error::MetadataError> {
+    metadata.invalidate_season(provider_id, i64::from(season_number), None, tvdb_season_id);
+    let season = metadata
+        .fetch_season(
+            series_ref,
+            i64::from(season_number),
+            &SeasonOptions {
+                tvdb_season_id,
+                original_language: original_language.map(str::to_owned),
+                ..SeasonOptions::default()
+            },
+        )
+        .await?;
+    Ok(season_to_episodes(&season, i64::from(season_number)))
 }
 
 /// `Mydia.Jobs.MetadataRefresh`.
@@ -954,11 +995,14 @@ impl MetadataRefreshWorker {
                     )
                     .await
                     {
-                        Ok(episodes) => {
-                            episode_count = episodes.len();
+                        Ok(fetched_episodes) => {
+                            episode_count = fetched_episodes.episodes.len();
                             match self
                                 .library
-                                .upsert_episodes_with_title_changes(item.id.0, &episodes)
+                                .upsert_episodes_with_title_changes(
+                                    item.id.0,
+                                    &fetched_episodes.episodes,
+                                )
                                 .await
                             {
                                 Ok((_count, changes)) => {
@@ -971,7 +1015,13 @@ impl MetadataRefreshWorker {
                                         "system",
                                         "media_context",
                                     );
-                                    if let Err(error) =
+                                    if fetched_episodes.failed_seasons > 0 {
+                                        tracing::warn!(
+                                            media_item_id = %item.id.0,
+                                            failed_seasons = fetched_episodes.failed_seasons,
+                                            "Not stamping seasons_refreshed_at: failed seasons"
+                                        );
+                                    } else if let Err(error) =
                                         self.library.mark_seasons_refreshed(item.id.0).await
                                     {
                                         tracing::warn!(
@@ -1259,7 +1309,7 @@ impl AiringEpisodeRefreshWorker {
             .as_deref()
             .and_then(|s| serde_json::from_str::<crate::types::MediaMetadata>(s).ok());
         let season_order = show.season_order.as_deref().and_then(SeasonOrder::parse);
-        let episodes = fetch_show_episodes(
+        let fetched_episodes = fetch_show_episodes(
             &self.metadata,
             provider,
             provider_id,
@@ -1273,7 +1323,7 @@ impl AiringEpisodeRefreshWorker {
         .await?;
         let (_count, changes) = self
             .library
-            .upsert_episodes_with_title_changes(show.id.0, &episodes)
+            .upsert_episodes_with_title_changes(show.id.0, &fetched_episodes.episodes)
             .await
             .map_err(|error| error.to_string())?;
         publish_episode_titles_updated(
@@ -1289,6 +1339,14 @@ impl AiringEpisodeRefreshWorker {
         // rewrite exported NFOs.
         if !changes.is_empty() {
             self.library.write_media_nfos(show.id.0).await;
+        }
+        // `EpisodeSync.refresh_seasons/3`: a failed season fails the show's
+        // pass after the seasons that succeeded were recorded.
+        if fetched_episodes.failed_seasons > 0 {
+            return Err(format!(
+                "{{:failed_seasons, {}}}",
+                fetched_episodes.failed_seasons
+            ));
         }
         Ok(())
     }
@@ -1690,10 +1748,7 @@ impl Worker for EpisodeFetchWorker {
             Err(e) => return Outcome::Error(e.to_string()),
         };
 
-        // SIMPLIFIED(job:Mydia.Jobs.EpisodeFetch): season 0 (specials) is
-        // skipped, and a failed season returns Outcome::Error on every attempt
-        // instead of accepting the partial result on the final attempt. A full
-        // port includes specials and accepts partial results on the last try.
+        // Every season the show lists is fetched, specials (season 0) included.
         let season_nums: Vec<i32> = fetched
             .seasons
             .as_deref()
@@ -1702,8 +1757,11 @@ impl Worker for EpisodeFetchWorker {
             .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
             .collect();
 
-        let episodes = if season_nums.is_empty() {
-            Vec::new()
+        let fetched_episodes = if season_nums.is_empty() {
+            FetchedEpisodes {
+                episodes: Vec::new(),
+                failed_seasons: 0,
+            }
         } else {
             match fetch_show_episodes(
                 &self.metadata,
@@ -1716,17 +1774,32 @@ impl Worker for EpisodeFetchWorker {
             )
             .await
             {
-                Ok(episodes) => episodes,
+                Ok(fetched) => fetched,
                 Err(e) => return Outcome::Error(e),
             }
         };
-        let count = episodes.len();
+        let count = fetched_episodes.episodes.len();
 
-        if let Err(error) = self.library.upsert_episodes(item.id.0, &episodes).await {
+        if let Err(error) = self
+            .library
+            .upsert_episodes(item.id.0, &fetched_episodes.episodes)
+            .await
+        {
             return Outcome::Error(error.to_string());
         }
-        if let Err(error) = self.library.mark_seasons_refreshed(item.id.0).await {
-            return Outcome::Error(error.to_string());
+        // `EpisodeSync.refresh_episodes_for_tv_show/2`: a partial pass leaves
+        // `seasons_refreshed_at` unstamped so the next refresh re-fetches the
+        // seasons that failed.
+        if fetched_episodes.failed_seasons == 0 {
+            if let Err(error) = self.library.mark_seasons_refreshed(item.id.0).await {
+                return Outcome::Error(error.to_string());
+            }
+        } else {
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                failed_seasons = fetched_episodes.failed_seasons,
+                "Not stamping seasons_refreshed_at: failed seasons"
+            );
         }
 
         let season_monitoring = job
@@ -1743,6 +1816,25 @@ impl Worker for EpisodeFetchWorker {
                 media_item_id = %item.id.0,
                 %error,
                 "EpisodeFetch failed to apply initial season monitoring"
+            );
+        }
+
+        // `EpisodeFetch.check_complete/2`: retry a partial pass, and keep what
+        // exists on the last attempt so the user still gets their episodes and
+        // search.
+        let partial = self
+            .library
+            .item_for(&system_admin(), item.id.0)
+            .await
+            .is_ok_and(|refreshed| refreshed.seasons_refreshed_at.is_none());
+        if partial {
+            if job.attempt < job.max_attempts {
+                return Outcome::Error("partial_refresh".to_owned());
+            }
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                title = %item.title,
+                "Episode fetch finished with failed seasons, keeping the partial result"
             );
         }
 
@@ -1967,7 +2059,10 @@ pub async fn fetch_episodes_inline(
         .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
         .collect();
     let episodes = if season_nums.is_empty() {
-        Vec::new()
+        FetchedEpisodes {
+            episodes: Vec::new(),
+            failed_seasons: 0,
+        }
     } else {
         fetch_show_episodes(
             metadata,
@@ -1980,19 +2075,24 @@ pub async fn fetch_episodes_inline(
         )
         .await?
     };
-    let count = episodes.len();
+    let count = episodes.episodes.len();
     library
-        .upsert_episodes(item.id.0, &episodes)
+        .upsert_episodes(item.id.0, &episodes.episodes)
         .await
         .map_err(|e| e.to_string())?;
     library
         .apply_initial_season_monitoring(item.id.0, season_monitoring)
         .await
         .map_err(|e| e.to_string())?;
-    library
-        .mark_seasons_refreshed(item.id.0)
-        .await
-        .map_err(|e| e.to_string())?;
+    // `EpisodeSync.refresh_episodes_for_tv_show/2` leaves the timestamp
+    // unstamped when a season failed; the inline path has no retry, so the
+    // partial episodes it wrote are kept.
+    if episodes.failed_seasons == 0 {
+        library
+            .mark_seasons_refreshed(item.id.0)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     Ok(count)
 }
 

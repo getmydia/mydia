@@ -952,6 +952,165 @@ async fn episode_fetch_recovers_a_missing_provider_id_by_title_search() {
 }
 
 #[tokio::test]
+async fn episode_fetch_includes_specials_from_season_zero() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+
+        let worker =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                EPISODE_FETCH.name,
+                json!({"media_item_id": show_id.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        // Season 0 is fetched like any other season.
+        assert_eq!(
+            env.relay.hits("/tvdb/seasons/30271/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        let episodes = env
+            .library()
+            .show_episodes(&[show_id])
+            .await
+            .unwrap()
+            .remove(&show_id)
+            .unwrap_or_default();
+        let coords: Vec<(i32, i32, Option<String>)> = episodes
+            .iter()
+            .map(|e| (e.season_number, e.episode_number, e.title.clone()))
+            .collect();
+        assert_eq!(
+            coords,
+            vec![
+                (0, 1, Some("Special".to_owned())),
+                (1, 1, Some("Pilot".to_owned())),
+                (1, 2, Some("Cat's in the Bag...".to_owned())),
+            ],
+            "{backend:?}"
+        );
+        // A special is not monitored by default, as `Monitoring.should_monitor_new_episode?/2`.
+        assert_eq!(episodes[0].monitored, Some(false), "{backend:?}");
+        assert_eq!(episodes[1].monitored, Some(true), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn episode_fetch_keeps_a_partial_result_on_the_final_attempt() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        // Season 1 fails; the specials still fetch.
+        env.relay.fail("/tvdb/seasons/30272/extended", 503);
+
+        let worker =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let mut rx = env.state.events.subscribe_all();
+        let args = json!({"media_item_id": show_id.to_string()});
+
+        // Any attempt before the last asks for the retry.
+        let outcome = worker
+            .perform(&dummy_job(EPISODE_FETCH.name, args.clone(), json!({})))
+            .await;
+        assert_eq!(
+            outcome,
+            Outcome::Error("partial_refresh".to_owned()),
+            "{backend:?}"
+        );
+        // Both seasons were attempted, the episode that arrived was kept and
+        // `seasons_refreshed_at` stays unstamped so the retry refetches season 1.
+        assert_eq!(
+            env.relay.hits("/tvdb/seasons/30271/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        assert_eq!(
+            env.relay.hits("/tvdb/seasons/30272/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        let row = env
+            .library()
+            .item_for(&system_principal(), show_id)
+            .await
+            .unwrap();
+        assert_eq!(row.seasons_refreshed_at, None, "{backend:?}");
+        let episodes = env
+            .library()
+            .show_episodes(&[show_id])
+            .await
+            .unwrap()
+            .remove(&show_id)
+            .unwrap_or_default();
+        let coords: Vec<(i32, i32)> = episodes
+            .iter()
+            .map(|e| (e.season_number, e.episode_number))
+            .collect();
+        assert_eq!(coords, vec![(0, 1)], "{backend:?}");
+        let mut refreshed_events = 0;
+        while let Ok(evt) = rx.try_recv() {
+            if evt.topic == "activity.record"
+                && evt.payload["kind"] == "media_item.episodes_refreshed"
+            {
+                refreshed_events += 1;
+            }
+        }
+        assert_eq!(refreshed_events, 0, "{backend:?}");
+
+        // The last attempt keeps the partial result, reports the refresh and
+        // still leaves the timestamp unstamped.
+        let mut final_job = dummy_job(EPISODE_FETCH.name, args, json!({}));
+        final_job.attempt = final_job.max_attempts;
+        let outcome = worker.perform(&final_job).await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let row = env
+            .library()
+            .item_for(&system_principal(), show_id)
+            .await
+            .unwrap();
+        assert_eq!(row.seasons_refreshed_at, None, "{backend:?}");
+        let episodes = env
+            .library()
+            .show_episodes(&[show_id])
+            .await
+            .unwrap()
+            .remove(&show_id)
+            .unwrap_or_default();
+        let coords: Vec<(i32, i32)> = episodes
+            .iter()
+            .map(|e| (e.season_number, e.episode_number))
+            .collect();
+        assert_eq!(coords, vec![(0, 1)], "{backend:?}");
+        let mut refreshed_events = 0;
+        while let Ok(evt) = rx.try_recv() {
+            if evt.topic == "activity.record"
+                && evt.payload["kind"] == "media_item.episodes_refreshed"
+            {
+                refreshed_events += 1;
+                assert_eq!(evt.payload["metadata"]["episode_count"], 1, "{backend:?}");
+            }
+        }
+        assert_eq!(refreshed_events, 1, "{backend:?}");
+    }
+}
+
+#[tokio::test]
 async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter() {
     assert!(placeholder::is_title(Some("TBA ")));
     assert!(placeholder::is_title(Some("Episode 8")));
