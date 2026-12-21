@@ -9,8 +9,7 @@
 //! template language and `CardigannResultParser` filter surface remain as
 //! simplified as the search parser.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -22,19 +21,19 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 
 use crate::adapters::cardigann::DEFAULT_USER_AGENT;
+use crate::cardigann::flaresolverr::{
+    self, FlareSolverrFailure, FlareSolverrSettings, SolveRequest,
+};
 use crate::cardigann::result::{
     apply_filters, html_matches_needles, html_selector, json_navigate, json_value_string,
 };
+use crate::cardigann::scope;
 use crate::cardigann::template::render;
 use crate::cardigann::{
     FieldSpec, ParsedDefinition, TemplateContext, parse_definition, value_to_string,
 };
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
-use crate::settings::{
-    FLARESOLVERR_ENABLED, FLARESOLVERR_MAX_CONCURRENT_REQUESTS, FLARESOLVERR_MAX_TIMEOUT,
-    FLARESOLVERR_TIMEOUT, FLARESOLVERR_URL,
-};
 
 /// Download config for one Cardigann indexer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -178,16 +177,6 @@ pub async fn download_config(
     }))
 }
 
-fn merged_config(parsed: &ParsedDefinition, config: &Value) -> BTreeMap<String, Value> {
-    let mut merged = parsed.default_config();
-    if let Some(object) = config.as_object() {
-        for (key, value) in object {
-            merged.insert(key.clone(), value.clone());
-        }
-    }
-    merged
-}
-
 fn download_context(
     parsed: &ParsedDefinition,
     config: &Value,
@@ -196,7 +185,7 @@ fn download_context(
 ) -> TemplateContext {
     let mut context = TemplateContext {
         keywords: String::new(),
-        config: merged_config(parsed, config),
+        config: scope::merged_config(parsed, config),
         query: BTreeMap::new(),
         categories: Vec::new(),
         result: BTreeMap::new(),
@@ -238,73 +227,6 @@ fn download_context(
     context
 }
 
-fn origin_of(candidate: &str) -> Option<String> {
-    let uri = url::Url::parse(candidate.trim()).ok()?;
-    let host = uri.host_str()?.to_lowercase();
-    if host.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "{host}:{}",
-        uri.port_or_known_default().unwrap_or(0)
-    ))
-}
-
-fn cleartext(candidate: &str) -> bool {
-    let Ok(uri) = url::Url::parse(candidate) else {
-        return false;
-    };
-    if uri.scheme() != "http" {
-        return false;
-    }
-    let Some(host) = uri.host_str() else {
-        return false;
-    };
-    !matches!(
-        host.to_ascii_lowercase().as_str(),
-        "localhost" | "127.0.0.1" | "::1" | "[::1]" | "0:0:0:0:0:0:0:1"
-    )
-}
-
-fn trusted_origins(parsed: &ParsedDefinition, config: &Value) -> HashSet<String> {
-    let mut origins: HashSet<String> = parsed
-        .links
-        .iter()
-        .filter_map(|link| origin_of(link))
-        .collect();
-    let mut templates: Vec<&str> = parsed
-        .search
-        .paths
-        .iter()
-        .map(|path| path.path.as_str())
-        .collect();
-    if let Some(login) = parsed.login_path.as_deref() {
-        templates.push(login);
-    }
-    let context = download_context(parsed, config, None, "");
-    for template in templates {
-        if !template.contains("{{")
-            && !template.starts_with("http://")
-            && !template.starts_with("https://")
-        {
-            continue;
-        }
-        let rendered = render(template, &context);
-        if let Some(origin) = origin_of(&rendered) {
-            origins.insert(origin);
-        }
-    }
-    origins
-}
-
-fn credential_allowed(parsed: &ParsedDefinition, config: &Value, url: &str) -> bool {
-    if cleartext(url) {
-        return false;
-    }
-    let origins = trusted_origins(parsed, config);
-    origin_of(url).is_some_and(|origin| origins.contains(&origin))
-}
-
 /// `Indexers.cardigann_download_credential_allowed?/2`.
 pub async fn credential_allowed_for(
     db: &mydia_db::Db,
@@ -317,7 +239,7 @@ pub async fn credential_allowed_for(
     let Some(parsed) = definition.parse() else {
         return Ok(false);
     };
-    Ok(credential_allowed(&parsed, &definition.config, url))
+    Ok(scope::credential_allowed(&parsed, &definition.config, url))
 }
 
 fn cookie_header_for(
@@ -326,7 +248,7 @@ fn cookie_header_for(
     cookies: &[String],
     url: &str,
 ) -> Option<String> {
-    if cookies.is_empty() || !credential_allowed(parsed, config, url) {
+    if cookies.is_empty() || !scope::credential_allowed(parsed, config, url) {
         return None;
     }
     let header = cookies
@@ -763,96 +685,27 @@ pub async fn flaresolverr_get(
     url: &str,
     cookies: &[String],
 ) -> Result<String, String> {
-    let current = config.current();
-    let enabled = current
-        .typed(&FLARESOLVERR_ENABLED)
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false);
-    let base_url = current
-        .typed(&FLARESOLVERR_URL)
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .filter(|value| !value.is_empty());
-    let Some(base_url) = base_url.filter(|_| enabled) else {
+    let settings = FlareSolverrSettings::from_config(config);
+    if !settings.configured() {
         return Err("FlareSolverr required but not configured".to_owned());
-    };
-    let endpoint = crate::admin::flaresolverr_endpoint(&base_url)
-        .ok_or_else(|| "FlareSolverr required but not configured".to_owned())?;
-    let timeout_ms = current
-        .typed(&FLARESOLVERR_TIMEOUT)
-        .and_then(|value| value.as_i64())
-        .filter(|value| *value > 0)
-        .unwrap_or(60_000);
-    let max_timeout_ms = current
-        .typed(&FLARESOLVERR_MAX_TIMEOUT)
-        .and_then(|value| value.as_i64())
-        .filter(|value| *value > 0)
-        .unwrap_or(120_000);
-    let max_concurrent = current
-        .typed(&FLARESOLVERR_MAX_CONCURRENT_REQUESTS)
-        .and_then(|value| value.as_i64())
-        .filter(|value| *value > 0)
-        .unwrap_or(1) as usize;
-    let gate = gate_for(max_concurrent);
-    let wait = Duration::from_millis(u64::try_from(max_timeout_ms).unwrap_or(120_000));
-    let _permit = tokio::time::timeout(wait, gate.acquire_owned())
+    }
+    let solved = flaresolverr::solve(net, &settings, SolveRequest::Get { url }, Some(cookies))
         .await
-        .map_err(|_| {
-            "FlareSolverr: busy with other indexers; no request slot freed up in time".to_owned()
-        })?
-        .map_err(|_| "FlareSolverr: request gate closed".to_owned())?;
-    let mut body = json!({
-        "cmd": "request.get",
-        "url": url,
-        "maxTimeout": max_timeout_ms,
-    });
-    if !cookies.is_empty() {
-        body["cookies"] = json!(cookies);
+        .map_err(download_error_text)?;
+    if solved.body.is_empty() {
+        return Err("Empty response from FlareSolverr".to_owned());
     }
-    let receive_timeout = Duration::from_millis(
-        u64::try_from(timeout_ms.max(max_timeout_ms + 10_000)).unwrap_or(130_000),
-    );
-    let reply = net
-        .post_json(&endpoint, &body, receive_timeout)
-        .await
-        .map_err(|error| format!("FlareSolverr error: {error}"))?;
-    let response_body = reply.body;
-    if response_body.get("status").and_then(Value::as_str) == Some("ok") {
-        let solved = response_body
-            .pointer("/solution/response")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        if solved.is_empty() {
-            return Err("Empty response from FlareSolverr".to_owned());
-        }
-        return Ok(solved);
-    }
-    let message = response_body
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or("unexpected response");
-    let summary = message
-        .split('\n')
-        .next()
-        .unwrap_or(message)
-        .trim()
-        .trim_start_matches("Error: Error solving the challenge. Message: ")
-        .trim()
-        .to_owned();
-    if reply.status == 200 || reply.status == 500 {
-        Err(format!("FlareSolverr: {summary}"))
-    } else {
-        Err(format!("FlareSolverr error: HTTP {}", reply.status))
-    }
+    Ok(solved.body)
 }
 
-fn gate_for(limit: usize) -> Arc<tokio::sync::Semaphore> {
-    static GATES: LazyLock<Mutex<HashMap<usize, Arc<tokio::sync::Semaphore>>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-    GATES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(limit.max(1))
-        .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(limit.max(1))))
-        .clone()
+/// `TorrentFetch.flaresolverr_error_text/1`.
+fn download_error_text(failure: FlareSolverrFailure) -> String {
+    match failure {
+        FlareSolverrFailure::NotConfigured => "FlareSolverr required but not configured".to_owned(),
+        FlareSolverrFailure::Http(status) => format!("FlareSolverr error: HTTP {status}"),
+        FlareSolverrFailure::Connection(reason) | FlareSolverrFailure::InvalidResponse(reason) => {
+            format!("FlareSolverr error: {reason}")
+        }
+        other => other.message(),
+    }
 }

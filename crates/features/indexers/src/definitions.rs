@@ -373,6 +373,7 @@ impl Definitions {
     pub async fn check_definition(
         &self,
         net: &Client,
+        config: &ConfigHandle,
         id: &str,
         now: DateTime<Utc>,
     ) -> Result<CardigannTestResult, IndexerError> {
@@ -399,11 +400,47 @@ impl Definitions {
             .as_deref()
             .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
             .unwrap_or(Value::Null);
-        let config = crate::adapters::cardigann::CardigannConfig {
+        // The probe builds the same authenticated session a real search gets
+        // (`SessionManager.user_config/2`). A definition waiting on a person is
+        // already parked as needs_login, so the check reports it without
+        // probing the tracker.
+        let session = cardigann::session::SessionManager::new(&self.db, net, now);
+        let cookies = match session.user_config(&parsed, &model).await {
+            Ok(cookies) => cookies,
+            Err(IndexerError::LoginRequired(_)) => {
+                return Ok(CardigannTestResult {
+                    success: false,
+                    status: "needs_login".to_owned(),
+                    message: "Needs login".to_owned(),
+                    response_time_ms: None,
+                    error: None,
+                    network_ms: None,
+                    rate_limited: None,
+                });
+            }
+            Err(error) => {
+                let result = CardigannTestResult {
+                    success: false,
+                    status: "unhealthy".to_owned(),
+                    message: "Login failed".to_owned(),
+                    response_time_ms: None,
+                    error: Some(error.to_string()),
+                    network_ms: Some(start.elapsed().as_millis() as u64),
+                    rate_limited: None,
+                };
+                self.record_health(&model, &result, now).await?;
+                return Ok(result);
+            }
+        };
+        let cardigann_config = crate::adapters::cardigann::CardigannConfig {
             name: model.name.clone(),
             config: config_json,
             active_link: model.active_link.clone(),
             timeout_ms: crate::adapters::DEFAULT_SEARCH_TIMEOUT_MS,
+            cookies,
+            flaresolverr: Some(
+                crate::adapters::cardigann::FlareSolverrOptions::for_definition(&model, config),
+            ),
         };
         let probe_query = if cardigann::has_mode(&parsed, &["movie-search", "moviesearch"]) {
             "The Matrix"
@@ -422,7 +459,7 @@ impl Definitions {
         let result = match crate::adapters::cardigann::search_defined(
             net,
             &parsed,
-            &config,
+            &cardigann_config,
             probe_query,
             &probe_opts,
         )
@@ -431,6 +468,9 @@ impl Definitions {
             Ok(outcome) => {
                 let elapsed = start.elapsed().as_millis() as u64;
                 let count = outcome.results.len();
+                if outcome.flaresolverr_required {
+                    let _ = self.mark_flaresolverr_required(&model, now).await;
+                }
                 if let Some(promoted) = outcome.promoted_link {
                     let _ = self.update_active_link(model.id, Some(promoted), now).await;
                 }
@@ -475,7 +515,8 @@ impl Definitions {
             Err(error) => {
                 let elapsed = start.elapsed().as_millis() as u64;
                 let message = error.to_string();
-                let is_cloudflare = message.to_ascii_lowercase().contains("cloudflare");
+                let is_cloudflare = message.to_ascii_lowercase().contains("cloudflare")
+                    || message.starts_with("FlareSolverr:");
                 CardigannTestResult {
                     success: is_cloudflare,
                     status: if is_cloudflare {
@@ -551,15 +592,38 @@ impl Definitions {
         self.update_active_link(id, active_link, now).await
     }
 
+    /// Marks a definition as needing FlareSolverr after a challenge was solved
+    /// (`AdapterSupport.mark_flaresolverr_required/1`).
+    pub async fn mark_flaresolverr_required(
+        &self,
+        model: &cardigann_definitions::Model,
+        now: DateTime<Utc>,
+    ) -> Result<(), IndexerError> {
+        if model.flaresolverr_required.unwrap_or(false) {
+            return Ok(());
+        }
+        tracing::info!(
+            indexer = %model.indexer_id,
+            "Auto-detected FlareSolverr requirement for indexer"
+        );
+        let mut active: cardigann_definitions::ActiveModel = model.clone().into();
+        active.flaresolverr_required = Set(Some(true));
+        active.flaresolverr_enabled = Set(Some(true));
+        active.updated_at = Set(UtcSeconds::new(now));
+        active.update(self.db.conn()).await?;
+        Ok(())
+    }
+
     pub async fn check_all_enabled(
         &self,
         net: &Client,
+        config: &ConfigHandle,
         now: DateTime<Utc>,
     ) -> Result<BTreeMap<String, CardigannTestResult>, IndexerError> {
         let mut out = BTreeMap::new();
         for definition in self.enabled_definitions().await? {
             let id = definition.id.0.to_string();
-            match self.check_definition(net, &id, now).await {
+            match self.check_definition(net, config, &id, now).await {
                 Ok(result) => {
                     out.insert(id, result);
                 }

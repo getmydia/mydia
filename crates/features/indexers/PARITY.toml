@@ -14,25 +14,25 @@ notes = "SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prow
 id = "config:flaresolverr.enabled"
 status = "ported"
 evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
-notes = "SIMPLIFIED: Cardigann search does not yet consult FlareSolverr for clearance (see integration:indexer:cardigann). Registered with FLARESOLVERR_ENABLED and default false."
+notes = "Consumed by Cardigann search clearance (solve before the direct request, solve on a challenge) and by the download TorrentFetch path. Registered with FLARESOLVERR_ENABLED and default false."
 
 [[entry]]
 id = "config:flaresolverr.max_concurrent_requests"
 status = "ported"
 evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Consumed by the download TorrentFetch FlareSolverr path (request.get concurrency gate); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
+notes = "Consumed by the FlareSolverr request gate of Cardigann search clearance and the download TorrentFetch path (one Chrome tab per slot). Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
 
 [[entry]]
 id = "config:flaresolverr.max_timeout"
 status = "ported"
 evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Consumed by the download TorrentFetch FlareSolverr path (maxTimeout + receive timeout); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
+notes = "Consumed by Cardigann search clearance (maxTimeout of request.get/request.post plus the receive timeout, and the slot wait) and by the download TorrentFetch path. Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
 
 [[entry]]
 id = "config:flaresolverr.timeout"
 status = "ported"
 evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
-notes = "Consumed by the download TorrentFetch FlareSolverr path (request timeout); Cardigann search clearance still does not use FlareSolverr (see integration:indexer:cardigann). Registered with FLARESOLVERR_TIMEOUT and default 60000."
+notes = "Consumed by Cardigann search clearance (request timeout) and by the download TorrentFetch path. Registered with FLARESOLVERR_TIMEOUT and default 60000."
 
 [[entry]]
 id = "config:flaresolverr.url"
@@ -255,8 +255,22 @@ evidence = [
     "mydia-indexers::integration::adapters::cardigann_follow_redirect_respects_definition_and_path_flags",
     "mydia-indexers::integration::adapters::cardigann_query_id_aliases_resolve",
     "mydia-indexers::integration::jobs::service_search_all_populates_cardigann_search_options_and_interactive",
+    "mydia-indexers::integration::cardigann_auth::cardigann_cookie_login_uses_the_pasted_cookie_header",
+    "mydia-indexers::integration::cardigann_auth::cardigann_get_and_post_logins_send_credentials_and_check_the_logged_in_page",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_scrapes_fills_and_submits_the_form",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_uses_login_headers_seed_cookies_and_get_selector_inputs",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_pauses_for_a_captcha_and_a_two_factor_code",
+    "mydia-indexers::integration::cardigann_auth::cardigann_login_rejects_an_unsupported_method",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_logs_in_stores_the_session_and_retries_once_when_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_gives_up_when_the_tracker_still_answers_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_renews_the_session_when_the_results_page_is_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_login_needing_a_person_parks_the_definition_as_needs_login",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_solves_a_challenge_caches_clearance_and_repeats",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_falls_back_to_the_rendered_page_and_posts_challenged_requests",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_solve_first_and_failure_text",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_marks_the_definition_as_requiring_flaresolverr",
 ]
-notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Ported: release validity filtering and min_seeders/min_size/max_size/limit options (interactive manual searches keep invalid releases), URL-encoded path template values (query parameters rendered raw for the HTTP client), status-specific Cloudflare challenge detection (200 interstitial titles only; 403/503 indicators) with block-page fingerprinting, requestDelay throttling, followredirect (definition and per path), allowEmptyInputs and failed-render omission, the desktop Chrome default User-Agent with definition override, and .Query IMDB/IMDBIDShort/TMDB/TMDBID/TVDB/TVDBID aliases. Remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; GET search paths send inputs as query parameters and `method: post` paths send a form body; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
+notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). Ported: release validity filtering and min_seeders/min_size/max_size/limit options (interactive manual searches keep invalid releases), URL-encoded path template values (query parameters rendered raw for the HTTP client), status-specific Cloudflare challenge detection (200 interstitial titles only; 403/503 indicators) with block-page fingerprinting, requestDelay throttling, followredirect (definition and per path), allowEmptyInputs and failed-render omission, the desktop Chrome default User-Agent with definition override, and .Query IMDB/IMDBIDShort/TMDB/TMDBID/TVDB/TVDBID aliases. Ported login and clearance: the `login:` methods (form, cookie, get, post; any other method such as oneurl is invalid_config as in Elixir), the login HTTP jar and per-hop credential-scope checks, post-login checks (`login.error` selectors with message selectors, `login.test` selector, HTTP 401), sessions stored one row per definition in cardigann_search_sessions with `needs_login` parking and one relogin+retry when a search comes back logged out, and FlareSolverr clearance (clearance cache per host, bare request.get/request.post, direct repeat with the clearance cookies and user-agent, Chrome's rendered page as fallback, solve-first for a definition flagged as requiring FlareSolverr, operator-facing error text, auto-flagging of the definition). Remaining gaps: the Prowlarr wasm guest engine is not built; GET search paths send inputs as query parameters and `method: post` paths send a form body; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial; answering a captcha/2FA login challenge (Login.complete) is implemented and tested in the engine but has no admin route or SPA form yet."
 
 [[entry]]
 id = "integration:indexer:jackett"
@@ -432,8 +446,11 @@ evidence = [
 [[entry]]
 id = "table:cardigann_search_sessions"
 status = "ported"
-evidence = ["mydia-indexers::integration::entities::entities_load_from_baseline"]
-notes = "Entity round-trips on both backends; no rows are written yet because built-in login flows/session persistence are not ported."
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_logs_in_stores_the_session_and_retries_once_when_logged_out",
+]
+notes = "Entity round-trips on both backends; written one row per definition by Cardigann logins, read back by searches and health checks, and cleared when a definition's config changes or it is removed."
 
 [[entry]]
 id = "table:indexer_configs"
