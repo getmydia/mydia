@@ -12,10 +12,12 @@ use std::sync::Arc;
 
 use chrono::{TimeZone as _, Utc};
 use futures::StreamExt as _;
-use mydia_config::{ConfigHandle, LoadOptions, load};
+use mydia_config::{ConfigHandle, LoadOptions, load, load_with_validators};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
+use mydia_http::Feature as _;
+use mydia_library::LibraryFeature;
 use mydia_library::storage::backends::{BackendError, BackendInput};
 use mydia_library::storage::{self, Location, Source, Storage, StorageBackends, StorageErrorKind};
 use mydia_library::test_support::FakeS3;
@@ -372,7 +374,7 @@ async fn declared_backends_merge_and_are_read_only() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db();
-        let yaml = "storage_backends:\n  - name: yamlb\n    bucket: y\n    access_key_id: a\n    secret_access_key: s\n    path_style: \"false\"\n  - name: media\n    bucket: shadowed\n    access_key_id: a\n    secret_access_key: s\n  - name: broken\n";
+        let yaml = "storage_backends:\n  - name: yamlb\n    bucket: y\n    access_key_id: a\n    secret_access_key: s\n    path_style: \"false\"\n  - name: media\n    bucket: shadowed\n    access_key_id: a\n    secret_access_key: s\n";
         let env = [
             ("STORAGE_BACKEND_1_NAME", "envb"),
             ("STORAGE_BACKEND_1_ENDPOINT", "http://rustfs:9000"),
@@ -401,7 +403,6 @@ async fn declared_backends_merge_and_are_read_only() {
         assert_eq!(listed[2].region, "eu-west-1");
 
         assert!(service.exists("envb").await.unwrap());
-        assert!(!service.exists("broken").await.unwrap());
         assert!(matches!(
             service.update(&listed[1].id, input("x"), None).await,
             Err(BackendError::ReadOnly)
@@ -420,4 +421,133 @@ async fn declared_backends_merge_and_are_read_only() {
             "e"
         );
     }
+}
+
+#[tokio::test]
+async fn invalid_declared_backend_fails_config_load() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.yml");
+        std::fs::write(
+            &file,
+            r"
+storage_backends:
+  - name: Good
+    bucket: y
+    access_key_id: a
+    secret_access_key: s
+  - name: bad name
+    endpoint: ftp://example
+    bucket: b
+    access_key_id: a
+    secret_access_key: s
+  - name: missing
+    endpoint: http://user:pass@host:9000
+    path_style: notabool
+",
+        )
+        .unwrap();
+        let opts = LoadOptions {
+            config_file: file.clone(),
+            env: HashMap::new(),
+        };
+        let validators = LibraryFeature.config_validators();
+        let err = load_with_validators(&opts, db, &validators)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, mydia_config::ConfigError::Section { .. }),
+            "{backend:?}: {err}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("invalid configuration for section `storage_backends`"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[1].name")
+                && message.contains("use letters, digits, dot, dash or underscore"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[1].endpoint")
+                && message.contains("must be http(s)://host[:port]"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[2].bucket") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[2].access_key_id")
+                && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[2].secret_access_key")
+                && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[2].endpoint")
+                && message.contains("must be http(s)://host[:port]"),
+            "{message}"
+        );
+        assert!(
+            message.contains("storage_backends[2].path_style"),
+            "{message}"
+        );
+        assert!(message.contains("config.yml"), "{message}");
+
+        // A valid declared list still loads.
+        std::fs::write(
+            &file,
+            "storage_backends:\n  - name: Good\n    bucket: y\n    access_key_id: a\n    secret_access_key: s\n",
+        )
+        .unwrap();
+        load_with_validators(&opts, db, &validators).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn invalid_declared_backend_in_env_fails_config_load() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let db = test_db.db();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, "").unwrap();
+    let env = HashMap::from([
+        ("STORAGE_BACKEND_1_NAME".to_owned(), "bad name".to_owned()),
+        (
+            "STORAGE_BACKEND_1_ENDPOINT".to_owned(),
+            "localhost:9000".to_owned(),
+        ),
+        ("STORAGE_BACKEND_1_BUCKET".to_owned(), "b".to_owned()),
+        ("STORAGE_BACKEND_1_ACCESS_KEY_ID".to_owned(), "a".to_owned()),
+        (
+            "STORAGE_BACKEND_1_SECRET_ACCESS_KEY".to_owned(),
+            "s".to_owned(),
+        ),
+    ]);
+    let opts = LoadOptions {
+        config_file: file,
+        env,
+    };
+    let err = load_with_validators(&opts, db, &LibraryFeature.config_validators())
+        .await
+        .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("STORAGE_BACKEND_1_NAME")
+            && message.contains("use letters, digits, dot, dash or underscore"),
+        "{message}"
+    );
+    assert!(
+        message.contains("STORAGE_BACKEND_1_ENDPOINT")
+            && message.contains("must be http(s)://host[:port]"),
+        "{message}"
+    );
+    assert!(message.contains("the environment"), "{message}");
 }

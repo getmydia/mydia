@@ -581,6 +581,32 @@ async fn boot_refuses_invalid_declared_indexer() {
 }
 
 #[tokio::test]
+async fn boot_refuses_invalid_declared_storage_backend() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let err = run(
+        options_with(
+            &db,
+            &[
+                ("STORAGE_BACKEND_1_NAME", "bad name"),
+                ("STORAGE_BACKEND_1_BUCKET", "media"),
+                ("STORAGE_BACKEND_1_ACCESS_KEY_ID", "AK"),
+                ("STORAGE_BACKEND_1_SECRET_ACCESS_KEY", "SK"),
+            ],
+        ),
+        std::future::ready(()),
+    )
+    .await
+    .expect_err("an invalid declared storage backend must be refused");
+    assert!(matches!(err, BootError::Config(_)), "{err:?}");
+    let message = err.to_string();
+    assert!(message.contains("STORAGE_BACKEND_1_NAME"), "{message}");
+    assert!(
+        message.contains("use letters, digits, dot, dash or underscore"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
 async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
     let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
     let (server, stop) = start(&db).await;

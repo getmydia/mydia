@@ -3,7 +3,7 @@
 //! (`storage_backends:`) and the environment (`STORAGE_BACKEND_<N>_*`)
 //! declare. The database wins by name; declared backends are read-only.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
@@ -17,7 +17,7 @@ use sea_orm::{
     Set,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -486,59 +486,108 @@ impl Fields {
             Err(BackendError::Invalid(errors))
         }
     }
+}
 
-    /// The runtime schema's rules (`storage_backend_changeset/2` in
-    /// `Mydia.Config.Schema`): name, bucket and both keys required, the same
-    /// name and endpoint formats.
-    fn runtime_valid(&self) -> bool {
-        self.name
-            .as_deref()
-            .is_some_and(|n| NAME.is_match(n) && n.chars().count() <= 60)
-            && self.bucket.is_some()
-            && self.access_key_id.is_some()
-            && self.secret_access_key.is_some()
-            && self
-                .endpoint
-                .as_deref()
-                .is_none_or(|e| ENDPOINT.is_match(e))
+/// One schema field and the changeset message it failed with.
+type BackendFieldError = (&'static str, String);
+
+/// Casts and validates one declared backend like
+/// `Mydia.Config.Schema.storage_backend_changeset/2`. Collects every field
+/// error.
+fn cast_backend(fields: Fields) -> Result<BackendConfig, Vec<BackendFieldError>> {
+    let mut errors: Vec<BackendFieldError> = Vec::new();
+    for (field, value) in [
+        ("name", &fields.name),
+        ("bucket", &fields.bucket),
+        ("access_key_id", &fields.access_key_id),
+        ("secret_access_key", &fields.secret_access_key),
+    ] {
+        if value.as_deref().is_none_or(|v| v.trim().is_empty()) {
+            errors.push((field, BLANK.to_owned()));
+        }
+    }
+    if let Some(name) = fields.name.as_deref().filter(|n| !n.trim().is_empty()) {
+        if !NAME.is_match(name) {
+            errors.push((
+                "name",
+                "use letters, digits, dot, dash or underscore".to_owned(),
+            ));
+        }
+        if name.chars().count() > 60 {
+            errors.push(("name", "should be at most 60 character(s)".to_owned()));
+        }
+    }
+    if let Some(endpoint) = fields.endpoint.as_deref().filter(|e| !e.trim().is_empty())
+        && !ENDPOINT.is_match(endpoint)
+    {
+        errors.push(("endpoint", "must be http(s)://host[:port]".to_owned()));
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(BackendConfig {
+        name: fields.name.unwrap_or_default(),
+        endpoint: fields.endpoint.filter(|e| !e.trim().is_empty()),
+        region: fields
+            .region
+            .filter(|r| !r.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_REGION.to_owned()),
+        bucket: fields.bucket.unwrap_or_default(),
+        access_key_id: fields.access_key_id.unwrap_or_default(),
+        secret_access_key: fields.secret_access_key.unwrap_or_default(),
+        path_style: fields.path_style,
+    })
+}
+
+fn push_entry_errors(
+    errors: &mut Vec<String>,
+    entry_key: &str,
+    source: &str,
+    field_errors: Vec<BackendFieldError>,
+) {
+    for (field, message) in field_errors {
+        errors.push(format!("`{entry_key}.{field}` in {source}: {message}"));
     }
 }
 
-/// The declared backends: YAML `storage_backends:` entries, then
-/// `STORAGE_BACKEND_<N>_*` ones (Elixir appends env entries to the YAML
-/// list). An invalid entry is skipped with a warning (Elixir refuses to boot).
-pub fn runtime_backends(config: &Config) -> Vec<BackendConfig> {
-    yaml_entries(config)
-        .into_iter()
-        .map(|e| ("YAML", e))
-        .chain(
-            env_entries(config)
-                .into_iter()
-                .map(|e| ("the environment", e)),
-        )
-        .filter_map(|(origin, fields)| {
-            if fields.runtime_valid() {
-                Some(BackendConfig {
-                    name: fields.name.unwrap_or_default(),
-                    endpoint: fields.endpoint,
-                    region: fields.region.unwrap_or_else(|| DEFAULT_REGION.to_owned()),
-                    bucket: fields.bucket.unwrap_or_default(),
-                    access_key_id: fields.access_key_id.unwrap_or_default(),
-                    secret_access_key: fields.secret_access_key.unwrap_or_default(),
-                    path_style: fields.path_style,
-                })
-            } else {
-                // SIMPLIFIED(config:storage_backends.name): Elixir refuses to
-                // boot on an invalid declared backend; this skips it. A full
-                // port fails config loading with the changeset errors.
-                tracing::warn!(
-                    name = fields.name.as_deref().unwrap_or(""),
-                    "Ignoring an invalid storage backend declared in {origin}"
-                );
-                None
-            }
+fn declared_backends(config: &Config) -> Result<Vec<BackendConfig>, mydia_config::ConfigError> {
+    let mut errors = Vec::new();
+    let mut out = yaml_entries(config, &mut errors);
+    out.extend(env_entries(config, &mut errors));
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(mydia_config::ConfigError::Section {
+            section: "storage_backends".to_owned(),
+            message: errors.join("; "),
         })
-        .collect()
+    }
+}
+
+/// Validates the YAML `storage_backends:` list and `STORAGE_BACKEND_<N>_*`
+/// declarations like `Mydia.Config.Schema.storage_backend_changeset/2`,
+/// refusing config load on the changeset errors.
+pub fn validate_declared_storage_backends(
+    config: &Config,
+) -> Result<(), mydia_config::ConfigError> {
+    declared_backends(config).map(|_| ())
+}
+
+/// The configuration validators this slice contributes to boot and config
+/// reload.
+pub fn config_validators() -> Vec<mydia_config::ConfigValidator> {
+    vec![validate_declared_storage_backends]
+}
+
+/// Parse `storage_backends:` YAML entries and `STORAGE_BACKEND_<N>_*`
+/// declarations, YAML first as Elixir's list merge appends env entries after
+/// YAML. Config load already validated them; an invalid list yields no
+/// declared backends.
+pub fn runtime_backends(config: &Config) -> Vec<BackendConfig> {
+    declared_backends(config).unwrap_or_else(|error| {
+        tracing::error!(%error, "Invalid declared storage backends");
+        Vec::new()
+    })
 }
 
 /// `Loader.parse_boolean/1`.
@@ -550,77 +599,119 @@ fn parse_bool(raw: &str) -> Option<bool> {
     }
 }
 
-fn yaml_entries(config: &Config) -> Vec<Fields> {
+fn yaml_value<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    map.iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v)
+}
+
+fn yaml_string(
+    errors: &mut Vec<BackendFieldError>,
+    map: &Map<String, Value>,
+    key: &'static str,
+) -> Option<String> {
+    match yaml_value(map, key) {
+        Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        None | Some(Value::Null | Value::String(_)) => None,
+        Some(_) => {
+            errors.push((key, "is invalid".to_owned()));
+            None
+        }
+    }
+}
+
+fn yaml_path_style(errors: &mut Vec<BackendFieldError>, map: &Map<String, Value>) -> bool {
+    let parsed = match yaml_value(map, "path_style") {
+        None | Some(Value::Null) => return true,
+        Some(Value::Bool(b)) => return *b,
+        Some(Value::String(s)) => parse_bool(s),
+        Some(_) => None,
+    };
+    if let Some(value) = parsed {
+        value
+    } else {
+        errors.push(("path_style", "is invalid".to_owned()));
+        true
+    }
+}
+
+fn yaml_entries(config: &Config, errors: &mut Vec<String>) -> Vec<BackendConfig> {
     let Some(Value::Array(items)) = config.yaml_raw("storage_backends") else {
         return Vec::new();
     };
-    items
-        .into_iter()
-        .filter_map(|item| match item {
-            Value::Object(map) => Some(map),
-            _ => None,
-        })
-        .map(|map| {
-            let get = |key: &str| {
-                map.iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(key))
-                    .map(|(_, v)| v)
-            };
-            let string = |key: &str| match get(key) {
-                Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
-                _ => None,
-            };
-            Fields {
-                name: string("name"),
-                endpoint: string("endpoint"),
-                region: string("region"),
-                bucket: string("bucket"),
-                access_key_id: string("access_key_id"),
-                secret_access_key: string("secret_access_key"),
-                path_style: match get("path_style") {
-                    Some(Value::Bool(b)) => *b,
-                    Some(Value::String(s)) => parse_bool(s).unwrap_or(true),
-                    _ => true,
-                },
+    let source = format!("YAML file {}", config.config_file().display());
+    let mut out = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let entry_key = format!("storage_backends[{index}]");
+        let Value::Object(map) = item else {
+            errors.push(format!("`{entry_key}` in {source}: must be a map"));
+            continue;
+        };
+        let mut field_errors = Vec::new();
+        let fields = Fields {
+            name: yaml_string(&mut field_errors, map, "name"),
+            endpoint: yaml_string(&mut field_errors, map, "endpoint"),
+            region: yaml_string(&mut field_errors, map, "region"),
+            bucket: yaml_string(&mut field_errors, map, "bucket"),
+            access_key_id: yaml_string(&mut field_errors, map, "access_key_id"),
+            secret_access_key: yaml_string(&mut field_errors, map, "secret_access_key"),
+            path_style: yaml_path_style(&mut field_errors, map),
+        };
+        match cast_backend(fields) {
+            Ok(backend) if field_errors.is_empty() => out.push(backend),
+            Ok(_) => push_entry_errors(errors, &entry_key, &source, field_errors),
+            Err(cast_errors) => {
+                field_errors.extend(cast_errors);
+                push_entry_errors(errors, &entry_key, &source, field_errors);
             }
-        })
-        .collect()
+        }
+    }
+    out
 }
 
-/// `Loader.load_storage_backends_env/0`: every `STORAGE_BACKEND_<N>_NAME`
-/// names an index read with its `_ENDPOINT`, `_REGION`, `_BUCKET`,
-/// `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` and `_PATH_STYLE`.
-fn env_entries(config: &Config) -> Vec<Fields> {
+/// `STORAGE_BACKEND_<N>_*` declarations, run through the same schema cast.
+fn env_entries(config: &Config, errors: &mut Vec<String>) -> Vec<BackendConfig> {
     const PREFIX: &str = "STORAGE_BACKEND_";
     let env = config.env_with_prefix(PREFIX);
-    let mut indices: Vec<&str> = env
+    let indices: BTreeSet<String> = env
         .keys()
         .filter_map(|k| k.strip_prefix(PREFIX))
         .filter_map(|rest| rest.strip_suffix("_NAME"))
+        .map(str::to_owned)
         .collect();
-    indices.sort_unstable();
-    indices.dedup();
-    indices
-        .into_iter()
-        .map(|index| {
-            let var = |suffix: &str| {
-                env.get(&format!("{PREFIX}{index}_{suffix}"))
-                    .filter(|v| !v.is_empty())
-                    .cloned()
-            };
-            Fields {
-                name: var("NAME"),
-                endpoint: var("ENDPOINT"),
-                region: var("REGION"),
-                bucket: var("BUCKET"),
-                access_key_id: var("ACCESS_KEY_ID"),
-                secret_access_key: var("SECRET_ACCESS_KEY"),
-                path_style: var("PATH_STYLE")
-                    .and_then(|v| parse_bool(&v))
-                    .unwrap_or(true),
+    let source = "the environment";
+    let mut out = Vec::new();
+    for index in indices {
+        let var = |suffix: &str| {
+            env.get(&format!("{PREFIX}{index}_{suffix}"))
+                .filter(|v| !v.is_empty())
+                .cloned()
+        };
+        let fields = Fields {
+            name: var("NAME"),
+            endpoint: var("ENDPOINT"),
+            region: var("REGION"),
+            bucket: var("BUCKET"),
+            access_key_id: var("ACCESS_KEY_ID"),
+            secret_access_key: var("SECRET_ACCESS_KEY"),
+            path_style: var("PATH_STYLE")
+                .and_then(|v| parse_bool(&v))
+                .unwrap_or(true),
+        };
+        match cast_backend(fields) {
+            Ok(backend) => out.push(backend),
+            Err(field_errors) => {
+                for (field, message) in field_errors {
+                    errors.push(format!(
+                        "`STORAGE_BACKEND_{index}_{}` in {source}: {message}",
+                        field.to_ascii_uppercase()
+                    ));
+                }
             }
-        })
-        .collect()
+        }
+    }
+    out
 }
 
 #[cfg(test)]
