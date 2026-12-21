@@ -22,6 +22,7 @@ mod error;
 pub mod events;
 mod job;
 mod jobs;
+mod metrics;
 pub mod queues;
 pub mod settings;
 mod sql;
@@ -37,6 +38,9 @@ pub use engine::{
 pub use error::JobsError;
 pub use job::{ErrorEntry, Job, NewJob};
 pub use jobs::{Inserted, Jobs};
+pub use metrics::{
+    JOB_DURATION_BUCKETS_MS, JobDurationSeries, JobFailureSeries, JobMetrics, JobMetricsSnapshot,
+};
 pub use queues::QUEUES;
 pub use settings::{JobsConfig, settings};
 pub use state::JobState;

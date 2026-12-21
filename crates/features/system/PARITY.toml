@@ -181,8 +181,9 @@ evidence = [
     "mydia-system::integration::browser::metrics_disabled_returns_404",
     "mydia-system::integration::browser::metrics_enabled_matches_elixir_exact_env_strings",
     "mydia-system::integration::browser::metrics_enabled_exports_prometheus_text_on_both_backends",
+    "mydia-system::integration::browser::metrics_exports_oban_job_duration_and_failures_like_elixir",
 ]
-notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, returning 404 otherwise; HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks. The `mydia_build_info` version label is the same app version (`server_version`), not the crate version."
+notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, returning 404 otherwise; the Oban job duration histogram (mydia_oban_job_duration_milliseconds, with Elixir's job buckets and Peep's `le` labels) and failure counter (mydia_oban_job_failures_total) are exported from the jobs engine's in-process recorder, while HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks. The `mydia_build_info` version label is the same app version (`server_version`), not the crate version."
 
 [[entry]]
 id = "table:error_tracker_errors"

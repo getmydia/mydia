@@ -2,6 +2,7 @@
 //! SPA page served by the fallback.
 #![allow(
     clippy::unwrap_used,
+    clippy::too_many_lines,
     reason = "test: a setup failure must fail the test"
 )]
 
@@ -23,7 +24,8 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
-use mydia_jobs::{Jobs, WorkerDef};
+use mydia_jobs::events::JobFinished;
+use mydia_jobs::{Engine, Job, JobState, Jobs, Outcome, Worker, WorkerDef};
 use mydia_system::SystemFeature;
 use serde_json::json;
 use tower::ServiceExt as _;
@@ -73,7 +75,7 @@ impl Authenticator for StubAuth {
     }
 }
 
-async fn make_router(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Jobs>) {
+async fn make_app(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Jobs>, EventBus) {
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
         env: env
@@ -90,15 +92,41 @@ async fn make_router(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Job
         .insert::<dyn Authenticator>(Arc::new(StubAuth))
         .unwrap();
     services.insert(jobs.clone()).unwrap();
+    let events = EventBus::new(16);
     let state = AppState {
         db: test_db.db().clone(),
-        events: EventBus::new(4),
+        events: events.clone(),
         config,
         clock,
         services: services.build(),
         settings: Arc::new(SettingsRegistry::new(vec![]).unwrap()),
     };
-    (SystemFeature.browser_routes().with_state(state), jobs)
+    (
+        SystemFeature.browser_routes().with_state(state),
+        jobs,
+        events,
+    )
+}
+
+async fn make_router(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Jobs>) {
+    let (router, jobs, _) = make_app(test_db, env).await;
+    (router, jobs)
+}
+
+struct ScriptedWorker {
+    def: WorkerDef,
+    outcome: Outcome,
+}
+
+#[async_trait::async_trait]
+impl Worker for ScriptedWorker {
+    fn def(&self) -> &WorkerDef {
+        &self.def
+    }
+
+    async fn perform(&self, _job: &Job) -> Outcome {
+        self.outcome.clone()
+    }
 }
 
 #[tokio::test]
@@ -285,6 +313,122 @@ async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
         );
         assert!(
             body.contains("mydia_oban_jobs{queue=\"default\",state=\"available\"} 0"),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn metrics_exports_oban_job_duration_and_failures_like_elixir() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (router, jobs, events) = make_app(&test_db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+
+        let ok_def = WorkerDef::new("Mydia.Jobs.MetricsOk")
+            .queue("default")
+            .max_attempts(1);
+        let fail_def = WorkerDef::new("Mydia.Jobs.MetricsFail")
+            .queue("maintenance")
+            .max_attempts(2);
+        let engine = Engine::builder((*jobs).clone())
+            .worker(Arc::new(ScriptedWorker {
+                def: ok_def,
+                outcome: Outcome::Ok,
+            }))
+            .worker(Arc::new(ScriptedWorker {
+                def: fail_def,
+                outcome: Outcome::Error("boom".into()),
+            }))
+            .events(events.clone())
+            .manual()
+            .build()
+            .unwrap();
+
+        let mut finished = events.subscribe::<JobFinished>();
+        let ok_id = jobs.insert(ok_def.new_job(json!({}))).await.unwrap().job.id;
+        // One failure retries (`attempt < max_attempts`), one exhausts.
+        let retry_id = jobs
+            .insert(fail_def.new_job(json!({})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        let exhausted_id = jobs
+            .insert(fail_def.new_job(json!({})).max_attempts(1))
+            .await
+            .unwrap()
+            .job
+            .id;
+        assert_eq!(
+            engine.drain("default").await.unwrap(),
+            [(ok_id, JobState::Completed)]
+        );
+        assert_eq!(
+            engine.drain("maintenance").await.unwrap(),
+            [
+                (retry_id, JobState::Retryable),
+                (exhausted_id, JobState::Discarded)
+            ]
+        );
+
+        let mut ok_duration_ms = None;
+        for _ in 0..3 {
+            let event = finished.recv().await.unwrap();
+            if event.worker == ok_def.name {
+                assert_eq!(event.state, JobState::Completed);
+                ok_duration_ms = Some(event.duration_ms);
+            } else {
+                assert!(event.error.is_some());
+            }
+        }
+        let duration_ms = ok_duration_ms.unwrap();
+        assert!(duration_ms < 100, "fixture job took {duration_ms} ms");
+
+        let res = router
+            .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{backend:?}");
+        let body = String::from_utf8(
+            axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+
+        // Elixir's `Mydia.Metrics.Definitions.oban/0` rendered by
+        // `Peep.Prometheus`: the job histogram (Peep's float bucket labels,
+        // `le` after the sorted tags) and the failure counter.
+        let expected_histogram = format!(
+            "# HELP mydia_oban_job_duration_milliseconds Oban job duration\n\
+             # TYPE mydia_oban_job_duration_milliseconds histogram\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"100.0\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"500.0\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"1.0e3\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"5.0e3\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"1.5e4\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"6.0e4\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"3.0e5\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"9.0e5\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"3.6e6\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_bucket{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\",le=\"+Inf\"}} 1\n\
+             mydia_oban_job_duration_milliseconds_sum{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\"}} {duration_ms}\n\
+             mydia_oban_job_duration_milliseconds_count{{queue=\"default\",worker=\"Mydia.Jobs.MetricsOk\"}} 1\n"
+        );
+        assert!(body.contains(&expected_histogram), "{body}");
+        let expected_failures = "# HELP mydia_oban_job_failures_total Oban job attempts that raised or returned an error\n\
+             # TYPE mydia_oban_job_failures_total counter\n\
+             mydia_oban_job_failures_total{queue=\"maintenance\",worker=\"Mydia.Jobs.MetricsFail\"} 2\n";
+        assert!(body.contains(expected_failures), "{body}");
+        // Failed attempts count as failures, not durations; successful ones
+        // are not failures.
+        assert!(
+            !body.contains("mydia_oban_job_duration_milliseconds_bucket{queue=\"maintenance\""),
+            "{body}"
+        );
+        assert!(
+            !body.contains("mydia_oban_job_failures_total{queue=\"default\""),
             "{body}"
         );
     }

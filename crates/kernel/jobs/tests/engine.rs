@@ -744,6 +744,65 @@ impl ErrorReporter for Recorder {
 }
 
 #[tokio::test]
+async fn records_job_metrics_like_obans_stop_and_exception_events() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let crash = WorkerDef::new("Mydia.Jobs.FixtureCrashMetrics").max_attempts(1);
+        let cancel = WorkerDef::new("Mydia.Jobs.FixtureCancelMetrics");
+        let discard = WorkerDef::new("Mydia.Jobs.FixtureDiscardMetrics");
+        let snooze = WorkerDef::new("Mydia.Jobs.FixtureSnoozeMetrics");
+        let ok = WorkerDef::new("Mydia.Jobs.FixtureOkMetrics");
+        let engine = Engine::builder(e.jobs.clone())
+            .workers([
+                TestWorker::with_backoff(FAIL, 300, |_| Outcome::Error("boom".into()))
+                    as Arc<dyn Worker>,
+                TestWorker::new(crash, |_| panic!("kaboom")),
+                TestWorker::new(cancel, |_| Outcome::Cancel("nope".into())),
+                TestWorker::new(discard, |_| Outcome::Discard("gone".into())),
+                TestWorker::new(snooze, |_| Outcome::Snooze(60)),
+                TestWorker::new(ok, |_| Outcome::Ok),
+            ])
+            .manual()
+            .build()
+            .unwrap();
+        for def in [FAIL, crash, cancel, discard, snooze, ok] {
+            e.jobs.insert(def.new_job(json!({}))).await.unwrap();
+        }
+        engine.drain("default").await.unwrap();
+
+        let snapshot = e.jobs.job_metrics();
+        // `[:oban, :job, :exception]`: the error and the panic.
+        let mut failed: Vec<&str> = snapshot
+            .failures
+            .iter()
+            .map(|series| series.worker.as_str())
+            .collect();
+        failed.sort_unstable();
+        assert_eq!(failed, [crash.name, FAIL.name], "{backend:?}");
+        for series in &snapshot.failures {
+            assert_eq!(series.queue, "default");
+            assert_eq!(series.count, 1);
+        }
+        // `[:oban, :job, :stop]`: completed, snoozed, cancelled and discarded.
+        let mut recorded: Vec<&str> = snapshot
+            .durations
+            .iter()
+            .map(|series| series.worker.as_str())
+            .collect();
+        recorded.sort_unstable();
+        assert_eq!(
+            recorded,
+            [cancel.name, discard.name, ok.name, snooze.name],
+            "{backend:?}"
+        );
+        for series in &snapshot.durations {
+            assert_eq!(series.queue, "default");
+            assert_eq!(series.count, 1);
+        }
+    }
+}
+
+#[tokio::test]
 async fn failed_attempts_reach_the_error_tracker_like_the_oban_integration() {
     for backend in backends() {
         let e = env(backend).await;
