@@ -15,7 +15,7 @@ use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
 use mydia_http::AppState;
-use mydia_library::{Library, LibraryError};
+use mydia_library::{FileRef, Library, LibraryError};
 use sea_orm::{
     ColumnTrait as _, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait as _,
     QueryFilter as _, QueryOrder as _, QuerySelect as _, QueryTrait as _,
@@ -141,6 +141,18 @@ impl CollectionView {
     pub fn is_smart(&self) -> bool {
         self.kind == "smart"
     }
+}
+
+/// One entry of a Play All queue (`Collections.get_playable_items/3`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayableItem {
+    /// `movie` or `episode`.
+    pub kind: String,
+    /// The movie's or episode's id.
+    pub id: Uuid,
+    /// The chosen version file's id.
+    pub file_id: Uuid,
+    pub title: String,
 }
 
 /// The collection row fields the plugin page hooks capture (`collection_state`).
@@ -326,6 +338,76 @@ impl Collections {
                 .await;
         }
         self.visible_members(p, id, first, after).await
+    }
+
+    /// The playable files of the collection's first `first` items for Play
+    /// All (`Collections.get_playable_items/3`): a movie with its
+    /// `resolution_priority` winner, a show's episodes by season and episode
+    /// with one each. Empty when nothing has a file.
+    pub async fn playable_items(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        first: usize,
+    ) -> Result<Vec<PlayableItem>, CollectionsError> {
+        let ids = self.items(p, id, first, 0).await?;
+        let rows = self.library.visible_items(p, &ids).await?;
+        let shows: Vec<Uuid> = rows
+            .iter()
+            .filter(|r| r.r#type == "tv_show")
+            .map(|r| r.id.0)
+            .collect();
+        let mut episodes = self.library.show_episodes(&shows).await?;
+        let mut items = Vec::new();
+        for row in rows {
+            match row.r#type.as_str() {
+                "movie" => {
+                    match self
+                        .library
+                        .playable_file_by_resolution_priority(p, FileRef::Movie(row.id.0))
+                        .await
+                    {
+                        Ok(file) => items.push(PlayableItem {
+                            kind: "movie".to_owned(),
+                            id: row.id.0,
+                            file_id: file.id,
+                            title: row.title,
+                        }),
+                        Err(LibraryError::NoFiles | LibraryError::NotFound) => {}
+                        Err(e) => return Err(CollectionsError::from(e)),
+                    }
+                }
+                "tv_show" => {
+                    for ep in episodes.remove(&row.id.0).unwrap_or_default() {
+                        match self
+                            .library
+                            .playable_file_by_resolution_priority(p, FileRef::Episode(ep.id.0))
+                            .await
+                        {
+                            Ok(file) => {
+                                let mut title = format!(
+                                    "{} - S{:02}E{:02}",
+                                    row.title, ep.season_number, ep.episode_number
+                                );
+                                if let Some(name) = ep.title.as_deref().filter(|n| !n.is_empty()) {
+                                    title = format!("{title} - {name}");
+                                }
+                                items.push(PlayableItem {
+                                    kind: "episode".to_owned(),
+                                    id: ep.id.0,
+                                    file_id: file.id,
+                                    title,
+                                });
+                            }
+                            Err(LibraryError::NoFiles | LibraryError::NotFound) => {}
+                            Err(e) => return Err(CollectionsError::from(e)),
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(items)
     }
 
     /// The viewed collection's item ids inside the caller's transaction.

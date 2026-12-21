@@ -29,6 +29,9 @@ mod fields;
 #[path = "manage.rs"]
 mod manage;
 
+#[path = "playable.rs"]
+mod playable;
+
 #[path = "presets.rs"]
 mod presets;
 

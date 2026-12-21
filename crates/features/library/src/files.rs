@@ -320,6 +320,28 @@ impl Library {
         p: &Principal,
         r: FileRef,
     ) -> Result<PlayableFile, LibraryError> {
+        self.playable_file_chosen(p, r, ranking::best).await
+    }
+
+    /// The file Play All queues for `r` (`Collections.get_playable_items/3`'s
+    /// `get_best_file/1`): the version ranked highest by
+    /// `resolution_priority/1` rather than [`Library::playable_file`]'s
+    /// `FileRanking.best/1`, over the same untrashed, non-extra versions.
+    pub async fn playable_file_by_resolution_priority(
+        &self,
+        p: &Principal,
+        r: FileRef,
+    ) -> Result<PlayableFile, LibraryError> {
+        self.playable_file_chosen(p, r, ranking::best_for_play_all)
+            .await
+    }
+
+    async fn playable_file_chosen(
+        &self,
+        p: &Principal,
+        r: FileRef,
+        choose: impl FnOnce(Vec<media_files::Model>) -> Option<media_files::Model>,
+    ) -> Result<PlayableFile, LibraryError> {
         let row = match r {
             FileRef::File(id) => {
                 let row = media_files::Entity::find_by_id(DbUuid(id))
@@ -338,7 +360,7 @@ impl Library {
                     .filter(media_files::Column::MediaItemId.eq(DbUuid(id)))
                     .all(self.db.conn())
                     .await?;
-                ranking::best(files).ok_or(LibraryError::NoFiles)?
+                choose(files).ok_or(LibraryError::NoFiles)?
             }
             FileRef::Episode(id) => {
                 self.visible_episode(p, id).await?;
@@ -346,7 +368,7 @@ impl Library {
                     .filter(media_files::Column::EpisodeId.eq(DbUuid(id)))
                     .all(self.db.conn())
                     .await?;
-                ranking::best(files).ok_or(LibraryError::NoFiles)?
+                choose(files).ok_or(LibraryError::NoFiles)?
             }
         };
         let mut files = self.playables(vec![row]).await?;

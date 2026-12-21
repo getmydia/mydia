@@ -28,7 +28,7 @@ use mydia_library::Library;
 use mydia_library::hooks::{EpisodeKeeps, FavoriteState, SearchExtras, SectionExclusions};
 use utoipa::OpenApi as _;
 
-pub use service::{CollectionView, Collections, CollectionsError};
+pub use service::{CollectionView, Collections, CollectionsError, PlayableItem};
 
 /// The `collections` slice, mounted at `/api/v1/collections`: collections,
 /// smart collections and sidebar sections, the player GraphQL fields and the

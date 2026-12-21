@@ -463,13 +463,12 @@ pub struct PlayableQueue {
 }
 
 /// How many of a collection's items Play All considers (`get_playable_items/3`'s default).
-// SIMPLIFIED(page:/collections): Elixir picks each item's file by `resolution_priority`; this uses `Library::playable_file`'s best-version ranking. A full port ranks by the same list.
 const PLAY_ALL_LIMIT: usize = 100;
 
 /// The playable files of the collection's first 100 items for Play All
-/// (`Collections.get_playable_items/3`): a movie with its best version file,
-/// a show's episodes with one by season and episode. Empty when nothing has
-/// a file.
+/// (`Collections.get_playable_items/3`): a movie with the file
+/// `resolution_priority` ranks highest, a show's episodes with one by
+/// season and episode. Empty when nothing has a file.
 #[utoipa::path(get, path = "/{id}/playable", operation_id = "collections_list_playable", tag = "collections",
     params(("id" = String, Path)),
     responses((status = 200, body = PlayableQueue), (status = 404, description = "Not found")))]
@@ -478,60 +477,19 @@ pub(crate) async fn playable(
     CurrentUser(p): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<PlayableQueue>, ApiError> {
-    use mydia_library::{FileRef, LibraryError};
     let svc = service(&state);
     let id = parse_id(&id)?;
-    let ids = svc.items(&p, id, PLAY_ALL_LIMIT, 0).await?;
-    let library = mydia_library::Library::from_state(&state);
-    let rows = library.visible_items(&p, &ids).await?;
-    let shows: Vec<Uuid> = rows
-        .iter()
-        .filter(|r| r.r#type == "tv_show")
-        .map(|r| r.id.0)
+    let items = svc
+        .playable_items(&p, id, PLAY_ALL_LIMIT)
+        .await?
+        .into_iter()
+        .map(|item| PlayableItem {
+            kind: item.kind,
+            id: item.id,
+            file_id: item.file_id,
+            title: item.title,
+        })
         .collect();
-    let mut episodes = library
-        .show_episodes(&shows)
-        .await
-        .map_err(CollectionsError::from)?;
-    let mut items = Vec::new();
-    for row in rows {
-        match row.r#type.as_str() {
-            "movie" => match library.playable_file(&p, FileRef::Movie(row.id.0)).await {
-                Ok(file) => items.push(PlayableItem {
-                    kind: "movie".to_owned(),
-                    id: row.id.0,
-                    file_id: file.id,
-                    title: row.title,
-                }),
-                Err(LibraryError::NoFiles | LibraryError::NotFound) => {}
-                Err(e) => return Err(CollectionsError::from(e).into()),
-            },
-            "tv_show" => {
-                for ep in episodes.remove(&row.id.0).unwrap_or_default() {
-                    match library.playable_file(&p, FileRef::Episode(ep.id.0)).await {
-                        Ok(file) => {
-                            let mut title = format!(
-                                "{} - S{:02}E{:02}",
-                                row.title, ep.season_number, ep.episode_number
-                            );
-                            if let Some(name) = ep.title.as_deref().filter(|n| !n.is_empty()) {
-                                title = format!("{title} - {name}");
-                            }
-                            items.push(PlayableItem {
-                                kind: "episode".to_owned(),
-                                id: ep.id.0,
-                                file_id: file.id,
-                                title,
-                            });
-                        }
-                        Err(LibraryError::NoFiles | LibraryError::NotFound) => {}
-                        Err(e) => return Err(CollectionsError::from(e).into()),
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
     Ok(Json(PlayableQueue { items }))
 }
 

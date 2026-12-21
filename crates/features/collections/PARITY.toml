@@ -209,7 +209,7 @@ evidence = [
     "collections.spec.ts::create_smart_collection_with_rules_editor",
     "mydia-server::integration::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "SIMPLIFIED: a `within_last` days value is capped at a million (unobservable for real libraries; Elixir has no cap). Play All opens the web player queue (`GET /collections/{id}/playable`). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups; the SPA marks the section pages as Elixir does (`<dialog open>` modals with the same ids, view toggle as a segmented control). SIMPLIFIED: Play All picks each item's best file with the library's ranking, not `resolution_priority`; the queue holds at most 100 files."
+notes = "SIMPLIFIED: a `within_last` days value is capped at a million (unobservable for real libraries; Elixir has no cap). Play All opens the web player queue (`GET /collections/{id}/playable`). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups; the SPA marks the section pages as Elixir does (`<dialog open>` modals with the same ids, view toggle as a segmented control)."
 
 [[entry]]
 id = "page:/collections/:id"
@@ -219,7 +219,7 @@ evidence = [
     "collections.spec.ts::pin_smart_collection_as_section",
     "mydia-server::integration::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "Play All opens the web player queue like the list page (same SIMPLIFIED best-file ranking and 100-file cap). Elixir has no reorder control, so the SPA has none either (the `items/order` endpoint stays for API clients)."
+notes = "Play All opens the web player queue like the list page. Elixir has no reorder control, so the SPA has none either (the `items/order` endpoint stays for API clients)."
 
 [[entry]]
 id = "table:collection_items"
