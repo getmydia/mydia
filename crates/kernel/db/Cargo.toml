@@ -28,6 +28,7 @@ uuid.workspace = true
 chrono.workspace = true
 mydia-db = { path = ".", features = ["harness"] }
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 uuid.workspace = true
 

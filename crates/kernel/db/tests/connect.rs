@@ -239,3 +239,30 @@ async fn panicking_write_txn_releases_the_write_lock() {
         assert_eq!(count_rows(&db, "items").await.unwrap(), 1, "{backend:?}");
     }
 }
+
+/// A SQLite file under directories that do not exist yet (a custom
+/// `DATABASE_PATH`) connects and migrates: `connect` creates the parent
+/// directories, as exqlite does.
+#[tokio::test]
+async fn sqlite_connect_creates_missing_parent_directories() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let parent = dir.path().join("missing").join("nested");
+    let file = parent.join("mydia.db");
+    assert!(!parent.exists());
+    let cfg = mydia_db::DbConfig {
+        url: format!("sqlite://{}", mydia_core::paths::to_stored(&file)),
+        pool_size: 1,
+    };
+
+    let db = mydia_db::connect(&cfg)
+        .await
+        .expect("connect under missing dirs");
+    let (outcome, _) = mydia_db::migrate(&db, vec![]).await.expect("migrate");
+
+    assert!(parent.is_dir(), "parent directory created");
+    assert!(file.is_file(), "database file created");
+    assert!(
+        matches!(outcome, mydia_db::MigrateOutcome::Installed),
+        "{outcome:?}"
+    );
+}
