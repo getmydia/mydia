@@ -29,6 +29,9 @@ mod auto_search;
 #[path = "calendar.rs"]
 mod calendar;
 
+#[path = "database_health_check.rs"]
+mod database_health_check;
+
 #[path = "delete.rs"]
 mod delete;
 

@@ -103,8 +103,7 @@ pub const AUTO_REPAIR_ENABLED: SettingDef = SettingDef::new(
 )
 .env(&["DATABASE_AUTO_REPAIR"])
 .default("true")
-.direct_lookup()
-.unconsumed("Mydia.Library.DatabaseHealthCheck (startup auto-repair) is not ported");
+.direct_lookup();
 
 pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
     "library.auto_repair_threshold",
@@ -114,8 +113,7 @@ pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
 )
 .env(&["DATABASE_AUTO_REPAIR_THRESHOLD"])
 .default("10")
-.direct_lookup()
-.unconsumed("Mydia.Library.DatabaseHealthCheck (startup auto-repair) is not ported");
+.direct_lookup();
 
 /// Days a trashed file is kept before `TrashCleanup` purges it. Elixir has
 /// no form control or label for it; the label here is new.

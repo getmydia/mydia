@@ -8,6 +8,7 @@ pub mod api_items;
 pub mod auto_search;
 pub mod browse;
 pub mod calendar;
+pub mod database_health_check;
 pub mod delete;
 pub mod detail;
 pub mod download_imports;
@@ -201,6 +202,10 @@ impl Feature for LibraryFeature {
                 }
                 Err(error) => tracing::error!(%error, "[StartupSync] Failed counting media files"),
             }
+            // `Mydia.Library.DatabaseHealthCheck.run/0`, after `StartupSync` as
+            // in `Application.start`.
+            let jobs = state.services.get::<mydia_jobs::Jobs>();
+            lib.run_database_health_check(jobs.as_deref()).await;
         })
     }
 
