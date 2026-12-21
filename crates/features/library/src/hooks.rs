@@ -361,6 +361,17 @@ pub trait LibraryPathDirectory: Send + Sync {
     /// `s3://<backend>/<prefix>`), disabled ones included.
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String>;
 
+    /// [`roots`](Self::roots) inside the caller's transaction. The default
+    /// calls the non-transactional method, for directory hooks that hold no
+    /// database state.
+    async fn roots_in(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>, String> {
+        self.roots(ids).await
+    }
+
     /// The root of every stored library (`from lp in LibraryPath, select:
     /// lp.path`), disabled ones included, declared ones not: the trash audit
     /// and the storage backend delete check walk them. The default reads
@@ -896,6 +907,23 @@ pub trait RequestAutoApprover: Send + Sync {
         media_item_id: Uuid,
         approved_by: Option<Uuid>,
     ) -> Result<usize, String>;
+
+    /// [`auto_approve`](Self::auto_approve) inside the caller's transaction.
+    /// The default calls the non-transactional method, for hooks that do not
+    /// touch the database.
+    #[allow(clippy::too_many_arguments, reason = "mirrors auto_approve")]
+    async fn auto_approve_in(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        self.auto_approve(media_type, tmdb_id, tvdb_id, media_item_id, approved_by)
+            .await
+    }
 
     /// Whether a user other than `user_id` has a request linked to
     /// `media_item_id` (`Deletion.in_use?/2`'s requests query). Without an

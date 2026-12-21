@@ -17,8 +17,8 @@ use mydia_db::{Db, DbError};
 use mydia_http::AppState;
 use mydia_library::{Library, LibraryError};
 use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, QueryTrait as _,
+    ColumnTrait as _, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait as _,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, QueryTrait as _,
 };
 use uuid::Uuid;
 
@@ -143,6 +143,32 @@ impl CollectionView {
     }
 }
 
+/// The collection row fields the plugin page hooks capture (`collection_state`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CollectionRecord {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub kind: String,
+    pub smart_rules: Option<String>,
+    pub is_system: bool,
+    pub owner: Uuid,
+}
+
+impl CollectionRecord {
+    fn from_model(row: collections::Model) -> Self {
+        Self {
+            id: row.id.0,
+            name: row.name,
+            description: row.description,
+            kind: row.r#type,
+            smart_rules: row.smart_rules,
+            is_system: row.is_system,
+            owner: row.user_id.0,
+        }
+    }
+}
+
 /// The collections service. Cheap to clone; handlers build it per request.
 #[derive(Clone)]
 pub struct Collections {
@@ -248,6 +274,29 @@ impl Collections {
         }
     }
 
+    /// The collection row fields of one the viewer may see, without the
+    /// view's counts and posters.
+    pub async fn record(
+        &self,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<Option<CollectionRecord>, CollectionsError> {
+        Ok(self.visible(p, id).await?.map(CollectionRecord::from_model))
+    }
+
+    /// [`Collections::record`] inside the caller's transaction.
+    pub async fn record_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<Option<CollectionRecord>, CollectionsError> {
+        Ok(self
+            .visible_on(txn, p, id)
+            .await?
+            .map(CollectionRecord::from_model))
+    }
+
     /// The viewer's visible items of collection `id` by position, skipping
     /// `after` and taking `first` (`Collections.list_collection_items/3`).
     /// A smart collection lists its rules' matches (`first` replaces the
@@ -279,15 +328,43 @@ impl Collections {
         self.visible_members(p, id, first, after).await
     }
 
+    /// The viewed collection's item ids inside the caller's transaction.
+    pub async fn item_ids_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, CollectionsError> {
+        let row = self
+            .visible_on(txn, p, id)
+            .await?
+            .ok_or(CollectionsError::NotFound)?;
+        if row.r#type == "smart" {
+            return self.items(p, id, usize::MAX, 0).await;
+        }
+        let ids = self.member_ids_on(txn, row.id.0).await?;
+        let visible = self.library.visible_item_ids_in(txn, p, &ids).await?;
+        Ok(visible)
+    }
+
     /// A collection the viewer owns or that is shared.
     pub(crate) async fn visible(
         &self,
         p: &Principal,
         id: Uuid,
     ) -> Result<Option<collections::Model>, CollectionsError> {
+        self.visible_on(self.db.conn(), p, id).await
+    }
+
+    pub(crate) async fn visible_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<Option<collections::Model>, CollectionsError> {
         Ok(collections::Entity::find_by_id(DbUuid(id))
             .filter(visible_to(p))
-            .one(self.db.conn())
+            .one(conn)
             .await?)
     }
 
@@ -332,6 +409,14 @@ impl Collections {
 
     /// The collection's media item ids by position (ties by insertion).
     pub(crate) async fn member_ids(&self, collection: Uuid) -> Result<Vec<Uuid>, CollectionsError> {
+        self.member_ids_on(self.db.conn(), collection).await
+    }
+
+    pub(crate) async fn member_ids_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        collection: Uuid,
+    ) -> Result<Vec<Uuid>, CollectionsError> {
         let ids: Vec<DbUuid> = collection_items::Entity::find()
             .select_only()
             .column(collection_items::Column::MediaItemId)
@@ -340,7 +425,7 @@ impl Collections {
             .order_by_asc(collection_items::Column::InsertedAt)
             .order_by_asc(collection_items::Column::Id)
             .into_tuple()
-            .all(self.db.conn())
+            .all(conn)
             .await?;
         Ok(ids.into_iter().map(|id| id.0).collect())
     }

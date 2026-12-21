@@ -75,12 +75,69 @@ pub async fn record(
     description: &str,
     batch_id: &str,
 ) -> Result<Option<JournalRecord>, PluginError> {
+    if matches!(inverse, Inverse::Noop) {
+        return Ok(None);
+    }
+    let now = UtcMicros::new(clock.now());
+    let db = db.clone();
+    let slug = slug.to_owned();
+    let op = op.to_owned();
+    let surface = surface.to_owned();
+    let args = args.clone();
+    let result = result.clone();
+    let description = description.to_owned();
+    let batch_id = batch_id.to_owned();
+    db.write_txn_with(move |txn| {
+        let args = args.clone();
+        let result = result.clone();
+        let slug = slug.clone();
+        let op = op.clone();
+        let surface = surface.clone();
+        let description = description.clone();
+        let batch_id = batch_id.clone();
+        Box::pin(async move {
+            record_in(
+                txn,
+                now,
+                &slug,
+                user_id,
+                &op,
+                &surface,
+                &args,
+                &result,
+                inverse,
+                &description,
+                &batch_id,
+            )
+            .await
+        })
+    })
+    .await
+}
+
+/// [`record`] inside the caller's transaction.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the journal entry fields and a transaction handle"
+)]
+pub async fn record_in(
+    txn: &sea_orm::DatabaseTransaction,
+    now: UtcMicros,
+    slug: &str,
+    user_id: Uuid,
+    op: &str,
+    surface: &str,
+    args: &Value,
+    result: &Value,
+    inverse: Inverse,
+    description: &str,
+    batch_id: &str,
+) -> Result<Option<JournalRecord>, PluginError> {
     let (inverse_value, status) = match inverse {
         Inverse::Noop => return Ok(None),
         Inverse::Irreversible => (None, "irreversible"),
         Inverse::Map(map) => (Some(map.to_string()), "applied"),
     };
-    let now = UtcMicros::new(clock.now());
     let active = plugin_write_journal::ActiveModel {
         id: Set(DbUuid(Uuid::new_v4())),
         plugin_slug: Set(slug.to_owned()),
@@ -96,7 +153,7 @@ pub async fn record(
         inserted_at: Set(now),
         updated_at: Set(now),
     };
-    let inserted = active.insert(db.conn()).await?;
+    let inserted = active.insert(txn).await?;
     Ok(Some(JournalRecord::from_model(inserted)))
 }
 

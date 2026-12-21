@@ -51,4 +51,36 @@ impl Db {
             }
         }
     }
+
+    /// [`Db::write_txn`] with the caller's own error type: `f` returns
+    /// `Result<T, E>` and a begin/commit failure converts into `E` through
+    /// `From<DbError>`.
+    pub async fn write_txn_with<T, E, F>(&self, f: F) -> Result<T, E>
+    where
+        E: From<DbError>,
+        F: for<'c> FnOnce(&'c DatabaseTransaction) -> BoxFuture<'c, Result<T, E>> + Send,
+        T: Send,
+    {
+        let options = TransactionOptions {
+            sqlite_transaction_mode: (self.backend() == Backend::Sqlite)
+                .then_some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        };
+        let txn = self
+            .conn()
+            .begin_with_options(options)
+            .await
+            .map_err(DbError::from)
+            .map_err(E::from)?;
+        match f(&txn).await {
+            Ok(value) => {
+                txn.commit().await.map_err(DbError::from).map_err(E::from)?;
+                Ok(value)
+            }
+            Err(err) => {
+                let _ = txn.rollback().await;
+                Err(err)
+            }
+        }
+    }
 }

@@ -17,8 +17,9 @@ use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_library::PlayableFile;
 use mydia_library::hooks::{ItemKey, ProgressData};
 use sea_orm::{
-    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, EntityTrait as _,
-    IntoActiveModel as _, ModelTrait as _, QueryFilter as _, QuerySelect as _,
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, ConnectionTrait,
+    DatabaseTransaction, EntityTrait as _, IntoActiveModel as _, ModelTrait as _, QueryFilter as _,
+    QuerySelect as _,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -214,13 +215,32 @@ fn changeset(
     }
 }
 
+/// `get_progress/2` over any connection.
+async fn find_progress<C: ConnectionTrait>(
+    conn: &C,
+    user: Uuid,
+    key: ItemKey,
+) -> Result<Option<Model>, sea_orm::DbErr> {
+    playback_progress::Entity::find()
+        .filter(key_filter(user, key))
+        .one(conn)
+        .await
+}
+
 impl Playback {
     /// `get_progress/2`.
     pub async fn get(&self, user: Uuid, key: ItemKey) -> Result<Option<Model>, PlaybackError> {
-        Ok(playback_progress::Entity::find()
-            .filter(key_filter(user, key))
-            .one(self.db.conn())
-            .await?)
+        Ok(find_progress(self.db.conn(), user, key).await?)
+    }
+
+    /// [`Playback::get`] inside the caller's transaction.
+    pub async fn get_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+    ) -> Result<Option<Model>, PlaybackError> {
+        Ok(find_progress(txn, user, key).await?)
     }
 
     /// `user`'s rows for `keys` as the hooks see them.
@@ -310,8 +330,42 @@ impl Playback {
         duration: Attr,
         origin: &str,
     ) -> Result<Model, PlaybackError> {
-        self.save(user, key, position, duration, false, origin)
-            .await
+        let playback = self.clone();
+        let origin = origin.to_owned();
+        let txn_origin = origin.clone();
+        let (row, action) = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    playback
+                        .write_on(txn, user, key, position, duration, None, None, &txn_origin)
+                        .await
+                })
+            })
+            .await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, &origin));
+        }
+        Ok(row)
+    }
+
+    /// [`Playback::update`] inside the caller's transaction.
+    pub async fn update_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+        position: Attr,
+        duration: Attr,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        let (row, action) = self
+            .write_on(txn, user, key, position, duration, None, None, origin)
+            .await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, origin));
+        }
+        Ok(row)
     }
 
     /// `save_progress/4` with `authoritative_watched: true`: writes the
@@ -328,16 +382,63 @@ impl Playback {
         last_watched_at: Option<DateTime<Utc>>,
         origin: &str,
     ) -> Result<Model, PlaybackError> {
-        self.write(
-            user,
-            key,
-            Attr::Int(i64::from(position)),
-            Attr::Int(i64::from(duration)),
-            Some(watched),
-            last_watched_at,
-            origin,
-        )
-        .await
+        let playback = self.clone();
+        let origin = origin.to_owned();
+        let txn_origin = origin.clone();
+        let (row, action) = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    playback
+                        .write_on(
+                            txn,
+                            user,
+                            key,
+                            Attr::Int(i64::from(position)),
+                            Attr::Int(i64::from(duration)),
+                            Some(watched),
+                            last_watched_at,
+                            &txn_origin,
+                        )
+                        .await
+                })
+            })
+            .await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, &origin));
+        }
+        Ok(row)
+    }
+
+    /// [`Playback::save_authoritative`] inside the caller's transaction.
+    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    pub async fn save_authoritative_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+        position: i32,
+        duration: i32,
+        watched: bool,
+        last_watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        let (row, action) = self
+            .write_on(
+                txn,
+                user,
+                key,
+                Attr::Int(i64::from(position)),
+                Attr::Int(i64::from(duration)),
+                Some(watched),
+                last_watched_at,
+                origin,
+            )
+            .await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, origin));
+        }
+        Ok(row)
     }
 
     /// `get_progress_duration/1`: the duration on any user's progress row
@@ -360,30 +461,10 @@ impl Playback {
         Ok(rows.and_then(|row| (row.duration_seconds > 0).then_some(row.duration_seconds)))
     }
 
-    async fn save(
-        &self,
-        user: Uuid,
-        key: ItemKey,
-        position: Attr,
-        duration: Attr,
-        watched: bool,
-        origin: &str,
-    ) -> Result<Model, PlaybackError> {
-        self.write(
-            user,
-            key,
-            position,
-            duration,
-            watched.then_some(true),
-            None,
-            origin,
-        )
-        .await
-    }
-
     #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
-    async fn write(
+    async fn write_on<C: ConnectionTrait>(
         &self,
+        conn: &C,
         user: Uuid,
         key: ItemKey,
         position: Attr,
@@ -391,8 +472,8 @@ impl Playback {
         watched_override: Option<bool>,
         last_watched_at: Option<DateTime<Utc>>,
         origin: &str,
-    ) -> Result<Model, PlaybackError> {
-        let previous = self.get(user, key).await?;
+    ) -> Result<(Model, Option<&'static str>), PlaybackError> {
+        let previous = find_progress(conn, user, key).await?;
         let (position, duration) = changeset(previous.as_ref(), position, duration)?;
         #[allow(clippy::cast_precision_loss, reason = "seconds of media")]
         let pct = (position as f64 / duration as f64 * 100.0).min(100.0);
@@ -421,7 +502,7 @@ impl Playback {
             active.last_watched_at = Set(Some(watched_at));
             active.last_write_origin = Set(Some(origin.to_owned()));
             active.updated_at = Set(now);
-            active.update(self.db.conn()).await?
+            active.update(conn).await?
         } else {
             let (media_item_id, episode_id) = match key {
                 ItemKey::Movie(id) => (Some(DbUuid(id)), None),
@@ -441,15 +522,17 @@ impl Playback {
                 updated_at: Set(now),
                 last_write_origin: Set(Some(origin.to_owned())),
             }
-            .insert(self.db.conn())
+            .insert(conn)
             .await?
         };
-        if row.watched == Some(true) && was_watched != Some(true) {
-            publish(&self.events, "finished", user, key, meta(&row, origin));
+        let action = if row.watched == Some(true) && was_watched != Some(true) {
+            Some("finished")
         } else if bucket(previous.as_ref()) != bucket(Some(&row)) {
-            publish(&self.events, "progressed", user, key, meta(&row, origin));
-        }
-        Ok(row)
+            Some("progressed")
+        } else {
+            None
+        };
+        Ok((row, action))
     }
 
     /// `PlaybackResolver.mark_watched/2`: marks the row watched (stamping
@@ -462,11 +545,57 @@ impl Playback {
         key: ItemKey,
         origin: &str,
     ) -> Result<Model, PlaybackError> {
-        match self.get(user, key).await? {
-            Some(existing) => self.flag_watched(user, key, existing, origin).await,
+        let playback = self.clone();
+        let origin = origin.to_owned();
+        let txn_origin = origin.clone();
+        let (row, action) = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { playback.mark_watched_on(txn, user, key, &txn_origin).await })
+            })
+            .await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, &origin));
+        }
+        Ok(row)
+    }
+
+    /// [`Playback::mark_watched`] inside the caller's transaction.
+    pub async fn mark_watched_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        let (row, action) = self.mark_watched_on(txn, user, key, origin).await?;
+        if let Some(action) = action {
+            publish(&self.events, action, user, key, meta(&row, origin));
+        }
+        Ok(row)
+    }
+
+    async fn mark_watched_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<(Model, Option<&'static str>), PlaybackError> {
+        match find_progress(conn, user, key).await? {
+            Some(existing) => self.flag_watched_on(conn, existing, origin).await,
             None => {
-                self.save(user, key, Attr::Int(0), Attr::Int(1), true, origin)
-                    .await
+                self.write_on(
+                    conn,
+                    user,
+                    key,
+                    Attr::Int(0),
+                    Attr::Int(1),
+                    Some(true),
+                    None,
+                    origin,
+                )
+                .await
             }
         }
     }
@@ -492,32 +621,86 @@ impl Playback {
         watched_at: Option<DateTime<Utc>>,
         origin: &str,
     ) -> Result<(), PlaybackError> {
-        match self.get(user, key).await? {
-            Some(row) if row.watched == Some(true) => Ok(()),
-            Some(row) => self.flag_watched(user, key, row, origin).await.map(drop),
-            None => self
-                .write(
-                    user,
-                    key,
-                    Attr::Int(0),
-                    Attr::Int(1),
-                    Some(true),
-                    watched_at,
-                    origin,
-                )
-                .await
-                .map(drop),
+        let playback = self.clone();
+        let origin = origin.to_owned();
+        let txn_origin = origin.clone();
+        let (row, action) = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    playback
+                        .ensure_watched_at_on(txn, user, key, watched_at, &txn_origin)
+                        .await
+                })
+            })
+            .await?;
+        if let Some(action) = action
+            && let Some(row) = row
+        {
+            publish(&self.events, action, user, key, meta(&row, &origin));
+        }
+        Ok(())
+    }
+
+    /// [`Playback::ensure_watched_at`] inside the caller's transaction.
+    pub async fn ensure_watched_at_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+        watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<(), PlaybackError> {
+        let (row, action) = self
+            .ensure_watched_at_on(txn, user, key, watched_at, origin)
+            .await?;
+        if let Some(action) = action
+            && let Some(row) = row
+        {
+            publish(&self.events, action, user, key, meta(&row, origin));
+        }
+        Ok(())
+    }
+
+    async fn ensure_watched_at_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        user: Uuid,
+        key: ItemKey,
+        watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<(Option<Model>, Option<&'static str>), PlaybackError> {
+        match find_progress(conn, user, key).await? {
+            Some(row) if row.watched == Some(true) => Ok((None, None)),
+            Some(row) => {
+                let (row, action) = self.flag_watched_on(conn, row, origin).await?;
+                Ok((Some(row), action))
+            }
+            None => {
+                let (row, action) = self
+                    .write_on(
+                        conn,
+                        user,
+                        key,
+                        Attr::Int(0),
+                        Attr::Int(1),
+                        Some(true),
+                        watched_at,
+                        origin,
+                    )
+                    .await?;
+                Ok((Some(row), action))
+            }
         }
     }
 
     /// `mark_watched/3` on an existing row.
-    async fn flag_watched(
+    async fn flag_watched_on<C: ConnectionTrait>(
         &self,
-        user: Uuid,
-        key: ItemKey,
+        conn: &C,
         existing: Model,
         origin: &str,
-    ) -> Result<Model, PlaybackError> {
+    ) -> Result<(Model, Option<&'static str>), PlaybackError> {
         let was_watched = existing.watched == Some(true);
         let now = UtcSeconds::new(self.clock.now());
         let mut active = existing.into_active_model();
@@ -525,11 +708,9 @@ impl Playback {
         active.last_watched_at = Set(Some(now));
         active.last_write_origin = Set(Some(origin.to_owned()));
         active.updated_at = Set(now);
-        let row = active.update(self.db.conn()).await?;
-        if !was_watched {
-            publish(&self.events, "finished", user, key, meta(&row, origin));
-        }
-        Ok(row)
+        let row = active.update(conn).await?;
+        let action = (!was_watched).then_some("finished");
+        Ok((row, action))
     }
 
     /// `delete_progress/3` ("mark as unwatched"): deletes the row and
@@ -540,13 +721,44 @@ impl Playback {
         key: ItemKey,
         origin: &str,
     ) -> Result<(), PlaybackError> {
-        let Some(row) = self.get(user, key).await? else {
+        let playback = self.clone();
+        let origin = origin.to_owned();
+        let record = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { playback.mark_unwatched_on(txn, user, key, &origin).await })
+            })
+            .await?;
+        publish(&self.events, "unwatched", user, key, record);
+        Ok(())
+    }
+
+    /// [`Playback::mark_unwatched`] inside the caller's transaction.
+    pub async fn mark_unwatched_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<(), PlaybackError> {
+        let record = self.mark_unwatched_on(txn, user, key, origin).await?;
+        publish(&self.events, "unwatched", user, key, record);
+        Ok(())
+    }
+
+    async fn mark_unwatched_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<Value, PlaybackError> {
+        let Some(row) = find_progress(conn, user, key).await? else {
             return Err(PlaybackError::NotFound);
         };
         let record = meta(&row, origin);
-        row.delete(self.db.conn()).await?;
-        publish(&self.events, "unwatched", user, key, record);
-        Ok(())
+        row.delete(conn).await?;
+        Ok(record)
     }
 }
 

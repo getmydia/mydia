@@ -75,4 +75,40 @@ impl RequestAutoApprover for LibraryRequestAutoApprover {
             .await
             .map_err(|error| error.to_string())
     }
+
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    async fn auto_approve_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        let media_type = match media_type {
+            "movie" => RequestMediaType::Movie,
+            "tv_show" => RequestMediaType::TvShow,
+            other => return Err(format!("unknown media type {other}")),
+        };
+        let service =
+            RequestsService::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let approved = service
+            .auto_approve_matching_requests_in(
+                txn,
+                media_type,
+                tmdb_id,
+                tvdb_id,
+                media_item_id,
+                approved_by,
+                None,
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(approved.len())
+    }
 }

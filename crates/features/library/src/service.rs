@@ -569,6 +569,49 @@ impl Library {
         }
     }
 
+    /// [`auto_approve_matching_requests`](Self::auto_approve_matching_requests)
+    /// inside the caller's transaction.
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    pub(crate) async fn auto_approve_matching_requests_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) {
+        let Some(hook) = &self.request_auto_approver else {
+            return;
+        };
+        match hook
+            .auto_approve_in(
+                txn,
+                media_type,
+                tmdb_id,
+                tvdb_id,
+                media_item_id,
+                approved_by,
+            )
+            .await
+        {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(
+                media_item_id = %media_item_id,
+                count,
+                "Auto-approved pending media requests for a new library item"
+            ),
+            Err(error) => tracing::warn!(
+                media_item_id = %media_item_id,
+                %error,
+                "Failed to auto-approve pending media requests"
+            ),
+        }
+    }
+
     /// Writes `.nfo` sidecars for `media_item_id` (`NfoWriter.maybe_write_nfos/1`);
     /// a failure is logged and never affects the caller.
     pub async fn write_media_nfos(&self, media_item_id: Uuid) {

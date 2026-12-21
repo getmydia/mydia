@@ -14,8 +14,8 @@ use mydia_db::dialect::{json_number, json_text};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::sea_query::{Expr, ExprTrait as _, Func, Order, SimpleExpr};
 use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, PaginatorTrait as _, QueryFilter as _,
-    QueryOrder as _, QuerySelect as _, QueryTrait as _, Select, Value,
+    ColumnTrait as _, Condition, DatabaseTransaction, EntityTrait as _, PaginatorTrait as _,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, QueryTrait as _, Select, Value,
 };
 use uuid::Uuid;
 
@@ -255,6 +255,25 @@ impl Library {
         p: Option<&Principal>,
         q: &ItemQuery,
     ) -> Result<Vec<Uuid>, LibraryError> {
+        self.filter_item_ids_on(self.db.conn(), p, q).await
+    }
+
+    /// [`Library::filter_item_ids`] inside the caller's transaction.
+    pub async fn filter_item_ids_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: Option<&Principal>,
+        q: &ItemQuery,
+    ) -> Result<Vec<Uuid>, LibraryError> {
+        self.filter_item_ids_on(txn, p, q).await
+    }
+
+    async fn filter_item_ids_on<C: sea_orm::ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: Option<&Principal>,
+        q: &ItemQuery,
+    ) -> Result<Vec<Uuid>, LibraryError> {
         let backend = self.db.backend();
         let mut select = base(backend, p, &q.predicate)
             .select_only()
@@ -279,7 +298,7 @@ impl Library {
         if let Some(offset) = q.offset {
             select = select.offset(offset);
         }
-        let ids: Vec<DbUuid> = select.into_tuple().all(self.db.conn()).await?;
+        let ids: Vec<DbUuid> = select.into_tuple().all(conn).await?;
         Ok(ids.into_iter().map(|id| id.0).collect())
     }
 

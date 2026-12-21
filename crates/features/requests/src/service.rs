@@ -25,7 +25,7 @@ use mydia_metadata::image_url::image_url;
 use mydia_metadata::{MediaKind, Ref};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait as _, EntityTrait as _,
+    ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait, EntityTrait as _,
     PaginatorTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
     TransactionTrait as _,
 };
@@ -429,6 +429,22 @@ impl RequestsService {
         principal: &Principal,
         input: CreateRequestInput,
     ) -> Result<MediaRequestView, RequestsError> {
+        let service = self.clone();
+        let principal = principal.clone();
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { service.create_request_in(txn, &principal, input).await })
+            })
+            .await
+    }
+
+    /// [`RequestsService::create_request`] inside the caller's transaction.
+    pub async fn create_request_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        principal: &Principal,
+        input: CreateRequestInput,
+    ) -> Result<MediaRequestView, RequestsError> {
         // `Authorization.can_submit_request?/1`: only guest accounts may file
         // requests; every other role is refused before any validation.
         if principal.role != Role::Guest {
@@ -461,7 +477,8 @@ impl RequestsService {
         }
 
         if self
-            .exists_in_library(
+            .exists_in_library_on(
+                txn,
                 Some(principal),
                 input.media_type,
                 input.tmdb_id,
@@ -474,7 +491,7 @@ impl RequestsService {
         }
 
         if self
-            .active_request_exists(input.media_type, input.tmdb_id, input.tvdb_id)
+            .active_request_exists_on(txn, input.media_type, input.tmdb_id, input.tvdb_id)
             .await?
         {
             return Err(RequestsError::DuplicateRequest);
@@ -506,8 +523,8 @@ impl RequestsService {
             updated_at: Set(now),
         };
 
-        let inserted = active.insert(self.db.conn()).await?;
-        let view = self.enrich_one(inserted).await?;
+        let inserted = active.insert(txn).await?;
+        let view = self.enrich_one_on(txn, inserted).await?;
 
         self.publish_created(&view);
         Ok(view)
@@ -936,13 +953,53 @@ impl RequestsService {
 
     /// Automatically approves pending requests matching `media_type` and primary
     /// provider IDs (`tmdb_id` / `tvdb_id`), linking them to `media_item_id`.
-    #[expect(
+    #[allow(
         clippy::too_many_arguments,
         reason = "mirrors Elixir auto_approve_matching_requests options cleanly"
     )]
     #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
     pub async fn auto_approve_matching_requests(
         &self,
+        media_type: RequestMediaType,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by_id: Option<Uuid>,
+        exclude_request_id: Option<Uuid>,
+        admin_notes: Option<&str>,
+    ) -> Result<Vec<MediaRequestView>, RequestsError> {
+        let service = self.clone();
+        let admin_notes = admin_notes.map(str::to_owned);
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    service
+                        .auto_approve_matching_requests_in(
+                            txn,
+                            media_type,
+                            tmdb_id,
+                            tvdb_id,
+                            media_item_id,
+                            approved_by_id,
+                            exclude_request_id,
+                            admin_notes.as_deref(),
+                        )
+                        .await
+                })
+            })
+            .await
+    }
+
+    /// [`RequestsService::auto_approve_matching_requests`] inside the caller's
+    /// transaction.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors Elixir auto_approve_matching_requests options cleanly"
+    )]
+    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    pub async fn auto_approve_matching_requests_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
         media_type: RequestMediaType,
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
@@ -963,14 +1020,13 @@ impl RequestsService {
             query = query.filter(media_requests::Column::Id.ne(DbUuid(exclude_id)));
         }
 
-        let candidates = query.all(self.db.conn()).await?;
+        let candidates = query.all(txn).await?;
         if candidates.is_empty() {
             return Ok(Vec::new());
         }
 
         let now = UtcSeconds::new(self.clock.now());
         let default_notes = admin_notes.unwrap_or(AUTO_APPROVE_NOTES);
-        let txn = self.db.conn().begin().await?;
         let mut approved_ids = Vec::new();
 
         for candidate in candidates {
@@ -996,7 +1052,7 @@ impl RequestsService {
                 .col_expr(media_requests::Column::UpdatedAt, Expr::value(now))
                 .filter(media_requests::Column::Id.eq(candidate.id))
                 .filter(media_requests::Column::Status.eq(RequestStatus::Pending.as_str()))
-                .exec(&txn)
+                .exec(txn)
                 .await?;
             if res.rows_affected == 1 {
                 approved_ids.push(candidate.id);
@@ -1009,12 +1065,11 @@ impl RequestsService {
             media_requests::Entity::find()
                 .filter(media_requests::Column::Id.is_in(approved_ids))
                 .order_by_desc(media_requests::Column::InsertedAt)
-                .all(&txn)
+                .all(txn)
                 .await?
         };
-        txn.commit().await?;
 
-        let views = self.enrich_many(updated_rows).await?;
+        let views = self.enrich_many_on(txn, updated_rows).await?;
         for view in &views {
             self.publish_approved(view, true);
         }
@@ -1130,6 +1185,19 @@ impl RequestsService {
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
     ) -> Result<Option<Uuid>, RequestsError> {
+        self.exists_in_library_on(self.db.conn(), principal, media_type, tmdb_id, tvdb_id)
+            .await
+    }
+
+    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    async fn exists_in_library_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        principal: Option<&Principal>,
+        media_type: RequestMediaType,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+    ) -> Result<Option<Uuid>, RequestsError> {
         let mut id_cond = Condition::any();
         let mut has_cond = false;
         if let Some(tmdb) = tmdb_id {
@@ -1154,13 +1222,14 @@ impl RequestsService {
             query = scope::restrict(query, p);
         }
 
-        let found: Option<DbUuid> = query.into_tuple().one(self.db.conn()).await?;
+        let found: Option<DbUuid> = query.into_tuple().one(conn).await?;
         Ok(found.map(|id| id.0))
     }
 
     #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
-    async fn active_request_exists(
+    async fn active_request_exists_on<C: ConnectionTrait>(
         &self,
+        conn: &C,
         media_type: RequestMediaType,
         tmdb_id: Option<i32>,
         tvdb_id: Option<i32>,
@@ -1175,7 +1244,7 @@ impl RequestsService {
             .filter(media_requests::Column::MediaType.eq(media_type.as_str()))
             .filter(media_requests::Column::Status.eq(RequestStatus::Pending.as_str()))
             .filter(id_cond)
-            .count(self.db.conn())
+            .count(conn)
             .await?;
 
         Ok(count > 0)
@@ -1328,7 +1397,15 @@ impl RequestsService {
         &self,
         row: media_requests::Model,
     ) -> Result<MediaRequestView, RequestsError> {
-        self.enrich_many(vec![row])
+        self.enrich_one_on(self.db.conn(), row).await
+    }
+
+    async fn enrich_one_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        row: media_requests::Model,
+    ) -> Result<MediaRequestView, RequestsError> {
+        self.enrich_many_on(conn, vec![row])
             .await?
             .into_iter()
             .next()
@@ -1337,6 +1414,14 @@ impl RequestsService {
 
     async fn enrich_many(
         &self,
+        rows: Vec<media_requests::Model>,
+    ) -> Result<Vec<MediaRequestView>, RequestsError> {
+        self.enrich_many_on(self.db.conn(), rows).await
+    }
+
+    async fn enrich_many_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
         rows: Vec<media_requests::Model>,
     ) -> Result<Vec<MediaRequestView>, RequestsError> {
         if rows.is_empty() {
@@ -1350,7 +1435,7 @@ impl RequestsService {
             }
         }
         let ids: Vec<Uuid> = user_ids.into_iter().collect();
-        let users = self.load_users(&ids).await?;
+        let users = self.load_users_on(conn, &ids).await?;
 
         rows.into_iter()
             .map(|r| {
@@ -1396,6 +1481,14 @@ impl RequestsService {
         &self,
         ids: &[Uuid],
     ) -> Result<HashMap<Uuid, RequestUserView>, RequestsError> {
+        self.load_users_on(self.db.conn(), ids).await
+    }
+
+    async fn load_users_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, RequestUserView>, RequestsError> {
         let mut out = HashMap::new();
         for chunk in ids.chunks(USER_CHUNK) {
             let db_ids: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
@@ -1409,8 +1502,8 @@ impl RequestsService {
                 ])
                 .from(Alias::new("users"))
                 .and_where(Expr::col(Alias::new("id")).is_in(db_ids));
-            let stmt = self.db.conn().get_database_backend().build(&select);
-            let rows = self.db.conn().query_all_raw(stmt).await?;
+            let stmt = conn.get_database_backend().build(&select);
+            let rows = conn.query_all_raw(stmt).await?;
             for row in rows {
                 if let Ok(id) = row.try_get::<DbUuid>("", "id") {
                     let username = row.try_get::<Option<String>>("", "username").ok().flatten();
