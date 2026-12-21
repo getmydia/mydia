@@ -37,7 +37,7 @@ use crate::Library;
 use crate::entities::{episodes, media_files, media_segments};
 use crate::files::{FileMeta, absolute_path, generated_media_base};
 use crate::hooks::LibraryPathDirectory;
-use crate::storage::is_s3_path;
+use crate::storage::{is_s3_path, redact_text};
 
 /// `Mydia.Jobs.SegmentDetection`: one season, args
 /// `{"media_item_id", "season_number"}`.
@@ -137,9 +137,9 @@ impl SegError {
                     "ffmpeg_error"
                 },
                 code: None,
-                output: stderr_tail.join("\n"),
+                output: redact_text(&stderr_tail.join("\n")),
             },
-            other => SegError::Other(other.to_string()),
+            other => SegError::Other(redact_text(&other.to_string())),
         }
     }
 }
@@ -801,7 +801,7 @@ impl SegmentDetector {
         } else {
             "pending"
         };
-        let text = reason.elixir();
+        let text = redact_text(&reason.elixir());
         media_files::Entity::update_many()
             .col_expr(
                 media_files::Column::SegmentAnalysisState,
@@ -1089,5 +1089,25 @@ mod tests {
         assert!(source.resolve_with(auto).is_some());
         assert!(source.resolve_with(auto).is_some());
         assert_eq!(calls.get(), 2, "auto resolves on every analysis");
+    }
+
+    #[test]
+    fn tool_errors_redact_presigned_urls() {
+        let err = SegError::from_media("ffmpeg")(MediaError::Failed {
+            stderr_tail: vec![
+                "[https @ 0x1] Error opening input https://h/b/k.mkv?X-Amz-Signature=s".into(),
+            ],
+        });
+        assert_eq!(
+            err.elixir(),
+            r#"{:ffmpeg_error, "[https @ 0x1] Error opening input https://h/b/k.mkv"}"#
+        );
+        let err = SegError::from_media("ffprobe")(MediaError::Failed {
+            stderr_tail: vec!["open 'http://h:9000/b/k.mkv?X-Amz-Credential=a&b=c' failed".into()],
+        });
+        assert_eq!(
+            err.elixir(),
+            r#"{:ffprobe_error, "open 'http://h:9000/b/k.mkv' failed"}"#
+        );
     }
 }
