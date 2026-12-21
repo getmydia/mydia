@@ -2,19 +2,20 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): the wasm guest engine, `replaces`/overrides and
-//! charset transcoding beyond UTF-8 are not ported. See `PARITY.toml`.
+//! SIMPLIFIED(cardigann): the wasm guest engine and charset transcoding
+//! beyond UTF-8 are not ported. See `PARITY.toml`.
 
 pub mod filters;
 pub mod flaresolverr;
 pub mod login;
+pub mod overrides;
 pub mod result;
 pub mod scope;
 pub mod selector;
 pub mod session;
 pub mod template;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
@@ -130,6 +131,7 @@ pub struct ParsedDefinition {
     pub settings: Vec<SettingSpec>,
     pub request_delay_ms: Option<u64>,
     pub follow_redirect: bool,
+    pub replaces: Vec<String>,
 }
 
 impl ParsedDefinition {
@@ -562,10 +564,35 @@ fn parse_settings(yaml: &Yaml) -> Vec<SettingSpec> {
         .collect()
 }
 
+fn parse_replaces(value: Option<&Yaml>) -> Vec<String> {
+    match value {
+        Some(Yaml::Sequence(items)) => items
+            .iter()
+            .filter(|item| !item.is_null())
+            .map(value_to_string)
+            .collect(),
+        Some(Yaml::String(s)) => vec![s.clone()],
+        _ => Vec::new(),
+    }
+}
+
+/// Parse a definition's YAML and apply any registered `CardigannOverrides`
+/// patch for its `id`, as `CardigannParser.parse_definition/1` does before
+/// building the parsed struct.
+fn parse_yaml_with_overrides(yaml_text: &str) -> Result<Yaml, IndexerError> {
+    let mut value: Yaml = serde_yaml::from_str(yaml_text)
+        .map_err(|e| IndexerError::InvalidConfig(format!("Invalid Cardigann definition: {e}")))?;
+    if let Some(map) = value.as_mapping_mut() {
+        if let Some(indexer_id) = map_get(map, "id").map(value_to_string) {
+            overrides::apply_overrides(&indexer_id, map);
+        }
+    }
+    Ok(value)
+}
+
 /// Parse a Cardigann v11 YAML definition (`CardigannParser.parse_definition/1`).
 pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerError> {
-    let value: Yaml = serde_yaml::from_str(yaml_text)
-        .map_err(|e| IndexerError::InvalidConfig(format!("Invalid Cardigann definition: {e}")))?;
+    let value = parse_yaml_with_overrides(yaml_text)?;
     let map = value
         .as_mapping()
         .ok_or_else(|| IndexerError::InvalidConfig("Invalid Cardigann definition".to_owned()))?;
@@ -653,7 +680,39 @@ pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerErro
         settings: parse_settings(map_get(map, "settings").unwrap_or(&Yaml::Null)),
         request_delay_ms,
         follow_redirect,
+        replaces: parse_replaces(map_get(map, "replaces")),
     })
+}
+
+/// Load a set of definitions as a definitions bundle is loaded: each
+/// definition is parsed with its `CardigannOverrides` patch, and a definition
+/// whose `id` another loaded definition's `replaces` names is superseded and
+/// dropped. `replaces` entries match definition ids verbatim (ids are exact
+/// strings, as Elixir keys definitions and their overrides by them), the
+/// superseding definition need not come first, and a chain (A replaces B, B
+/// replaces C) leaves only A. A definition naming its own id supersedes
+/// nothing.
+pub fn load_definitions<I, S>(yamls: I) -> Result<Vec<ParsedDefinition>, IndexerError>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let parsed = yamls
+        .into_iter()
+        .map(|yaml| parse_definition(yaml.as_ref()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut superseded: BTreeSet<String> = BTreeSet::new();
+    for definition in &parsed {
+        for replaced in &definition.replaces {
+            if *replaced != definition.id {
+                superseded.insert(replaced.clone());
+            }
+        }
+    }
+    Ok(parsed
+        .into_iter()
+        .filter(|definition| !superseded.contains(&definition.id))
+        .collect())
 }
 
 /// Build the template context (`TemplateContext.build/2`).

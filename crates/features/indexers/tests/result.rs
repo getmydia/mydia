@@ -98,6 +98,7 @@ fn definition(rows: RowSpec, fields: &[(&str, FieldSpec)]) -> ParsedDefinition {
         settings: Vec::new(),
         request_delay_ms: None,
         follow_redirect: true,
+        replaces: Vec::new(),
     }
 }
 
