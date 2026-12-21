@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The data root for `env`:
 ///
@@ -25,6 +25,14 @@ pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
         return PathBuf::from(dir);
     }
     platform_data_root(env)
+}
+
+/// Creates the data root directory and any missing parents.
+///
+/// SQLite opens with `create_if_missing(true)` but cannot create a missing
+/// parent directory, and the per-OS default root is not created by the OS.
+pub fn ensure_data_root(root: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(root)
 }
 
 /// The relative fallback (Elixir's value, kept by the Linux/Docker defaults).
@@ -92,6 +100,17 @@ mod tests {
             ("ProgramData", r"C:\ProgramData"),
         ]);
         assert_eq!(data_root(&e), PathBuf::from("/srv/mydia"));
+    }
+
+    #[test]
+    fn ensure_data_root_creates_a_missing_nested_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("missing/nested/mydia");
+        assert!(!root.exists());
+        ensure_data_root(&root).unwrap();
+        assert!(root.is_dir());
+        // An existing directory is left alone.
+        ensure_data_root(&root).unwrap();
     }
 
     #[test]

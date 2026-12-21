@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
@@ -115,6 +115,68 @@ async fn ledger(db: &TestDb) -> Vec<String> {
     .iter()
     .map(|row| row.try_get_by_index(0).unwrap())
     .collect()
+}
+
+/// Environment for a fresh install whose data root does not exist yet.
+fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> LoadOptions {
+    let mut env = HashMap::from([
+        ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        ("PORT".to_owned(), "0".to_owned()),
+        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("HTTPS_PORT".to_owned(), "0".to_owned()),
+        ("MYDIA_DATA_DIR".to_owned(), data_root.display().to_string()),
+        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+    ]);
+    if let Some(path) = database_path {
+        env.insert("DATABASE_PATH".to_owned(), path.display().to_string());
+    }
+    LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env,
+    }
+}
+
+#[tokio::test]
+async fn boot_creates_a_missing_data_root_before_connecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("missing/nested/data-root");
+    let db_path = root.join("mydia_dev.db");
+    let opts = fresh_install_options(&root, Some(&db_path));
+    assert!(!root.exists());
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .expect("boot creates the missing data root and opens SQLite");
+    assert!(root.is_dir(), "the data root is created before connect");
+    assert!(db_path.exists(), "the SQLite file opens under it");
+    assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// On macOS and Windows the default SQLite file lives under the data root, so
+/// a fresh install opens it only when boot creates the root first.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+async fn boot_creates_the_default_data_root_before_sqlite_connect() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("missing/Library/Application Support/mydia");
+    let opts = fresh_install_options(&root, None);
+    assert!(!root.exists());
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .expect("boot creates the default data root and opens SQLite");
+    assert!(root.is_dir(), "the default data root is created");
+    assert!(root.join("mydia_dev.db").exists());
+    assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
 }
 
 #[tokio::test]

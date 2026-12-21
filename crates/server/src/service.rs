@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use mydia_config::LoadOptions;
 
-use crate::cli::{CliFailure, ServiceCommand};
+use crate::cli::{CliFailure, ServiceCommand, absolute_path};
 
 /// The launchd label (and plist names) of the macOS user agent.
 pub const LAUNCHD_LABEL: &str = "dev.mydia.server";
@@ -59,6 +59,8 @@ pub fn launchd_plist(
     data_dir: &Path,
     config_file: &Path,
 ) -> String {
+    let data_dir = absolute_path(data_dir);
+    let config_file = absolute_path(config_file);
     let logs = data_dir.join("logs");
     let mut plist = String::new();
     plist.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -132,6 +134,8 @@ pub fn service_command_line(
     data_dir: &Path,
     config_file: &Path,
 ) -> Vec<OsString> {
+    let data_dir = absolute_path(data_dir);
+    let config_file = absolute_path(config_file);
     vec![
         executable.as_os_str().to_owned(),
         OsString::from("--data-dir"),
@@ -895,6 +899,90 @@ mod tests {
             ),
             "{plist}"
         );
+    }
+
+    #[test]
+    fn launchd_plist_makes_a_relative_data_root_and_config_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let plist = launchd_plist(
+            LAUNCHD_LABEL,
+            Path::new("/usr/local/bin/mydia"),
+            Path::new("relative/data-root"),
+            Path::new("config/config.yml"),
+        );
+        let data_dir = cwd.join("relative/data-root");
+        let data_dir_xml = xml_escape(&data_dir.to_string_lossy());
+        let config_xml = xml_escape(&cwd.join("config/config.yml").to_string_lossy());
+        assert_eq!(
+            plist
+                .matches(&format!("<string>{data_dir_xml}</string>"))
+                .count(),
+            2,
+            "ProgramArguments and WorkingDirectory: {plist}"
+        );
+        assert!(
+            plist.contains(&format!("<string>{config_xml}</string>")),
+            "{plist}"
+        );
+        let out_log = data_dir.join("logs").join("mydia.out.log");
+        assert!(
+            plist.contains(&format!(
+                "<string>{}</string>",
+                xml_escape(&out_log.to_string_lossy())
+            )),
+            "{plist}"
+        );
+        assert!(
+            !plist.contains("<string>relative/data-root</string>"),
+            "{plist}"
+        );
+        assert!(
+            !plist.contains("<string>config/config.yml</string>"),
+            "{plist}"
+        );
+    }
+
+    #[test]
+    fn windows_command_line_makes_a_relative_data_root_and_config_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let data_dir = cwd.join("relative/data-root");
+        let config = cwd.join("config/config.yml");
+        let command = service_command_line(
+            Path::new("mydia.exe"),
+            Path::new("relative/data-root"),
+            Path::new("config/config.yml"),
+        );
+        assert_eq!(
+            command,
+            vec![
+                OsString::from("mydia.exe"),
+                OsString::from("--data-dir"),
+                data_dir.as_os_str().to_owned(),
+                OsString::from("--config"),
+                config.as_os_str().to_owned(),
+                OsString::from("--windows-service"),
+                OsString::from("serve"),
+            ]
+        );
+        let line = windows_command_line(
+            Path::new("mydia.exe"),
+            Path::new("relative/data-root"),
+            Path::new("config/config.yml"),
+        );
+        let expected = [
+            OsString::from("mydia.exe"),
+            OsString::from("--data-dir"),
+            data_dir.as_os_str().to_owned(),
+            OsString::from("--config"),
+            config.as_os_str().to_owned(),
+            OsString::from("--windows-service"),
+            OsString::from("serve"),
+        ]
+        .iter()
+        .map(|argument| quote_windows_argument(argument))
+        .collect::<Vec<_>>()
+        .join(" ");
+        assert_eq!(line, expected);
     }
 
     #[test]

@@ -357,13 +357,14 @@ async fn user_delete_sweeps_plugin_data_and_allows_the_last_admin() {
 }
 
 /// `--data-dir` is a global option that sets `MYDIA_DATA_DIR` before the
-/// configuration loads: on macOS and Windows the default SQLite file moves
-/// under it; on Linux the relative default stays in the working directory.
+/// configuration loads: boot creates the missing data root before connecting
+/// SQLite. On macOS and Windows the default SQLite file moves under it; on
+/// Linux the relative default stays in the working directory.
 #[test]
 fn data_dir_flag_sets_mydia_data_dir_for_every_subcommand() {
     let dir = TempDir::new().unwrap();
-    let data = dir.path().join("data-root");
-    std::fs::create_dir_all(&data).unwrap();
+    let data = dir.path().join("missing/data-root");
+    assert!(!data.exists());
     let data_arg = data.to_str().unwrap();
 
     let assert = Command::cargo_bin("mydia")
@@ -375,6 +376,10 @@ fn data_dir_flag_sets_mydia_data_dir_for_every_subcommand() {
         .success();
     let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
     assert_eq!(out.trim(), "No users found.");
+    assert!(
+        data.is_dir(),
+        "boot creates a missing --data-dir root: {data:?}"
+    );
 
     #[cfg(any(target_os = "macos", windows))]
     {
