@@ -194,6 +194,11 @@ async fn explicit_franchise_preference_default_and_candidate_layers_win_in_order
                 "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
                  VALUES ('{qp_any}', 'Any', '{TS}', '{TS}')"
             ),
+            format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{}', 'media.default_quality_profile_id', '{qp_any}', 'media', '{TS}', '{TS}')",
+                Uuid::from_u128(0x903)
+            ),
         ];
         execute_all(db, &rows.iter().map(String::as_str).collect::<Vec<_>>()).await;
         let paths = || {

@@ -2,6 +2,10 @@
 
 use crate::standards::QualityStandards;
 
+/// The seeded profile chosen as the first-boot default
+/// (`@seeded_default_profile_name`).
+pub const SEEDED_DEFAULT_PROFILE_NAME: &str = "Any";
+
 /// Definition of a shipped default quality profile.
 #[derive(Debug, Clone)]
 pub struct DefaultProfileSpec {
@@ -28,7 +32,7 @@ fn cam_excluded() -> Vec<String> {
 pub fn default_profiles() -> Vec<DefaultProfileSpec> {
     vec![
         DefaultProfileSpec {
-            name: "Any",
+            name: SEEDED_DEFAULT_PROFILE_NAME,
             upgrades_allowed: true,
             upgrade_until_score: 95,
             description: "Any quality, no size limits. Maximizes availability.",

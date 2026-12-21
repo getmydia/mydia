@@ -9,6 +9,7 @@ mod error;
 mod general;
 mod library_paths;
 mod library_paths_api;
+mod quality_hooks;
 mod settings;
 mod system_hooks;
 
@@ -95,6 +96,14 @@ impl Feature for SettingsFeature {
                 ctx.clock.clone(),
             ));
         services.insert(store)?;
+        let default_profile: Arc<dyn mydia_quality::hooks::DefaultProfileSetting> =
+            Arc::new(quality_hooks::DefaultProfileSettingHook::new(
+                ctx.db.clone(),
+                ctx.config.clone(),
+                ctx.events.clone(),
+                ctx.clock.clone(),
+            ));
+        services.insert(default_profile)?;
         Ok(())
     }
 

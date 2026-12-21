@@ -105,9 +105,7 @@ impl Library {
                 self.events.clone(),
                 self.clock.clone(),
             );
-            if let Ok(id) = service.effective_default_profile_id().await {
-                return id;
-            }
+            return service.effective_default_profile_id();
         }
         None
     }

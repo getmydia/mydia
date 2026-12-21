@@ -4706,6 +4706,7 @@ dependencies = [
  "mydia-events",
  "mydia-http",
  "mydia-library",
+ "mydia-quality",
  "mydia-streaming",
  "mydia-system",
  "sea-orm",

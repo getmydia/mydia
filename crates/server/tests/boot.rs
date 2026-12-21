@@ -207,6 +207,150 @@ async fn boots_on_empty_database_and_installs_baseline() {
 }
 
 #[tokio::test]
+async fn boot_seeds_the_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        let profiles = directory.list_profiles().await.unwrap();
+        let any = profiles
+            .iter()
+            .find(|profile| profile.name == "Any")
+            .unwrap_or_else(|| panic!("{backend:?}: the Any profile is seeded"));
+        assert!(any.is_default, "{backend:?}");
+
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT value, category, description FROM config_settings \
+                 WHERE key = 'media.default_quality_profile_id'",
+            ))
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("{backend:?}: the default profile row exists"));
+        let value: Option<String> = row.try_get_by_index(0).unwrap();
+        assert_eq!(
+            value.as_deref(),
+            Some(any.id.to_string().as_str()),
+            "{backend:?}"
+        );
+        let category: String = row.try_get_by_index(1).unwrap();
+        assert_eq!(category, "media", "{backend:?}");
+        let description: Option<String> = row.try_get_by_index(2).unwrap();
+        assert_eq!(
+            description.as_deref(),
+            Some("Default quality profile for adding media"),
+            "{backend:?}"
+        );
+
+        assert_eq!(directory.default_profile_id(), Some(any.id), "{backend:?}");
+        let default_profile = directory.get_default_profile().await.unwrap().unwrap();
+        assert_eq!(default_profile.id, any.id, "{backend:?}");
+        assert_eq!(default_profile.name, "Any");
+
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// Inserts a `media.default_quality_profile_id` row directly, as an install
+/// that already stored it would have.
+async fn insert_default_quality_profile_setting(db: &TestDb, value: &str) {
+    let row_id = uuid::Uuid::new_v4();
+    db.db()
+        .conn()
+        .execute_unprepared(&format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{row_id}', 'media.default_quality_profile_id', '{value}', 'media', \
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn boot_keeps_an_existing_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let chosen = uuid::Uuid::new_v4();
+        db.db()
+            .conn()
+            .execute_unprepared(&format!(
+                "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                 VALUES ('{chosen}', 'Chosen', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+            .await
+            .unwrap();
+        insert_default_quality_profile_setting(&db, &chosen.to_string()).await;
+        let (server, stop) = start(&db).await;
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        let default_profile = directory.get_default_profile().await.unwrap().unwrap();
+        assert_eq!(default_profile.id, chosen, "{backend:?}");
+        assert_eq!(default_profile.name, "Chosen");
+        let profiles = directory.list_profiles().await.unwrap();
+        assert!(
+            profiles
+                .iter()
+                .filter(|profile| profile.is_default)
+                .all(|profile| profile.id == chosen),
+            "{backend:?}"
+        );
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn boot_does_not_reseed_a_cleared_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        insert_default_quality_profile_setting(&db, "").await;
+        let (server, stop) = start(&db).await;
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        assert_eq!(directory.default_profile_id(), None, "{backend:?}");
+        assert!(
+            directory.get_default_profile().await.unwrap().is_none(),
+            "{backend:?}"
+        );
+        assert!(
+            directory
+                .list_profiles()
+                .await
+                .unwrap()
+                .iter()
+                .all(|profile| !profile.is_default),
+            "{backend:?}"
+        );
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT value FROM config_settings \
+                 WHERE key = 'media.default_quality_profile_id'",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let value: Option<String> = row.try_get_by_index(0).unwrap();
+        assert_eq!(value.as_deref(), Some(""), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
 async fn boots_on_elixir_database_and_adopts_it() {
     for backend in backends() {
         let db = TestDb::empty(backend).await;

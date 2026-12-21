@@ -39,7 +39,7 @@ use crate::languages::ReleaseLanguages;
 use crate::parser::{
     ASSUMED_RESOLUTION, ParsedQuality, effective_resolution, parse_release_quality, quality_score,
 };
-use crate::presets::default_profiles;
+use crate::presets::{SEEDED_DEFAULT_PROFILE_NAME, default_profiles};
 use crate::settings::DEFAULT_QUALITY_PROFILE_ID;
 use crate::sources;
 use crate::standards::{QualityScoreResult, QualityStandards, score_media_file};
@@ -338,8 +338,8 @@ impl QualityService {
 
     /// Reads `media.default_quality_profile_id` from the live config overlay.
     ///
-    /// Only the stored value: no row means "unset" here. See
-    /// [`Self::effective_default_profile_id`] for the first-boot fallback.
+    /// Only the stored value: no row means "unset". Boot seeds the row with
+    /// the `Any` profile on a fresh install (`maybe_seed_default_quality_profile/0`).
     pub fn default_profile_id(&self) -> Option<Uuid> {
         let val = self.config.current().typed(&DEFAULT_QUALITY_PROFILE_ID)?;
         let raw = val.as_str()?.trim();
@@ -349,28 +349,12 @@ impl QualityService {
         Uuid::parse_str(raw).ok()
     }
 
-    /// The default profile as Elixir sees it: the stored setting, or, while
-    /// no setting row exists, the seeded "Any" profile (Elixir's
-    /// `maybe_seed_default_quality_profile` writes that row on first boot).
-    /// A stored empty value means the operator cleared the default.
-    ///
-    /// SIMPLIFIED(quality): Elixir writes the `config_settings` row at boot;
-    /// quality cannot depend on `mydia-settings` (cycle through library), so
-    /// the absent row is read as "Any" instead. A full port seeds the row from
-    /// the settings slice once it can see the profile table.
-    pub async fn effective_default_profile_id(&self) -> Result<Option<Uuid>, QualityError> {
-        let resolved = self
-            .config
-            .current()
-            .resolve_def(&DEFAULT_QUALITY_PROFILE_ID);
-        if resolved.source == mydia_config::Source::Default {
-            let any = quality_profiles::Entity::find()
-                .filter(quality_profiles::Column::Name.eq("Any"))
-                .one(self.db.conn())
-                .await?;
-            return Ok(any.map(|row| row.id.0));
-        }
-        Ok(self.default_profile_id())
+    /// The default profile as Elixir sees it
+    /// (`get_default_quality_profile_id/0`): the stored
+    /// `media.default_quality_profile_id` setting, or `None` when no row
+    /// exists or the operator cleared it (a stored empty value).
+    pub fn effective_default_profile_id(&self) -> Option<Uuid> {
+        self.default_profile_id()
     }
 
     /// Lists all quality profiles ordered by name ascending, with their custom format scores.
@@ -394,7 +378,7 @@ impl QualityService {
                     reject: s.reject,
                 });
         }
-        let default_id = self.effective_default_profile_id().await?;
+        let default_id = self.effective_default_profile_id();
         Ok(rows
             .into_iter()
             .map(|row| {
@@ -415,7 +399,7 @@ impl QualityService {
         Ok(profile_to_view(
             row,
             scores,
-            self.effective_default_profile_id().await?,
+            self.effective_default_profile_id(),
         ))
     }
 
@@ -435,7 +419,7 @@ impl QualityService {
         Ok(Some(profile_to_view(
             row,
             scores,
-            self.effective_default_profile_id().await?,
+            self.effective_default_profile_id(),
         )))
     }
 
@@ -488,7 +472,7 @@ impl QualityService {
         Ok(profile_to_view(
             inserted,
             Vec::new(),
-            self.effective_default_profile_id().await?,
+            self.effective_default_profile_id(),
         ))
     }
 
@@ -565,7 +549,7 @@ impl QualityService {
         Ok(profile_to_view(
             updated,
             scores,
-            self.effective_default_profile_id().await?,
+            self.effective_default_profile_id(),
         ))
     }
 
@@ -669,6 +653,16 @@ impl QualityService {
             }
         }
         Ok(created)
+    }
+
+    /// The seeded "Any" profile's id (`maybe_seed_default_quality_profile/0`'s
+    /// lookup of `@seeded_default_profile_name`).
+    pub async fn seeded_default_profile_id(&self) -> Result<Option<Uuid>, QualityError> {
+        let row = quality_profiles::Entity::find()
+            .filter(quality_profiles::Column::Name.eq(SEEDED_DEFAULT_PROFILE_NAME))
+            .one(self.db.conn())
+            .await?;
+        Ok(row.map(|profile| profile.id.0))
     }
 
     /// Lists every known custom format: built-ins in manifest order (merged with
@@ -1094,7 +1088,7 @@ impl QualityService {
         Ok(profile_to_view(
             profile,
             meaningful,
-            self.effective_default_profile_id().await?,
+            self.effective_default_profile_id(),
         ))
     }
 
@@ -1233,7 +1227,7 @@ impl QualityDirectory for QualityService {
     }
 
     async fn get_default_profile(&self) -> Result<Option<QualityProfileView>, QualityError> {
-        let Some(id) = self.effective_default_profile_id().await? else {
+        let Some(id) = self.effective_default_profile_id() else {
             return Ok(None);
         };
         match Self::get_profile(self, id).await {

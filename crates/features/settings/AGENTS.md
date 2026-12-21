@@ -4,13 +4,13 @@ Feature slice `settings` (package `mydia-settings`), mounted at `/api/v1/setting
 
 ## What it owns
 
-- Depends on the `library` slice (`mydia_library::Library` for file and storage backend checks, `mydia_library::settings::{MOVIES_PATH, TV_PATH}`); `library` depends on no slice.
+- Depends on the `quality` slice (`mydia_quality::settings::DEFAULT_QUALITY_PROFILE_ID` and `mydia_quality::hooks::DefaultProfileSetting`; `quality` depends on no slice) and the `library` slice (`mydia_library::Library` for file and storage backend checks, `mydia_library::settings::{MOVIES_PATH, TV_PATH}`); `library` depends on no slice.
 - Elixir contexts (`[contexts]` in `parity/slices.toml`): `config`, `locale`, `settings`, `time_display`. Individual modules, jobs, routes and config keys mapped to this slice are listed in `PARITY.toml`.
 - Tables (`table:` entries in `PARITY.toml`), one entity each in `src/entities/`: `config_settings`, `library_paths`.
 
 ## Public API
 
-`SettingsFeature` implements `mydia_http::Feature`: `routes()`/`openapi()` are the REST API below, `legacy_routes()`/`legacy_openapi()` the Elixir `/api/v1/config` API, `browser_routes()` the `/admin/config` redirects, `settings()` returns `ui.default_locale` (`src/settings.rs`). `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`SettingsFeature` implements `mydia_http::Feature`: `routes()`/`openapi()` are the REST API below, `legacy_routes()`/`legacy_openapi()` the Elixir `/api/v1/config` API, `browser_routes()` the `/admin/config` redirects, `settings()` returns `ui.default_locale` (`src/settings.rs`). `provide` registers the `LibraryPathDirectory`, `InstallIdStore` and `DefaultProfileSetting` hooks. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 - `library_path_exists(&Db, Uuid) -> Result<bool, SettingsError>`: whether a `library_paths` row has this id (used by `accounts` to check preference references).
 - `LibraryPaths` (`src/library_paths.rs`; `LibraryPaths::new(db, config, events, clock)` or `from_state(&AppState)`), ports `Mydia.Settings.LibraryPaths`, `LibraryPath.changeset/2` and the admin page's checks:
@@ -47,5 +47,6 @@ Feature slice `settings` (package `mydia-settings`), mounted at `/api/v1/setting
 - `crates/server/tests/library_paths_api.rs`: the REST routes (auth gating, shapes, error bodies, OpenAPI paths).
 - The HTTP behaviour (general settings, legacy config API, redirects, boot with an unusable row) is tested in `crates/server/tests/settings_api.rs` on the full app, since it needs `accounts` and every slice's defs; this crate keeps no dev-dependency on other slices.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-settings`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/quality_hooks.rs`: the `DefaultProfileSetting` hook writes the `media.default_quality_profile_id` row only when absent (an empty row stays empty), reloads the config and publishes `settings.config_reloaded`, on both backends.
 - e2e: `web/e2e/settings.spec.ts` (toggling a general setting; adding, editing and deleting a library path in a temp directory).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
