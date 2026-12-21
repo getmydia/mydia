@@ -18,6 +18,7 @@ pub mod jobs_admin;
 pub mod metrics;
 pub mod recorder;
 mod relay;
+pub mod resource_decisions;
 mod service;
 pub mod settings;
 pub mod stats;
@@ -31,6 +32,7 @@ pub use activity::{
 };
 pub use crash_reporter::{CrashReport, CrashReporter, CrashStats};
 pub use health::{HealthAlert, HealthAlerts, HealthAlertsChanged};
+pub use resource_decisions::ResourceDecision;
 pub use service::{System, SystemError};
 pub use tools::{
     ArchiveKind, PinnedArtifact, ToolStatus, ToolsProvisioner, ToolsStatus, apply_lookup,

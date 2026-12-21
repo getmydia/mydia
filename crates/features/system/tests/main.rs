@@ -41,6 +41,9 @@ mod jobs;
 #[path = "jobs_admin.rs"]
 mod jobs_admin;
 
+#[path = "resource_decisions.rs"]
+mod resource_decisions;
+
 #[path = "stats.rs"]
 mod stats;
 

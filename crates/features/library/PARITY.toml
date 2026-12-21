@@ -2776,7 +2776,7 @@ evidence = [
     "mydia-library::integration::repair_jobs::monitoring_repair_restores_disabled_items_skips_reenabled_and_batches",
     "mydia-library::integration::repair_jobs::monitoring_repair_recheck_skips_a_reenable_written_after_selection",
 ]
-notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching, 5s reschedule and a latest-decision recheck inside the same write transaction as the update (row locked on Postgres) so a concurrent operator re-enable is never overwritten. SIMPLIFIED: scans decision events via `System::event_feed` instead of a targeted `resource_id IN` query on `events`, and publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching, 5s reschedule and a latest-decision recheck inside the same write transaction as the update (row locked on Postgres) so a concurrent operator re-enable is never overwritten. SIMPLIFIED: publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
 
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"

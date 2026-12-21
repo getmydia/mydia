@@ -4,14 +4,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::TimeDelta;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_jobs::{
     Job, JobState, Jobs, Outcome, Unique, UniqueField, UniqueStates, Worker, WorkerDef,
 };
-use mydia_system::System;
+use mydia_system::{ResourceDecision, System};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait as _, EntityTrait as _,
     IntoActiveModel as _, QueryFilter as _, QueryOrder as _, Set,
@@ -24,7 +23,8 @@ use crate::Library;
 use crate::entities::media_items;
 
 const DEFAULT_BATCH_SIZE: usize = 100;
-const EVENT_FEED_PAGE_SIZE: u64 = 500;
+/// How many media item ids go into one `resource_id IN (...)` list.
+const ID_CHUNK_SIZE: usize = 200;
 const DECISION_EVENT_TYPES: [&str; 2] = ["media_item.updated", "media_item.monitoring_changed"];
 
 /// `use Oban.Worker, queue: :maintenance, max_attempts: 3, unique: [period: 300,
@@ -94,55 +94,21 @@ pub fn decision(kind: &str, metadata: Option<&Value>) -> Option<Decision> {
     }
 }
 
-// SIMPLIFIED(job:Mydia.Jobs.MonitoringRepair): Elixir queries `events`
-// directly by `resource_type == "media_item"` and `resource_id IN ^chunk`
-// inside the slice. To respect slice boundaries (never reading `system`'s
-// `events` table directly), we scan decision event types through
-// `System::event_feed`. A full port could add a targeted `resource_decisions`
-// query method to `mydia-system`.
-async fn load_latest_decisions(lib: &Library) -> Result<HashMap<Uuid, Decision>, String> {
+/// Decision events for `ids`, newest first (`MonitoringRepair.decision_events_query/1`).
+async fn decision_events(lib: &Library, ids: &[Uuid]) -> Result<Vec<ResourceDecision>, String> {
     let system = System::new(lib.db.clone(), lib.clock.clone());
-    let types: Vec<String> = DECISION_EVENT_TYPES
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-    let settled = lib.clock.now() + TimeDelta::days(1);
-    let mut after = None;
-    let mut latest: HashMap<Uuid, Decision> = HashMap::new();
-
-    loop {
-        let page = system
-            .event_feed(&types, after, settled, EVENT_FEED_PAGE_SIZE)
-            .await
-            .map_err(|e| e.to_string())?;
-        if page.is_empty() {
-            break;
-        }
-        for ev in &page {
-            if ev.resource_type.as_deref() == Some("media_item")
-                && let Some(item_id) = ev.resource_id
-                && let Some(dec) = decision(&ev.kind, ev.metadata.as_ref())
-            {
-                // `event_feed` returns oldest-first by `(inserted_at, id)`, so
-                // overwriting leaves the newest decision per item.
-                latest.insert(item_id, dec);
-            }
-        }
-        let Some(last) = page.last() else {
-            break;
-        };
-        if (page.len() as u64) < EVENT_FEED_PAGE_SIZE {
-            break;
-        }
-        after = Some((last.inserted_at, last.id));
-    }
-    Ok(latest)
+    system
+        .resource_decisions("media_item", ids, &DECISION_EVENT_TYPES)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Latest monitoring decision recorded for `id` (`MonitoringRepair.latest_decision/1`).
 pub async fn latest_decision(lib: &Library, id: Uuid) -> Result<Option<Decision>, String> {
-    let decisions = load_latest_decisions(lib).await?;
-    Ok(decisions.get(&id).copied())
+    let events = decision_events(lib, &[id]).await?;
+    Ok(events
+        .iter()
+        .find_map(|ev| decision(&ev.kind, ev.metadata.as_ref())))
 }
 
 /// IDs of monitored items whose newest recorded decision was a disable, ordered
@@ -151,7 +117,6 @@ pub async fn pending_ids(lib: &Library, limit: usize) -> Result<Vec<Uuid>, Strin
     if limit == 0 {
         return Ok(Vec::new());
     }
-    let decisions = load_latest_decisions(lib).await?;
     let monitored: Vec<Uuid> = media_items::Entity::find()
         .filter(media_items::Column::Monitored.eq(true))
         .order_by_asc(media_items::Column::Id)
@@ -162,11 +127,27 @@ pub async fn pending_ids(lib: &Library, limit: usize) -> Result<Vec<Uuid>, Strin
         .map(|m| m.id.0)
         .collect();
 
-    Ok(monitored
-        .into_iter()
-        .filter(|id| decisions.get(id) == Some(&Decision::Disable))
-        .take(limit)
-        .collect())
+    let mut disabled = Vec::new();
+    for chunk in monitored.chunks(ID_CHUNK_SIZE) {
+        let events = decision_events(lib, chunk).await?;
+        let mut latest: HashMap<Uuid, Decision> = HashMap::new();
+        // Rows are newest first, so the first decision event per item is its
+        // latest (`Enum.find_value/2` over the newest-first group).
+        for ev in events {
+            if let Some(dec) = decision(&ev.kind, ev.metadata.as_ref()) {
+                latest.entry(ev.resource_id).or_insert(dec);
+            }
+        }
+        for id in chunk {
+            if latest.get(id) == Some(&Decision::Disable) {
+                disabled.push(*id);
+                if disabled.len() >= limit {
+                    return Ok(disabled);
+                }
+            }
+        }
+    }
+    Ok(disabled)
 }
 
 /// Outcome of attempting to repair one item.
