@@ -10,8 +10,7 @@
 //! `SIMPLIFIED(health-alerts)`: Elixir's built-in torrent client observations
 //! (`built_in_blocked`, `built_in_low_disk`, and the built-in-client half of
 //! `all_download_clients_down`/`vpn_down`) have no health source here: the
-//! rqbit engine is not ported. A status change of the VPN also re-gathers at
-//! once in Elixir; here the VPN is read on the one-minute tick.
+//! rqbit engine is not ported.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -20,6 +19,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
+use mydia_events::vpn::VpnStatusChanged;
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::services::Services;
 use serde::Serialize;
@@ -372,12 +372,23 @@ impl HealthAlerts {
             return;
         }
         let this = Arc::clone(self);
+        let mut vpn_changes = self
+            .events
+            .get()
+            .map(EventBus::subscribe::<VpnStatusChanged>);
         let handle = tokio::spawn(async move {
             let mut interval = tokio::time::interval(HEALTH_ALERTS_INTERVAL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             interval.tick().await;
             loop {
-                interval.tick().await;
+                let refresh = tokio::select! {
+                    _ = interval.tick() => true,
+                    changed = next_vpn_change(&mut vpn_changes) => changed,
+                };
+                if !refresh {
+                    vpn_changes = None;
+                    continue;
+                }
                 let alerts = this.refresh().await;
                 tracing::debug!(count = alerts.len(), "Re-evaluated fatal health alerts");
             }
@@ -395,6 +406,18 @@ impl HealthAlerts {
         {
             handle.abort();
         }
+    }
+}
+
+async fn next_vpn_change(
+    changes: &mut Option<tokio::sync::broadcast::Receiver<VpnStatusChanged>>,
+) -> bool {
+    match changes {
+        Some(receiver) => match receiver.recv().await {
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => true,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => false,
+        },
+        None => std::future::pending().await,
     }
 }
 

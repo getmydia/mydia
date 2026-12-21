@@ -12,6 +12,7 @@
 pub mod access;
 pub mod activity;
 pub mod tools;
+pub mod vpn;
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;

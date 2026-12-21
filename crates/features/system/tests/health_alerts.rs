@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::{TimeDelta, TimeZone as _, Utc};
 use mydia_core::clock::FixedClock;
+use mydia_events::vpn::VpnStatusChanged;
 use mydia_events::{Audience, EventBus};
 use mydia_http::services::ServicesBuilder;
 use mydia_system::HealthAlerts;
@@ -246,4 +247,28 @@ async fn a_changed_list_is_published_to_admins_and_an_unchanged_one_is_not() {
     clock.advance(TimeDelta::minutes(5));
     alerts.refresh().await;
     assert!(rx.try_recv().expect("cleared").alerts.is_empty());
+}
+
+#[tokio::test]
+async fn a_vpn_status_change_reevaluates_alerts_at_once() {
+    let (sources, clock, alerts) = setup();
+    let bus = EventBus::new(16);
+    alerts.publish_on(bus.clone());
+    alerts.spawn_scheduler();
+    let mut changed = bus.subscribe::<HealthAlertsChanged>();
+
+    sources.vpn.lock().unwrap().down = Some(vpn_observation("The VPN tunnel is down.", false));
+    assert!(alerts.refresh().await.is_empty());
+    clock.advance(TimeDelta::minutes(10));
+
+    bus.publish(VpnStatusChanged);
+
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), changed.recv())
+        .await
+        .expect("re-evaluated without waiting for the one-minute tick")
+        .expect("published the new alert list");
+    assert_eq!(event.alerts.len(), 1);
+    assert_eq!(event.alerts[0].key, "vpn_down");
+    assert_eq!(alerts.current(), event.alerts);
+    alerts.stop_scheduler();
 }
