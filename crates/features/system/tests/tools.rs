@@ -37,6 +37,7 @@ use mydia_system::tools::manifest::{ArchiveKind, PinnedArtifact};
 use mydia_system::tools::provisioner::{ToolStatus, ToolsProvisioner, ToolsStatus};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
@@ -145,6 +146,24 @@ async fn serve(
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     (format!("http://127.0.0.1:{port}"), counters)
+}
+
+/// Serves one raw HTTP/1.1 answer that promises more bytes than it sends,
+/// then closes the connection.
+async fn serve_truncated_download() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = [0_u8; 1024];
+        let _ = socket.read(&mut request).await;
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\n\r\npartial-")
+            .await
+            .unwrap();
+        let _ = socket.shutdown().await;
+    });
+    format!("http://127.0.0.1:{port}/ffmpeg.zip")
 }
 
 async fn load_config(test_db: &TestDb, env: &[(&str, &str)]) -> ConfigHandle {
@@ -332,6 +351,45 @@ async fn downloads_extracts_and_renames_into_the_tools_dir() {
         find_tool_with("ffmpeg", Some(&lookup), &path, None),
         Some(installed)
     );
+}
+
+#[tokio::test]
+async fn partial_download_failure_cleans_temp_and_keeps_existing_tools() {
+    let fixture = Fixture::new().await;
+    let ffmpeg = ToolName::Ffmpeg.binary_name();
+    let ffprobe = ToolName::Ffprobe.binary_name();
+    let tools_dir = fixture.tools_dir();
+    std::fs::create_dir_all(&tools_dir).unwrap();
+    make_executable(&tools_dir.join(ffmpeg), b"old-ffmpeg");
+    let url = serve_truncated_download().await;
+    let manifest = vec![pinned(
+        &[ToolName::Ffprobe],
+        "9.1",
+        url,
+        "0".repeat(64),
+        ArchiveKind::Zip,
+    )];
+    let (_config, provisioner) = fixture.provisioner(manifest, true).await;
+
+    provisioner.retry();
+    let status = wait_until(&provisioner, |status| {
+        tool(status, "ffprobe").state == "failed"
+    })
+    .await;
+    let ffprobe_status = tool(&status, "ffprobe");
+    assert_eq!(ffprobe_status.source, None);
+    assert_eq!(ffprobe_status.path, None);
+    let error = ffprobe_status.error.as_deref().unwrap();
+    assert!(error.contains("download failed"), "{error}");
+    let ffmpeg_status = tool(&status, "ffmpeg");
+    assert_eq!(ffmpeg_status.state, "ready");
+    assert_eq!(ffmpeg_status.source.as_deref(), Some("provisioned"));
+    wait_for_dir(&tools_dir, &[ffmpeg.to_owned()]).await;
+    assert_eq!(
+        std::fs::read(tools_dir.join(ffmpeg)).unwrap(),
+        b"old-ffmpeg"
+    );
+    assert!(!tools_dir.join(ffprobe).exists());
 }
 
 #[tokio::test]

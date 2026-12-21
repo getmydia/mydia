@@ -16,6 +16,7 @@ use mydia_media::{ToolLookup, ToolName, configure_tools, find_tool_with};
 use mydia_net::Client;
 use serde::Serialize;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::archive::{ToolError, extract_tools, verify_sha256};
 use super::manifest::{PinnedArtifact, artifacts_for_current_platform};
@@ -25,6 +26,19 @@ use crate::settings::{
 
 /// A large archive (the Windows build is about 115 MB) gets fifteen minutes.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// Largest pinned archive accepted from the network.
+const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+
+/// Largest total uncompressed size extracted from one pinned archive.
+const MAX_EXTRACTED_BYTES: u64 = 512 * 1024 * 1024;
+
+fn download_temp_path(tools_dir: &Path, index: usize, extension: &str) -> PathBuf {
+    tools_dir.join(format!(
+        ".download-{index}-{}.{extension}",
+        Uuid::new_v4().simple()
+    ))
+}
 
 /// The tools the server resolves, in status order.
 const TOOL_ORDER: [ToolName; 3] = [ToolName::Ffmpeg, ToolName::Ffprobe, ToolName::Fpcalc];
@@ -401,14 +415,9 @@ impl ToolsProvisioner {
         tools: &[ToolName],
         tools_dir: &Path,
     ) -> Result<(), String> {
-        let temp = tools_dir.join(format!(".download-{index}.{}", artifact.kind.extension()));
-        if let Err(error) = tokio::fs::remove_file(&temp).await
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(format!("could not remove a stale download: {error}"));
-        }
+        let temp = download_temp_path(tools_dir, index, artifact.kind.extension());
         if let Err(error) = client
-            .download_to_file(artifact.url, &temp, DOWNLOAD_TIMEOUT)
+            .download_to_file(artifact.url, &temp, DOWNLOAD_TIMEOUT, MAX_DOWNLOAD_BYTES)
             .await
         {
             let _ = tokio::fs::remove_file(&temp).await;
@@ -421,7 +430,13 @@ impl ToolsProvisioner {
         let kind = artifact.kind;
         let result = tokio::task::spawn_blocking(move || -> Result<Vec<ToolName>, ToolError> {
             verify_sha256(&temp_for_verify, expected_sha)?;
-            extract_tools(&temp_for_verify, kind, &wanted, &dir_for_extract)
+            extract_tools(
+                &temp_for_verify,
+                kind,
+                &wanted,
+                &dir_for_extract,
+                MAX_EXTRACTED_BYTES,
+            )
         })
         .await;
         let _ = tokio::fs::remove_file(&temp).await;
