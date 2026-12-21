@@ -12,6 +12,7 @@ pub mod spa;
 use std::future::{Future, IntoFuture as _};
 use std::io;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,6 +62,8 @@ pub enum BootError {
     },
     #[error("cannot listen on {addr}: {source}")]
     Bind { addr: String, source: io::Error },
+    #[error("cannot create data root {}: {source}", path.display())]
+    DataRoot { path: PathBuf, source: io::Error },
     #[error("invalid PHX_IP: {0}")]
     BindIp(String),
     #[error("HTTPS certificate: {0}")]
@@ -217,6 +220,11 @@ pub async fn run_with(
         }
     };
 
+    let data_root = mydia_config::data_root(&opts.env);
+    mydia_config::ensure_data_root(&data_root).map_err(|source| BootError::DataRoot {
+        path: data_root,
+        source,
+    })?;
     let db = connect(&bootstrap.db).await?;
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     // Take the pre-migration backup before any schema work, and never let a

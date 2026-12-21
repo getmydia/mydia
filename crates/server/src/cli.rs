@@ -111,6 +111,13 @@ fn err(args: fmt::Arguments<'_>) {
 async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     let fail = |message: String| CliFailure::Message(message);
     let bootstrap = load_bootstrap(opts).map_err(|e| fail(e.to_string()))?;
+    let data_root = mydia_config::data_root(&opts.env);
+    mydia_config::ensure_data_root(&data_root).map_err(|error| {
+        fail(format!(
+            "cannot create data root {}: {error}",
+            data_root.display()
+        ))
+    })?;
     let db = connect(&bootstrap.db)
         .await
         .map_err(|e| fail(e.to_string()))?;
@@ -228,22 +235,45 @@ fn require_password_length(password: &str) -> Result<(), CliFailure> {
 
 /// Runs one `mydia service` subcommand. Unlike the `user` and `plugin`
 /// commands it does not boot the database, run migrations or hold the data
-/// directory lock: it only resolves the data root and an absolute config path
-/// for the service it registers.
+/// directory lock: it only resolves the data root and config file to absolute
+/// paths for the service it registers, creating a missing data root on
+/// `install`.
 #[allow(
     clippy::needless_pass_by_value,
     reason = "the CLI entry point takes LoadOptions by value, like run_user_command and run_plugin_command"
 )]
 pub fn run_service_command(opts: LoadOptions, command: ServiceCommand) -> Result<(), CliFailure> {
-    let data_root = mydia_config::data_root(&opts.env);
-    let config_file = absolute_config_path(&opts.config_file);
+    let create_data_root =
+        command == ServiceCommand::Install && cfg!(any(target_os = "macos", windows));
+    let (data_root, config_file) = service_paths(&opts, create_data_root)?;
     crate::service::run(&opts, &data_root, &config_file, command)
 }
 
-/// The config path a service launches with: a relative path is made absolute
-/// against the current working directory (whether or not the file exists), so
-/// the service does not depend on its working directory.
-fn absolute_config_path(path: &Path) -> PathBuf {
+/// The absolute data root and config path a service launches with. When
+/// `create_data_root` is set, the data root is created if missing: service
+/// managers do not inherit the invoking working directory, and SQLite cannot
+/// create a missing parent directory.
+fn service_paths(
+    opts: &LoadOptions,
+    create_data_root: bool,
+) -> Result<(PathBuf, PathBuf), CliFailure> {
+    let data_root = absolute_path(&mydia_config::data_root(&opts.env));
+    let config_file = absolute_path(&opts.config_file);
+    if create_data_root {
+        mydia_config::ensure_data_root(&data_root).map_err(|error| {
+            err(format_args!(
+                "✗ cannot create {}: {error}",
+                data_root.display()
+            ));
+            CliFailure::Reported
+        })?;
+    }
+    Ok((data_root, config_file))
+}
+
+/// `path` made absolute against the current working directory (whether or
+/// not it exists), so the service does not depend on its working directory.
+pub(crate) fn absolute_path(path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -580,14 +610,41 @@ mod tests {
     }
 
     #[test]
-    fn service_config_path_is_made_absolute() {
+    fn service_paths_are_absolute_and_install_creates_the_data_root() {
         let cwd = std::env::current_dir().unwrap();
         let absolute = cwd.join("mydia.yml");
-        assert_eq!(absolute_config_path(&absolute), absolute);
+        assert_eq!(absolute_path(&absolute), absolute);
         assert_eq!(
-            absolute_config_path(Path::new("config/config.yml")),
+            absolute_path(Path::new("config/config.yml")),
             cwd.join("config/config.yml")
         );
+
+        // A relative data root and config file become absolute against the cwd.
+        let relative = LoadOptions {
+            config_file: PathBuf::from("config/config.yml"),
+            env: std::collections::HashMap::from([(
+                "MYDIA_DATA_DIR".to_owned(),
+                "relative/data-root".to_owned(),
+            )]),
+        };
+        let (data_root, config_file) = service_paths(&relative, false).unwrap();
+        assert_eq!(data_root, cwd.join("relative/data-root"));
+        assert_eq!(config_file, cwd.join("config/config.yml"));
+
+        // `mydia service install` creates a missing data root.
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing/nested/data-root");
+        assert!(!missing.exists());
+        let opts = LoadOptions {
+            config_file: dir.path().join("config.yml"),
+            env: std::collections::HashMap::from([(
+                "MYDIA_DATA_DIR".to_owned(),
+                missing.display().to_string(),
+            )]),
+        };
+        let (data_root, _) = service_paths(&opts, true).unwrap();
+        assert_eq!(data_root, missing);
+        assert!(data_root.is_dir());
     }
 
     #[test]
