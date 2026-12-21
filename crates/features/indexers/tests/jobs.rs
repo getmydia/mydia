@@ -1906,6 +1906,185 @@ search:
     }
 }
 
+const SEARCH_RANK_HTML: &str = r#"<html><body><table>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title"><a href="/details/1">Matrix 1999 720p WEB-DL x264-CGRP1</a></td>
+  <td class="dl"><a href="/download/1.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">1</td>
+</tr>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title"><a href="/details/2">Matrix 1999 720p WEB-DL x264-CGRP2</a></td>
+  <td class="dl"><a href="/download/2.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">10</td>
+</tr>
+<tr class="row">
+  <td class="cat">10</td>
+  <td class="title"><a href="/details/3">Matrix 1999 720p WEB-DL x264-CGRP3</a></td>
+  <td class="dl"><a href="/download/3.torrent">dl</a></td>
+  <td class="size">1.5 GB</td>
+  <td class="seed">40</td>
+</tr>
+</table></body></html>"#;
+
+#[tokio::test]
+async fn search_all_limits_only_after_merging_full_indexer_sets() {
+    for backend in backends() {
+        let jackett = FakeServer::start(FakeServer::handler(|req| {
+            let limit = req
+                .query_value("limit")
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(usize::MAX);
+            let items: Vec<String> = [
+                ("Matrix 1999 1080p BluRay x264-GRP1", "jackett-1", 5),
+                ("Matrix 1999 1080p BluRay x264-GRP2", "jackett-2", 20),
+                ("Matrix 1999 1080p BluRay x264-GRP3", "jackett-3", 50),
+            ]
+            .into_iter()
+            .take(limit)
+            .map(|(title, guid, seeders)| {
+                format!(
+                    r#"<item>
+  <title>{title}</title>
+  <guid>{guid}</guid>
+  <enclosure url="http://example.test/dl/{guid}.torrent" length="1000"/>
+  <torznab:attr name="category" value="2040"/>
+  <torznab:attr name="seeders" value="{seeders}"/>
+  <torznab:attr name="peers" value="2"/>
+</item>"#
+                )
+            })
+            .collect();
+            common::xml_response(
+                200,
+                format!(
+                    r#"<?xml version="1.0"?>
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>{}</channel></rss>"#,
+                    items.join("")
+                ),
+            )
+        }))
+        .await;
+        let cardigann_server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(200, SEARCH_RANK_HTML)
+        }))
+        .await;
+        let env = common::test_env(backend, &[("ENABLE_CARDIGANN", "true")], "").await;
+        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let definition = format!(
+            r#"---
+id: ranklimits
+name: RankLimits
+description: Cardigann ranking limit test
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - {base}/
+caps:
+  categorymappings:
+    - {{id: "10", cat: "Movies/HD", desc: "HD"}}
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search/{{{{ .Keywords }}}}
+      response:
+        type: html
+  inputs:
+    q: "{{{{ .Keywords }}}}"
+  rows:
+    selector: "table tr.row"
+  fields:
+    category:
+      selector: td.cat
+    title:
+      selector: td.title
+    download:
+      selector: td.dl a
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seed
+"#,
+            base = cardigann_server.base
+        );
+        cardigann_definitions::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            indexer_id: Set("ranklimits".to_owned()),
+            name: Set("RankLimits".to_owned()),
+            description: Set(None),
+            language: Set(Some("en-US".to_owned())),
+            r#type: Set("public".to_owned()),
+            encoding: Set(Some("UTF-8".to_owned())),
+            links: Set(json!({"default": format!("{}/", cardigann_server.base)}).to_string()),
+            capabilities: Set(json!({}).to_string()),
+            definition: Set(definition),
+            schema_version: Set("v11".to_owned()),
+            enabled: Set(true),
+            config: Set(None),
+            last_synced_at: Set(Some(UtcSeconds::new(now))),
+            inserted_at: Set(UtcSeconds::new(now)),
+            updated_at: Set(UtcSeconds::new(now)),
+            health_status: Set(Some("unknown".to_owned())),
+            last_health_check_at: Set(None),
+            last_successful_query_at: Set(None),
+            consecutive_failures: Set(Some(0)),
+            flaresolverr_required: Set(Some(false)),
+            flaresolverr_enabled: Set(Some(false)),
+            active_link: Set(None),
+            link_status: Set(None),
+            in_library: Set(true),
+        }
+        .insert(env.db.db().conn())
+        .await
+        .unwrap();
+        let state = build_state(&env, |_| {});
+        let service = IndexersService::from_state(&state);
+        service
+            .create_indexer(IndexerConfigInput {
+                name: Some("JackettRank".to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(jackett.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        let response = service
+            .search_all(
+                "Matrix",
+                &mydia_indexers::SearchAllOptions {
+                    max_results: 2,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.indexers_searched, 2, "{backend:?}");
+        assert!(response.indexer_errors.is_empty(), "{response:?}");
+        assert_eq!(
+            jackett.last_request().query_value("limit"),
+            Some("100"),
+            "search_all must not pass max_results to adapters as a per-indexer limit"
+        );
+        let titles: Vec<&str> = response.results.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            vec![
+                "Matrix 1999 1080p BluRay x264-GRP3",
+                "Matrix 1999 720p WEB-DL x264-CGRP3",
+            ],
+            "{response:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn retest_paused_prowlarr_indexers_tests_each_and_rereads_paused() {
     for backend in backends() {
