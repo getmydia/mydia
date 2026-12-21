@@ -418,13 +418,15 @@ pub(crate) fn validate(def: &SettingDef, raw: &str) -> Result<Option<Value>, Str
     mydia_config::parse_value(&def.kind, raw)
         .map(Some)
         .map_err(|_| match def.kind {
-            SettingKind::Select(options) => format!(
+            SettingKind::Select(options) | SettingKind::CaseFoldingSelect(options) => format!(
                 "{}: {:?} is not one of {}",
                 def.key,
                 raw,
                 options.join(", ")
             ),
-            SettingKind::Bool => format!("{}: {raw:?} is not a valid :boolean", def.key),
+            SettingKind::Bool | SettingKind::StrictBool => {
+                format!("{}: {raw:?} is not a valid :boolean", def.key)
+            }
             SettingKind::Int => format!("{}: {raw:?} is not a valid :integer", def.key),
             SettingKind::List => format!("{}: {raw:?} is not a valid {{:array, :string}}", def.key),
             SettingKind::String => format!("{}: {raw:?} is not a valid :string", def.key),

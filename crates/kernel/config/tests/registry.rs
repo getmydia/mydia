@@ -133,6 +133,18 @@ fn parse_value_matches_elixir_casts() {
     assert_eq!(parse_value(&SettingKind::Bool, "0"), Ok(json!(false)));
     assert_eq!(parse_value(&SettingKind::Bool, " FALSE "), Ok(json!(false)));
     assert!(parse_value(&SettingKind::Bool, "maybe").is_err());
+    assert_eq!(
+        parse_value(&SettingKind::StrictBool, " TRUE "),
+        Ok(json!(true))
+    );
+    assert_eq!(parse_value(&SettingKind::StrictBool, "1"), Ok(json!(true)));
+    assert_eq!(parse_value(&SettingKind::StrictBool, "0"), Ok(json!(false)));
+    for bad in ["yes", "on", "no", "off", "maybe"] {
+        assert!(
+            parse_value(&SettingKind::StrictBool, bad).is_err(),
+            "{bad:?}"
+        );
+    }
     assert_eq!(parse_value(&SettingKind::Int, "12"), Ok(json!(12)));
     assert!(parse_value(&SettingKind::Int, "12x").is_err());
     assert_eq!(
@@ -145,6 +157,13 @@ fn parse_value_matches_elixir_casts() {
     // Selects compare exact strings: no trimming or case folding.
     assert!(parse_value(&select, " y").is_err());
     assert!(parse_value(&select, "Y").is_err());
+    let folded = SettingKind::CaseFoldingSelect(&["all_started", "any", "selected"]);
+    assert_eq!(
+        parse_value(&folded, " ALL_STARTED "),
+        Ok(json!("all_started"))
+    );
+    assert_eq!(parse_value(&folded, "Selected"), Ok(json!("selected")));
+    assert!(parse_value(&folded, "watched_by").is_err());
     let url_scheme = SettingKind::Select(mydia_config::URL_SCHEMES);
     for ok in ["http", "https"] {
         assert_eq!(parse_value(&url_scheme, ok), Ok(json!(ok)));

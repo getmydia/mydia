@@ -119,11 +119,11 @@ pub(crate) struct SettingRow {
 impl SettingRow {
     fn new(def: &SettingDef, resolved: Resolved) -> Self {
         let (kind, options) = match def.kind {
-            SettingKind::Bool => (KindBody::Bool, None),
+            SettingKind::Bool | SettingKind::StrictBool => (KindBody::Bool, None),
             SettingKind::Int => (KindBody::Int, None),
             SettingKind::String => (KindBody::String, None),
             SettingKind::List => (KindBody::List, None),
-            SettingKind::Select(o) => (
+            SettingKind::Select(o) | SettingKind::CaseFoldingSelect(o) => (
                 KindBody::Select,
                 Some(o.iter().map(|s| (*s).to_owned()).collect()),
             ),

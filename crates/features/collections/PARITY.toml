@@ -6,11 +6,12 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:smart_space.enabled"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_enabled_env_uses_elixirs_strict_boolean",
 ]
-notes = "SIMPLIFIED: the environment value also accepts `yes`/`on` (kernel Bool rule); Elixir stops startup on them. Read by Smart Space (`collections::settings`, stored as `general`)."
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.grace_days"
@@ -30,19 +31,21 @@ notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.unit"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_unit_env_case_folds",
 ]
-notes = "SIMPLIFIED: the environment value is matched case-sensitively; Elixir downcases it first. Read by Smart Space (`collections::settings`, stored as `general`)."
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.watched_by"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_watched_by_env_case_folds",
 ]
-notes = "SIMPLIFIED: the environment value is matched case-sensitively; Elixir downcases it first. Read by Smart Space (`collections::settings`, stored as `general`)."
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
