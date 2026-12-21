@@ -21,10 +21,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use common::{Episode, File, Fixture, Item, TS};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _};
 use mydia_jobs::{Engine, JobState, Jobs, Worker};
 use mydia_library::entities::{media_files, media_segments};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
@@ -33,6 +37,7 @@ use mydia_library::segments::{
     SEGMENT_DETECTION, SEGMENT_DETECTION_SCHEDULER, SegError, SegmentDetectionScheduler,
     SegmentDetectionWorker, SegmentDetector, Span, boundary, consensus, partners, window,
 };
+use mydia_library::{LibraryFeature, player_switch};
 use mydia_media::synth::{self, Synth};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::json;
@@ -318,6 +323,117 @@ async fn scheduler_and_detection_jobs_write_fingerprint_segments() {
         d.analyze_season(show, 1).await.unwrap();
         assert_eq!(stub.calls.load(Ordering::SeqCst), 6);
         assert_eq!(e.segments(ids[0]).await.len(), 1);
+    }
+}
+
+async fn feature_state(e: &Env, jobs: &Jobs) -> AppState {
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: HashMap::new(),
+    };
+    let config = ConfigHandle::new(load(&opts, e.db()).await.unwrap(), opts);
+    let mut builder = ServicesBuilder::default();
+    builder.insert::<Jobs>(Arc::new(jobs.clone())).unwrap();
+    AppState {
+        db: e.db().clone(),
+        config,
+        clock: e.clock.clone(),
+        events: EventBus::new(16),
+        services: builder.build(),
+        settings: Arc::new(SettingsRegistry::default()),
+    }
+}
+
+#[tokio::test]
+async fn player_disabled_skips_segment_cron_workers_and_jobs() {
+    player_switch::set_for_test(false);
+    for backend in backends() {
+        let e = Env::new(backend).await;
+        let jobs = Jobs::new(e.db().clone(), e.clock.clone());
+        let detection = jobs
+            .insert(SEGMENT_DETECTION.new_job(json!({
+                "media_item_id": Uuid::new_v4().to_string(),
+                "season_number": 1,
+            })))
+            .await
+            .unwrap()
+            .job;
+        let scheduler = jobs
+            .insert(SEGMENT_DETECTION_SCHEDULER.new_job(json!({})))
+            .await
+            .unwrap()
+            .job;
+
+        assert!(
+            LibraryFeature
+                .cron()
+                .iter()
+                .all(|entry| entry.worker.name != SEGMENT_DETECTION_SCHEDULER.name),
+            "{backend:?}: the scheduler cron entry must be pruned"
+        );
+        let state = feature_state(&e, &jobs).await;
+        let workers = LibraryFeature.workers(&state);
+        assert!(
+            workers.iter().all(|worker| {
+                let name = worker.def().name;
+                name != SEGMENT_DETECTION.name && name != SEGMENT_DETECTION_SCHEDULER.name
+            }),
+            "{backend:?}: segment workers must not be registered"
+        );
+
+        let engine = Engine::builder(jobs.clone())
+            .workers(workers)
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+        assert!(
+            engine.drain("segments").await.unwrap().is_empty(),
+            "{backend:?}: the segments queue must run nothing"
+        );
+        for id in [detection.id, scheduler.id] {
+            let row = jobs.get(id).await.unwrap().unwrap();
+            assert_eq!(row.state, JobState::Available, "{backend:?}");
+            assert_eq!(row.attempt, 0);
+            assert!(row.attempted_at.is_none());
+        }
+    }
+    player_switch::set_for_test(true);
+}
+
+#[tokio::test]
+async fn player_enabled_registers_and_runs_the_segment_scheduler() {
+    player_switch::set_for_test(true);
+    for backend in backends() {
+        let e = Env::new(backend).await;
+        let jobs = Jobs::new(e.db().clone(), e.clock.clone());
+        assert!(
+            LibraryFeature.cron().iter().any(|entry| {
+                entry.worker.name == SEGMENT_DETECTION_SCHEDULER.name && entry.expr == "*/5 * * * *"
+            }),
+            "{backend:?}: the scheduler cron entry must be registered"
+        );
+        let state = feature_state(&e, &jobs).await;
+        let workers = LibraryFeature.workers(&state);
+        for expected in [SEGMENT_DETECTION.name, SEGMENT_DETECTION_SCHEDULER.name] {
+            assert!(
+                workers.iter().any(|worker| worker.def().name == expected),
+                "{backend:?}: {expected} must be registered"
+            );
+        }
+        let job = jobs
+            .insert(SEGMENT_DETECTION_SCHEDULER.new_job(json!({})))
+            .await
+            .unwrap()
+            .job;
+        let engine = Engine::builder(jobs.clone())
+            .workers(workers)
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+        let ran = engine.drain("segments").await.unwrap();
+        assert_eq!(ran, [(job.id, JobState::Completed)], "{backend:?}");
     }
 }
 
@@ -620,12 +736,9 @@ async fn chapter_markers_resolve_an_episode_on_an_s3_library() {
             &format!("media/f/{id}.mkv"),
             std::fs::read(&source).unwrap(),
         );
-        let library = mydia_library::Library::new(
-            e.db().clone(),
-            e.clock.clone(),
-            mydia_events::EventBus::new(16),
-        )
-        .with_storage_backends(vec![fake.backend("wasabi")]);
+        let library =
+            mydia_library::Library::new(e.db().clone(), e.clock.clone(), EventBus::new(16))
+                .with_storage_backends(vec![fake.backend("wasabi")]);
         let d = SegmentDetector::new(e.db().clone(), e.clock.clone(), Stub::new(true))
             .with_library_paths(Arc::new(MapRoots(HashMap::from([(
                 s3_lib,

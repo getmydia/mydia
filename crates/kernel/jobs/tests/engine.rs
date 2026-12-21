@@ -285,6 +285,34 @@ async fn unknown_workers_are_left_alone() {
 }
 
 #[tokio::test]
+async fn queue_not_run_by_the_engine_leaves_its_jobs_untouched() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let worker = TestWorker::new(OK, |_| Outcome::Ok);
+        let engine = Engine::builder(e.jobs.clone())
+            .workers([worker.clone() as Arc<dyn Worker>])
+            .without_queue("default")
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+        let id = e
+            .jobs
+            .insert(OK.new_job(json!({"x": 1})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        assert!(engine.drain("default").await.unwrap().is_empty());
+        assert_eq!(worker.calls(), 0);
+        let row = e.jobs.get(id).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Available, "{backend:?}");
+        assert_eq!(row.attempt, 0);
+        assert!(row.attempted_at.is_none());
+    }
+}
+
+#[tokio::test]
 async fn unknown_queues_are_left_alone() {
     for backend in backends() {
         let e = env(backend).await;

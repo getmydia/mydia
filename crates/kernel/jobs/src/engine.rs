@@ -120,6 +120,14 @@ impl EngineBuilder {
         self
     }
 
+    /// Drops `queue` from the queues to run (a feature switch's pruned Oban
+    /// queue list, as Elixir's `Mydia.Player.prune_oban_config/2`).
+    #[must_use]
+    pub fn without_queue(mut self, queue: &str) -> Self {
+        self.queues.retain(|(q, _)| q.as_str() != queue);
+        self
+    }
+
     /// The node name written to `attempted_by` (default: the host name, as
     /// Oban's `Config.node_name/0` outside a distributed node).
     #[must_use]
@@ -330,14 +338,17 @@ impl Engine {
 
     /// Fetches as many available jobs of `queue` as its concurrency allows,
     /// runs them concurrently and waits for them; returns each job's state
-    /// afterwards.
+    /// afterwards. A queue this engine does not run runs nothing.
     pub async fn run_once(&self, queue: &str) -> Result<Vec<(i64, JobState)>, JobsError> {
-        let limit = self
+        let Some(limit) = self
             .inner
             .queues
             .iter()
             .find(|(q, _)| q == queue)
-            .map_or(1, |(_, n)| *n);
+            .map(|(_, n)| *n)
+        else {
+            return Ok(Vec::new());
+        };
         let attempted_by = self.inner.attempted_by(&uuid::Uuid::new_v4().to_string());
         let jobs = fetch(&self.inner, queue, limit, &attempted_by).await?;
         let mut set = JoinSet::new();
