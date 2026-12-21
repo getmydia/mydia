@@ -1,17 +1,28 @@
 //! Generated trickplay files (`ThumbnailController`) and the display titles
 //! of media files, for slices that hold file ids in their own rows.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use mydia_core::auth::Principal;
 use mydia_db::types::{DbUuid, UtcSeconds};
-use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, QueryOrder as _, Set,
+};
 use uuid::Uuid;
 
 use crate::entities::{episodes, media_files, media_items};
-use crate::{Library, LibraryError, PlayableFile};
+use crate::{Library, LibraryError, PlayableFile, library_type_compatible};
+
+/// One changeset error (`Ecto.Changeset.add_error/4`).
+fn add_error(
+    errors: &mut BTreeMap<&'static str, Vec<String>>,
+    field: &'static str,
+    message: String,
+) {
+    errors.entry(field).or_default().push(message);
+}
 
 /// Which generated file of a media file (`GeneratedMedia` content types).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,46 +189,130 @@ impl Library {
     }
 
     /// Stores what the `ThumbnailGeneration` job generated for file `id`,
-    /// with `generated_at` and `updated_at` set to now. A file that is gone
-    /// is [`LibraryError::NotFound`].
-    // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a plain column update;
-    // Elixir goes through `MediaFile.changeset/2` (which rejects rows that
-    // fail its validations, e.g. a TV-library file without an episode or a
-    // library-type mismatch, so the job errors there) and
-    // `EpisodeLinks.ensure_episode_link/1`. A full port re-runs those
-    // validations and the episode-link upkeep.
+    /// with `generated_at` and `updated_at` set to now, after
+    /// `MediaFile.changeset/2`'s validations for the row pass and with
+    /// `EpisodeLinks.ensure_episode_link/1` keeping the file's join row. A
+    /// file that is gone is [`LibraryError::NotFound`]; a row the changeset
+    /// rejects is [`LibraryError::Invalid`].
     pub async fn record_generated_media(
         &self,
         id: Uuid,
         update: &GeneratedMediaUpdate,
     ) -> Result<(), LibraryError> {
-        let now = UtcSeconds::new(self.clock.now());
-        let mut stmt = media_files::Entity::update_many()
-            .col_expr(
-                media_files::Column::CoverBlob,
-                Expr::value(update.cover_blob.clone()),
-            )
-            .col_expr(media_files::Column::GeneratedAt, Expr::value(now))
-            .col_expr(media_files::Column::UpdatedAt, Expr::value(now));
-        if let Some((sprite, vtt)) = &update.sprite {
-            stmt = stmt
-                .col_expr(media_files::Column::SpriteBlob, Expr::value(sprite.clone()))
-                .col_expr(media_files::Column::VttBlob, Expr::value(vtt.clone()));
-        }
-        if let Some(preview) = &update.preview_blob {
-            stmt = stmt.col_expr(
-                media_files::Column::PreviewBlob,
-                Expr::value(preview.clone()),
-            );
-        }
-        let result = stmt
-            .filter(media_files::Column::Id.eq(DbUuid(id)))
-            .exec(self.db.conn())
-            .await?;
-        if result.rows_affected == 0 {
+        let Some(row) = media_files::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+        else {
             return Err(LibraryError::NotFound);
-        }
+        };
+        self.validate_generated_media_update(&row).await?;
+        let now = UtcSeconds::new(self.clock.now());
+        let cover_blob = update.cover_blob.clone();
+        let sprite = update.sprite.clone();
+        let preview_blob = update.preview_blob.clone();
+        self.db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut model = row.into_active_model();
+                    model.cover_blob = Set(Some(cover_blob));
+                    model.generated_at = Set(Some(now));
+                    model.updated_at = Set(now);
+                    if let Some((sprite, vtt)) = sprite {
+                        model.sprite_blob = Set(Some(sprite));
+                        model.vtt_blob = Set(Some(vtt));
+                    }
+                    if let Some(preview_blob) = preview_blob {
+                        model.preview_blob = Set(Some(preview_blob));
+                    }
+                    let saved = model.update(txn).await?;
+                    if let Some(episode) = saved.episode_id {
+                        crate::episode_links::ensure_episode_link(txn, saved.id, episode, now)
+                            .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
         Ok(())
+    }
+
+    /// `MediaFile.changeset/2`'s validations for a generated-media update.
+    /// Elixir applies the changeset to the whole row; these attrs write none
+    /// of `media_item_id`, `episode_id`, `extra_kind`, `size` or `bitrate`,
+    /// so `validate_tv_file_has_episode/1` and `validate_number/2` (which run
+    /// only on written fields) do not fire. Errors are `field: message`,
+    /// joined like Elixir's `format_changeset_errors/1`.
+    async fn validate_generated_media_update(
+        &self,
+        row: &media_files::Model,
+    ) -> Result<(), LibraryError> {
+        let mut errors: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+        if row.relative_path.as_deref().is_none_or(str::is_empty) {
+            add_error(&mut errors, "relative_path", "can't be blank".to_owned());
+        }
+        if row.library_path_id.is_none() {
+            add_error(&mut errors, "library_path_id", "can't be blank".to_owned());
+        }
+        match (row.media_item_id, row.episode_id) {
+            (None, None) => add_error(
+                &mut errors,
+                "media_item_id",
+                "either media_item_id or episode_id must be set".to_owned(),
+            ),
+            (Some(_), Some(_)) => add_error(
+                &mut errors,
+                "media_item_id",
+                "cannot set both media_item_id and episode_id".to_owned(),
+            ),
+            _ => {}
+        }
+        if let Some(library_path_id) = row.library_path_id
+            && (row.media_item_id.is_some() || row.episode_id.is_some())
+            && let Some(library_path) = self.path_get(&library_path_id.0.to_string()).await?
+        {
+            let media_item_type = match row.media_item_id {
+                Some(item_id) => media_items::Entity::find_by_id(item_id)
+                    .one(self.db.conn())
+                    .await?
+                    .map(|item| item.r#type),
+                None => None,
+            };
+            if !library_type_compatible(
+                &library_path.r#type,
+                media_item_type.as_deref(),
+                row.episode_id.is_some(),
+            ) {
+                if row.media_item_id.is_some() && library_path.r#type == "series" {
+                    add_error(
+                        &mut errors,
+                        "media_item_id",
+                        format!(
+                            "cannot add movies to a library path configured for TV series only (path: {})",
+                            library_path.path
+                        ),
+                    );
+                } else if row.episode_id.is_some() && library_path.r#type == "movies" {
+                    add_error(
+                        &mut errors,
+                        "episode_id",
+                        format!(
+                            "cannot add TV episodes to a library path configured for movies only (path: {})",
+                            library_path.path
+                        ),
+                    );
+                }
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            let text = errors
+                .iter()
+                .map(|(field, messages)| format!("{field}: {}", messages.join(", ")))
+                .collect::<Vec<_>>()
+                .join("; ");
+            Err(LibraryError::Invalid(text))
+        }
     }
 
     /// Titles for media files, unrestricted (the caller is an admin view).
