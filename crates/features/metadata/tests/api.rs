@@ -27,6 +27,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_metadata::MetadataFeature;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -84,8 +85,63 @@ struct Env {
     fake: Arc<Fake>,
 }
 
+#[derive(Default)]
+struct FakePaths {
+    paths: Mutex<Vec<LibraryPathData>>,
+}
+
+#[async_trait]
+impl LibraryPathDirectory for FakePaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.paths.lock().unwrap().clone())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned())
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|p| {
+                let id = Uuid::parse_str(&p.id).ok()?;
+                ids.contains(&id).then(|| (id, p.path.clone()))
+            })
+            .collect())
+    }
+}
+
+fn library_path(source: Option<&str>) -> LibraryPathData {
+    LibraryPathData {
+        id: Uuid::new_v4().to_string(),
+        path: "/tv".to_owned(),
+        r#type: "series".to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: false,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: source.map(str::to_owned),
+    }
+}
+
 impl Env {
     async fn new(db: TestDb) -> Env {
+        Env::with_paths(db, None).await
+    }
+
+    async fn with_paths(db: TestDb, paths: Option<Arc<dyn LibraryPathDirectory>>) -> Env {
         let relay = FakeRelay::start().await;
         let config = config(&db, Some(&relay), &[]).await;
         let clock = Arc::new(FixedClock::new(now()));
@@ -104,6 +160,9 @@ impl Env {
                 &mut services,
             )
             .unwrap();
+        if let Some(paths) = paths {
+            services.insert::<dyn LibraryPathDirectory>(paths).unwrap();
+        }
         let state = AppState {
             db: db.db().clone(),
             events,
@@ -642,6 +701,69 @@ async fn details_filters_titles_outside_the_callers_restrictions() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn details_resolves_a_tmdb_show_through_the_derived_tv_source() {
+    for backend in backends() {
+        // Default derivation is TVDB: the TMDB show resolves through its
+        // TVDB cross-reference and returns the TVDB metadata.
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let details = env
+            .get("/api/v1/metadata/details/tmdb:1396?type=tv_show", &who)
+            .await;
+        assert_eq!(details["provider"], "tvdb", "{backend:?}");
+        assert_eq!(details["provider_id"], "81189", "{backend:?}");
+        assert_eq!(details["title"], "Breaking Bad", "{backend:?}");
+        assert_eq!(
+            details["genres"],
+            json!(["Drama", "Thriller"]),
+            "{backend:?}"
+        );
+        assert_eq!(
+            env.relay.hits("/tvdb/series/81189/extended").len(),
+            1,
+            "{backend:?}"
+        );
+
+        // A :tmdb derivation returns the TMDB metadata with no TVDB lookup.
+        let paths = FakePaths::default();
+        paths.paths.lock().unwrap().push(library_path(Some("tmdb")));
+        let env = Env::with_paths(TestDb::migrated(backend).await, Some(Arc::new(paths))).await;
+        let who = env.user(Restrictions::default()).await;
+        let details = env
+            .get("/api/v1/metadata/details/tmdb:1396?type=tv_show", &who)
+            .await;
+        assert_eq!(details["provider"], "tmdb", "{backend:?}");
+        assert_eq!(details["provider_id"], "1396", "{backend:?}");
+        assert_eq!(details["title"], "Breaking Bad", "{backend:?}");
+        assert!(
+            env.relay.hits("/tvdb/series/81189/extended").is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn details_resolves_a_tmdb_show_by_tvdb_title_search_without_a_cross_reference() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let mut body: Value =
+        serde_json::from_str(include_str!("fixtures/relay/tmdb/tv/shows/1396.json")).unwrap();
+    body["id"] = json!(1397);
+    body["external_ids"] = json!({"imdb_id": "tt0903747"});
+    env.relay.answer("/tmdb/tv/shows/1397", body);
+    let who = env.user(Restrictions::default()).await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:1397?type=tv_show", &who)
+        .await;
+    assert_eq!(details["provider"], "tvdb");
+    assert_eq!(details["provider_id"], "81189");
+    assert_eq!(details["title"], "Breaking Bad");
+    let search = env.relay.hits("/tvdb/search");
+    assert_eq!(search.len(), 1);
+    assert_eq!(search[0].param("query"), Some("Breaking Bad"));
+    assert_eq!(search[0].param("year"), Some("2008"));
 }
 
 #[tokio::test]

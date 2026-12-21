@@ -547,7 +547,10 @@ fn parse_ref(s: &str) -> Result<Ref, ApiError> {
 }
 
 /// Full metadata of a title (`tmdb:603`, `tvdb:81189`): cast, crew,
-/// videos, seasons. A title outside the caller's restrictions is 404.
+/// videos, seasons. A TMDB show resolves through the libraries' derived TV
+/// metadata source (TVDB by default, as `Media.Add.resolve_tvdb_metadata/2`),
+/// falling back to TMDB metadata. A title outside the caller's restrictions
+/// is 404.
 #[utoipa::path(
     get,
     path = "/details/{ref}",
@@ -575,7 +578,17 @@ pub(crate) async fn details(
         append_to_response: Some(default_append_to_response(kind)),
         ..FetchOptions::default()
     };
-    let meta = Metadata::from_state(&state).fetch(r, &opts).await?;
+    let metadata = Metadata::from_state(&state);
+    let mut meta = metadata.fetch(r, &opts).await?;
+    if kind == MediaKind::TvShow && r.provider == Provider::Tmdb {
+        let library = Library::from_state(&state);
+        if library.derive_tv_metadata_source().await.as_deref() != Some("tmdb") {
+            let lookup = crate::lookup::MetadataLookupImpl::new(metadata, library);
+            if let Some(tvdb) = crate::add::resolve_tvdb_metadata(&lookup, &meta).await {
+                meta = tvdb;
+            }
+        }
+    }
     if !p.restrictions.is_unrestricted() {
         let category = classify(
             meta.media_type,

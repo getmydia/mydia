@@ -232,7 +232,7 @@ async fn resolve_tv_from_tmdb(
         let explicit_tvdb = if cross_referenced_tvdb(&metadata).is_some() {
             None
         } else {
-            lookup_tvdb_id(lookup, &metadata).await
+            search_tvdb_id(lookup, &metadata.title, metadata.year).await
         };
         return Ok(ResolvedAttrs {
             metadata,
@@ -247,7 +247,7 @@ async fn resolve_tv_from_tmdb(
     let initial = fetch(lookup, reference, MediaKind::TvShow, false).await?;
     let candidate = match cross_referenced_tvdb(&initial) {
         Some(id) => Some(id),
-        None => lookup_tvdb_id(lookup, &initial).await,
+        None => search_tvdb_id(lookup, &initial.title, initial.year).await,
     };
     if let Some(tvdb_id) = candidate
         && let Ok(metadata) = fetch(
@@ -301,14 +301,45 @@ fn cross_referenced_tvdb(meta: &ProviderMetadata) -> Option<i32> {
     meta.tvdb_id.filter(|id| *id > 0)
 }
 
+/// `Add.resolve_tvdb_metadata/2`: a TMDB show's TVDB metadata through
+/// TMDB's `external_ids.tvdb` cross-reference first and otherwise a TVDB
+/// title/year search; `None` when TVDB cannot provide the show.
+pub(crate) async fn resolve_tvdb_metadata(
+    lookup: &dyn MetadataLookup,
+    tmdb: &MediaMetadata,
+) -> Option<MediaMetadata> {
+    let tvdb_id = match cross_referenced_tvdb_from_metadata(tmdb) {
+        Some(id) => Some(id),
+        None => search_tvdb_id(lookup, tmdb.title.as_deref().unwrap_or_default(), tmdb.year).await,
+    }?;
+    let fetched = fetch(
+        lookup,
+        Ref::tvdb(i64::from(tvdb_id)),
+        MediaKind::TvShow,
+        false,
+    )
+    .await
+    .ok()?;
+    serde_json::from_str(fetched.metadata_json.as_deref()?).ok()
+}
+
+fn cross_referenced_tvdb_from_metadata(meta: &MediaMetadata) -> Option<i32> {
+    let id = meta.external_ids.as_ref()?.tvdb?;
+    i32::try_from(id).ok().filter(|id| *id > 0)
+}
+
 /// `Add.lookup_and_add_tvdb_id/2`: the first TVDB title/year search hit's id.
-async fn lookup_tvdb_id(lookup: &dyn MetadataLookup, meta: &ProviderMetadata) -> Option<i32> {
-    let title = meta.title.trim();
+async fn search_tvdb_id(
+    lookup: &dyn MetadataLookup,
+    title: &str,
+    year: Option<i32>,
+) -> Option<i32> {
+    let title = title.trim();
     if title.is_empty() {
         return None;
     }
     let results = lookup
-        .search_add("tvdb", MediaKind::TvShow.as_str(), title, meta.year)
+        .search_add("tvdb", MediaKind::TvShow.as_str(), title, year)
         .await
         .ok()?;
     let first = results.first()?;
