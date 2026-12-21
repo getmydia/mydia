@@ -346,8 +346,11 @@ id = "integration:download_client:debrid"
 status = "ported"
 evidence = [
     "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
+    "mydia-downloads::integration::adapters::debrid_provider_requests_are_rate_limited_per_token",
+    "mydia-downloads::integration::debrid::debrid_fetch_streams_a_ready_job_into_staging_and_completes_into_import",
+    "mydia-downloads::integration::debrid::torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_time",
 ]
-notes = "SIMPLIFIED: credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "Provider credential checks, magnet/file submission, polling/status synthesis, URL resolution and removal are ported for all four providers. A ready provider job persists `metadata[\"debrid_urls\"]` (`{\"url\", \"resolved_at\"}` entries for RD/AD/PM and tokenless `{\"provider\":\"torbox\",\"torrent_id\",\"file_id\"}` descriptors materialized with the API token at fetch time), claims the local fetcher that validates URLs (HTTPS, no private/link-local hosts unless the provider base is local), streams into `<download_directory>/<download_id>` with `.part` Range resume and retries, and writes `save_path` without `completed_at`; poll synthesis maps the ready job to `downloading` from `bytes_pulled`, `queued` before the claim and `completed` with `save_path` once finalized for `DownloadMonitor`'s import flow. Provider requests and URL resolution use a per-token sliding-window rate limiter (RD 250/min, AD 600/min, PM 30/min, TB 300/min)."
 
 [[entry]]
 id = "integration:download_client:debrid.all_debrid"
@@ -355,7 +358,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "Provider API calls and URL resolution are ported and tested for all four providers; the shared debrid local fetcher, `debrid_urls` persistence, ready-to-local-completed status synthesis and per-token rate limiter are ported."
 
 [[entry]]
 id = "integration:download_client:debrid.premiumize"
@@ -363,7 +366,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "Provider API calls and URL resolution are ported and tested for all four providers; the shared debrid local fetcher, `debrid_urls` persistence, ready-to-local-completed status synthesis and per-token rate limiter are ported."
 
 [[entry]]
 id = "integration:download_client:debrid.real_debrid"
@@ -371,7 +374,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "Provider API calls and URL resolution are ported and tested for all four providers; the shared debrid local fetcher, `debrid_urls` persistence, ready-to-local-completed status synthesis and per-token rate limiter are ported."
 
 [[entry]]
 id = "integration:download_client:debrid.tor_box"
@@ -379,7 +382,7 @@ status = "ported"
 evidence = [
     "mydia-downloads::integration::adapters::debrid_adapter_supports_all_four_providers",
 ]
-notes = "SIMPLIFIED: provider API calls are ported and tested (credential checks, magnet/file submission, polling/status synthesis and removal for all four providers); the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
+notes = "Provider API calls and descriptor URL resolution are ported and tested for all four providers; the shared debrid local fetcher materializes TorBox descriptors at fetch time, persists tokenless `debrid_urls`, synthesizes ready-to-local-completed status and uses the per-token rate limiter."
 
 [[entry]]
 id = "integration:download_client:nzbget"

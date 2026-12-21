@@ -50,6 +50,8 @@ pub struct Downloads {
     pub(crate) health: Arc<Mutex<HashMap<String, CachedHealth>>>,
     pub(crate) status_cache: Arc<Mutex<HashMap<String, CachedClientStatuses>>>,
     pub(crate) seedbox: Arc<crate::seedbox::SeedboxState>,
+    pub(crate) debrid: Arc<crate::clients::debrid::DebridState>,
+    pub(crate) debrid_startup_jitter_max: Duration,
     pub(crate) status_wait: Duration,
     pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
     /// Library roots for re-match destination resolution (`TargetResolver`);
@@ -69,6 +71,8 @@ impl Downloads {
             health: Arc::default(),
             status_cache: Arc::default(),
             seedbox: Arc::default(),
+            debrid: Arc::default(),
+            debrid_startup_jitter_max: Duration::ZERO,
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             health_scheduler: Arc::default(),
             library_paths: None,
@@ -80,6 +84,14 @@ impl Downloads {
     #[must_use]
     pub fn with_client_status_wait(mut self, wait: Duration) -> Self {
         self.status_wait = wait;
+        self
+    }
+
+    /// Spread post-restart debrid fetches across this window (Elixir
+    /// `Fetcher.@startup_jitter_max_ms`); tests keep it zero.
+    #[must_use]
+    pub(crate) fn with_debrid_startup_jitter(mut self, max: Duration) -> Self {
+        self.debrid_startup_jitter_max = max;
         self
     }
 
@@ -106,6 +118,8 @@ impl Downloads {
                 health: Arc::default(),
                 status_cache: Arc::default(),
                 seedbox: Arc::default(),
+                debrid: Arc::default(),
+                debrid_startup_jitter_max: Duration::ZERO,
                 status_wait: DEFAULT_CLIENT_STATUS_WAIT,
                 health_scheduler: Arc::default(),
                 library_paths: state.services.get::<dyn LibraryPathDirectory>(),

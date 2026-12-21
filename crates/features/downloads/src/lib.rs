@@ -109,12 +109,15 @@ impl Feature for DownloadsFeature {
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let activity: Arc<dyn DownloadActivity> = Arc::new(DownloadsActivity::new(ctx.db.clone()));
         services.insert(activity)?;
-        let downloads = Arc::new(Downloads::new(
-            ctx.db.clone(),
-            ctx.config.clone(),
-            ctx.clock.clone(),
-            ctx.events.clone(),
-        ));
+        let downloads = Arc::new(
+            Downloads::new(
+                ctx.db.clone(),
+                ctx.config.clone(),
+                ctx.clock.clone(),
+                ctx.events.clone(),
+            )
+            .with_debrid_startup_jitter(std::time::Duration::from_secs(30)),
+        );
         let importer: Arc<dyn DownloadImporter> =
             Arc::new(DownloadsImporter::new((*downloads).clone()));
         services.insert(importer)?;

@@ -280,6 +280,13 @@ impl DownloadImporter for DownloadsImporter {
         let status = adapter
             .get_status(&config.adapter_config(), client_id)
             .await;
+        let record_save_path = download
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("save_path"))
+            .and_then(Value::as_str)
+            .filter(|path| !path.is_empty());
+        let fallback_path = save_path.or(record_save_path);
         match status {
             Ok(status) => {
                 let candidate_paths = mapped_status_paths(&status);
@@ -288,7 +295,9 @@ impl DownloadImporter for DownloadsImporter {
                         download_id = %download.id,
                         "No save_path in client status"
                     );
-                    return self.fallback_save_path(download, save_path, &config).await;
+                    return self
+                        .fallback_save_path(download, fallback_path, &config)
+                        .await;
                 };
                 if status.files.as_ref().is_some_and(|f| !f.is_empty()) {
                     let mapped: Vec<String> = self.mapped_paths(candidate_paths).await;
@@ -339,7 +348,8 @@ impl DownloadImporter for DownloadsImporter {
                             error = %error.encode(),
                             "Client status path listing failed, trying save_path fallback"
                         );
-                        self.fallback_save_path(download, save_path, &config).await
+                        self.fallback_save_path(download, fallback_path, &config)
+                            .await
                     }
                 }
             }
@@ -350,7 +360,8 @@ impl DownloadImporter for DownloadsImporter {
                     "Client query failed, trying save_path fallback"
                 );
                 let _ = error;
-                self.fallback_save_path(download, save_path, &config).await
+                self.fallback_save_path(download, fallback_path, &config)
+                    .await
             }
         }
     }

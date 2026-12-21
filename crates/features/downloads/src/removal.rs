@@ -180,6 +180,9 @@ impl Downloads {
             );
             return Ok(());
         };
+        if config.client_type == crate::model::ClientType::Debrid {
+            self.debrid.cancel(download.id.0);
+        }
         match adapter
             .remove_torrent(
                 &config.adapter_config(),

@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::get;
 use mydia_net::{Client, NetError};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -217,4 +217,57 @@ async fn mid_stream_error_removes_the_partial_destination() {
         .unwrap_err();
     assert!(matches!(err, NetError::Request(_)), "{err:?}");
     assert!(!dest.exists());
+}
+
+#[tokio::test]
+async fn resume_appends_a_partial_response_and_returns_the_total() {
+    let router = Router::new().route(
+        "/file",
+        get(|headers: HeaderMap| async move {
+            let range = headers
+                .get(header::RANGE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("");
+            assert_eq!(range, "bytes=5-");
+            (StatusCode::PARTIAL_CONTENT, " world")
+        }),
+    );
+    let port = serve(router).await;
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("file.part");
+    std::fs::write(&dest, b"hello").unwrap();
+    let total = Client::direct()
+        .download_to_file_resume(
+            &format!("http://127.0.0.1:{port}/file"),
+            &dest,
+            5,
+            TIMEOUT,
+            MAX_BYTES,
+        )
+        .await
+        .unwrap();
+    assert_eq!(total, 11);
+    assert_eq!(std::fs::read(&dest).unwrap(), b"hello world");
+}
+
+#[tokio::test]
+async fn resume_restarts_when_a_server_ignores_the_range() {
+    let port =
+        serve(Router::new().route("/file", get(|| async { (StatusCode::OK, "new full body") })))
+            .await;
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("file.part");
+    std::fs::write(&dest, b"a much longer stale body").unwrap();
+    let total = Client::direct()
+        .download_to_file_resume(
+            &format!("http://127.0.0.1:{port}/file"),
+            &dest,
+            5,
+            TIMEOUT,
+            MAX_BYTES,
+        )
+        .await
+        .unwrap();
+    assert_eq!(total, 13);
+    assert_eq!(std::fs::read(&dest).unwrap(), b"new full body");
 }

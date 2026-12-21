@@ -87,6 +87,7 @@ enum ClientState {
 
 enum PollOutcome {
     Reachable(HashMap<String, DownloadStatus>),
+    Debrid(Vec<crate::clients::debrid::ProviderJob>),
     Error(crate::clients::ClientError),
     TimedOut,
     Unreachable,
@@ -702,6 +703,23 @@ impl Downloads {
                 let Ok(_permit) = permits.acquire_owned().await else {
                     return (name, PollOutcome::Unreachable);
                 };
+                if client_type == ClientType::Debrid {
+                    let call =
+                        crate::clients::debrid::list_provider_jobs(&adapter_config, &tracked_ids);
+                    let outcome = if bounded {
+                        match tokio::time::timeout(wait, call).await {
+                            Ok(Ok(jobs)) => PollOutcome::Debrid(jobs),
+                            Ok(Err(error)) => PollOutcome::Error(error),
+                            Err(_elapsed) => PollOutcome::TimedOut,
+                        }
+                    } else {
+                        match call.await {
+                            Ok(jobs) => PollOutcome::Debrid(jobs),
+                            Err(error) => PollOutcome::Error(error),
+                        }
+                    };
+                    return (name, outcome);
+                }
                 let adapter = adapter_for(client_type);
                 let options = ListOptions {
                     tracked_ids,
@@ -744,6 +762,19 @@ impl Downloads {
                     if let Some(config) = configs.iter().find(|config| config.name == name) {
                         self.apply_remote_fetch(config, &mut torrents, downloads);
                     }
+                    let fetched_at = self.now();
+                    self.cache_client_statuses(&name, &torrents, fetched_at);
+                    results.insert(name, ClientPoll::Reachable(torrents));
+                }
+                Some(PollOutcome::Debrid(jobs)) => {
+                    let Some(config) = configs.iter().find(|config| config.name == name) else {
+                        results.insert(name, ClientPoll::Unreachable);
+                        continue;
+                    };
+                    let mut torrents =
+                        crate::clients::debrid::apply_debrid_fetch(self, config, &jobs, downloads)
+                            .await;
+                    self.apply_remote_fetch(config, &mut torrents, downloads);
                     let fetched_at = self.now();
                     self.cache_client_statuses(&name, &torrents, fetched_at);
                     results.insert(name, ClientPoll::Reachable(torrents));

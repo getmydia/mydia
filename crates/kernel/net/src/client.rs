@@ -387,6 +387,55 @@ impl Client {
         result
     }
 
+    /// `GET url` into `dest`, resuming at `offset` bytes when positive: sends
+    /// `Range: bytes={offset}-` and appends a 206 answer to `dest`; a 200
+    /// answer restarts from byte 0, replacing `dest`. Returns the total bytes
+    /// now in `dest`. A non-2xx answer leaves `dest` untouched; a failure
+    /// while streaming leaves the bytes already written for a later resume.
+    /// `max_bytes` caps the total file size.
+    pub async fn download_to_file_resume(
+        &self,
+        url: &str,
+        dest: &Path,
+        offset: u64,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<u64, NetError> {
+        let url = self.url(url)?;
+        let inner = self.clients().inner.clone();
+        let mut builder = inner.get(url).timeout(timeout);
+        if offset > 0 {
+            builder = builder.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+        }
+        let mut response = self.send(builder).await?;
+        let status = response.status();
+        let resuming = offset > 0 && status.as_u16() == 206;
+        if !resuming && !status.is_success() {
+            return Err(NetError::Status(status.as_u16()));
+        }
+        let base_total = if resuming { offset } else { 0 };
+        if let Some(length) = response.content_length()
+            && base_total.saturating_add(length) > max_bytes as u64
+        {
+            return Err(NetError::TooLarge(max_bytes));
+        }
+        let mut file = if resuming {
+            tokio::fs::OpenOptions::new().append(true).open(dest).await
+        } else {
+            tokio::fs::File::create(dest).await
+        }
+        .map_err(|e| NetError::Io(e.to_string()))?;
+        let result = stream_body_from(&mut response, &mut file, base_total, max_bytes).await;
+        if let Err(error) = result {
+            drop(file);
+            if !resuming {
+                let _ = tokio::fs::remove_file(dest).await;
+            }
+            return Err(error);
+        }
+        result
+    }
+
     /// `POST url` with a JSON body. Any status is an answer.
     pub async fn post_json<B: Serialize + ?Sized>(
         &self,
@@ -505,24 +554,36 @@ async fn stream_body(
     file: &mut tokio::fs::File,
     max_bytes: usize,
 ) -> Result<u64, NetError> {
-    let mut written = 0_u64;
+    stream_body_from(response, file, 0, max_bytes).await
+}
+
+/// Reads `response` into `file` starting from `base_total` bytes already in
+/// the file, returning the total byte count.
+async fn stream_body_from(
+    response: &mut reqwest::Response,
+    file: &mut tokio::fs::File,
+    base_total: u64,
+    max_bytes: usize,
+) -> Result<u64, NetError> {
+    let mut total = base_total;
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|e| NetError::Request(describe(e)))?
     {
-        if written.saturating_add(chunk.len() as u64) > max_bytes as u64 {
+        let next = total.saturating_add(chunk.len() as u64);
+        if next > max_bytes as u64 {
             return Err(NetError::TooLarge(max_bytes));
         }
         file.write_all(&chunk)
             .await
             .map_err(|e| NetError::Io(e.to_string()))?;
-        written += chunk.len() as u64;
+        total = next;
     }
     file.flush()
         .await
         .map_err(|e| NetError::Io(e.to_string()))?;
-    Ok(written)
+    Ok(total)
 }
 
 /// The error with its causes, never the URL (which can carry credentials).

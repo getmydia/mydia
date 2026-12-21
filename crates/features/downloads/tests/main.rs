@@ -17,6 +17,9 @@ mod activity;
 #[path = "adapters.rs"]
 mod adapters;
 
+#[path = "debrid.rs"]
+mod debrid;
+
 #[path = "entities.rs"]
 mod entities;
 

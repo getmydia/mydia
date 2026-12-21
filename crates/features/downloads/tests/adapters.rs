@@ -1283,3 +1283,30 @@ async fn debrid_torrent_url_uses_the_indexers_client_and_never_goes_direct() {
     assert!(matches!(err, ClientError::InvalidConfig(_)), "{err}");
     assert_eq!(seen.lock().unwrap().len(), 1, "no second (direct) fetch");
 }
+
+#[tokio::test]
+async fn debrid_provider_requests_are_rate_limited_per_token() {
+    let url = spawn_router(debrid_router().await).await;
+    let adapter = adapter_for(ClientType::Debrid);
+    let token = format!("limit-{}", uuid::Uuid::new_v4());
+    let mut cfg = config(ClientType::Debrid, &url);
+    cfg.api_key = Some(token);
+    cfg.connection_settings = json!({"provider": "premiumize", "base_url": url});
+
+    // Premiumize's budget is 30 requests per 60s.
+    for _ in 0..30 {
+        adapter.test_connection(&cfg).await.unwrap();
+    }
+    let error = adapter.test_connection(&cfg).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("rate-limited by debrid provider"),
+        "{error}"
+    );
+
+    // A different token has its own budget.
+    let mut other = cfg.clone();
+    other.api_key = Some(format!("limit-{}", uuid::Uuid::new_v4()));
+    adapter.test_connection(&other).await.unwrap();
+}

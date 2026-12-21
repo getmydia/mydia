@@ -1,12 +1,12 @@
 //! Debrid download adapter (`Mydia.Downloads.Client.Debrid`), dispatching to
-//! Real-Debrid, `AllDebrid`, Premiumize and `TorBox`.
-//!
-//! SIMPLIFIED(debrid): the provider-side submission/polling/removal and
-//! credential checks are ported, but Mydia's local fetcher that streams a
-//! ready provider link into staging (`Client.Debrid.Fetcher`), the persisted
-//! URL metadata and per-token rate limiting are not ported yet. A ready job
-//! therefore reports `:queued` with no `save_path`, as Elixir does before its
-//! fetcher claims the job.
+//! Real-Debrid, `AllDebrid`, Premiumize and `TorBox`, with the local fetcher
+//! that streams a ready provider link into staging (`Client.Debrid.Fetcher`),
+//! persisted URL metadata and per-token rate limiting.
+
+mod fetcher;
+mod rate_limiter;
+
+use std::time::Duration;
 
 use async_trait::async_trait;
 use mydia_net::{Method, RawRequest};
@@ -19,9 +19,11 @@ use crate::model::{
     TorrentInput,
 };
 
+pub(crate) use fetcher::{DebridState, apply_debrid_fetch};
+
 pub struct Debrid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Provider {
     RealDebrid,
     AllDebrid,
@@ -62,6 +64,25 @@ impl Provider {
             Self::TorBox => "https://api.torbox.app/v1/api",
         };
         config.provider_base_url(default)
+    }
+
+    fn rate_limit_budget(self) -> (usize, Duration) {
+        let requests = match self {
+            Self::RealDebrid => 250,
+            Self::AllDebrid => 600,
+            Self::Premiumize => 30,
+            Self::TorBox => 300,
+        };
+        (requests, Duration::from_mins(1))
+    }
+}
+
+fn acquire(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError> {
+    let api_key = config.api_key().unwrap_or("");
+    if rate_limiter::acquire(provider, api_key, provider.rate_limit_budget()) {
+        Ok(())
+    } else {
+        Err(ClientError::api_error("rate-limited by debrid provider"))
     }
 }
 
@@ -105,7 +126,7 @@ enum JobState {
 }
 
 #[derive(Debug, Clone)]
-struct ProviderJob {
+pub(crate) struct ProviderJob {
     provider_id: String,
     state: JobState,
     progress: f64,
@@ -113,7 +134,6 @@ struct ProviderJob {
     total_bytes: i64,
     failure_category: Option<&'static str>,
     failure_detail: Option<String>,
-    #[allow(dead_code, reason = "kept for provider-specific follow-up work")]
     raw: Value,
 }
 
@@ -144,9 +164,9 @@ impl ProviderJob {
                 status.progress = 0.0;
             }
             JobState::Ready => {
-                // The local fetcher is not ported yet, so the bytes are not
-                // on this host: Elixir also reports :queued until its fetcher
-                // finishes writing a save_path.
+                // Without the download row the service synthesizes from, a
+                // ready job has no local save_path yet: Elixir also reports
+                // :queued until its fetcher writes one.
                 status.state = DownloadState::Queued;
                 status.progress = 0.0;
             }
@@ -1008,6 +1028,9 @@ async fn list_jobs(
         Provider::RealDebrid => {
             let mut jobs = Vec::new();
             for id in ids {
+                if acquire(config, Provider::RealDebrid).is_err() {
+                    continue;
+                }
                 if let Ok(job) = rd_job(config, id).await {
                     jobs.push(job);
                 }
@@ -1043,6 +1066,256 @@ async fn delete(config: &AdapterConfig, provider: Provider, id: &str) -> Result<
     }
 }
 
+// ── Download URLs ──────────────────────────────────────────────────────────
+
+fn value_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+async fn rd_download_urls(
+    config: &AdapterConfig,
+    job: &ProviderJob,
+) -> Result<Vec<Value>, ClientError> {
+    let links = job
+        .raw
+        .get("links")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let base = Provider::RealDebrid.base_url(config);
+    let mut urls = Vec::with_capacity(links.len());
+    for link in links {
+        let body = http::form_body(&[("link", link)]);
+        let request = RawRequest::method(
+            Method::Post,
+            format!("{base}/unrestrict/link"),
+            http::TIMEOUT,
+        )
+        .raw_body(body, Some("application/x-www-form-urlencoded"));
+        let reply = http::send(auth_headers(config, request)?).await?;
+        if reply.status != 200 {
+            return Err(status_from_reply(&reply, Provider::RealDebrid));
+        }
+        let body = http::json_body(&reply)?;
+        let download = body
+            .get("download")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ClientError::parse_error("Unexpected RD unrestrict/link response"))?;
+        urls.push(Value::String(download.to_owned()));
+    }
+    Ok(urls)
+}
+
+fn collect_ad_urls(value: &Value, out: &mut Vec<String>) {
+    if let Some(url) = value.get("l").and_then(Value::as_str) {
+        out.push(url.to_owned());
+    } else if let Some(children) = value.get("e").and_then(Value::as_array) {
+        for child in children {
+            collect_ad_urls(child, out);
+        }
+    }
+}
+
+async fn ad_download_urls(
+    config: &AdapterConfig,
+    job: &ProviderJob,
+) -> Result<Vec<Value>, ClientError> {
+    let url = format!("{}/v4/magnet/files", Provider::AllDebrid.base_url(config));
+    let body = http::form_body(&[("id[]", job.provider_id.clone())]);
+    let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
+        .raw_body(body, Some("application/x-www-form-urlencoded"));
+    let reply = http::send(auth_headers(config, request)?).await?;
+    if reply.status != 200 {
+        return Err(status_from_reply(&reply, Provider::AllDebrid));
+    }
+    let data = wrap_ad(&http::json_body(&reply)?)?;
+    let files = match data.get("magnets") {
+        Some(Value::Array(items)) => items
+            .first()
+            .and_then(|magnet| magnet.get("files"))
+            .cloned(),
+        Some(Value::Object(magnet)) => magnet.get("files").cloned(),
+        _ => None,
+    }
+    .ok_or_else(|| ClientError::parse_error("Unexpected AD magnet/files shape"))?;
+    let mut urls = Vec::new();
+    collect_ad_urls(&files, &mut urls);
+    Ok(urls.into_iter().map(Value::String).collect())
+}
+
+async fn pm_item_details(config: &AdapterConfig, file_id: &Value) -> Result<Value, ClientError> {
+    let id = value_text(file_id)
+        .ok_or_else(|| ClientError::parse_error("Unexpected PM item/details shape"))?;
+    let request = http::request(
+        Method::Get,
+        format!("{}/item/details", Provider::Premiumize.base_url(config)),
+    )
+    .query("id", id);
+    let reply = http::send(auth_headers(config, request)?).await?;
+    if reply.status != 200 {
+        return Err(status_from_reply(&reply, Provider::Premiumize));
+    }
+    wrap_pm(&http::json_body(&reply)?)
+}
+
+async fn pm_folder_urls(
+    config: &AdapterConfig,
+    folder_id: &Value,
+) -> Result<Vec<Value>, ClientError> {
+    let id = value_text(folder_id)
+        .ok_or_else(|| ClientError::parse_error("Unexpected PM folder/list shape"))?;
+    let request = http::request(
+        Method::Get,
+        format!("{}/folder/list", Provider::Premiumize.base_url(config)),
+    )
+    .query("id", id);
+    let reply = http::send(auth_headers(config, request)?).await?;
+    if reply.status != 200 {
+        return Err(status_from_reply(&reply, Provider::Premiumize));
+    }
+    let data = wrap_pm(&http::json_body(&reply)?)?;
+    let entries = data
+        .get("content")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut urls = Vec::new();
+    for entry in entries {
+        match entry.get("type").and_then(Value::as_str) {
+            Some("file") => {
+                if let Some(url) = entry.get("link").and_then(Value::as_str) {
+                    urls.push(Value::String(url.to_owned()));
+                }
+            }
+            Some("folder") => {
+                if let Some(id) = entry.get("id")
+                    && let Ok(mut nested) = Box::pin(pm_folder_urls(config, id)).await
+                {
+                    urls.append(&mut nested);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(urls)
+}
+
+async fn pm_download_urls(
+    config: &AdapterConfig,
+    job: &ProviderJob,
+) -> Result<Vec<Value>, ClientError> {
+    if let Some(file_id) = job.raw.get("file_id").filter(|value| !value.is_null()) {
+        let data = pm_item_details(config, file_id).await?;
+        let link = data
+            .get("link")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ClientError::parse_error("Unexpected PM item/details shape"))?;
+        return Ok(vec![Value::String(link.to_owned())]);
+    }
+    if let Some(folder_id) = job.raw.get("folder_id").filter(|value| !value.is_null()) {
+        return pm_folder_urls(config, folder_id).await;
+    }
+    Ok(Vec::new())
+}
+
+fn tb_download_urls(job: &ProviderJob) -> Vec<Value> {
+    let torrent_id = if let Ok(number) = job.provider_id.parse::<i64>() {
+        json!(number)
+    } else {
+        json!(job.provider_id)
+    };
+    job.raw
+        .get("files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|file| {
+            json!({
+                "provider": "torbox",
+                "torrent_id": torrent_id,
+                "file_id": file.get("id").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn materialize_descriptor(
+    config: &AdapterConfig,
+    descriptor: &Value,
+) -> Result<String, ClientError> {
+    if descriptor.get("provider").and_then(Value::as_str) != Some("torbox") {
+        return Err(ClientError::api_error("unrecognised debrid URL/descriptor"));
+    }
+    let key = config
+        .api_key()
+        .ok_or_else(|| ClientError::invalid_config("TorBox config missing api_key"))?;
+    let torrent_id = descriptor
+        .get("torrent_id")
+        .and_then(value_text)
+        .ok_or_else(|| ClientError::invalid_config("TorBox descriptor missing torrent_id"))?;
+    let file_id = descriptor
+        .get("file_id")
+        .and_then(value_text)
+        .ok_or_else(|| ClientError::invalid_config("TorBox descriptor missing file_id"))?;
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("token", key)
+        .append_pair("torrent_id", &torrent_id)
+        .append_pair("file_id", &file_id)
+        .append_pair("redirect", "true")
+        .finish();
+    Ok(format!(
+        "{}/torrents/requestdl?{query}",
+        Provider::TorBox.base_url(config)
+    ))
+}
+
+async fn resolve_urls(
+    config: &AdapterConfig,
+    provider: Provider,
+    job: &ProviderJob,
+) -> Result<Vec<Value>, ClientError> {
+    match provider {
+        Provider::RealDebrid => rd_download_urls(config, job).await,
+        Provider::AllDebrid => ad_download_urls(config, job).await,
+        Provider::Premiumize => pm_download_urls(config, job).await,
+        Provider::TorBox => Ok(tb_download_urls(job)),
+    }
+}
+
+pub(crate) async fn resolve_download_urls(
+    config: &AdapterConfig,
+    job: &ProviderJob,
+) -> Result<Vec<Value>, ClientError> {
+    let provider = Provider::parse(config)?;
+    api_key(config)?;
+    acquire(config, provider)?;
+    resolve_urls(config, provider, job).await
+}
+
+pub(crate) async fn list_provider_jobs(
+    config: &AdapterConfig,
+    ids: &[String],
+) -> Result<Vec<ProviderJob>, ClientError> {
+    let provider = Provider::parse(config)?;
+    api_key(config)?;
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    acquire(config, provider)?;
+    list_jobs(config, provider, ids).await
+}
+
 #[async_trait]
 impl DownloadClient for Debrid {
     fn supported_protocols(&self) -> &'static [Protocol] {
@@ -1051,6 +1324,7 @@ impl DownloadClient for Debrid {
 
     async fn test_connection(&self, config: &AdapterConfig) -> Result<ClientInfo, ClientError> {
         let provider = Provider::parse(config)?;
+        acquire(config, provider)?;
         validate(config, provider).await
     }
 
@@ -1087,6 +1361,7 @@ impl DownloadClient for Debrid {
                 "NZB content cannot be submitted to a debrid client",
             ));
         }
+        acquire(config, provider)?;
         submit(config, provider, &input).await
     }
 
@@ -1097,6 +1372,7 @@ impl DownloadClient for Debrid {
     ) -> Result<DownloadStatus, ClientError> {
         let provider = Provider::parse(config)?;
         api_key(config)?;
+        acquire(config, provider)?;
         Ok(get_job(config, provider, client_id).await?.status())
     }
 
@@ -1105,12 +1381,7 @@ impl DownloadClient for Debrid {
         config: &AdapterConfig,
         opts: &ListOptions,
     ) -> Result<Vec<DownloadStatus>, ClientError> {
-        let provider = Provider::parse(config)?;
-        api_key(config)?;
-        if opts.tracked_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let jobs = list_jobs(config, provider, &opts.tracked_ids).await?;
+        let jobs = list_provider_jobs(config, &opts.tracked_ids).await?;
         Ok(jobs.iter().map(ProviderJob::status).collect())
     }
 
@@ -1122,6 +1393,7 @@ impl DownloadClient for Debrid {
     ) -> Result<(), ClientError> {
         let provider = Provider::parse(config)?;
         api_key(config)?;
+        acquire(config, provider)?;
         delete(config, provider, client_id).await
     }
 

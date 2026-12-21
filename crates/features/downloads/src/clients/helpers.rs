@@ -223,7 +223,7 @@ fn redact_path_part(part: &str) -> String {
     }
 }
 
-fn percent_decode(part: &str) -> String {
+pub(crate) fn percent_decode(part: &str) -> String {
     let bytes = part.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
