@@ -245,8 +245,10 @@ evidence = [
     "mydia-collections::integration::entities::entities_load_from_baseline",
     "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
     "mydia-collections::integration::smart_space_keeps::carry_episode_keeps_to_seasons_adds_one_per_unkept_season",
+    "mydia-collections::integration::smart_space_restore::scan_restore_keeps_a_smart_space_cleaned_episode",
+    "mydia-collections::integration::smart_space_restore::trash_restore_keeps_a_smart_space_cleaned_episode",
 ]
-notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. `library`'s TV provider switch (`FixMatch.adopt`) invokes the carry through the `mydia_library::hooks::EpisodeKeeps` hook before deleting the old episodes, inside the switch transaction, so a failed carry rolls the switch back; the service API and tests exercise it too."
+notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. `library`'s TV provider switch (`FixMatch.adopt`) invokes the carry through the `mydia_library::hooks::EpisodeKeeps` hook before deleting the old episodes, inside the switch transaction, so a failed carry rolls the switch back; restoring a trashed file Smart Space cleaned up keeps its episode through the same hook. The service API and tests exercise it too."
 
 [[entry]]
 id = "table:smart_space_overrides"

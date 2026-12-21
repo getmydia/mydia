@@ -49,3 +49,6 @@ mod smart_space_keeps;
 
 #[path = "smart_space_overrides.rs"]
 mod smart_space_overrides;
+
+#[path = "smart_space_restore.rs"]
+mod smart_space_restore;

@@ -645,12 +645,7 @@ impl SmartSpace {
     }
 
     async fn is_tv_show(&self, id: Uuid) -> Result<bool, CollectionsError> {
-        Ok(!self
-            .collections
-            .library
-            .tv_shows(&ShowFilter::Only(vec![id]))
-            .await?
-            .is_empty())
+        self.collections.is_tv_show(id).await
     }
 
     // ---- Rules: keeps ----
@@ -662,85 +657,7 @@ impl SmartSpace {
         target: Target,
         user: Option<Uuid>,
     ) -> Result<KeepView, CollectionsError> {
-        if !self.valid_target(target).await? {
-            return Err(CollectionsError::InvalidTarget);
-        }
-        if let Some(found) = self.find_keep(target).await? {
-            return self.keep_view(found).await;
-        }
-        let (season_number, episode_id) = match target {
-            Target::Show(_) => (None, None),
-            Target::Season(_, s) => (Some(s), None),
-            Target::Episode(_, e) => (None, Some(DbUuid(e))),
-        };
-        let inserted = smart_space_keeps::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            media_item_id: Set(DbUuid(target.media_item_id())),
-            season_number: Set(season_number),
-            episode_id: Set(episode_id),
-            created_by_id: Set(user.map(DbUuid)),
-            inserted_at: Set(UtcSeconds::from(self.collections.clock.now())),
-        }
-        .insert(self.collections.db.conn())
-        .await;
-        match inserted {
-            Ok(row) => self.keep_view(row).await,
-            // A concurrent keep won the unique index: return its row.
-            Err(err) => match self.find_keep(target).await? {
-                Some(row) => self.keep_view(row).await,
-                None => Err(err.into()),
-            },
-        }
-    }
-
-    async fn valid_target(&self, target: Target) -> Result<bool, CollectionsError> {
-        let show = target.media_item_id();
-        if !self.is_tv_show(show).await? {
-            return Ok(false);
-        }
-        Ok(match target {
-            Target::Show(_) => true,
-            Target::Season(_, season) => self
-                .collections
-                .library
-                .show_episodes(&[show])
-                .await?
-                .get(&show)
-                .is_some_and(|eps| eps.iter().any(|e| e.season_number == season)),
-            Target::Episode(_, episode) => self
-                .collections
-                .library
-                .episodes_by_id(&[episode])
-                .await?
-                .get(&episode)
-                .is_some_and(|e| e.media_item_id.0 == show),
-        })
-    }
-
-    fn keep_condition(target: Target) -> Condition {
-        let by_show = smart_space_keeps::Column::MediaItemId.eq(DbUuid(target.media_item_id()));
-        match target {
-            Target::Show(_) => Condition::all()
-                .add(by_show)
-                .add(smart_space_keeps::Column::SeasonNumber.is_null())
-                .add(smart_space_keeps::Column::EpisodeId.is_null()),
-            Target::Season(_, s) => Condition::all()
-                .add(by_show)
-                .add(smart_space_keeps::Column::SeasonNumber.eq(s)),
-            Target::Episode(_, e) => Condition::all()
-                .add(by_show)
-                .add(smart_space_keeps::Column::EpisodeId.eq(DbUuid(e))),
-        }
-    }
-
-    async fn find_keep(
-        &self,
-        target: Target,
-    ) -> Result<Option<smart_space_keeps::Model>, CollectionsError> {
-        Ok(smart_space_keeps::Entity::find()
-            .filter(Self::keep_condition(target))
-            .one(self.collections.db.conn())
-            .await?)
+        self.collections.keep(target, user).await
     }
 
     /// `Rules.carry_episode_keeps_to_seasons/1`: turns each episode keep of
@@ -760,7 +677,7 @@ impl SmartSpace {
     /// `Rules.unkeep/1`: a missing keep is fine.
     pub async fn unkeep(&self, target: Target) -> Result<(), CollectionsError> {
         smart_space_keeps::Entity::delete_many()
-            .filter(Self::keep_condition(target))
+            .filter(keep_condition(target))
             .exec(self.collections.db.conn())
             .await?;
         Ok(())
@@ -809,20 +726,121 @@ impl SmartSpace {
             .map(|k| to_keep_view(&k, &titles, &codes))
             .collect())
     }
+}
+
+impl Collections {
+    async fn is_tv_show(&self, id: Uuid) -> Result<bool, CollectionsError> {
+        Ok(!self
+            .library
+            .tv_shows(&ShowFilter::Only(vec![id]))
+            .await?
+            .is_empty())
+    }
+
+    /// `Rules.keep/2`: idempotent; an invalid target is
+    /// [`CollectionsError::InvalidTarget`].
+    pub(crate) async fn keep(
+        &self,
+        target: Target,
+        user: Option<Uuid>,
+    ) -> Result<KeepView, CollectionsError> {
+        if !self.valid_keep_target(target).await? {
+            return Err(CollectionsError::InvalidTarget);
+        }
+        if let Some(found) = self.find_keep(target).await? {
+            return self.keep_view(found).await;
+        }
+        let (season_number, episode_id) = match target {
+            Target::Show(_) => (None, None),
+            Target::Season(_, s) => (Some(s), None),
+            Target::Episode(_, e) => (None, Some(DbUuid(e))),
+        };
+        let inserted = smart_space_keeps::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            media_item_id: Set(DbUuid(target.media_item_id())),
+            season_number: Set(season_number),
+            episode_id: Set(episode_id),
+            created_by_id: Set(user.map(DbUuid)),
+            inserted_at: Set(UtcSeconds::from(self.clock.now())),
+        }
+        .insert(self.db.conn())
+        .await;
+        match inserted {
+            Ok(row) => self.keep_view(row).await,
+            // A concurrent keep won the unique index: return its row.
+            Err(err) => match self.find_keep(target).await? {
+                Some(row) => self.keep_view(row).await,
+                None => Err(err.into()),
+            },
+        }
+    }
+
+    async fn valid_keep_target(&self, target: Target) -> Result<bool, CollectionsError> {
+        let show = target.media_item_id();
+        if !self.is_tv_show(show).await? {
+            return Ok(false);
+        }
+        Ok(match target {
+            Target::Show(_) => true,
+            Target::Season(_, season) => self
+                .library
+                .show_episodes(&[show])
+                .await?
+                .get(&show)
+                .is_some_and(|eps| eps.iter().any(|e| e.season_number == season)),
+            Target::Episode(_, episode) => self
+                .library
+                .episodes_by_id(&[episode])
+                .await?
+                .get(&episode)
+                .is_some_and(|e| e.media_item_id.0 == show),
+        })
+    }
+
+    async fn find_keep(
+        &self,
+        target: Target,
+    ) -> Result<Option<smart_space_keeps::Model>, CollectionsError> {
+        Ok(smart_space_keeps::Entity::find()
+            .filter(keep_condition(target))
+            .one(self.db.conn())
+            .await?)
+    }
 
     async fn keep_view(&self, k: smart_space_keeps::Model) -> Result<KeepView, CollectionsError> {
         let titles: HashMap<Uuid, String> = self
-            .collections
             .library
             .tv_shows(&ShowFilter::Only(vec![k.media_item_id.0]))
             .await?
             .into_iter()
             .collect();
         let codes = match k.episode_id {
-            Some(e) => self.episode_codes(&[e.0]).await?,
+            Some(e) => self
+                .library
+                .episodes_by_id(&[e.0])
+                .await?
+                .into_iter()
+                .map(|(id, e)| (id, (e.season_number, e.episode_number)))
+                .collect(),
             None => HashMap::new(),
         };
         Ok(to_keep_view(&k, &titles, &codes))
+    }
+}
+
+fn keep_condition(target: Target) -> Condition {
+    let by_show = smart_space_keeps::Column::MediaItemId.eq(DbUuid(target.media_item_id()));
+    match target {
+        Target::Show(_) => Condition::all()
+            .add(by_show)
+            .add(smart_space_keeps::Column::SeasonNumber.is_null())
+            .add(smart_space_keeps::Column::EpisodeId.is_null()),
+        Target::Season(_, s) => Condition::all()
+            .add(by_show)
+            .add(smart_space_keeps::Column::SeasonNumber.eq(s)),
+        Target::Episode(_, e) => Condition::all()
+            .add(by_show)
+            .add(smart_space_keeps::Column::EpisodeId.eq(DbUuid(e))),
     }
 }
 

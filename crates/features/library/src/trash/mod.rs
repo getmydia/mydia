@@ -178,7 +178,8 @@ impl mydia_core::error::Classify for TrashError {
 }
 
 /// A trashed file came back out of the trash. Smart Space keeps the episode
-/// of a file it trashed when the file is restored (`collections` reacts).
+/// of a file it trashed when the file is restored (through the `EpisodeKeeps`
+/// hook).
 #[derive(Debug, Clone, Serialize)]
 pub struct TrashedFileRestored {
     pub media_file_id: Uuid,
@@ -528,12 +529,59 @@ impl Library {
             active.metadata = Set(Some(with_trash_state(row.metadata.as_deref(), None)));
         }
         active.update(self.db.conn()).await?;
+        self.keep_after_smart_space_restore(&row).await;
         self.events.publish(TrashedFileRestored {
             media_file_id: id,
             episode_id,
             reason,
         });
         Ok(outcome)
+    }
+
+    /// `keep_after_smart_space_restore/2`: restoring a file Smart Space
+    /// trashed also keeps its episode, so the next Smart Space run does not
+    /// trash it again. The show comes from the episode, since episode files
+    /// may carry no `media_item_id`. A missing episode or a failed keep is
+    /// logged, never returned: the file is already back.
+    pub(crate) async fn keep_after_smart_space_restore(&self, row: &media_files::Model) {
+        if row.trashed_reason.as_deref() != Some("smart_space") {
+            return;
+        }
+        let Some(episode_id) = row.episode_id.map(|e| e.0) else {
+            return;
+        };
+        let Some(keeps) = &self.episode_keeps else {
+            return;
+        };
+        let media_item_id = match episodes::Entity::find_by_id(DbUuid(episode_id))
+            .one(self.db.conn())
+            .await
+        {
+            Ok(Some(episode)) => episode.media_item_id.0,
+            Ok(None) => {
+                tracing::warn!(
+                    episode_id = %episode_id,
+                    reason = "episode not found",
+                    "Could not keep a restored Smart Space episode"
+                );
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(
+                    episode_id = %episode_id,
+                    %error,
+                    "Could not keep a restored Smart Space episode"
+                );
+                return;
+            }
+        };
+        if let Err(error) = keeps.keep_restored_episode(media_item_id, episode_id).await {
+            tracing::warn!(
+                episode_id = %episode_id,
+                %error,
+                "Could not keep a restored Smart Space episode"
+            );
+        }
     }
 
     /// Permanently deletes one trashed file: its bytes, then its row, only

@@ -930,9 +930,11 @@ pub trait MediaNfoWriter: Send + Sync {
 
 /// Smart Space episode keeps carried to their seasons before a provider
 /// switch deletes the episodes (`SmartSpace.Rules.carry_episode_keeps_to_seasons/1`),
-/// provided by `collections`. It runs inside the switch transaction so a
-/// failed insert rolls the whole switch back. Without a hook no keeps are
-/// carried and the switch proceeds.
+/// and kept again when a file Smart Space trashed is restored
+/// (`Rules.keep/2`), provided by `collections`. A carry runs inside the
+/// switch transaction so a failed insert rolls the whole switch back.
+/// Without a hook no keeps are carried, no restored episode is kept and the
+/// switch proceeds.
 #[async_trait]
 pub trait EpisodeKeeps: Send + Sync {
     async fn carry_to_seasons(
@@ -941,6 +943,19 @@ pub trait EpisodeKeeps: Send + Sync {
         _media_item_id: Uuid,
     ) -> Result<usize, String> {
         Ok(0)
+    }
+
+    /// Keeps an episode whose file Smart Space had trashed and that has just
+    /// been restored (`Rules.keep({:episode, media_item_id, episode_id},
+    /// nil)`), so the next Smart Space run does not trash it again. The
+    /// caller logs a failure; the file is already back. Without an override
+    /// no keep is recorded.
+    async fn keep_restored_episode(
+        &self,
+        _media_item_id: Uuid,
+        _episode_id: Uuid,
+    ) -> Result<(), String> {
+        Ok(())
     }
 }
 

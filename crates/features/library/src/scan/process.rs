@@ -450,11 +450,11 @@ impl Scanner {
                 model.metadata = Set(Some(drop_trash_state(row.metadata.as_deref())));
             }
             model.updated_at = Set(now);
-            // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir's restore also
-            // keeps a restored Smart Space episode (`Rules.keep/2`, collections'
-            // smart spaces); the restore path does not carry the keep yet.
             match model.update(self.db.conn()).await {
                 Ok(_) => {
+                    if let Some(lib) = &self.lib {
+                        lib.keep_after_smart_space_restore(row).await;
+                    }
                     if copy_kept {
                         tracing::warn!(path = %file.path, "Restored a trashed media file whose library path was already occupied; the trashed copy was left in place");
                     } else {

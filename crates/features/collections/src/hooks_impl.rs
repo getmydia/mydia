@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::entities::collections;
 use crate::service::{Collections, visible_to};
+use crate::smart_space::Target;
 
 /// Registers in `Services` as both hooks.
 pub(crate) struct Hooks(pub(crate) Collections);
@@ -60,6 +61,18 @@ impl EpisodeKeeps for Hooks {
         self.0
             .carry_episode_keeps_to_seasons_on(txn, media_item_id)
             .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn keep_restored_episode(
+        &self,
+        media_item_id: Uuid,
+        episode_id: Uuid,
+    ) -> Result<(), String> {
+        self.0
+            .keep(Target::Episode(media_item_id, episode_id), None)
+            .await
+            .map(|_| ())
             .map_err(|e| e.to_string())
     }
 }
