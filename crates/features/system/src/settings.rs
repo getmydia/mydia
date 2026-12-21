@@ -25,8 +25,7 @@ pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .default("true")
-.direct_lookup()
-.unconsumed("the feedback sender (Mydia.Feedback) is not ported");
+.direct_lookup();
 
 /// `Mydia.UpdateCheck.env_var/0` is `UPDATE_CHECK_ENABLED`; Elixir's page
 /// stores "Updates" rows as `general`.
