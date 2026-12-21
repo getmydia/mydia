@@ -44,7 +44,7 @@ impl Downloads {
     /// the `LibraryPathDirectory` hook `from_state` picked up.
     fn rematch_library(&self) -> Library {
         let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
-        match &self.library_paths {
+        match self.library_paths.get() {
             Some(paths) => library.with_library_paths(paths.clone()),
             None => library,
         }

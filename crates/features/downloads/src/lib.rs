@@ -166,6 +166,11 @@ impl Feature for DownloadsFeature {
 
     fn start(&self, state: &AppState) {
         if let Some(downloads) = state.services.get::<Downloads>() {
+            downloads.configure_library_paths(
+                state
+                    .services
+                    .get::<dyn mydia_library::hooks::LibraryPathDirectory>(),
+            );
             downloads.spawn_health_scheduler();
         }
     }

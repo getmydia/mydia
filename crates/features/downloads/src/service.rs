@@ -1,7 +1,7 @@
 //! The download client service facade, shared state and activity helpers.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -55,9 +55,10 @@ pub struct Downloads {
     pub(crate) debrid_startup_jitter_max: Duration,
     pub(crate) status_wait: Duration,
     pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
-    /// Library roots for re-match destination resolution (`TargetResolver`);
-    /// absent in tests that do not wire the settings slice.
-    pub(crate) library_paths: Option<Arc<dyn LibraryPathDirectory>>,
+    /// Library roots for re-match destination resolution (`TargetResolver`)
+    /// and path-mapping suggestion roots; configured from the settings hook
+    /// in `start` (and by `from_state`), absent in tests that do not wire it.
+    pub(crate) library_paths: Arc<OnceLock<Arc<dyn LibraryPathDirectory>>>,
 }
 
 impl Downloads {
@@ -77,7 +78,7 @@ impl Downloads {
             debrid_startup_jitter_max: Duration::ZERO,
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             health_scheduler: Arc::default(),
-            library_paths: None,
+            library_paths: Arc::new(OnceLock::new()),
         }
     }
 
@@ -104,14 +105,13 @@ impl Downloads {
             || Jobs::new(state.db.clone(), state.clock.clone()),
             |jobs| (*jobs).clone(),
         );
-        match state.services.get::<Downloads>() {
-            Some(service) => {
-                let mut service = (*service).clone();
-                service.jobs = jobs;
-                service.library_paths = state.services.get::<dyn LibraryPathDirectory>();
-                service
-            }
-            None => Self {
+        if let Some(service) = state.services.get::<Downloads>() {
+            let mut service = (*service).clone();
+            service.jobs = jobs;
+            service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
+            service
+        } else {
+            let service = Self {
                 db: state.db.clone(),
                 config: state.config.clone(),
                 clock: state.clock.clone(),
@@ -125,8 +125,18 @@ impl Downloads {
                 debrid_startup_jitter_max: Duration::ZERO,
                 status_wait: DEFAULT_CLIENT_STATUS_WAIT,
                 health_scheduler: Arc::default(),
-                library_paths: state.services.get::<dyn LibraryPathDirectory>(),
-            },
+                library_paths: Arc::new(OnceLock::new()),
+            };
+            service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
+            service
+        }
+    }
+
+    /// Attaches the library-path hook once (`start` and `from_state`), shared
+    /// with every clone (the registered `DownloadsImporter` included).
+    pub(crate) fn configure_library_paths(&self, paths: Option<Arc<dyn LibraryPathDirectory>>) {
+        if let Some(paths) = paths {
+            let _ = self.library_paths.set(paths);
         }
     }
 
@@ -137,10 +147,10 @@ impl Downloads {
     }
 
     /// Uses `paths` for re-match destination resolution
-    /// (`Mydia.Library.TargetResolver`).
+    /// (`Mydia.Library.TargetResolver`) and path-mapping suggestion roots.
     #[must_use]
-    pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
-        self.library_paths = Some(paths);
+    pub fn with_library_paths(self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
+        let _ = self.library_paths.set(paths);
         self
     }
 

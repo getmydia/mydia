@@ -71,7 +71,7 @@ impl Worker for PathMappingSuggestionBackfill {
             tracing::info!("Path-mapping suggestion backfill complete, no rows pending");
             return Outcome::Ok;
         }
-        let roots = self.downloads.suggestion_roots();
+        let roots = self.downloads.suggestion_roots().await;
         for id in &ids {
             let Ok(Some(row)) = self.downloads.get_download(*id).await else {
                 continue;

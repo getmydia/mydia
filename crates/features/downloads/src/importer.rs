@@ -446,7 +446,7 @@ impl DownloadImporter for DownloadsImporter {
         ) {
             (Some("path_mapping_mismatch"), Some(path)) => {
                 let path = path.to_owned();
-                let roots = self.downloads.suggestion_roots();
+                let roots = self.downloads.suggestion_roots().await;
                 let searched = now;
                 Some(
                     tokio::task::spawn_blocking(move || suggestion_attrs(&path, &roots, searched))

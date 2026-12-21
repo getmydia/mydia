@@ -522,15 +522,30 @@ impl Downloads {
     }
 
     /// Suggestion roots: `MYDIA_PATH_MAPPING_ROOTS` from the config layers,
-    /// else the data mounts detected from `/proc/mounts`.
-    #[must_use]
-    pub fn suggestion_roots(&self) -> Vec<String> {
-        let env = self
+    /// else the data mounts detected from `/proc/mounts`, intersected with
+    /// the configured library top-level directories
+    /// (`Mydia.Library.MountRoots.detect/0`).
+    pub async fn suggestion_roots(&self) -> Vec<String> {
+        let raw = self
             .config
             .current()
-            .env_with_prefix("MYDIA_PATH_MAPPING_ROOTS");
-        let raw = env.get("MYDIA_PATH_MAPPING_ROOTS").map(String::as_str);
-        search_roots(raw)
+            .env_with_prefix("MYDIA_PATH_MAPPING_ROOTS")
+            .get("MYDIA_PATH_MAPPING_ROOTS")
+            .cloned();
+        let library_paths = match self.library_paths.get() {
+            Some(paths) => match paths.list().await {
+                Ok(paths) => paths.into_iter().map(|path| path.path).collect(),
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        "Library paths unavailable; no path mapping suggestion roots"
+                    );
+                    Vec::new()
+                }
+            },
+            None => Vec::new(),
+        };
+        search_roots(raw.as_deref(), &library_paths)
     }
 
     /// `PathMapping.rewrite/1`: longest matching remote prefix wins; a rewrite
@@ -623,14 +638,13 @@ pub fn mount_mismatch(path: &str) -> bool {
         .is_some_and(|parent| !parent.exists())
 }
 
-/// Default suggestion roots: data-like mounts from `/proc/mounts`.
-/// `SIMPLIFIED(path_mapping)`: Elixir intersects mounts with configured library
-/// top-level directories; the library-path directory belongs to another
-/// slice, so every data-like mount is searched (still bounded by the walk
-/// budget). An explicit `MYDIA_PATH_MAPPING_ROOTS` setting overrides
-/// detection (Elixir's `:path_mapping_roots` test config).
+/// Default suggestion roots: data-like mounts from `/proc/mounts` whose
+/// top-level directory matches a configured library path's top-level
+/// directory (`Mydia.Library.MountRoots.detect/0`). An explicit
+/// `MYDIA_PATH_MAPPING_ROOTS` setting overrides detection (Elixir's
+/// `:path_mapping_roots` test config).
 #[must_use]
-pub fn search_roots(override_roots: Option<&str>) -> Vec<String> {
+pub fn search_roots(override_roots: Option<&str>, library_paths: &[String]) -> Vec<String> {
     if let Some(raw) = override_roots {
         let roots: Vec<String> = raw
             .split(',')
@@ -642,23 +656,37 @@ pub fn search_roots(override_roots: Option<&str>) -> Vec<String> {
             return roots;
         }
     }
-    mount_roots()
+    mount_roots(library_paths)
 }
 
 /// No mount table off Linux: no roots are detected.
 // SIMPLIFIED(path_mapping): no mount table off Linux; a full port reads
 // getmntinfo (macOS) / GetLogicalDriveStrings (Windows).
 #[cfg(not(target_os = "linux"))]
-fn mount_roots() -> Vec<String> {
+fn mount_roots(_library_paths: &[String]) -> Vec<String> {
     Vec::new()
 }
 
-/// Data-like mount points from `/proc/mounts`.
+/// Data-like mount points from `/proc/mounts`, intersected with the
+/// top-level directories of `library_paths`.
 #[cfg(target_os = "linux")]
-fn mount_roots() -> Vec<String> {
+fn mount_roots(library_paths: &[String]) -> Vec<String> {
     let Ok(contents) = std::fs::read_to_string("/proc/mounts") else {
         return Vec::new();
     };
+    detect_roots(&contents, library_paths, Path::is_dir)
+}
+
+#[cfg(target_os = "linux")]
+fn detect_roots(
+    contents: &str,
+    library_paths: &[String],
+    is_dir: impl Fn(&Path) -> bool,
+) -> Vec<String> {
+    let library_tops: BTreeSet<String> = library_paths.iter().map(|path| top_level(path)).collect();
+    if library_tops.is_empty() {
+        return Vec::new();
+    }
     let mut roots = Vec::new();
     for line in contents.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -672,14 +700,28 @@ fn mount_roots() -> Vec<String> {
             || SYSTEM_PREFIXES
                 .iter()
                 .any(|prefix| under_prefix(&mount_point, prefix))
+            || !library_tops.contains(&top_level(&mount_point))
         {
             continue;
         }
-        if Path::new(&mount_point).is_dir() && !roots.contains(&mount_point) {
+        if !roots.contains(&mount_point) && is_dir(Path::new(&mount_point)) {
             roots.push(mount_point);
         }
     }
     roots
+}
+
+/// `MountRoots.top_level/1`: `/data/media/tv` and `/data` both map to
+/// `/data`.
+#[cfg(target_os = "linux")]
+fn top_level(path: &str) -> String {
+    match path
+        .strip_prefix('/')
+        .and_then(|rest| rest.split('/').next())
+    {
+        Some(first) if !first.is_empty() => format!("/{first}"),
+        _ => path.to_owned(),
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -881,7 +923,43 @@ mod tests {
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn search_roots_empty_without_proc_mounts() {
-        assert!(search_roots(None).is_empty());
+        assert!(search_roots(None, &["/data".to_owned()]).is_empty());
+    }
+
+    #[test]
+    fn search_roots_uses_explicit_override() {
+        assert_eq!(
+            search_roots(Some("/downloads, /media"), &[]),
+            vec!["/downloads".to_owned(), "/media".to_owned()]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn search_roots_intersects_mounts_with_library_top_levels() {
+        let mounts = "\
+proc /proc proc rw 0 0
+tmpfs /tmp tmpfs rw 0 0
+/dev/sda1 /data ext4 rw 0 0
+/dev/sdb1 /data/media ext4 rw 0 0
+/dev/sdc1 /mnt/downloads ext4 rw 0 0
+/dev/sdd1 /srv/library ext4 rw 0 0
+/dev/sde1 /var/lib/media ext4 rw 0 0
+";
+        let library_paths = vec![
+            "/data/media/movies".to_owned(),
+            "/srv/library/tv".to_owned(),
+        ];
+        assert_eq!(
+            detect_roots(mounts, &library_paths, |_| true),
+            vec!["/data", "/data/media", "/srv/library"]
+        );
+        assert_eq!(
+            detect_roots(mounts, &library_paths, |path| path
+                != Path::new("/data/media")),
+            vec!["/data", "/srv/library"]
+        );
+        assert!(detect_roots(mounts, &[], |_| true).is_empty());
     }
 
     #[test]
