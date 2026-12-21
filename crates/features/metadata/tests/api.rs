@@ -208,6 +208,46 @@ fn ids(page: &Value) -> Vec<String> {
         .collect()
 }
 
+/// A TMDB movie details answer based on the recorded Matrix fixture, with
+/// its own id, title and US certification.
+fn movie_detail(id: i64, title: &str, certification: &str) -> Value {
+    let mut body: Value =
+        serde_json::from_str(include_str!("fixtures/relay/tmdb/movies/603.json")).unwrap();
+    body["id"] = json!(id);
+    body["title"] = json!(title);
+    body["original_title"] = json!(title);
+    body["release_dates"] = json!({
+        "results": [{
+            "iso_3166_1": "US",
+            "release_dates": [{
+                "certification": certification,
+                "type": 3,
+                "release_date": "2000-01-01T00:00:00.000Z"
+            }]
+        }]
+    });
+    body
+}
+
+/// One TMDB movie list hit with the signals `RemoteFilter` classifies from.
+fn hit(id: i64, title: &str, genre_ids: &[i64], language: &str) -> Value {
+    json!({
+        "id": id,
+        "title": title,
+        "original_title": title,
+        "release_date": "2000-01-01",
+        "overview": format!("{title} overview"),
+        "poster_path": format!("/p{id}.jpg"),
+        "backdrop_path": format!("/b{id}.jpg"),
+        "popularity": 10.0,
+        "vote_average": 7.0,
+        "vote_count": 100,
+        "genre_ids": genre_ids,
+        "original_language": language,
+        "adult": false
+    })
+}
+
 #[tokio::test]
 async fn discover_lists_curated_titles_with_library_and_ignore_status() {
     for backend in backends() {
@@ -418,20 +458,186 @@ async fn discover_search_marks_tvdb_shows_in_the_library() {
 }
 
 #[tokio::test]
-async fn restricted_callers_get_no_remote_titles() {
+async fn restricted_callers_see_only_the_titles_their_category_limit_allows() {
     let env = Env::new(TestDb::migrated(backends()[0]).await).await;
-    let kid = env
-        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+    env.relay.answer(
+        "/tmdb/genre/movie",
+        json!({"genres": [
+            {"id": 28, "name": "Action"},
+            {"id": 16, "name": "Animation"},
+        ]}),
+    );
+    env.relay.answer(
+        "/tmdb/movies/trending",
+        json!({
+            "page": 1,
+            "total_pages": 1,
+            "results": [
+                hit(603, "The Matrix", &[28], "en"),
+                hit(900, "Spirited Away", &[16], "ja"),
+                hit(901, "Toy Story", &[16], "en"),
+            ]
+        }),
+    );
+
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
         .await;
-    let page = env.get("/api/v1/metadata/discover", &kid).await;
+    let page = env.get("/api/v1/metadata/discover", &movies_only).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["603"], "anime and cartoon movies are refused");
+    // The hits carried their own signals, so no title detail was fetched.
+    for id in ["603", "900", "901"] {
+        assert!(
+            env.relay.hits(&format!("/tmdb/movies/{id}")).is_empty(),
+            "{id}: {:?}",
+            env.relay.seen()
+        );
+    }
+    assert_eq!(env.relay.hits("/tmdb/genre/movie").len(), 1);
+
+    // A limit allowing only anime keeps only the anime title (the genre names
+    // are cached from the first page).
+    let anime_only = env
+        .user(Restrictions::new(
+            Some(vec!["anime_movie".to_owned()]),
+            None,
+        ))
+        .await;
+    let page = env.get("/api/v1/metadata/discover", &anime_only).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["900"]);
+    assert_eq!(env.relay.hits("/tmdb/genre/movie").len(), 1);
+
+    // The movie limit hides every show.
+    let page = env
+        .get("/api/v1/metadata/discover?type=tv_show", &movies_only)
+        .await;
     assert_eq!(page["restricted"], true);
     assert_eq!(page["results"], json!([]));
-    assert!(env.relay.seen().is_empty());
+    assert_eq!(env.relay.hits("/tmdb/tv/trending").len(), 1);
+}
+
+#[tokio::test]
+async fn restricted_callers_see_only_the_titles_their_age_limit_allows() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    // The Matrix fixture stays R (17); the other two trending titles get a G
+    // and a PG-13 certification.
+    env.relay
+        .answer("/tmdb/movies/27205", movie_detail(27205, "Inception", "G"));
+    env.relay.answer(
+        "/tmdb/movies/155",
+        movie_detail(155, "The Dark Knight", "PG-13"),
+    );
+
+    let twelve = env.user(Restrictions::new(None, Some(12))).await;
+    let page = env.get("/api/v1/metadata/discover", &twelve).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["27205"], "R and PG-13 are over the limit");
+    assert_eq!(page["results"][0]["title"], "Inception");
+    assert_eq!(page["results"][0]["content_rating"], "G");
+    let lookups = |env: &Env| -> Vec<String> {
+        let mut paths: Vec<String> = env
+            .relay
+            .seen()
+            .into_iter()
+            .map(|s| s.path)
+            .filter(|p| {
+                p.strip_prefix("/tmdb/movies/")
+                    .is_some_and(|id| id.parse::<u64>().is_ok())
+            })
+            .collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(
+        lookups(&env),
+        ["/tmdb/movies/155", "/tmdb/movies/27205", "/tmdb/movies/603"],
+        "one certification lookup per title"
+    );
+    assert_eq!(
+        env.relay.hits("/tmdb/movies/603")[0].param("append_to_response"),
+        Some("release_dates")
+    );
+
+    // A higher limit keeps the PG-13 title too; the cached signals decide,
+    // with no second lookup.
+    let fourteen = env.user(Restrictions::new(None, Some(14))).await;
+    let page = env.get("/api/v1/metadata/discover", &fourteen).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["27205", "155"]);
+    assert_eq!(page["results"][1]["content_rating"], "PG-13");
+    assert_eq!(lookups(&env).len(), 3);
+}
+
+#[tokio::test]
+async fn details_filters_titles_outside_the_callers_restrictions() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    env.relay
+        .answer("/tmdb/movies/27205", movie_detail(27205, "Inception", "G"));
+
+    // The Matrix is R (17): hidden under a 12 age limit, allowed at 18.
+    let twelve = env.user(Restrictions::new(None, Some(12))).await;
     let (status, _) = env
         .call(
             Method::GET,
             "/api/v1/metadata/details/tmdb:603",
-            Some(&kid),
+            Some(&twelve),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:27205", &twelve)
+        .await;
+    assert_eq!(details["title"], "Inception");
+    // Breaking Bad is TV-MA (17).
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tvdb:81189?type=tv_show",
+            Some(&twelve),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let eighteen = env.user(Restrictions::new(None, Some(18))).await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:603", &eighteen)
+        .await;
+    assert_eq!(details["title"], "The Matrix");
+
+    // Category limits apply too: a TV-only account gets no movie details but
+    // keeps shows, and a movie account the reverse.
+    let tv_only = env
+        .user(Restrictions::new(Some(vec!["tv_show".to_owned()]), None))
+        .await;
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:603",
+            Some(&tv_only),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let details = env
+        .get("/api/v1/metadata/details/tvdb:81189?type=tv_show", &tv_only)
+        .await;
+    assert_eq!(details["title"], "Breaking Bad");
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+        .await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:603", &movies_only)
+        .await;
+    assert_eq!(details["title"], "The Matrix");
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tvdb:81189?type=tv_show",
+            Some(&movies_only),
             None,
         )
         .await;
@@ -715,19 +921,21 @@ async fn discover_country_sources_query_tmdb_with_the_source_and_filters() {
         "/tmdb/movies/popular"
     );
 
-    // Restricted callers get nothing remote, sources included.
-    let kid = env
-        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+    // Restricted callers get the source's titles their limits allow.
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
         .await;
     let before = env.relay.seen().len();
     let page = env
         .get(
             "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA",
-            &kid,
+            &movies_only,
         )
         .await;
+    assert_eq!(page["category"], "home");
     assert_eq!(page["restricted"], true);
-    assert_eq!(env.relay.seen().len(), before);
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert!(env.relay.seen().len() > before);
 }
 
 #[tokio::test]

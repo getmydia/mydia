@@ -4,10 +4,9 @@
 //! and everything goes through [`Metadata`] and the library's
 //! [`Library::library_status`].
 //!
-//! A principal with any content restriction gets empty results: `RemoteFilter`
-//! is ported (`Metadata::filter_results`, used by plugin catalog search), but
-//! these discover/details REST routes do not wire it in yet, so the port fails
-//! closed.
+//! A principal with content restrictions sees only the titles `RemoteFilter`
+//! allows: discover results go through [`Metadata::filter_results`], and
+//! details answers 404 when the fetched title's category or age is refused.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -28,9 +27,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::content_rating::min_age;
 use crate::ignores::IgnoreKey;
 use crate::options::{DiscoverOptions, FetchOptions, SearchOptions};
 use crate::regional_sources::{self, RegionalSource};
+use crate::remote_filter::{allowed, classify};
 use crate::service::{Metadata, default_append_to_response};
 use crate::types::{
     CastMember, CrewMember, CuratedList, ExternalIds, Genre, MediaKind, MediaMetadata, PersonPage,
@@ -150,7 +151,7 @@ pub struct DiscoverPage {
     pub page: u32,
     /// Search answers one page (`total_pages` = `page`).
     pub total_pages: u32,
-    /// The caller has content restrictions, so remote titles are withheld.
+    /// The caller has content restrictions, so results are filtered by them.
     pub restricted: bool,
 }
 
@@ -293,6 +294,7 @@ async fn enrich(
     kind: MediaKind,
     results: Vec<SearchResult>,
 ) -> Result<Vec<DiscoverItem>, ApiError> {
+    let results = metadata.filter_results(results, &p.restrictions).await;
     let ids = |provider: Provider| -> Vec<i64> {
         results
             .iter()
@@ -361,17 +363,7 @@ pub(crate) async fn discover(
     } else if category != DiscoverCategory::Home && filtered(&opts) {
         category = DiscoverCategory::Discover;
     }
-    // SIMPLIFIED(page:/discover): restricted users get no remote titles here; `RemoteFilter` is ported (`Metadata::filter_results`, used by plugin catalog search) but not wired into the discover/details REST routes yet. Wire `filter_results` in and return the filtered titles.
-    if !p.restrictions.is_unrestricted() {
-        return Ok(Json(DiscoverPage {
-            category,
-            media_type: kind,
-            results: Vec::new(),
-            page,
-            total_pages: page,
-            restricted: true,
-        }));
-    }
+    let restricted = !p.restrictions.is_unrestricted();
     let metadata = Metadata::from_state(&state);
     if query.is_none()
         && category == DiscoverCategory::Home
@@ -385,7 +377,7 @@ pub(crate) async fn discover(
                 results: Vec::new(),
                 page,
                 total_pages: page,
-                restricted: false,
+                restricted,
             }));
         }
         // The source's own sort stands unless the user picked one.
@@ -404,7 +396,7 @@ pub(crate) async fn discover(
             results,
             page: fetched.page,
             total_pages: fetched.total_pages,
-            restricted: false,
+            restricted,
         }));
     }
     let (results, page, total_pages) = if let Some(q) = query {
@@ -428,7 +420,7 @@ pub(crate) async fn discover(
         results,
         page,
         total_pages,
-        restricted: false,
+        restricted,
     }))
 }
 
@@ -555,7 +547,7 @@ fn parse_ref(s: &str) -> Result<Ref, ApiError> {
 }
 
 /// Full metadata of a title (`tmdb:603`, `tvdb:81189`): cast, crew,
-/// videos, seasons. Restricted callers get 404.
+/// videos, seasons. A title outside the caller's restrictions is 404.
 #[utoipa::path(
     get,
     path = "/details/{ref}",
@@ -577,17 +569,26 @@ pub(crate) async fn details(
     Query(params): Query<KindParams>,
 ) -> Result<Json<MediaMetadata>, ApiError> {
     let r = parse_ref(&r)?;
-    // SIMPLIFIED(page:/discover): restricted users get no remote titles here; `RemoteFilter` is ported (`Metadata::filter_results`, used by plugin catalog search) but not wired into the discover/details REST routes yet. Wire `filter_results` in and return the filtered titles.
-    if !p.restrictions.is_unrestricted() {
-        return Err(ApiError::not_found("Not found"));
-    }
     let kind = kind_param(params.media_type.as_deref());
     let opts = FetchOptions {
         media_type: Some(kind),
         append_to_response: Some(default_append_to_response(kind)),
         ..FetchOptions::default()
     };
-    Ok(Json(Metadata::from_state(&state).fetch(r, &opts).await?))
+    let meta = Metadata::from_state(&state).fetch(r, &opts).await?;
+    if !p.restrictions.is_unrestricted() {
+        let category = classify(
+            meta.media_type,
+            &meta.genres,
+            &meta.origin_country,
+            meta.original_language.as_deref(),
+        );
+        let age = min_age(meta.content_rating.as_deref());
+        if !allowed(Some(category), age, &p.restrictions) {
+            return Err(ApiError::not_found("Not found"));
+        }
+    }
+    Ok(Json(meta))
 }
 
 /// One ignored title.
