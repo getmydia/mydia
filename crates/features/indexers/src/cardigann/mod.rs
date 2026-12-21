@@ -2,9 +2,8 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): the wasm guest engine, `replaces`/overrides, charset
-//! transcoding beyond UTF-8 and the full template language are not ported. See
-//! `PARITY.toml`.
+//! SIMPLIFIED(cardigann): the wasm guest engine, `replaces`/overrides and
+//! charset transcoding beyond UTF-8 are not ported. See `PARITY.toml`.
 
 pub mod filters;
 pub mod flaresolverr;
@@ -683,6 +682,8 @@ pub fn build_context(
         categories: categories.to_vec(),
         result: BTreeMap::new(),
         download_uri: BTreeMap::new(),
+        settings: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     ctx.query.insert("series".to_owned(), query.to_owned());
     ctx.query.insert("keywords".to_owned(), query.to_owned());

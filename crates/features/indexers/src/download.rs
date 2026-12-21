@@ -190,6 +190,8 @@ fn download_context(
         categories: Vec::new(),
         result: BTreeMap::new(),
         download_uri: BTreeMap::new(),
+        settings: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     if let Some(base) = base_url.filter(|base| !base.is_empty()) {
         context
