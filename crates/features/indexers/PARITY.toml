@@ -341,8 +341,11 @@ evidence = [
     "mydia-indexers::integration::definitions::health_sweep_skips_a_definition_at_its_per_minute_slot_limit",
     "mydia-indexers::integration::definitions::health_sweep_probe_takes_a_slot_and_records_success",
     "mydia-indexers::integration::definitions::health_sweep_probe_429_sets_cooldown_and_rate_limited_result",
+    "mydia-indexers::integration::definitions::health_check_slow_success_is_degraded_and_still_a_success",
+    "mydia-indexers::integration::definitions::health_check_failures_escalate_to_unhealthy_after_three_consecutive_failures",
+    "mydia-indexers::integration::definitions::health_check_429_is_rate_limited_without_adding_a_failure",
 ]
-notes = "Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags. The sweep follows Elixir's limiter rules: a cooling definition is skipped and keeps its stored status, a real search that succeeded within the last hour stands in for the probe, a probe takes one of the definition's per-minute search slots (default 3), and probe success/429 outcomes update the service runtime. SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), health and rate-limit state is process memory (shared within one service runtime copy), and search result count uses parsed rows."
+notes = "Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags with `Status.determine_health_status/3`'s rules: a success under 5 s is healthy and a slower one degraded, a failure is degraded until the definition has already failed three times in a row, and a 429 sets `rate_limited` and leaves `consecutive_failures` alone. The sweep follows Elixir's limiter rules: a cooling definition is skipped and keeps its stored status, a real search that succeeded within the last hour stands in for the probe, a probe takes one of the definition's per-minute search slots (default 3), and probe success/429 outcomes update the service runtime. SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), health and rate-limit state is process memory (shared within one service runtime copy), and search result count uses parsed rows."
 
 [[entry]]
 id = "job:Mydia.Jobs.DefinitionSync"

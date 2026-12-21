@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -88,6 +89,7 @@ pub type FakeHandler =
 struct FakeState {
     handler: FakeHandler,
     requests: Arc<Mutex<Vec<RequestRecord>>>,
+    delay: Duration,
 }
 
 async fn fake_fallback(State(state): State<FakeState>, req: Request<Body>) -> Response {
@@ -119,6 +121,9 @@ async fn fake_fallback(State(state): State<FakeState>, req: Request<Body>) -> Re
         body: String::from_utf8_lossy(&body).into_owned(),
     };
     state.requests.lock().unwrap().push(record.clone());
+    if !state.delay.is_zero() {
+        tokio::time::sleep(state.delay).await;
+    }
     let (status, headers, body) = (state.handler)(&record);
     let mut builder = Response::builder().status(status);
     for (name, value) in headers {
@@ -137,10 +142,17 @@ pub struct FakeServer {
 
 impl FakeServer {
     pub async fn start(handler: FakeHandler) -> Self {
+        Self::start_delayed(Duration::ZERO, handler).await
+    }
+
+    /// Starts a server that answers every request `delay` later, for tests
+    /// that need a slow response.
+    pub async fn start_delayed(delay: Duration, handler: FakeHandler) -> Self {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let state = FakeState {
             handler,
             requests: requests.clone(),
+            delay,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
