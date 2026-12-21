@@ -397,21 +397,11 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
     let who = env.user(Restrictions::default()).await;
 
     // `category=home` with a usable saved home country is `:home`, not an
-    // unknown category falling back to the curated trending list. Without a
-    // source it still runs TMDB discover (the home tab's
-    // `build_discover_opts/1` base is empty without a source).
+    // unknown category falling back to the curated trending list.
     let page = env
         .get("/api/v1/metadata/discover?category=home&country=CA", &who)
         .await;
     assert_eq!(page["category"], "home");
-    let seen = env.relay.seen().last().cloned().unwrap();
-    assert_eq!(seen.path, "/tmdb/movies/discover");
-    assert!(
-        !seen
-            .query
-            .iter()
-            .any(|(k, _)| k.starts_with("primary_release_date"))
-    );
 
     // Filters stay on the home tab instead of switching the response to Custom.
     let page = env
@@ -421,13 +411,6 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
         )
         .await;
     assert_eq!(page["category"], "home");
-    let seen = env.relay.seen().last().cloned().unwrap();
-    assert_eq!(seen.path, "/tmdb/movies/discover");
-    let q: HashMap<_, _> = seen.query.into_iter().collect();
-    assert_eq!(q["with_genres"], "28");
-    assert_eq!(q["primary_release_date.gte"], "2020-01-01");
-    assert_eq!(q["primary_release_date.lte"], "2020-12-31");
-    assert_eq!(q["vote_average.gte"], "7");
 
     // A source only applies on the home tab; another category ignores it.
     let page = env
@@ -451,7 +434,47 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
         .await;
     assert_eq!(page["category"], "home");
     assert_eq!(page["media_type"], "tv_show");
-    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/tv/discover");
+}
+
+#[tokio::test]
+async fn discover_home_landing_serves_the_country_tab_without_a_discover_call() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let before = env.relay.seen().len();
+
+    // `landing?/1`: a usable home country with no source is the country tab's
+    // landing view. It has no grid — each row is its own `source` request —
+    // so nothing goes to TMDB discover.
+    for query in [
+        "category=home&country=CA",
+        "category=home&country=CA&genre=28&year_from=2020&year_to=2020&rating=7",
+        "type=tv_show&category=home&country=CA",
+        // A source that is no row of the country's list finds nothing, so it
+        // is the landing view too.
+        "category=home&country=CA&source=bogus",
+    ] {
+        let page = env
+            .get(&format!("/api/v1/metadata/discover?{query}"), &who)
+            .await;
+        assert_eq!(page["category"], "home", "{query}");
+        assert_eq!(page["results"], json!([]), "{query}");
+        assert_eq!(env.relay.seen().len(), before, "{query}");
+    }
+
+    // The row itself is the source request.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/discover"
+    );
+    assert_eq!(env.relay.seen().len(), before + 1);
 }
 
 #[tokio::test]

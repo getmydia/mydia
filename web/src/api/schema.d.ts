@@ -4248,8 +4248,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One page of a curated list, TMDB discover or a search, with the
-         *     caller's library and ignore status on each title.
+         * One page of a curated list, TMDB discover, a search or a country source,
+         *     with the caller's library and ignore status on each title. The country tab
+         *     without a source is its landing view, which answers no results.
          */
         get: operations["metadata_list_discover"];
         put?: never;
@@ -22631,7 +22632,8 @@ export interface operations {
                 /**
                  * @description `trending` (default), `popular`, `upcoming`/`now_playing` (movies),
                  *     `on_the_air`/`airing_today` (shows), `discover` or `home` (with a
-                 *     listed `country`).
+                 *     listed `country`; a `source` picks its grid, without one it is the
+                 *     tab's landing view, which answers no results).
                  */
                 category?: string;
                 /** @description A search query; wins over the category. */

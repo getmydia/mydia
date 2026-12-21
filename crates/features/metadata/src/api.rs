@@ -96,7 +96,7 @@ pub enum DiscoverCategory {
     OnTheAir,
     AiringToday,
     Discover,
-    /// A country source: a Discover row of the home country tab.
+    /// The home country tab: a row per country source, or a source's grid.
     Home,
     Search,
 }
@@ -166,7 +166,8 @@ pub(crate) struct DiscoverParams {
     media_type: Option<String>,
     /// `trending` (default), `popular`, `upcoming`/`now_playing` (movies),
     /// `on_the_air`/`airing_today` (shows), `discover` or `home` (with a
-    /// listed `country`).
+    /// listed `country`; a `source` picks its grid, without one it is the
+    /// tab's landing view, which answers no results).
     category: Option<String>,
     /// A search query; wins over the category.
     q: Option<String>,
@@ -348,8 +349,9 @@ async fn enrich(
         .collect())
 }
 
-/// One page of a curated list, TMDB discover or a search, with the
-/// caller's library and ignore status on each title.
+/// One page of a curated list, TMDB discover, a search or a country source,
+/// with the caller's library and ignore status on each title. The country tab
+/// without a source is its landing view, which answers no results.
 #[utoipa::path(
     get,
     path = "/discover",
@@ -387,20 +389,24 @@ pub(crate) async fn discover(
     }
     let restricted = !p.restrictions.is_unrestricted();
     let metadata = Metadata::from_state(&state);
-    if query.is_none()
-        && category == DiscoverCategory::Home
-        && let Some((source, country)) = regional_param(&params)
-    {
+    if query.is_none() && category == DiscoverCategory::Home {
+        let landing_page = || DiscoverPage {
+            category: DiscoverCategory::Home,
+            media_type: kind,
+            results: Vec::new(),
+            page,
+            total_pages: page,
+            restricted,
+        };
+        // `landing?/1`: without a source the country tab is its landing view,
+        // a row per source, each requested on its own. There is no grid, so
+        // no discover call.
+        let Some((source, country)) = regional_param(&params) else {
+            return Ok(Json(landing_page()));
+        };
         // A cinema source has nothing for TV.
         if source.movies_only() && kind == MediaKind::TvShow {
-            return Ok(Json(DiscoverPage {
-                category: DiscoverCategory::Home,
-                media_type: kind,
-                results: Vec::new(),
-                page,
-                total_pages: page,
-                restricted,
-            }));
+            return Ok(Json(landing_page()));
         }
         // The source's own sort stands unless the user picked one.
         let mut extra = opts.clone();
