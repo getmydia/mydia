@@ -558,3 +558,25 @@ pub(crate) async fn cancel<C: ConnectionTrait>(
         .and_where(state_col().is_not_in(finished.map(JobState::value)));
     Ok(conn.execute(&update).await?.rows_affected() > 0)
 }
+
+/// Cancels every job of `worker` in one of `states` (Elixir's
+/// `Oban.Job |> where(worker: ...) |> where(state: ...) |> Repo.update_all`),
+/// recording `cancelled_at`. Returns how many rows changed.
+pub(crate) async fn cancel_matching<C: ConnectionTrait>(
+    conn: &C,
+    worker: &str,
+    states: &[JobState],
+    now: DateTime<Utc>,
+) -> Result<u64, DbErr> {
+    if states.is_empty() {
+        return Ok(0);
+    }
+    let mut update = Query::update();
+    update
+        .table(TABLE)
+        .value("state", JobState::Cancelled.value())
+        .value("cancelled_at", ts(now))
+        .and_where(Expr::col("worker").eq(worker))
+        .and_where(state_in(states));
+    Ok(conn.execute(&update).await?.rows_affected())
+}

@@ -24,12 +24,12 @@ use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Rol
 use mydia_core::clock::{Clock as _, FixedClock};
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends, execute_all};
-use mydia_events::EventBus;
+use mydia_events::{Audience, Envelope, Event as _, EventBus};
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
-use mydia_jobs::{Engine, JobState, Jobs};
+use mydia_jobs::{Engine, JobState, Jobs, NewJob};
 use mydia_library::entities::media_files;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::test_support::FakeS3;
@@ -38,7 +38,9 @@ use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_media::{Tools, probe};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::thumbnail_generation::{
-    Extras, THUMBNAIL_GENERATION, enqueue_batch, enqueue_file, enqueue_library, enqueue_missing,
+    Extras, THUMBNAIL_GENERATION, ThumbnailGenerationCancelled, ThumbnailGenerationCompleted,
+    ThumbnailGenerationProgress, ThumbnailGenerationStarted, cancel_all, enqueue_batch,
+    enqueue_file, enqueue_library, enqueue_missing,
 };
 use sea_orm::EntityTrait as _;
 use serde_json::json;
@@ -664,5 +666,257 @@ async fn single_file_failures_retry_on_elixirs_schedule() {
         }
         assert_eq!(waits, [30, 120, 300, 900]);
         assert_eq!(THUMBNAIL_GENERATION.name, "Mydia.Jobs.ThumbnailGeneration");
+    }
+}
+
+/// Drains this job's events from `rx` and compares topic and payload in
+/// order; every event must be internal (`Nobody`).
+fn thumbnail_events(rx: &mut tokio::sync::broadcast::Receiver<Envelope>) -> Vec<Envelope> {
+    let mut events = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if event.topic.starts_with("streaming.thumbnail_generation") {
+            assert_eq!(event.audience, Audience::Nobody);
+            events.push(event);
+        }
+    }
+    events
+}
+
+fn assert_events(events: &[Envelope], want: &[(&str, serde_json::Value)]) {
+    let got: Vec<(&str, &serde_json::Value)> = events
+        .iter()
+        .map(|event| (event.topic, &event.payload))
+        .collect();
+    let expected: Vec<(&str, &serde_json::Value)> = want
+        .iter()
+        .map(|(topic, payload)| (*topic, payload))
+        .collect();
+    assert_eq!(got, expected);
+}
+
+#[tokio::test]
+async fn progress_events_match_elixirs_started_progress_completed_shape() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let good = env.movie_file().await;
+        let missing = env.file(env.movies, None, None).await;
+
+        let mut rx = env.state.events.subscribe_all();
+        let job = enqueue_file(&env.jobs, good, Extras::default())
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[
+                (
+                    ThumbnailGenerationStarted::TOPIC,
+                    json!({"total": 1, "completed": 0}),
+                ),
+                (
+                    ThumbnailGenerationCompleted::TOPIC,
+                    json!({"total": 1, "completed": 1, "failed": 0}),
+                ),
+            ],
+        );
+
+        let mut rx = env.state.events.subscribe_all();
+        let job = enqueue_batch(&env.jobs, &[good, missing], Extras::default())
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[
+                (
+                    ThumbnailGenerationStarted::TOPIC,
+                    json!({"total": 2, "completed": 0}),
+                ),
+                (
+                    ThumbnailGenerationProgress::TOPIC,
+                    json!({"total": 2, "completed": 1, "current": 1}),
+                ),
+                (
+                    ThumbnailGenerationCompleted::TOPIC,
+                    json!({"total": 2, "completed": 1, "failed": 1}),
+                ),
+            ],
+        );
+    }
+}
+
+#[tokio::test]
+async fn single_failures_and_library_modes_publish_progress_events() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+
+        let mut rx = env.state.events.subscribe_all();
+        let job = enqueue_file(&env.jobs, Uuid::new_v4(), Extras::default())
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Retryable)]
+        );
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[
+                (
+                    ThumbnailGenerationStarted::TOPIC,
+                    json!({"total": 1, "completed": 0}),
+                ),
+                (
+                    ThumbnailGenerationCompleted::TOPIC,
+                    json!({"total": 1, "completed": 0, "failed": 1}),
+                ),
+            ],
+        );
+
+        let mut rx = env.state.events.subscribe_all();
+        let job = enqueue_library(&env.jobs, env.movies, Extras::default(), false)
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[(
+                ThumbnailGenerationCompleted::TOPIC,
+                json!({"total": 0, "completed": 0, "failed": 0}),
+            )],
+        );
+
+        env.file(env.movies, None, None).await;
+        let mut rx = env.state.events.subscribe_all();
+        let job = enqueue_library(&env.jobs, env.movies, Extras::default(), false)
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[
+                (
+                    ThumbnailGenerationStarted::TOPIC,
+                    json!({"total": 1, "completed": 0}),
+                ),
+                (
+                    ThumbnailGenerationCompleted::TOPIC,
+                    json!({"total": 1, "completed": 0, "failed": 1}),
+                ),
+            ],
+        );
+    }
+}
+
+#[tokio::test]
+async fn cancel_all_cancels_pending_thumbnail_jobs_and_broadcasts_the_count() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let args = || json!({"mode": "single", "media_file_id": Uuid::new_v4().to_string()});
+        let insert = |args: serde_json::Value| {
+            let jobs = env.jobs.clone();
+            async move {
+                jobs.insert(THUMBNAIL_GENERATION.new_job(args))
+                    .await
+                    .unwrap()
+                    .job
+                    .id
+            }
+        };
+
+        let available = insert(args()).await;
+        let scheduled = {
+            env.jobs
+                .insert(THUMBNAIL_GENERATION.new_job(args()).schedule_in(60))
+                .await
+                .unwrap()
+                .job
+                .id
+        };
+        let retryable = insert(args()).await;
+        let executing = insert(args()).await;
+        let completed = insert(args()).await;
+        let discarded = insert(args()).await;
+        let already_cancelled = insert(args()).await;
+        let other_worker = env
+            .jobs
+            .insert(NewJob::new("Mydia.Jobs.Other", json!({})).queue("media"))
+            .await
+            .unwrap()
+            .job
+            .id;
+        env.sql(&[
+            format!("UPDATE oban_jobs SET state = 'retryable' WHERE id = {retryable}"),
+            format!("UPDATE oban_jobs SET state = 'executing', attempt = 1 WHERE id = {executing}"),
+            format!(
+                "UPDATE oban_jobs SET state = 'completed', completed_at = '{TS}' WHERE id = {completed}"
+            ),
+            format!("UPDATE oban_jobs SET state = 'discarded' WHERE id = {discarded}"),
+            format!(
+                "UPDATE oban_jobs SET state = 'cancelled', cancelled_at = '{TS}' WHERE id = {already_cancelled}"
+            ),
+        ])
+        .await;
+
+        let mut rx = env.state.events.subscribe_all();
+        assert_eq!(cancel_all(&env.jobs, &env.state.events).await.unwrap(), 3);
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[(ThumbnailGenerationCancelled::TOPIC, json!({"count": 3}))],
+        );
+        for id in [available, scheduled, retryable] {
+            let job = env.jobs.get(id).await.unwrap().unwrap();
+            assert_eq!(job.state, JobState::Cancelled);
+            assert_eq!(job.cancelled_at, Some(env.clock_now()));
+        }
+        let executing = env.jobs.get(executing).await.unwrap().unwrap();
+        assert_eq!(executing.state, JobState::Executing);
+        assert_eq!(executing.cancelled_at, None);
+        for (id, state) in [
+            (completed, JobState::Completed),
+            (discarded, JobState::Discarded),
+        ] {
+            let job = env.jobs.get(id).await.unwrap().unwrap();
+            assert_eq!(job.state, state);
+            assert_eq!(job.cancelled_at, None);
+        }
+        let previously_cancelled = env.jobs.get(already_cancelled).await.unwrap().unwrap();
+        assert_eq!(previously_cancelled.state, JobState::Cancelled);
+        assert_eq!(
+            previously_cancelled.cancelled_at,
+            Some(
+                DateTime::parse_from_rfc3339(TS)
+                    .unwrap()
+                    .with_timezone(&Utc)
+            )
+        );
+        let other = env.jobs.get(other_worker).await.unwrap().unwrap();
+        assert_eq!(other.state, JobState::Available);
+
+        let mut rx = env.state.events.subscribe_all();
+        assert_eq!(cancel_all(&env.jobs, &env.state.events).await.unwrap(), 0);
+        assert_events(
+            &thumbnail_events(&mut rx),
+            &[(ThumbnailGenerationCancelled::TOPIC, json!({"count": 0}))],
+        );
     }
 }
