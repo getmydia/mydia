@@ -534,3 +534,174 @@ async fn manual_health_check_probes_during_cooldown_and_records_success() {
         assert_eq!(server.requests.lock().unwrap().len(), 1, "{backend:?}");
     }
 }
+
+#[tokio::test]
+async fn health_check_slow_success_is_degraded_and_still_a_success() {
+    for backend in backends() {
+        let server = common::FakeServer::start_delayed(
+            std::time::Duration::from_millis(5_100),
+            common::FakeServer::handler(|_| common::xml_response(200, HEALTH_HTML)),
+        )
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        set_health(&env, model.id, "unknown", None, 2).await;
+        let id = model.id.0.to_string();
+        let definitions = Definitions::new(env.db.db().clone());
+        let runtime = RuntimeState::new(env.clock.clone());
+
+        let result = definitions
+            .check_definition(
+                &Client::direct(),
+                &env.config,
+                &runtime,
+                &id,
+                env.clock.now(),
+            )
+            .await
+            .unwrap();
+        assert!(result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "degraded", "{backend:?}");
+        assert!(
+            result.response_time_ms.unwrap() >= 5_000,
+            "{backend:?}: the probe must time the slow response"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("degraded"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            row.consecutive_failures,
+            Some(0),
+            "{backend:?}: a slow success still resets the failure streak"
+        );
+        assert_eq!(
+            row.last_successful_query_at,
+            Some(UtcSeconds::new(env.clock.now())),
+            "{backend:?}: a slow success is still a success"
+        );
+    }
+}
+
+#[tokio::test]
+async fn health_check_failures_escalate_to_unhealthy_after_three_consecutive_failures() {
+    for backend in backends() {
+        let server = common::FakeServer::start(common::FakeServer::handler(|_| {
+            common::FakeServer::text(500, "boom")
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        set_health(&env, model.id, "unknown", None, 0).await;
+        let id = model.id.0.to_string();
+        let definitions = Definitions::new(env.db.db().clone());
+        let runtime = RuntimeState::new(env.clock.clone());
+
+        for failures in 1..=3 {
+            let result = definitions
+                .check_definition(
+                    &Client::direct(),
+                    &env.config,
+                    &runtime,
+                    &id,
+                    env.clock.now(),
+                )
+                .await
+                .unwrap();
+            assert!(!result.success, "{backend:?} {result:?}");
+            assert_eq!(
+                result.status, "degraded",
+                "{backend:?}: failure {failures} stays degraded"
+            );
+
+            let row = find_row(&env, model.id).await;
+            assert_eq!(
+                row.health_status.as_deref(),
+                Some("degraded"),
+                "{backend:?}"
+            );
+            assert_eq!(row.consecutive_failures, Some(failures), "{backend:?}");
+            assert_eq!(row.last_successful_query_at, None, "{backend:?}");
+        }
+
+        let result = definitions
+            .check_definition(
+                &Client::direct(),
+                &env.config,
+                &runtime,
+                &id,
+                env.clock.now(),
+            )
+            .await
+            .unwrap();
+        assert!(!result.success, "{backend:?} {result:?}");
+        assert_eq!(
+            result.status, "unhealthy",
+            "{backend:?}: the streak reached three"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("unhealthy"),
+            "{backend:?}"
+        );
+        assert_eq!(row.consecutive_failures, Some(4), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn health_check_429_is_rate_limited_without_adding_a_failure() {
+    for backend in backends() {
+        let server = common::FakeServer::start(common::FakeServer::handler(|_| {
+            (
+                429,
+                vec![("retry-after".to_owned(), "300".to_owned())],
+                b"Too Many Requests".to_vec(),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let checked_at = env.clock.now() - Duration::seconds(1_800);
+        set_health(&env, model.id, "unhealthy", Some(checked_at), 3).await;
+        let id = model.id.0.to_string();
+        let definitions = Definitions::new(env.db.db().clone());
+        let runtime = RuntimeState::new(env.clock.clone());
+
+        let result = definitions
+            .check_definition(
+                &Client::direct(),
+                &env.config,
+                &runtime,
+                &id,
+                env.clock.now(),
+            )
+            .await
+            .unwrap();
+        assert!(!result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "degraded", "{backend:?}");
+        assert_eq!(result.rate_limited, Some(true), "{backend:?}");
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("degraded"),
+            "{backend:?}: the tracker answered"
+        );
+        assert_eq!(
+            row.consecutive_failures,
+            Some(3),
+            "{backend:?}: a 429 leaves the failure streak alone"
+        );
+        assert_eq!(row.last_successful_query_at, None, "{backend:?}");
+        assert_eq!(
+            row.last_health_check_at,
+            Some(UtcSeconds::new(env.clock.now())),
+            "{backend:?}"
+        );
+    }
+}

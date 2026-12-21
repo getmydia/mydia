@@ -32,6 +32,14 @@ pub const DEFAULT_CARDIGANN_RATE_LIMIT: i32 = 3;
 /// this round's probe (`Sweep.@recent_success_seconds`).
 const RECENT_SUCCESS_WINDOW_SECONDS: i64 = 3_600;
 
+/// A success slower than this is degraded rather than healthy
+/// (`Status.determine_health_status/3`).
+const HEALTHY_RESPONSE_MS: u64 = 5_000;
+
+/// Failures this many in a row before a probe reports unhealthy
+/// (`Status.determine_health_status/3`).
+const UNHEALTHY_CONSECUTIVE_FAILURES: i32 = 3;
+
 pub const GITHUB_API_BASE: &str = "https://api.github.com";
 pub const GITHUB_REPO: &str = "Prowlarr/Indexers";
 pub const DEFINITIONS_PATH: &str = "definitions/v11";
@@ -389,6 +397,7 @@ impl Definitions {
     ) -> Result<CardigannTestResult, IndexerError> {
         let model = self.get_model(id).await?;
         let start = Instant::now();
+        let failures = model.consecutive_failures.unwrap_or(0);
         let parsed = match cardigann::parse_definition(&model.definition) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -418,7 +427,7 @@ impl Definitions {
             Err(error) => {
                 let result = CardigannTestResult {
                     success: false,
-                    status: "unhealthy".to_owned(),
+                    status: determine_health_status(false, 0, failures).to_owned(),
                     message: "Login failed".to_owned(),
                     response_time_ms: None,
                     error: Some(error.to_string()),
@@ -478,7 +487,7 @@ impl Definitions {
                 } else {
                     CardigannTestResult {
                         success: true,
-                        status: "healthy".to_owned(),
+                        status: determine_health_status(true, elapsed, failures).to_owned(),
                         message: format!("Search returned {count} result(s)"),
                         response_time_ms: Some(elapsed),
                         error: None,
@@ -517,7 +526,7 @@ impl Definitions {
                     status: if is_cloudflare {
                         "degraded"
                     } else {
-                        "unhealthy"
+                        determine_health_status(false, elapsed, failures)
                     }
                     .to_owned(),
                     message: if is_cloudflare {
@@ -739,6 +748,22 @@ fn needs_login_result() -> CardigannTestResult {
         error: None,
         network_ms: None,
         rate_limited: None,
+    }
+}
+
+/// The status a probe earns (`Status.determine_health_status/3`): a success
+/// under five seconds is healthy, a slower one degraded; a failure stays
+/// degraded until the definition has already failed three times in a row.
+fn determine_health_status(
+    success: bool,
+    response_time_ms: u64,
+    consecutive_failures: i32,
+) -> &'static str {
+    match (success, consecutive_failures) {
+        (true, _) if response_time_ms < HEALTHY_RESPONSE_MS => "healthy",
+        (true, _) => "degraded",
+        (false, failures) if failures >= UNHEALTHY_CONSECUTIVE_FAILURES => "unhealthy",
+        (false, _) => "degraded",
     }
 }
 
