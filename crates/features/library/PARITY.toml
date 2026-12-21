@@ -116,64 +116,71 @@ notes = "Overlay key in the media section (not direct lookup): no default, env `
 id = "config:storage_backends.access_key_id"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.bucket"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.endpoint"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.name"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.path_style"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.region"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "config:storage_backends.secret_access_key"
 status = "ported"
 evidence = [
+    "mydia-library::integration::storage::invalid_declared_backend_fails_config_load",
     "mydia-library::integration::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::integration::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "Invalid entries fail config load with the changeset errors; YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only."
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.FileAnalysis"

@@ -127,6 +127,10 @@ impl Feature for LibraryFeature {
         settings::defs()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        storage::backends::config_validators()
+    }
+
     /// Provides the two hooks other slices look up in the library: the
     /// `quality` slice's profile-usage backstop and the duplicate ranker's
     /// quality-profile scorer.
