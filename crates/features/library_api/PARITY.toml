@@ -1145,7 +1145,7 @@ evidence = [
     "mydia-library-api::integration::sdl::descriptions_equal_elixir",
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:Mutation.searchEpisode"
@@ -1376,7 +1376,7 @@ evidence = [
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:RemoveMediaItemInput.id"
@@ -1391,7 +1391,7 @@ evidence = [
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.filesNotDeleted"
@@ -1406,7 +1406,7 @@ evidence = [
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.removedId"
@@ -1421,7 +1421,7 @@ evidence = [
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.userErrors"
@@ -1436,7 +1436,7 @@ evidence = [
     "mydia-server::integration::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::integration::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs after the delete commits) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows). SIMPLIFIED: client-torrent cleanup is enqueued after the delete transaction commits rather than inside it."
+notes = "removeMediaItem validates the id and deletes through Library::delete_media_item: parks live files as dismissed import candidates when deleteFiles is false; when true it removes files and folders, deletes `.nfo` sidecars, removes hosted posters, and counts files_not_deleted. Client-torrent cleanup runs through the `TorrentRemoval` hook (`downloads` enqueues `RemoveClientTorrent` jobs inside the delete transaction) and external subtitle sidecar deletion through the `SubtitleRemoval` hook (`subtitles` removes the sidecars and rows)."
 
 [[entry]]
 id = "libgql:SearchPayload.queued"

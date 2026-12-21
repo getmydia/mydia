@@ -870,11 +870,15 @@ pub struct ClientTorrentRef {
 /// job per torrent for a deleting item: the union of the downloads rows
 /// (`DownloadActivity::client_torrents`), which cascade away with the item,
 /// and the media files' flattened provenance, both read before the delete
-/// transaction. Without a hook, torrents already in a client are left behind.
+/// transaction. The implementation inserts each job in the caller's delete
+/// transaction, so the jobs commit or roll back with the delete and a failed
+/// enqueue aborts it. Without a hook, torrents already in a client are left
+/// behind.
 #[async_trait]
 pub trait TorrentRemoval: Send + Sync {
-    async fn enqueue_removals(
+    async fn enqueue_removals_in(
         &self,
+        txn: &sea_orm::DatabaseTransaction,
         media_item_id: Uuid,
         episode_ids: &[Uuid],
         torrents: &[ClientTorrentRef],

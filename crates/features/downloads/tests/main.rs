@@ -65,6 +65,9 @@ mod service;
 #[path = "torrent_fetch.rs"]
 mod torrent_fetch;
 
+#[path = "torrent_removal.rs"]
+mod torrent_removal;
+
 #[path = "untracked.rs"]
 mod untracked;
 

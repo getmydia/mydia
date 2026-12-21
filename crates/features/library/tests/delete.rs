@@ -25,7 +25,7 @@ use mydia_db::types::DbUuid;
 use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::delete::DeleteMediaItemResult;
-use mydia_library::entities::media_items;
+use mydia_library::entities::{import_candidates, media_files, media_items};
 use mydia_library::hooks::{
     ActiveDownloads, ClientTorrentRef, DownloadActivity, FavoriteState, ItemKey, ProgressData,
     RequestAutoApprover, TorrentRemoval, WatchState,
@@ -33,7 +33,7 @@ use mydia_library::hooks::{
 #[cfg(unix)]
 use mydia_library::hooks::{PlannedSidecar, SubtitleRemoval};
 use mydia_library::test_support::FakeS3;
-use sea_orm::EntityTrait as _;
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -311,23 +311,43 @@ struct RemovalCall {
 #[derive(Clone, Default)]
 struct FakeRemoval {
     calls: Arc<Mutex<Vec<RemovalCall>>>,
+    fail: bool,
+    item_visible_in_txn: Arc<Mutex<Vec<bool>>>,
+    file_visible_in_txn: Arc<Mutex<Vec<bool>>>,
 }
 
 #[async_trait]
 impl TorrentRemoval for FakeRemoval {
-    async fn enqueue_removals(
+    async fn enqueue_removals_in(
         &self,
+        txn: &sea_orm::DatabaseTransaction,
         media_item_id: Uuid,
         episode_ids: &[Uuid],
         torrents: &[ClientTorrentRef],
         delete_files: bool,
     ) -> Result<(), String> {
+        let item_visible = media_items::Entity::find_by_id(DbUuid(media_item_id))
+            .one(txn)
+            .await
+            .unwrap()
+            .is_some();
+        let file_visible = media_files::Entity::find()
+            .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .one(txn)
+            .await
+            .unwrap()
+            .is_some();
+        self.item_visible_in_txn.lock().unwrap().push(item_visible);
+        self.file_visible_in_txn.lock().unwrap().push(file_visible);
         self.calls.lock().unwrap().push(RemovalCall {
             media_item_id,
             episode_ids: episode_ids.to_vec(),
             torrents: torrents.to_vec(),
             delete_files,
         });
+        if self.fail {
+            return Err("enqueue failed".to_owned());
+        }
         Ok(())
     }
 }
@@ -452,6 +472,18 @@ async fn delete_enqueues_client_torrents_from_flattened_provenance_and_download_
         }
         // The downloads-table half was read before the item's rows were deleted.
         assert!(activity.item_visible_at_read.load(Ordering::SeqCst));
+        // The hook ran inside the delete transaction: the parked file rows
+        // were already gone there, while the item row was still present.
+        assert_eq!(
+            *removal.item_visible_in_txn.lock().unwrap(),
+            vec![true],
+            "{backend:?}"
+        );
+        assert_eq!(
+            *removal.file_visible_in_txn.lock().unwrap(),
+            vec![false],
+            "{backend:?}"
+        );
         assert!(
             media_items::Entity::find_by_id(DbUuid(movie))
                 .one(db.conn())
@@ -459,6 +491,95 @@ async fn delete_enqueues_client_torrents_from_flattened_provenance_and_download_
                 .unwrap()
                 .is_none()
         );
+    }
+}
+
+#[tokio::test]
+async fn failed_client_torrent_enqueue_rolls_back_the_delete() {
+    for backend in backends() {
+        for delete_files in [false, true] {
+            let tdb = TestDb::migrated(backend).await;
+            let db = tdb.db().clone();
+            let root = tempfile::tempdir().unwrap();
+            let root_path = root.path().display().to_string();
+            let fx = Fixture::new(&db);
+            let lp_id = fx.insert_library_path(&root_path).await;
+            let movie = fx.insert_movie(Item::new("Film").library(lp_id)).await;
+            let folder = root.path().join("Film (2020)");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("film.mkv"), b"video").unwrap();
+            let file_id = insert_file_row(
+                &db,
+                lp_id,
+                movie,
+                "Film (2020)/film.mkv",
+                Some(json!({
+                    "download_client": "qbittorrent",
+                    "download_client_id": "rollback-hash",
+                })),
+                b"video".len().try_into().unwrap(),
+            )
+            .await;
+
+            let removal = FakeRemoval {
+                fail: true,
+                ..FakeRemoval::default()
+            };
+            let lib = Library::new(db.clone(), format_clock(), EventBus::new(16))
+                .with_library_paths(Arc::new(TestPaths::new(vec![TestPaths::lp(
+                    lp_id, &root_path, "movies",
+                )])))
+                .with_torrent_removal(Arc::new(removal.clone()));
+
+            let error = lib
+                .delete_media_item(movie, delete_files, "user", "u")
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("enqueue failed"), "{backend:?}: {error}");
+
+            assert_eq!(removal.calls.lock().unwrap().len(), 1, "{backend:?}");
+            assert_eq!(
+                *removal.item_visible_in_txn.lock().unwrap(),
+                vec![true],
+                "{backend:?}"
+            );
+            if !delete_files {
+                assert_eq!(
+                    *removal.file_visible_in_txn.lock().unwrap(),
+                    vec![false],
+                    "{backend:?}: parking ran inside the transaction before the hook"
+                );
+            }
+
+            // Nothing was deleted: the item row, its file row, the parked
+            // candidate and the file on disk all remain.
+            assert!(
+                media_items::Entity::find_by_id(DbUuid(movie))
+                    .one(db.conn())
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "{backend:?} delete_files={delete_files}"
+            );
+            assert!(
+                media_files::Entity::find_by_id(DbUuid(file_id))
+                    .one(db.conn())
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "{backend:?} delete_files={delete_files}"
+            );
+            assert!(
+                import_candidates::Entity::find()
+                    .one(db.conn())
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "{backend:?} delete_files={delete_files}"
+            );
+            assert!(folder.join("film.mkv").exists());
+        }
     }
 }
 
