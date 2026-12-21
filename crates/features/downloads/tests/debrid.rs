@@ -27,7 +27,9 @@ use mydia_downloads::clients::{AdapterConfig, ClientError, adapter_for};
 use mydia_downloads::history::{ListDownloads, NewDownload};
 use mydia_downloads::importer::DownloadsImporter;
 use mydia_downloads::jobs::DownloadMonitor;
-use mydia_downloads::model::{AddOptions, ClientConfigInput, ClientType, TorrentInput};
+use mydia_downloads::model::{
+    AddOptions, ClientConfigInput, ClientType, DownloadState, TorrentInput,
+};
 use mydia_jobs::{Outcome, Worker as _};
 use mydia_library::hooks::DownloadImporter as _;
 use serde_json::{Value, json};
@@ -61,6 +63,8 @@ struct RealDebridState {
     base: Arc<Mutex<String>>,
     payload: Arc<Vec<u8>>,
     unrestrict_calls: Arc<AtomicUsize>,
+    /// Holds the CDN reply until a permit is added, keeping the fetcher running.
+    cdn_gate: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 async fn rd_torrent_info(State(_): State<RealDebridState>, Path(_): Path<String>) -> Json<Value> {
@@ -82,6 +86,9 @@ async fn rd_unrestrict(State(state): State<RealDebridState>, body: Bytes) -> Jso
 }
 
 async fn rd_cdn(State(state): State<RealDebridState>) -> impl IntoResponse {
+    if let Some(gate) = &state.cdn_gate {
+        gate.acquire().await.unwrap().forget();
+    }
     (StatusCode::OK, state.payload.as_ref().clone())
 }
 
@@ -93,6 +100,7 @@ async fn debrid_fetch_streams_a_ready_job_into_staging_and_completes_into_import
             base: Arc::new(Mutex::new(String::new())),
             payload: Arc::new(payload.clone()),
             unrestrict_calls: Arc::new(AtomicUsize::new(0)),
+            cdn_gate: None,
         };
         let router = Router::new()
             .route("/torrents/info/{id}", get(rd_torrent_info))
@@ -211,6 +219,95 @@ async fn debrid_fetch_streams_a_ready_job_into_staging_and_completes_into_import
                     && args["save_path"] == json!(save_path)
             }),
             "{backend:?}: {jobs:?}"
+        );
+    }
+}
+
+/// `Debrid.get_status/2` synthesizes from the download row: the synchronous
+/// status read reports the local fetcher's progress and, once it wrote
+/// `save_path`, a completed job with that path.
+#[tokio::test]
+async fn debrid_get_status_reports_the_local_fetch_state_from_the_download_row() {
+    for backend in backends() {
+        let payload = b"debrid status bytes".to_vec();
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let state = RealDebridState {
+            base: Arc::new(Mutex::new(String::new())),
+            payload: Arc::new(payload.clone()),
+            unrestrict_calls: Arc::new(AtomicUsize::new(0)),
+            cdn_gate: Some(Arc::clone(&gate)),
+        };
+        let router = Router::new()
+            .route("/torrents/info/{id}", get(rd_torrent_info))
+            .route("/unrestrict/link", post(rd_unrestrict))
+            .route("/cdn/{name}", get(rd_cdn))
+            .with_state(state.clone());
+        let provider_url = spawn_router(router).await;
+        state.base.lock().unwrap().clone_from(&provider_url);
+
+        let staging = tempfile::tempdir().unwrap();
+        let ctx = ctx(backend).await;
+        let config = ctx
+            .service
+            .create_client_config(ClientConfigInput {
+                name: Some("debrid".to_owned()),
+                client_type: Some("debrid".to_owned()),
+                enabled: Some(true),
+                api_key: Some(format!("rd-key-{}", Uuid::new_v4())),
+                download_directory: Some(mydia_core::paths::to_stored(staging.path())),
+                connection_settings: Some(json!({
+                    "provider": "real_debrid",
+                    "base_url": provider_url,
+                })),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        let row = ctx
+            .service
+            .create_download(NewDownload {
+                title: "Movie".to_owned(),
+                download_client: Some(config.name.clone()),
+                download_client_id: Some("rd-1".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        // Ready at the provider, nothing fetched locally yet.
+        let status = ctx.service.client_status(&config, "rd-1").await.unwrap();
+        assert_eq!(status.state, DownloadState::Queued, "{backend:?}");
+        assert_eq!(status.save_path, "", "{backend:?}");
+        assert_eq!(status.progress, 0.0, "{backend:?}");
+
+        // The poll claims the fetcher, which now waits on the CDN.
+        ctx.service
+            .list_downloads_with_status(&ListDownloads::default())
+            .await
+            .unwrap();
+        let status = ctx.service.client_status(&config, "rd-1").await.unwrap();
+        assert_eq!(status.state, DownloadState::Downloading, "{backend:?}");
+        assert_eq!(status.save_path, "", "{backend:?}");
+
+        gate.add_permits(1);
+        let save_path = wait_for_save_path(&ctx.service, row.id.0).await;
+        let status = ctx.service.client_status(&config, "rd-1").await.unwrap();
+        assert_eq!(status.state, DownloadState::Completed, "{backend:?}");
+        assert_eq!(status.save_path, save_path, "{backend:?}");
+        assert_eq!(status.progress, 100.0, "{backend:?}");
+        assert_eq!(status.downloaded, status.size, "{backend:?}");
+        assert!(status.completed_at.is_some(), "{backend:?}");
+        // The synchronous read neither re-resolves URLs nor claims again.
+        assert_eq!(state.unrestrict_calls.load(Ordering::SeqCst), 1);
+
+        // The import path reads the same status and lists the fetched file.
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let record = importer.get_download(row.id.0).await.unwrap().unwrap();
+        let files = importer.list_download_files(&record, None).await.unwrap();
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert!(
+            files[0].path.ends_with("Movie Name.mkv"),
+            "{backend:?}: {files:?}"
         );
     }
 }

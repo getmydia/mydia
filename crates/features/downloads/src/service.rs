@@ -18,9 +18,9 @@ use mydia_net::{Client, Egress};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::clients::AdapterConfig;
+use crate::clients::{AdapterConfig, ClientError};
 use crate::history::DEFAULT_CLIENT_STATUS_WAIT;
-use crate::model::{ClientConfig, DownloadStatus, HealthResult};
+use crate::model::{ClientConfig, ClientType, DownloadStatus, HealthResult};
 
 /// How long a health result is cached (Elixir `ClientHealth.@cache_ttl`).
 pub(crate) const HEALTH_TTL_SECONDS: u64 = 300;
@@ -171,6 +171,29 @@ impl Downloads {
         let mut adapter = config.adapter_config();
         adapter.indexer_client = Some(self.indexer_net());
         adapter
+    }
+
+    /// `Client.get_status/2` for a configured client, the synchronous status
+    /// read (queue re-verify, import `save_path` resolution). A debrid client
+    /// synthesizes it from the Mydia download row as `Debrid.get_status/2`
+    /// does: a ready job reports the local fetcher's `downloading` progress,
+    /// or `completed` with the `save_path` the fetcher wrote.
+    ///
+    /// # Errors
+    ///
+    /// The adapter's error, such as `not_found` for a job the client lost.
+    pub async fn client_status(
+        &self,
+        config: &ClientConfig,
+        client_id: &str,
+    ) -> Result<DownloadStatus, ClientError> {
+        let adapter_config = config.adapter_config();
+        if config.client_type == ClientType::Debrid {
+            return crate::clients::debrid::debrid_status(self, &adapter_config, client_id).await;
+        }
+        crate::clients::adapter_for(config.client_type)
+            .get_status(&adapter_config, client_id)
+            .await
     }
 
     #[allow(
