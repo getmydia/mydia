@@ -766,6 +766,7 @@ fn backoff_seconds(failures: i32, ttl: i64) -> i64 {
 
 async fn update_shelf(
     db: &Db,
+    clock: &dyn Clock,
     shelf: &ShelfRecord,
     status: &str,
     filled_at: Option<DateTime<Utc>>,
@@ -783,7 +784,7 @@ async fn update_shelf(
     active.stale_at = Set(stale_at.map(UtcMicros::new));
     active.failure_count = Set(failure_count);
     active.last_error = Set(last_error.map(|e| e.chars().take(ERROR_MAX).collect()));
-    active.updated_at = Set(UtcMicros::new(Utc::now()));
+    active.updated_at = Set(UtcMicros::new(clock.now()));
     let saved = active.update(db.conn()).await?;
     Ok(ShelfRecord::from_model(saved))
 }
@@ -798,6 +799,7 @@ impl PluginsService {
         let stale_at = now + TimeDelta::seconds(backoff_seconds(shelf.failure_count + 1, ttl));
         update_shelf(
             &self.db,
+            self.clock.as_ref(),
             shelf,
             &shelf.status,
             shelf.filled_at,
@@ -815,6 +817,7 @@ impl PluginsService {
     ) -> Result<(), PluginError> {
         update_shelf(
             &self.db,
+            self.clock.as_ref(),
             shelf,
             &shelf.status,
             shelf.filled_at,
@@ -837,6 +840,7 @@ impl PluginsService {
         let stale_at = now + TimeDelta::seconds(backoff_seconds(failures, declared.ttl_seconds));
         let _ = update_shelf(
             &self.db,
+            self.clock.as_ref(),
             shelf,
             "failed",
             shelf.filled_at,
@@ -855,7 +859,17 @@ impl PluginsService {
         now: DateTime<Utc>,
     ) -> Result<(), PluginError> {
         let stale_at = now + TimeDelta::seconds(declared.ttl_seconds.max(1));
-        update_shelf(&self.db, shelf, "idle", Some(now), Some(stale_at), 0, None).await?;
+        update_shelf(
+            &self.db,
+            self.clock.as_ref(),
+            shelf,
+            "idle",
+            Some(now),
+            Some(stale_at),
+            0,
+            None,
+        )
+        .await?;
         Ok(())
     }
 
