@@ -10,6 +10,14 @@ import { SubtitleFileControls } from "../subtitles/SubtitleManager";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { formatFileSize, ProgressBar, StatusBadge } from "./PosterCard";
+import {
+  dueLabel,
+  episodeDueAt,
+  episodeKeep,
+  type SmartSpaceControls,
+  seasonDueAt,
+  seasonKeep,
+} from "./SmartSpaceCard";
 
 type Season = components["schemas"]["LibrarySeason"];
 type Episode = components["schemas"]["LibraryEpisode"];
@@ -157,10 +165,12 @@ export function EpisodeMonitoringMenu({
   episodes,
   onApply,
   today: todayOverride,
+  smartSpace,
 }: {
   episodes: Episode[];
   onApply: (p: Preset) => void;
   today?: string;
+  smartSpace?: { label: string; disabled: boolean; onOpen: () => void };
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -214,6 +224,23 @@ export function EpisodeMonitoringMenu({
               </li>
             );
           })}
+          {smartSpace && (
+            <li className="mt-1 border-t border-base-300 pt-1">
+              <button
+                type="button"
+                role="menuitem"
+                id="smart-space-menu"
+                disabled={smartSpace.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  smartSpace.onOpen();
+                }}
+              >
+                <HeroIcon name="hero-sparkles" className="h-4 w-4" />
+                <span>{smartSpace.label}</span>
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -284,6 +311,7 @@ function EpisodeRow({
   onDeleteFile,
   onManualSearch,
   onAutoSearch,
+  smartSpace,
 }: {
   episode: Episode;
   canEdit: boolean;
@@ -292,6 +320,7 @@ function EpisodeRow({
   onDeleteFile?: (file: File) => void;
   onManualSearch?: () => void;
   onAutoSearch?: () => void;
+  smartSpace?: SmartSpaceControls;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -301,6 +330,9 @@ function EpisodeRow({
     ? t.pt("monitoring", "Unmonitor")
     : t.pt("monitoring", "Monitor");
   const playable = episode.files.find((f) => !f.extra_kind);
+  const dueAt = smartSpace ? episodeDueAt(smartSpace.data, episode.id) : null;
+  const kept = smartSpace ? episodeKeep(smartSpace.data, episode.id) !== undefined : false;
+  const keepLabel = kept ? t("Stop keeping") : t("Keep");
   // Shares its cache entry with the detail page's next-episode lookup.
   const progress = useQuery({ ...progressQuery("episode", episode.id), enabled: !!playable }).data;
   return (
@@ -394,6 +426,23 @@ function EpisodeRow({
             <Icon name="magnifying-glass" className="h-4 w-4" />
           </button>
         )}
+        {smartSpace && smartSpace.data.rule?.unit === "episode" && smartSpace.canKeep && (
+          <button
+            type="button"
+            id={`episode-${episode.id}-keep`}
+            className="btn btn-ghost btn-sm btn-square"
+            aria-pressed={kept}
+            aria-label={keepLabel}
+            title={dueAt ? dueLabel(t, dueAt) : keepLabel}
+            disabled={smartSpace.busy}
+            onClick={() => smartSpace.onKeepEpisode(episode.id)}
+          >
+            <HeroIcon
+              name={kept ? "hero-lock-closed-solid" : "hero-lock-open"}
+              className={kept ? "w-4 h-4" : "w-4 h-4 text-base-content/40"}
+            />
+          </button>
+        )}
       </div>
       {open && (
         <div id={`episode-${episode.id}-detail`} className="mt-2 space-y-2 pl-14 text-sm">
@@ -417,6 +466,7 @@ function EpisodeList({
   onDeleteFile,
   onManualSearchEpisode,
   onAutoSearchEpisode,
+  smartSpace,
 }: {
   episodes: Episode[];
   canEdit: boolean;
@@ -425,6 +475,7 @@ function EpisodeList({
   onDeleteFile?: (file: File) => void;
   onManualSearchEpisode?: (e: Episode) => void;
   onAutoSearchEpisode?: (e: Episode) => void;
+  smartSpace?: SmartSpaceControls;
 }) {
   return (
     <ul className="divide-y divide-base-200 rounded-lg bg-base-100">
@@ -438,6 +489,7 @@ function EpisodeList({
           onDeleteFile={onDeleteFile}
           onManualSearch={onManualSearchEpisode ? () => onManualSearchEpisode(e) : undefined}
           onAutoSearch={onAutoSearchEpisode ? () => onAutoSearchEpisode(e) : undefined}
+          smartSpace={smartSpace}
         />
       ))}
     </ul>
@@ -453,6 +505,7 @@ function Chunks({
   onDeleteFile,
   onManualSearchEpisode,
   onAutoSearchEpisode,
+  smartSpace,
 }: {
   season: number;
   list: Episode[];
@@ -462,6 +515,7 @@ function Chunks({
   onDeleteFile?: (file: File) => void;
   onManualSearchEpisode?: (e: Episode) => void;
   onAutoSearchEpisode?: (e: Episode) => void;
+  smartSpace?: SmartSpaceControls;
 }) {
   const t = useT();
   const chunks = episodeChunks(list);
@@ -478,6 +532,7 @@ function Chunks({
         onDeleteFile={onDeleteFile}
         onManualSearchEpisode={onManualSearchEpisode}
         onAutoSearchEpisode={onAutoSearchEpisode}
+        smartSpace={smartSpace}
       />
     );
   }
@@ -521,6 +576,7 @@ function Chunks({
                 onDeleteFile={onDeleteFile}
                 onManualSearchEpisode={onManualSearchEpisode}
                 onAutoSearchEpisode={onAutoSearchEpisode}
+                smartSpace={smartSpace}
               />
             )}
           </div>
@@ -554,6 +610,7 @@ function SeasonSection({
   onAutoSearchEpisode,
   onManualSearchSeason,
   onManualSearchEpisode,
+  smartSpace,
 }: {
   season: Season;
   expanded: boolean;
@@ -571,9 +628,13 @@ function SeasonSection({
   onAutoSearchEpisode?: (episode: Episode) => void;
   onManualSearchSeason?: (seasonNumber: number) => void;
   onManualSearchEpisode?: (episode: Episode) => void;
+  smartSpace?: SmartSpaceControls;
 }) {
   const t = useT();
   const eps = season.episodes;
+  const dueAt = smartSpace ? seasonDueAt(smartSpace.data, season.season_number) : null;
+  const kept = smartSpace ? seasonKeep(smartSpace.data, season.season_number) !== undefined : false;
+  const keepLabel = kept ? t("Stop keeping") : t("Keep");
   const missing = eps.filter((e) => e.status === "missing").length;
   const upcoming = eps.filter((e) => e.status === "upcoming").length;
   const downloading = eps.filter((e) => e.status === "downloading").length;
@@ -629,6 +690,33 @@ function SeasonSection({
             </span>
           )}
         </button>
+        {smartSpace && dueAt && (
+          <span
+            id={`season-${season.season_number}-smart-space-due`}
+            className="badge badge-warning badge-soft gap-1"
+          >
+            <HeroIcon name="hero-sparkles" className="size-3.5" />
+            {dueLabel(t, dueAt)}
+          </span>
+        )}
+        {smartSpace && smartSpace.data.rule?.unit === "season" && smartSpace.canKeep && (
+          <button
+            type="button"
+            id={`season-${season.season_number}-keep`}
+            className="btn btn-xs btn-ghost gap-1"
+            aria-pressed={kept}
+            aria-label={keepLabel}
+            title={keepLabel}
+            disabled={smartSpace.busy}
+            onClick={() => smartSpace.onKeepSeason(season.season_number)}
+          >
+            <HeroIcon
+              name={kept ? "hero-lock-closed-solid" : "hero-lock-open"}
+              className={kept ? "w-4 h-4" : "w-4 h-4 text-base-content/40"}
+            />
+            <span className="text-xs">{t("Keep")}</span>
+          </button>
+        )}
         {canEdit && (
           <button
             type="button"
@@ -711,6 +799,7 @@ function SeasonSection({
             onDeleteFile={onDeleteFile}
             onManualSearchEpisode={onManualSearchEpisode}
             onAutoSearchEpisode={onAutoSearchEpisode}
+            smartSpace={smartSpace}
           />
         </div>
       )}
@@ -735,6 +824,7 @@ export function SeasonList({
   onAutoSearchEpisode,
   onManualSearchSeason,
   onManualSearchEpisode,
+  smartSpace,
 }: {
   seasons: Season[];
   /** The season of the episode to play next; the newest season when unknown (`default_expanded_seasons/2`). */
@@ -752,6 +842,7 @@ export function SeasonList({
   onAutoSearchEpisode?: (episode: Episode) => void;
   onManualSearchSeason?: (seasonNumber: number) => void;
   onManualSearchEpisode?: (episode: Episode) => void;
+  smartSpace?: SmartSpaceControls;
 }) {
   const [toggled, setToggled] = useState<Set<number> | null>(null);
   const ordered = [...seasons].sort((a, b) => b.season_number - a.season_number);
@@ -787,6 +878,7 @@ export function SeasonList({
           onAutoSearchEpisode={onAutoSearchEpisode}
           onManualSearchSeason={onManualSearchSeason}
           onManualSearchEpisode={onManualSearchEpisode}
+          smartSpace={smartSpace}
         />
       ))}
     </div>

@@ -203,6 +203,68 @@ test("toggle_episode_monitoring_round_trip", async ({ page }) => {
   }
 });
 
+test("show_page_smart_space_override_and_season_keep", async ({ page }) => {
+  const headers = { "x-mydia-csrf": "1" };
+  try {
+    await page.goto(`/tv/${BREAKING_BAD}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Breaking Bad" })).toBeVisible();
+    await page.locator("#episode-monitoring-menu").click();
+    await expect(page.locator("#smart-space-menu")).toContainText("Smart Space:");
+    await page.locator("#smart-space-menu").click();
+
+    const modal = page.getByRole("dialog", { name: "Smart Space" });
+    await expect(modal).toBeVisible();
+    await expect(
+      modal.getByText(
+        "Move this show's watched seasons or episodes to the trash after a grace period.",
+      ),
+    ).toBeVisible();
+    await modal.getByLabel("For this show").selectOption("custom");
+    await expect(page.locator("#smart-space-custom-fields")).toBeVisible();
+    await modal.getByLabel("Clean up").selectOption("season");
+    await modal.getByLabel("Days to wait after the last viewer finishes").fill("3");
+    await modal.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Smart Space setting saved")).toBeVisible();
+    await expect(modal).toHaveCount(0);
+    await expect(page.locator("#season-1-keep")).toBeVisible();
+
+    await page.locator("#episode-monitoring-menu").click();
+    await expect(page.locator("#smart-space-menu")).toContainText(
+      "Smart Space: Custom (season, 3 days)",
+    );
+    await page.locator("#episode-monitoring-menu").click();
+
+    await page.locator("#season-1-keep").click();
+    await expect(page.locator("#season-1-keep")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#season-1-keep")).toHaveAttribute("aria-label", "Stop keeping");
+    await page.reload();
+    await expect(page.locator("#season-1-keep")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#season-1-keep").click();
+    await expect(page.locator("#season-1-keep")).toHaveAttribute("aria-pressed", "false");
+
+    await page.locator("#episode-monitoring-menu").click();
+    await page.locator("#smart-space-menu").click();
+    const inherited = page.getByRole("dialog", { name: "Smart Space" });
+    await inherited.getByLabel("For this show").selectOption("inherit");
+    await inherited.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Smart Space setting saved")).toBeVisible();
+    await page.locator("#episode-monitoring-menu").click();
+    await expect(page.locator("#smart-space-menu")).toContainText("Smart Space: Inherit");
+  } finally {
+    await page.request.put(`/api/v1/collections/smart-space/shows/${BREAKING_BAD}/override`, {
+      headers,
+      data: { mode: "inherit" },
+    });
+    const state = await page.request.get(`/api/v1/collections/smart-space/shows/${BREAKING_BAD}`);
+    if (state.ok()) {
+      const body = (await state.json()) as { keeps?: { id: string }[] };
+      for (const keep of body.keeps ?? []) {
+        await page.request.delete(`/api/v1/collections/smart-space/keeps/${keep.id}`, { headers });
+      }
+    }
+  }
+});
+
 const SEVERANCE = "00000000-0000-4000-8000-00000000e202";
 
 test("calendar_shows_upcoming_episode", async ({ page }) => {
