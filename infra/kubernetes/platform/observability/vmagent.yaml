@@ -146,7 +146,7 @@ spec:
                     operator: Exists
       containers:
         - name: vmagent
-          image: victoriametrics/vmagent:v1.157.0
+          image: victoriametrics/vmagent:v1.158.0
           args:
             - -promscrape.config=/config/prometheus.yml
             # Re-read the ConfigMap, so a scrape-config change needs no restart.
