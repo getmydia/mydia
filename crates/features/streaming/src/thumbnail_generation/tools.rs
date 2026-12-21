@@ -117,27 +117,24 @@ pub(crate) async fn ffprobe(tools: &Tools, args: Args) -> Result<String, GenErro
 }
 
 /// The container duration in seconds (`ThumbnailGenerator.get_duration/1`).
-// SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): ffprobe's stdout only is
-// read; Elixir merges stderr into the output (`stderr_to_stdout: true`), so a
-// warning printed before the number makes Elixir's `Float.parse` fail
-// (`:invalid_duration`, then the 10 s fallback seek or a sprite/preview
-// failure) where this succeeds. A full port reads both streams in order.
+/// stderr joins stdout at the pipe level (`run_ffprobe/1`'s
+/// `stderr_to_stdout: true`), so a warning before the number fails the parse
+/// as it does in Elixir.
 pub(crate) async fn duration(tools: &Tools, input: &str) -> Result<f64, GenError> {
-    let out = ffprobe(
-        tools,
-        Args::new()
-            .args([
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-            ])
-            .arg(input),
-    )
-    .await?;
-    parse_float_prefix(out.trim()).ok_or(GenError::InvalidDuration)
+    let args = Args::new()
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+        ])
+        .arg(input);
+    let out = tools
+        .run_merged(Tool::Ffprobe, &args.0, FFPROBE_TIMEOUT)
+        .await?;
+    parse_float_prefix(String::from_utf8_lossy(&out).trim()).ok_or(GenError::InvalidDuration)
 }
 
 /// Elixir's `Float.parse/1`: the longest leading float, if any.
@@ -250,5 +247,28 @@ mod tests {
         assert_eq!(parse_float_prefix("3.x"), Some(3.0));
         assert_eq!(parse_float_prefix("N/A"), None);
         assert_eq!(parse_float_prefix(""), None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn duration_reads_stderr_merged_into_stdout_like_elixir() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("ffprobe");
+        let write = |body: &str| {
+            std::fs::write(&script, body).unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let tools = Tools::new(script.clone(), script.clone());
+
+        write("#!/bin/sh\nprintf 'warning: corrupt index\\n' >&2\nprintf '12.0\\n'\n");
+        assert!(matches!(
+            duration(&tools, "film.mkv").await,
+            Err(GenError::InvalidDuration)
+        ));
+
+        write("#!/bin/sh\nprintf '12.0\\n'\n");
+        assert_eq!(duration(&tools, "film.mkv").await.ok(), Some(12.0));
     }
 }
