@@ -3,10 +3,9 @@
 //!
 //! `SIMPLIFIED(client_removal)`: the built-in client's operator seeding target
 //! is not ported, so only the tracker terms frozen in
-//! `download.metadata["tracker_terms"]` are checked. The observed seeding
-//! time/upload counters are not tracked either; only the client-reported
-//! `ratio/seeding_time` and the `completed_at` wall-clock fallback are used.
+//! `download.metadata["tracker_terms"]` are checked.
 
+use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 
@@ -24,69 +23,36 @@ pub enum RemovalResult {
     Deferred,
 }
 
-fn terms(download: &downloads::Model) -> Option<serde_json::Value> {
-    let metadata = crate::blacklist::download_metadata(download);
-    metadata.get("tracker_terms").cloned()
-}
-
-fn terms_apply(terms: Option<&serde_json::Value>) -> bool {
-    let Some(terms) = terms else {
-        return false;
-    };
-    terms.get("private").and_then(serde_json::Value::as_bool) == Some(true)
-        || terms
-            .get("minimum_ratio")
-            .and_then(serde_json::Value::as_f64)
-            .is_some()
-        || terms
-            .get("minimum_seed_time")
-            .and_then(serde_json::Value::as_f64)
-            .is_some()
-}
-
 fn goal_applies(download: &downloads::Model) -> bool {
-    terms_apply(terms(download).as_ref())
+    let metadata = crate::blacklist::download_metadata(download);
+    crate::seeding_goal::goal_applies(&metadata)
 }
 
-fn reached(value: Option<f64>, required: Option<f64>) -> bool {
-    matches!((value, required), (Some(v), Some(r)) if v >= r)
-}
-
-fn terms_met(download: &downloads::Model, status: Option<&DownloadStatus>) -> bool {
-    let Some(terms) = terms(download) else {
-        return true;
+fn terms_met(
+    download: &downloads::Model,
+    status: Option<&DownloadStatus>,
+    now: DateTime<Utc>,
+) -> bool {
+    let metadata = crate::blacklist::download_metadata(download);
+    let terms = metadata.get("tracker_terms");
+    let Some(status) = status else {
+        return crate::seeding_goal::met(terms, None, None);
     };
-    if !terms_apply(Some(&terms)) {
-        return true;
-    }
-    let ratio = status.map(|s| s.ratio);
-    let minimum_ratio = terms
-        .get("minimum_ratio")
-        .and_then(serde_json::Value::as_f64);
-    let minimum_seed_time = terms
-        .get("minimum_seed_time")
-        .and_then(serde_json::Value::as_f64);
-    let now = chrono::Utc::now();
-    let seeding_time = status
-        .and_then(|s| s.seeding_time.map(|v| v as f64))
-        .or_else(|| {
-            if status.is_some_and(|s| s.state == DownloadState::Seeding) {
-                download
-                    .completed_at
-                    .as_ref()
-                    .map(|completed| (now - completed.get()).num_seconds().max(0) as f64)
-            } else {
-                None
-            }
-        });
-    let ratio_met = reached(ratio, minimum_ratio);
-    let time_met = reached(seeding_time, minimum_seed_time);
-    match (minimum_ratio, minimum_seed_time) {
-        (None, None) => false,
-        (Some(_), None) => ratio_met,
-        (None, Some(_)) => time_met,
-        (Some(_), Some(_)) => ratio_met || time_met,
-    }
+    let status = crate::observed_upload::overlay_status(status, &metadata);
+    let counted = status
+        .seeding_time
+        .or_else(|| crate::observed_seed_time::seconds(&metadata));
+    let seeding_time = crate::seeding_goal::seeding_time(
+        counted,
+        status.state == DownloadState::Seeding,
+        status.completed_at,
+        download
+            .completed_at
+            .as_ref()
+            .map(|completed| completed.get()),
+        now,
+    );
+    crate::seeding_goal::met(terms, Some(status.ratio), seeding_time)
 }
 
 async fn stamp_removed(
@@ -259,7 +225,7 @@ impl Downloads {
         } else {
             None
         };
-        if guarded && !terms_met(download, status.as_ref()) {
+        if guarded && !terms_met(download, status.as_ref(), self.now()) {
             return Ok(RemovalResult::StillSeeding);
         }
         if config.client_type.seed_aware()
