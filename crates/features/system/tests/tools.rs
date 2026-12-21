@@ -398,6 +398,55 @@ async fn partial_download_failure_cleans_temp_and_keeps_existing_tools() {
 }
 
 #[tokio::test]
+async fn provisioning_sweeps_crash_orphaned_downloads_and_keeps_real_tools() {
+    let fixture = Fixture::new().await;
+    let ffmpeg = ToolName::Ffmpeg.binary_name();
+    let ffprobe = ToolName::Ffprobe.binary_name();
+    let tools_dir = fixture.tools_dir();
+    std::fs::create_dir_all(&tools_dir).unwrap();
+    make_executable(&tools_dir.join(ffmpeg), b"old-ffmpeg");
+    // What a run killed mid-download leaves behind.
+    let stale_zip = format!(".download-0-{}.zip", Uuid::new_v4().simple());
+    let stale_tar = format!(".download-1-{}.tar.gz", Uuid::new_v4().simple());
+    std::fs::write(tools_dir.join(&stale_zip), b"partial-zip").unwrap();
+    std::fs::write(tools_dir.join(&stale_tar), b"partial-tar").unwrap();
+    // Look-alikes the sweep must leave alone.
+    let directory = format!(".download-2-{}.zip", Uuid::new_v4().simple());
+    std::fs::create_dir(tools_dir.join(&directory)).unwrap();
+    let unrelated = ".download-notes.txt".to_owned();
+    std::fs::write(tools_dir.join(&unrelated), b"keep").unwrap();
+
+    let body = b"fake-ffprobe-binary";
+    let archive = zip_bytes(&archive_entries(ffprobe, body));
+    let sha = sha256_hex(&archive);
+    let (base, hits) = serve(vec![("/ffprobe.zip", archive, None)]).await;
+    let manifest = vec![pinned(
+        &[ToolName::Ffprobe],
+        "9.1",
+        format!("{base}/ffprobe.zip"),
+        sha,
+        ArchiveKind::Zip,
+    )];
+    let (_config, provisioner) = fixture.provisioner(manifest, true).await;
+
+    provisioner.start_boot();
+    wait_until(&provisioner, |status| {
+        tool(status, "ffprobe").state == "ready"
+    })
+    .await;
+    assert_eq!(hits[0].load(Ordering::SeqCst), 1);
+
+    let mut expected = vec![directory, unrelated, ffmpeg.to_owned(), ffprobe.to_owned()];
+    expected.sort();
+    wait_for_dir(&tools_dir, &expected).await;
+    assert_eq!(
+        std::fs::read(tools_dir.join(ffmpeg)).unwrap(),
+        b"old-ffmpeg"
+    );
+    assert_eq!(std::fs::read(tools_dir.join(ffprobe)).unwrap(), body);
+}
+
+#[tokio::test]
 async fn provisioning_success_and_config_reload_announce_tools_changed() {
     let fixture = Fixture::new().await;
     let binary = ToolName::Ffmpeg.binary_name();
