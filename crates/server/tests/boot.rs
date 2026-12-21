@@ -40,29 +40,44 @@ fn data_dir() -> PathBuf {
 }
 
 fn options(db: &TestDb) -> LoadOptions {
+    options_with(db, &[])
+}
+
+fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
+    let mut env = HashMap::from([
+        // No p2p node in tests (Elixir's `start_remote_access: false`).
+        ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        ("DATABASE_URL".to_owned(), db.url().to_owned()),
+        ("PORT".to_owned(), "0".to_owned()),
+        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("HTTPS_PORT".to_owned(), "0".to_owned()),
+        (
+            "MYDIA_DATA_DIR".to_owned(),
+            data_dir().display().to_string(),
+        ),
+        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+    ]);
+    for (key, value) in extra {
+        env.insert((*key).to_owned(), (*value).to_owned());
+    }
     LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
-        env: HashMap::from([
-            // No p2p node in tests (Elixir's `start_remote_access: false`).
-            ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
-            ("DATABASE_URL".to_owned(), db.url().to_owned()),
-            ("PORT".to_owned(), "0".to_owned()),
-            ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
-            ("HTTPS_PORT".to_owned(), "0".to_owned()),
-            (
-                "MYDIA_DATA_DIR".to_owned(),
-                data_dir().display().to_string(),
-            ),
-            ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
-            ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
-        ]),
+        env,
     }
 }
 
 /// Starts the server; the returned sender stops it.
 async fn start(db: &TestDb) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
+    start_with(db, &[]).await
+}
+
+async fn start_with(
+    db: &TestDb,
+    extra: &[(&str, &str)],
+) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-    let server = run(options(db), async move {
+    let server = run(options_with(db, extra), async move {
         let _ = rx.await;
     })
     .await
@@ -711,6 +726,53 @@ impl Feature for JobsProbe {
                 .await
                 .unwrap();
         })
+    }
+}
+
+#[tokio::test]
+async fn boot_with_player_disabled_prunes_the_segment_scheduler_and_queue() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start_with(&db, &[("ENABLE_PLAYER", "false")]).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+
+        let crontab = server
+            .services
+            .get::<mydia_jobs::Crontab>()
+            .expect("crontab service");
+        assert!(
+            crontab
+                .entries()
+                .iter()
+                .all(|entry| entry.worker.name != "Mydia.Jobs.SegmentDetectionScheduler"),
+            "{backend:?}: the player's scheduler cron must be pruned"
+        );
+        assert!(
+            crontab
+                .entries()
+                .iter()
+                .any(|entry| entry.worker.name == "Mydia.Jobs.FileAnalysis"),
+            "{backend:?}: other cron entries stay registered"
+        );
+
+        let jobs = server.services.get::<mydia_jobs::Jobs>().expect("jobs");
+        let pending = jobs
+            .insert(
+                mydia_library::segments::SEGMENT_DETECTION.new_job(serde_json::json!({
+                    "media_item_id": uuid::Uuid::new_v4().to_string(),
+                    "season_number": 1,
+                })),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let row = jobs.get(pending.job.id).await.unwrap().unwrap();
+        assert_eq!(row.state, mydia_jobs::JobState::Available, "{backend:?}");
+        assert_eq!(row.attempt, 0);
+        assert!(row.attempted_at.is_none());
+
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
     }
 }
 

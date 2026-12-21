@@ -274,10 +274,9 @@ pub async fn run_with(
             message,
         })?;
     // The admin jobs page lists these schedules and triggers them by hand.
+    let cron = feature_cron(&features, player_enabled);
     services
-        .insert(Arc::new(mydia_jobs::Crontab::new(
-            features.iter().flat_map(|f| f.cron()),
-        )))
+        .insert(Arc::new(mydia_jobs::Crontab::new(cron.clone())))
         .map_err(|message| BootError::Feature {
             feature: "jobs",
             message,
@@ -306,7 +305,7 @@ pub async fn run_with(
     for feature in &features {
         feature.after_start(&state).await;
     }
-    let engine = start_jobs(jobs, &state, &features).await?;
+    let engine = start_jobs(jobs, &state, &features, player_enabled, cron).await?;
     let router = app(state.clone(), &features);
 
     let target = SocketAddr::new(ip, bootstrap.server.port);
@@ -519,12 +518,28 @@ impl Listener for TlsListener {
     }
 }
 
+/// Elixir `Mydia.Player`'s `@player_queues`: queues that run only while the
+/// player is on; their cron entries are pruned with them
+/// (`Mydia.Player.prune_oban_config/2`).
+const PLAYER_QUEUES: &[&str] = &[mydia_library::segments::SEGMENTS_QUEUE];
+
+/// Every feature's cron entries, minus the player's when the player is off.
+fn feature_cron(features: &[Arc<dyn Feature>], player_enabled: bool) -> Vec<mydia_jobs::CronEntry> {
+    features
+        .iter()
+        .flat_map(|f| f.cron())
+        .filter(|entry| player_enabled || !PLAYER_QUEUES.contains(&entry.worker.queue))
+        .collect()
+}
+
 /// Builds the job engine from every feature's workers and cron entries
 /// and starts it (boot reset of stale `executing` rows, then the queues).
 async fn start_jobs(
     jobs: mydia_jobs::Jobs,
     state: &AppState,
     features: &[Arc<dyn Feature>],
+    player_enabled: bool,
+    cron: Vec<mydia_jobs::CronEntry>,
 ) -> Result<mydia_jobs::Engine, BootError> {
     let fail = |err: mydia_jobs::JobsError| BootError::Feature {
         feature: "jobs",
@@ -534,7 +549,12 @@ async fn start_jobs(
         .config(mydia_jobs::JobsConfig::from_config(&state.config.current()))
         .events(state.events.clone())
         .workers(features.iter().flat_map(|f| f.workers(state)))
-        .cron(features.iter().flat_map(|f| f.cron()));
+        .cron(cron);
+    if !player_enabled {
+        for queue in PLAYER_QUEUES {
+            builder = builder.without_queue(queue);
+        }
+    }
     // Failed attempts reach the system slice's error tracker.
     if let Some(reporter) = state
         .services
@@ -610,6 +630,26 @@ fn fresh_database_warning(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn player_disabled_prunes_the_segment_scheduler_cron() {
+        mydia_library::player_switch::set_for_test(true);
+        let features = features();
+        let on = feature_cron(&features, true);
+        assert!(
+            on.iter()
+                .any(|entry| { entry.worker.name == "Mydia.Jobs.SegmentDetectionScheduler" })
+        );
+        let off = feature_cron(&features, false);
+        assert!(
+            off.iter()
+                .all(|entry| entry.worker.name != "Mydia.Jobs.SegmentDetectionScheduler")
+        );
+        assert!(
+            off.iter()
+                .any(|entry| entry.worker.name == "Mydia.Jobs.FileAnalysis")
+        );
+    }
 
     #[test]
     fn warns_only_when_a_fresh_database_was_created() {

@@ -41,6 +41,7 @@ pub mod match_media;
 pub mod minimum_availability;
 pub mod nfo;
 pub mod pages;
+pub mod player_switch;
 mod posix;
 pub mod posters;
 mod quality_hooks;

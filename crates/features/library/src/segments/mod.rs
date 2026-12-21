@@ -39,10 +39,13 @@ use crate::files::{FileMeta, absolute_path, generated_media_base};
 use crate::hooks::LibraryPathDirectory;
 use crate::storage::{is_s3_path, redact_text};
 
+/// The queue segment detection runs on (`Mydia.Player`'s `@player_queues`).
+pub const SEGMENTS_QUEUE: &str = "segments";
+
 /// `Mydia.Jobs.SegmentDetection`: one season, args
 /// `{"media_item_id", "season_number"}`.
 pub const SEGMENT_DETECTION: WorkerDef = WorkerDef::new("Mydia.Jobs.SegmentDetection")
-    .queue("segments")
+    .queue(SEGMENTS_QUEUE)
     .max_attempts(3)
     .unique(
         Unique::new()
@@ -54,7 +57,7 @@ pub const SEGMENT_DETECTION: WorkerDef = WorkerDef::new("Mydia.Jobs.SegmentDetec
 /// `Mydia.Jobs.SegmentDetectionScheduler`, cron `*/5 * * * *`.
 pub const SEGMENT_DETECTION_SCHEDULER: WorkerDef =
     WorkerDef::new("Mydia.Jobs.SegmentDetectionScheduler")
-        .queue("segments")
+        .queue(SEGMENTS_QUEUE)
         .max_attempts(1)
         .unique(
             Unique::new()
@@ -1020,6 +1023,9 @@ impl Worker for SegmentDetectionScheduler {
 }
 
 pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
+    if !crate::player_switch::enabled() {
+        return Vec::new();
+    }
     let detector = SegmentDetector::from_state(state);
     let mut all: Vec<Arc<dyn Worker>> =
         vec![Arc::new(SegmentDetectionWorker::new(detector.clone()))];
@@ -1033,6 +1039,9 @@ pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
 }
 
 pub(crate) fn cron() -> Vec<CronEntry> {
+    if !crate::player_switch::enabled() {
+        return Vec::new();
+    }
     vec![CronEntry::new("*/5 * * * *", SEGMENT_DETECTION_SCHEDULER)]
 }
 
@@ -1052,10 +1061,19 @@ mod tests {
             entries[0].worker.name,
             "Mydia.Jobs.SegmentDetectionScheduler"
         );
-        assert_eq!(SEGMENT_DETECTION_SCHEDULER.queue, "segments");
+        assert_eq!(SEGMENT_DETECTION_SCHEDULER.queue, SEGMENTS_QUEUE);
+        assert_eq!(SEGMENTS_QUEUE, "segments");
         assert_eq!(SEGMENT_DETECTION_SCHEDULER.max_attempts, 1);
-        assert_eq!(SEGMENT_DETECTION.queue, "segments");
+        assert_eq!(SEGMENT_DETECTION.queue, SEGMENTS_QUEUE);
         assert_eq!(SEGMENT_DETECTION.max_attempts, 3);
+    }
+
+    #[test]
+    fn cron_is_empty_when_the_player_is_disabled() {
+        crate::player_switch::set_for_test(false);
+        assert!(cron().is_empty());
+        crate::player_switch::set_for_test(true);
+        assert_eq!(cron().len(), 1);
     }
 
     #[test]
