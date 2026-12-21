@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use mydia_net::{Client, Method, RawRequest};
-use scraper::{ElementRef, Html};
+use scraper::ElementRef;
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
 
-use super::result::{apply_filters, html_matches_needles, html_selector};
+use super::result::apply_filters;
 use super::scope::{allows, cleartext, resolve, resolve_page, trusted_origins};
+use super::selector::HtmlDocument;
 use super::template::{TemplateContext, try_render};
 use super::{FilterSpec, ParsedDefinition, build_context};
 use crate::error::IndexerError;
@@ -480,9 +481,10 @@ async fn form_begin(
     let document = landing.text();
     // The parsed page never crosses a request: a scraper tree is not `Send`.
     let (scraped, submit_url, captcha_src) = {
-        let doc = Html::parse_document(&document);
+        let doc = HtmlDocument::parse(&document, &login_form_selectors(login));
         let form = find_form(&doc, &login.form, &login_url, &parsed.id)?;
-        let scraped = apply_selector_inputs(scrape(&form), &login.selectorinputs, &doc, &context)?;
+        let scraped =
+            apply_selector_inputs(scrape(&doc, &form), &login.selectorinputs, &doc, &context)?;
         let query =
             apply_selector_inputs(BTreeMap::new(), &login.getselectorinputs, &doc, &context)?;
         let submit_url = submit_url(&submitpath, &form, &login_url, &query);
@@ -561,7 +563,20 @@ async fn submit(
     // The form's field names come off the landing page; the parsed page never
     // crosses the submit request, since a scraper tree is not `Send`.
     let pairs = {
-        let doc = Html::parse_document(&pending.document);
+        let mut selectors: Vec<String> = if login.selectors {
+            rendered.keys().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        if login.selectors
+            && let Some(input) = login
+                .captcha
+                .as_ref()
+                .and_then(|captcha| captcha.input.clone())
+        {
+            selectors.push(input);
+        }
+        let doc = HtmlDocument::parse(&pending.document, &selectors);
         let named = if login.selectors {
             let mut named = BTreeMap::new();
             for (selector, value) in rendered {
@@ -604,19 +619,44 @@ fn attr(element: &ElementRef<'_>, name: &str) -> Option<String> {
     element.value().attr(name).map(str::to_owned)
 }
 
+fn login_form_selectors(login: &LoginSpec) -> Vec<String> {
+    let mut selectors = vec![login.form.clone(), "input".to_owned()];
+    selectors.extend(
+        login
+            .selectorinputs
+            .values()
+            .map(|block| block.selector.clone()),
+    );
+    selectors.extend(
+        login
+            .getselectorinputs
+            .values()
+            .map(|block| block.selector.clone()),
+    );
+    if let Some(selector) = login
+        .captcha
+        .as_ref()
+        .and_then(|captcha| captcha.selector.clone())
+    {
+        selectors.push(selector);
+    }
+    selectors
+}
+
 fn find_form<'a>(
-    doc: &'a Html,
+    doc: &'a HtmlDocument,
     selector: &str,
     url: &str,
     definition_id: &str,
 ) -> Result<ElementRef<'a>, IndexerError> {
-    let (parsed, needles) = html_selector(selector).map_err(|error| {
-        IndexerError::InvalidConfig(format!(
-            "Invalid selector in the {definition_id} login definition: {error}"
-        ))
-    })?;
-    doc.select(&parsed)
-        .find(|element| html_matches_needles(element, &needles))
+    doc.find(None, selector)
+        .map_err(|error| {
+            IndexerError::InvalidConfig(format!(
+                "Invalid selector in the {definition_id} login definition: {error}"
+            ))
+        })?
+        .into_iter()
+        .next()
         .ok_or_else(|| {
             IndexerError::AuthenticationFailed(format!(
                 "No login form found on {url} using {selector}"
@@ -624,15 +664,12 @@ fn find_form<'a>(
         })
 }
 
-fn scrape(form: &ElementRef<'_>) -> BTreeMap<String, String> {
+fn scrape(doc: &HtmlDocument, form: &ElementRef<'_>) -> BTreeMap<String, String> {
     let mut scraped = BTreeMap::new();
-    let Ok((inputs, needles)) = html_selector("input") else {
+    let Ok(inputs) = doc.find(Some(*form), "input") else {
         return scraped;
     };
-    for input in form.select(&inputs) {
-        if !html_matches_needles(&input, &needles) {
-            continue;
-        }
+    for input in inputs {
         let Some(name) = attr(&input, "name") else {
             continue;
         };
@@ -653,7 +690,7 @@ fn scrape(form: &ElementRef<'_>) -> BTreeMap<String, String> {
 fn apply_selector_inputs(
     mut acc: BTreeMap<String, String>,
     blocks: &BTreeMap<String, SelectorInput>,
-    doc: &Html,
+    doc: &HtmlDocument,
     context: &TemplateContext,
 ) -> Result<BTreeMap<String, String>, IndexerError> {
     for (name, block) in blocks {
@@ -673,11 +710,8 @@ fn apply_selector_inputs(
     Ok(acc)
 }
 
-fn extract(doc: &Html, block: &SelectorInput, context: &TemplateContext) -> Option<String> {
-    let (selector, needles) = html_selector(&block.selector).ok()?;
-    let element = doc
-        .select(&selector)
-        .find(|element| html_matches_needles(element, &needles))?;
+fn extract(doc: &HtmlDocument, block: &SelectorInput, context: &TemplateContext) -> Option<String> {
+    let element = doc.find(None, &block.selector).ok()?.into_iter().next()?;
     let raw = match block.attribute.as_deref() {
         Some(attribute) => element.value().attr(attribute).unwrap_or("").to_owned(),
         None => element.text().collect::<String>().trim().to_owned(),
@@ -685,13 +719,14 @@ fn extract(doc: &Html, block: &SelectorInput, context: &TemplateContext) -> Opti
     Some(apply_filters(raw, &block.filters, context))
 }
 
-fn field_name(doc: &Html, selector: &str) -> Result<String, IndexerError> {
+fn field_name(doc: &HtmlDocument, selector: &str) -> Result<String, IndexerError> {
     let failed = || {
         IndexerError::AuthenticationFailed(format!("Login page has no input matching {selector}"))
     };
-    let (parsed, needles) = html_selector(selector).map_err(|_| failed())?;
-    doc.select(&parsed)
-        .find(|element| html_matches_needles(element, &needles))
+    doc.find(None, selector)
+        .map_err(|_| failed())?
+        .into_iter()
+        .next()
         .and_then(|element| attr(&element, "name"))
         .ok_or_else(failed)
 }
@@ -700,7 +735,7 @@ fn field_name(doc: &Html, selector: &str) -> Result<String, IndexerError> {
 /// the page shows none.
 fn captcha_url(
     captcha: Option<&CaptchaSpec>,
-    doc: &Html,
+    doc: &HtmlDocument,
     login_url: &str,
 ) -> Result<Option<String>, IndexerError> {
     let Some(captcha) = captcha else {
@@ -715,13 +750,10 @@ fn captcha_url(
     let Some(selector) = captcha.selector.as_deref() else {
         return Ok(None);
     };
-    let Ok((parsed, needles)) = html_selector(selector) else {
+    let Ok(found) = doc.find(None, selector) else {
         return Ok(None);
     };
-    let Some(element) = doc
-        .select(&parsed)
-        .find(|element| html_matches_needles(element, &needles))
-    else {
+    let Some(element) = found.into_iter().next() else {
         // Prowlarr carries on: some trackers show the captcha only after a
         // failed attempt.
         return Ok(None);
@@ -784,12 +816,26 @@ fn check_errors(parsed: &ParsedDefinition, reply: &Reply) -> Result<(), IndexerE
     if login.errors.is_empty() {
         return Ok(());
     }
-    let doc = Html::parse_document(&reply.text());
+    let mut selectors = Vec::new();
     for error in &login.errors {
         if error.selector.trim().is_empty() {
             continue;
         }
-        let Ok((selector, needles)) = html_selector(&error.selector) else {
+        selectors.push(error.selector.clone());
+        if let Some(message) = error
+            .message
+            .as_deref()
+            .filter(|selector| !selector.is_empty())
+        {
+            selectors.push(message.to_owned());
+        }
+    }
+    let doc = HtmlDocument::parse(&reply.text(), &selectors);
+    for error in &login.errors {
+        if error.selector.trim().is_empty() {
+            continue;
+        }
+        let Ok(found) = doc.find(None, &error.selector) else {
             // A selector the parser rejects says nothing about the page, so it
             // is not a login failure.
             tracing::warn!(
@@ -799,10 +845,7 @@ fn check_errors(parsed: &ParsedDefinition, reply: &Reply) -> Result<(), IndexerE
             );
             continue;
         };
-        let Some(found) = doc
-            .select(&selector)
-            .find(|element| html_matches_needles(element, &needles))
-        else {
+        let Some(found) = found.into_iter().next() else {
             continue;
         };
         let message = error
@@ -810,9 +853,10 @@ fn check_errors(parsed: &ParsedDefinition, reply: &Reply) -> Result<(), IndexerE
             .as_deref()
             .filter(|selector| !selector.is_empty())
             .and_then(|selector| {
-                let (parsed_selector, needles) = html_selector(selector).ok()?;
-                doc.select(&parsed_selector)
-                    .find(|element| html_matches_needles(element, &needles))
+                doc.find(None, selector)
+                    .ok()?
+                    .into_iter()
+                    .next()
                     .map(|element| element.text().collect::<String>())
             })
             .unwrap_or_else(|| found.text().collect::<String>());
@@ -858,11 +902,8 @@ async fn check_test(
 
 /// Whether `body` matches `selector`; an invalid selector is an error.
 pub(crate) fn selector_matches(body: &str, selector: &str) -> Result<bool, String> {
-    let (parsed, needles) = html_selector(selector)?;
-    let doc = Html::parse_document(body);
-    Ok(doc
-        .select(&parsed)
-        .any(|element| html_matches_needles(&element, &needles)))
+    let doc = HtmlDocument::parse(body, &[selector.to_owned()]);
+    Ok(!doc.find(None, selector)?.is_empty())
 }
 
 // ---- Logged-out detection (Cardigann.LoggedOut) ----

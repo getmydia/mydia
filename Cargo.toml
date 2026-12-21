@@ -49,7 +49,9 @@ license = "AGPL-3.0-or-later"
 askama = "0.16"
 bytes = "1"
 ed25519-dalek = "3"
+ego-tree = "0.11"
 flate2 = "1"
+html5ever = "0.40"
 ipnet = "2"
 lettre = { version = "0.11", default-features = false }
 redis = { version = "1", default-features = false }

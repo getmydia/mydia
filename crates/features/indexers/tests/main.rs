@@ -36,6 +36,9 @@ mod jobs;
 #[path = "manual.rs"]
 mod manual;
 
+#[path = "result.rs"]
+mod result;
+
 #[path = "selection.rs"]
 mod selection;
 

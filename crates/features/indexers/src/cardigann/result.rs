@@ -1,21 +1,22 @@
 //! Cardigann result parsing over HTML, JSON and XML
 //! (`CardigannResultParser` + `Cardigann.Result.Pipeline`/`Transform`).
 //!
-//! SIMPLIFIED(cardigann): HTML selectors use the `scraper` CSS engine with
-//! `:contains(...)` pre-filtering; `:has(...)` and some selector extensions
-//! depend on what `scraper` supports. JSON supports simple dotted paths,
-//! `[*]`/wildcards, array indices and `..parent`; full JSONPath expressions
-//! and `case` element-presence checks are approximated. XML supports the
-//! child/descendant paths, namespace-insensitive local names and attribute
-//! predicates definitions use. `.Result` templates are evaluated against
-//! fields extracted so far.
+//! HTML selectors use [`super::selector::HtmlDocument`] (CSS as in Elixir's
+//! `Cardigann.Selector`, including `:contains()` inside `:has()`/`:not()`,
+//! nested `:has()` and `:scope`), JSON uses Elixir's `Cardigann.JsonPath`
+//! dialect and XML uses the child paths, attribute predicates and
+//! namespace-insensitive local names definitions use. Every format honours
+//! `case` (CSS selector keys for HTML, equal values for JSON, `:contains()`,
+//! value equality and element presence for XML), `optional`/`default`, `text:`
+//! fields and `.Result` field ordering, filters and row slicing the same way
+//! Elixir's `Cardigann.Result.Plan`/`Fields` do.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use regex::Regex;
-use scraper::{ElementRef, Html, Selector};
+use scraper::ElementRef;
 use serde_json::Value;
 
 use crate::adapters::prowlarr::build_magnet;
@@ -23,7 +24,8 @@ use crate::category::{map_site_category_desc_to_torznab, map_site_category_to_to
 use crate::error::IndexerError;
 use crate::model::{SearchResult, SearchResultMetadata, TrackerTerms};
 
-use super::template::{TemplateContext, render};
+use super::selector::HtmlDocument;
+use super::template::{TemplateContext, render, try_render};
 use super::{FieldSpec, FilterSpec, ParsedDefinition, SearchPath, filters, value_to_string};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,12 +63,13 @@ pub fn parse_results(
         },
         None => detect_format(trimmed),
     };
+    let plan = CompiledPlan::compile(definition, ctx);
     let rows = match format {
-        Format::Html => extract_html_rows(definition, body, ctx)?,
-        Format::Json => extract_json_rows(definition, body, ctx)?,
-        Format::Xml => extract_xml_rows(definition, body, ctx)?,
+        Format::Html => extract_html_rows(&plan, body, ctx, indexer_name)?,
+        Format::Json => extract_json_rows(&plan, body, ctx)?,
+        Format::Xml => extract_xml_rows(&plan, body, ctx)?,
     };
-    let rows = apply_andmatch(rows, definition, ctx);
+    let rows = apply_andmatch(rows, &plan, ctx);
     Ok(rows
         .into_iter()
         .filter_map(|row| transform_row(row, definition, indexer_name, base_url))
@@ -80,11 +83,7 @@ fn detect_format(body: &str) -> Format {
         }
     }
     let lower = body.trim_start().to_ascii_lowercase();
-    if lower.starts_with("<?xml")
-        || lower.starts_with("<rss")
-        || lower.starts_with("<torrents")
-        || lower.starts_with("<feed")
-    {
+    if lower.starts_with("<?xml") || lower.starts_with("<rss") || lower.starts_with("<torrents") {
         return Format::Xml;
     }
     Format::Html
@@ -92,22 +91,10 @@ fn detect_format(body: &str) -> Format {
 
 fn apply_andmatch(
     rows: Vec<BTreeMap<String, String>>,
-    definition: &ParsedDefinition,
+    plan: &CompiledPlan,
     ctx: &TemplateContext,
 ) -> Vec<BTreeMap<String, String>> {
-    let declares = definition.search.rows.andmatch
-        || definition
-            .search
-            .rows
-            .filters
-            .iter()
-            .any(|f| f.name == "andmatch")
-        || definition
-            .search
-            .fields
-            .values()
-            .any(|f| f.filters.iter().any(|filter| filter.name == "andmatch"));
-    if !declares {
+    if !plan.andmatch {
         return rows;
     }
     let words: Vec<String> = ctx
@@ -127,19 +114,6 @@ fn apply_andmatch(
         .collect()
 }
 
-fn field_order(fields: &BTreeMap<String, FieldSpec>) -> (Vec<String>, Vec<String>) {
-    let mut selector_fields = Vec::new();
-    let mut text_fields = Vec::new();
-    for (name, field) in fields {
-        if field.text.is_some() {
-            text_fields.push(name.clone());
-        } else {
-            selector_fields.push(name.clone());
-        }
-    }
-    (selector_fields, text_fields)
-}
-
 pub(crate) fn apply_filters(
     mut value: String,
     filter_list: &[FilterSpec],
@@ -156,180 +130,253 @@ pub(crate) fn apply_filters(
     value
 }
 
-fn default_value(field: &FieldSpec, ctx: &TemplateContext) -> Option<String> {
-    if field.optional {
-        field.default.as_ref().map(|d| render(d, ctx))
-    } else {
-        None
-    }
+// ---- Plan / Fields --------------------------------------------------------
+
+#[derive(Debug, Clone)]
+enum CompiledArg {
+    Text(String),
+    Row(String),
 }
 
-pub(crate) fn html_selector(selector: &str) -> Result<(Selector, Vec<String>), String> {
-    static CONTAINS_RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r#":contains\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)"#).ok());
-    let mut needles = Vec::new();
-    let cleaned = if let Some(re) = CONTAINS_RE.as_ref() {
-        re.replace_all(selector, |caps: &regex::Captures<'_>| {
-            let needle = caps
-                .get(1)
-                .or_else(|| caps.get(2))
-                .or_else(|| caps.get(3))
-                .map(|m| m.as_str().trim().to_owned())
-                .unwrap_or_default();
-            needles.push(needle);
-            String::new()
-        })
-        .into_owned()
-    } else {
-        selector.to_owned()
-    };
-    let mut cleaned = cleaned.trim().to_owned();
-    if cleaned.starts_with('>') {
-        cleaned = format!(":scope {cleaned}");
-    }
-    if cleaned.is_empty() {
-        "*".clone_into(&mut cleaned);
-    }
-    let parsed =
-        Selector::parse(&cleaned).map_err(|e| format!("Invalid selector `{selector}`: {e}"))?;
-    Ok((parsed, needles))
+#[derive(Debug, Clone)]
+struct CompiledFilter {
+    name: String,
+    args: Vec<CompiledArg>,
 }
 
-pub(crate) fn html_matches_needles(element: &ElementRef<'_>, needles: &[String]) -> bool {
-    if needles.is_empty() {
-        return true;
-    }
-    let text = element.text().collect::<String>().to_lowercase();
-    needles
-        .iter()
-        .all(|needle| text.contains(&needle.to_lowercase()))
+#[derive(Debug, Clone)]
+struct CompiledField {
+    name: String,
+    selector: Option<String>,
+    attribute: Option<String>,
+    filters: Vec<CompiledFilter>,
+    remove: Vec<String>,
+    case: Option<Vec<(String, String)>>,
+    optional: bool,
+    default: Option<String>,
+    text: Option<String>,
 }
 
-fn extract_html_rows(
-    definition: &ParsedDefinition,
-    body: &str,
-    ctx: &TemplateContext,
-) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
-    let document = Html::parse_document(body);
-    let rendered_selector = render(&definition.search.rows.selector, ctx);
-    let (row_selector, row_needles) =
-        html_selector(&rendered_selector).map_err(IndexerError::ParseError)?;
-    let rows: Vec<ElementRef<'_>> = document
-        .select(&row_selector)
-        .filter(|element| html_matches_needles(element, &row_needles))
-        .collect();
-    let rows = rows
-        .into_iter()
-        .skip(definition.search.rows.after)
-        .take(definition.search.rows.count.unwrap_or(usize::MAX))
-        .collect::<Vec<_>>();
-    let (selector_fields, text_fields) = field_order(&definition.search.fields);
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let mut values = BTreeMap::new();
-        let passes = definition.search.fields.len().max(1);
-        for _ in 0..passes {
-            let before = values.clone();
-            for name in &selector_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(value) = extract_html_field(row, field, &row_ctx) {
-                    values.insert(name.clone(), value);
-                }
-            }
-            for name in &text_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(text) = &field.text {
-                    let rendered = render(text, &row_ctx);
-                    let trimmed = rendered.trim().to_owned();
-                    let value = apply_filters(trimmed, &field.filters, &row_ctx);
-                    values.insert(name.clone(), value);
-                }
-            }
-            if values == before {
-                break;
-            }
-        }
-        out.push(values);
-    }
-    Ok(out)
+#[derive(Debug, Clone)]
+struct CompiledRows {
+    selector: String,
+    attribute: Option<String>,
+    after: usize,
+    count: Option<usize>,
+    count_selector: Option<String>,
+    missing_attribute_equals_no_results: bool,
 }
 
-fn extract_html_field(
-    row: ElementRef<'_>,
-    field: &FieldSpec,
-    ctx: &TemplateContext,
-) -> Option<String> {
-    let selector = render(field.selector.as_deref().unwrap_or("."), ctx);
-    let element = if selector.trim() == "." || selector.trim().is_empty() {
-        Some(row)
-    } else {
-        let (parsed, needles) = html_selector(&selector).ok()?;
-        row.select(&parsed)
-            .find(|element| html_matches_needles(element, &needles))
-    };
-    let mut raw = match element {
-        Some(element) => {
-            if let Some(attr) = field.attribute.as_deref() {
-                element.value().attr(attr).map(str::to_owned)
+#[derive(Debug, Clone)]
+struct CompiledPlan {
+    rows: CompiledRows,
+    selector_fields: Vec<CompiledField>,
+    text_fields: Vec<CompiledField>,
+    andmatch: bool,
+}
+
+impl CompiledPlan {
+    fn compile(definition: &ParsedDefinition, ctx: &TemplateContext) -> Self {
+        let rows = &definition.search.rows;
+        let compiled_rows = CompiledRows {
+            selector: render_static(&rows.selector, ctx),
+            attribute: rows.attribute.clone(),
+            after: rows.after,
+            count: rows.count,
+            count_selector: rows.count_selector.clone(),
+            missing_attribute_equals_no_results: rows.missing_attribute_equals_no_results,
+        };
+        let andmatch = rows.andmatch
+            || rows.filters.iter().any(|filter| filter.name == "andmatch")
+            || definition
+                .search
+                .fields
+                .values()
+                .any(|field| field.filters.iter().any(|filter| filter.name == "andmatch"));
+
+        let mut selector_fields = Vec::new();
+        let mut text_fields = Vec::new();
+        for (name, field) in &definition.search.fields {
+            let field = compile_field(name, field, ctx);
+            if field.text.is_some() {
+                text_fields.push(field);
             } else {
-                let mut text = element.text().collect::<String>();
-                for remove in &field.remove {
-                    if let Ok((sel, _)) = html_selector(remove)
-                        && let Some(removed) = element.select(&sel).next()
-                    {
-                        let removed_text = removed.text().collect::<String>();
-                        if !removed_text.is_empty() {
-                            text = text.replace(&removed_text, "");
-                        }
-                    }
-                }
-                Some(text)
+                selector_fields.push(field);
             }
         }
-        None => None,
-    };
-    if let Some(value) = raw.as_mut() {
-        *value = value.trim().to_owned();
+        selector_fields.sort_by(|left, right| left.name.cmp(&right.name));
+        text_fields.sort_by(|left, right| left.name.cmp(&right.name));
+        let selector_fields = order_fields(selector_fields, selector_templates);
+        let text_fields = order_fields(text_fields, |field| field.text.clone().unwrap_or_default());
+        Self {
+            rows: compiled_rows,
+            selector_fields,
+            text_fields,
+            andmatch,
+        }
     }
-    let mut value = match raw {
-        Some(raw_value) if !field.case.is_empty() => {
-            let mut selected = None;
-            for (key, mapped) in &field.case {
-                let key = render(key, ctx);
-                if key == "*" {
-                    selected = selected.or(Some(mapped.clone()));
-                    continue;
-                }
-                if let Some(needle) = key
-                    .strip_prefix(":contains(")
-                    .and_then(|s| s.strip_suffix(')'))
-                {
-                    let needle = needle.trim().trim_matches(['"', '\'']).to_lowercase();
-                    if raw_value.to_lowercase().contains(&needle) {
-                        selected = Some(mapped.clone());
-                        break;
-                    }
-                } else if raw_value == key {
-                    selected = Some(mapped.clone());
-                    break;
-                }
+
+    fn declared_selectors(&self) -> Vec<String> {
+        let mut selectors = vec![self.rows.selector.clone()];
+        for field in self.selector_fields.iter().chain(&self.text_fields) {
+            if let Some(selector) = &field.selector {
+                selectors.push(selector.clone());
             }
-            selected
+            if let Some(case) = &field.case {
+                selectors.extend(case.iter().map(|(key, _)| key.clone()));
+            }
+            selectors.extend(field.remove.iter().cloned());
         }
-        Some(raw_value) => Some(raw_value),
-        None if !field.case.is_empty() => field
+        selectors
+    }
+}
+
+fn compile_field(name: &str, field: &FieldSpec, ctx: &TemplateContext) -> CompiledField {
+    let case = if field.case.is_empty() {
+        None
+    } else {
+        let mut pairs: Vec<(String, String)> = field
             .case
             .iter()
-            .find(|(key, _)| render(key, ctx) == "*")
-            .map(|(_, mapped)| mapped.clone()),
-        None => None,
+            .map(|(key, value)| (render_static(key, ctx), value.clone()))
+            .collect();
+        pairs.sort_by(|left, right| {
+            (left.0 == "*", left.0.clone()).cmp(&(right.0 == "*", right.0.clone()))
+        });
+        Some(pairs)
     };
-    if value.is_none() {
-        value = default_value(field, ctx);
+    CompiledField {
+        name: name.to_owned(),
+        selector: field.selector.as_deref().map(|s| render_static(s, ctx)),
+        attribute: field.attribute.clone(),
+        filters: field
+            .filters
+            .iter()
+            .map(|filter| CompiledFilter {
+                name: filter.name.clone(),
+                args: filter
+                    .args
+                    .iter()
+                    .map(|arg| {
+                        let arg = value_to_string(arg);
+                        if arg.contains("{{") && arg.contains(".Result") {
+                            CompiledArg::Row(arg)
+                        } else {
+                            CompiledArg::Text(render_static(&arg, ctx))
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+        remove: field
+            .remove
+            .iter()
+            .map(|selector| render_static(selector, ctx))
+            .collect(),
+        case,
+        optional: field.optional,
+        default: field.default.clone(),
+        text: field.text.clone(),
     }
-    value.map(|v| apply_filters(v, &field.filters, ctx))
+}
+
+fn selector_templates(field: &CompiledField) -> String {
+    let mut parts = String::new();
+    let mut push = |part: &str| {
+        if !part.is_empty() {
+            if !parts.is_empty() {
+                parts.push(' ');
+            }
+            parts.push_str(part);
+        }
+    };
+    if let Some(selector) = &field.selector {
+        push(selector);
+    }
+    if let Some(case) = &field.case {
+        for (key, _) in case {
+            push(key);
+        }
+    }
+    for remove in &field.remove {
+        push(remove);
+    }
+    for filter in &field.filters {
+        for arg in &filter.args {
+            match arg {
+                CompiledArg::Text(text) => push(text),
+                CompiledArg::Row(template) => push(template),
+            }
+        }
+    }
+    parts
+}
+
+fn result_dependencies(template: &str, names: &HashSet<String>, own: &str) -> Vec<String> {
+    static RE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"\.Result\.([A-Za-z0-9_]+)").ok());
+    let Some(re) = RE.as_ref() else {
+        return Vec::new();
+    };
+    let mut deps = Vec::new();
+    for captures in re.captures_iter(template) {
+        if let Some(name) = captures.get(1).map(|m| m.as_str()) {
+            if name != own && names.contains(name) && !deps.iter().any(|dep| dep == name) {
+                deps.push(name.to_owned());
+            }
+        }
+    }
+    deps
+}
+
+fn order_fields(
+    fields: Vec<CompiledField>,
+    templates: impl Fn(&CompiledField) -> String,
+) -> Vec<CompiledField> {
+    let names: HashSet<String> = fields.iter().map(|field| field.name.clone()).collect();
+    let mut pending: Vec<(String, Vec<String>, CompiledField)> = fields
+        .into_iter()
+        .map(|field| {
+            let name = field.name.clone();
+            let deps = result_dependencies(&templates(&field), &names, &name);
+            (name, deps, field)
+        })
+        .collect();
+    pending.sort_by(|left, right| left.0.cmp(&right.0));
+
+    let mut done = HashSet::new();
+    let mut ordered = Vec::new();
+    while !pending.is_empty() {
+        let (ready, blocked): (Vec<_>, Vec<_>) = pending
+            .into_iter()
+            .partition(|(_, deps, _)| deps.iter().all(|dep| done.contains(dep)));
+        if ready.is_empty() {
+            ordered.extend(blocked.into_iter().map(|(_, _, field)| field));
+            break;
+        }
+        for (name, _, _) in &ready {
+            done.insert(name.clone());
+        }
+        ordered.extend(ready.into_iter().map(|(_, _, field)| field));
+        pending = blocked;
+    }
+    ordered
+}
+
+fn render_static(value: &str, ctx: &TemplateContext) -> String {
+    if value.contains("{{") && !value.contains(".Result") {
+        render(value, ctx)
+    } else {
+        value.to_owned()
+    }
+}
+
+fn render_row_template(value: &str, ctx: &TemplateContext) -> String {
+    if value.contains("{{") && value.contains(".Result") {
+        render(value, ctx)
+    } else {
+        value.to_owned()
+    }
 }
 
 fn with_result(ctx: &TemplateContext, values: &BTreeMap<String, String>) -> TemplateContext {
@@ -338,235 +385,514 @@ fn with_result(ctx: &TemplateContext, values: &BTreeMap<String, String>) -> Temp
     out
 }
 
-// ---- JSON ----
-
-fn json_tokens(selector: &str) -> Vec<String> {
-    let selector = selector.trim();
-    let selector = selector.strip_prefix('$').unwrap_or(selector);
-    let selector = selector.trim_start_matches('.');
-    selector
-        .split('.')
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn json_navigate(value: &Value, selector: &str) -> Result<Value, String> {
-    let tokens = json_tokens(selector);
-    let mut collections: Vec<&Value> = vec![value];
-    for token in tokens {
-        let mut next: Vec<&Value> = Vec::new();
-        let is_wildcard = token == "*" || token == "[*]" || token == "[]";
-        let token_clean = token
-            .strip_suffix("[*]")
-            .or_else(|| token.strip_suffix("[]"))
-            .unwrap_or(&token);
-        for current in collections {
-            if is_wildcard {
-                match current {
-                    Value::Array(items) => next.extend(items.iter()),
-                    Value::Object(map) => next.extend(map.values()),
-                    _ => {}
-                }
-                continue;
-            }
-            if let Some(index) = token_clean
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .and_then(|s| s.parse::<usize>().ok())
-            {
-                if let Value::Array(items) = current {
-                    if let Some(item) = items.get(index) {
-                        next.push(item);
-                    }
-                }
-                continue;
-            }
-            if let Some((key, rest)) = token_clean.split_once('[') {
-                let rest = rest.trim_end_matches(']');
-                if let Ok(index) = rest.parse::<usize>() {
-                    if let Some(Value::Array(items)) = current.get(key)
-                        && let Some(item) = items.get(index)
-                    {
-                        next.push(item);
-                    }
-                    continue;
-                }
-            }
-            match current {
-                Value::Object(map) => {
-                    if let Some(found) = map.get(token_clean) {
-                        next.push(found);
-                    }
-                }
-                Value::Array(items) => {
-                    for item in items {
-                        if let Some(found) = item.get(token_clean) {
-                            next.push(found);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if next.is_empty() {
-            return Err(format!("path_not_found: {selector}"));
-        }
-        collections = next;
-    }
-    if collections.len() == 1 {
-        Ok(collections[0].clone())
-    } else {
-        Ok(Value::Array(collections.into_iter().cloned().collect()))
-    }
-}
-
-fn extract_json_rows(
-    definition: &ParsedDefinition,
-    body: &str,
+fn apply_compiled_filters(
+    mut value: String,
+    field: &CompiledField,
     ctx: &TemplateContext,
-) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
-    let document: Value = serde_json::from_str(body)
-        .map_err(|e| IndexerError::ParseError(format!("Invalid JSON: {e}")))?;
-    let selector = render(&definition.search.rows.selector, ctx);
-    let rows_value = match json_navigate(&document, &selector) {
-        Ok(value) => value,
-        Err(err) if err.starts_with("path_not_found") => Value::Array(Vec::new()),
-        Err(err) => {
-            return Err(IndexerError::search_failed(format!(
-                "JSON row selector {selector:?} does not apply to the response: {err}"
-            )));
+) -> String {
+    for filter in &field.filters {
+        let args: Vec<String> = filter
+            .args
+            .iter()
+            .map(|arg| match arg {
+                CompiledArg::Text(text) => text.clone(),
+                CompiledArg::Row(template) => render_row_template(template, ctx),
+            })
+            .collect();
+        value = filters::apply(&filter.name, &args, &value);
+    }
+    value
+}
+
+fn default_value(field: &CompiledField, ctx: &TemplateContext) -> Option<String> {
+    if field.optional {
+        field
+            .default
+            .as_ref()
+            .map(|default| apply_compiled_filters(default.clone(), field, ctx))
+    } else {
+        None
+    }
+}
+
+fn extract_row<Row>(
+    row: &Row,
+    plan: &CompiledPlan,
+    ctx: &TemplateContext,
+    mut lookup: impl FnMut(
+        &Row,
+        &CompiledField,
+        &TemplateContext,
+    ) -> Result<Option<String>, IndexerError>,
+) -> Result<BTreeMap<String, String>, IndexerError> {
+    let mut values = BTreeMap::new();
+    for field in &plan.selector_fields {
+        let row_ctx = with_result(ctx, &values);
+        let value = match lookup(row, field, &row_ctx)? {
+            Some(raw) => Some(apply_compiled_filters(raw, field, &row_ctx)),
+            None => default_value(field, &row_ctx),
+        };
+        if let Some(value) = value {
+            values.insert(field.name.clone(), value);
         }
-    };
-    let mut rows: Vec<Value> = match rows_value {
-        Value::Array(items) => items.into_iter().filter(Value::is_object).collect(),
-        Value::Object(_) => vec![rows_value],
-        _ => Vec::new(),
-    };
-    if let Some(attribute) = definition
-        .search
-        .rows
-        .attribute
-        .as_deref()
-        .filter(|a| !a.is_empty())
-    {
-        rows = expand_json_attribute(&rows, attribute);
     }
-    if definition.search.rows.missing_attribute_equals_no_results && rows.is_empty() {
-        return Ok(Vec::new());
+    for field in &plan.text_fields {
+        let row_ctx = with_result(ctx, &values);
+        if let Some(text) = field.text.as_deref() {
+            if let Some(rendered) = try_render(text, &row_ctx) {
+                let value = apply_compiled_filters(rendered.trim().to_owned(), field, &row_ctx);
+                values.insert(field.name.clone(), value);
+            }
+        }
     }
-    let rows = rows
-        .into_iter()
-        .skip(definition.search.rows.after)
-        .take(definition.search.rows.count.unwrap_or(usize::MAX))
-        .collect::<Vec<_>>();
-    let (selector_fields, text_fields) = field_order(&definition.search.fields);
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let mut values = BTreeMap::new();
-        let passes = definition.search.fields.len().max(1);
-        for _ in 0..passes {
-            let before = values.clone();
-            for name in &selector_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(value) = extract_json_field(&row, field, &row_ctx) {
-                    values.insert(name.clone(), value);
+    combine_compound_fields(&mut values);
+    Ok(values)
+}
+
+fn combine_compound_fields(values: &mut BTreeMap<String, String>) {
+    if !present(values, "title").is_some() {
+        let title = match (
+            present(values, "title_default").cloned(),
+            present(values, "title_optional").cloned(),
+        ) {
+            (Some(default), Some(optional)) => {
+                if default.contains("...") {
+                    Some(optional)
+                } else {
+                    Some(default)
                 }
             }
-            for name in &text_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(text) = &field.text {
-                    let rendered = render(text, &row_ctx);
-                    let value = apply_filters(rendered.trim().to_owned(), &field.filters, &row_ctx);
-                    values.insert(name.clone(), value);
-                }
-            }
-            if values == before {
+            (Some(default), None) => Some(default),
+            (None, Some(optional)) => Some(optional),
+            (None, None) => None,
+        };
+        if let Some(title) = title {
+            values.insert("title".to_owned(), title);
+            values.remove("title_default");
+            values.remove("title_optional");
+        }
+    }
+    if present(values, "download").is_none() {
+        for fallback in ["download2", "magnet"] {
+            if let Some(value) = present(values, fallback).cloned() {
+                values.insert("download".to_owned(), value);
+                values.remove(fallback);
                 break;
             }
         }
+    }
+}
+
+fn present<'a>(values: &'a BTreeMap<String, String>, key: &str) -> Option<&'a String> {
+    values.get(key).filter(|value| !value.is_empty())
+}
+
+// ---- HTML -----------------------------------------------------------------
+
+fn html_selector_error(message: impl Into<String>, indexer_name: &str) -> IndexerError {
+    IndexerError::search_failed(format!(
+        "Invalid selector in the {indexer_name} definition: {}",
+        message.into()
+    ))
+}
+
+fn extract_html_rows(
+    plan: &CompiledPlan,
+    body: &str,
+    ctx: &TemplateContext,
+    indexer_name: &str,
+) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
+    let selectors = plan.declared_selectors();
+    let document = HtmlDocument::parse(body, &selectors);
+    let found = document
+        .find(None, &plan.rows.selector)
+        .map_err(|error| html_selector_error(error, indexer_name))?;
+    let rows: Vec<ElementRef<'_>> = found
+        .into_iter()
+        .filter(|row| {
+            if plan.rows.missing_attribute_equals_no_results {
+                plan.rows
+                    .attribute
+                    .as_deref()
+                    .is_some_and(|attr| row.value().attr(attr).is_some())
+            } else {
+                true
+            }
+        })
+        .skip(plan.rows.after)
+        .take(plan.rows.count.unwrap_or(usize::MAX))
+        .collect();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let values = extract_row(&row, plan, ctx, |row, field, row_ctx| {
+            html_lookup(&document, *row, field, row_ctx, indexer_name)
+        })?;
         out.push(values);
     }
     Ok(out)
 }
 
-fn expand_json_attribute(rows: &[Value], attribute: &str) -> Vec<Value> {
-    let mut out = Vec::new();
+fn rendered_remove(field: &CompiledField, ctx: &TemplateContext) -> Vec<String> {
+    field
+        .remove
+        .iter()
+        .map(|selector| render_row_template(selector, ctx))
+        .collect()
+}
+
+fn html_lookup(
+    document: &HtmlDocument,
+    row: ElementRef<'_>,
+    field: &CompiledField,
+    ctx: &TemplateContext,
+    indexer_name: &str,
+) -> Result<Option<String>, IndexerError> {
+    if field.case.is_some() {
+        html_case_value(document, row, field, ctx, indexer_name)
+    } else {
+        html_raw_value(document, row, field, ctx, indexer_name)
+    }
+}
+
+fn html_raw_value(
+    document: &HtmlDocument,
+    row: ElementRef<'_>,
+    field: &CompiledField,
+    ctx: &TemplateContext,
+    indexer_name: &str,
+) -> Result<Option<String>, IndexerError> {
+    let remove = rendered_remove(field, ctx);
+    let selector = field.selector.as_deref().unwrap_or("");
+    let selector = render_row_template(selector, ctx);
+    let selector = selector.trim();
+    let element = if selector.is_empty() || selector == "." {
+        Some(row)
+    } else {
+        document
+            .find_with_remove(row, selector, &remove)
+            .map_err(|error| html_selector_error(error, indexer_name))?
+            .into_iter()
+            .next()
+    };
+    let Some(element) = element else {
+        return Ok(None);
+    };
+    if let Some(attribute) = field.attribute.as_deref() {
+        return Ok(element
+            .value()
+            .attr(attribute)
+            .map(|value| value.trim().to_owned()));
+    }
+    let text = document
+        .text_without(element, &remove)
+        .map_err(|error| html_selector_error(error, indexer_name))?;
+    Ok(Some(text.trim().to_owned()))
+}
+
+fn html_case_value(
+    document: &HtmlDocument,
+    row: ElementRef<'_>,
+    field: &CompiledField,
+    ctx: &TemplateContext,
+    indexer_name: &str,
+) -> Result<Option<String>, IndexerError> {
+    let remove = rendered_remove(field, ctx);
+    let selector = field.selector.as_deref().unwrap_or("");
+    let selector = render_row_template(selector, ctx);
+    let selector = selector.trim();
+    let scope = if selector.is_empty() {
+        vec![row]
+    } else {
+        document
+            .find_with_remove(row, selector, &remove)
+            .map_err(|error| html_selector_error(error, indexer_name))?
+    };
+    if scope.is_empty() {
+        return Ok(None);
+    }
+    let Some(cases) = field.case.as_ref() else {
+        return Ok(None);
+    };
+    for (key, mapped) in cases {
+        let key = render_row_template(key, ctx);
+        if key == "*" {
+            return Ok(Some(mapped.clone()));
+        }
+        for scope_element in &scope {
+            let matches = document
+                .find_with_remove(*scope_element, &key, &remove)
+                .map_err(|error| html_selector_error(error, indexer_name))?;
+            if !matches.is_empty() {
+                return Ok(Some(mapped.clone()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+// ---- JSON -----------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JsonPathError {
+    PathNotFound,
+    InvalidPath,
+}
+
+fn navigate_ref<'a>(json: &'a Value, selector: &str) -> Result<&'a Value, JsonPathError> {
+    if selector == "$" || selector == "$." {
+        return Ok(json);
+    }
+    let path = selector.strip_prefix("$.").unwrap_or(selector);
+    let parts: Vec<&str> = path.split('.').collect();
+    navigate_parts(json, &parts)
+}
+
+fn navigate_parts<'a>(value: &'a Value, parts: &[&str]) -> Result<&'a Value, JsonPathError> {
+    let Some((key, rest)) = parts.split_first() else {
+        return Ok(value);
+    };
+    match value {
+        Value::Object(map) => match parse_bracket_access(key) {
+            BracketAccess::Index { base, index } => {
+                let Some(Value::Array(items)) = map.get(&base).filter(|v| !v.is_null()) else {
+                    return Err(JsonPathError::PathNotFound);
+                };
+                let item = item_at(items, index).ok_or(JsonPathError::PathNotFound)?;
+                if item.is_null() {
+                    return Err(JsonPathError::PathNotFound);
+                }
+                navigate_parts(item, rest)
+            }
+            BracketAccess::Quoted(quoted) => {
+                let Some(value) = map.get(&quoted).filter(|v| !v.is_null()) else {
+                    return Err(JsonPathError::PathNotFound);
+                };
+                navigate_parts(value, rest)
+            }
+            BracketAccess::Plain => {
+                let Some(value) = map.get(*key).filter(|v| !v.is_null()) else {
+                    return Err(JsonPathError::PathNotFound);
+                };
+                navigate_parts(value, rest)
+            }
+        },
+        Value::Array(items) => {
+            let Ok(index) = key.parse::<i64>() else {
+                return Err(JsonPathError::InvalidPath);
+            };
+            let item = item_at(items, index).ok_or(JsonPathError::PathNotFound)?;
+            if item.is_null() {
+                return Err(JsonPathError::PathNotFound);
+            }
+            navigate_parts(item, rest)
+        }
+        _ => Err(JsonPathError::InvalidPath),
+    }
+}
+
+fn item_at(items: &[Value], index: i64) -> Option<&Value> {
+    let index = if index < 0 {
+        i64::try_from(items.len()).ok()? + index
+    } else {
+        index
+    };
+    usize::try_from(index).ok().and_then(|i| items.get(i))
+}
+
+enum BracketAccess {
+    Index { base: String, index: i64 },
+    Quoted(String),
+    Plain,
+}
+
+fn parse_bracket_access(key: &str) -> BracketAccess {
+    if let Some(stripped) = key.strip_suffix(']') {
+        if let Some(open) = stripped.rfind('[') {
+            let base = &stripped[..open];
+            let inner = &stripped[open + 1..];
+            if !base.is_empty() && !inner.is_empty() && inner.bytes().all(|b| b.is_ascii_digit()) {
+                if let Ok(index) = inner.parse::<i64>() {
+                    return BracketAccess::Index {
+                        base: base.to_owned(),
+                        index,
+                    };
+                }
+            }
+            if base.is_empty() {
+                let bytes = inner.as_bytes();
+                if bytes.len() >= 2 {
+                    let quote = bytes[0];
+                    if (quote == b'"' || quote == b'\'') && bytes[bytes.len() - 1] == quote {
+                        let quoted = &inner[1..inner.len() - 1];
+                        if !quoted.is_empty() {
+                            return BracketAccess::Quoted(quoted.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    BracketAccess::Plain
+}
+
+pub(crate) fn json_navigate(value: &Value, selector: &str) -> Result<Value, String> {
+    navigate_ref(value, selector)
+        .cloned()
+        .map_err(|error| match error {
+            JsonPathError::PathNotFound => format!("path_not_found: {selector}"),
+            JsonPathError::InvalidPath => format!("invalid_path: {selector}"),
+        })
+}
+
+pub(crate) fn json_value_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+fn extract_json_rows(
+    plan: &CompiledPlan,
+    body: &str,
+    ctx: &TemplateContext,
+) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
+    let document: Value = serde_json::from_str(body)
+        .map_err(|error| IndexerError::search_failed(format!("Invalid JSON: {error}")))?;
+    if let Some(count_selector) = &plan.rows.count_selector {
+        if json_reports_no_results(&document, count_selector) {
+            return Ok(Vec::new());
+        }
+    }
+    let rows_value = match navigate_ref(&document, &plan.rows.selector) {
+        Ok(value) => value,
+        Err(JsonPathError::PathNotFound) => return Ok(Vec::new()),
+        Err(JsonPathError::InvalidPath) => {
+            return Err(IndexerError::search_failed(format!(
+                "JSON row selector {:?} does not apply to the response: invalid_path",
+                plan.rows.selector
+            )));
+        }
+    };
+    let attribute = plan
+        .rows
+        .attribute
+        .as_deref()
+        .filter(|attr| !attr.is_empty());
+    let mut rows: Vec<Value> = match rows_value {
+        Value::Array(items) => match attribute {
+            Some(attribute) => expand_json_attribute(items, attribute),
+            None => items
+                .iter()
+                .filter(|item| item.is_object())
+                .cloned()
+                .collect(),
+        },
+        Value::Object(_) => vec![rows_value.clone()],
+        _ => Vec::new(),
+    };
+    rows = rows
+        .into_iter()
+        .skip(plan.rows.after)
+        .take(plan.rows.count.unwrap_or(usize::MAX))
+        .collect();
+    let mut out = Vec::with_capacity(rows.len());
     for row in rows {
-        match row.get(attribute) {
-            Some(Value::Array(items)) => {
-                for item in items {
-                    if let Some(map) = item.as_object() {
+        let values = extract_row(&row, plan, ctx, |row, field, row_ctx| {
+            let lookup = if field.case.is_some() {
+                json_case_value(row, field, row_ctx)
+            } else {
+                json_raw_value(row, field, row_ctx)
+            };
+            Ok(lookup)
+        })?;
+        out.push(values);
+    }
+    Ok(out)
+}
+
+fn expand_json_attribute(items: &[Value], attribute: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    for item in items {
+        let Some(parent) = item.as_object() else {
+            continue;
+        };
+        match parent.get(attribute) {
+            Some(Value::Array(sub_items)) => {
+                for sub in sub_items {
+                    if let Some(map) = sub.as_object() {
                         let mut cloned = map.clone();
-                        cloned.insert("__parent".to_owned(), row.clone());
+                        cloned.insert("__parent".to_owned(), Value::Object(parent.clone()));
                         out.push(Value::Object(cloned));
                     }
                 }
             }
-            Some(Value::Object(_)) => {
-                if let Some(map) = row.get(attribute).and_then(Value::as_object) {
-                    let mut cloned = map.clone();
-                    cloned.insert("__parent".to_owned(), row.clone());
-                    out.push(Value::Object(cloned));
-                }
+            Some(Value::Object(sub_item)) => {
+                let mut cloned = sub_item.clone();
+                cloned.insert("__parent".to_owned(), Value::Object(parent.clone()));
+                out.push(Value::Object(cloned));
             }
-            _ => out.push(row.clone()),
+            _ => out.push(Value::Object(parent.clone())),
         }
     }
     out
 }
 
-pub(crate) fn json_value_string(value: &Value) -> Option<String> {
-    match value {
-        Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
+fn json_raw_value(row: &Value, field: &CompiledField, ctx: &TemplateContext) -> Option<String> {
+    let selector = field.selector.as_deref()?;
+    let selector = render_row_template(selector, ctx);
+    if let Some(parent_selector) = selector.strip_prefix("..") {
+        let parent = row.get("__parent")?;
+        return parent.get(parent_selector).and_then(json_value_string);
     }
-}
-
-fn extract_json_field(row: &Value, field: &FieldSpec, ctx: &TemplateContext) -> Option<String> {
-    let selector = render(field.selector.as_deref()?, ctx);
-    let mut raw = if let Some(parent_selector) = selector.strip_prefix("..") {
-        row.get("__parent")
-            .and_then(|parent| parent.get(parent_selector))
-            .and_then(json_value_string)
-    } else if let Some(value) = row.get(&selector) {
-        json_value_string(value)
-    } else if selector.contains('.') {
-        json_navigate(row, &selector)
-            .ok()
-            .as_ref()
-            .and_then(json_value_string)
-    } else {
-        None
-    };
-    if let Some(value) = raw.as_mut() {
-        *value = value.trim().to_owned();
+    if let Some(value) = row.get(&selector) {
+        return json_value_string(value);
     }
-    let mut value = match raw {
-        Some(raw_value) if !field.case.is_empty() => {
-            let mut selected = None;
-            for (key, mapped) in &field.case {
-                let key = render(key, ctx);
-                if key == "*" || raw_value == key {
-                    selected = Some(mapped.clone());
-                    break;
-                }
-            }
-            selected
+    if selector.contains('.') {
+        if let Ok(value) = navigate_ref(row, &selector) {
+            return json_value_string(value);
         }
-        Some(raw_value) => Some(raw_value),
-        None => None,
-    };
-    if value.is_none() {
-        value = default_value(field, ctx);
     }
-    value.map(|v| apply_filters(v, &field.filters, ctx))
+    None
 }
 
-// ---- XML ----
+fn json_case_value(row: &Value, field: &CompiledField, ctx: &TemplateContext) -> Option<String> {
+    let value = json_raw_value(row, field, ctx);
+    let cases = field.case.as_ref()?;
+    for (key, mapped) in cases {
+        let key = render_row_template(key, ctx);
+        if key == "*" || value.as_deref() == Some(key.as_str()) {
+            return Some(mapped.clone());
+        }
+    }
+    None
+}
+
+fn json_reports_no_results(document: &Value, selector: &str) -> bool {
+    let path = json_count_path(selector);
+    let Ok(value) = navigate_ref(document, &path) else {
+        return false;
+    };
+    match value {
+        Value::Number(number) => number.as_i64().is_some_and(|number| number < 1),
+        Value::String(text) => text.trim().parse::<i64>().is_ok_and(|number| number < 1),
+        _ => false,
+    }
+}
+
+fn json_count_path(selector: &str) -> String {
+    if let Some(rest) = selector.strip_prefix("$[") {
+        if let Some(close) = rest.find(']') {
+            let digits = &rest[..close];
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                return format!("$.{digits}{}", &rest[close + 1..]);
+            }
+        }
+    }
+    selector.to_owned()
+}
+
+// ---- XML ------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 struct XmlStep {
@@ -579,14 +905,13 @@ fn parse_xml_step(raw: &str) -> XmlStep {
     if let (Some(open), Some(close)) = (raw.find('['), raw.rfind(']')) {
         let name = raw[..open].trim().to_owned();
         let predicate = raw[open + 1..close].trim();
-        let attr_match = parse_xml_predicate(predicate);
         XmlStep {
             name: if name.is_empty() {
                 "*".to_owned()
             } else {
                 name
             },
-            attr_match,
+            attr_match: parse_xml_predicate(predicate),
         }
     } else {
         XmlStep {
@@ -616,39 +941,272 @@ fn xml_step_matches(node: roxmltree::Node<'_, '_>, step: &XmlStep) -> bool {
         return false;
     }
     match &step.attr_match {
-        Some((attr, value)) => xml_attr(node, attr).is_some_and(|v| v == *value),
+        Some((attr, value)) => xml_attr(node, attr).is_some_and(|found| found == *value),
         None => true,
     }
 }
 
-fn xml_select<'a>(root: roxmltree::Node<'a, 'a>, selector: &str) -> Vec<roxmltree::Node<'a, 'a>> {
-    let trimmed = selector.trim();
-    let descendant_first = trimmed.starts_with("//")
-        || !trimmed.starts_with('/') && !trimmed.contains('/') && trimmed != ".";
-    let normalized = trimmed.replace(" > ", "/");
-    let normalized = normalized.trim_start_matches("//").trim_start_matches('/');
-    let normalized = if normalized.is_empty() || normalized == "." {
-        return vec![root];
-    } else {
-        normalized
-    };
-    let steps: Vec<XmlStep> = normalized
+fn xml_steps(selector: &str) -> Vec<XmlStep> {
+    selector
         .split('/')
-        .filter(|s| !s.is_empty())
+        .filter(|part| !part.trim().is_empty())
         .map(parse_xml_step)
+        .collect()
+}
+
+fn xml_field_nodes<'a, 'input>(
+    row: roxmltree::Node<'a, 'input>,
+    selector: &str,
+) -> Vec<roxmltree::Node<'a, 'input>> {
+    let selector = selector.trim();
+    if selector == "." {
+        return vec![row];
+    }
+    let fixed = if selector.starts_with('[') {
+        format!("*{selector}")
+    } else {
+        selector.to_owned()
+    };
+    let steps = xml_steps(&fixed);
+    if steps.is_empty() {
+        return vec![row];
+    }
+    let mut current = vec![row];
+    for step in &steps {
+        let mut next = Vec::new();
+        for node in current {
+            next.extend(
+                node.children()
+                    .filter(|child| child.is_element() && xml_step_matches(*child, step)),
+            );
+        }
+        current = next;
+    }
+    if current.is_empty() && steps.len() == 1 {
+        let name = steps[0].name.as_str();
+        if steps[0].attr_match.is_none() && is_xml_name(name) {
+            current.extend(
+                row.children()
+                    .filter(|child| child.is_element() && child.tag_name().name() == name),
+            );
+        }
+    }
+    current
+}
+
+fn is_xml_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
+}
+
+fn xml_node_text(node: roxmltree::Node<'_, '_>) -> String {
+    let direct: String = node
+        .children()
+        .filter(|child| child.is_text())
+        .filter_map(|child| child.text())
         .collect();
+    direct.trim().to_owned()
+}
+
+fn xml_raw_value(
+    row: roxmltree::Node<'_, '_>,
+    field: &CompiledField,
+    ctx: &TemplateContext,
+) -> Option<String> {
+    let selector = field.selector.as_deref()?;
+    let selector = render_row_template(selector, ctx);
+    let nodes = xml_field_nodes(row, &selector);
+    if field
+        .attribute
+        .as_deref()
+        .is_some_and(|attribute| !attribute.is_empty())
+    {
+        let attribute = field.attribute.as_deref().unwrap_or("");
+        let value = nodes
+            .iter()
+            .find_map(|node| xml_attr(*node, attribute))
+            .filter(|value| !value.is_empty())
+            .map(|value| value.trim().to_owned());
+        if value.is_some() {
+            return value;
+        }
+        if is_xml_name(selector.trim()) {
+            let name = selector.trim();
+            return row
+                .children()
+                .find(|child| child.is_element() && child.tag_name().name() == name)
+                .and_then(|node| xml_attr(node, attribute))
+                .filter(|value| !value.is_empty())
+                .map(|value| value.trim().to_owned());
+        }
+        return None;
+    }
+    let text = nodes
+        .first()
+        .map(|node| xml_node_text(*node))
+        .filter(|text| !text.is_empty());
+    if text.is_some() {
+        return text;
+    }
+    if is_xml_name(selector.trim()) {
+        let name = selector.trim();
+        return row
+            .children()
+            .find(|child| child.is_element() && child.tag_name().name() == name)
+            .map(xml_node_text)
+            .filter(|text| !text.is_empty());
+    }
+    None
+}
+
+fn xml_step_present(row: roxmltree::Node<'_, '_>, selector: &str, key: &str) -> bool {
+    let selector = selector.trim();
+    let key = key.trim();
+    if key.is_empty() {
+        return false;
+    }
+    let key_steps = if key.starts_with('[') {
+        xml_steps(&format!("*{key}"))
+    } else {
+        xml_steps(key)
+    };
+    let Some((first_step, rest_steps)) = key_steps.split_first() else {
+        return false;
+    };
+    let scopes: Vec<_> = if selector.is_empty() {
+        vec![row]
+    } else {
+        xml_field_nodes(row, selector)
+    };
+    for scope in scopes {
+        let mut current: Vec<_> = if selector.is_empty() {
+            scope
+                .descendants()
+                .filter(|node| {
+                    node.is_element()
+                        && node.id() != scope.id()
+                        && xml_step_matches(*node, first_step)
+                })
+                .collect()
+        } else {
+            scope
+                .children()
+                .filter(|node| node.is_element() && xml_step_matches(*node, first_step))
+                .collect()
+        };
+        for step in rest_steps {
+            let mut next = Vec::new();
+            for node in current {
+                next.extend(
+                    node.children()
+                        .filter(|child| child.is_element() && xml_step_matches(*child, step)),
+                );
+            }
+            current = next;
+        }
+        if !current.is_empty() {
+            return true;
+        }
+    }
+    false
+}
+
+fn xml_case_value(
+    row: roxmltree::Node<'_, '_>,
+    field: &CompiledField,
+    ctx: &TemplateContext,
+) -> Option<String> {
+    let selector = field.selector.as_deref().unwrap_or("");
+    let selector = render_row_template(selector, ctx);
+    let cases = field.case.as_ref()?;
+    for (key, mapped) in cases {
+        let key = render_row_template(key, ctx);
+        if key == "*" {
+            return Some(mapped.clone());
+        }
+        if let Some(needle) = xml_contains_needle(&key) {
+            if let Some(raw) = xml_raw_value(row, field, ctx) {
+                if raw.to_lowercase().contains(&needle.to_lowercase()) {
+                    return Some(mapped.clone());
+                }
+            }
+            continue;
+        }
+        if let Some(raw) = xml_raw_value(row, field, ctx) {
+            if raw == key {
+                return Some(mapped.clone());
+            }
+        }
+        if xml_step_present(row, &selector, &key) {
+            return Some(mapped.clone());
+        }
+    }
+    None
+}
+
+fn xml_contains_needle(key: &str) -> Option<String> {
+    static RE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r#"^:contains\(\s*['"]([^'"]*)['"]\s*\)$"#).ok());
+    let re = RE.as_ref()?;
+    re.captures(key)
+        .and_then(|captures| captures.get(1))
+        .map(|m| m.as_str().to_owned())
+}
+
+fn extract_xml_rows(
+    plan: &CompiledPlan,
+    body: &str,
+    ctx: &TemplateContext,
+) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
+    let document = roxmltree::Document::parse(body)
+        .map_err(|error| IndexerError::search_failed(format!("XML parse error: {error}")))?;
+    let root = document.root();
+    let rows = xml_rows(root, &plan.rows.selector);
+    let rows = rows
+        .into_iter()
+        .skip(plan.rows.after)
+        .take(plan.rows.count.unwrap_or(usize::MAX))
+        .collect::<Vec<_>>();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let values = extract_row(&row, plan, ctx, |row, field, row_ctx| {
+            let lookup = if field.case.is_some() {
+                xml_case_value(*row, field, row_ctx)
+            } else {
+                xml_raw_value(*row, field, row_ctx)
+            };
+            Ok(lookup)
+        })?;
+        out.push(values);
+    }
+    Ok(out)
+}
+
+fn xml_rows<'a, 'input>(
+    root: roxmltree::Node<'a, 'input>,
+    selector: &str,
+) -> Vec<roxmltree::Node<'a, 'input>> {
+    let selector = selector.trim();
+    let selector = selector.replace(" > ", "/");
+    let selector = selector.replace(' ', "");
+    let selector = xml_css_attrs_to_steps(&selector);
+    if selector.is_empty() {
+        return vec![root];
+    }
+    let steps = xml_steps(&selector);
     if steps.is_empty() {
         return vec![root];
     }
-    let mut current: Vec<roxmltree::Node<'a, 'a>> = if descendant_first {
-        root.descendants()
-            .filter(|node| node.is_element() && xml_step_matches(*node, &steps[0]))
-            .collect()
-    } else {
-        root.children()
-            .filter(|node| node.is_element() && xml_step_matches(*node, &steps[0]))
-            .collect()
-    };
+    let mut current: Vec<_> = root
+        .descendants()
+        .filter(|node| node.is_element() && xml_step_matches(*node, &steps[0]))
+        .collect();
     for step in steps.iter().skip(1) {
         let mut next = Vec::new();
         for node in current {
@@ -662,126 +1220,35 @@ fn xml_select<'a>(root: roxmltree::Node<'a, 'a>, selector: &str) -> Vec<roxmltre
     current
 }
 
-fn xml_node_text(node: roxmltree::Node<'_, '_>) -> String {
-    let direct: String = node
-        .children()
-        .filter(|c| c.is_text())
-        .filter_map(|c| c.text())
-        .collect();
-    if !direct.trim().is_empty() {
-        return direct.trim().to_owned();
+fn xml_css_attrs_to_steps(selector: &str) -> String {
+    static LEADING_BRACKET: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(^|/)\[").ok());
+    static PRESENCE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"\[([A-Za-z_][\w:.-]*)\]").ok());
+    static EQUALITY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r#"\[([A-Za-z_][\w:.-]*)=(?:"([^"]*)"|'([^']*)'|([^\]"']*))\]"#).ok()
+    });
+    let mut out = selector.to_owned();
+    if let Some(re) = LEADING_BRACKET.as_ref() {
+        out = re.replace_all(&out, "${1}*[").into_owned();
     }
-    node.text().unwrap_or("").trim().to_owned()
-}
-
-fn extract_xml_rows(
-    definition: &ParsedDefinition,
-    body: &str,
-    ctx: &TemplateContext,
-) -> Result<Vec<BTreeMap<String, String>>, IndexerError> {
-    let document = roxmltree::Document::parse(body)
-        .map_err(|e| IndexerError::ParseError(format!("Failed to parse XML response: {e}")))?;
-    let root = document.root_element();
-    let selector = render(&definition.search.rows.selector, ctx);
-    let rows = xml_select(root, &selector);
-    let rows = rows
-        .into_iter()
-        .skip(definition.search.rows.after)
-        .take(definition.search.rows.count.unwrap_or(usize::MAX))
-        .collect::<Vec<_>>();
-    let (selector_fields, text_fields) = field_order(&definition.search.fields);
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let mut values = BTreeMap::new();
-        let passes = definition.search.fields.len().max(1);
-        for _ in 0..passes {
-            let before = values.clone();
-            for name in &selector_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(value) = extract_xml_field(row, field, &row_ctx) {
-                    values.insert(name.clone(), value);
-                }
-            }
-            for name in &text_fields {
-                let field = &definition.search.fields[name];
-                let row_ctx = with_result(ctx, &values);
-                if let Some(text) = &field.text {
-                    let rendered = render(text, &row_ctx);
-                    let value = apply_filters(rendered.trim().to_owned(), &field.filters, &row_ctx);
-                    values.insert(name.clone(), value);
-                }
-            }
-            if values == before {
-                break;
-            }
-        }
-        out.push(values);
+    if let Some(re) = EQUALITY.as_ref() {
+        out = re
+            .replace_all(&out, |captures: &regex::Captures<'_>| {
+                let name = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+                let value = captures
+                    .get(2)
+                    .or_else(|| captures.get(3))
+                    .or_else(|| captures.get(4))
+                    .map(|m| m.as_str())
+                    .unwrap_or("");
+                format!("[@{name}='{value}']")
+            })
+            .into_owned();
     }
-    Ok(out)
-}
-
-fn extract_xml_field(
-    row: roxmltree::Node<'_, '_>,
-    field: &FieldSpec,
-    ctx: &TemplateContext,
-) -> Option<String> {
-    let selector = render(field.selector.as_deref().unwrap_or("."), ctx);
-    let selector = selector.trim();
-    let mut nodes = if selector == "." {
-        vec![row]
-    } else {
-        let selector_fixed = if selector.starts_with('[') {
-            format!("*{selector}")
-        } else {
-            selector.to_owned()
-        };
-        xml_select(row, &selector_fixed)
-    };
-    let mut raw = nodes
-        .pop()
-        .and_then(|node| match field.attribute.as_deref() {
-            Some(attr) => xml_attr(node, attr).map(|v| v.trim().to_owned()),
-            None => Some(xml_node_text(node)),
-        })
-        .filter(|v| !v.is_empty());
-    let mut value = match raw.take() {
-        Some(raw_value) if !field.case.is_empty() => {
-            let mut selected = None;
-            for (key, mapped) in &field.case {
-                let key = render(key, ctx);
-                if key == "*" {
-                    selected = selected.or(Some(mapped.clone()));
-                    continue;
-                }
-                if let Some(needle) = key
-                    .strip_prefix(":contains(")
-                    .and_then(|s| s.strip_suffix(')'))
-                {
-                    let needle = needle.trim().trim_matches(['"', '\'']).to_lowercase();
-                    if raw_value.to_lowercase().contains(&needle) {
-                        selected = Some(mapped.clone());
-                        break;
-                    }
-                } else if raw_value == key {
-                    selected = Some(mapped.clone());
-                    break;
-                }
-            }
-            selected
-        }
-        Some(raw_value) => Some(raw_value),
-        None if !field.case.is_empty() => field
-            .case
-            .iter()
-            .find(|(key, _)| render(key, ctx) == "*")
-            .map(|(_, mapped)| mapped.clone()),
-        None => None,
-    };
-    if value.is_none() {
-        value = default_value(field, ctx);
+    if let Some(re) = PRESENCE.as_ref() {
+        out = re.replace_all(&out, "[@$1]").into_owned();
     }
-    value.map(|v| apply_filters(v, &field.filters, ctx))
+    out
 }
 
 // ---- Transform ----
@@ -792,7 +1259,8 @@ fn transform_row(
     indexer_name: &str,
     base_url: &str,
 ) -> Option<SearchResult> {
-    // Compound fields (`Cardigann.Result.Fields`).
+    // Compound fields (`Cardigann.Result.Fields`), for rows built without the
+    // plan (defensive: extraction already folds them).
     if !row.get("title").is_some_and(|t| !t.is_empty()) {
         let default = row.get("title_default").cloned().filter(|v| !v.is_empty());
         let optional = row.get("title_optional").cloned().filter(|v| !v.is_empty());
@@ -919,13 +1387,17 @@ fn map_category(row: &BTreeMap<String, String>, definition: &ParsedDefinition) -
         None
     } else if !mappings.is_empty() {
         map_site_category_to_torznab(raw, mappings)
-            .or_else(|| raw.parse::<i32>().ok().filter(|n| *n > 0))
+            .or_else(|| Some(i32::try_from(parse_integer(raw).unwrap_or(0)).unwrap_or(0)))
     } else {
-        raw.parse::<i32>().ok()
+        Some(i32::try_from(parse_integer(raw).unwrap_or(0)).unwrap_or(0))
     };
-    mapped.or_else(|| {
-        map_site_category_desc_to_torznab(row.get("categorydesc").map(String::as_str), mappings)
-    })
+    match mapped {
+        Some(category) if category > 0 => Some(category),
+        unmapped => {
+            map_site_category_desc_to_torznab(row.get("categorydesc").map(String::as_str), mappings)
+                .or(unmapped)
+        }
+    }
 }
 
 fn resolve_url(base_url: &str, value: &str) -> String {
