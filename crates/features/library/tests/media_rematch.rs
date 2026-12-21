@@ -362,6 +362,94 @@ async fn episode_rematch_flips_parent_and_moves_to_season_folder() {
 }
 
 #[tokio::test]
+async fn relink_failure_leaves_download_metadata_unchanged() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let old_movie = fx.insert_movie(Item::new("Wrong Movie").year(2020)).await;
+        let new_movie = fx.insert_movie(Item::new("Right Movie").year(2021)).await;
+        write_source(&e, "Wrong Movie (2020)/movie.mkv", b"video-bytes");
+        write_source(&e, "Right Movie (2021)/movie.mkv", b"video-bytes");
+        let download_id = Uuid::new_v4();
+        let original_metadata = json!({"imported_from_download_id": download_id.to_string()});
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO downloads (id, title, metadata, imported_at, inserted_at, updated_at) \
+                 VALUES ('{download_id}', 'Release', '{}', '{TS}', '{TS}', '{TS}')",
+                original_metadata.to_string().replace('\'', "''")
+            )],
+        )
+        .await;
+        e.insert_media_file(
+            "Wrong Movie (2020)/movie.mkv",
+            e.lp_id,
+            Some(old_movie),
+            None,
+            download_id,
+            b"video-bytes".len() as i64,
+        )
+        .await;
+        let duplicate_id = Uuid::new_v4();
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, \
+                 metadata, trashed_at, inserted_at, updated_at) \
+                 VALUES ('{duplicate_id}', '{old_movie}', '{}', 'Right Movie (2021)/movie.mkv', {}, \
+                 '{{}}', '{TS}', '{TS}', '{TS}')",
+                e.lp_id,
+                b"video-bytes".len() as i64
+            )],
+        )
+        .await;
+        e.importer.state.lock().unwrap().record =
+            Some(record(download_id, Some(new_movie), None, Some(now())));
+
+        let outcome = e.perform(download_id).await;
+        assert_eq!(outcome, Outcome::Error(":conflict".into()), "{backend:?}");
+
+        let rows = e
+            .query("SELECT id, media_item_id, relative_path FROM media_files")
+            .await;
+        assert_eq!(rows.len(), 2, "{backend:?}");
+        let current = rows
+            .iter()
+            .find(|row| row["relative_path"] == "Wrong Movie (2020)/movie.mkv")
+            .unwrap();
+        assert_eq!(current["media_item_id"], old_movie.to_string());
+        assert!(
+            rows.iter().any(|row| {
+                row["id"] == duplicate_id.to_string()
+                    && row["relative_path"] == "Right Movie (2021)/movie.mkv"
+                    && row["media_item_id"] == old_movie.to_string()
+            }),
+            "{backend:?}"
+        );
+
+        let downloads = e
+            .query(&format!(
+                "SELECT metadata FROM downloads WHERE id = '{download_id}'"
+            ))
+            .await;
+        assert_eq!(downloads.len(), 1, "{backend:?}");
+        let stored: Value = serde_json::from_str(&downloads[0]["metadata"]).unwrap();
+        assert_eq!(stored, original_metadata, "{backend:?}");
+        let state = e.importer.state.lock().unwrap();
+        assert!(state.rematch_metadata_updates.is_empty(), "{backend:?}");
+        assert_eq!(
+            state
+                .record
+                .as_ref()
+                .and_then(|record| record.metadata.clone()),
+            Some(original_metadata),
+            "{backend:?}"
+        );
+        assert_eq!(state.rematch_failures.len(), 1, "{backend:?}");
+    }
+}
+
+#[tokio::test]
 async fn rematch_failures_and_deleted_stamp_edge_cases() {
     for backend in backends() {
         // Not imported refuses and records the failure on the row.

@@ -836,6 +836,20 @@ pub trait DownloadImporter: Send + Sync {
         metadata: Value,
     ) -> Result<(), String>;
 
+    /// [`update_rematch_metadata`](Self::update_rematch_metadata) inside the
+    /// caller's transaction, so the provenance stamp commits or rolls back
+    /// with the relink. A download row that is gone is skipped (Elixir's
+    /// stale changeset leaves a correct relink in place). The default calls
+    /// the non-transactional method, for hooks that do not touch the database.
+    async fn update_rematch_metadata_in(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        download_id: Uuid,
+        metadata: Value,
+    ) -> Result<(), String> {
+        self.update_rematch_metadata(download_id, metadata).await
+    }
+
     async fn record_rematch_failure(&self, download_id: Uuid, error: &str) -> Result<(), String>;
 }
 
