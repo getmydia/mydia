@@ -1041,7 +1041,7 @@ async fn episode_fetch_keeps_a_partial_result_on_the_final_attempt() {
         );
         assert_eq!(
             env.relay.hits("/tvdb/seasons/30272/extended").len(),
-            1,
+            4,
             "{backend:?}"
         );
         let row = env
@@ -1287,7 +1287,7 @@ async fn content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_rela
         // Relay recovery allows Outcome::Ok.
         env.relay.heal("/tmdb/movies/603");
         assert_eq!(fetch_worker.perform(&j).await, Outcome::Ok);
-        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 2);
+        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 5);
 
         let age_worker = ContentRatingAgeBackfillWorker::new(env.library());
         assert_eq!(

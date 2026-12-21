@@ -882,7 +882,7 @@ async fn genres_details_and_relay_errors() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    env.relay.fail("/tmdb/movies/popular", 500);
+    env.relay.fail("/tmdb/movies/popular", 503);
     let (status, body) = env
         .call(
             Method::GET,
