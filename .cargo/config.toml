@@ -9,3 +9,10 @@ rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 
 [target.aarch64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+
+# Build pcre2-sys's bundled PCRE2 statically on every platform (Linux CI,
+# macOS, Windows) instead of picking up whatever system libpcre2 pkg-config
+# happens to find, so custom format matching and compile errors do not vary
+# with the machine's PCRE2 version.
+[env]
+PCRE2_SYS_STATIC = "1"

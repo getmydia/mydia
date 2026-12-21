@@ -4489,13 +4489,13 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "fancy-regex",
  "mydia-config",
  "mydia-core",
  "mydia-db",
  "mydia-events",
  "mydia-http",
  "mydia-release-parser",
+ "pcre2-sys",
  "regex",
  "sea-orm",
  "serde",
@@ -5633,6 +5633,17 @@ checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
 dependencies = [
  "digest 0.11.3",
  "hmac",
+]
+
+[[package]]
+name = "pcre2-sys"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18b9073c1a2549bd409bf4a32c94d903bb1a09bf845bc306ae148897fa0760a4"
+dependencies = [
+ "cc",
+ "libc",
+ "pkg-config",
 ]
 
 [[package]]
