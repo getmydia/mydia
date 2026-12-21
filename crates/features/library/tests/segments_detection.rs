@@ -1,7 +1,8 @@
 //! Segment detection (`mydia_library::segments`) on both backends: the
 //! scheduler's season selection and its fpcalc gate, the two jobs through a
-//! manual engine, fingerprint consensus with a stub fingerprinter (fpcalc is
-//! not in the dev shell), the fingerprint cache, failures and attempts,
+//! manual engine, fingerprint consensus with a stub fingerprinter, the real
+//! `Fpcalc` fingerprinter with a stub `fpcalc` at a configured path (Chromaprint
+//! is not in the dev shell), the fingerprint cache, failures and attempts,
 //! chapter markers and the credits boundary on ffmpeg-made files.
 #![allow(
     clippy::unwrap_used,
@@ -561,6 +562,131 @@ async fn failing_ffmpeg_error_includes_exit_code_and_redacts_presigned_url() {
         assert_eq!(row.segment_analysis_state, "pending");
         assert_eq!(row.segment_analysis_attempts, 1);
     }
+}
+
+/// A stub `fpcalc` that records its arguments (and the size of the WAV it was
+/// handed) and prints a fingerprint no real Chromaprint would produce.
+#[cfg(unix)]
+fn write_fpcalc_stub(dir: &Path, name: &str, fingerprint: &str) -> (PathBuf, PathBuf) {
+    let stub = dir.join(name);
+    let marker = dir.join(format!("{name}.invocation"));
+    write_script(
+        &stub,
+        &format!(
+            "#!/bin/sh\n\
+             printf '%s\\n' \"$@\" > '{marker}'\n\
+             for arg in \"$@\"; do last=\"$arg\"; done\n\
+             wc -c < \"$last\" | tr -d ' ' >> '{marker}'\n\
+             printf 'DURATION=30\\nFINGERPRINT={fingerprint}\\n'\n",
+            marker = marker.display()
+        ),
+    );
+    (stub, marker)
+}
+
+/// The configured `fpcalc` path (`tools.fpcalc_path`: `FPCALC_PATH` in the
+/// environment, or a stored setting row — Elixir's `:fpcalc_path` override)
+/// wins over `PATH`: ffmpeg decodes the window and a stub `fpcalc` outside
+/// `PATH` fingerprints it.
+#[cfg(unix)]
+#[tokio::test]
+async fn fingerprint_uses_the_configured_fpcalc_path_before_path() {
+    let Some(_tools) = synth::require_ffmpeg() else {
+        return;
+    };
+    let _guard = TOOL_LOOKUP_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let source = synth::video(
+        dir.path(),
+        "episode",
+        &Synth {
+            seconds: 4,
+            width: 160,
+            height: 120,
+            ..Synth::default()
+        },
+    );
+    let data_dir = dir.path().join("data").display().to_string();
+    let _reset = LookupReset;
+
+    // The environment: `FPCALC_PATH` for the `tools.fpcalc_path` setting.
+    let (stub, marker) = write_fpcalc_stub(dir.path(), "configured-fpcalc", "111,222,333");
+    let opts = LoadOptions {
+        config_file: dir.path().join("missing-config.yml"),
+        env: HashMap::from([
+            ("MYDIA_DATA_DIR".to_owned(), data_dir.clone()),
+            ("FPCALC_PATH".to_owned(), stub.display().to_string()),
+        ]),
+    };
+    let config = load(&opts, db.db()).await.unwrap();
+    let lookup = mydia_system::lookup_from_config(&config);
+    assert_eq!(lookup.fpcalc.as_deref(), Some(stub.as_path()));
+
+    // Even a `fpcalc` on `PATH` loses to the configured path.
+    let path_dir = dir.path().join("path-bin");
+    std::fs::create_dir_all(&path_dir).unwrap();
+    write_script(&path_dir.join("fpcalc"), "#!/bin/sh\nexit 1\n");
+    let path = std::env::join_paths([&path_dir]).unwrap();
+    assert_eq!(
+        mydia_media::find_tool_with("fpcalc", Some(&lookup), &path, None),
+        Some(stub.clone())
+    );
+
+    mydia_media::configure_tools(Some(lookup));
+    assert_eq!(mydia_media::find_tool("fpcalc"), Some(stub.clone()));
+    assert!(Fpcalc.available());
+    let result = Fpcalc
+        .fingerprint(&source, 1.0, 3.0)
+        .await
+        .expect("the stub fingerprint");
+    assert_eq!(result.hashes, vec![111, 222, 333]);
+    assert!((result.frame_ms - 10_000.0).abs() < 1e-9);
+    assert_eq!(result.window_start_ms, 1_000);
+
+    // The stub ran with `fpcalc -raw -length <window> <wav>` on the WAV ffmpeg
+    // decoded the window into.
+    let invoked = std::fs::read_to_string(&marker).unwrap();
+    let lines: Vec<&str> = invoked.lines().collect();
+    assert_eq!(&lines[..3], ["-raw", "-length", "4"], "{invoked}");
+    assert!(
+        Path::new(lines[3])
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("wav")),
+        "{invoked}"
+    );
+    let decoded: u64 = lines[4].parse().unwrap();
+    assert!(decoded > 1_000, "{decoded} bytes decoded for the stub");
+
+    // The same setting stored in `config_settings`, with no `FPCALC_PATH`.
+    let (stored, stored_marker) = write_fpcalc_stub(dir.path(), "stored-fpcalc", "444,555,666");
+    execute_all(
+        db.db(),
+        &[&format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{}', 'tools.fpcalc_path', '{}', 'tools', '{TS}', '{TS}')",
+            Uuid::new_v4(),
+            stored.display()
+        )],
+    )
+    .await;
+    let opts = LoadOptions {
+        config_file: dir.path().join("missing-config.yml"),
+        env: HashMap::from([("MYDIA_DATA_DIR".to_owned(), data_dir)]),
+    };
+    let config = load(&opts, db.db()).await.unwrap();
+    let lookup = mydia_system::lookup_from_config(&config);
+    assert_eq!(lookup.fpcalc.as_deref(), Some(stored.as_path()));
+    mydia_media::configure_tools(Some(lookup));
+    let result = Fpcalc
+        .fingerprint(&source, 0.0, 3.0)
+        .await
+        .expect("the stored stub fingerprint");
+    assert_eq!(result.hashes, vec![444, 555, 666]);
+    assert!(
+        std::fs::read_to_string(&stored_marker).is_ok(),
+        "the stored path's stub ran"
+    );
 }
 
 #[tokio::test]
