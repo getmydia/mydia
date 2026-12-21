@@ -2,13 +2,14 @@
 //! the config and service pointed at it. No test reaches the network.
 #![allow(dead_code, reason = "each test binary uses part of the harness")]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::http::header::{HeaderName, HeaderValue, RETRY_AFTER};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_config::{ConfigHandle, LoadOptions, load};
@@ -35,12 +36,34 @@ impl Seen {
 
 type QueryBodyKey = (String, String, String);
 
+/// One scripted failure: its status and response headers.
+#[derive(Debug, Clone)]
+pub struct Failure {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+}
+
+impl Failure {
+    pub fn new(status: u16) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+}
+
 #[derive(Clone, Default)]
 struct Shared {
     seen: Arc<Mutex<Vec<Seen>>>,
     status: Arc<Mutex<HashMap<String, u16>>>,
     bodies: Arc<Mutex<HashMap<String, Value>>>,
     query_bodies: Arc<Mutex<HashMap<QueryBodyKey, Value>>>,
+    scripted: Arc<Mutex<HashMap<String, VecDeque<Failure>>>>,
 }
 
 /// The fake relay. A request for `/a/b?page=N` answers
@@ -85,8 +108,35 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
     {
         return axum::Json(body).into_response();
     }
-    if let Some(status) = shared.status.lock().unwrap().get(&path) {
-        return StatusCode::from_u16(*status).unwrap().into_response();
+    let scripted = shared
+        .scripted
+        .lock()
+        .unwrap()
+        .get_mut(&path)
+        .and_then(VecDeque::pop_front);
+    if let Some(failure) = scripted {
+        let mut response = StatusCode::from_u16(failure.status)
+            .unwrap()
+            .into_response();
+        for (name, value) in failure.headers {
+            if let (Ok(name), Ok(value)) = (
+                HeaderName::from_bytes(name.as_bytes()),
+                HeaderValue::from_str(&value),
+            ) {
+                response.headers_mut().insert(name, value);
+            }
+        }
+        return response;
+    }
+    let status = shared.status.lock().unwrap().get(&path).copied();
+    if let Some(status) = status {
+        let mut response = StatusCode::from_u16(status).unwrap().into_response();
+        if matches!(status, 429 | 503) {
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from_static("0"));
+        }
+        return response;
     }
     if let Some(body) = shared.bodies.lock().unwrap().get(&path) {
         return axum::Json(body.clone()).into_response();
@@ -132,13 +182,23 @@ impl FakeRelay {
         self.seen().into_iter().filter(|s| s.path == path).collect()
     }
 
-    /// Answers `status` for `path` from now on.
+    /// Answers `status` for `path` from now on (`Retry-After: 0` for 429/503
+    /// so a retrying client does not wait in tests).
     pub fn fail(&self, path: &str, status: u16) {
         self.shared
             .status
             .lock()
             .unwrap()
             .insert(path.to_owned(), status);
+    }
+
+    /// Answers `path` with each failure in turn, then normally.
+    pub fn fail_sequence(&self, path: &str, failures: &[Failure]) {
+        self.shared
+            .scripted
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), failures.iter().cloned().collect());
     }
 
     /// Serves `path` from its fixture again.
@@ -190,11 +250,13 @@ pub async fn config(db: &TestDb, relay: Option<&FakeRelay>, env: &[(&str, &str)]
     ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts)
 }
 
-/// A service against `relay`, with a clock frozen at [`now`].
+/// A service against `relay`, with a clock frozen at [`now`]. Relay retries
+/// apply without sleeping out Req's backoff.
 pub async fn service(db: &TestDb, relay: &FakeRelay, env: &[(&str, &str)]) -> Metadata {
     Metadata::new(
         db.db().clone(),
         Arc::new(FixedClock::new(now())),
         config(db, Some(relay), env).await,
     )
+    .with_retry_backoff_scale(0.0)
 }

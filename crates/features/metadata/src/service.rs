@@ -68,6 +68,7 @@ pub struct Metadata {
     net: Client,
     pub(crate) cache: Cache,
     registry: IdRegistry,
+    retry_backoff_scale: f64,
 }
 
 impl std::fmt::Debug for Metadata {
@@ -88,6 +89,7 @@ impl Metadata {
             config,
             net,
             registry: IdRegistry::default(),
+            retry_backoff_scale: 1.0,
         }
     }
 
@@ -108,6 +110,7 @@ impl Metadata {
             language: settings::language(&config),
             cache: self.cache.clone(),
             registry: self.registry.clone(),
+            backoff_scale: self.retry_backoff_scale,
         }
     }
 
@@ -132,6 +135,15 @@ impl Metadata {
     /// `metadata_relay_url/0`.
     pub fn relay_url(&self) -> String {
         settings::relay_url(&self.config.current())
+    }
+
+    /// Multiplier applied to metadata relay retry delays (production is 1.0;
+    /// tests pass 0 so a retry does not sleep out Req's backoff).
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn with_retry_backoff_scale(mut self, scale: f64) -> Self {
+        self.retry_backoff_scale = scale;
+        self
     }
 
     /// Drops every cached answer (`Cache.clear/0`).

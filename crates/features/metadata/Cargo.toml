@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 autotests = false
 
+[features]
+# `Metadata::with_retry_backoff_scale`: tests run relay retries without
+# sleeping out Req's backoff.
+test-support = []
+
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
@@ -37,6 +42,7 @@ axum.workspace = true
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-library = { path = "../library", features = ["test-support"] }
+mydia-metadata = { path = ".", features = ["test-support"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 tower.workspace = true

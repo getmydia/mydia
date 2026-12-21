@@ -11,7 +11,7 @@
 
 use crate::common;
 
-use common::{FakeRelay, service};
+use common::{Failure, FakeRelay, service};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
 use mydia_metadata::{
@@ -231,6 +231,11 @@ async fn caches_answers_but_not_failures() {
 
     let missing = metadata.fetch(Ref::tmdb(42), &movie()).await.unwrap_err();
     assert!(matches!(missing, MetadataError::NotFound(ref m) if m == "Media not found: 42"));
+    assert_eq!(
+        relay.hits("/tmdb/movies/42").len(),
+        1,
+        "404 is not transient"
+    );
 
     relay.fail("/tmdb/movies/550", 500);
     let err = metadata.fetch(Ref::tmdb(550), &movie()).await.unwrap_err();
@@ -238,9 +243,50 @@ async fn caches_answers_but_not_failures() {
     metadata.fetch(Ref::tmdb(550), &movie()).await.unwrap_err();
     assert_eq!(
         relay.hits("/tmdb/movies/550").len(),
-        2,
-        "failures are retried"
+        8,
+        "each failed call tried the four attempts and failures are not cached"
     );
+}
+
+#[tokio::test]
+async fn retries_transient_relay_failures_then_answers() {
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.fail_sequence(
+        "/tmdb/movies/603",
+        &[
+            Failure::new(503).header("retry-after", "0"),
+            Failure::new(500),
+        ],
+    );
+    let m = metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap();
+    assert_eq!(m.title.as_deref(), Some("The Matrix"));
+    assert_eq!(
+        relay.hits("/tmdb/movies/603").len(),
+        3,
+        "two failures then the answer"
+    );
+}
+
+#[tokio::test]
+async fn retries_transient_failures_at_most_three_times() {
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.fail("/tmdb/movies/603", 503);
+    let err = metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap_err();
+    assert!(matches!(err, MetadataError::Api(ref m) if m == "Fetch failed with status 503"));
+    assert_eq!(
+        relay.hits("/tmdb/movies/603").len(),
+        4,
+        "the first request plus three retries"
+    );
+}
+
+#[tokio::test]
+async fn does_not_retry_non_transient_failures() {
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.fail("/tmdb/movies/603", 400);
+    let err = metadata.fetch(Ref::tmdb(603), &movie()).await.unwrap_err();
+    assert!(matches!(err, MetadataError::Api(ref m) if m == "Fetch failed with status 400"));
+    assert_eq!(relay.hits("/tmdb/movies/603").len(), 1);
 }
 
 #[tokio::test]
@@ -634,7 +680,8 @@ async fn connection_test_and_unreachable_relay() {
         db.db().clone(),
         std::sync::Arc::new(mydia_core::clock::FixedClock::new(common::now())),
         config,
-    );
+    )
+    .with_retry_backoff_scale(0.0);
     assert_eq!(dead.relay_url(), "http://127.0.0.1:9");
     let err = dead.genres(MediaKind::Movie).await.unwrap_err();
     assert!(matches!(err, MetadataError::Network(_)), "{err:?}");

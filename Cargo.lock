@@ -4359,6 +4359,7 @@ dependencies = [
  "mydia-http",
  "mydia-jobs",
  "mydia-library",
+ "mydia-metadata",
  "mydia-net",
  "mydia-release-parser",
  "rand 0.9.5",
