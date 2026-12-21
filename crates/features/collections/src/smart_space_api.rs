@@ -271,8 +271,6 @@ pub struct ShowSmartSpace {
     pub keeps: Vec<KeepBody>,
 }
 
-// SIMPLIFIED(page:/media/:id): the TV show page's Smart Space card (rule,
-// override modal, per-season Keep toggles) has this API but no SPA card yet.
 /// A TV show's effective rule, override, cleanups due within 30 days and
 /// keeps.
 #[utoipa::path(get, path = "/smart-space/shows/{media_item_id}", operation_id = "collections_get_show_smart_space", tag = "collections",

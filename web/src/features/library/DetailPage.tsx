@@ -43,6 +43,7 @@ import {
   StatusBadge,
 } from "./PosterCard";
 import { EpisodeMonitoringMenu, FileRow, formatDate, presetLabel, SeasonList } from "./SeasonList";
+import { SmartSpaceOverrideModal, smartSpaceMenuLabel, useShowSmartSpace } from "./SmartSpaceCard";
 import { usePageTitle } from "./usePageTitle";
 
 type Detail = components["schemas"]["LibraryMediaDetail"];
@@ -717,6 +718,8 @@ function Detail({ item }: { item: Detail }) {
   const canEdit = canEditMedia(me?.role);
   const edits = useEdits(item.id);
   const deletes = useDeletes(item);
+  const smartSpace = useShowSmartSpace(item.id, item.type === "tv_show");
+  const [smartSpaceOpen, setSmartSpaceOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [fixMatchOpen, setFixMatchOpen] = useState(false);
   const [searchTarget, setSearchTarget] = useState<ManualSearchTarget | null>(null);
@@ -1069,6 +1072,15 @@ function Detail({ item }: { item: Detail }) {
                           episodes={episodes}
                           today={today}
                           onApply={(p) => edits.preset.mutate(p)}
+                          smartSpace={
+                            smartSpace.data
+                              ? {
+                                  label: smartSpaceMenuLabel(t, smartSpace.data),
+                                  disabled: !canEdit,
+                                  onOpen: () => setSmartSpaceOpen(true),
+                                }
+                              : undefined
+                          }
                         />
                       </>
                     )}
@@ -1131,6 +1143,17 @@ function Detail({ item }: { item: Detail }) {
                     episodeTitle: episode.title,
                   })
                 }
+                smartSpace={
+                  smartSpace.data
+                    ? {
+                        data: smartSpace.data,
+                        canKeep: canEdit,
+                        busy: smartSpace.busy,
+                        onKeepSeason: smartSpace.onKeepSeason,
+                        onKeepEpisode: smartSpace.onKeepEpisode,
+                      }
+                    : undefined
+                }
               />
             </section>
           )}
@@ -1167,6 +1190,18 @@ function Detail({ item }: { item: Detail }) {
         />
       )}
       {fixMatchOpen && <FixMatchModal item={item} onClose={() => setFixMatchOpen(false)} />}
+      {smartSpaceOpen && (
+        <SmartSpaceOverrideModal
+          overrideRule={smartSpace.data?.override}
+          busy={smartSpace.overrideMutation.isPending}
+          onClose={() => setSmartSpaceOpen(false)}
+          onSave={(draft) =>
+            smartSpace.overrideMutation.mutate(draft, {
+              onSuccess: () => setSmartSpaceOpen(false),
+            })
+          }
+        />
+      )}
       {searchTarget && (
         <ManualSearchModal
           key={`${searchTarget.kind}-${searchTarget.mediaItemId}-${"episodeId" in searchTarget ? searchTarget.episodeId : ""}-${"seasonNumber" in searchTarget ? searchTarget.seasonNumber : ""}`}
