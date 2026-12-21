@@ -3,10 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, useMe } from "../../app/auth";
+import { useEventPayload } from "../../app/events";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { ApiFailure } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
+import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
 import { failureReasonLabel } from "../downloads/format";
 import { HeroIcon } from "../library/HeroIcon";
 import {
@@ -485,6 +487,29 @@ function IndexerSearchStatus({ indexers }: { indexers: Record<string, ManualInde
   );
 }
 
+/**
+ * A row's live grab state from this dialog (Elixir's `:result_states` flags
+ * `:downloading`, `:downloaded`, `:duplicate`, `:grab_failed`), keyed by the
+ * release's download URL. It wins over the row's recorded prior attempt.
+ */
+type RowState =
+  | { kind: "grabbing" }
+  | { kind: "grabbed" }
+  | { kind: "duplicate" }
+  | { kind: "failed"; reason: string };
+
+/** The row state a `download.grab_*` event leaves (`SearchEvents.handle_grab_*`). */
+function rowStateForGrabEvent(topic: GrabEventTopic, reason: string | undefined): RowState {
+  switch (topic) {
+    case "download.grab_completed":
+      return { kind: "grabbed" };
+    case "download.grab_failed":
+      return { kind: "failed", reason: reason ?? "" };
+    case "download.grab_duplicate":
+      return { kind: "duplicate" };
+  }
+}
+
 type ManualSearchStatus = "idle" | "searching" | "done" | "error";
 
 interface ManualSearchState {
@@ -527,7 +552,13 @@ export function ManualSearchModal({
   const [query, setQuery] = useState(initialQuery);
   const [sortBy, setSortBy] = useState<SortBy>("quality");
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [rowStates, setRowStates] = useState<Record<string, "grabbing" | "grabbed">>({});
+  const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
+  // Download id => the download URL of the row this dialog grabbed (Elixir's
+  // `:grab_rows`): grab events carry only the id. Kept across re-searches.
+  const grabRows = useRef(new Map<string, string>());
+  // Grab events that arrived before their POST answered (the background task
+  // can finish before the response is read), applied once the id is known.
+  const earlyGrabEvents = useRef(new Map<string, RowState>());
   const [searchState, setSearchState] = useState<ManualSearchState>(() =>
     initialSearchState(initialQuery),
   );
@@ -667,13 +698,45 @@ export function ManualSearchModal({
     closeMutation.mutate(next);
   };
 
+  // `SearchEvents.handle_grab_completed/failed/duplicate`: a grab another
+  // page started has no row here.
+  const onGrabEvent = (topic: GrabEventTopic, payload: unknown) => {
+    const event = grabEventPayload(payload);
+    if (!event) {
+      return;
+    }
+    const next = rowStateForGrabEvent(topic, event.reason);
+    const url = grabRows.current.get(event.download_id);
+    if (url === undefined) {
+      if (grab.isPending) {
+        earlyGrabEvents.current.set(event.download_id, next);
+      }
+      return;
+    }
+    setRowStates((states) => ({ ...states, [url]: next }));
+  };
+  useEventPayload("download.grab_completed", (payload) =>
+    onGrabEvent("download.grab_completed", payload),
+  );
+  useEventPayload("download.grab_failed", (payload) =>
+    onGrabEvent("download.grab_failed", payload),
+  );
+  useEventPayload("download.grab_duplicate", (payload) =>
+    onGrabEvent("download.grab_duplicate", payload),
+  );
+
   const grabRow = (row: ManualSearchResult) => {
     const key = row.result.download_url;
     setDownloadError(null);
-    setRowStates((states) => ({ ...states, [key]: "grabbing" }));
+    setRowStates((states) => ({ ...states, [key]: { kind: "grabbing" } }));
     grab.mutate(row, {
-      onSuccess: () => {
-        setRowStates((states) => ({ ...states, [key]: "grabbed" }));
+      onSuccess: (outcome) => {
+        const id = outcome.download.id;
+        grabRows.current.set(id, key);
+        const early = earlyGrabEvents.current.get(id);
+        earlyGrabEvents.current.clear();
+        // The optimistic row is in flight until its `download.grab_*` event.
+        setRowStates((states) => ({ ...states, [key]: early ?? { kind: "grabbing" } }));
         void queryClient.invalidateQueries({ queryKey: ["downloads"] });
         void queryClient.invalidateQueries({ queryKey: ["library"] });
         void queryClient.invalidateQueries({ queryKey: ["nav", "downloads-active"] });
@@ -905,8 +968,11 @@ export function ManualSearchModal({
                   const infoUrl = infoPageUrl(result.info_url);
                   const state = rowStates[key];
                   const isPendingRow = pendingUrl === key;
-                  const prior = row.prior_attempt;
-                  const priorReason = prior ? priorAttemptReason(t, prior) : null;
+                  // A live grab state from this dialog wins over the recorded
+                  // prior attempt everywhere in the row.
+                  const prior = state ? null : row.prior_attempt;
+                  const failedReason = state?.kind === "failed" ? state.reason : null;
+                  const priorReason = failedReason || (prior ? priorAttemptReason(t, prior) : null);
                   return (
                     <tr
                       key={`${key}|${result.indexer}|${row.stream_position}`}
@@ -1027,7 +1093,7 @@ export function ManualSearchModal({
                       </td>
                       <td className="align-top">
                         {canGrab &&
-                          (state === "grabbed" ? (
+                          (state?.kind === "grabbed" ? (
                             <button
                               type="button"
                               className="btn btn-success btn-sm btn-disabled"
@@ -1037,7 +1103,17 @@ export function ManualSearchModal({
                               <HeroIcon name="check" className="h-4 w-4" />
                               <span className="hidden sm:inline">{t("Grabbed")}</span>
                             </button>
-                          ) : state === "grabbing" || isPendingRow ? (
+                          ) : state?.kind === "duplicate" ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm btn-disabled"
+                              title={t("Already downloading")}
+                              disabled
+                            >
+                              <HeroIcon name="check-circle" className="h-4 w-4" />
+                              <span className="hidden sm:inline">{t("Already downloading")}</span>
+                            </button>
+                          ) : state?.kind === "grabbing" || isPendingRow ? (
                             <button
                               type="button"
                               className="btn btn-primary btn-sm btn-disabled"
@@ -1046,6 +1122,20 @@ export function ManualSearchModal({
                             >
                               <span className="loading loading-spinner loading-xs" />
                               <span className="hidden sm:inline">{t("Grabbing…")}</span>
+                            </button>
+                          ) : state?.kind === "failed" ? (
+                            <button
+                              type="button"
+                              id={`manual-download-${row.stream_position}`}
+                              className="btn btn-error btn-sm"
+                              title={t("Failed: %{reason} — click to retry", {
+                                reason: state.reason,
+                              })}
+                              disabled={grab.isPending}
+                              onClick={() => grabRow(row)}
+                            >
+                              <HeroIcon name="exclamation-triangle" className="h-4 w-4" />
+                              <span className="hidden sm:inline">{t("Failed — retry")}</span>
                             </button>
                           ) : (
                             <button

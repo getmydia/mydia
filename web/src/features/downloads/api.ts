@@ -40,6 +40,24 @@ export const downloadsKeys = {
     [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
 };
 
+/** A manual grab's background outcome (`DownloadGrabCompleted`/`Failed`/`Duplicate`). */
+export const GRAB_EVENT_TOPICS = [
+  "download.grab_completed",
+  "download.grab_failed",
+  "download.grab_duplicate",
+] as const;
+export type GrabEventTopic = (typeof GRAB_EVENT_TOPICS)[number];
+
+/**
+ * The payload of a `download.grab_*` event: the optimistic row's id, plus the
+ * failure message (`grab_failed`) or `duplicate_download`/`already_have_files`
+ * (`grab_duplicate`).
+ */
+export interface GrabEventPayload {
+  download_id: string;
+  reason?: string;
+}
+
 /**
  * The `download.*` topics the downloads slice publishes on the event bus
  * (`crates/features/downloads/src/events.rs`), Elixir's `"downloads"` PubSub
@@ -51,14 +69,29 @@ export const DOWNLOAD_EVENT_TOPICS = [
   "download.completed",
   "download.failed",
   "download.imported",
+  ...GRAB_EVENT_TOPICS,
 ] as const;
+
+/** Reads a `download.grab_*` payload, or null when it lacks a download id. */
+export function grabEventPayload(payload: unknown): GrabEventPayload | null {
+  if (typeof payload !== "object" || payload === null) {
+    return null;
+  }
+  const { download_id, reason } = payload as Record<string, unknown>;
+  if (typeof download_id !== "string") {
+    return null;
+  }
+  return typeof reason === "string" ? { download_id, reason } : { download_id };
+}
 
 // Download activity changes the queue (and its sidebar badge), every library
 // query that reads the downloads hook (listing statuses, calendar in-flight
 // marks, detail availability/downloads, home stats and counts), and downloads
 // whose import set `imported_at`. Elixir's `MediaLive.Index`, `CalendarLive`,
 // `DashboardLive`, `MediaLive.Show` and `DownloadsLive.Index` all subscribe to
-// `"downloads"` and reload the same data.
+// `"downloads"` and reload the same data. A manual grab's background outcome
+// (`download.grab_*`) attaches, fails or deletes its optimistic row, so those
+// topics refresh the same queries.
 for (const topic of DOWNLOAD_EVENT_TOPICS) {
   registerEventInvalidations(topic, [
     downloadsKeys.lists(),

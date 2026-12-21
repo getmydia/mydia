@@ -827,9 +827,148 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
       },
     }),
   );
-  expect(await within(dialog).findByTitle("Grabbed")).toBeDisabled();
+  // The 201 leaves the row grabbing until its background `download.grab_*` event.
+  expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["downloads"] }));
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+});
+
+/** Stands in for the browser's EventSource; `emit` delivers one SSE message. */
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  listeners = new Map<string, ((e: MessageEvent) => void)[]>();
+  constructor(public url: string) {
+    FakeEventSource.last = this;
+  }
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+  close() {}
+  emit(topic: string, payload: unknown) {
+    for (const fn of this.listeners.get(topic) ?? []) {
+      fn(
+        new MessageEvent(topic, {
+          data: JSON.stringify({ topic, at: new Date().toISOString(), payload }),
+        }),
+      );
+    }
+  }
+}
+
+/** Opens the manual search, grabs its one row and waits for the 201. */
+async function grabFromManualSearch(
+  grab: Parameters<typeof stubApi>[0][string] = { status: 201, body: grabOutcome },
+) {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const calls = stubApi(
+    routes("admin", detail(), {
+      "POST /api/v1/indexers/search/manual": {
+        rawBody: manualSearchStream(manualSearchResponse()),
+      },
+      "POST /api/v1/indexers/grab": grab,
+    }),
+  );
+  const { queryClient } = renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("manual-search-button")!);
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByText("Long.Show.S02.1080p.BluRay.x264");
+  expect(within(dialog).getByText("Failed 3h ago")).toBeInTheDocument();
+  const es = FakeEventSource.last!;
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  return { calls, dialog, es, invalidate };
+}
+
+const GRABBED_ID = grabOutcome.download.id;
+
+test("manual_search_grab_completed_event_marks_the_row_grabbed", async () => {
+  const { calls, dialog, es, invalidate } = await grabFromManualSearch();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
+  await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+  invalidate.mockClear();
+
+  // Another page's grab has no row here.
+  es.emit("download.grab_completed", { download_id: "00000000-0000-4000-8000-0000000000ff" });
+  expect(within(dialog).getByTitle("Grabbing…")).toBeDisabled();
+
+  es.emit("download.grab_completed", { download_id: GRABBED_ID });
+  expect(await within(dialog).findByTitle("Grabbed")).toBeDisabled();
+  expect(within(dialog).queryByTitle("Grabbing…")).toBeNull();
+  // A live grab state hides the recorded prior attempt.
+  expect(within(dialog).queryByText("Failed 3h ago")).toBeNull();
+  expect(within(dialog).queryByText("permission denied")).toBeNull();
+  // The topic refreshes the download queries, as every `download.*` topic.
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["downloads", "list"] }));
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["nav", "downloads-active"] });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] });
+});
+
+test("manual_search_grab_failed_event_shows_the_reason_and_retries", async () => {
+  const { calls, dialog, es, invalidate } = await grabFromManualSearch();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
+  await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+  invalidate.mockClear();
+
+  es.emit("download.grab_failed", {
+    download_id: GRABBED_ID,
+    reason: "Download client error: connection refused",
+  });
+  const retry = await within(dialog).findByTitle(
+    "Failed: Download client error: connection refused — click to retry",
+  );
+  expect(retry).toBeEnabled();
+  expect(retry).toHaveTextContent("Failed — retry");
+  expect(within(dialog).getByText("Download client error: connection refused")).toBeInTheDocument();
+  expect(within(dialog).queryByText("permission denied")).toBeNull();
+  expect(within(dialog).queryByText("Failed 3h ago")).toBeNull();
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["downloads", "list"] }));
+
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path === "/api/v1/indexers/grab")).toHaveLength(2),
+  );
+  expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
+});
+
+test("manual_search_grab_duplicate_event_marks_the_row_already_downloading", async () => {
+  const { calls, dialog, es, invalidate } = await grabFromManualSearch();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
+  await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
+  invalidate.mockClear();
+
+  es.emit("download.grab_duplicate", { download_id: GRABBED_ID, reason: "duplicate_download" });
+  const button = await within(dialog).findByTitle("Already downloading");
+  expect(button).toBeDisabled();
+  expect(button).toHaveTextContent("Already downloading");
+  expect(within(dialog).queryByText("Failed 3h ago")).toBeNull();
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["downloads", "list"] }));
+});
+
+test("manual_search_grab_event_before_the_grab_response_still_marks_the_row", async () => {
+  let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      body = controller;
+    },
+  });
+  const { calls, dialog, es } = await grabFromManualSearch({
+    status: 201,
+    stream,
+    contentType: "application/json",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
+  // The background task finished before the POST's answer was read.
+  es.emit("download.grab_completed", { download_id: GRABBED_ID });
+  body?.enqueue(new TextEncoder().encode(JSON.stringify(grabOutcome)));
+  body?.close();
+  expect(await within(dialog).findByTitle("Grabbed")).toBeDisabled();
 });
 
 test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive", async () => {
