@@ -350,14 +350,18 @@ impl Client {
 
     /// `GET url`, streaming a 2xx body into `dest` in chunks (never buffered
     /// whole) and returning the number of bytes written. The destination is
-    /// created (or truncated) only after a 2xx answer, so a non-success
-    /// status leaves an existing file untouched and creates none. Neither
-    /// error text carries the URL or the destination path.
+    /// created (or truncated) only after a 2xx answer with an acceptable
+    /// `max_bytes` body size, so a non-success status leaves an existing file
+    /// untouched and creates none. A body larger than `max_bytes` fails with
+    /// [`NetError::TooLarge`], and any failure after the destination was
+    /// created removes it. Neither error text carries the URL or the
+    /// destination path.
     pub async fn download_to_file(
         &self,
         url: &str,
         dest: &Path,
         timeout: Duration,
+        max_bytes: usize,
     ) -> Result<u64, NetError> {
         let url = self.url(url)?;
         let inner = self.clients().inner.clone();
@@ -366,24 +370,21 @@ impl Client {
         if !status.is_success() {
             return Err(NetError::Status(status.as_u16()));
         }
+        if response
+            .content_length()
+            .is_some_and(|length| length > max_bytes as u64)
+        {
+            return Err(NetError::TooLarge(max_bytes));
+        }
         let mut file = tokio::fs::File::create(dest)
             .await
             .map_err(|e| NetError::Io(e.to_string()))?;
-        let mut written = 0_u64;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))?
-        {
-            file.write_all(&chunk)
-                .await
-                .map_err(|e| NetError::Io(e.to_string()))?;
-            written += chunk.len() as u64;
+        let result = stream_body(&mut response, &mut file, max_bytes).await;
+        if result.is_err() {
+            drop(file);
+            let _ = tokio::fs::remove_file(dest).await;
         }
-        file.flush()
-            .await
-            .map_err(|e| NetError::Io(e.to_string()))?;
-        Ok(written)
+        result
     }
 
     /// `POST url` with a JSON body. Any status is an answer.
@@ -495,6 +496,33 @@ impl Client {
             body,
         })
     }
+}
+
+/// Reads `response` into `file`, failing with [`NetError::TooLarge`] once
+/// more than `max_bytes` would be written.
+async fn stream_body(
+    response: &mut reqwest::Response,
+    file: &mut tokio::fs::File,
+    max_bytes: usize,
+) -> Result<u64, NetError> {
+    let mut written = 0_u64;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| NetError::Request(describe(e)))?
+    {
+        if written.saturating_add(chunk.len() as u64) > max_bytes as u64 {
+            return Err(NetError::TooLarge(max_bytes));
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| NetError::Io(e.to_string()))?;
+        written += chunk.len() as u64;
+    }
+    file.flush()
+        .await
+        .map_err(|e| NetError::Io(e.to_string()))?;
+    Ok(written)
 }
 
 /// The error with its causes, never the URL (which can carry credentials).
