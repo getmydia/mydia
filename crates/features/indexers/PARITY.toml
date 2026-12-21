@@ -47,8 +47,9 @@ evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::runtime_env_indexers_and_tracker_rules_merge",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env indexer entries that fail the config-schema cast are skipped with a warning instead of refusing to boot; otherwise the YAML indexers list and INDEXER_<N>_* declarations are merged (YAML first, DB rows win), stored as the baseline TEXT column, masked as *** in API views, and inherited from `<ENV_NAME>_API_KEY` for env-named rows."
+notes = "The YAML indexers list and INDEXER_<N>_* declarations are merged (YAML first, DB rows win), with invalid entries failing config load with the changeset errors; stored as the baseline TEXT column, masked as *** in API views, and inherited from `<ENV_NAME>_API_KEY` for env-named rows."
 
 [[entry]]
 id = "config:indexers.base_url"
@@ -57,8 +58,9 @@ evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::runtime_env_indexers_and_tracker_rules_merge",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise scheme defaulted to http, trailing slash trimmed, URL validated, required for YAML/env indexers, and runtime declarations are read-only with DB rows winning."
+notes = "Invalid entries fail config load with the changeset errors; scheme defaulted to http, trailing slash trimmed, URL validated, required for YAML/env indexers, and runtime declarations are read-only with DB rows winning."
 
 [[entry]]
 id = "config:indexers.categories"
@@ -66,8 +68,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
 
 [[entry]]
 id = "config:indexers.connection_settings"
@@ -75,8 +78,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise JSON object stored as text, Newznab api_path validated and defaulted to /api, and read timeout uses connection_settings.timeout."
+notes = "Invalid entries fail config load with the changeset errors; JSON object stored as text, Newznab api_path validated and defaulted to /api, and read timeout uses connection_settings.timeout."
 
 [[entry]]
 id = "config:indexers.enabled"
@@ -84,8 +88,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise stored/validated on DB rows and parsed from YAML/env (default true)."
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML/env (default true)."
 
 [[entry]]
 id = "config:indexers.indexer_ids"
@@ -93,8 +98,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
 
 [[entry]]
 id = "config:indexers.name"
@@ -102,8 +108,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise required and unique on DB rows (duplicates return 409) and required for YAML/env entries."
+notes = "Invalid entries fail config load with the changeset errors; required and unique on DB rows (duplicates return 409) and required for YAML/env entries."
 
 [[entry]]
 id = "config:indexers.priority"
@@ -111,8 +118,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise stored/validated (> 0, default 1) on DB rows and parsed from YAML/env."
+notes = "Invalid entries fail config load with the changeset errors; stored/validated (> 0, default 1) on DB rows and parsed from YAML/env."
 
 [[entry]]
 id = "config:indexers.rate_limit"
@@ -120,8 +128,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise stored/validated (> 0) on DB rows and parsed from YAML/env."
+notes = "Invalid entries fail config load with the changeset errors; stored/validated (> 0) on DB rows and parsed from YAML/env."
 
 [[entry]]
 id = "config:indexers.timeout"
@@ -129,8 +138,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise parsed from YAML `timeout` and INDEXER_<N>_TIMEOUT with the schema default 30000 ms and > 0 validation, and carried on runtime records (the DB indexer_configs table has no timeout column; connection_settings.timeout remains the DB-row timeout)."
+notes = "Invalid entries fail config load with the changeset errors; parsed from YAML `timeout` and INDEXER_<N>_TIMEOUT with the schema default 30000 ms and > 0 validation, and carried on runtime records (the DB indexer_configs table has no timeout column; connection_settings.timeout remains the DB-row timeout)."
 
 [[entry]]
 id = "config:indexers.type"
@@ -138,8 +148,9 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a warning instead of refusing to boot; otherwise prowlarr, jackett, newznab, public, with legacy nzbhydra2 normalized to newznab."
+notes = "Invalid entries fail config load with the changeset errors; prowlarr, jackett, newznab, public, with legacy nzbhydra2 normalized to newznab."
 
 [[entry]]
 id = "config:tracker_rules.grab_limit"

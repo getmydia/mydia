@@ -69,6 +69,13 @@ pub trait Feature: Send + Sync {
         vec![]
     }
 
+    /// Whole-configuration checks this slice owns for a declared list no
+    /// config section models (Elixir's schema changeset validations for YAML
+    /// or env lists). Run by config load and reload; an error aborts boot.
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        vec![]
+    }
+
     /// Registers services other slices may look up. An error aborts boot.
     fn provide(&self, _ctx: &ProvideCtx, _services: &mut ServicesBuilder) -> Result<(), String> {
         Ok(())

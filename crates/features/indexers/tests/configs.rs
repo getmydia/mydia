@@ -14,9 +14,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
-use mydia_config::SettingsRegistry;
+use mydia_config::{LoadOptions, SettingsRegistry, load_with_validators};
 use mydia_core::clock::FixedClock;
-use mydia_db::harness::backends;
+use mydia_db::harness::{TestDb, backends};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
@@ -224,12 +224,6 @@ INDEXERS:
     Categories: ['2000', '5000']
     Connection_Settings:
       Api_Path: custom/api
-  - name: bad-timeout
-    type: prowlarr
-    base_url: http://bad:9696
-    timeout: 0
-  - name: no-url
-    type: prowlarr
 ";
         let env = common::test_env(
             backend,
@@ -263,6 +257,118 @@ INDEXERS:
         assert_eq!(env_indexer.timeout_ms, Some(12_345));
         assert_eq!(env_indexer.api_path(), "/api");
     }
+}
+
+#[tokio::test]
+async fn invalid_declared_indexer_fails_config_load() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.yml");
+        std::fs::write(
+            &file,
+            r"
+indexers:
+  - name: Good
+    type: prowlarr
+    base_url: http://good:9696
+  - name: Bad
+    type: bogus
+    priority: 0
+    rate_limit: 0
+    timeout: 0
+  - type: prowlarr
+    base_url: http://missing-name:9696
+",
+        )
+        .unwrap();
+        let opts = LoadOptions {
+            config_file: file.clone(),
+            env: HashMap::new(),
+        };
+        let validators = IndexersFeature.config_validators();
+        let err = load_with_validators(&opts, db.db(), &validators)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, mydia_config::ConfigError::Section { .. }),
+            "{backend:?}: {err}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("invalid configuration for section `indexers`"),
+            "{message}"
+        );
+        assert!(
+            message.contains("indexers[1].base_url") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("indexers[1].type") && message.contains("must be one of"),
+            "{message}"
+        );
+        assert!(message.contains("indexers[1].priority"), "{message}");
+        assert!(message.contains("indexers[1].rate_limit"), "{message}");
+        assert!(message.contains("indexers[1].timeout"), "{message}");
+        assert!(
+            message.contains("indexers[2].name") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(message.contains("config.yml"), "{message}");
+
+        // A valid declared list still loads.
+        std::fs::write(
+            &file,
+            "indexers:\n  - name: Good\n    type: prowlarr\n    base_url: http://good:9696\n",
+        )
+        .unwrap();
+        load_with_validators(&opts, db.db(), &validators)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn invalid_declared_indexer_in_env_fails_config_load() {
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, "").unwrap();
+    let env = HashMap::from([
+        ("INDEXER_1_NAME".to_owned(), "BadEnv".to_owned()),
+        ("INDEXER_1_TYPE".to_owned(), "bogus".to_owned()),
+        ("INDEXER_2_NAME".to_owned(), "Newznab".to_owned()),
+        ("INDEXER_2_TYPE".to_owned(), "newznab".to_owned()),
+        (
+            "INDEXER_2_BASE_URL".to_owned(),
+            "http://nzb:5076".to_owned(),
+        ),
+        (
+            "INDEXER_2_API_PATH".to_owned(),
+            "http://full/url".to_owned(),
+        ),
+    ]);
+    let opts = LoadOptions {
+        config_file: file,
+        env,
+    };
+    let err = load_with_validators(&opts, db.db(), &IndexersFeature.config_validators())
+        .await
+        .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("INDEXER_1_TYPE") && message.contains("must be one of"),
+        "{message}"
+    );
+    assert!(
+        message.contains("INDEXER_1_BASE_URL") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(
+        message.contains("INDEXER_2_API_PATH") && message.contains("must be a path"),
+        "{message}"
+    );
+    assert!(message.contains("the environment"), "{message}");
 }
 
 #[tokio::test]

@@ -428,64 +428,113 @@ struct RawIndexer {
     connection_settings: Value,
 }
 
-/// Casts and validates one indexer entry like the config schema. Invalid
-/// entries return an error message.
-fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, String> {
-    let name = raw
+/// One schema field and the changeset message it failed with.
+type IndexerFieldError = (&'static str, String);
+
+/// Casts and validates one indexer entry like
+/// `Mydia.Config.Schema.indexer_changeset/2`. Collects every field error.
+fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<IndexerFieldError>> {
+    let mut errors: Vec<IndexerFieldError> = Vec::new();
+
+    let name = if let Some(name) = raw
         .name
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty())
-        .ok_or_else(|| "name can't be blank".to_owned())?;
-    let type_raw = raw
+    {
+        name
+    } else {
+        errors.push(("name", "can't be blank".to_owned()));
+        String::new()
+    };
+    let kind = if let Some(raw_kind) = raw
         .kind
         .map(|k| k.trim().to_ascii_lowercase())
         .filter(|k| !k.is_empty())
-        .ok_or_else(|| "type can't be blank".to_owned())?;
-    let kind = if type_raw == "nzbhydra2" {
-        "newznab".to_owned()
+    {
+        let kind = if raw_kind == "nzbhydra2" {
+            "newznab".to_owned()
+        } else {
+            raw_kind
+        };
+        if INDEXER_TYPES.contains(&kind.as_str()) {
+            kind
+        } else {
+            errors.push((
+                "type",
+                format!("must be one of: {}", INDEXER_TYPES.join(", ")),
+            ));
+            String::new()
+        }
     } else {
-        type_raw
+        errors.push(("type", "can't be blank".to_owned()));
+        String::new()
     };
-    if !INDEXER_TYPES.contains(&kind.as_str()) {
-        return Err(format!("type must be one of: {}", INDEXER_TYPES.join(", ")));
-    }
-    let base_url = raw
+    let base_url = if let Some(url) = raw
         .base_url
         .map(|b| b.trim().to_owned())
         .filter(|b| !b.is_empty())
-        .ok_or_else(|| "base_url can't be blank".to_owned())?;
-    let base_url = normalize_url(&base_url);
-    validate_base_url(&base_url).map_err(|e| format!("base_url {e}"))?;
+    {
+        let normalized = normalize_url(&url);
+        match validate_base_url(&normalized) {
+            Ok(()) => Some(normalized),
+            Err(message) => {
+                errors.push(("base_url", message));
+                None
+            }
+        }
+    } else {
+        errors.push(("base_url", "can't be blank".to_owned()));
+        None
+    };
     let priority = raw.priority.unwrap_or(1);
     if priority <= 0 {
-        return Err("priority must be greater than 0".to_owned());
+        errors.push(("priority", "must be greater than 0".to_owned()));
     }
-    let rate_limit = raw
-        .rate_limit
-        .map(|v| i32::try_from(v).map_err(|_| "rate_limit is invalid".to_owned()));
-    let rate_limit = match rate_limit {
-        Some(Ok(v)) if v > 0 => Some(v),
-        Some(Ok(_)) => return Err("rate_limit must be greater than 0".to_owned()),
-        Some(Err(e)) => return Err(e),
+    let rate_limit = match raw.rate_limit {
         None => None,
+        Some(value) => match i32::try_from(value) {
+            Ok(rate) if rate > 0 => Some(rate),
+            Ok(_) => {
+                errors.push(("rate_limit", "must be greater than 0".to_owned()));
+                None
+            }
+            Err(_) => {
+                errors.push(("rate_limit", "is invalid".to_owned()));
+                None
+            }
+        },
     };
     let timeout = raw.timeout.unwrap_or(30_000);
     if timeout <= 0 {
-        return Err("timeout must be greater than 0".to_owned());
+        errors.push(("timeout", "must be greater than 0".to_owned()));
     }
     let settings = if raw.connection_settings.is_object() {
-        raw.connection_settings
+        Some(raw.connection_settings)
     } else {
-        return Err("connection_settings must be a map".to_owned());
+        errors.push(("connection_settings", "must be a map".to_owned()));
+        None
     };
-    let settings = if kind == "newznab" {
-        let mut map = as_object(&settings);
-        let api_path = normalize_newznab_api_path(map.get("api_path").cloned())?;
-        map.insert("api_path".to_owned(), Value::String(api_path));
-        Value::Object(map)
-    } else {
-        settings
+    let settings = match (settings, kind.as_str()) {
+        (Some(settings), "newznab") => {
+            let mut map = as_object(&settings);
+            match normalize_newznab_api_path(map.get("api_path").cloned()) {
+                Ok(api_path) => {
+                    map.insert("api_path".to_owned(), Value::String(api_path));
+                    Some(Value::Object(map))
+                }
+                Err(message) => {
+                    errors.push(("connection_settings", message));
+                    None
+                }
+            }
+        }
+        (Some(settings), _) => Some(settings),
+        (None, _) => None,
     };
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
     Ok(IndexerConfigRecord {
         id: format!("runtime::indexer::{name}"),
         runtime: true,
@@ -493,12 +542,12 @@ fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, String> 
         kind,
         enabled: raw.enabled.unwrap_or(true),
         priority: i32::try_from(priority).unwrap_or(i32::MAX),
-        base_url: Some(base_url),
+        base_url,
         api_key: raw.api_key.filter(|v| !v.trim().is_empty()),
         indexer_ids: raw.indexer_ids.unwrap_or_default(),
         categories: raw.categories.unwrap_or_default(),
         rate_limit,
-        connection_settings: settings,
+        connection_settings: settings.unwrap_or_else(|| Value::Object(Map::new())),
         env_name: None,
         min_post_age_minutes: None,
         timeout_ms: Some(timeout),
@@ -528,25 +577,22 @@ fn yaml_bool_value(map: &Map<String, Value>, key: &str) -> Result<Option<bool>, 
         Some(Value::String(s)) => match s.trim() {
             "true" | "1" => Ok(Some(true)),
             "false" | "0" => Ok(Some(false)),
-            _ => Err(format!("{key} is invalid")),
+            _ => Err("is invalid".to_owned()),
         },
-        Some(_) => Err(format!("{key} is invalid")),
+        Some(_) => Err("is invalid".to_owned()),
     }
 }
 
 fn yaml_int_value(map: &Map<String, Value>, key: &str) -> Result<Option<i64>, String> {
     match yaml_map_value(map, key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n
-            .as_i64()
-            .map(Some)
-            .ok_or_else(|| format!("{key} is invalid")),
+        Some(Value::Number(n)) => n.as_i64().map(Some).ok_or_else(|| "is invalid".to_owned()),
         Some(Value::String(s)) => s
             .trim()
             .parse::<i64>()
             .map(Some)
-            .map_err(|_| format!("{key} is invalid")),
-        Some(_) => Err(format!("{key} is invalid")),
+            .map_err(|_| "is invalid".to_owned()),
+        Some(_) => Err("is invalid".to_owned()),
     }
 }
 
@@ -559,71 +605,132 @@ fn yaml_string_list(map: &Map<String, Value>, key: &str) -> Result<Vec<String>, 
                 item.as_str()
                     .map(|s| s.trim().to_owned())
                     .filter(|s| !s.is_empty())
-                    .ok_or_else(|| format!("{key} must be a list of strings"))
+                    .ok_or_else(|| "must be a list of strings".to_owned())
             })
             .collect(),
-        Some(_) => Err(format!("{key} must be a list of strings")),
+        Some(_) => Err("must be a list of strings".to_owned()),
+    }
+}
+
+fn take_yaml_field<T>(
+    errors: &mut Vec<IndexerFieldError>,
+    field: &'static str,
+    parsed: Result<T, String>,
+) -> Option<T> {
+    match parsed {
+        Ok(value) => Some(value),
+        Err(message) => {
+            errors.push((field, message));
+            None
+        }
+    }
+}
+
+fn push_entry_errors(
+    errors: &mut Vec<String>,
+    entry_key: &str,
+    source: &str,
+    field_errors: Vec<IndexerFieldError>,
+) {
+    for (field, message) in field_errors {
+        errors.push(format!("`{entry_key}.{field}` in {source}: {message}"));
     }
 }
 
 /// `indexers:` YAML entries, run through the same schema cast.
-fn yaml_indexers(config: &mydia_config::Config) -> Vec<IndexerConfigRecord> {
+fn yaml_indexers(
+    config: &mydia_config::Config,
+    errors: &mut Vec<String>,
+) -> Vec<IndexerConfigRecord> {
     let Some(Value::Array(items)) = config.yaml_raw("indexers") else {
         return Vec::new();
     };
+    let source = format!("YAML file {}", config.config_file().display());
     let mut out = Vec::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
+        let entry_key = format!("indexers[{index}]");
         let Value::Object(map) = item else {
-            tracing::warn!("Ignoring an invalid indexer declared in YAML: expected a map");
+            errors.push(format!("`{entry_key}` in {source}: must be a map"));
             continue;
         };
-        let parsed = (|| -> Result<IndexerConfigRecord, String> {
-            let connection_settings = match yaml_map_value(&map, "connection_settings") {
-                None | Some(Value::Null) => Value::Object(Map::new()),
-                Some(Value::Object(obj)) => {
-                    let mut lowered = Map::new();
-                    for (k, v) in obj {
-                        lowered.insert(k.to_ascii_lowercase(), v.clone());
-                    }
-                    Value::Object(lowered)
+        let mut field_errors = Vec::new();
+        let connection_settings = match yaml_map_value(map, "connection_settings") {
+            None | Some(Value::Null) => Some(Value::Object(Map::new())),
+            Some(Value::Object(obj)) => {
+                let mut lowered = Map::new();
+                for (k, v) in obj {
+                    lowered.insert(k.to_ascii_lowercase(), v.clone());
                 }
-                Some(_) => return Err("connection_settings must be a map".to_owned()),
-            };
-            cast_runtime_indexer(RawIndexer {
-                name: yaml_string(&map, "name"),
-                kind: yaml_string(&map, "type"),
-                enabled: yaml_bool_value(&map, "enabled")?,
-                priority: yaml_int_value(&map, "priority")?,
-                base_url: yaml_string(&map, "base_url"),
-                api_key: yaml_string(&map, "api_key"),
-                indexer_ids: Some(yaml_string_list(&map, "indexer_ids")?),
-                categories: Some(yaml_string_list(&map, "categories")?),
-                rate_limit: yaml_int_value(&map, "rate_limit")?,
-                timeout: yaml_int_value(&map, "timeout")?,
-                connection_settings,
-            })
-        })();
-        match parsed {
-            Ok(record) => out.push(record),
-            Err(reason) => {
-                // SIMPLIFIED(config:indexers): Elixir's config schema refuses to boot when a
-                // YAML/env indexer fails its changeset validation; here an invalid entry is
-                // skipped with a warning. A full port validates the list in config loading and
-                // fails with the changeset errors.
-                tracing::warn!("Ignoring an invalid indexer declared in YAML: {reason}");
+                Some(Value::Object(lowered))
+            }
+            Some(_) => {
+                field_errors.push(("connection_settings", "must be a map".to_owned()));
+                None
+            }
+        };
+        let mapped = |result: Option<Vec<String>>| Some(result.unwrap_or_default());
+        let raw = RawIndexer {
+            name: yaml_string(map, "name"),
+            kind: yaml_string(map, "type"),
+            enabled: take_yaml_field(
+                &mut field_errors,
+                "enabled",
+                yaml_bool_value(map, "enabled"),
+            )
+            .flatten(),
+            priority: take_yaml_field(
+                &mut field_errors,
+                "priority",
+                yaml_int_value(map, "priority"),
+            )
+            .flatten(),
+            base_url: yaml_string(map, "base_url"),
+            api_key: yaml_string(map, "api_key"),
+            indexer_ids: mapped(take_yaml_field(
+                &mut field_errors,
+                "indexer_ids",
+                yaml_string_list(map, "indexer_ids"),
+            )),
+            categories: mapped(take_yaml_field(
+                &mut field_errors,
+                "categories",
+                yaml_string_list(map, "categories"),
+            )),
+            rate_limit: take_yaml_field(
+                &mut field_errors,
+                "rate_limit",
+                yaml_int_value(map, "rate_limit"),
+            )
+            .flatten(),
+            timeout: take_yaml_field(&mut field_errors, "timeout", yaml_int_value(map, "timeout"))
+                .flatten(),
+            connection_settings: connection_settings.unwrap_or_else(|| Value::Object(Map::new())),
+        };
+        match cast_runtime_indexer(raw) {
+            Ok(record) if field_errors.is_empty() => out.push(record),
+            Ok(_) => push_entry_errors(errors, &entry_key, &source, field_errors),
+            Err(cast_errors) => {
+                field_errors.extend(cast_errors);
+                push_entry_errors(errors, &entry_key, &source, field_errors);
             }
         }
     }
     out
 }
 
-/// Parse `indexers:` YAML entries and `INDEXER_<N>_*` environment declarations
-/// (`Config.Loader.load_indexers_env/0`), YAML first as Elixir's list merge
-/// appends env entries after YAML.
-pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
-    let current = config.current();
-    let mut out = yaml_indexers(&current);
-    let env = current.env_with_prefix("INDEXER_");
+fn env_indexer_key(index: &str, field: &str) -> String {
+    match field {
+        "connection_settings" => format!("INDEXER_{index}_API_PATH"),
+        other => format!("INDEXER_{index}_{}", other.to_ascii_uppercase()),
+    }
+}
+
+/// `INDEXER_<N>_*` declarations, run through the same schema cast.
+fn env_indexers(
+    config: &mydia_config::Config,
+    errors: &mut Vec<String>,
+) -> Vec<IndexerConfigRecord> {
+    let env = config.env_with_prefix("INDEXER_");
     let mut indices = BTreeSet::<String>::new();
     for key in env.keys() {
         if let Some(rest) = key.strip_prefix("INDEXER_")
@@ -632,6 +739,8 @@ pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
             indices.insert(index.to_owned());
         }
     }
+    let source = "the environment";
+    let mut out = Vec::new();
     for index in indices {
         let field = |suffix: &str| {
             env.get(&format!("INDEXER_{index}_{suffix}"))
@@ -654,8 +763,11 @@ pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
         let parsed = cast_runtime_indexer(RawIndexer {
             name: field("NAME"),
             kind: field("TYPE"),
-            enabled: field("ENABLED")
-                .map(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1")),
+            enabled: field("ENABLED").and_then(|v| match v.as_str() {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            }),
             priority: field("PRIORITY").and_then(|v| v.parse().ok()),
             base_url: field("BASE_URL"),
             api_key: field("API_KEY"),
@@ -667,12 +779,62 @@ pub fn runtime_indexers(config: &ConfigHandle) -> Vec<IndexerConfigRecord> {
         });
         match parsed {
             Ok(record) => out.push(record),
-            Err(reason) => {
-                tracing::warn!("Ignoring an invalid indexer declared in the environment: {reason}");
+            Err(field_errors) => {
+                for (field, message) in field_errors {
+                    errors.push(format!(
+                        "`{}` in {source}: {message}",
+                        env_indexer_key(&index, field)
+                    ));
+                }
             }
         }
     }
     out
+}
+
+fn declared_indexer_error(errors: Vec<String>) -> mydia_config::ConfigError {
+    mydia_config::ConfigError::Section {
+        section: "indexers".to_owned(),
+        message: errors.join("; "),
+    }
+}
+
+fn declared_indexers(
+    config: &mydia_config::Config,
+) -> Result<Vec<IndexerConfigRecord>, mydia_config::ConfigError> {
+    let mut errors = Vec::new();
+    let mut out = yaml_indexers(config, &mut errors);
+    out.extend(env_indexers(config, &mut errors));
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(declared_indexer_error(errors))
+    }
+}
+
+/// Validates the YAML `indexers:` list and `INDEXER_<N>_*` declarations like
+/// `Mydia.Config.Schema.indexer_changeset/2`, refusing config load on the
+/// changeset errors.
+pub fn validate_declared_indexers(
+    config: &mydia_config::Config,
+) -> Result<(), mydia_config::ConfigError> {
+    declared_indexers(config).map(|_| ())
+}
+
+/// The configuration validators this slice contributes to boot and config
+/// reload.
+pub fn config_validators() -> Vec<mydia_config::ConfigValidator> {
+    vec![validate_declared_indexers]
+}
+
+/// Parse `indexers:` YAML entries and `INDEXER_<N>_*` environment declarations
+/// (`Config.Loader.load_indexers_env/0`), YAML first as Elixir's list merge
+/// appends env entries after YAML. Invalid entries are errors; config load
+/// already validated them.
+pub fn runtime_indexers(
+    config: &ConfigHandle,
+) -> Result<Vec<IndexerConfigRecord>, mydia_config::ConfigError> {
+    declared_indexers(&config.current())
 }
 
 /// Parse `TRACKER_RULE_<N>_*` environment declarations
@@ -754,7 +916,9 @@ impl ConfigStore {
             .collect::<Vec<_>>();
         let names: Vec<String> = db_rows.iter().map(|r| r.name.clone()).collect();
         let mut merged: Vec<IndexerConfigRecord> = db_rows;
-        for runtime in runtime_indexers(&self.config) {
+        let declared = runtime_indexers(&self.config)
+            .map_err(|error| IndexerError::InvalidConfig(error.to_string()))?;
+        for runtime in declared {
             if !names.contains(&runtime.name) {
                 merged.push(runtime);
             }
@@ -771,6 +935,7 @@ impl ConfigStore {
     pub async fn get_indexer(&self, id: &str) -> Result<IndexerConfigRecord, IndexerError> {
         if let Some(name) = id.strip_prefix("runtime::indexer::") {
             return runtime_indexers(&self.config)
+                .map_err(|error| IndexerError::InvalidConfig(error.to_string()))?
                 .into_iter()
                 .find(|r| r.name == name)
                 .ok_or_else(|| IndexerError::NotFound("Indexer not found".to_owned()));

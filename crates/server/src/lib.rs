@@ -22,7 +22,8 @@ use axum::http::{HeaderName, Method, header};
 use axum::routing::get;
 use axum::serve::{Listener, ListenerExt as _};
 use mydia_config::{
-    ConfigError, ConfigHandle, LoadOptions, ServerConfig, SettingsRegistry, load, load_bootstrap,
+    ConfigError, ConfigHandle, ConfigValidator, LoadOptions, ServerConfig, SettingsRegistry,
+    load_bootstrap, load_with_validators,
 };
 use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
@@ -235,7 +236,12 @@ pub async fn run_with(
     let (outcome, applied) = migrate(&db, migrations).await?;
     let db_backend = db.backend();
 
-    let config = ConfigHandle::new(load(&opts, &db).await?, opts);
+    let validators: Vec<ConfigValidator> = features
+        .iter()
+        .flat_map(|feature| feature.config_validators())
+        .collect();
+    let loaded = load_with_validators(&opts, &db, &validators).await?;
+    let config = ConfigHandle::new_with_validators(loaded, opts, validators);
     // `config/runtime.exs` ensures the self-signed certificate at boot when
     // the player is on, and the HTTPS listener uses it.
     let certificate = if player_enabled {

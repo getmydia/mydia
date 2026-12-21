@@ -106,8 +106,23 @@ pub fn load_bootstrap(opts: &LoadOptions) -> Result<Bootstrap, ConfigError> {
     })
 }
 
+/// A whole-configuration check a slice owns for a declared list no
+/// [`Section`] models (Elixir's schema changeset validations for YAML/env
+/// lists such as `indexers`). Run by config load and reload; a failure aborts
+/// boot with a [`ConfigError`] naming the key and its source.
+pub type ConfigValidator = fn(&Config) -> Result<(), ConfigError>;
+
 /// Defaults < YAML < `config_settings` overlay < env.
 pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
+    load_with_validators(opts, db, &[]).await
+}
+
+/// [`load`], then each slice's [`ConfigValidator`] in order.
+pub async fn load_with_validators(
+    opts: &LoadOptions,
+    db: &Db,
+    validators: &[ConfigValidator],
+) -> Result<Config, ConfigError> {
     let config = Config {
         layers: Layers {
             file: opts.config_file.clone(),
@@ -118,10 +133,18 @@ pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
         warned: Arc::default(),
     };
     config.validate_auth()?;
+    for validate in validators {
+        validate(&config)?;
+    }
     Ok(config)
 }
 
 impl Config {
+    /// The YAML config file this configuration was read from.
+    pub fn config_file(&self) -> &Path {
+        &self.layers.file
+    }
+
     /// Resolves one section across all layers. Unusable overlay rows are
     /// logged the first time this config resolves the section.
     pub fn section<S: Section>(&self) -> Result<S, ConfigError> {

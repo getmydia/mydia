@@ -104,6 +104,10 @@ impl Feature for IndexersFeature {
         settings::defs()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        configs::config_validators()
+    }
+
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let service = Arc::new(IndexersService::new(
             ctx.db.clone(),
