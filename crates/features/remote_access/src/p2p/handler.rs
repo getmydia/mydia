@@ -169,11 +169,62 @@ impl P2pHandler for RequestHandler {
     }
 }
 
+/// Writes an HLS reply onto a stream: the core's [`HlsResponder`] in
+/// production, a recorder in tests.
+#[async_trait]
+pub(crate) trait HlsSink: Send + Sync {
+    async fn send_header(&self, stream_id: String, header: HlsResponseHeader)
+    -> Result<(), String>;
+    async fn send_chunk(&self, stream_id: String, data: Vec<u8>) -> Result<(), String>;
+    async fn stream_file_range(
+        &self,
+        stream_id: String,
+        file_path: String,
+        offset: u64,
+        length: u64,
+    ) -> Result<(), String>;
+    async fn finish(&self, stream_id: String) -> Result<(), String>;
+    async fn abort(&self, stream_id: String) -> Result<(), String>;
+}
+
+#[async_trait]
+impl HlsSink for HlsResponder {
+    async fn send_header(
+        &self,
+        stream_id: String,
+        header: HlsResponseHeader,
+    ) -> Result<(), String> {
+        HlsResponder::send_header(self, stream_id, header).await
+    }
+
+    async fn send_chunk(&self, stream_id: String, data: Vec<u8>) -> Result<(), String> {
+        HlsResponder::send_chunk(self, stream_id, data).await
+    }
+
+    async fn stream_file_range(
+        &self,
+        stream_id: String,
+        file_path: String,
+        offset: u64,
+        length: u64,
+    ) -> Result<(), String> {
+        HlsResponder::stream_file_range(self, stream_id, file_path, offset, length).await
+    }
+
+    async fn finish(&self, stream_id: String) -> Result<(), String> {
+        HlsResponder::finish(self, stream_id).await
+    }
+
+    async fn abort(&self, stream_id: String) -> Result<(), String> {
+        HlsResponder::abort(self, stream_id).await
+    }
+}
+
 /// Writes `reply` on the stream: the header, then the body, then the end
 /// (the core ends a file range itself). A peer that went away is logged,
 /// never an error.
-async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
-    if let Err(error) = responder.send_header(stream_id.clone(), reply.header).await {
+pub(crate) async fn write(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
+    if let Err(error) = sink.send_header(stream_id.clone(), reply.header).await {
         tracing::debug!("Failed to send HLS header: {error}");
         return;
     }
@@ -182,10 +233,10 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
             let sent = if bytes.is_empty() {
                 Ok(())
             } else {
-                responder.send_chunk(stream_id.clone(), bytes).await
+                sink.send_chunk(stream_id.clone(), bytes).await
             };
             match sent {
-                Ok(()) => responder.finish(stream_id).await,
+                Ok(()) => sink.finish(stream_id).await,
                 Err(error) => Err(error),
             }
         }
@@ -194,14 +245,13 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
             offset,
             length,
         } => {
-            responder
-                .stream_file_range(
-                    stream_id,
-                    path.to_string_lossy().into_owned(),
-                    offset,
-                    length,
-                )
-                .await
+            sink.stream_file_range(
+                stream_id,
+                path.to_string_lossy().into_owned(),
+                offset,
+                length,
+            )
+            .await
         }
         HlsBody::Storage {
             source,
@@ -209,9 +259,9 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
             length,
         } => {
             if let Err(reason) =
-                stream_storage(responder, stream_id.clone(), &source, offset, length).await
+                stream_storage(sink, stream_id.clone(), &source, offset, length).await
             {
-                if let Err(error) = responder.abort(stream_id).await {
+                if let Err(error) = sink.abort(stream_id).await {
                     tracing::debug!("Failed to abort HLS stream: {error}");
                 }
                 if reason.starts_with(HLS_PEER_STOPPED) {
@@ -235,7 +285,7 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
 /// Pushes a storage object's byte range in chunks, then finishes the
 /// stream. An empty range sends the body and finishes without reading.
 async fn stream_storage(
-    responder: &HlsResponder,
+    sink: &dyn HlsSink,
     stream_id: String,
     source: &Source,
     offset: u64,
@@ -248,10 +298,8 @@ async fn stream_storage(
             .map_err(|error| error.message)?;
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|error| error.message)?;
-            responder
-                .send_chunk(stream_id.clone(), chunk.to_vec())
-                .await?;
+            sink.send_chunk(stream_id.clone(), chunk.to_vec()).await?;
         }
     }
-    responder.finish(stream_id).await
+    sink.finish(stream_id).await
 }

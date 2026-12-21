@@ -22,10 +22,11 @@ use mydia_p2p_core::{
     Event, HlsRequest, HlsResponder, Host, HostConfig, LogLevel, MydiaRequest, MydiaResponse,
     PeerConnectionType,
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 
 use crate::direct_urls::{self, DirectUrlSettings};
+use crate::p2p::handler::{HlsSink, write};
 
 /// What a peer is told when its request could not be served. Says nothing
 /// on purpose: the peer need not have authenticated (`@opaque_failure`).
@@ -446,16 +447,26 @@ async fn pump(
             } => {
                 let peer = peer_of(&status, peer);
                 let responder = host.hls_responder();
-                match (current(&handler), streams.clone().try_acquire_owned()) {
-                    (Some(handler), Ok(permit)) => {
+                match admit_stream(current(&handler), &streams) {
+                    Ok((handler, permit)) => {
                         tokio::spawn(async move {
                             handler.hls(&peer, request, stream_id, responder).await;
                             drop(permit);
                         });
                     }
-                    _ => {
+                    Err(refusal) => {
+                        match refusal {
+                            StreamRefusal::TooMany => {
+                                tracing::warn!(
+                                    "P2P HLS stream refused: too many streams in flight"
+                                );
+                            }
+                            StreamRefusal::FailedToStart => {
+                                tracing::error!("P2P HLS stream could not be started");
+                            }
+                        }
                         tokio::spawn(async move {
-                            let _ = responder.abort(stream_id).await;
+                            refuse_stream(&responder, stream_id, refusal).await;
                         });
                     }
                 }
@@ -474,6 +485,47 @@ fn current(handler: &RwLock<Option<Arc<dyn P2pHandler>>>) -> Option<Arc<dyn P2pH
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
+}
+
+/// Why an HLS stream request was refused (`Mydia.P2p.Server.stream_hls_response/3`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamRefusal {
+    /// Every stream slot is in use; the peer retries.
+    TooMany,
+    /// No handler is installed, or no stream slot could be started.
+    FailedToStart,
+}
+
+impl StreamRefusal {
+    fn message(self) -> &'static str {
+        match self {
+            Self::TooMany => "Too many streams in flight",
+            Self::FailedToStart => "Stream failed to start",
+        }
+    }
+}
+
+/// Takes a handler and a stream slot for one HLS stream, or says why it
+/// cannot run.
+fn admit_stream(
+    handler: Option<Arc<dyn P2pHandler>>,
+    streams: &Arc<Semaphore>,
+) -> Result<(Arc<dyn P2pHandler>, OwnedSemaphorePermit), StreamRefusal> {
+    let Some(handler) = handler else {
+        return Err(StreamRefusal::FailedToStart);
+    };
+    match streams.clone().try_acquire_owned() {
+        Ok(permit) => Ok((handler, permit)),
+        Err(TryAcquireError::NoPermits) => Err(StreamRefusal::TooMany),
+        Err(TryAcquireError::Closed) => Err(StreamRefusal::FailedToStart),
+    }
+}
+
+/// Answers a refused stream with the same 503 `HlsResponse.send_error/4`
+/// sends, instead of resetting it.
+async fn refuse_stream(sink: &dyn HlsSink, stream_id: String, refusal: StreamRefusal) {
+    let reply = crate::p2p::hls::error(503, refusal.message());
+    write(sink, stream_id, reply).await;
 }
 
 fn peer_of(status: &Mutex<Status>, id: String) -> Peer {
@@ -530,5 +582,132 @@ fn log(level: LogLevel, target: &str, message: &str) {
         LogLevel::Debug | LogLevel::Trace => {
             tracing::debug!(target: "mydia_p2p", "[{target}] {message}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
+    use super::*;
+    use mydia_p2p_core::HlsResponseHeader;
+
+    struct Handler;
+
+    #[async_trait]
+    impl P2pHandler for Handler {
+        async fn request(&self, _peer: &Peer, _request: MydiaRequest) -> MydiaResponse {
+            MydiaResponse::Error(OPAQUE_FAILURE.to_owned())
+        }
+
+        async fn hls(
+            &self,
+            _peer: &Peer,
+            _request: HlsRequest,
+            _stream_id: String,
+            _responder: HlsResponder,
+        ) {
+        }
+    }
+
+    #[derive(Default)]
+    struct Recording {
+        header: Mutex<Option<HlsResponseHeader>>,
+        body: Mutex<Vec<u8>>,
+        finished: Mutex<bool>,
+        aborted: Mutex<bool>,
+    }
+
+    #[async_trait]
+    impl HlsSink for Recording {
+        async fn send_header(
+            &self,
+            _stream_id: String,
+            header: HlsResponseHeader,
+        ) -> Result<(), String> {
+            *self.header.lock().unwrap() = Some(header);
+            Ok(())
+        }
+
+        async fn send_chunk(&self, _stream_id: String, data: Vec<u8>) -> Result<(), String> {
+            self.body.lock().unwrap().extend(data);
+            Ok(())
+        }
+
+        async fn stream_file_range(
+            &self,
+            _stream_id: String,
+            _file_path: String,
+            _offset: u64,
+            _length: u64,
+        ) -> Result<(), String> {
+            panic!("a refusal has no file range");
+        }
+
+        async fn finish(&self, _stream_id: String) -> Result<(), String> {
+            *self.finished.lock().unwrap() = true;
+            Ok(())
+        }
+
+        async fn abort(&self, _stream_id: String) -> Result<(), String> {
+            *self.aborted.lock().unwrap() = true;
+            Ok(())
+        }
+    }
+
+    async fn answer(refusal: StreamRefusal) -> Recording {
+        let sink = Recording::default();
+        refuse_stream(&sink, "stream".to_owned(), refusal).await;
+        sink
+    }
+
+    fn assert_refusal(sink: &Recording, message: &str) {
+        let header = sink.header.lock().unwrap().clone().unwrap();
+        assert_eq!(header.status, 503);
+        assert_eq!(header.content_type, "text/plain");
+        assert_eq!(header.content_length, message.len() as u64);
+        assert_eq!(header.content_range, None);
+        assert_eq!(header.cache_control, None);
+        assert_eq!(sink.body.lock().unwrap().as_slice(), message.as_bytes());
+        assert!(*sink.finished.lock().unwrap());
+        assert!(!*sink.aborted.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn stream_bound_refuses_with_503_too_many_streams_in_flight() {
+        let streams = Arc::new(Semaphore::new(MAX_STREAMS));
+        let _held: Vec<_> = (0..MAX_STREAMS)
+            .map(|_| streams.clone().try_acquire_owned().unwrap())
+            .collect();
+        let refusal = admit_stream(Some(Arc::new(Handler)), &streams)
+            .err()
+            .expect("the stream bound is full");
+        assert_eq!(refusal, StreamRefusal::TooMany);
+        let sink = answer(refusal).await;
+        assert_refusal(&sink, "Too many streams in flight");
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_cannot_start_answers_503_stream_failed_to_start() {
+        let streams = Arc::new(Semaphore::new(MAX_STREAMS));
+        let refusal = admit_stream(None, &streams)
+            .err()
+            .expect("no handler cannot start a stream");
+        assert_eq!(refusal, StreamRefusal::FailedToStart);
+        let sink = answer(refusal).await;
+        assert_refusal(&sink, "Stream failed to start");
+
+        streams.close();
+        let refusal = admit_stream(Some(Arc::new(Handler)), &streams)
+            .err()
+            .expect("a closed stream bound cannot start a stream");
+        assert_eq!(refusal, StreamRefusal::FailedToStart);
+        let sink = answer(refusal).await;
+        assert_refusal(&sink, "Stream failed to start");
     }
 }
