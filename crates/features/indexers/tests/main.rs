@@ -27,6 +27,9 @@ mod cardigann_definitions;
 #[path = "configs.rs"]
 mod configs;
 
+#[path = "date_filters.rs"]
+mod date_filters;
+
 #[path = "definitions.rs"]
 mod definitions;
 

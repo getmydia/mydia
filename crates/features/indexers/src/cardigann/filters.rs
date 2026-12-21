@@ -1,17 +1,24 @@
 //! Cardigann result and keyword filters (`Mydia.Indexers.CardigannFilters`).
 //!
-//! SIMPLIFIED(cardigann): the string/encoding/url/regex/json filters match
-//! Elixir. `dateparse`/`timeparse` translate common Go and .NET layouts;
-//! other layouts pass through unchanged. `timeago`/`fuzzytime` cover the
-//! common patterns ("now", "N unit ago", unix timestamps, ISO/RFC dates).
+//! The date filters (`dateparse`/`timeparse`, `timeago`/`reltime`,
+//! `fuzzytime`) live in [`date`], which ports the Timex parsing Elixir uses.
+
+mod date;
 
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use unicode_normalization::UnicodeNormalization as _;
 
-/// Apply one filter to a value.
+/// Apply one filter to a value, reading the current time for the relative
+/// date filters.
 pub fn apply(name: &str, args: &[String], value: &str) -> String {
+    apply_at(name, args, value, Utc::now())
+}
+
+/// Apply one filter to a value with `now` as the current time (`timeago`,
+/// `fuzzytime`, two-digit years and `%r`'s date read it).
+pub fn apply_at(name: &str, args: &[String], value: &str, now: DateTime<Utc>) -> String {
     let arg = |i: usize| args.get(i).map(String::as_str).unwrap_or("");
     match name {
         "replace" => {
@@ -79,9 +86,11 @@ pub fn apply(name: &str, args: &[String], value: &str) -> String {
             .collect::<String>(),
         "querystring" => querystring(value, arg(0)),
         "jsonjoinarray" => jsonjoinarray(value, arg(0), arg(1)),
-        "dateparse" | "timeparse" => dateparse(value, arg(0)),
-        "timeago" | "reltime" => timeago(value),
-        "fuzzytime" => fuzzytime(value),
+        // Elixir's clause takes exactly one layout; any other arity is an
+        // unknown filter and leaves the value alone.
+        "dateparse" | "timeparse" if args.len() == 1 => date::dateparse(value, arg(0), now),
+        "timeago" | "reltime" => date::timeago(value, now),
+        "fuzzytime" => date::fuzzytime(value, now),
         "strdump" | "hexdump" | "andmatch" => value.to_owned(),
         // Unknown filters pass through (Elixir logs a warning).
         _ => value.to_owned(),
@@ -185,157 +194,6 @@ fn jsonjoinarray(value: &str, path: &str, separator: &str) -> String {
             }),
         other => crate::cardigann::template::json_to_string(other),
     }
-}
-
-fn dateparse(value: &str, layout: &str) -> String {
-    let normalized = value.split_whitespace().collect::<Vec<_>>().join(" ");
-    if let Ok(dt) = DateTime::parse_from_rfc3339(&normalized) {
-        return dt.with_timezone(&Utc).to_rfc3339();
-    }
-    if let Ok(dt) = DateTime::parse_from_rfc2822(&normalized) {
-        return dt.with_timezone(&Utc).to_rfc3339();
-    }
-    let pattern = translate_layout(layout);
-    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(&normalized, &pattern) {
-        return dt.and_utc().to_rfc3339();
-    }
-    if let Ok(date) = chrono::NaiveDate::parse_from_str(&normalized, &pattern)
-        && let Some(dt) = date.and_hms_opt(0, 0, 0)
-    {
-        return dt.and_utc().to_rfc3339();
-    }
-    value.to_owned()
-}
-
-fn translate_layout(layout: &str) -> String {
-    let mut out = layout.to_owned();
-    let map: &[(&str, &str)] = if layout.contains("yyyy") || layout.contains("yy") {
-        &[
-            ("yyyy", "%Y"),
-            ("yy", "%y"),
-            ("MMMM", "%B"),
-            ("MMM", "%b"),
-            ("MM", "%m"),
-            ("dddd", "%A"),
-            ("ddd", "%a"),
-            ("dd", "%d"),
-            ("HH", "%H"),
-            ("hh", "%I"),
-            ("mm", "%M"),
-            ("ss", "%S"),
-            ("tt", "%p"),
-            ("zzz", "%z"),
-        ]
-    } else {
-        &[
-            ("2006", "%Y"),
-            ("January", "%B"),
-            ("Jan", "%b"),
-            ("01", "%m"),
-            ("02", "%d"),
-            ("15", "%H"),
-            ("03", "%I"),
-            ("04", "%M"),
-            ("05", "%S"),
-            ("PM", "%p"),
-            ("MST", "%Z"),
-            ("-0700", "%z"),
-            ("Z07:00", "%:z"),
-        ]
-    };
-    for (from, to) in map {
-        out = out.replace(from, to);
-    }
-    out
-}
-
-fn timeago(value: &str) -> String {
-    let now = Utc::now();
-    let input = value.trim().to_lowercase();
-    if input.contains("now") || input.is_empty() {
-        return now.to_rfc3339();
-    }
-    let cleaned = input
-        .replace(',', " ")
-        .replace("ago", " ")
-        .replace("and", " ");
-    let re = regex::Regex::new(r"([\d.]+)\s*([a-z]+)").ok();
-    let mut seconds = 0.0f64;
-    if let Some(re) = re {
-        for caps in re.captures_iter(&cleaned) {
-            let num = caps
-                .get(1)
-                .and_then(|m| m.as_str().parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let unit = caps.get(2).map(|m| m.as_str()).unwrap_or("");
-            let multiplier = if unit.starts_with("sec") || unit == "s" {
-                1.0
-            } else if unit.starts_with("min") || unit == "m" {
-                60.0
-            } else if unit.starts_with("hour") || unit.starts_with("hr") || unit == "h" {
-                3600.0
-            } else if unit.starts_with("day") || unit == "d" {
-                86_400.0
-            } else if unit.starts_with("week") || unit.starts_with("wk") || unit == "w" {
-                604_800.0
-            } else if unit.starts_with("month") || unit == "mo" {
-                2_592_000.0
-            } else if unit.starts_with("year") || unit == "y" {
-                31_536_000.0
-            } else {
-                0.0
-            };
-            seconds += num * multiplier;
-        }
-    }
-    (now - chrono::Duration::seconds(seconds.round() as i64)).to_rfc3339()
-}
-
-fn fuzzytime(value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let lower = trimmed.to_lowercase();
-    if lower.contains("now") {
-        return Utc::now().to_rfc3339();
-    }
-    if lower == "today" || lower == "yesterday" {
-        let days = i64::from(lower != "today");
-        return (Utc::now() - chrono::Duration::days(days)).to_rfc3339();
-    }
-    if let Ok(seconds) = trimmed.parse::<i64>()
-        && let Some(dt) = DateTime::from_timestamp(seconds, 0)
-    {
-        return dt.to_rfc3339();
-    }
-    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
-        return dt.with_timezone(&Utc).to_rfc3339();
-    }
-    if let Ok(dt) = DateTime::parse_from_rfc2822(trimmed) {
-        return dt.with_timezone(&Utc).to_rfc3339();
-    }
-    if lower.contains("ago") {
-        return timeago(trimmed);
-    }
-    for fmt in [
-        "%Y-%m-%d %H:%M:%S",
-        "%Y-%m-%dT%H:%M:%S",
-        "%Y-%m-%d",
-        "%d.%m.%Y %H:%M",
-        "%d.%m.%Y",
-        "%m/%d/%Y",
-    ] {
-        if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(trimmed, fmt) {
-            return dt.and_utc().to_rfc3339();
-        }
-        if let Ok(date) = chrono::NaiveDate::parse_from_str(trimmed, fmt)
-            && let Some(dt) = date.and_hms_opt(0, 0, 0)
-        {
-            return dt.and_utc().to_rfc3339();
-        }
-    }
-    value.to_owned()
 }
 
 /// Apply `keywordsfilters` to a query string.

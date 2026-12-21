@@ -1,0 +1,1188 @@
+{"args":["2006-01-02"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["2006-01-02"],"expected":"not-a-date","filter":"dateparse","value":"not-a-date"}
+{"args":["2006-01-02"],"expected":"2024-03-15T00:00:00Z","filter":"dateparse","value":"2024-03-15"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15T14:30:00Z","filter":"dateparse","value":"2024-01-15 14:30:00"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2031-01-03T01:27:58Z","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["d MMM yy zzz"],"expected":"2026-10-12T00:00:00+03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["d MMM yy zzz"],"expected":"2026-10-12T00:00:00+03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy-MM-ddHH:mm:ss"],"expected":"2031-02-03T04:05:06Z","filter":"dateparse","value":"2031-02-0304:05:06"}
+{"args":["2006-01-02"],"expected":"2024-01-15T00:00:00Z","filter":"timeparse","value":"2024-01-15"}
+{"args":["2006-01-02T15:04:05Z07:00"],"expected":"2024-03-15T10:30:00Z","filter":"dateparse","value":"2024-03-15T10:30:00Z"}
+{"args":["2006-01-02T15:04:05Z07:00"],"expected":"2024-03-15T10:30:00+02:00","filter":"dateparse","value":"2024-03-15T10:30:00+02:00"}
+{"args":["2006-01-02T15:04:05Z07:00"],"expected":"2024-03-15T13:00:00Z","filter":"dateparse","value":"2024-03-15T10:30:00-0230"}
+{"args":["January 02, 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"January 15, 2024"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T14:30:00Z","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T00:30:00Z","filter":"dateparse","value":"01/15/2024 12:30 AM"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T12:30:00Z","filter":"dateparse","value":"01/15/2024 12:30 PM"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T14:30:00Z","filter":"dateparse","value":"01/15/2024 02:30 pm"}
+{"args":["01/02/2006 03:04 PM"],"expected":"01/15/2024 2:30 PM","filter":"dateparse","value":"01/15/2024 2:30 PM"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy-MM-dd"],"expected":"2024-1-5","filter":"dateparse","value":"2024-1-5"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-5","filter":"dateparse","value":"2024-01-5"}
+{"args":["yyyy-MM-dd"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy-MM-dd"],"expected":"2024-13-01","filter":"dateparse","value":"2024-13-01"}
+{"args":["yyyy-MM-dd"],"expected":"2024-02-30","filter":"dateparse","value":"2024-02-30"}
+{"args":["yyyy-MM-dd"],"expected":"2024-00-10","filter":"dateparse","value":"2024-00-10"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":" 2024-01-15 "}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15 10:00","filter":"dateparse","value":"2024-01-15 10:00"}
+{"args":["yyyy-MM-dd"],"expected":"2024-02-29T00:00:00Z","filter":"dateparse","value":"2024-02-29"}
+{"args":["yyyy-MM-dd"],"expected":"2023-02-29","filter":"dateparse","value":"2023-02-29"}
+{"args":["yyyy-MM-dd"],"expected":"0000-01-01","filter":"dateparse","value":"0000-01-01"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00+03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"2024-01-15 10:30 -05:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30 +0300","filter":"dateparse","value":"2024-01-15 10:30 +0300"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30 +03","filter":"dateparse","value":"2024-01-15 10:30 +03"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30 +3:00","filter":"dateparse","value":"2024-01-15 10:30 +3:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30 Z","filter":"dateparse","value":"2024-01-15 10:30 Z"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30 +00:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30 -00:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 24:00 +01:00","filter":"dateparse","value":"2024-01-15 24:00 +01:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 9:30 +01:00","filter":"dateparse","value":"2024-01-15 9:30 +01:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30","filter":"dateparse","value":"2024-01-15 10:30"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"mon, 15 Jan 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Monday, 15 Jan 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Xyz, 15 Jan 2024 10:30:00 +01:00","filter":"dateparse","value":"Xyz, 15 Jan 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 jan 2024 10:30:00 +01:00","filter":"dateparse","value":"Mon, 15 jan 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 January 2024 10:30:00 +01:00","filter":"dateparse","value":"Mon, 15 January 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:31:00.000000+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:60 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-16T00:00:00.000000+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 23:59:60 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2025-01-01T00:00:00.000000Z","filter":"dateparse","value":"Mon, 31 Dec 2024 23:59:60 +00:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15T10:30:00+08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024/1/15 10:30 +08:00","filter":"dateparse","value":"2024/1/15 10:30 +08:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15T00:00:00+02:00","filter":"dateparse","value":"2024-01-15 +02:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15T00:00:00+14:00","filter":"dateparse","value":"2024-01-15 +14:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15T00:00:00+99:00","filter":"dateparse","value":"2024-01-15 +99:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15T00:00:00+06:15","filter":"dateparse","value":"2024-01-15 +05:75"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15T10:30:45+05:30","filter":"dateparse","value":"2024-01-15 10:30:45 +05:30"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15T10:30:45-09:30","filter":"dateparse","value":"2024-01-15 10:30:45 -09:30"}
+{"args":["MMM. d yy"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["MMM. d yy"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"Jan. 15 24"}
+{"args":["MMM. d yy"],"expected":"2099-09-01T00:00:00Z","filter":"dateparse","value":"Sep. 1 99"}
+{"args":["MMM. d yy"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"Jan. 05 24"}
+{"args":["htt MMM. d"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["htt MMM. d"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["htt MMM. d"],"expected":"2024-01-15T08:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00+02:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:45+01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2099-01-15T10:30:45+01:00","filter":"dateparse","value":"15 Jan 99 10:30:45 +01:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024-01-05T00:00:00+01:00","filter":"dateparse","value":"Jan 5, 2024 +01:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2023-12-25T00:00:00-08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-05T10:30:00+01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-12-15T23:59:59-03:00","filter":"dateparse","value":"15 December 2024 23:59:59 -03:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"5 Jan 2024 10:30:00 +01:00","filter":"dateparse","value":"5 Jan 2024 10:30:00 +01:00"}
+{"args":["dd.MM.yyyy HH:mm"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"15.01.2024 10:30"}
+{"args":["dd.MM.yyyy HH:mm"],"expected":"5.1.2024 10:30","filter":"dateparse","value":"5.1.2024 10:30"}
+{"args":["d.M.yyyy H:m:s"],"expected":"2024-01-05T09:05:07Z","filter":"dateparse","value":"5.1.2024 9:5:7"}
+{"args":["d.M.yyyy H:m:s"],"expected":"2024-12-15T23:59:59Z","filter":"dateparse","value":"15.12.2024 23:59:59"}
+{"args":["d.M.yyyy H:m:s"],"expected":"15.12.2024 023:59:59","filter":"dateparse","value":"15.12.2024 023:59:59"}
+{"args":["dd/MM/yyyy"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15/01/2024"}
+{"args":["MM/dd/yyyy hh:mm tt"],"expected":"2024-01-15T14:30:00Z","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["MM/dd/yyyy hh:mm tt"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"01/15/2024 12:00 AM"}
+{"args":["MM/dd/yyyy hh:mm tt"],"expected":"2024-01-15T02:30:00Z","filter":"dateparse","value":"01/15/2024 02:30 am"}
+{"args":["yyyy-MM-ddTHH:mm:ss"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00"}
+{"args":["yyyy-MM-dd'T'HH:mm:ss"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15'T'10:30:00"}
+{"args":["dddd, MMMM d, yyyy"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"Monday, January 15, 2024"}
+{"args":["dddd, MMMM d, yyyy"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"Mon, January 15, 2024"}
+{"args":["yyyy-MM-dd HH:mm:ss.fff"],"expected":"2024-01-15 10:30:00.123","filter":"dateparse","value":"2024-01-15 10:30:00.123"}
+{"args":["yyyy-MM-dd HH:mm z"],"expected":"2024-01-15 10:30 +3","filter":"dateparse","value":"2024-01-15 10:30 +3"}
+{"args":["yyyy-MM-dd HH:mm z"],"expected":"2024-01-15T10:30:00+03:00","filter":"dateparse","value":"2024-01-15 10:30 +03"}
+{"args":["yyyy-MM-dd HH:mm z"],"expected":"2024-01-15T10:30:00+03:00","filter":"dateparse","value":"2024-01-15 10:30 +0300"}
+{"args":["yyyy-MM-dd HH:mm z"],"expected":"2024-01-15 10:30 +030","filter":"dateparse","value":"2024-01-15 10:30 +030"}
+{"args":["yyyy-MM-dd HH:mm zz"],"expected":"2024-01-15T10:30:00+03:00","filter":"dateparse","value":"2024-01-15 10:30 +03"}
+{"args":["yy-MM-dd"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"24-01-15"}
+{"args":["yy-MM-dd"],"expected":"2099-12-31T00:00:00Z","filter":"dateparse","value":"99-12-31"}
+{"args":["yy-MM-dd"],"expected":"2000-01-01T00:00:00Z","filter":"dateparse","value":"00-01-01"}
+{"args":["yyyy"],"expected":"2024-01-01T00:00:00Z","filter":"dateparse","value":"2024"}
+{"args":["HH:mm yyyy"],"expected":"2024-01-01T10:30:00Z","filter":"dateparse","value":"10:30 2024"}
+{"args":["yy"],"expected":"2024-01-01T00:00:00Z","filter":"dateparse","value":"24"}
+{"args":["%yyyy"],"expected":"%2024","filter":"dateparse","value":"%2024"}
+{"args":["yyyy%%"],"expected":"2024-01-01T00:00:00Z","filter":"dateparse","value":"2024%"}
+{"args":["yyyy %d"],"expected":"2024 %-5","filter":"dateparse","value":"2024 %-5"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15 10:30","filter":"dateparse","value":"2024-01-15 10:30"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-1-15 10:30:00","filter":"dateparse","value":"2024-1-15 10:30:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 CET"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 UTC"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-07-15T10:30:00+02:00","filter":"dateparse","value":"Mon, 15 Jul 2024 10:30:00 CET"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 PST","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 PST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Europe/Paris"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Z"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 UT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 A"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+12:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 M"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 N"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-12:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Y"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 J","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 J"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -0500"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -05"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -5"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -500"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -05:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -5:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Etc/GMT+3","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT+3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT+3","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT+3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT-0330"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UTC"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UCT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 UCT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Zulu"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 US/Eastern"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Europe/London"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-07-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jul 2024 10:30:00 Europe/London"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 WET"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT0"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT0"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 JST-9","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 JST-9"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 EST5","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EST5"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 CET-1CEST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-08:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 PST8PDT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EST5EDT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 ABC5DEF4"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Etc/UTC+3","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UTC+3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -00:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -0000"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+05:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Asia/Kolkata"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 MSK","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 MSK"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Nowhere/Land","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Nowhere/Land"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"2024-03-31 02:30:00 Europe/Paris","filter":"dateparse","value":"2024-03-31 02:30:00 Europe/Paris"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"@crash:no case clause matching:\n\n    {:ok,\n     #<Ambiguous(#DateTime<2024-10-27","filter":"dateparse","value":"2024-10-27 02:30:00 Europe/Paris"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"2024-03-10 02:30:00 America/New_York","filter":"dateparse","value":"2024-03-10 02:30:00 America/New_York"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"@crash:no case clause matching:\n\n    {:ok,\n     #<Ambiguous(#DateTime<2024-11-03","filter":"dateparse","value":"2024-11-03 01:30:00 America/New_York"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"1850-01-01T10:00:00+00:09","filter":"dateparse","value":"1850-01-01 10:00:00 Europe/Paris"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"2024-01-15 10:30:00 -05:00:00"}
+{"args":["2006-01-02 15:04:05 MST"],"expected":"2024-01-15 10:30:00 -ab","filter":"dateparse","value":"2024-01-15 10:30:00 -ab"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +01"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Mon, 15 Jan 2024 10:30:00 +1","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +1"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Mon, 15 Jan 2024 10:30:00 +010","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +010"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Mon, 15 Jan 2024 10:30:00 +01000","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +01000"}
+{"args":["2006-01-02T15:04:05-07:00"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"2024-01-15T10:30:00+01:00"}
+{"args":["2006-01-02T15:04:05-07:00"],"expected":"2024-01-15T10:30:00+1:00","filter":"dateparse","value":"2024-01-15T10:30:00+1:00"}
+{"args":["2006-01-02 15:04:05 -07"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"2024-01-15 10:30:00 +01"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"Jan 5, 2024"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"Jan 05, 2024"}
+{"args":["January 2, 2006 3:04 PM"],"expected":"2024-01-05T15:04:00Z","filter":"dateparse","value":"January 5, 2024 3:04 PM"}
+{"args":["January 2, 2006 3:04 PM"],"expected":"2024-01-05T11:04:00Z","filter":"dateparse","value":"January 5, 2024 11:04 AM"}
+{"args":["January 2, 2006 3:04 PM"],"expected":"2024-01-05T00:04:00Z","filter":"dateparse","value":"January 5, 2024 12:04 AM"}
+{"args":["January 2, 2006 3:04 PM"],"expected":"January 5, 2024 13:04 PM","filter":"dateparse","value":"January 5, 2024 13:04 PM"}
+{"args":["_2 Jan 2006"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":" 5 Jan 2024"}
+{"args":["_2 Jan 2006"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"5 Jan 2024"}
+{"args":["_2 Jan 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["_2 Jan 2006"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"  5 Jan 2024"}
+{"args":["Jan _2 15:04:05"],"expected":"0000-01-05T10:30:00Z","filter":"dateparse","value":"Jan  5 10:30:00"}
+{"args":["Jan _2 15:04:05"],"expected":"0000-01-15T10:30:00Z","filter":"dateparse","value":"Jan 15 10:30:00"}
+{"args":["2006-01-02 15:04:05.000"],"expected":"2024-01-15 10:30:00.123","filter":"dateparse","value":"2024-01-15 10:30:00.123"}
+{"args":["2006-01-02 15:04:05.000"],"expected":"2024-01-15T10:30:00.123Z","filter":"dateparse","value":"2024-01-15 10:30:00123"}
+{"args":["2006-01-02 15:04:05.000000"],"expected":"2024-01-15 10:30:00.123456","filter":"dateparse","value":"2024-01-15 10:30:00.123456"}
+{"args":["2006-01-02 15:04:05.0"],"expected":"2024-01-15 10:30:00.1","filter":"dateparse","value":"2024-01-15 10:30:00.1"}
+{"args":["2006-01-02 15:04:05.000000000"],"expected":"2024-01-15 10:30:00.123456789","filter":"dateparse","value":"2024-01-15 10:30:00.123456789"}
+{"args":["15:04"],"expected":"0000-01-01T10:30:00Z","filter":"dateparse","value":"10:30"}
+{"args":["15:04"],"expected":"24:00","filter":"dateparse","value":"24:00"}
+{"args":["06-01-02"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"24-01-15"}
+{"args":["1/2/06 3:04pm"],"expected":"2024-01-05T15:04:00Z","filter":"dateparse","value":"1/5/24 3:04pm"}
+{"args":["1/2/06 3:04pm"],"expected":"2024-12-25T11:59:00Z","filter":"dateparse","value":"12/25/24 11:59am"}
+{"args":["1/2/06 3:04pm"],"expected":"2024-01-05T15:04:00Z","filter":"dateparse","value":"1/5/24 3:04PM"}
+{"args":["02.01.2006 15:04"],"expected":"15.01.2024 10:30","filter":"dateparse","value":"15.01.2024 10:30"}
+{"args":["Monday, 02-Jan-06 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Monday, 15-Jan-24 10:30:00 UTC"}
+{"args":["20060102"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"20240115"}
+{"args":["2006/1/2"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"2024/1/5"}
+{"args":["2006/1/2"],"expected":"2024-12-25T00:00:00Z","filter":"dateparse","value":"2024/12/25"}
+{"args":["2006/1/2"],"expected":"2024/1/35","filter":"dateparse","value":"2024/1/35"}
+{"args":["Z07:00"],"expected":"0000-01-01T00:00:00+03:00","filter":"dateparse","value":"+03:00"}
+{"args":["x"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["x"],"expected":"2024-01-15T09:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00+01:00"}
+{"args":["x"],"expected":"2024-01-15T09:30:00.123Z","filter":"dateparse","value":"2024-01-15T10:30:00.123+01:00"}
+{"args":["x"],"expected":"2024-01-15T10:30:00.123456Z","filter":"dateparse","value":"2024-01-15T10:30:00.1234567Z"}
+{"args":["x"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00Z"}
+{"args":["x"],"expected":"2024-01-15T10:30:00","filter":"dateparse","value":"2024-01-15T10:30:00"}
+{"args":["x"],"expected":"2024-01-15T10:30:00-00:00","filter":"dateparse","value":"2024-01-15T10:30:00-00:00"}
+{"args":["x"],"expected":"2024-01-15T09:00:00Z","filter":"dateparse","value":"2024-01-15T10:30:00+0130"}
+{"args":["x"],"expected":"2024-01-15T09:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00+01"}
+{"args":["x"],"expected":"2024-01-15T10:30:00.5Z","filter":"dateparse","value":"2024-01-15T10:30:00,5Z"}
+{"args":["x"],"expected":"-2024-01-15T10:30:00Z","filter":"dateparse","value":"-2024-01-15T10:30:00Z"}
+{"args":["x"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"+2024-01-15T10:30:00Z"}
+{"args":["x"],"expected":"2024-01-15t10:30:00Z","filter":"dateparse","value":"2024-01-15t10:30:00Z"}
+{"args":["x"],"expected":"2024-01-15T24:00:00Z","filter":"dateparse","value":"2024-01-15T24:00:00Z"}
+{"args":["x"],"expected":"2024-01-15T10:30:60Z","filter":"dateparse","value":"2024-01-15T10:30:60Z"}
+{"args":["x"],"expected":"2024-01-15T10:30:00+24:00","filter":"dateparse","value":"2024-01-15T10:30:00+24:00"}
+{"args":["x"],"expected":"2024-01-14T23:30:00Z","filter":"dateparse","value":"2024-01-15T00:30:00+01:00"}
+{"args":["x"],"expected":"2024-01-15T10:30:00Zx","filter":"dateparse","value":"2024-01-15T10:30:00Zx"}
+{"args":["x"],"expected":"2024-01-15T10:30:00z","filter":"dateparse","value":"2024-01-15T10:30:00z"}
+{"args":[""],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":[""],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["%Y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["%F %T"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["%F %T"],"expected":"2024-01-15T01:03:05Z","filter":"dateparse","value":"2024-01-15 1:3:5"}
+{"args":["%D"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"011524"}
+{"args":["%j %Y"],"expected":"032 2024","filter":"dateparse","value":"032 2024"}
+{"args":["%j %Y"],"expected":"366 2023","filter":"dateparse","value":"366 2023"}
+{"args":["%j %Y"],"expected":"366 2024","filter":"dateparse","value":"366 2024"}
+{"args":["%j %Y"],"expected":"001 2024","filter":"dateparse","value":"001 2024"}
+{"args":["%s"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"1705314600"}
+{"args":["%s"],"expected":"1705314600.5","filter":"dateparse","value":"1705314600.5"}
+{"args":["%C%y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"1924-01-15"}
+{"args":["%C%y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["%u %Y-%m-%d"],"expected":"1 2024-01-17","filter":"dateparse","value":"1 2024-01-17"}
+{"args":["%u %Y-%m-%d"],"expected":"2024-01-17T00:00:00Z","filter":"dateparse","value":"7 2024-01-17"}
+{"args":["%Y-%m-%d %u"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-17 1"}
+{"args":["%Y-%m-%d %u"],"expected":"2024-01-21T00:00:00Z","filter":"dateparse","value":"2024-01-17 7"}
+{"args":["%Y-%m-%d %u"],"expected":"2024-01-17 0","filter":"dateparse","value":"2024-01-17 0"}
+{"args":["%Y-%m-%d %w"],"expected":"2024-01-17T00:00:00Z","filter":"dateparse","value":"2024-01-17 3"}
+{"args":["%Y %V"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024 03"}
+{"args":["%Y %W"],"expected":"2024-01-22T00:00:00Z","filter":"dateparse","value":"2024 03"}
+{"args":["%Y %U"],"expected":"2024-01-22T00:00:00Z","filter":"dateparse","value":"2024 03"}
+{"args":["%G-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["%g-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"24-01-15"}
+{"args":["%r"],"expected":"2026-12-21T15:04:05Z","filter":"dateparse","value":"3:04:05 PM"}
+{"args":["%r"],"expected":"2026-12-21T00:00:00Z","filter":"dateparse","value":"12:00:00 AM"}
+{"args":["%Y-%m-%d %r"],"expected":"2024-01-15T15:04:05Z","filter":"dateparse","value":"2024-01-15 3:04:05 PM"}
+{"args":["%R"],"expected":"0000-01-01T10:30:00Z","filter":"dateparse","value":"10:30"}
+{"args":["%v"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":" 5-Jan-2024"}
+{"args":["%v"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15-Jan-2024"}
+{"args":["%v"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":" 15-Jan-2024"}
+{"args":["%e-%m-%Y"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":" 5-01-2024"}
+{"args":["%e-%m-%Y"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"5-01-2024"}
+{"args":["%k:%M"],"expected":"0000-01-01T09:30:00Z","filter":"dateparse","value":" 9:30"}
+{"args":["%k:%M"],"expected":"0000-01-01T09:30:00Z","filter":"dateparse","value":"9:30"}
+{"args":["%Y-%m-%d %H:%M:%S %::z"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"2024-01-15 10:30:00 +01:00:00"}
+{"args":["%Y-%m-%d %H:%M:%S%f"],"expected":"2024-01-15T10:30:00.12Z","filter":"dateparse","value":"2024-01-15 10:30:00120"}
+{"args":["%Y-%m-%d %H:%M:%S%f"],"expected":"2024-01-15T10:30:00.000Z","filter":"dateparse","value":"2024-01-15 10:30:00000"}
+{"args":["%Y-%m-%d %H:%M:%S%f"],"expected":"2024-01-15 10:30:001234567","filter":"dateparse","value":"2024-01-15 10:30:001234567"}
+{"args":["%Y-%m-%d %H:%M:%S%L"],"expected":"2024-01-15T10:30:00.05Z","filter":"dateparse","value":"2024-01-15 10:30:00050"}
+{"args":["%Y-%m-%d %H:%M:%S%L"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00000"}
+{"args":["%Y-%m-%d %H:%M:%S%L"],"expected":"2024-01-15T10:30:00.001Z","filter":"dateparse","value":"2024-01-15 10:30:001"}
+{"args":["%Y %b %d %a"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024 Jan 15 Mon"}
+{"args":["%Y %b %d %a"],"expected":"2024 Jan 15 Funday","filter":"dateparse","value":"2024 Jan 15 Funday"}
+{"args":["%Y-%m-%d %h"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 Jan"}
+{"args":["%Y-%m-%d %P"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 pm"}
+{"args":["%Y-%m-%d %I %p"],"expected":"2024-01-15T15:00:00Z","filter":"dateparse","value":"2024-01-15 03 PM"}
+{"args":["%Y-%m-%d %I %p"],"expected":"2024-01-15T15:00:00Z","filter":"dateparse","value":"2024-01-15 03 pm"}
+{"args":["%Y-%m-%d %I %p"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 12 am"}
+{"args":["%p %I %Y"],"expected":"2024-01-01T03:00:00Z","filter":"dateparse","value":"PM 03 2024"}
+{"args":["%Y-%m-%d %H %p"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 24 PM"}
+{"args":["%Y-%m-%d %H %p"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 24 AM"}
+{"args":["%Y-%m-%d %H %p"],"expected":"2024-01-15T15:00:00Z","filter":"dateparse","value":"2024-01-15 15 PM"}
+{"args":["%Y-%m-%d %Z %z"],"expected":"2024-01-15T02:00:00+03:00","filter":"dateparse","value":"2024-01-15 CET +0300"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-15T10:31:00.000000+01:00","filter":"dateparse","value":"2024-01-15 10:30:60 CET"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-16T00:00:00.000000Z","filter":"dateparse","value":"2024-01-15 23:59:60 UTC"}
+{"args":["%S %Y-%m-%d"],"expected":"2024-01-15T00:01:00.000000Z","filter":"dateparse","value":"60 2024-01-15"}
+{"args":["%Y-%m-%d %H:%M:%S"],"expected":"2024-01-15T10:31:00.000000Z","filter":"dateparse","value":"2024-01-15 10:30:60"}
+{"args":["%Y-%m-%d %_H"],"expected":"2024-01-15T09:00:00Z","filter":"dateparse","value":"2024-01-15  9"}
+{"args":["%Y-%m-%d %_H"],"expected":"2024-01-15T09:00:00Z","filter":"dateparse","value":"2024-01-15 9"}
+{"args":["%Y-%m-%d %-H"],"expected":"2024-01-15T09:00:00Z","filter":"dateparse","value":"2024-01-15 9"}
+{"args":["%Y-%m-%d %-H"],"expected":"2024-01-15T09:00:00Z","filter":"dateparse","value":"2024-01-15 09"}
+{"args":["%Y-%m-%d %-H"],"expected":"2024-01-15T19:00:00Z","filter":"dateparse","value":"2024-01-15 19"}
+{"args":["%Y-%m-%d %0e"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"2024-01-15 05"}
+{"args":["%Y-%m-%d %Ez"],"expected":"2024-01-15T00:00:00+01:00","filter":"dateparse","value":"2024-01-15 +0100"}
+{"args":["%Y-%m-%d %3d"],"expected":"2024-01-15 05","filter":"dateparse","value":"2024-01-15 05"}
+{"args":["%Y-%m-%d %q"],"expected":"2024-01-15 q","filter":"dateparse","value":"2024-01-15 q"}
+{"args":["%Y-%m-%d %n%t"],"expected":"2024-01-15 \n\t","filter":"dateparse","value":"2024-01-15 \n\t"}
+{"args":["%-Y-%m-%d"],"expected":"0024-01-15T00:00:00Z","filter":"dateparse","value":"24-01-15"}
+{"args":["%-Y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["%-Y-%m-%d"],"expected":"0-01-15","filter":"dateparse","value":"0-01-15"}
+{"args":["%_Y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":" 2024-01-15"}
+{"args":["%_Y-%m-%d"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["%Y-%m-%d %_m"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15  1"}
+{"args":["%y%%"],"expected":"2024-01-01T00:00:00Z","filter":"dateparse","value":"24%"}
+{"args":[],"expected":"2024-01-15T00:00:00Z","filter":"fuzzytime","value":"1705276800"}
+{"args":[],"expected":"2024-01-15T00:00:00Z","filter":"fuzzytime","value":"1705276800000"}
+{"args":[],"expected":"1970-01-01T00:00:00Z","filter":"fuzzytime","value":"0"}
+{"args":[],"expected":"2286-11-20T17:46:40Z","filter":"fuzzytime","value":"10000000000"}
+{"args":[],"expected":"1970-04-26T17:46:40Z","filter":"fuzzytime","value":"10000000001"}
+{"args":[],"expected":"@crash:invalid Unix time 99999999999999999","filter":"fuzzytime","value":"99999999999999999999"}
+{"args":[],"expected":"@ago:0","filter":"fuzzytime","value":"now"}
+{"args":[],"expected":"@ago:0","filter":"fuzzytime","value":"Just now"}
+{"args":[],"expected":"@ago:0","filter":"fuzzytime","value":"NOW!"}
+{"args":[],"expected":"@ago:7200","filter":"fuzzytime","value":"2 hours ago"}
+{"args":[],"expected":"@ago:7200","filter":"fuzzytime","value":"2 Hours Ago"}
+{"args":[],"expected":"@ago:7200","filter":"fuzzytime","value":"posted 2 hours ago"}
+{"args":[],"expected":"2 hours agony","filter":"fuzzytime","value":"2 hours agony"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"Today 14:30"}
+{"args":[],"expected":"@day:-1:T10:00:00Z","filter":"fuzzytime","value":"Yesterday 10:00"}
+{"args":[],"expected":"@day:1:T09:15:00Z","filter":"fuzzytime","value":"Tomorrow 09:15"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"Today"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"today, 14:30"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"Today at 14:30"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"today at14:30"}
+{"args":[],"expected":"@day:0:T14:30:15Z","filter":"fuzzytime","value":"TODAY 14:30:15"}
+{"args":[],"expected":"@day:0:T14:30:00.123Z","filter":"fuzzytime","value":"Today 14:30:00.123"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"Today 14:30:00Z"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"Today 14:30:00+02:00"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"Today T14:30:00"}
+{"args":[],"expected":"@day:0:T09:05:00Z","filter":"fuzzytime","value":"Today 9:05"}
+{"args":[],"expected":"@crash:cannot build time, reason: :invalid_time","filter":"fuzzytime","value":"Today 25:00"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"Today 14:30 PM"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"Today foo"}
+{"args":[],"expected":"@crash:cannot build time, reason: :invalid_time","filter":"fuzzytime","value":"Today 14:30:61"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"Todayx 14:30"}
+{"args":[],"expected":"@day:-1:T10:00:00Z","filter":"fuzzytime","value":"Yesterday, at 10:00"}
+{"args":[],"expected":"@day:0:T14:30:00Z","filter":"fuzzytime","value":"today\t14:30"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 Z"}
+{"args":[],"expected":"2024-01-15T10:30:00+02:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 +0200"}
+{"args":[],"expected":"2024-01-15T10:30:00-05:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 -0500"}
+{"args":[],"expected":"2024-01-05T10:30:00Z","filter":"fuzzytime","value":"Mon, 5 Jan 2024 10:30:00 GMT"}
+{"args":[],"expected":"0024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon, 15 Jan 24 10:30:00 GMT"}
+{"args":[],"expected":"2024-01-15T10:30:00.123Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00.123 GMT"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 CET"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Tue, 15 Jan 2024 10:30:00 GMT"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Monday, 15 Jan 2024 10:30:00 GMT"}
+{"args":[],"expected":"Mon, 15 Jan 2024 10:30:00 PST","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 PST"}
+{"args":[],"expected":"Mon, 15 Jan 2024 10:30:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15T10:30:00Z"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"2024-01-15T10:30:00+01:00"}
+{"args":[],"expected":"2024-01-15T10:30:00.123Z","filter":"fuzzytime","value":"2024-01-15T10:30:00.123Z"}
+{"args":[],"expected":"2024-01-15T10:30:00.123456Z","filter":"fuzzytime","value":"2024-01-15T10:30:00.1234567Z"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15T10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15 10:30"}
+{"args":[],"expected":"2024-01-15T10:00:00Z","filter":"fuzzytime","value":"2024-01-15T10"}
+{"args":[],"expected":"2024-01-15T10:00:00Z","filter":"fuzzytime","value":"2024-01-15T10Z"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15T10:30:00Z trailing"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:30","filter":"fuzzytime","value":"2024-01-15T10:30:00+0130"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"2024-01-15T10:30:00+01"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"2024-01-15T10:30:00+01:00:30"}
+{"args":[],"expected":"@crash:cannot build naive datetime, reason: :invalid_time","filter":"fuzzytime","value":"2024-01-15T24:00:00Z"}
+{"args":[],"expected":"2024-01-15T24:00:00","filter":"fuzzytime","value":"2024-01-15T24:00:00"}
+{"args":[],"expected":"2024-01-15T10:31:00.000000Z","filter":"fuzzytime","value":"2024-01-15T10:30:60"}
+{"args":[],"expected":"2024-01-15T10:30:60Z","filter":"fuzzytime","value":"2024-01-15T10:30:60Z"}
+{"args":[],"expected":"2024-02-30T10:30:00","filter":"fuzzytime","value":"2024-02-30T10:30:00"}
+{"args":[],"expected":"@crash:cannot build naive datetime, reason: :invalid_date","filter":"fuzzytime","value":"2024-02-30T10:30:00Z"}
+{"args":[],"expected":"2024-01-15T10:30:00.000Z","filter":"fuzzytime","value":"2024-01-15T10:30:00.000Z"}
+{"args":[],"expected":"2024-01-15T10:30:00-02:00","filter":"fuzzytime","value":"2024-01-15T10:30:00-02:00"}
+{"args":[],"expected":"0024-01-15T10:30:00Z","filter":"fuzzytime","value":"24-01-15 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:31:00.000000Z","filter":"fuzzytime","value":"2024-01-15 10:30:60"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"15/01/2024 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"01/15/2024 10:30:00"}
+{"args":[],"expected":"2024-01-13T10:30:00Z","filter":"fuzzytime","value":"13/01/2024 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"15 Jan 2024 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"15-Jan-2024 10:30:00"}
+{"args":[],"expected":"5 Jan 2024 10:30:00","filter":"fuzzytime","value":"5 Jan 2024 10:30:00"}
+{"args":[],"expected":"2024-01-15T00:00:00Z","filter":"fuzzytime","value":"2024-01-15"}
+{"args":[],"expected":"2024-1-5","filter":"fuzzytime","value":"2024-1-5"}
+{"args":[],"expected":"0024-01-15T10:30:00Z","filter":"fuzzytime","value":"15/01/24 10:30:00"}
+{"args":[],"expected":"2024-01-15x","filter":"fuzzytime","value":"2024-01-15x"}
+{"args":[],"expected":"not parseable at all xyz","filter":"fuzzytime","value":"not parseable at all xyz"}
+{"args":[],"expected":"","filter":"fuzzytime","value":""}
+{"args":[],"expected":"   ","filter":"fuzzytime","value":"   "}
+{"args":[],"expected":"Jan 15, 2024","filter":"fuzzytime","value":"Jan 15, 2024"}
+{"args":[],"expected":"15.01.2024","filter":"fuzzytime","value":"15.01.2024"}
+{"args":[],"expected":"@ago:7200","filter":"timeago","value":"2 hours ago"}
+{"args":[],"expected":"@ago:1800","filter":"timeago","value":"30 minutes ago"}
+{"args":[],"expected":"@ago:93600","filter":"timeago","value":"1 day 2 hours ago"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"now"}
+{"args":[],"expected":"@ago:300","filter":"timeago","value":"5m ago"}
+{"args":[],"expected":"@ago:3600","filter":"timeago","value":"1 hour ago"}
+{"args":[],"expected":"@ago:95400","filter":"timeago","value":"1 day, 2 hours and 30 minutes ago"}
+{"args":[],"expected":"@ago:5400","filter":"timeago","value":"1.5 hours ago"}
+{"args":[],"expected":"@ago:1814400","filter":"timeago","value":"3 weeks"}
+{"args":[],"expected":"@ago:5184000","filter":"timeago","value":"2 mo ago"}
+{"args":[],"expected":"@ago:31536000","filter":"timeago","value":"1 year ago"}
+{"args":[],"expected":"@ago:36720000","filter":"timeago","value":"1y 2mo"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"foo"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":""}
+{"args":[],"expected":"@ago:5400","filter":"timeago","value":"1h30m"}
+{"args":[],"expected":"@ago:2","filter":"timeago","value":"2 sec"}
+{"args":[],"expected":"@ago:10","filter":"timeago","value":"10 seconds ago"}
+{"args":[],"expected":"@ago:7200","filter":"timeago","value":"2 Hours Ago"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"1 weird ago"}
+{"args":[],"expected":"@ago:4320","filter":"timeago","value":"1.2.3 hours ago"}
+{"args":[],"expected":"@ago:259200","filter":"timeago","value":"3. days"}
+{"args":[],"expected":"@ago:7200","filter":"timeago","value":"2 hrs ago"}
+{"args":[],"expected":"@ago:1209600","filter":"timeago","value":"2 wks ago"}
+{"args":[],"expected":"@ago:5184000","filter":"timeago","value":"2 months ago"}
+{"args":[],"expected":"@ago:120","filter":"timeago","value":"2 mins"}
+{"args":[],"expected":"@ago:345600","filter":"timeago","value":"4 d"}
+{"args":[],"expected":"@ago:604800","filter":"timeago","value":"1 w"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"known 2 days ago"}
+{"args":[],"expected":"@ago:172800","filter":"timeago","value":"2days"}
+{"args":[],"expected":"@ago:172800","filter":"timeago","value":"2 days 3 x"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"١ hours ago"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"2 hours ago"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"2 ms ago"}
+{"args":[],"expected":"@ago:0","filter":"timeago","value":"2 mon ago"}
+{"args":[],"expected":"@ago:3153600000","filter":"timeago","value":"100 years ago"}
+{"args":[],"expected":"@ago:1","filter":"timeago","value":"0.5 s"}
+{"args":[],"expected":"@ago:259200","filter":"reltime","value":"3 days ago"}
+{"args":[],"expected":"@ago:3600","filter":"reltime","value":"1 hour ago"}
+{"args":[],"expected":"@crash:no match of right hand side value:\n\n    :error\n","filter":"timeago","value":".5 hours ago"}
+{"args":[],"expected":"@crash:no match of right hand side value:\n\n    :error\n","filter":"timeago","value":"v.s ago"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT-3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT-0330"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT-03:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT-3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT-03"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT-3:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT-03:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UTC-3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UTC-03:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/UTCEurope/Paris"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Etc/GMTfoo","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMTfoo"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EST05EDT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-06:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 CST06CDT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 CET-1CEST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 ABC-XYZ"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA3BBB2"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA3BBB3"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 AAA3BBB:","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA3BBB:"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"@crash:cannot build time, reason: :invalid_time","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAAA24BBB"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"@crash:no function clause matching in String.pad_leading/3","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 CET-1:30CEST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA3:00BBB"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA3:00:00BBB"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 AAA25BBB","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AAA25BBB"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 AB3CDE","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 AB3CDE"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 America/Sao_Paulo"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+05:45","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Asia/Kathmandu"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+13:45","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Pacific/Chatham"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-14:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT-14"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 --1"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -5:"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 -05:0","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -05:0"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-00:30","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -0:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 -a","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -a"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 -ab:cd","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -ab:cd"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 -1:2","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 -1:2"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Europe/paris","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Europe/paris"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 europe/Paris","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 europe/Paris"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT+0","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT+0"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/Zulu"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Universal"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Greenwich"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+02:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EET"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 MET"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-10:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 HST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-07:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 MST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00-05:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 EST"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 Etc/GMT+0","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 Etc/GMT+0"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00+00:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT0"}
+{"args":["%Y-%m-%d%n%H"],"expected":"2024-01-15 10","filter":"dateparse","value":"2024-01-15 10"}
+{"args":["%n%Y"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["%t"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["%s %Z"],"expected":"2024-01-15T11:30:00+01:00","filter":"dateparse","value":"1705314600 CET"}
+{"args":["%s %Z"],"expected":"2024-01-15T11:30:00+01:00","filter":"dateparse","value":"1705314600 Europe/Paris"}
+{"args":["%Z %Z"],"expected":"-0001-12-31T23:42:30Z","filter":"dateparse","value":"CET UTC"}
+{"args":["%z %z"],"expected":"0000-01-01T02:00:00+03:00","filter":"dateparse","value":"+0100 +0300"}
+{"args":["%S %s"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"60 1705314600"}
+{"args":["%s %S"],"expected":"2024-01-15T10:31:00.000000Z","filter":"dateparse","value":"1705314600 60"}
+{"args":["%Y-%m-%d %f %S"],"expected":"2024-01-15T00:01:00.123000Z","filter":"dateparse","value":"2024-01-15 123 60"}
+{"args":["%Y-%m-%d %H:%M:%S %f"],"expected":"2024-01-15T10:30:00.1Z","filter":"dateparse","value":"2024-01-15 10:30:00 1"}
+{"args":["%Y-%m-%d %H:%M:%S %f"],"expected":"2024-01-15T10:30:00.000001Z","filter":"dateparse","value":"2024-01-15 10:30:00 000001"}
+{"args":["%Y-%m-%d %H:%M:%S %f"],"expected":"2024-01-15T10:30:00.1Z","filter":"dateparse","value":"2024-01-15 10:30:00 100000"}
+{"args":["%Y-%m-%d %H:%M:%S %f"],"expected":"2024-01-15T10:30:00.01Z","filter":"dateparse","value":"2024-01-15 10:30:00 010"}
+{"args":["%Y-%m-%d %H:%M:%S %L"],"expected":"2024-01-15T10:30:00.001Z","filter":"dateparse","value":"2024-01-15 10:30:00 1"}
+{"args":["%Y-%m-%d %H:%M:%S %L"],"expected":"2024-01-15T10:30:00.999Z","filter":"dateparse","value":"2024-01-15 10:30:00 999"}
+{"args":["%Y-%m-%d %H:%M:%S %L"],"expected":"2024-01-15 10:30:00 1000","filter":"dateparse","value":"2024-01-15 10:30:00 1000"}
+{"args":["%Y %V"],"expected":"@crash:no match of right hand side value:\n\n    {:error, :invalid_day}\n","filter":"dateparse","value":"2024 00"}
+{"args":["%Y %V"],"expected":"2024-12-30T00:00:00Z","filter":"dateparse","value":"2024 53"}
+{"args":["%Y %V"],"expected":"2023-12-25T00:00:00Z","filter":"dateparse","value":"2023 52"}
+{"args":["%Y %V"],"expected":"2021-01-04T00:00:00Z","filter":"dateparse","value":"2021 01"}
+{"args":["%Y %V"],"expected":"2027-01-04T00:00:00Z","filter":"dateparse","value":"2027 01"}
+{"args":["%V %Y"],"expected":"2024-01-17T00:00:00Z","filter":"dateparse","value":"03 2024"}
+{"args":["%Y %W"],"expected":"2024-01-01T00:00:00Z","filter":"dateparse","value":"2024 00"}
+{"args":["%Y %W"],"expected":"2023-01-13T00:00:00Z","filter":"dateparse","value":"2023 01"}
+{"args":["%Y %W"],"expected":"2023-01-04T00:00:00Z","filter":"dateparse","value":"2022 52"}
+{"args":["%Y %U"],"expected":"2023-01-08T00:00:00Z","filter":"dateparse","value":"2023 01"}
+{"args":["%Y %U"],"expected":"2022-01-06T00:00:00Z","filter":"dateparse","value":"2022 00"}
+{"args":["%Y %U"],"expected":"2024-12-30T00:00:00Z","filter":"dateparse","value":"2024 52"}
+{"args":["%Y-%m-%d %w"],"expected":"@crash:invalid date: 2024-02-30","filter":"dateparse","value":"2024-02-30 3"}
+{"args":["%w"],"expected":"3","filter":"dateparse","value":"3"}
+{"args":["%w"],"expected":"0000-01-02T00:00:00Z","filter":"dateparse","value":"7"}
+{"args":["%C"],"expected":"2000-01-01T00:00:00Z","filter":"dateparse","value":"20"}
+{"args":["%C"],"expected":"2100-01-01T00:00:00Z","filter":"dateparse","value":"21"}
+{"args":["%Y %C"],"expected":"1824-01-01T00:00:00Z","filter":"dateparse","value":"2024 19"}
+{"args":["%Y %C"],"expected":"2100-01-01T00:00:00Z","filter":"dateparse","value":"2000 21"}
+{"args":["%r %Y"],"expected":"2024-12-21T15:04:05Z","filter":"dateparse","value":"3:04:05 PM 2024"}
+{"args":["%Y %r"],"expected":"2024-01-01T15:04:05Z","filter":"dateparse","value":"2024 3:04:05 PM"}
+{"args":["%-r"],"expected":"3:04:05 PM","filter":"dateparse","value":"3:04:05 PM"}
+{"args":["%-r"],"expected":"03:04:05 PM","filter":"dateparse","value":"03:04:05 PM"}
+{"args":["%_r"],"expected":"2026-12-21T15:04:05Z","filter":"dateparse","value":"  3:04:05 PM"}
+{"args":["%r"],"expected":"3:04:05 pm","filter":"dateparse","value":"3:04:05 pm"}
+{"args":["%r"],"expected":"13:04:05 PM","filter":"dateparse","value":"13:04:05 PM"}
+{"args":["%r"],"expected":"3:04:61 PM","filter":"dateparse","value":"3:04:61 PM"}
+{"args":["%D %T"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"011524 10:30:00"}
+{"args":["%I %p"],"expected":"0000-01-01T12:00:00Z","filter":"dateparse","value":"12 PM"}
+{"args":["%I %p"],"expected":"0000-01-01T00:00:00Z","filter":"dateparse","value":"12 AM"}
+{"args":["%I %p"],"expected":"1 PM","filter":"dateparse","value":"1 PM"}
+{"args":["%H:%M %P"],"expected":"0000-01-01T22:30:00Z","filter":"dateparse","value":"10:30 pm"}
+{"args":["%H:%M %P"],"expected":"0000-01-01T22:30:00Z","filter":"dateparse","value":"10:30 PM"}
+{"args":["%H:%M %P"],"expected":"10:30 Pm","filter":"dateparse","value":"10:30 Pm"}
+{"args":["%Y-%m-%d %A"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 Monday"}
+{"args":["%Y-%m-%d %A"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 MONDAY"}
+{"args":["%Y-%m-%d %A"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 mon"}
+{"args":["%Y %B %d"],"expected":"2024-03-05T00:00:00Z","filter":"dateparse","value":"2024 March 05"}
+{"args":["%Y %B %d"],"expected":"2024 march 05","filter":"dateparse","value":"2024 march 05"}
+{"args":["%Y %B %d"],"expected":"2024 Mar 05","filter":"dateparse","value":"2024 Mar 05"}
+{"args":["%Y %B %d"],"expected":"2024 Sept 05","filter":"dateparse","value":"2024 Sept 05"}
+{"args":["%Y %b %d"],"expected":"2024-05-05T00:00:00Z","filter":"dateparse","value":"2024 May 05"}
+{"args":["%Y %b %d"],"expected":"2024-09-05T00:00:00Z","filter":"dateparse","value":"2024 Sep 05"}
+{"args":["%d/%m/%Y %H:%M:%S %:z"],"expected":"15/01/2024 10:30:00 +1:30","filter":"dateparse","value":"15/01/2024 10:30:00 +1:30"}
+{"args":["%d/%m/%Y %H:%M:%S %:z"],"expected":"2024-01-15T10:30:00+01:30","filter":"dateparse","value":"15/01/2024 10:30:00 +01:30"}
+{"args":["%d/%m/%Y %H:%M:%S %:z"],"expected":"2024-01-15T10:30:00-12:00","filter":"dateparse","value":"15/01/2024 10:30:00 -12:00"}
+{"args":["%Y-%m-%d %::z"],"expected":"2024-01-15 +1:00:00","filter":"dateparse","value":"2024-01-15 +1:00:00"}
+{"args":["%Y-%m-%d %::z"],"expected":"2024-01-15T00:00:00+01:30","filter":"dateparse","value":"2024-01-15 +01:30:15"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15 +1","filter":"dateparse","value":"2024-01-15 +1"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15T00:00:00+12:00","filter":"dateparse","value":"2024-01-15 +12"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15 +123","filter":"dateparse","value":"2024-01-15 +123"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15T00:00:00+12:34","filter":"dateparse","value":"2024-01-15 +1234"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15 +12345","filter":"dateparse","value":"2024-01-15 +12345"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15 -0000"}
+{"args":["%Y-%m-%d %z"],"expected":"2024-01-15T00:00:00+01:00","filter":"dateparse","value":"2024-01-15 +0060"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-15 10:30:00 +03:00","filter":"dateparse","value":"2024-01-15 10:30:00 +03:00"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-15T10:30:00-03:00","filter":"dateparse","value":"2024-01-15 10:30:00 -03:00"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00 Z"}
+{"args":["%Y-%m-%d %H:%M:%S %Z"],"expected":"2024-01-15 10:30:00 z","filter":"dateparse","value":"2024-01-15 10:30:00 z"}
+{"args":["%s"],"expected":"9999-12-31T23:59:59Z","filter":"dateparse","value":"253402300799"}
+{"args":["%s"],"expected":"@crash:invalid Unix time 253402300800","filter":"dateparse","value":"253402300800"}
+{"args":["%s"],"expected":"1970-01-01T00:00:00Z","filter":"dateparse","value":"0"}
+{"args":["%_s"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":" 1705314600"}
+{"args":["%y"],"expected":"2000-01-01T00:00:00Z","filter":"dateparse","value":"00"}
+{"args":["%y"],"expected":"2099-01-01T00:00:00Z","filter":"dateparse","value":"99"}
+{"args":["%Y"],"expected":"0001-01-01T00:00:00Z","filter":"dateparse","value":"0001"}
+{"args":["%Y"],"expected":"9999-01-01T00:00:00Z","filter":"dateparse","value":"9999"}
+{"args":["%Y"],"expected":"0000","filter":"dateparse","value":"0000"}
+{"args":["%m/%d"],"expected":"0000-02-29T00:00:00Z","filter":"dateparse","value":"02/29"}
+{"args":["%m/%d"],"expected":"02/30","filter":"dateparse","value":"02/30"}
+{"args":["%m/%d"],"expected":"13/01","filter":"dateparse","value":"13/01"}
+{"args":["%H"],"expected":"24","filter":"dateparse","value":"24"}
+{"args":["%H"],"expected":"0000-01-01T23:00:00Z","filter":"dateparse","value":"23"}
+{"args":["%H:%M"],"expected":"24:00","filter":"dateparse","value":"24:00"}
+{"args":["%H:%M"],"expected":"24:01","filter":"dateparse","value":"24:01"}
+{"args":["%I"],"expected":"00","filter":"dateparse","value":"00"}
+{"args":["%I"],"expected":"13","filter":"dateparse","value":"13"}
+{"args":["%Y-%m-%dT%H:%M:%S%z"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"2024-01-15T10:30:00+0100"}
+{"args":["%Y-%m-%dT%H:%M:%S%z"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["dd-MM-yyyy HH:mm:ss"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"15-01-2024 10:30:00"}
+{"args":["dd-MM-yyyy HH:mm:ss"],"expected":"2024-01-15T10:31:00.000000Z","filter":"dateparse","value":"15-01-2024 10:30:60"}
+{"args":["dd-MM-yyyy HH:mm:ss"],"expected":"31-04-2024 10:30:00","filter":"dateparse","value":"31-04-2024 10:30:00"}
+{"args":["yyyy-MM-dd HH:mm:ss"],"expected":"2024-01-15 24:00:00","filter":"dateparse","value":"2024-01-15 24:00:00"}
+{"args":["MMMM d yyyy"],"expected":"2024-03-05T00:00:00Z","filter":"dateparse","value":"March 5 2024"}
+{"args":["dd MMM yyyy, HH:mm"],"expected":"2024-03-05T10:30:00Z","filter":"dateparse","value":"05 Mar 2024, 10:30"}
+{"args":["h:mm tt, MMM d yyyy"],"expected":"2024-03-05T15:30:00Z","filter":"dateparse","value":"3:30 PM, Mar 5 2024"}
+{"args":["h:mm tt, MMM d yyyy"],"expected":"2024-03-05T00:30:00Z","filter":"dateparse","value":"12:30 AM, Mar 5 2024"}
+{"args":["yyyy.MM.dd"],"expected":"2024-03-05T00:00:00Z","filter":"dateparse","value":"2024.03.05"}
+{"args":["yyyy年MM月dd日"],"expected":"2024-03-05T00:00:00Z","filter":"dateparse","value":"2024年03月05日"}
+{"args":["d/M/yy"],"expected":"2024-03-05T00:00:00Z","filter":"dateparse","value":"5/3/24"}
+{"args":["d/M/yy"],"expected":"2099-12-15T00:00:00Z","filter":"dateparse","value":"15/12/99"}
+{"args":["Today"],"expected":"Today","filter":"dateparse","value":"Today"}
+{"args":["yyyy-MM-dd'T'HH:mm:ssK"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15'T'10:30:00K"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 +01"}
+{"args":[],"expected":"Mon, 15 Jan 2024 10:30:00 +1","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 +1"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 Europe/Paris"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00 -00:00"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon,  15 Jan 2024 10:30:00 GMT"}
+{"args":[],"expected":"Mon, 15 Jan 2024 10:30:00. GMT","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00. GMT"}
+{"args":[],"expected":"Mon, 15 Jan 2024 10:30:00.1234567 GMT","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00.1234567 GMT"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:00.000 GMT"}
+{"args":[],"expected":"Mon, 15 Jan 2024 24:00:00 GMT","filter":"fuzzytime","value":"Mon, 15 Jan 2024 24:00:00 GMT"}
+{"args":[],"expected":"2024-01-15T10:31:00.000000Z","filter":"fuzzytime","value":"Mon, 15 Jan 2024 10:30:60 GMT"}
+{"args":[],"expected":"2025-01-01T00:00:00.000000Z","filter":"fuzzytime","value":"Mon, 31 Dec 2024 23:59:60 Z"}
+{"args":[],"expected":"Mon, 15 Jan 0 10:30:00 GMT","filter":"fuzzytime","value":"Mon, 15 Jan 0 10:30:00 GMT"}
+{"args":[],"expected":"@crash:no function clause matching in Timex.Parse.DateTime.Parsers.ISO8601Extend","filter":"fuzzytime","value":"2024-01-15T10:30:00+"}
+{"args":[],"expected":"2024-01-15T10:30:00+2","filter":"fuzzytime","value":"2024-01-15T10:30:00+2"}
+{"args":[],"expected":"2024-01-15T10:30:00+25:00","filter":"fuzzytime","value":"2024-01-15T10:30:00+25:00"}
+{"args":[],"expected":"2024-01-15T10:30:00+19:59","filter":"fuzzytime","value":"2024-01-15T10:30:00+19:59"}
+{"args":[],"expected":"2024-01-15T10:30:00-01:00","filter":"fuzzytime","value":"2024-01-15T10:30:00-01:5x"}
+{"args":[],"expected":"2024-01-15T10:30:00.Z","filter":"fuzzytime","value":"2024-01-15T10:30:00.Z"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15T10:30Z"}
+{"args":[],"expected":"2024-01-15T10:30:00+01:00","filter":"fuzzytime","value":"2024-01-15T10:30+01:00"}
+{"args":[],"expected":"2024-01-15T1","filter":"fuzzytime","value":"2024-01-15T1"}
+{"args":[],"expected":"2024-01-15T10:3","filter":"fuzzytime","value":"2024-01-15T10:3"}
+{"args":[],"expected":"2024-01-15T10:30:5","filter":"fuzzytime","value":"2024-01-15T10:30:5"}
+{"args":[],"expected":"2024-13-15T10:30:00","filter":"fuzzytime","value":"2024-13-15T10:30:00"}
+{"args":[],"expected":"2024-12-32T10:30:00","filter":"fuzzytime","value":"2024-12-32T10:30:00"}
+{"args":[],"expected":"2024-01-15X10:30:00","filter":"fuzzytime","value":"2024-01-15X10:30:00"}
+{"args":[],"expected":"0000-01-15T10:30:00Z","filter":"fuzzytime","value":"0000-01-15T10:30:00Z"}
+{"args":[],"expected":"2024-01-15 10:30:00 UTC","filter":"fuzzytime","value":"2024-01-15 10:30:00 UTC"}
+{"args":[],"expected":"2024-01-15T10:30:00Z","filter":"fuzzytime","value":"2024-01-15T10:30:00Z extra stuff"}
+{"args":[],"expected":"@crash:cannot build naive datetime, reason: :invalid_time","filter":"fuzzytime","value":"2024-01-15T24:00Z"}
+{"args":[],"expected":"2024-02-30 10:30:00","filter":"fuzzytime","value":"2024-02-30 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:31:00.000000Z","filter":"fuzzytime","value":"15/01/2024 10:30:60"}
+{"args":[],"expected":"15/13/2024 10:30:00","filter":"fuzzytime","value":"15/13/2024 10:30:00"}
+{"args":[],"expected":"1/1/2024 10:30:00","filter":"fuzzytime","value":"1/1/2024 10:30:00"}
+{"args":[],"expected":"15 jan 2024 10:30:00","filter":"fuzzytime","value":"15 jan 2024 10:30:00"}
+{"args":[],"expected":"0024-01-15T10:30:00Z","filter":"fuzzytime","value":"15-Jan-24 10:30:00"}
+{"args":[],"expected":"2024-01-15T10:30:00.5Z","filter":"fuzzytime","value":"2024-01-15T10:30:00.5"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"TODAY"}
+{"args":[],"expected":"@day:-1:T10:00:00.5Z","filter":"fuzzytime","value":"yesterday at 10:00:00.5Z"}
+{"args":[],"expected":"@day:1:T10:00:00Z","filter":"fuzzytime","value":"Tomorrow T10:00:00"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"today 10:00:00-00:00"}
+{"args":[],"expected":"@day:0:T10:00:00Z","filter":"fuzzytime","value":"today 10:00:00+0100"}
+{"args":[],"expected":"@day:0:T10:00:00Z","filter":"fuzzytime","value":"today 10:00:00+01"}
+{"args":[],"expected":"@day:0:T10:00:00.5Z","filter":"fuzzytime","value":"today 10:00:00,5"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"today 1:2"}
+{"args":[],"expected":"@day:0:T00:00:00Z","filter":"fuzzytime","value":"Today 10:00:00 extra"}
+{"args":[],"expected":"@crash:cannot build time, reason: :invalid_time","filter":"fuzzytime","value":"today 10:00:60"}
+{"args":[],"expected":"@day:0:T10:00:00Z","filter":"fuzzytime","value":"today 10:00"}
+{"args":[],"expected":"@day:-1:T23:59:59Z","filter":"fuzzytime","value":"Yesterday 23:59:59"}
+{"args":[],"expected":"agony","filter":"fuzzytime","value":"agony"}
+{"args":[],"expected":"@ago:0","filter":"fuzzytime","value":"ago"}
+{"args":[],"expected":"@ago:300","filter":"fuzzytime","value":"Ago 5 min"}
+{"args":[],"expected":"@ago:300","filter":"fuzzytime","value":"5 min ago!"}
+{"args":[],"expected":"2 days_ago","filter":"fuzzytime","value":"2 days_ago"}
+{"args":[],"expected":"@ago:14400","filter":"fuzzytime","value":"4 hours, ago"}
+{"args":[],"expected":"@ago:604800","filter":"fuzzytime","value":"1 week ago\n"}
+{"args":[],"expected":"@ago:0","filter":"fuzzytime","value":"nowhere"}
+{"args":[],"expected":"2024-01-15T00:00:00Z","filter":"fuzzytime","value":"  1705276800  "}
+{"args":[],"expected":"1705276800.5","filter":"fuzzytime","value":"1705276800.5"}
+{"args":[],"expected":"-1705276800","filter":"fuzzytime","value":"-1705276800"}
+{"args":[],"expected":"１２３","filter":"fuzzytime","value":"１２３"}
+{"args":[],"expected":"12 34","filter":"fuzzytime","value":"12 34"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy-MM-dd"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["yyyy-MM-dd"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["yyyy-MM-dd"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["yyyy-MM-dd"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["yyyy-MM-dd"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy-MM-dd"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["yyyy-MM-dd"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["yyyy-MM-dd"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy-MM-dd"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy-MM-dd"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["yyyy-MM-dd"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["yyyy-MM-dd"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["yyyy-MM-dd"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["yyyy-MM-dd"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy-MM-dd"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["yyyy-MM-dd"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["yyyy-MM-dd"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["yyyy-MM-dd"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["yyyy-MM-dd"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy-MM-dd"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"2024-01-15T10:30:00+03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy-MM-dd HH:mm zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["ddd, dd MMM yyyy HH:mm:ss zzz"],"expected":"2031-01-03T01:27:58Z","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15T10:30:00+08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy/MM/dd HH:mm zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy-MM-dd zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["yyyy-MM-dd zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["yyyy-MM-dd zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["yyyy-MM-dd zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["yyyy-MM-dd zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["yyyy-MM-dd zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy-MM-dd zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["yyyy-MM-dd zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["yyyy-MM-dd zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy-MM-dd zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["yyyy-MM-dd HH:mm:ss zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["MMM. d yy"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["MMM. d yy"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["MMM. d yy"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["MMM. d yy"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["MMM. d yy"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["MMM. d yy"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["MMM. d yy"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["MMM. d yy"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["MMM. d yy"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["MMM. d yy"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["MMM. d yy"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["MMM. d yy"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["MMM. d yy"],"expected":"2024-01-05T00:00:00Z","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["MMM. d yy"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["MMM. d yy"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["MMM. d yy"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["MMM. d yy"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["MMM. d yy"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["MMM. d yy"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["MMM. d yy"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["MMM. d yy"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["MMM. d yy"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["MMM. d yy"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["htt MMM. d"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["htt MMM. d"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["htt MMM. d"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["htt MMM. d"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["htt MMM. d"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["htt MMM. d"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["htt MMM. d"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["htt MMM. d"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["htt MMM. d"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["htt MMM. d"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["htt MMM. d"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["htt MMM. d"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["htt MMM. d"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["htt MMM. d"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["htt MMM. d"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["htt MMM. d"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["htt MMM. d"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["htt MMM. d"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["htt MMM. d"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["htt MMM. d"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["htt MMM. d"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["htt MMM. d"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["htt MMM. d"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["d MMM yy zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["d MMM yy zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["d MMM yy zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["d MMM yy zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["d MMM yy zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["d MMM yy zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["d MMM yy zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["d MMM yy zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["d MMM yy zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["d MMM yy zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["d MMM yy zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["d MMM yy zzz"],"expected":"2026-10-12T00:00:00+03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["d MMM yy zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["d MMM yy zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["d MMM yy zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["d MMM yy zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["d MMM yy zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["d MMM yy zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["d MMM yy zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["d MMM yy zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["d MMM yy zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["d MMM yy zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["d MMM yy zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:45+01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["dd MMM yy HH:mm:ss zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["MMM d, yyyy zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["MMM d, yyyy zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["MMM d, yyyy zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["MMM d, yyyy zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["MMM d, yyyy zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["MMM d, yyyy zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["MMM d, yyyy zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["MMM d, yyyy zzz"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["MMM d, yyyy zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["MMM d, yyyy zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["MMM d, yyyy zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["MMM d, yyyy zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2023-12-25T00:00:00-08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["MMM d, yyyy zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-05T10:30:00+01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["d MMMM yyyy HH:mm:ss zzz"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["2006-01-02"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"2024-01-15"}
+{"args":["2006-01-02"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["2006-01-02"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["2006-01-02"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["2006-01-02"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["2006-01-02"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["2006-01-02"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["2006-01-02"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["2006-01-02"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["2006-01-02"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["2006-01-02"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["2006-01-02"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["2006-01-02"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["2006-01-02"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["2006-01-02"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["2006-01-02"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["2006-01-02"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["2006-01-02"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["2006-01-02"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["2006-01-02"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["2006-01-02"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["2006-01-02"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["2006-01-02"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["2006-01-02 15:04:05"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["2006-01-02 15:04:05"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["2006-01-02 15:04:05"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["2006-01-02 15:04:05"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["2006-01-02 15:04:05"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["2006-01-02 15:04:05"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["2006-01-02 15:04:05"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["2006-01-02 15:04:05"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["2006-01-02 15:04:05"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["2006-01-02 15:04:05"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["2006-01-02 15:04:05"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["2006-01-02 15:04:05"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["2006-01-02 15:04:05"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["02 Jan 2006"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["02 Jan 2006"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["02 Jan 2006"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["02 Jan 2006"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["02 Jan 2006"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["02 Jan 2006"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["02 Jan 2006"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["02 Jan 2006"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["02 Jan 2006"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["02 Jan 2006"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["02 Jan 2006"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["02 Jan 2006"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["02 Jan 2006"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["02 Jan 2006"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["02 Jan 2006"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["02 Jan 2006"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["02 Jan 2006"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["02 Jan 2006"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["02 Jan 2006"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["Jan 2, 2006"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["Jan 2, 2006"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["Jan 2, 2006"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["Jan 2, 2006"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["Jan 2, 2006"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["Jan 2, 2006"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["Jan 2, 2006"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["Jan 2, 2006"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["Jan 2, 2006"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["Jan 2, 2006"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["Jan 2, 2006"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["Jan 2, 2006"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["Jan 2, 2006"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["Jan 2, 2006"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["Jan 2, 2006"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["Jan 2, 2006"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["Jan 2, 2006"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["Jan 2, 2006"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["Jan 2, 2006"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 MST"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15T10:30:00+01:00","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["Mon, 02 Jan 2006 15:04:05 -0700"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["01/02/2006 03:04 PM"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["01/02/2006 03:04 PM"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15T14:30:00Z","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["01/02/2006 03:04 PM"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["01/02/2006 03:04 PM"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["01/02/2006 03:04 PM"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["01/02/2006 03:04 PM"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["01/02/2006 03:04 PM"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["01/02/2006 03:04 PM"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["01/02/2006 03:04 PM"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["02.01.2006"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["02.01.2006"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["02.01.2006"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["02.01.2006"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["02.01.2006"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["02.01.2006"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["02.01.2006"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["02.01.2006"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["02.01.2006"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["02.01.2006"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["02.01.2006"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["02.01.2006"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["02.01.2006"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["02.01.2006"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["02.01.2006"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["02.01.2006"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["02.01.2006"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["02.01.2006"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["02.01.2006"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["02.01.2006"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["02.01.2006"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["02.01.2006"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["02.01.2006"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["15:04"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["15:04"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["15:04"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["15:04"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["15:04"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["15:04"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["15:04"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["15:04"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["15:04"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["15:04"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["15:04"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["15:04"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["15:04"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["15:04"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["15:04"],"expected":"0000-01-01T10:30:00Z","filter":"dateparse","value":"10:30"}
+{"args":["15:04"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["15:04"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["15:04"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["15:04"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["15:04"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["15:04"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["15:04"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["15:04"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["dd.MM.yyyy"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["dd.MM.yyyy"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["dd.MM.yyyy"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["dd.MM.yyyy"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["dd.MM.yyyy"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["dd.MM.yyyy"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["dd.MM.yyyy"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["dd.MM.yyyy"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["dd.MM.yyyy"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["dd.MM.yyyy"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"15.01.2024"}
+{"args":["dd.MM.yyyy"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["dd.MM.yyyy"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["dd.MM.yyyy"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["dd.MM.yyyy"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["dd.MM.yyyy"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["dd.MM.yyyy"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["dd.MM.yyyy"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["dd.MM.yyyy"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["dd.MM.yyyy"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["dd.MM.yyyy"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["dd.MM.yyyy"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["dd.MM.yyyy"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["dd.MM.yyyy"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"20240115","filter":"dateparse","value":"20240115"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["dd/MM/yyyy HH:mm"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
+{"args":["20060102"],"expected":"2024-01-15","filter":"dateparse","value":"2024-01-15"}
+{"args":["20060102"],"expected":"2024-01-15 10:30:00","filter":"dateparse","value":"2024-01-15 10:30:00"}
+{"args":["20060102"],"expected":"2024-01-15T10:30:00Z","filter":"dateparse","value":"2024-01-15T10:30:00Z"}
+{"args":["20060102"],"expected":"15 Jan 2024","filter":"dateparse","value":"15 Jan 2024"}
+{"args":["20060102"],"expected":"Jan 15, 2024","filter":"dateparse","value":"Jan 15, 2024"}
+{"args":["20060102"],"expected":"15/01/2024 10:30","filter":"dateparse","value":"15/01/2024 10:30"}
+{"args":["20060102"],"expected":"01/15/2024 02:30 PM","filter":"dateparse","value":"01/15/2024 02:30 PM"}
+{"args":["20060102"],"expected":"Mon, 15 Jan 2024 10:30:00 GMT","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 GMT"}
+{"args":["20060102"],"expected":"Mon, 15 Jan 2024 10:30:00 +0100","filter":"dateparse","value":"Mon, 15 Jan 2024 10:30:00 +0100"}
+{"args":["20060102"],"expected":"15.01.2024","filter":"dateparse","value":"15.01.2024"}
+{"args":["20060102"],"expected":"2024/01/15 10:30 +08:00","filter":"dateparse","value":"2024/01/15 10:30 +08:00"}
+{"args":["20060102"],"expected":"12 Oct 26 +03:00","filter":"dateparse","value":"12 Oct 26 +03:00"}
+{"args":["20060102"],"expected":"Jan. 5 24","filter":"dateparse","value":"Jan. 5 24"}
+{"args":["20060102"],"expected":"5 January 2024 10:30:00 +01:00","filter":"dateparse","value":"5 January 2024 10:30:00 +01:00"}
+{"args":["20060102"],"expected":"10:30","filter":"dateparse","value":"10:30"}
+{"args":["20060102"],"expected":"2024","filter":"dateparse","value":"2024"}
+{"args":["20060102"],"expected":"24-01-15","filter":"dateparse","value":"24-01-15"}
+{"args":["20060102"],"expected":"2024-01-15T00:00:00Z","filter":"dateparse","value":"20240115"}
+{"args":["20060102"],"expected":"3PM Jan. 5","filter":"dateparse","value":"3PM Jan. 5"}
+{"args":["20060102"],"expected":"15 Jan 24 10:30:45 +01:00","filter":"dateparse","value":"15 Jan 24 10:30:45 +01:00"}
+{"args":["20060102"],"expected":"Dec 25, 2023 -08:00","filter":"dateparse","value":"Dec 25, 2023 -08:00"}
+{"args":["20060102"],"expected":"2024-01-15 10:30 +03:00","filter":"dateparse","value":"2024-01-15 10:30 +03:00"}
+{"args":["20060102"],"expected":"Sat, 03 Jan 2031 01:27:58 +00:00","filter":"dateparse","value":"Sat, 03 Jan 2031 01:27:58 +00:00"}
