@@ -12,6 +12,8 @@ use std::time::Duration;
 
 use mydia_config::{Config, ConfigHandle, SettingDef};
 use mydia_core::paths::to_stored;
+use mydia_events::EventBus;
+use mydia_events::tools::MediaToolsChanged;
 use mydia_media::{ToolLookup, ToolName, configure_tools, find_tool_with};
 use mydia_net::Client;
 use serde::Serialize;
@@ -236,6 +238,7 @@ pub(crate) fn status_without_provisioner(config: &Config) -> ToolsStatus {
 /// `system` feature.
 pub struct ToolsProvisioner {
     config: ConfigHandle,
+    events: EventBus,
     data_dir: PathBuf,
     manifest: Arc<[PinnedArtifact]>,
     states: Mutex<HashMap<ToolName, ToolRuntime>>,
@@ -245,16 +248,21 @@ pub struct ToolsProvisioner {
 impl ToolsProvisioner {
     /// The provisioner for `config` with the current platform's pinned
     /// manifest.
-    pub fn new(config: ConfigHandle) -> Self {
+    pub fn new(config: ConfigHandle, events: EventBus) -> Self {
         let manifest: Arc<[PinnedArtifact]> = Arc::from(artifacts_for_current_platform());
-        Self::with_manifest(config, manifest)
+        Self::with_manifest(config, manifest, events)
     }
 
     /// A provisioner with an explicit manifest (tests use local archives).
-    pub fn with_manifest(config: ConfigHandle, manifest: Arc<[PinnedArtifact]>) -> Self {
+    pub fn with_manifest(
+        config: ConfigHandle,
+        manifest: Arc<[PinnedArtifact]>,
+        events: EventBus,
+    ) -> Self {
         let data_dir = config.current().data_root();
         Self {
             config,
+            events,
             data_dir,
             manifest,
             states: Mutex::new(HashMap::new()),
@@ -286,10 +294,12 @@ impl ToolsProvisioner {
         self.status()
     }
 
-    /// Applies the reloaded configuration's tool lookup and starts a run if
-    /// auto-provision is on and tools are still missing.
+    /// Applies the reloaded configuration's tool lookup, announces the
+    /// change and starts a run if auto-provision is on and tools are still
+    /// missing.
     pub fn on_config_reload(self: &Arc<Self>, config: &Config) {
         apply_lookup(config);
+        self.events.publish(MediaToolsChanged);
         self.start_boot();
     }
 
@@ -376,6 +386,7 @@ impl ToolsProvisioner {
             }
             return;
         }
+        let mut provisioned = false;
         for (index, tools) in plan {
             let Some(artifact) = self.manifest.get(index).copied() else {
                 continue;
@@ -392,6 +403,7 @@ impl ToolsProvisioner {
                     for tool in &tools {
                         self.mark_done(*tool);
                     }
+                    provisioned = true;
                 }
                 Err(reason) => {
                     tracing::warn!(
@@ -404,6 +416,9 @@ impl ToolsProvisioner {
                     }
                 }
             }
+        }
+        if provisioned {
+            self.events.publish(MediaToolsChanged);
         }
     }
 

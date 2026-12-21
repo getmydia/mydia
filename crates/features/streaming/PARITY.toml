@@ -20,7 +20,7 @@ evidence = [
     "mydia-streaming::integration::hwaccel::hwaccel_off_never_probes",
     "mydia-streaming::integration::hwaccel::probe_failures_fall_back_to_software_with_reasons",
 ]
-notes = "`HWACCEL=VAAPI` in uppercase is rejected (Elixir accepts it); the hybrid and hardware-to-software fallback paths are tested against a fake runner only, as CI has no hardware."
+notes = "`HWACCEL=VAAPI` in uppercase is rejected (Elixir accepts it); the hybrid and hardware-to-software fallback paths are tested against a fake runner only, as CI has no hardware. Native extension: the probe also re-runs when media tools become available or their lookup reloads (`system.media_tools_changed`), where Elixir probes once at boot."
 
 [[entry]]
 id = "config:streaming.hwaccel_device"

@@ -35,7 +35,7 @@ use mydia_library::hooks::{MediaPreferences, WatchState};
 
 use crate::direct::DirectSessions;
 use crate::downloads::TranscodeJobs;
-use crate::hls::hwaccel::{HwAccel, ProbeConfig};
+use crate::hls::hwaccel::{HwAccel, ProbeConfig, SystemRunner, spawn_tool_watcher};
 use crate::hls::manager::HlsManager;
 use crate::hooks_impl::StreamingHooks;
 use crate::playback::Playback;
@@ -51,7 +51,7 @@ pub use crate::hls::manager::{SessionEnded, SessionStarted, SessionUpdated};
 /// `/player` and stream links at `/stream/{token}/{filename}`. Registers the library's `WatchState` and `MediaPreferences`
 /// hooks ([`StreamingHooks`]). Provides the [`DirectSessions`] tracker and
 /// runs its reaper, the [`HwAccel`] service, whose hardware and tonemap
-/// probe `start` spawns, and the [`HlsManager`] (reaper and the
+/// probe `start` spawns and re-runs when media tools change, and the [`HlsManager`] (reaper and the
 /// restriction-change watcher in `start`, boot
 /// cleanup in `after_start`, every session ended in `stop`) and the
 /// [`TranscodeJobs`] manager (interrupted jobs marked failed in
@@ -139,6 +139,12 @@ impl Feature for StreamingFeature {
         }
         if let Some(hwaccel) = state.services.get::<HwAccel>() {
             hwaccel.spawn_probe(ProbeConfig::from_config(&state.config.current()));
+            spawn_tool_watcher(
+                &state.events,
+                state.config.clone(),
+                (*hwaccel).clone(),
+                Arc::new(SystemRunner),
+            );
         }
         if let Some(hls) = state.services.get::<HlsManager>() {
             hls.spawn_reaper();

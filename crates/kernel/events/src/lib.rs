@@ -11,6 +11,7 @@
 
 pub mod access;
 pub mod activity;
+pub mod tools;
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;

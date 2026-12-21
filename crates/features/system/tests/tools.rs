@@ -26,6 +26,7 @@ use mydia_core::clock::FixedClock;
 use mydia_core::paths::to_stored;
 use mydia_db::harness::{TestDb, backends};
 use mydia_events::EventBus;
+use mydia_events::tools::MediaToolsChanged;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -222,7 +223,11 @@ impl Fixture {
     ) -> (ConfigHandle, Arc<ToolsProvisioner>) {
         let config = self.config(auto, &[]).await;
         let manifest: Arc<[PinnedArtifact]> = manifest.into();
-        let provisioner = Arc::new(ToolsProvisioner::with_manifest(config.clone(), manifest));
+        let provisioner = Arc::new(ToolsProvisioner::with_manifest(
+            config.clone(),
+            manifest,
+            EventBus::new(16),
+        ));
         (config, provisioner)
     }
 
@@ -390,6 +395,51 @@ async fn partial_download_failure_cleans_temp_and_keeps_existing_tools() {
         b"old-ffmpeg"
     );
     assert!(!tools_dir.join(ffprobe).exists());
+}
+
+#[tokio::test]
+async fn provisioning_success_and_config_reload_announce_tools_changed() {
+    let fixture = Fixture::new().await;
+    let binary = ToolName::Ffmpeg.binary_name();
+    let archive = zip_bytes(&archive_entries(binary, b"fake-ffmpeg"));
+    let sha = sha256_hex(&archive);
+    let (base, _hits) = serve(vec![("/ffmpeg.zip", archive, None)]).await;
+    let manifest: Arc<[PinnedArtifact]> = vec![pinned(
+        &[ToolName::Ffmpeg],
+        "9.1",
+        format!("{base}/ffmpeg.zip"),
+        sha,
+        ArchiveKind::Zip,
+    )]
+    .into();
+    let config = fixture.config(true, &[]).await;
+    let events = EventBus::new(16);
+    let mut changes = events.subscribe::<MediaToolsChanged>();
+    let provisioner = Arc::new(ToolsProvisioner::with_manifest(
+        config.clone(),
+        manifest,
+        events.clone(),
+    ));
+
+    provisioner.start_boot();
+    let status = wait_until(&provisioner, |status| {
+        tool(status, "ffmpeg").state == "ready"
+    })
+    .await;
+    assert_eq!(
+        tool(&status, "ffmpeg").source.as_deref(),
+        Some("provisioned")
+    );
+    tokio::time::timeout(Duration::from_secs(5), changes.recv())
+        .await
+        .expect("provisioning announces the tool change")
+        .expect("event received");
+
+    provisioner.on_config_reload(&config.current());
+    tokio::time::timeout(Duration::from_secs(5), changes.recv())
+        .await
+        .expect("a config reload announces the tool lookup change")
+        .expect("event received");
 }
 
 #[tokio::test]
@@ -618,7 +668,7 @@ async fn status_reports_setting_and_path_sources() {
     )
     .await;
     let manifest: Arc<[PinnedArtifact]> = Arc::from(Vec::new());
-    let provisioner = ToolsProvisioner::with_manifest(config, manifest);
+    let provisioner = ToolsProvisioner::with_manifest(config, manifest, EventBus::new(4));
 
     let status = provisioner.status();
     let ffmpeg = tool(&status, "ffmpeg");
@@ -711,7 +761,8 @@ fn tools_app(test_db: &TestDb, config: ConfigHandle) -> Router {
         DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
     ));
     let manifest: Arc<[PinnedArtifact]> = Arc::from(Vec::new());
-    let provisioner = ToolsProvisioner::with_manifest(config.clone(), manifest);
+    let events = EventBus::new(4);
+    let provisioner = ToolsProvisioner::with_manifest(config.clone(), manifest, events.clone());
     let mut services = ServicesBuilder::default();
     services
         .insert::<dyn Authenticator>(Arc::new(StubAuth))
@@ -719,7 +770,7 @@ fn tools_app(test_db: &TestDb, config: ConfigHandle) -> Router {
     services.insert(Arc::new(provisioner)).unwrap();
     let state = AppState {
         db: test_db.db().clone(),
-        events: EventBus::new(4),
+        events,
         config,
         clock,
         services: services.build(),

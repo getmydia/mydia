@@ -80,7 +80,10 @@ impl Feature for SystemFeature {
         ))?;
         services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))?;
         // Downloads the pinned media tools when they are missing at boot.
-        services.insert(Arc::new(ToolsProvisioner::new(ctx.config.clone())))?;
+        services.insert(Arc::new(ToolsProvisioner::new(
+            ctx.config.clone(),
+            ctx.events.clone(),
+        )))?;
         Ok(())
     }
 

@@ -22,6 +22,7 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 
 - `System::playback_stats(days)` / `GET /api/v1/system/playback-stats?days=30` (admin; `days` 1..365): `{plays_per_day: [{date, count, movies, episodes}], recent_plays: [{user_id, resource_type, resource_id, played_at}]}` from `playback.started` rows (`Playback.Stats`). Days are UTC dates, dense and oldest first (Elixir uses the host offset). `recent_plays` (newest first by `inserted_at, id`, one per viewer and title, 15) holds references, not titles, because titles belong to `library`; the SPA resolves them and a deleted title is not dropped here.
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `crash_reporting.enabled` (default false; `db_over_env`: a stored row wins over `CRASH_REPORTING_ENABLED`), `feedback.enabled` (true, no variable) and `update_check.enabled` (true, `UPDATE_CHECK_ENABLED`, category `general`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
+- Media tools provisioning (`src/tools/`): the pinned build manifest, archive verification/extraction, `lookup_from_config`/`apply_lookup` (the process-wide `ToolLookup` the `mydia-media` `find_tool` reads), `ToolsProvisioner` and `/api/v1/system/tools*`. The provisioner publishes `mydia_events::tools::MediaToolsChanged` (`system.media_tools_changed`, `Nobody`) when a run installs tools and from `on_config_reload`, so streaming re-probes hardware acceleration and tonemapping without a restart.
 
 ## Entities
 

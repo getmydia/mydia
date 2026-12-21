@@ -9,13 +9,20 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use mydia_config::{ConfigHandle, LoadOptions, load};
+use mydia_db::harness::TestDb;
+use mydia_events::EventBus;
+use mydia_events::tools::MediaToolsChanged;
 use mydia_streaming::compat::Tonemap;
 use mydia_streaming::hls::hwaccel::{
     Backend, Codec, CommandRunner, HwAccel, HwCaps, Mode, Priority, ProbeConfig, RunError,
-    parse_vainfo,
+    parse_vainfo, spawn_tool_watcher,
 };
 use mydia_streaming::hls::tonemap::{Filters, parse_filters};
 
@@ -264,6 +271,120 @@ async fn no_probe_means_software_and_no_lease() {
     assert!(hw.lease(Priority::Playback).await.is_none());
 }
 
+/// A host with a VAAPI device whose ffmpeg is not installed until the
+/// provisioner extracts it: the first probe is software with no tonemapping,
+/// and the announced tool change re-runs the probe so both come on without a
+/// restart.
+struct ProvisionedFake {
+    ffmpeg_available: AtomicBool,
+    calls: Mutex<Vec<(String, Vec<String>)>>,
+}
+
+impl ProvisionedFake {
+    fn new() -> Self {
+        Self {
+            ffmpeg_available: AtomicBool::new(false),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn provision_ffmpeg(&self) {
+        self.ffmpeg_available.store(true, Ordering::SeqCst);
+    }
+
+    fn ran_ffmpeg(&self) -> bool {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(program, _)| program == "ffmpeg")
+    }
+}
+
+#[async_trait::async_trait]
+impl CommandRunner for ProvisionedFake {
+    async fn run(
+        &self,
+        program: &str,
+        args: &[String],
+        _timeout: Duration,
+    ) -> Result<String, RunError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((program.to_owned(), args.to_vec()));
+        if program == "ffmpeg" && !self.ffmpeg_available.load(Ordering::SeqCst) {
+            return Err(RunError::NotFound);
+        }
+        match program {
+            "vainfo" => Ok(VAINFO.to_owned()),
+            "ffmpeg" if args.iter().any(|arg| arg == "-filters") => Ok(FILTERS.to_owned()),
+            "ffmpeg" => Ok(String::new()),
+            _ => Err(RunError::NotFound),
+        }
+    }
+
+    fn render_nodes(&self) -> Vec<String> {
+        vec!["/dev/dri/renderD128".to_owned()]
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        path == "/dev/dri/renderD128"
+    }
+}
+
+#[tokio::test]
+async fn reprobe_after_ffmpeg_is_provisioned() {
+    let _guard = PROBE_LOCK.lock().await;
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: HashMap::new(),
+    };
+    let config_handle = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
+
+    let fake = Arc::new(ProvisionedFake::new());
+    let hw = HwAccel::new();
+    hw.probe(fake.as_ref(), &config(Mode::Auto, None)).await;
+    let caps = hw.capabilities().await;
+    assert!(!caps.accelerated());
+    assert_eq!(
+        caps.reason.as_deref(),
+        Some("/dev/dri/renderD128: ffmpeg is not installed")
+    );
+    assert_eq!(Tonemap::current(), Tonemap::NONE);
+    assert!(hw.lease(Priority::Playback).await.is_none());
+    assert!(fake.ran_ffmpeg());
+
+    let events = EventBus::new(8);
+    spawn_tool_watcher(&events, config_handle, hw.clone(), fake.clone());
+    fake.provision_ffmpeg();
+    events.publish(MediaToolsChanged);
+
+    let caps = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let caps = hw.capabilities().await;
+            if caps.accelerated() {
+                break caps;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the provisioned ffmpeg triggers a re-probe");
+    assert_eq!(caps.device.as_deref(), Some("/dev/dri/renderD128"));
+    assert_eq!(caps.encoders, vec![Codec::H264, Codec::Hevc]);
+    assert_eq!(
+        Tonemap::current(),
+        Tonemap {
+            zscale: true,
+            libplacebo: true,
+            vaapi: true,
+        }
+    );
+    assert!(hw.lease(Priority::Playback).await.is_some());
+}
+
 #[tokio::test]
 async fn repeated_failures_demote_one_codec() {
     let _guard = PROBE_LOCK.lock().await;
@@ -292,12 +413,6 @@ fn vainfo_and_filter_listings_parse() {
 /// `Loader.parse_hwaccel/1` trims and downcases `HWACCEL`.
 #[tokio::test]
 async fn hwaccel_env_is_case_insensitive() {
-    use std::collections::HashMap;
-    use std::path::PathBuf;
-
-    use mydia_config::{LoadOptions, load};
-    use mydia_db::harness::TestDb;
-
     let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
     for (raw, mode) in [
         ("OFF", Mode::Off),
