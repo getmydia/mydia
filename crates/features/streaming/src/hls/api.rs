@@ -24,7 +24,6 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::candidates;
-use crate::direct;
 use crate::error::StreamingError;
 use crate::hls::files::SessionFile;
 use crate::hls::manager::{HlsManager, HlsMode, PLAYLIST_WAIT, SEGMENT_WAIT, SessionOpts};
@@ -141,9 +140,6 @@ pub(crate) async fn start_session(
         Err(LibraryError::NotFound | LibraryError::NoFiles) => return not_found(),
         Err(err) => return ApiError::from(err).into_response(),
     };
-    if let Err(response) = direct::local_source(&file) {
-        return response;
-    }
     let manager = match manager(&state) {
         Ok(m) => m,
         Err(response) => return response,

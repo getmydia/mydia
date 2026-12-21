@@ -37,6 +37,7 @@ use mydia_core::error::ErrorKind;
 use mydia_http::auth::{Authenticator, CurrentUser};
 use mydia_http::media_auth::{MediaUser, StreamUser};
 use mydia_http::{ApiError, AppState};
+use mydia_library::storage::{Source, redact_text};
 use mydia_library::{FileRef, Library, LibraryError, PlayableFile};
 use mydia_media::Tools;
 use serde::{Deserialize, Serialize};
@@ -188,7 +189,7 @@ async fn stream(
         _ => auto_detect(&file, headers),
     };
     match strategy {
-        "REMUX" => return remux(state, p, &file, method, headers).await,
+        "REMUX" => return remux(state, p, &file, &source, method, headers).await,
         "HLS_COPY" => {
             return hls_session(state, p, &file, HlsMode::Copy, &reason, &params).await;
         }
@@ -225,6 +226,7 @@ async fn remux(
     state: &AppState,
     p: &Principal,
     file: &PlayableFile,
+    source: &Source,
     method: &Method,
     headers: &HeaderMap,
 ) -> Response {
@@ -238,9 +240,17 @@ async fn remux(
     if method == Method::HEAD {
         return response;
     }
-    let input = match direct::local_source(file) {
-        Ok(path) => path,
-        Err(response) => return response,
+    let input = match source.input().await {
+        Ok(input) => input,
+        Err(error) => {
+            tracing::error!(
+                file_id = %file.id,
+                path = %source.path,
+                error = %redact_text(&error.to_string()),
+                "cannot open media file for remux"
+            );
+            return remux_failure(StatusCode::BAD_GATEWAY, "Failed to start streaming");
+        }
     };
     let Ok(tools) = Tools::from_env() else {
         tracing::error!("ffmpeg is not installed, cannot remux {}", file.id);
@@ -281,13 +291,25 @@ async fn remux(
         heartbeat: Some(heartbeat),
         ..remux::Watch::default()
     };
-    match remux::stream_watched(&tools, file, audio_index, transcode_audio, duration, watch) {
+    match remux::stream_watched(
+        &tools,
+        file,
+        &input,
+        audio_index,
+        transcode_audio,
+        duration,
+        watch,
+    ) {
         Ok(body) => {
             *response.body_mut() = body;
             response
         }
         Err(error) => {
-            tracing::error!(%error, file_id = %file.id, "failed to start remux");
+            tracing::error!(
+                error = %redact_text(&error.to_string()),
+                file_id = %file.id,
+                "failed to start remux"
+            );
             remux_failure(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to start streaming",
@@ -419,7 +441,7 @@ fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> (&'static str, Strin
         (status = 200, description = "The whole file", content_type = "application/octet-stream"),
         (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
         (status = 401, description = "Not signed in, or a bad media token"),
-        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
+        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
         (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )
@@ -500,7 +522,7 @@ pub(crate) async fn stream_episode(
         (status = 200, description = "The whole file", content_type = "application/octet-stream"),
         (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
         (status = 401, description = "Not signed in, or a bad media token"),
-        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
+        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
         (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )

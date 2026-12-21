@@ -20,7 +20,8 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_events::{Audience, Event, EventBus};
-use mydia_library::PlayableFile;
+use mydia_library::storage::redact_text;
+use mydia_library::{Library, PlayableFile};
 use mydia_media::Tools;
 use mydia_subtitles::image_track::image_dir;
 use mydia_subtitles::{ImageTrackState, Subtitles, SubtitlesError};
@@ -41,6 +42,7 @@ use crate::hls::plan::{StreamPlan, effective_max_height};
 use crate::hls::segments::{SEGMENT_SECONDS, SegmentPlan, index_from_name};
 use crate::hls::session::{
     Exit, ExitHook, FFMPEG_PLAYLIST, FULL_PLAYLIST, Fallback, HlsSession, Parts, PlanParams,
+    ffmpeg_input,
 };
 
 /// `config :mydia, :streaming, session_timeout` (`config.exs`: 30 min).
@@ -350,11 +352,7 @@ impl HlsManager {
         file: PlayableFile,
         opts: SessionOpts,
     ) -> Result<Arc<HlsSession>, StreamingError> {
-        let input = file
-            .local_path
-            .clone()
-            .filter(|p| p.is_file())
-            .ok_or(StreamingError::MediaFileNotFound)?;
+        let (library, input) = self.session_input(&file).await?;
         let tools = Tools::from_env()?;
         let duration = match file.duration {
             Some(d) => Some(d),
@@ -432,7 +430,7 @@ impl HlsManager {
             effective_start,
             dir,
             job_id,
-            input,
+            library,
             tools,
             params,
             plan,
@@ -445,12 +443,32 @@ impl HlsManager {
             clock: self.clock.clone(),
         });
         if let Err(error) = session.launch().await {
-            tracing::error!(session_id = %id, %error, "failed to start the HLS encoder");
+            tracing::error!(
+                session_id = %id,
+                error = %redact_text(&error.to_string()),
+                "failed to start the HLS encoder"
+            );
             session.shutdown().await;
             self.delete_job(job_id).await;
-            return Err(error.into());
+            return Err(error);
         }
         Ok(session)
+    }
+
+    /// The library over the current config (storage backends included) and
+    /// what ffmpeg reads for `file`.
+    async fn session_input(
+        &self,
+        file: &PlayableFile,
+    ) -> Result<(Library, String), StreamingError> {
+        let library = Library::from_parts(
+            self.db.clone(),
+            self.clock.clone(),
+            self.events.clone(),
+            &self.config,
+        );
+        let input = ffmpeg_input(&library, file).await?;
+        Ok((library, input))
     }
 
     fn exit_hook(self: &Arc<Self>) -> ExitHook {
@@ -860,11 +878,14 @@ async fn is_file(path: &Path) -> bool {
 }
 
 /// The duration ffprobe finds within [`PROBE_BUDGET`], else none.
-async fn probe_duration(tools: &Tools, input: &Path) -> Option<f64> {
-    match mydia_media::probe(tools, input, PROBE_BUDGET).await {
+async fn probe_duration(tools: &Tools, input: &str) -> Option<f64> {
+    match mydia_media::probe(tools, Path::new(input), PROBE_BUDGET).await {
         Ok(probe) => probe.duration_seconds,
         Err(error) => {
-            tracing::info!(%error, "no duration within the inline probe budget");
+            tracing::info!(
+                error = %redact_text(&error.to_string()),
+                "no duration within the inline probe budget"
+            );
             None
         }
     }
@@ -879,7 +900,7 @@ async fn starting_point(
     opts: &SessionOpts,
     tools: &Tools,
     file: &PlayableFile,
-    input: &Path,
+    input: &str,
     plan: &StreamPlan,
 ) -> (u32, Option<Seek>, u64) {
     let start = opts.start_position;
@@ -907,7 +928,7 @@ async fn starting_point(
 async fn pinned_keyframe(
     tools: &Tools,
     file: &PlayableFile,
-    input: &Path,
+    input: &str,
     plan: &StreamPlan,
     start: u64,
 ) -> Option<f64> {
@@ -917,7 +938,7 @@ async fn pinned_keyframe(
     }
     #[allow(clippy::cast_precision_loss, reason = "seconds")]
     let target = start as f64;
-    mydia_media::keyframe_before(tools, input, target)
+    mydia_media::keyframe_before(tools, Path::new(input), target)
         .await
         .ok()
         .flatten()

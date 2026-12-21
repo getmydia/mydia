@@ -271,23 +271,11 @@ pub(crate) fn error(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
 }
 
-/// Where a playable file can be read from, or the Elixir answer when it
-/// cannot (`StreamController.stream_media_file/2`), for the routes that
-/// need a local file (remux and HLS run ffmpeg on it). An S3-backed file is
-/// 502 `Failed to start streaming`: only direct play proxies objects.
+/// Where a local playable file can be read from, or the Elixir answer when
+/// it cannot (`StreamController.stream_media_file/2`): no path 500 `Media
+/// file path cannot be resolved`, not on disk 404 `Media file not found on
+/// disk`. S3-backed files resolve through [`source`] instead.
 pub(crate) fn local_source(file: &PlayableFile) -> Result<PathBuf, Response> {
-    if file
-        .library_root
-        .as_deref()
-        .is_some_and(mydia_library::storage::is_s3_path)
-    {
-        // SIMPLIFIED(streaming): Elixir hands ffmpeg a
-        // presigned URL (`Storage.input/1`) so remux and HLS work on S3-backed
-        // files; a full port passes `Source::input()` to remux/HLS (path-typed
-        // today) and redacts the URL from every ffmpeg log and error.
-        tracing::warn!(file_id = %file.id, "remux and HLS of S3-backed media files are not supported");
-        return Err(error(StatusCode::BAD_GATEWAY, "Failed to start streaming"));
-    }
     let Some(path) = file.local_path.clone() else {
         tracing::error!(file_id = %file.id, "cannot resolve path for media file: missing library path");
         return Err(error(

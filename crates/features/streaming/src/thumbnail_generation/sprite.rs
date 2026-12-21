@@ -5,6 +5,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use mydia_library::storage::redact_text;
 use mydia_media::Tools;
 
 use super::store::{Kind, Store};
@@ -27,15 +28,18 @@ pub struct Sprites {
 }
 
 /// Generates and stores the sprite sheet and cue file of `input`.
-pub async fn generate(tools: &Tools, store: &Store, input: &Path) -> Result<Sprites, GenError> {
+pub async fn generate(tools: &Tools, store: &Store, input: &str) -> Result<Sprites, GenError> {
     let result = run(tools, store, input).await;
     if let Err(err) = &result {
-        tracing::error!("Failed to generate sprite sheet: {err}");
+        tracing::error!(
+            "Failed to generate sprite sheet: {}",
+            redact_text(&err.to_string())
+        );
     }
     result
 }
 
-async fn run(tools: &Tools, store: &Store, input: &Path) -> Result<Sprites, GenError> {
+async fn run(tools: &Tools, store: &Store, input: &str) -> Result<Sprites, GenError> {
     let duration = duration(tools, input).await?;
     let (timestamps, interval) = timestamps(duration, FRAME_COUNT)?;
     let temp = tempfile::Builder::new().prefix("sprite_").tempdir()?;
@@ -78,17 +82,12 @@ pub fn timestamps(duration: f64, frame_count: usize) -> Result<(Vec<f64>, f64), 
     Ok((stamps, interval))
 }
 
-async fn extract_frame(
-    tools: &Tools,
-    input: &Path,
-    at: f64,
-    output: &Path,
-) -> Result<(), GenError> {
+async fn extract_frame(tools: &Tools, input: &str, at: f64, output: &Path) -> Result<(), GenError> {
     let args = Args::new()
         .arg("-ss")
         .arg(format_time(at))
         .arg("-i")
-        .path(input)
+        .arg(input)
         .args(["-vframes", "1", "-vf"])
         .arg(format!(
             "scale={THUMB_WIDTH}:{THUMB_HEIGHT}:force_original_aspect_ratio=decrease,\

@@ -32,6 +32,7 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_jobs::{Engine, JobState, Jobs};
 use mydia_library::entities::media_files;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::test_support::FakeS3;
 use mydia_library::{GeneratedMediaBase, Library};
 use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_media::{Tools, probe};
@@ -130,15 +131,49 @@ struct Env {
     series: Uuid,
     dir: tempfile::TempDir,
     generated: tempfile::TempDir,
+    s3: Option<Uuid>,
+    bucket: Option<FakeS3>,
 }
 
 impl Env {
     async fn new(backend: Backend) -> Env {
+        Env::build(backend, false).await
+    }
+
+    async fn new_s3(backend: Backend) -> Env {
+        Env::build(backend, true).await
+    }
+
+    async fn build(backend: Backend, s3: bool) -> Env {
         let db = TestDb::migrated(backend).await;
         let (dir, generated) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let bucket = if s3 {
+            Some(FakeS3::start("bucket").await)
+        } else {
+            None
+        };
+        let mut env_vars = HashMap::new();
+        if let Some(bucket) = &bucket {
+            env_vars.extend([
+                ("STORAGE_BACKEND_1_NAME".to_owned(), "bucket".to_owned()),
+                ("STORAGE_BACKEND_1_BUCKET".to_owned(), "bucket".to_owned()),
+                (
+                    "STORAGE_BACKEND_1_ENDPOINT".to_owned(),
+                    bucket.endpoint().to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_ACCESS_KEY_ID".to_owned(),
+                    "AK".to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_SECRET_ACCESS_KEY".to_owned(),
+                    "SK".to_owned(),
+                ),
+            ]);
+        }
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
-            env: HashMap::new(),
+            env: env_vars,
         };
         let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
         let now = DateTime::parse_from_rfc3339("2026-12-16T12:00:00Z")
@@ -147,8 +182,16 @@ impl Env {
         let clock = Arc::new(FixedClock::new(now));
         let events = EventBus::new(64);
         let (movies, series) = (Uuid::new_v4(), Uuid::new_v4());
+        let s3_library = s3.then(Uuid::new_v4);
         let root = dir.path().to_str().unwrap().to_owned();
         let series_root = format!("{root}/series");
+        let mut libraries = vec![
+            (movies, root.clone(), "movies"),
+            (series, series_root.clone(), "series"),
+        ];
+        if let Some(id) = s3_library {
+            libraries.push((id, "s3://bucket/media".to_owned(), "movies"));
+        }
         let admin = Principal::new(
             Uuid::new_v4(),
             Role::Admin,
@@ -161,10 +204,7 @@ impl Env {
             .insert::<dyn Authenticator>(Arc::new(Admin(admin)))
             .unwrap();
         services
-            .insert::<dyn LibraryPathDirectory>(Arc::new(Libraries(vec![
-                (movies, root.clone(), "movies"),
-                (series, series_root.clone(), "series"),
-            ])))
+            .insert::<dyn LibraryPathDirectory>(Arc::new(Libraries(libraries.clone())))
             .unwrap();
         services
             .insert(Arc::new(GeneratedMediaBase(generated.path().to_owned())))
@@ -209,9 +249,11 @@ impl Env {
             series,
             dir,
             generated,
+            s3: s3_library,
+            bucket,
         };
         let mut sql = Vec::new();
-        for (id, path, kind) in [(movies, &root, "movies"), (series, &series_root, "series")] {
+        for (id, path, kind) in &libraries {
             sql.push(format!(
                 "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
                  VALUES ('{id}', '{path}', '{kind}', '{TS}', '{TS}')"
@@ -499,6 +541,94 @@ async fn library_and_missing_modes_select_files_as_elixir() {
             ran,
             [(a.id, JobState::Completed), (b.id, JobState::Completed)]
         );
+    }
+}
+
+#[tokio::test]
+async fn s3_backed_file_generates_a_cover_from_a_presigned_url() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new_s3(backend).await;
+        let file = env.file(env.s3.expect("s3 env"), None, None).await;
+        let src = tempfile::tempdir().unwrap();
+        let path = video(
+            src.path(),
+            "film",
+            &Synth {
+                seconds: 12,
+                width: 320,
+                height: 240,
+                ..Synth::default()
+            },
+        );
+        let key = format!("media/{file}/film.mkv");
+        env.bucket
+            .as_ref()
+            .unwrap()
+            .put(&key, std::fs::read(path).unwrap());
+        let job = enqueue_file(&env.jobs, file, Extras::default())
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        let row = env.row(file).await;
+        let cover = row.cover_blob.clone().unwrap();
+        let cover_path = env.generated("covers", &cover, "jpg");
+        assert_eq!(
+            dimensions(&tools, &cover_path).await,
+            (Some(480), Some(360))
+        );
+        assert!(
+            env.bucket
+                .as_ref()
+                .unwrap()
+                .log()
+                .iter()
+                .any(|(method, key_seen)| method == "GET" && key_seen == &key),
+            "{:?}",
+            env.bucket.as_ref().unwrap().log()
+        );
+    }
+}
+
+/// ffmpeg and ffprobe echo the presigned URL in their errors; the job's
+/// error and the logs must not keep the credentials.
+#[tokio::test(flavor = "current_thread")]
+async fn s3_thumbnail_errors_and_logs_redact_presigned_urls() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new_s3(backend).await;
+        let file = env.file(env.s3.expect("s3 env"), None, None).await;
+        let key = format!("media/{file}/film.mkv");
+        env.bucket
+            .as_ref()
+            .unwrap()
+            .put(&key, b"not a video".to_vec());
+        let job = enqueue_file(&env.jobs, file, Extras::default())
+            .await
+            .unwrap()
+            .job;
+        let (ran, logs) =
+            crate::support::capture_logs(async { env.engine.drain("media").await.unwrap() }).await;
+        assert_eq!(ran, [(job.id, JobState::Retryable)]);
+        let row = env.jobs.get(job.id).await.unwrap().unwrap();
+        let errors = row.error_entries();
+        let error = errors.last().unwrap().error.as_str();
+        assert!(error.contains("ffmpeg_error"), "{error}");
+        assert!(!error.contains("X-Amz-Signature"), "{error}");
+        assert!(!error.contains("X-Amz-Credential"), "{error}");
+        assert!(!error.contains("?X-Amz"), "{error}");
+        assert!(logs.contains("Failed to generate cover"), "{logs}");
+        assert!(!logs.contains("X-Amz-Signature"), "{logs}");
+        assert!(!logs.contains("X-Amz-Credential"), "{logs}");
+        assert!(!logs.contains("?X-Amz"), "{logs}");
     }
 }
 

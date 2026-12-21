@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
+use mydia_library::storage::redact_text;
 use mydia_media::{MediaError, Tool, Tools};
 
 /// Budget for one ffmpeg run (Elixir's `System.cmd/3` has none; a stuck
@@ -24,10 +25,6 @@ pub enum GenError {
     /// path).
     #[error("library_path_not_preloaded")]
     NoLocation,
-    /// The file is on an S3 storage backend, which this server cannot read
-    /// yet.
-    #[error("storage backend not available")]
-    RemoteStorage,
     #[error("ffmpeg_not_found")]
     FfmpegNotFound,
     #[error("no_video_stream")]
@@ -52,6 +49,9 @@ pub enum GenError {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Library(String),
+    /// A storage read or presign failed (Elixir's `%Storage.Error{}`).
+    #[error("{0}")]
+    Storage(String),
 }
 
 impl From<MediaError> for GenError {
@@ -59,8 +59,10 @@ impl From<MediaError> for GenError {
         match err {
             MediaError::ToolMissing(_) => GenError::FfmpegNotFound,
             MediaError::Io(err) => GenError::Io(err),
-            MediaError::Failed { stderr_tail } => GenError::Tool(stderr_tail.join("\n")),
-            other => GenError::Tool(other.to_string()),
+            MediaError::Failed { stderr_tail } => {
+                GenError::Tool(redact_text(&stderr_tail.join("\n")))
+            }
+            other => GenError::Tool(redact_text(&other.to_string())),
         }
     }
 }
@@ -120,7 +122,7 @@ pub(crate) async fn ffprobe(tools: &Tools, args: Args) -> Result<String, GenErro
 // warning printed before the number makes Elixir's `Float.parse` fail
 // (`:invalid_duration`, then the 10 s fallback seek or a sprite/preview
 // failure) where this succeeds. A full port reads both streams in order.
-pub(crate) async fn duration(tools: &Tools, input: &Path) -> Result<f64, GenError> {
+pub(crate) async fn duration(tools: &Tools, input: &str) -> Result<f64, GenError> {
     let out = ffprobe(
         tools,
         Args::new()
@@ -132,7 +134,7 @@ pub(crate) async fn duration(tools: &Tools, input: &Path) -> Result<f64, GenErro
                 "-of",
                 "default=noprint_wrappers=1:nokey=1",
             ])
-            .path(input),
+            .arg(input),
     )
     .await?;
     parse_float_prefix(out.trim()).ok_or(GenError::InvalidDuration)
@@ -223,6 +225,20 @@ mod tests {
         assert_eq!(format_vtt_time(0.0), "00:00:00.000");
         assert_eq!(format_vtt_time(65.25), "00:01:05.250");
         assert_eq!(format_vtt_time(3725.5), "01:02:05.500");
+    }
+
+    #[test]
+    fn tool_errors_redact_presigned_urls() {
+        let error = GenError::from(MediaError::Failed {
+            stderr_tail: vec![
+                "Error opening input file http://s3.local/media/film.mkv?X-Amz-Signature=SECRET."
+                    .to_owned(),
+            ],
+        });
+        let text = error.to_string();
+        assert!(text.contains("http://s3.local/media/film.mkv"), "{text}");
+        assert!(!text.contains("X-Amz-Signature"), "{text}");
+        assert!(!text.contains("SECRET"), "{text}");
     }
 
     #[test]

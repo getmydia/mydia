@@ -161,7 +161,7 @@ fn plan_for(f: &PlayableFile, req: &Req) -> StreamPlan {
 fn hls(plan: &StreamPlan, start: u32, seek: Option<Seek>, mode: PlaylistMode) -> Vec<OsString> {
     args::hls(
         plan,
-        Path::new("/media/in.mkv"),
+        "/media/in.mkv",
         Path::new("/tmp/hls/s1"),
         start,
         seek,

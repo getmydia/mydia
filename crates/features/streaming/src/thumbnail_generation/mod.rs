@@ -21,11 +21,10 @@ pub mod sprite;
 pub mod store;
 pub mod tools;
 
-use std::path::PathBuf;
-
 use mydia_http::AppState;
 use mydia_jobs::{Inserted, Job, Jobs, JobsError, Outcome, Worker, WorkerDef};
-use mydia_library::{GeneratedMediaUpdate, Library, LibraryError};
+use mydia_library::storage::redact_text;
+use mydia_library::{GeneratedMediaUpdate, Library, LibraryError, PlayableFile};
 use mydia_media::Tools;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -254,7 +253,10 @@ impl Generator {
     async fn files(&self, ids: &[String]) {
         for id in ids {
             if let Err(err) = self.file(id).await {
-                tracing::warn!("Failed to generate thumbnail for {id}: {err}");
+                tracing::warn!(
+                    "Failed to generate thumbnail for {id}: {}",
+                    redact_text(&err.to_string())
+                );
             }
         }
     }
@@ -273,7 +275,7 @@ impl Generator {
         let Some(tools) = &self.tools else {
             return Err(GenError::FfmpegNotFound);
         };
-        let input = input_path(&file)?;
+        let input = self.input_for(&file).await?;
         let store = Store::new(self.library.generated_base());
         let mut update = GeneratedMediaUpdate {
             cover_blob: cover::generate(tools, &store, &input).await?,
@@ -282,13 +284,19 @@ impl Generator {
         if self.extras.sprites {
             match sprite::generate(tools, &store, &input).await {
                 Ok(s) => update.sprite = Some((s.sprite_checksum, s.vtt_checksum)),
-                Err(err) => tracing::warn!("Failed to generate sprites for {id}: {err}"),
+                Err(err) => tracing::warn!(
+                    "Failed to generate sprites for {id}: {}",
+                    redact_text(&err.to_string())
+                ),
             }
         }
         if self.extras.previews {
             match preview::generate(tools, &store, &input).await {
                 Ok(checksum) => update.preview_blob = Some(checksum),
-                Err(err) => tracing::warn!("Failed to generate preview for {id}: {err}"),
+                Err(err) => tracing::warn!(
+                    "Failed to generate preview for {id}: {}",
+                    redact_text(&err.to_string())
+                ),
             }
         }
         self.library
@@ -296,32 +304,34 @@ impl Generator {
             .await
             .map_err(library_error)
     }
-}
 
-/// `Mydia.Storage.media_input/1` for a local file: its path when it exists.
-fn input_path(file: &mydia_library::PlayableFile) -> Result<PathBuf, GenError> {
-    if file
-        .library_root
-        .as_deref()
-        .is_some_and(|root| root.starts_with("s3://"))
-    {
-        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a file on an S3
-        // storage backend fails; Elixir hands ffmpeg a presigned URL
-        // (`Mydia.Storage.media_input/1`). Needs S3 input support here.
-        return Err(GenError::RemoteStorage);
-    }
-    let path = file.local_path.clone().ok_or(GenError::NoLocation)?;
-    if path.is_file() {
-        Ok(path)
-    } else {
-        Err(GenError::FileNotFound)
+    /// `Mydia.Storage.media_input/1`: the local path when it exists, or a
+    /// presigned GET URL for an S3-backed file (`Source::input/1`).
+    async fn input_for(&self, file: &PlayableFile) -> Result<String, GenError> {
+        let source = self.library.file_source(file).await.map_err(|error| {
+            if error.is_not_found()
+                && error.message.starts_with("media file ")
+                && error.message.ends_with("has no resolvable location")
+            {
+                GenError::NoLocation
+            } else {
+                GenError::Storage(redact_text(&error.to_string()))
+            }
+        })?;
+        source.input().await.map_err(|error| {
+            if error.is_not_found() {
+                GenError::FileNotFound
+            } else {
+                GenError::Storage(redact_text(&error.to_string()))
+            }
+        })
     }
 }
 
 fn library_error(err: LibraryError) -> GenError {
     match err {
         LibraryError::NotFound => GenError::FileNotFound,
-        other => GenError::Library(other.to_string()),
+        other => GenError::Library(redact_text(&other.to_string())),
     }
 }
 
