@@ -26,6 +26,9 @@ mod entities;
 #[path = "errors.rs"]
 mod errors;
 
+#[path = "feedback.rs"]
+mod feedback;
+
 #[path = "graphql.rs"]
 mod graphql;
 

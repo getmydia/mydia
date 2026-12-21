@@ -8,6 +8,7 @@ use mydia_net::{Client, NetError, RawReply, RawRequest};
 use serde_json::Value;
 
 use super::{CrashReport, crash_report_url};
+use crate::relay::{is_timeout, reply_body, retry_after};
 
 /// `@timeout` in Elixir.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -79,9 +80,7 @@ async fn send_http_request(
             Err(SendError::ValidationError(response))
         }
         429 => {
-            let retry_after = reply
-                .header("retry-after")
-                .and_then(|value| value.trim().parse::<u64>().ok());
+            let retry_after = retry_after(&reply);
             tracing::warn!(retry_after, "Crash report rate limited");
             Err(SendError::RateLimited { retry_after })
         }
@@ -97,11 +96,6 @@ async fn send_http_request(
     }
 }
 
-fn is_timeout(message: &str) -> bool {
-    let lower = message.to_lowercase();
-    lower.contains("timed out") || lower.contains("timeout")
-}
-
 /// `extract_report_id/1`: the relay's `id`, or `"unknown"`.
 fn extract_report_id(reply: &RawReply) -> String {
     reply
@@ -115,17 +109,6 @@ fn extract_report_id(reply: &RawReply) -> String {
                 other => other.to_string(),
             },
         )
-}
-
-fn reply_body(reply: &RawReply) -> Value {
-    reply.json().unwrap_or_else(|| {
-        let text = String::from_utf8_lossy(&reply.body).into_owned();
-        if text.is_empty() {
-            Value::Null
-        } else {
-            Value::String(text)
-        }
-    })
 }
 
 #[cfg(test)]

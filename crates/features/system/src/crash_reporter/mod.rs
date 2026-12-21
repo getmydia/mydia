@@ -31,8 +31,7 @@ use crate::settings::CRASH_REPORTING_ENABLED;
 use queue::{Queue, QueueConfig};
 use throttle::Throttle;
 
-/// `Mydia.Metadata.metadata_relay_url/0`'s default.
-pub const DEFAULT_RELAY_URL: &str = "https://relay.mydia.dev";
+pub use crate::relay::{DEFAULT_RELAY_URL, metadata_relay_url};
 
 /// `Mydia.CrashReporter.Queue`'s config `:environment` fallback (Elixir reads
 /// `Application.get_env(:mydia, :environment, "unknown")`; no port config sets
@@ -110,17 +109,6 @@ pub fn enabled(config: &Config) -> bool {
         .typed(&CRASH_REPORTING_ENABLED)
         .and_then(|value| value.as_bool())
         .unwrap_or(false)
-}
-
-/// `Mydia.Metadata.metadata_relay_url/0`: `METADATA_RELAY_URL`, else
-/// [`DEFAULT_RELAY_URL`]. An explicitly empty variable stays empty, which the
-/// sender reports as not configured rather than posting anywhere.
-#[must_use]
-pub fn metadata_relay_url(config: &Config) -> String {
-    match config.env_value("METADATA_RELAY_URL") {
-        Some(value) => value.trim().trim_end_matches('/').to_owned(),
-        None => DEFAULT_RELAY_URL.to_owned(),
-    }
 }
 
 /// `<relay>/crashes/report`, or `None` when the relay URL is empty.
