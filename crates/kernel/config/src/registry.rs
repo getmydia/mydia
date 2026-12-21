@@ -11,11 +11,20 @@ use crate::{Config, ConfigError, DatabaseConfig, Section, ServerConfig};
 /// How a setting's raw string is parsed and edited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingKind {
+    /// Elixir's lenient boolean forms (`true`/`1`/`yes`/`on`,
+    /// `false`/`0`/`no`/`off`, trimmed and case-insensitive).
     Bool,
+    /// `Mydia.Config.Loader.parse_boolean/1`: trimmed, case-insensitive
+    /// `true`/`1` and `false`/`0` only (`yes`/`on` are not accepted).
+    StrictBool,
     Int,
     String,
     List,
+    /// Matches an option exactly, as Elixir's schema inclusion validations do.
     Select(&'static [&'static str]),
+    /// Trims and case-folds before matching an option, returning the option as
+    /// listed (Elixir's env enum parsers: `String.trim() |> String.downcase()`).
+    CaseFoldingSelect(&'static [&'static str]),
 }
 
 /// Describes one setting for the admin UI. Build with [`SettingDef::new`]
@@ -206,11 +215,13 @@ impl SettingDef {
     /// Whether `value` has the shape `kind` parses to.
     pub fn accepts(&self, value: &Json) -> bool {
         match self.kind {
-            SettingKind::Bool => value.is_boolean(),
+            SettingKind::Bool | SettingKind::StrictBool => value.is_boolean(),
             SettingKind::Int => value.is_i64(),
             SettingKind::String => value.is_string(),
             SettingKind::List => value.is_array(),
-            SettingKind::Select(options) => value.as_str().is_some_and(|v| options.contains(&v)),
+            SettingKind::Select(options) | SettingKind::CaseFoldingSelect(options) => {
+                value.as_str().is_some_and(|v| options.contains(&v))
+            }
         }
     }
 }
@@ -268,27 +279,42 @@ pub struct Resolved {
 
 /// Parses a raw string the way Elixir casts settings.
 pub fn parse_value(kind: &SettingKind, raw: &str) -> Result<Json, String> {
-    if let SettingKind::Select(options) = kind {
-        // Elixir compares the stored string against the allowed set exactly:
-        // no trimming or case folding.
-        return if options.contains(&raw) {
-            Ok(Json::String(raw.to_owned()))
-        } else {
-            Err(format!("expected one of: {}", options.join(", ")))
-        };
-    }
-    let raw = raw.trim();
     match kind {
-        SettingKind::Bool => match raw.to_ascii_lowercase().as_str() {
+        SettingKind::Select(options) => {
+            // Elixir compares the stored string against the allowed set
+            // exactly: no trimming or case folding.
+            if options.contains(&raw) {
+                Ok(Json::String(raw.to_owned()))
+            } else {
+                Err(format!("expected one of: {}", options.join(", ")))
+            }
+        }
+        SettingKind::CaseFoldingSelect(options) => {
+            let normalized = raw.trim();
+            options
+                .iter()
+                .find(|option| option.eq_ignore_ascii_case(normalized))
+                .map_or_else(
+                    || Err(format!("expected one of: {}", options.join(", "))),
+                    |option| Ok(Json::String((*option).to_owned())),
+                )
+        }
+        SettingKind::StrictBool => match raw.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" => Ok(Json::Bool(true)),
+            "false" | "0" => Ok(Json::Bool(false)),
+            _ => Err("expected a boolean (true/false)".to_owned()),
+        },
+        SettingKind::Bool => match raw.trim().to_ascii_lowercase().as_str() {
             "true" | "1" | "yes" | "on" => Ok(Json::Bool(true)),
             "false" | "0" | "no" | "off" => Ok(Json::Bool(false)),
             _ => Err("expected a boolean (true/false)".to_owned()),
         },
         SettingKind::Int => raw
+            .trim()
             .parse::<i64>()
             .map(Json::from)
             .map_err(|_| "expected an integer".to_owned()),
-        SettingKind::String => Ok(Json::String(raw.to_owned())),
+        SettingKind::String => Ok(Json::String(raw.trim().to_owned())),
         SettingKind::List => Ok(Json::Array(
             raw.split(',')
                 .map(str::trim)
@@ -296,7 +322,6 @@ pub fn parse_value(kind: &SettingKind, raw: &str) -> Result<Json, String> {
                 .map(|p| Json::String(p.to_owned()))
                 .collect(),
         )),
-        SettingKind::Select(..) => unreachable!("handled above"),
     }
 }
 

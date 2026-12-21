@@ -35,6 +35,9 @@ mod presets;
 #[path = "sections.rs"]
 mod sections;
 
+#[path = "settings.rs"]
+mod settings;
+
 #[path = "smart_rules.rs"]
 mod smart_rules;
 

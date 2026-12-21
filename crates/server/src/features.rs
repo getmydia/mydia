@@ -844,11 +844,11 @@ mod tests {
         for (key, env, kind, default, category) in expected {
             let def = registry.get(key).unwrap_or_else(|| panic!("{key} missing"));
             let actual_kind = match def.kind {
-                SettingKind::Bool => "bool",
+                SettingKind::Bool | SettingKind::StrictBool => "bool",
                 SettingKind::Int => "int",
                 SettingKind::String => "string",
                 SettingKind::List => "list",
-                SettingKind::Select(_) => "select",
+                SettingKind::Select(_) | SettingKind::CaseFoldingSelect(_) => "select",
             };
             assert_eq!(
                 (def.env, actual_kind, def.default, def.category),
@@ -862,7 +862,7 @@ mod tests {
             }
         }
         let options = |key| match registry.get(key).unwrap().kind {
-            SettingKind::Select(o) => o.to_vec(),
+            SettingKind::Select(o) | SettingKind::CaseFoldingSelect(o) => o.to_vec(),
             _ => vec![],
         };
         assert_eq!(options("server.url_scheme"), ["http", "https"]);
