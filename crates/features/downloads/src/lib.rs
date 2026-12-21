@@ -113,6 +113,12 @@ impl Feature for DownloadsFeature {
         settings::defs()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        let mut validators = client_configs::config_validators();
+        validators.extend(path_mapping::config_validators());
+        validators
+    }
+
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let activity: Arc<dyn DownloadActivity> = Arc::new(DownloadsActivity::new(ctx.db.clone()));
         services.insert(activity)?;

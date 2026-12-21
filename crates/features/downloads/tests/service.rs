@@ -13,15 +13,19 @@
 
 use crate::common;
 
+use std::collections::HashMap;
+
 use mydia_core::clock::Clock as _;
 
 use chrono::Duration;
 use common::{ctx, ctx_with_env, ctx_with_yaml_env, job_rows, make_job};
-use mydia_db::harness::backends;
+use mydia_config::{ConfigError, LoadOptions, load_with_validators};
+use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::blacklist::BanOptions;
 use mydia_downloads::model::{ClientConfigInput, ClientType, PathMappingInput, RemovalKind};
-use mydia_downloads::{DownloadsError, blacklist as bl, jobs, path_mapping};
+use mydia_downloads::{DownloadsError, DownloadsFeature, blacklist as bl, jobs, path_mapping};
+use mydia_http::Feature as _;
 use mydia_jobs::Worker as _;
 use sea_orm::Set;
 use serde_json::json;
@@ -82,9 +86,6 @@ DOWNLOAD_CLIENTS:
     Use_SSL: true
     Connection_Settings:
       Provider: weird
-  - name: yaml-bad
-    type: qbittorrent
-    port: 8080
   - name: yaml-debrid
     type: debrid
     api_key: key
@@ -93,8 +94,6 @@ DOWNLOAD_CLIENTS:
 PATH_MAPPINGS:
   - Remote_Prefix: /yaml/downloads/
     Local_Prefix: /data/yaml/
-  - remote_prefix: /bad
-    local_prefix: /data/bad
   - remote_prefix: /downloads/shared
     local_prefix: /yaml/shared
 ";
@@ -114,8 +113,7 @@ PATH_MAPPINGS:
         .await;
         let service = &ctx.service;
 
-        // Invalid YAML entry (network client without host) is skipped; valid
-        // YAML entries precede env entries in the runtime list.
+        // Valid YAML entries precede env entries in the runtime list.
         let clients = service.list_client_configs().await.unwrap();
         let names: Vec<&str> = clients.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(
@@ -154,8 +152,8 @@ PATH_MAPPINGS:
         assert!(!shadowed.runtime);
         assert_eq!(shadowed.host.as_deref(), Some("db.lan"));
 
-        // YAML path mappings are normalized and merged with env; invalid
-        // entries are skipped; a DB row shadows a matching remote prefix.
+        // YAML path mappings are normalized and merged with env; a DB row
+        // shadows a matching remote prefix.
         let mappings = service.list_path_mappings().await.unwrap();
         let yaml_mapping = mappings
             .iter()
@@ -164,7 +162,6 @@ PATH_MAPPINGS:
         assert_eq!(yaml_mapping.local_prefix, "/data/yaml");
         assert!(yaml_mapping.runtime);
         assert!(mappings.iter().any(|m| m.remote_prefix == "/env/remote"));
-        assert!(!mappings.iter().any(|m| m.remote_prefix == "/bad"));
         service
             .create_path_mapping(PathMappingInput {
                 remote_prefix: Some("/downloads/shared".to_owned()),
@@ -180,6 +177,267 @@ PATH_MAPPINGS:
         assert!(!shared.runtime);
         assert_eq!(shared.local_prefix, "/db/shared");
     }
+}
+
+async fn load_declared_config(
+    backend: mydia_db::Backend,
+    yaml: &str,
+    env: &[(&str, &str)],
+) -> Result<(), ConfigError> {
+    let db = TestDb::migrated(backend).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, yaml).unwrap();
+    let opts = LoadOptions {
+        config_file: file,
+        env: env
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect::<HashMap<_, _>>(),
+    };
+    load_with_validators(&opts, db.db(), &DownloadsFeature.config_validators())
+        .await
+        .map(|_| ())
+}
+
+#[tokio::test]
+async fn invalid_declared_download_client_fails_config_load() {
+    let invalid = r"
+download_clients:
+  - name: Good
+    type: qbittorrent
+    host: qbittorrent.lan
+    port: 8080
+  - name: Bad
+    type: qbittorrent
+    priority: 0
+  - type: debrid
+    connection_settings:
+      provider: fake
+  - name: BadType
+    type: bogus
+    host: bad.lan
+    port: 70000
+    external_torrents: category_only
+";
+    for backend in backends() {
+        let err = load_declared_config(backend, invalid, &[])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Section { .. }),
+            "{backend:?}: {err}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("invalid configuration for section `download_clients`"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[1].host") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[1].port") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[1].priority")
+                && message.contains("must be greater than 0"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[2].name") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[2].api_key") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[2].connection_settings")
+                && message.contains(
+                    "must include provider (one of: real_debrid, all_debrid, premiumize, tor_box)"
+                ),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[3].type") && message.contains("is invalid"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[3].port")
+                && message.contains("must be less than 65536"),
+            "{message}"
+        );
+        assert!(
+            message.contains("download_clients[3].external_torrents")
+                && message.contains("category_only is not supported"),
+            "{message}"
+        );
+        assert!(message.contains("config.yml"), "{message}");
+
+        // A valid declared client list still loads.
+        load_declared_config(
+            backend,
+            "download_clients:\n  - name: Good\n    type: qbittorrent\n    host: qbittorrent.lan\n    port: 8080\n",
+            &[],
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn invalid_declared_download_client_in_env_fails_config_load() {
+    let env = [
+        ("DOWNLOAD_CLIENT_1_NAME", "BadEnv"),
+        ("DOWNLOAD_CLIENT_1_TYPE", "qbittorrent"),
+        ("DOWNLOAD_CLIENT_2_NAME", "Rqbit"),
+        ("DOWNLOAD_CLIENT_2_TYPE", "rqbit"),
+        ("DOWNLOAD_CLIENT_2_HOST", "rqbit.lan"),
+        ("DOWNLOAD_CLIENT_2_PORT", "3030"),
+        ("DOWNLOAD_CLIENT_2_EXTERNAL_TORRENTS", "category_only"),
+        ("DOWNLOAD_CLIENT_3_NAME", "BadType"),
+        ("DOWNLOAD_CLIENT_3_TYPE", "bogus"),
+        ("DOWNLOAD_CLIENT_3_HOST", "bad.lan"),
+        ("DOWNLOAD_CLIENT_3_PORT", "8080"),
+    ];
+    let err = load_declared_config(mydia_db::Backend::Sqlite, "", &env)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ConfigError::Section { .. }), "{err}");
+    let message = err.to_string();
+    assert!(
+        message.contains("DOWNLOAD_CLIENT_1_HOST") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(
+        message.contains("DOWNLOAD_CLIENT_1_PORT") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(
+        message.contains("DOWNLOAD_CLIENT_2_EXTERNAL_TORRENTS")
+            && message.contains(
+                "category_only is not supported for rqbit clients, which do not report categories (supported: qbittorrent, transmission)"
+            ),
+        "{message}"
+    );
+    assert!(
+        message.contains("DOWNLOAD_CLIENT_3_TYPE") && message.contains("is invalid"),
+        "{message}"
+    );
+    assert!(message.contains("the environment"), "{message}");
+
+    load_declared_config(
+        mydia_db::Backend::Sqlite,
+        "",
+        &[
+            ("DOWNLOAD_CLIENT_1_NAME", "EnvGood"),
+            ("DOWNLOAD_CLIENT_1_TYPE", "qbittorrent"),
+            ("DOWNLOAD_CLIENT_1_HOST", "qbit.lan"),
+            ("DOWNLOAD_CLIENT_1_PORT", "8080"),
+        ],
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn invalid_declared_path_mapping_fails_config_load() {
+    let invalid = r"
+path_mappings:
+  - remote_prefix: /downloads/complete
+    local_prefix: /data/complete
+  - remote_prefix: /downloads
+    local_prefix: /data/../etc
+  - remote_prefix: /downloads/complete
+    local_prefix: /downloads/complete
+  - local_prefix: /data/missing
+";
+    for backend in backends() {
+        let err = load_declared_config(backend, invalid, &[])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Section { .. }),
+            "{backend:?}: {err}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("invalid configuration for section `path_mappings`"),
+            "{message}"
+        );
+        assert!(
+            message.contains("path_mappings[1].remote_prefix")
+                && message
+                    .contains("must be at least two path segments deep (e.g. /downloads/complete)"),
+            "{message}"
+        );
+        assert!(
+            message.contains("path_mappings[1].local_prefix")
+                && message.contains("must not contain '..' segments"),
+            "{message}"
+        );
+        assert!(
+            message.contains("path_mappings[2].local_prefix")
+                && message.contains("must differ from the remote prefix"),
+            "{message}"
+        );
+        assert!(
+            message.contains("path_mappings[3].remote_prefix")
+                && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(message.contains("config.yml"), "{message}");
+
+        // A valid declared mapping list still loads.
+        load_declared_config(
+            backend,
+            "path_mappings:\n  - remote_prefix: /downloads/complete\n    local_prefix: /data/complete\n",
+            &[],
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn invalid_declared_path_mapping_in_env_fails_config_load() {
+    let env = [
+        ("PATH_MAPPING_1_REMOTE", "/downloads"),
+        ("PATH_MAPPING_1_LOCAL", "/data/complete"),
+        ("PATH_MAPPING_2_REMOTE", "/downloads/complete"),
+        ("PATH_MAPPING_2_LOCAL", "downloads/complete"),
+    ];
+    let err = load_declared_config(mydia_db::Backend::Sqlite, "", &env)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ConfigError::Section { .. }), "{err}");
+    let message = err.to_string();
+    assert!(
+        message.contains("PATH_MAPPING_1_REMOTE")
+            && message
+                .contains("must be at least two path segments deep (e.g. /downloads/complete)"),
+        "{message}"
+    );
+    assert!(
+        message.contains("PATH_MAPPING_2_LOCAL")
+            && message.contains("must be an absolute path (start with /)"),
+        "{message}"
+    );
+    assert!(message.contains("the environment"), "{message}");
+
+    load_declared_config(
+        mydia_db::Backend::Sqlite,
+        "",
+        &[
+            ("PATH_MAPPING_1_REMOTE", "/downloads/complete"),
+            ("PATH_MAPPING_1_LOCAL", "/data/complete"),
+        ],
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
