@@ -28,7 +28,7 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_jobs::{Engine, JobState, Jobs, Worker};
 use mydia_library::entities::{media_files, media_segments};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
-use mydia_library::segments::fingerprint::{Fingerprinter, FpResult};
+use mydia_library::segments::fingerprint::{Fingerprinter, FpResult, Fpcalc};
 use mydia_library::segments::{
     SEGMENT_DETECTION, SEGMENT_DETECTION_SCHEDULER, SegError, SegmentDetectionScheduler,
     SegmentDetectionWorker, SegmentDetector, Span, boundary, consensus, partners, window,
@@ -351,6 +351,9 @@ async fn failures_count_attempts_until_failed() {
 }
 
 #[cfg(unix)]
+static TOOL_LOOKUP_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[cfg(unix)]
 struct LookupReset;
 
 #[cfg(unix)]
@@ -372,6 +375,7 @@ fn write_script(path: &Path, body: &str) {
 #[cfg(unix)]
 #[tokio::test]
 async fn detector_resolves_a_provisioned_tool_configured_after_construction() {
+    let _guard = TOOL_LOOKUP_LOCK.lock().await;
     let tools_dir = tempfile::tempdir().unwrap();
     write_script(
         &tools_dir.path().join("ffprobe"),
@@ -400,6 +404,48 @@ async fn detector_resolves_a_provisioned_tool_configured_after_construction() {
         assert_eq!(segs[0].source, "chapters");
         assert_eq!((segs[0].start_ms, segs[0].end_ms), (0, 5_000));
         assert_eq!(e.file(id).await.segment_analysis_state, "detected");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn presigned_url_in_ffmpeg_stderr_is_redacted_in_the_stored_error() {
+    let _guard = TOOL_LOOKUP_LOCK.lock().await;
+    let tools_dir = tempfile::tempdir().unwrap();
+    write_script(
+        &tools_dir.path().join("ffmpeg"),
+        "#!/bin/sh\nprintf '%s\\n' 'Error opening input \"https://bucket.s3.amazonaws.com/show/ep1.mkv?X-Amz-Credential=AKIA&X-Amz-Signature=secret\": Invalid data found' >&2\nexit 1\n",
+    );
+    write_script(&tools_dir.path().join("ffprobe"), "#!/bin/sh\nexit 0\n");
+    write_script(&tools_dir.path().join("fpcalc"), "#!/bin/sh\nexit 0\n");
+    let _reset = LookupReset;
+    mydia_media::configure_tools(Some(mydia_media::ToolLookup {
+        tools_dir: tools_dir.path().to_path_buf(),
+        ffmpeg: None,
+        ffprobe: None,
+        fpcalc: None,
+    }));
+    for backend in backends() {
+        let e = Env::new(backend).await;
+        let show = Fixture::new(e.db()).insert_show(Item::new("Show")).await;
+        let a = e.episode_file(show, 1, 1, Some(1440.0)).await;
+        e.episode_file(show, 1, 2, Some(1440.0)).await;
+        e.episode_file(show, 1, 3, Some(1440.0)).await;
+        let d = SegmentDetector::new(e.db().clone(), e.clock.clone(), Arc::new(Fpcalc))
+            .with_library_paths(Arc::new(Roots(e.lib, e.dir.path().display().to_string())))
+            .with_generated_media_base(e.dir.path().join("generated"));
+        d.analyze_season(show, 1).await.unwrap();
+        let row = e.file(a).await;
+        let error = row.last_segment_analysis_error.unwrap();
+        assert!(
+            error.contains("ffmpeg_error")
+                && error.contains("https://bucket.s3.amazonaws.com/show/ep1.mkv"),
+            "{backend:?}: {error}"
+        );
+        assert!(!error.contains("X-Amz-Signature"), "{backend:?}: {error}");
+        assert!(!error.contains("X-Amz-Credential"), "{backend:?}: {error}");
+        assert_eq!(row.segment_analysis_state, "pending");
+        assert_eq!(row.segment_analysis_attempts, 1);
     }
 }
 

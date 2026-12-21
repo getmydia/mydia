@@ -15,6 +15,8 @@ use std::time::Duration;
 use mydia_media::{Tool, Tools};
 use regex::Regex;
 
+use crate::storage::redact_text;
+
 const WINDOW_MS: i64 = 20_000;
 const MIN_BLACK_DURATION: &str = "0.05";
 const PICTURE_THRESHOLD: &str = "0.98";
@@ -50,7 +52,10 @@ pub async fn refine_end(tools: &Tools, path: &Path, end_ms: i64) -> i64 {
     match result {
         Ok(_) => pick_end(&parse_black_intervals(&text, start), end_ms),
         Err(e) => {
-            tracing::debug!(error = %e, "Skipping credits boundary refinement");
+            tracing::debug!(
+                error = %redact_text(&e.to_string()),
+                "Skipping credits boundary refinement"
+            );
             end_ms
         }
     }
