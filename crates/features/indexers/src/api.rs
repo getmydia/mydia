@@ -170,6 +170,9 @@ pub(crate) fn routes() -> Router<AppState> {
         SearchResult,
         ManualSearchRequest,
         ManualSearchResponse,
+        crate::manual::ManualSearchEvent,
+        crate::manual::ManualIndexerProgress,
+        crate::service::IndexerProgressStatus,
         crate::manual::ManualSearchResult,
         crate::manual::ExistingFilesSummary,
         BlockingDownload,
@@ -680,7 +683,10 @@ pub(crate) async fn search(
 /// Profile-aware manual search from the media detail page
 /// (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`):
 /// interactive indexer fan-out, manual ranking with profile limits and
-/// identity removal kept visible, and the dialog's per-row context.
+/// identity removal kept visible, and the dialog's per-row context. Answers a
+/// newline-delimited JSON stream (`ManualSearchEvent`): an `on_start` pending
+/// event, one `indexer_result` per indexer as it settles, then the ranked
+/// response.
 #[utoipa::path(
     post,
     path = "/search/manual",
@@ -688,7 +694,7 @@ pub(crate) async fn search(
     tag = "indexers",
     request_body = ManualSearchRequest,
     responses(
-        (status = 200, description = "Ranked manual search results and context", body = ManualSearchResponse),
+        (status = 200, description = "Newline-delimited JSON progress events ending with the ranked manual search response", content_type = "application/x-ndjson", body = crate::manual::ManualSearchEvent),
         (status = 401, description = "Not signed in"),
         (status = 404, description = "Media item or episode not found", body = IndexerErrorBody),
         (status = 422, description = "Invalid search context", body = IndexerErrorBody)
@@ -698,10 +704,8 @@ pub(crate) async fn manual_search(
     State(state): State<AppState>,
     CurrentUser(principal): CurrentUser,
     Json(request): Json<ManualSearchRequest>,
-) -> Result<Json<ManualSearchResponse>, ApiError> {
-    Ok(Json(
-        crate::manual::manual_search(&state, &principal, request).await?,
-    ))
+) -> Result<Response, ApiError> {
+    Ok(crate::manual::manual_search_stream(&state, &principal, request).await?)
 }
 
 /// Manual grab of a search result (`SearchEvents.grab_opts/2` +

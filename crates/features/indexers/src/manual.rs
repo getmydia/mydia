@@ -9,8 +9,12 @@
 //! endpoint initiates the chosen release through the `DownloadGrab` hook with
 //! manual semantics.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::convert::Infallible;
 
+use axum::body::{Body, Bytes};
+use axum::http::{StatusCode, header};
+use axum::response::Response;
 use mydia_core::auth::Principal;
 use mydia_core::error::{Classify as _, ErrorKind};
 use mydia_http::AppState;
@@ -22,6 +26,8 @@ use mydia_quality::MediaType;
 use mydia_quality::parse_release_quality;
 use mydia_quality::sources;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -31,9 +37,11 @@ use crate::model::{
     BlockingDownload, IndexerSearchError, ManualGrabInput, ManualGrabOutcome, ManualSearchContext,
     PriorAttempt, SearchResult,
 };
-use crate::ranking::{self, RankedResult, ScoreBreakdown};
+use crate::ranking::{self, RankedResult, RankingOptions, ScoreBreakdown};
 use crate::selection::{ManualRankingInput, build_manual_ranking_options};
-use crate::service::{IndexersService, SearchAllOptions};
+use crate::service::{
+    IndexerProgress, IndexerProgressStatus, IndexersService, SearchAllOptions, SearchAllResult,
+};
 
 /// Request body of `POST /api/v1/indexers/search/manual`.
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -92,6 +100,45 @@ pub struct ManualSearchResponse {
     pub indexers_searched: usize,
     pub existing_files: Option<ExistingFilesSummary>,
     pub blocking_downloads: Vec<BlockingDownload>,
+}
+
+/// One indexer's state in a manual search stream
+/// (`Mydia.Indexers.Structs.IndexerProgress`), carrying the ranked rows the
+/// dialog should show at that point.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ManualIndexerProgress {
+    pub indexer: String,
+    pub indexer_id: String,
+    pub status: IndexerProgressStatus,
+    pub result_count: usize,
+    pub error: Option<String>,
+    pub error_type: Option<String>,
+    pub duration_ms: u64,
+    pub completed: usize,
+    pub total: usize,
+    pub results: Vec<ManualSearchResult>,
+}
+
+/// One newline-delimited JSON event of `POST /api/v1/indexers/search/manual`
+/// (`Mydia.Indexers.ManualSearch.run/5` sends `on_start` and
+/// `on_indexer_result` progress before the ranked response).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ManualSearchEvent {
+    /// `on_start`: one `pending` entry per indexer before any request is made.
+    Start {
+        query: String,
+        total: usize,
+        indexers: Vec<ManualIndexerProgress>,
+        existing_files: Option<ExistingFilesSummary>,
+        blocking_downloads: Vec<BlockingDownload>,
+    },
+    /// `on_indexer_result`: one indexer settled and the ranked rows so far.
+    IndexerResult { indexer: ManualIndexerProgress },
+    /// The search finished with the full ranked response.
+    Done { response: ManualSearchResponse },
+    /// The search failed after the stream started.
+    Error { message: String },
 }
 
 /// Request body of `POST /api/v1/indexers/grab`: the chosen release plus the
@@ -496,32 +543,54 @@ async fn prior_attempts(
     state: &AppState,
     target: &ManualSearchContext,
     results: &[SearchResult],
-) -> HashMap<String, PriorAttempt> {
+) -> Option<HashMap<String, PriorAttempt>> {
     let Some(hook) = state.services.get::<dyn ManualSearchDownloads>() else {
         tracing::debug!("ManualSearchDownloads hook is not registered; prior attempts skipped");
-        return HashMap::new();
+        return None;
     };
     match hook.prior_attempts(target, results).await {
-        Ok(attempts) => attempts,
+        Ok(attempts) => Some(attempts),
         Err(error) => {
             tracing::warn!(%error, "Prior attempts lookup failed");
-            HashMap::new()
+            None
         }
     }
 }
 
-// ---- Manual search ----
+// ---- Manual search streaming ----
 
-/// `Mydia.Indexers.ManualSearch.run/5` plus the dialog's profile-aware sort
-/// and result annotations.
-// SIMPLIFIED(indexers): manual search answers one REST response with every
-// ranked row instead of Elixir's `on_start`/`on_indexer_result` streaming
-// progress messages to a LiveView.
-pub async fn manual_search(
+/// One settlement or start notice from the fan-out, folded into events in
+/// order.
+enum SearchNotice {
+    Started(Vec<IndexerProgress>),
+    Indexer(IndexerProgress),
+    Finished(Result<SearchAllResult, crate::error::IndexerError>),
+}
+
+struct ManualSearchStream {
+    state: AppState,
+    service: IndexersService,
+    options: SearchAllOptions,
+    query: String,
+    min_seeders: i64,
+    max_results: usize,
+    ranking_options: RankingOptions,
+    target: ManualSearchContext,
+    caps: HashMap<String, (i64, i64)>,
+    existing_files: Option<ExistingFilesSummary>,
+    blocking: Vec<BlockingDownload>,
+    tx: mpsc::Sender<Result<Bytes, Infallible>>,
+}
+
+/// `Mydia.Indexers.ManualSearch.run/5`: validates the request, resolves the
+/// dialog context and streams the search as newline-delimited JSON progress
+/// events (`ManualSearchEvent`), one per indexer as it settles and ending with
+/// the ranked response.
+pub async fn manual_search_stream(
     state: &AppState,
     principal: &Principal,
     request: ManualSearchRequest,
-) -> Result<ManualSearchResponse, crate::error::IndexerError> {
+) -> Result<Response, crate::error::IndexerError> {
     let context = resolve_search_context(state, principal, &request).await?;
     let query = request
         .query
@@ -548,8 +617,6 @@ pub async fn manual_search(
         interactive: true,
         ..SearchAllOptions::default()
     };
-    let response = service.search_all(&query, &options).await?;
-
     let media_type = match context.media_kind.as_deref() {
         Some("movie") => MediaType::Movie,
         Some("tv_show") => MediaType::Episode,
@@ -568,13 +635,252 @@ pub async fn manual_search(
         episode_count: context.episode_count,
     })
     .await;
+    let rules = service
+        .configs()
+        .list_tracker_rules()
+        .await
+        .unwrap_or_default();
+    let caps = grab_caps(state, &rules).await;
+    let target = context.hook_target();
+    let today = state.clock.now().date_naive();
+    let existing_files = summarize_existing(&context, today);
+    let blocking = blocking_downloads(state, &target).await;
 
-    let ranked: Vec<RankedResult> = if ranking_options.quality_profile.is_some() {
-        ranking::rank_all(response.results, &ranking_options)
+    let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(32);
+    let stream = ManualSearchStream {
+        state: state.clone(),
+        service,
+        options,
+        query,
+        min_seeders,
+        max_results,
+        ranking_options,
+        target,
+        caps,
+        existing_files,
+        blocking,
+        tx,
+    };
+    tokio::spawn(stream.run());
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/x-ndjson")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Body::from_stream(ReceiverStream::new(rx)))
+        .map_err(|error| {
+            crate::error::IndexerError::Internal(format!("Could not build search stream: {error}"))
+        })
+}
+
+impl ManualSearchStream {
+    async fn run(self) {
+        let Self {
+            state,
+            service,
+            options,
+            query,
+            min_seeders,
+            max_results,
+            ranking_options,
+            target,
+            caps,
+            existing_files,
+            blocking,
+            tx,
+        } = self;
+        let (notice_tx, mut notice_rx) = mpsc::unbounded_channel::<SearchNotice>();
+        let start_tx = notice_tx.clone();
+        let indexer_tx = notice_tx.clone();
+        let done_tx = notice_tx;
+        let search_query = query.clone();
+        let search = async move {
+            let result = service
+                .search_all_with_progress(
+                    &search_query,
+                    &options,
+                    move |pending| {
+                        let _ = start_tx.send(SearchNotice::Started(pending.to_vec()));
+                    },
+                    move |progress| {
+                        let _ = indexer_tx.send(SearchNotice::Indexer(progress.clone()));
+                    },
+                )
+                .await;
+            let _ = done_tx.send(SearchNotice::Finished(result));
+        };
+        let consume = async move {
+            let mut raw_pool: BTreeMap<(String, String), SearchResult> = BTreeMap::new();
+            let mut builder = ManualRowBuilder {
+                state: &state,
+                target: &target,
+                query: &query,
+                min_seeders,
+                max_results,
+                ranking_options: &ranking_options,
+                caps: &caps,
+                attempts: HashMap::new(),
+                checked: HashSet::new(),
+            };
+            while let Some(notice) = notice_rx.recv().await {
+                match notice {
+                    SearchNotice::Started(pending) => {
+                        let indexers: Vec<ManualIndexerProgress> =
+                            pending.iter().map(pending_indexer_progress).collect();
+                        let event = ManualSearchEvent::Start {
+                            query: query.clone(),
+                            total: indexers.len(),
+                            indexers,
+                            existing_files: existing_files.clone(),
+                            blocking_downloads: blocking.clone(),
+                        };
+                        if !send_event(&tx, &event).await {
+                            break;
+                        }
+                    }
+                    SearchNotice::Indexer(progress) => {
+                        for result in &progress.results {
+                            raw_pool.insert(
+                                (result.download_url.clone(), result.indexer.clone()),
+                                result.clone(),
+                            );
+                        }
+                        let results = builder.streaming_rows(&raw_pool).await;
+                        let event = ManualSearchEvent::IndexerResult {
+                            indexer: ManualIndexerProgress {
+                                indexer: progress.indexer.clone(),
+                                indexer_id: progress.indexer_id.clone(),
+                                status: progress.status,
+                                result_count: progress.result_count,
+                                error: progress.error.clone(),
+                                error_type: progress.error_type.clone(),
+                                duration_ms: progress.duration_ms,
+                                completed: progress.completed,
+                                total: progress.total,
+                                results,
+                            },
+                        };
+                        if !send_event(&tx, &event).await {
+                            break;
+                        }
+                    }
+                    SearchNotice::Finished(result) => {
+                        let event = match result {
+                            Ok(response) => {
+                                let results = builder.final_rows(&response.results).await;
+                                ManualSearchEvent::Done {
+                                    response: ManualSearchResponse {
+                                        query: query.clone(),
+                                        results,
+                                        indexer_errors: response.indexer_errors,
+                                        indexers_searched: response.indexers_searched,
+                                        existing_files: existing_files.clone(),
+                                        blocking_downloads: blocking.clone(),
+                                    },
+                                }
+                            }
+                            Err(error) => ManualSearchEvent::Error {
+                                message: error.message(),
+                            },
+                        };
+                        let _ = send_event(&tx, &event).await;
+                        break;
+                    }
+                }
+            }
+        };
+        tokio::join!(search, consume);
+    }
+}
+
+fn pending_indexer_progress(progress: &IndexerProgress) -> ManualIndexerProgress {
+    ManualIndexerProgress {
+        indexer: progress.indexer.clone(),
+        indexer_id: progress.indexer_id.clone(),
+        status: progress.status,
+        result_count: 0,
+        error: None,
+        error_type: None,
+        duration_ms: 0,
+        completed: progress.completed,
+        total: progress.total,
+        results: Vec::new(),
+    }
+}
+
+async fn send_event(
+    tx: &mpsc::Sender<Result<Bytes, Infallible>>,
+    event: &ManualSearchEvent,
+) -> bool {
+    let mut line = match serde_json::to_string(event) {
+        Ok(line) => line,
+        Err(error) => {
+            tracing::error!(%error, "Manual search event is not serializable");
+            return false;
+        }
+    };
+    line.push('\n');
+    tx.send(Ok(Bytes::from(line))).await.is_ok()
+}
+
+/// Folds settled indexer results into the dialog's ranked rows as they
+/// arrive, re-ranking the accumulated pool on every progress message the way
+/// Elixir's LiveView does.
+struct ManualRowBuilder<'a> {
+    state: &'a AppState,
+    target: &'a ManualSearchContext,
+    query: &'a str,
+    min_seeders: i64,
+    max_results: usize,
+    ranking_options: &'a RankingOptions,
+    caps: &'a HashMap<String, (i64, i64)>,
+    attempts: HashMap<String, PriorAttempt>,
+    checked: HashSet<String>,
+}
+
+impl ManualRowBuilder<'_> {
+    async fn ensure_attempts(&mut self, results: &[SearchResult]) {
+        let fresh: Vec<SearchResult> = results
+            .iter()
+            .filter(|result| !self.checked.contains(&result.download_url))
+            .cloned()
+            .collect();
+        if fresh.is_empty() {
+            return;
+        }
+        if let Some(found) = prior_attempts(self.state, self.target, &fresh).await {
+            for result in &fresh {
+                self.checked.insert(result.download_url.clone());
+            }
+            self.attempts.extend(found);
+        }
+    }
+
+    async fn streaming_rows(
+        &mut self,
+        raw_pool: &BTreeMap<(String, String), SearchResult>,
+    ) -> Vec<ManualSearchResult> {
+        let pool: Vec<SearchResult> = raw_pool.values().cloned().collect();
+        let deduped =
+            ranking::rank_and_dedupe(pool, self.query, self.min_seeders, self.max_results, true);
+        self.ensure_attempts(&deduped).await;
+        let ranked = rank_manual(deduped, self.ranking_options);
+        annotate_results(ranked, self.caps, &self.attempts)
+    }
+
+    async fn final_rows(&mut self, results: &[SearchResult]) -> Vec<ManualSearchResult> {
+        self.ensure_attempts(results).await;
+        let ranked = rank_manual(results.to_vec(), self.ranking_options);
+        annotate_results(ranked, self.caps, &self.attempts)
+    }
+}
+
+fn rank_manual(results: Vec<SearchResult>, ranking_options: &RankingOptions) -> Vec<RankedResult> {
+    if ranking_options.quality_profile.is_some() {
+        ranking::rank_all(results, ranking_options)
     } else {
         // `quality_sort_via_ranker/2` without a profile sorts by seeders,
         // descending (Erlang's term order puts nil seeders before numbers).
-        let mut results = response.results;
+        let mut results = results;
         results.sort_by(|left, right| {
             right
                 .seeders
@@ -584,7 +890,7 @@ pub async fn manual_search(
         results
             .into_iter()
             .map(|result| {
-                let outcome = ranking::score_result_with_options(&result, &ranking_options);
+                let outcome = ranking::score_result_with_options(&result, ranking_options);
                 RankedResult {
                     score: outcome.breakdown.total,
                     breakdown: outcome.breakdown,
@@ -592,23 +898,15 @@ pub async fn manual_search(
                 }
             })
             .collect()
-    };
+    }
+}
 
-    let rules = service
-        .configs()
-        .list_tracker_rules()
-        .await
-        .unwrap_or_default();
-    let caps = grab_caps(state, &rules).await;
-    let target = context.hook_target();
-    let search_results: Vec<SearchResult> =
-        ranked.iter().map(|entry| entry.result.clone()).collect();
-    let attempts = prior_attempts(state, &target, &search_results).await;
-    let blocking = blocking_downloads(state, &target).await;
-    let today = state.clock.now().date_naive();
-    let existing_files = summarize_existing(&context, today);
-
-    let results = ranked
+fn annotate_results(
+    ranked: Vec<RankedResult>,
+    caps: &HashMap<String, (i64, i64)>,
+    attempts: &HashMap<String, PriorAttempt>,
+) -> Vec<ManualSearchResult> {
+    ranked
         .into_iter()
         .enumerate()
         .map(|(position, entry)| {
@@ -627,16 +925,7 @@ pub async fn manual_search(
                 stream_position: position,
             }
         })
-        .collect();
-
-    Ok(ManualSearchResponse {
-        query,
-        results,
-        indexer_errors: response.indexer_errors,
-        indexers_searched: response.indexers_searched,
-        existing_files,
-        blocking_downloads: blocking,
-    })
+        .collect()
 }
 
 // ---- Manual grab ----

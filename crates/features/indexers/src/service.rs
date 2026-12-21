@@ -88,6 +88,35 @@ pub struct SearchAllResult {
     pub indexers_searched: usize,
 }
 
+/// One indexer's state within a `search_all` fan-out
+/// (`Mydia.Indexers.Structs.IndexerProgress`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IndexerProgressStatus {
+    Pending,
+    Ok,
+    Error,
+    Timeout,
+}
+
+/// One indexer's progress within a `search_all` fan-out, emitted through the
+/// `on_start` (`pending`) and `on_indexer_result` (settled) callbacks.
+#[derive(Debug, Clone)]
+pub struct IndexerProgress {
+    pub indexer: String,
+    pub indexer_id: String,
+    pub status: IndexerProgressStatus,
+    /// The releases this indexer returned (empty unless `ok`).
+    pub results: Vec<SearchResult>,
+    pub result_count: usize,
+    pub error: Option<String>,
+    pub error_type: Option<String>,
+    pub duration_ms: u64,
+    /// 1-based count of settled indexers when this entry was emitted.
+    pub completed: usize,
+    pub total: usize,
+}
+
 impl SearchAllResult {
     pub fn deferred_by_rate_limits(&self) -> bool {
         self.results.is_empty()
@@ -125,9 +154,11 @@ impl Target {
 /// One search target's settled outcome in the fan-out.
 struct TargetOutcome {
     name: String,
+    indexer_id: String,
     results: Vec<SearchResult>,
     error: Option<IndexerError>,
     timed_out: bool,
+    duration_ms: u64,
 }
 
 /// Cheap-to-clone service over the shared state.
@@ -603,6 +634,25 @@ impl IndexersService {
         query: &str,
         opts: &SearchAllOptions,
     ) -> Result<SearchAllResult, IndexerError> {
+        self.search_all_with_progress(query, opts, |_| {}, |_| {})
+            .await
+    }
+
+    /// `Indexers.search_all/2` with its `on_start` and `on_indexer_result`
+    /// callbacks: `on_start` receives one `pending` entry per target before
+    /// any request is made, and `on_indexer_result` one settled entry per
+    /// target in completion order.
+    pub async fn search_all_with_progress<FStart, FResult>(
+        &self,
+        query: &str,
+        opts: &SearchAllOptions,
+        on_start: FStart,
+        mut on_indexer_result: FResult,
+    ) -> Result<SearchAllResult, IndexerError>
+    where
+        FStart: FnOnce(&[IndexerProgress]),
+        FResult: FnMut(&IndexerProgress),
+    {
         let targets = self.targets(opts.indexer_ids.as_deref()).await?;
         if targets.is_empty() {
             return Ok(SearchAllResult {
@@ -612,6 +662,22 @@ impl IndexersService {
             });
         }
         let total = targets.len();
+        let pending: Vec<IndexerProgress> = targets
+            .iter()
+            .map(|target| IndexerProgress {
+                indexer: target.name().to_owned(),
+                indexer_id: target.id_string(),
+                status: IndexerProgressStatus::Pending,
+                results: Vec::new(),
+                result_count: 0,
+                error: None,
+                error_type: None,
+                duration_ms: 0,
+                completed: 0,
+                total,
+            })
+            .collect();
+        on_start(&pending);
         let rules = Arc::new(
             self.configs()
                 .list_tracker_rules()
@@ -633,9 +699,11 @@ impl IndexersService {
                     Ok(_permit) => service.run_target(&target, &query, &opts, &rules).await,
                     Err(_) => TargetOutcome {
                         name: target.name().to_owned(),
+                        indexer_id: target.id_string(),
                         results: Vec::new(),
                         error: Some(IndexerError::Internal("Search cancelled".to_owned())),
                         timed_out: false,
+                        duration_ms: 0,
                     },
                 };
                 (index, outcome)
@@ -643,10 +711,55 @@ impl IndexersService {
         }
         let mut outcomes: Vec<Option<TargetOutcome>> = (0..total).map(|_| None).collect();
         let mut crashed = Vec::new();
+        let mut completed = 0usize;
         while let Some(joined) = join_set.join_next().await {
             match joined {
-                Ok((index, outcome)) => outcomes[index] = Some(outcome),
-                Err(error) => crashed.push(error),
+                Ok((index, outcome)) => {
+                    completed += 1;
+                    let (status, error, error_type) = match &outcome.error {
+                        Some(error) if outcome.timed_out => (
+                            IndexerProgressStatus::Timeout,
+                            Some(error.message()),
+                            Some("deadline".to_owned()),
+                        ),
+                        Some(error) => (
+                            IndexerProgressStatus::Error,
+                            Some(error.message()),
+                            Some(error.kind_name().to_owned()),
+                        ),
+                        None => (IndexerProgressStatus::Ok, None, None),
+                    };
+                    on_indexer_result(&IndexerProgress {
+                        indexer: outcome.name.clone(),
+                        indexer_id: outcome.indexer_id.clone(),
+                        status,
+                        result_count: outcome.results.len(),
+                        results: outcome.results.clone(),
+                        error,
+                        error_type,
+                        duration_ms: outcome.duration_ms,
+                        completed,
+                        total,
+                    });
+                    outcomes[index] = Some(outcome);
+                }
+                Err(error) => {
+                    completed += 1;
+                    let message = format!("Task crashed: {error}");
+                    on_indexer_result(&IndexerProgress {
+                        indexer: "unknown".to_owned(),
+                        indexer_id: String::new(),
+                        status: IndexerProgressStatus::Error,
+                        results: Vec::new(),
+                        result_count: 0,
+                        error: Some(message),
+                        error_type: Some("crashed".to_owned()),
+                        duration_ms: 0,
+                        completed,
+                        total,
+                    });
+                    crashed.push(error);
+                }
             }
         }
         let mut all_results = Vec::new();
@@ -701,6 +814,7 @@ impl IndexersService {
         rules: &[TrackerRuleRecord],
     ) -> TargetOutcome {
         let name = target.name().to_owned();
+        let indexer_id = target.id_string();
         let start = Instant::now();
         let timeout = Duration::from_millis(opts.deadline_ms.max(1));
         let run = async {
@@ -714,17 +828,21 @@ impl IndexersService {
         if let Ok((name, results, error)) = tokio::time::timeout(timeout, run).await {
             TargetOutcome {
                 name,
+                indexer_id,
                 results,
                 error,
                 timed_out: false,
+                duration_ms: start.elapsed().as_millis() as u64,
             }
         } else {
             self.record_timeout_event(target, start.elapsed()).await;
             TargetOutcome {
                 name,
+                indexer_id,
                 results: Vec::new(),
                 error: Some(IndexerError::Timeout("Timed out".to_owned())),
                 timed_out: true,
+                duration_ms: start.elapsed().as_millis() as u64,
             }
         }
     }

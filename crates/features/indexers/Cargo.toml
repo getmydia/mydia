@@ -29,7 +29,8 @@ serde_json.workspace = true
 serde_yaml.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
- tracing.workspace = true
+tokio-stream.workspace = true
+tracing.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
 utoipa.workspace = true

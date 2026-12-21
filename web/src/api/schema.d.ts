@@ -2375,7 +2375,10 @@ export interface paths {
          * Profile-aware manual search from the media detail page
          *     (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`):
          *     interactive indexer fan-out, manual ranking with profile limits and
-         *     identity removal kept visible, and the dialog's per-row context.
+         *     identity removal kept visible, and the dialog's per-row context. Answers a
+         *     newline-delimited JSON stream (`ManualSearchEvent`): an `on_start` pending
+         *     event, one `indexer_result` per indexer as it settles, then the ranked
+         *     response.
          */
         post: operations["indexers_manual_search"];
         delete?: never;
@@ -8285,6 +8288,12 @@ export interface components {
             outcomes: components["schemas"]["IndexerPausedIndexerOutcome"][];
             paused: components["schemas"]["IndexerPausedIndexer"][];
         };
+        /**
+         * @description One indexer's state within a `search_all` fan-out
+         *     (`Mydia.Indexers.Structs.IndexerProgress`).
+         * @enum {string}
+         */
+        IndexerProgressStatus: "pending" | "ok" | "error" | "timeout";
         /** @description A Prowlarr indexer listing entry (`Adapter.Prowlarr.list_indexers/1`). */
         IndexerProwlarrIndexer: {
             enabled: boolean;
@@ -9723,6 +9732,50 @@ export interface components {
             season_number?: number | null;
             /** @description True when the release was filed as a season pack. */
             season_pack: boolean;
+        };
+        /**
+         * @description One indexer's state in a manual search stream
+         *     (`Mydia.Indexers.Structs.IndexerProgress`), carrying the ranked rows the
+         *     dialog should show at that point.
+         */
+        ManualIndexerProgress: {
+            completed: number;
+            /** Format: int64 */
+            duration_ms: number;
+            error?: string | null;
+            error_type?: string | null;
+            indexer: string;
+            indexer_id: string;
+            result_count: number;
+            results: components["schemas"]["ManualSearchResult"][];
+            status: components["schemas"]["IndexerProgressStatus"];
+            total: number;
+        };
+        /**
+         * @description One newline-delimited JSON event of `POST /api/v1/indexers/search/manual`
+         *     (`Mydia.Indexers.ManualSearch.run/5` sends `on_start` and
+         *     `on_indexer_result` progress before the ranked response).
+         */
+        ManualSearchEvent: {
+            blocking_downloads: components["schemas"]["BlockingDownload"][];
+            existing_files?: null | components["schemas"]["ExistingFilesSummary"];
+            indexers: components["schemas"]["ManualIndexerProgress"][];
+            query: string;
+            total: number;
+            /** @enum {string} */
+            type: "start";
+        } | {
+            indexer: components["schemas"]["ManualIndexerProgress"];
+            /** @enum {string} */
+            type: "indexer_result";
+        } | {
+            response: components["schemas"]["ManualSearchResponse"];
+            /** @enum {string} */
+            type: "done";
+        } | {
+            message: string;
+            /** @enum {string} */
+            type: "error";
         };
         /** @description Request body of `POST /api/v1/indexers/search/manual`. */
         ManualSearchRequest: {
@@ -17713,13 +17766,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Ranked manual search results and context */
+            /** @description Newline-delimited JSON progress events ending with the ranked manual search response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ManualSearchResponse"];
+                    "application/x-ndjson": components["schemas"]["ManualSearchEvent"];
                 };
             };
             /** @description Not signed in */
