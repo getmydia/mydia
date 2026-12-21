@@ -13,21 +13,27 @@
 use crate::common;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration as StdDuration;
 
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
 use chrono::Duration;
 use common::{Ctx, ctx};
 use mydia_config::SettingsRegistry;
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::{backends, execute_all};
-use mydia_downloads::DownloadsFeature;
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::ClientConfigInput;
+use mydia_downloads::{DownloadGrabCompleted, DownloadGrabFailed, DownloadsFeature};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::IndexersFeature;
-use mydia_indexers::hooks::{DownloadGrab, GrabError, ManualSearchDownloads};
+use mydia_indexers::hooks::{DownloadGrab, ManualSearchDownloads};
 use mydia_indexers::model::{
     ManualGrabInput, ManualSearchContext, PriorAttempt, SearchResult, SearchResultMetadata,
 };
@@ -160,6 +166,68 @@ fn release_file(watch: &str, category: &str, hash_char: char) -> std::path::Path
     }
 }
 
+#[derive(Clone, Default)]
+struct DelayedTransmission {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+    added: Arc<Mutex<Vec<String>>>,
+}
+
+async fn delayed_transmission_rpc(
+    State(state): State<DelayedTransmission>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    if headers.get("x-transmission-session-id").is_none() {
+        return (
+            StatusCode::CONFLICT,
+            [("x-transmission-session-id", "session-1")],
+            "",
+        )
+            .into_response();
+    }
+    let method = body["method"].as_str().unwrap_or("");
+    let response = match method {
+        "torrent-add" => {
+            let url = body["arguments"]["filename"]
+                .as_str()
+                .unwrap_or("")
+                .to_owned();
+            state.added.lock().unwrap().push(url);
+            state.entered.notify_one();
+            state.release.notified().await;
+            json!({
+                "result": "success",
+                "arguments": {"torrent-added": {"hashString": "ABCDEF0123456789ABCDEF0123456789ABCDEF01"}}
+            })
+        }
+        "torrent-get" => json!({"result": "success", "arguments": {"torrents": []}}),
+        _ => json!({"result": "success", "arguments": {}}),
+    };
+    Json(response).into_response()
+}
+
+async fn add_transmission_config(ctx: &Ctx, url: &str, name: &str) {
+    let parsed = url::Url::parse(url).unwrap();
+    ctx.service
+        .create_client_config(ClientConfigInput {
+            name: Some(name.to_owned()),
+            client_type: Some("transmission".to_owned()),
+            host: Some(parsed.host_str().unwrap().to_owned()),
+            port: Some(i32::from(parsed.port().unwrap())),
+            ..ClientConfigInput::default()
+        })
+        .await
+        .unwrap();
+}
+
+async fn recv_event<T: Clone>(rx: &mut tokio::sync::broadcast::Receiver<T>) -> T {
+    tokio::time::timeout(StdDuration::from_secs(10), rx.recv())
+        .await
+        .expect("grab event timed out")
+        .expect("grab event channel closed")
+}
+
 #[tokio::test]
 async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs() {
     for backend in backends() {
@@ -195,6 +263,10 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
             .services
             .get::<dyn DownloadGrab>()
             .expect("downloads provides DownloadGrab");
+        let mut completed = state.events.subscribe::<DownloadGrabCompleted>();
+        let mut duplicate = state
+            .events
+            .subscribe::<mydia_downloads::DownloadGrabDuplicate>();
 
         // Episode context: metadata cleared, existing file ignored, category tv-cat.
         let episode_url = magnet('a');
@@ -217,21 +289,32 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
             })
             .await
             .unwrap();
+        // The hook answers with the optimistic client-less row.
         assert_eq!(outcome.download.media_item_id, Some(show_id));
         assert_eq!(outcome.download.episode_id, Some(episode_id));
-        assert_eq!(
-            outcome.download.download_client.as_deref(),
-            Some("blackhole-main")
-        );
+        assert_eq!(outcome.download.download_client, None);
+        assert_eq!(outcome.download.download_client_id, None);
         assert_eq!(outcome.download.metadata["season_pack"], Value::Null);
         assert_eq!(outcome.download.metadata["season_number"], Value::Null);
+        assert!(!outcome.target.season_pack);
+        assert_eq!(outcome.target.season_number, None);
+        assert_eq!(outcome.target.media_item_id, Some(show_id));
+        let event = recv_event(&mut completed).await;
+        assert_eq!(event.download_id, outcome.download.id);
+        let row = ctx
+            .service
+            .get_download(outcome.download.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.download_client.as_deref(), Some("blackhole-main"));
+        let persisted: Value =
+            serde_json::from_str(row.metadata.as_deref().expect("metadata persisted")).unwrap();
+        assert_eq!(persisted, outcome.download.metadata);
         assert!(
             release_file(&watch, "tv-cat", 'a').is_file(),
             "{backend:?} expected tv-cat blackhole file"
         );
-        assert!(!outcome.target.season_pack);
-        assert_eq!(outcome.target.season_number, None);
-        assert_eq!(outcome.target.media_item_id, Some(show_id));
 
         // Season pack context: metadata season_pack + season_number, blacklisted
         // hash still grabbed, existing episode files ignored.
@@ -252,15 +335,18 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
             .await
             .unwrap();
         assert_eq!(outcome.download.episode_id, None);
+        assert_eq!(outcome.download.download_client, None);
         assert_eq!(outcome.download.metadata["season_pack"], true);
         assert_eq!(outcome.download.metadata["season_number"], 1);
         assert_eq!(outcome.download.metadata["episode_ids"], Value::Null);
         assert_eq!(outcome.target.season_number, Some(1));
         assert!(outcome.target.season_pack);
+        let event = recv_event(&mut completed).await;
+        assert_eq!(event.download_id, outcome.download.id);
         assert!(release_file(&watch, "tv-cat", 'b').is_file(), "{backend:?}");
 
-        // Active duplicate downloads still block (manual only skips existing
-        // files and the blacklist).
+        // Active duplicate downloads still block: the background task deletes
+        // the optimistic row and publishes grab_duplicate.
         let movie_id = Uuid::new_v4();
         insert_media_item(&state.db, movie_id, "movie", "The Matrix").await;
         ctx.service
@@ -272,7 +358,7 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
             })
             .await
             .unwrap();
-        let error = grab
+        let outcome = grab
             .initiate_manual(&ManualGrabInput {
                 result: torrent_result("The Matrix 1999 1080p", &magnet('c')),
                 media_item_id: Some(movie_id),
@@ -285,8 +371,145 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
                 actor_id: None,
             })
             .await
-            .unwrap_err();
-        assert_eq!(error, GrabError::Conflict("duplicate_download".to_owned()));
+            .unwrap();
+        assert_eq!(outcome.download.download_client, None);
+        let event = recv_event(&mut duplicate).await;
+        assert_eq!(event.download_id, outcome.download.id);
+        assert_eq!(event.reason, "duplicate_download");
+        assert!(
+            ctx.service
+                .get_download(outcome.download.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(completed.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
+async fn manual_grab_returns_before_the_client_answers_and_publishes_success() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = build_state(&ctx);
+        let mock = DelayedTransmission::default();
+        let app = Router::new()
+            .route("/transmission/rpc", post(delayed_transmission_rpc))
+            .with_state(mock.clone());
+        let url = common::spawn_router(app).await;
+        add_transmission_config(&ctx, &url, "delayed-transmission").await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(&state.db, movie_id, "movie", "The Matrix").await;
+
+        let grab = state
+            .services
+            .get::<dyn DownloadGrab>()
+            .expect("downloads provides DownloadGrab");
+        let mut completed = state.events.subscribe::<DownloadGrabCompleted>();
+        let mut failed = state.events.subscribe::<DownloadGrabFailed>();
+        let mut duplicate = state
+            .events
+            .subscribe::<mydia_downloads::DownloadGrabDuplicate>();
+
+        let outcome = grab
+            .initiate_manual(&ManualGrabInput {
+                result: torrent_result("The Matrix 1999 1080p", &magnet('d')),
+                media_item_id: Some(movie_id),
+                episode_id: None,
+                season_number: None,
+                library_path_id: None,
+                client_name: None,
+                category: None,
+                actor_type: Some("user".to_owned()),
+                actor_id: Some("manual_search".to_owned()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome.download.download_client, None);
+        assert_eq!(outcome.download.download_client_id, None);
+
+        // The background task has reached the client and is waiting for its
+        // answer while the caller already holds the optimistic row.
+        tokio::time::timeout(StdDuration::from_secs(10), mock.entered.notified())
+            .await
+            .expect("the grab task should reach the client");
+        let row = ctx
+            .service
+            .get_download(outcome.download.id)
+            .await
+            .unwrap()
+            .expect("the optimistic row exists");
+        assert!(row.download_client.is_none());
+        assert!(row.download_client_id.is_none());
+        assert!(row.error_message.is_none());
+        assert!(completed.try_recv().is_err());
+        assert!(failed.try_recv().is_err());
+        assert!(duplicate.try_recv().is_err());
+
+        mock.release.notify_one();
+        let event = recv_event(&mut completed).await;
+        assert_eq!(event.download_id, outcome.download.id);
+        let row = ctx
+            .service
+            .get_download(outcome.download.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.download_client.as_deref(), Some("delayed-transmission"));
+        assert_eq!(
+            row.download_client_id.as_deref(),
+            Some("ABCDEF0123456789ABCDEF0123456789ABCDEF01")
+        );
+        assert!(failed.try_recv().is_err());
+        assert!(duplicate.try_recv().is_err());
+        assert_eq!(mock.added.lock().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn manual_grab_publishes_failure_when_the_client_cannot_be_selected() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = build_state(&ctx);
+        let movie_id = Uuid::new_v4();
+        insert_media_item(&state.db, movie_id, "movie", "The Matrix").await;
+
+        let grab = state
+            .services
+            .get::<dyn DownloadGrab>()
+            .expect("downloads provides DownloadGrab");
+        let mut completed = state.events.subscribe::<DownloadGrabCompleted>();
+        let mut failed = state.events.subscribe::<DownloadGrabFailed>();
+
+        let outcome = grab
+            .initiate_manual(&ManualGrabInput {
+                result: torrent_result("The Matrix 1999 1080p", &magnet('e')),
+                media_item_id: Some(movie_id),
+                episode_id: None,
+                season_number: None,
+                library_path_id: None,
+                client_name: None,
+                category: None,
+                actor_type: Some("user".to_owned()),
+                actor_id: Some("manual_search".to_owned()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome.download.download_client, None);
+        assert_eq!(outcome.download.download_client_id, None);
+
+        let event = recv_event(&mut failed).await;
+        assert_eq!(event.download_id, outcome.download.id);
+        assert_eq!(event.reason, "No download clients are configured");
+        let row = ctx
+            .service
+            .get_download(outcome.download.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.error_message.as_deref(), Some(event.reason.as_str()));
+        assert!(row.download_client.is_none());
+        assert!(completed.try_recv().is_err());
     }
 }
 

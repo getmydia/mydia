@@ -49,7 +49,8 @@ pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
 pub use events::{
-    DownloadCompleted, DownloadFailed, DownloadImported, DownloadStarted, DownloadUpdated,
+    DownloadCompleted, DownloadFailed, DownloadGrabCompleted, DownloadGrabDuplicate,
+    DownloadGrabFailed, DownloadImported, DownloadStarted, DownloadUpdated,
 };
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;

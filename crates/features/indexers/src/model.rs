@@ -389,7 +389,8 @@ pub struct ManualGrabInput {
     pub actor_id: Option<String>,
 }
 
-/// The download a manual grab created, without live client polling.
+/// The optimistic download a manual grab created, without live client polling
+/// or its background task's client assignment.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct GrabDownload {
     pub id: Uuid,

@@ -1,12 +1,15 @@
-//! `Mydia.Downloads.Queue.Lifecycle.initiate_download/2` and the
-//! `Queue.Duplicates` / `Queue.ClientSelection` checks behind it, plus the
-//! `DownloadGrab` hook implementation registered by `DownloadsFeature`.
+//! `Mydia.Downloads.Queue.Lifecycle.initiate_download/2`,
+//! `Mydia.Downloads.Grabber.grab_async/2`, and the `Queue.Duplicates` /
+//! `Queue.ClientSelection` checks behind them, plus the `DownloadGrab` hook
+//! implementation registered by `DownloadsFeature`.
 //!
 //! Order mirrors Elixir: normalize the release, reject duplicate/active grabs
 //! and existing media files, check the target still exists, resolve the
 //! client, add the torrent/NZB, persist the download row and metadata, emit
 //! `download.initiated`, and undo a torrent the add created if the row cannot
-//! be saved.
+//! be saved. Manual grabs instead insert an optimistic client-less row, run
+//! that same pipeline in a background task, and publish
+//! `download.grab_completed`/`download.grab_failed`/`download.grab_duplicate`.
 
 use std::collections::HashSet;
 
@@ -21,7 +24,7 @@ use mydia_indexers::model::{
 use mydia_indexers::sightings;
 use mydia_library::Library;
 use mydia_library::api_items::ApiItem;
-use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _};
+use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -116,8 +119,7 @@ impl DownloadGrab for DownloadsGrab {
             .map_err(|error| error.to_string())
     }
 
-    /// `SearchEvents.grab_opts/2` + `Grabber.run_grab/3` through
-    /// `Queue.initiate_download/2` with `manual: true`:
+    /// `SearchEvents.grab_opts/2` + `Grabber.grab_async/2`:
     ///
     /// - an episode context never carries season-pack metadata; a season
     ///   context tags the release as that season's pack
@@ -127,13 +129,12 @@ impl DownloadGrab for DownloadsGrab {
     ///   blacklist and the existing-media-files check do not block the grab
     ///   (an occupying download for the same target still does);
     /// - `client_name`, `category` and `library_path_id` pass through to
-    ///   client selection, category routing and the download row.
-    ///
-    /// Unlike Elixir's optimistic `Grabber.grab_async/2`, the REST endpoint
-    /// runs the grab synchronously and returns the finished download row.
-    // SIMPLIFIED(downloads): manual grab runs `Queue.initiate_download/2`
-    // synchronously rather than Elixir `Grabber.grab_async/2`'s optimistic
-    // client-less row, supervised background task and PubSub grab events.
+    ///   client selection, category routing and the download row;
+    /// - the optimistic client-less row is returned before the client answers,
+    ///   and the grab runs in a background task whose outcome is published as
+    ///   [`crate::events::DownloadGrabCompleted`],
+    ///   [`crate::events::DownloadGrabFailed`] or
+    ///   [`crate::events::DownloadGrabDuplicate`].
     async fn initiate_manual(
         &self,
         request: &ManualGrabInput,
@@ -182,7 +183,7 @@ impl DownloadGrab for DownloadsGrab {
         };
         let row = self
             .downloads
-            .initiate_download(&result, &options)
+            .grab_async(&result, &options)
             .await
             .map_err(grab_error)?;
         let metadata = blacklist::download_metadata(&row);
@@ -375,7 +376,289 @@ fn unique_client_violation(error: &DownloadsError) -> bool {
         || message.contains("downloads_download_client_download_client_id_index")
 }
 
+fn is_duplicate_error(error: &DownloadsError) -> bool {
+    matches!(
+        error,
+        DownloadsError::Conflict(message)
+            if message == "duplicate_download" || message == "already_have_files"
+    )
+}
+
+/// `Grabber.format_error/1`: the message stored on a failed grab's row and
+/// published with `download.grab_failed`.
+fn format_grab_error(error: &DownloadsError) -> String {
+    let message = error.to_string();
+    let formatted = if let Some(rest) = message.strip_prefix("download_failed: ") {
+        format!("Failed to fetch release: {rest}")
+    } else if let Some(rest) = message.strip_prefix("client_error: ") {
+        format!("Download client error: {rest}")
+    } else if message == "no_clients_configured" {
+        "No download clients are configured".to_owned()
+    } else if let Some(name) = message.strip_prefix("client_not_found: ") {
+        format!("Download client not found: {name}")
+    } else {
+        message
+    };
+    formatted.chars().take(500).collect()
+}
+
+/// A release the add put in a client (`ClientSelection.add_to_client/2`).
+struct ClientAdd {
+    client: ClientConfig,
+    client_id: String,
+    created: bool,
+}
+
 impl Downloads {
+    /// `Grabber.grab_async/2`: insert the optimistic client-less row
+    /// immediately, then run the duplicate checks, torrent fetch and client
+    /// add in a background task. The task publishes `download.grab_completed`,
+    /// `download.grab_failed` or `download.grab_duplicate` and records
+    /// `download.initiated` on success.
+    pub async fn grab_async(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let metadata = self.build_download_metadata(result, options).await?;
+        let download = self
+            .create_download(NewDownload {
+                media_item_id: options.media_item_id,
+                episode_id: options.episode_id,
+                library_path_id: options.library_path_id,
+                indexer: Some(result.indexer.clone()),
+                title: result.title.clone(),
+                download_url: Some(result.download_url.clone()),
+                download_client: None,
+                download_client_id: None,
+                metadata: Some(metadata),
+            })
+            .await?;
+        let service = self.clone();
+        let row = download.clone();
+        let result = result.clone();
+        let options = options.clone();
+        tokio::spawn(async move {
+            service.run_grab(row, &result, &options).await;
+        });
+        Ok(download)
+    }
+
+    /// `Grabber.run_grab/3`: the background half of `grab_async/2`.
+    async fn run_grab(
+        &self,
+        download: downloads::Model,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+    ) {
+        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let item = match self.target_item(options, &library).await {
+            Ok(item) => item,
+            Err(error) => {
+                self.fail_grab(&download, &error).await;
+                return;
+            }
+        };
+
+        let check_options = InitiateDownloadOptions {
+            exclude_download_id: Some(download.id.0),
+            ..options.clone()
+        };
+        if let Err(error) = self
+            .check_for_duplicate_download(result, &check_options, &library, item.as_ref())
+            .await
+        {
+            if is_duplicate_error(&error) {
+                let reason = error.to_string();
+                if let Err(delete_error) = self.delete_download(download.id.0).await {
+                    tracing::warn!(
+                        download_id = %download.id.0,
+                        %delete_error,
+                        "Could not delete duplicate optimistic grab row"
+                    );
+                }
+                self.events.publish(crate::events::DownloadGrabDuplicate {
+                    download_id: download.id.0,
+                    reason,
+                });
+                return;
+            }
+            self.fail_grab(&download, &error).await;
+            return;
+        }
+
+        let added = match self
+            .add_to_client(
+                result,
+                options,
+                item.as_ref().map(|item| item.kind.as_str()),
+            )
+            .await
+        {
+            Ok(added) => added,
+            Err(error) => {
+                self.fail_grab(&download, &error).await;
+                return;
+            }
+        };
+
+        let updated = match self
+            .assign_client(&download, &added.client.name, &added.client_id)
+            .await
+        {
+            Ok(updated) => updated,
+            Err(error) => {
+                if added.created {
+                    let adapter = adapter_for(added.client.client_type);
+                    self.undo_add(&added.client, adapter, &added.client_id)
+                        .await;
+                }
+                if matches!(self.get_download(download.id.0).await, Ok(None)) {
+                    tracing::warn!(
+                        download_id = %download.id.0,
+                        "Download row removed mid-grab; removing the torrent it added"
+                    );
+                    return;
+                }
+                self.fail_grab(
+                    &download,
+                    &DownloadsError::internal(format!("record_update_failed: {error}")),
+                )
+                .await;
+                return;
+            }
+        };
+        self.emit_download_initiated(&updated, options).await;
+        self.events.publish(crate::events::DownloadGrabCompleted {
+            download_id: updated.id.0,
+        });
+    }
+
+    /// `History.update_download/2` for the client assignment, resolving a
+    /// stale `(download_client, download_client_id)` holder the way
+    /// `create_download_record_with_retry/4` does.
+    async fn assign_client(
+        &self,
+        download: &downloads::Model,
+        client_name: &str,
+        client_id: &str,
+    ) -> Result<downloads::Model, DownloadsError> {
+        match self
+            .set_client_fields(download.clone(), client_name, client_id)
+            .await
+        {
+            Ok(updated) => Ok(updated),
+            Err(error) if unique_client_violation(&error) => {
+                let stale = downloads::Entity::find()
+                    .filter(downloads::Column::DownloadClient.eq(client_name))
+                    .filter(downloads::Column::DownloadClientId.eq(client_id))
+                    .filter(downloads::Column::Id.ne(download.id))
+                    .one(self.db.conn())
+                    .await?;
+                let Some(stale) = stale else {
+                    return Err(error);
+                };
+                tracing::info!(
+                    download_id = %stale.id.0,
+                    title = %stale.title,
+                    "Deleting stale download record before grab finalize"
+                );
+                self.delete_download(stale.id.0).await?;
+                self.set_client_fields(download.clone(), client_name, client_id)
+                    .await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn set_client_fields(
+        &self,
+        download: downloads::Model,
+        client_name: &str,
+        client_id: &str,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let client_name = client_name.to_owned();
+        let client_id = client_id.to_owned();
+        self.update_download(download, |active| {
+            active.download_client = Set(Some(client_name));
+            active.download_client_id = Set(Some(client_id));
+        })
+        .await
+    }
+
+    async fn fail_grab(&self, download: &downloads::Model, error: &DownloadsError) {
+        let message = format_grab_error(error);
+        tracing::warn!(
+            download_id = %download.id.0,
+            title = %download.title,
+            %message,
+            "Manual grab failed"
+        );
+        let row_message = message.clone();
+        if let Err(update_error) = self
+            .update_download(download.clone(), |active| {
+                active.error_message = Set(Some(row_message));
+            })
+            .await
+        {
+            tracing::warn!(
+                download_id = %download.id.0,
+                %update_error,
+                "Could not record the failed grab on its row"
+            );
+        }
+        self.events.publish(crate::events::DownloadGrabFailed {
+            download_id: download.id.0,
+            reason: message,
+        });
+    }
+
+    async fn target_item(
+        &self,
+        options: &InitiateDownloadOptions,
+        library: &Library,
+    ) -> Result<Option<ApiItem>, DownloadsError> {
+        // Resolved once; a target deleted mid-grab is reported after the
+        // duplicate checks, as in Elixir.
+        match options.media_item_id {
+            Some(media_item_id) => Ok(library
+                .api_items(&[media_item_id])
+                .await
+                .map_err(|error| library_error(&error))?
+                .into_iter()
+                .next()),
+            None => Ok(None),
+        }
+    }
+
+    async fn emit_download_initiated(
+        &self,
+        download: &downloads::Model,
+        options: &InitiateDownloadOptions,
+    ) {
+        let actor_type = options
+            .actor_type
+            .clone()
+            .unwrap_or_else(|| "system".to_owned());
+        let actor_id = options
+            .actor_id
+            .clone()
+            .unwrap_or_else(|| "downloads_context".to_owned());
+        let mut extra = Map::new();
+        if let Some(indexer) = download.indexer.clone() {
+            extra.insert("indexer".to_owned(), json!(indexer));
+        }
+        self.emit_download_event(
+            "download.initiated",
+            download,
+            &actor_type,
+            &actor_id,
+            Severity::Info,
+            Value::Object(extra),
+        )
+        .await;
+    }
+
     /// `Queue.initiate_download/2`: checks for duplicate/active downloads and
     /// existing media files, verifies the target still exists, selects a
     /// client, adds the release, persists the download and emits
@@ -386,30 +669,70 @@ impl Downloads {
         options: &InitiateDownloadOptions,
     ) -> Result<downloads::Model, DownloadsError> {
         let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
-        // Resolved once; a target deleted mid-grab is reported after the
-        // duplicate checks, as in Elixir.
-        let item = match options.media_item_id {
-            Some(media_item_id) => library
-                .api_items(&[media_item_id])
-                .await
-                .map_err(|error| library_error(&error))?
-                .into_iter()
-                .next(),
-            None => None,
-        };
+        let item = self.target_item(options, &library).await?;
 
         self.check_for_duplicate_download(result, options, &library, item.as_ref())
             .await?;
         self.ensure_targets_exist(options, &library).await?;
 
+        // Built before the add so a metadata error never leaves an orphan
+        // torrent in the client.
+        let metadata = self.build_download_metadata(result, options).await?;
+        let added = self
+            .add_to_client(
+                result,
+                options,
+                item.as_ref().map(|item| item.kind.as_str()),
+            )
+            .await?;
+
+        let new_download = NewDownload {
+            media_item_id: options.media_item_id,
+            episode_id: options.episode_id,
+            library_path_id: options.library_path_id,
+            indexer: Some(result.indexer.clone()),
+            title: result.title.clone(),
+            download_url: Some(result.download_url.clone()),
+            download_client: Some(added.client.name.clone()),
+            download_client_id: Some(added.client_id.clone()),
+            metadata: Some(metadata),
+        };
+        let download = match self
+            .create_download_record_with_retry(new_download, &added.client.name, &added.client_id)
+            .await
+        {
+            Ok(download) => download,
+            error => {
+                if added.created {
+                    let adapter = adapter_for(added.client.client_type);
+                    self.undo_add(&added.client, adapter, &added.client_id)
+                        .await;
+                }
+                return error;
+            }
+        };
+
+        self.emit_download_initiated(&download, options).await;
+        Ok(download)
+    }
+
+    /// `Queue.ClientSelection.add_to_client/2`'s prepare/select/add pipeline:
+    /// prepare the torrent/NZB input, refuse a banned info hash, resolve the
+    /// content type and category, select a client, note whether the client
+    /// already held the torrent, and add it.
+    async fn add_to_client(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        item_kind: Option<&str>,
+    ) -> Result<ClientAdd, DownloadsError> {
         let prepared = self
             .prepare_torrent_input(&result.download_url, Some(result.indexer.as_str()))
             .await?;
         self.refuse_banned_info_hash(&prepared.input, result, options.enforce_blacklist)
             .await?;
         let download_type = protocol_of(result).or(prepared.detected_type);
-        let content_type =
-            resolve_content_type(options, item.as_ref().map(|item| item.kind.as_str()));
+        let content_type = resolve_content_type(options, item_kind);
         let client = self
             .select_download_client(options.client_name.as_deref(), download_type)
             .await?;
@@ -435,9 +758,6 @@ impl Downloads {
             "Adding to download client"
         );
 
-        // Built before the add so a metadata error never leaves an orphan
-        // torrent in the client.
-        let metadata = self.build_download_metadata(result, options).await?;
         let presence = presence(adapter, &client, &input).await;
         let client_id = adapter
             .add_torrent(&self.adapter_config(&client), input, &add_options)
@@ -450,53 +770,11 @@ impl Downloads {
             download_type = ?download_type,
             "Added release to download client"
         );
-
-        let new_download = NewDownload {
-            media_item_id: options.media_item_id,
-            episode_id: options.episode_id,
-            library_path_id: options.library_path_id,
-            indexer: Some(result.indexer.clone()),
-            title: result.title.clone(),
-            download_url: Some(result.download_url.clone()),
-            download_client: Some(client.name.clone()),
-            download_client_id: Some(client_id.clone()),
-            metadata: Some(metadata),
-        };
-        let download = match self
-            .create_download_record_with_retry(new_download, &client.name, &client_id)
-            .await
-        {
-            Ok(download) => download,
-            error => {
-                if created {
-                    self.undo_add(&client, adapter, &client_id).await;
-                }
-                return error;
-            }
-        };
-
-        let actor_type = options
-            .actor_type
-            .clone()
-            .unwrap_or_else(|| "system".to_owned());
-        let actor_id = options
-            .actor_id
-            .clone()
-            .unwrap_or_else(|| "downloads_context".to_owned());
-        let mut extra = Map::new();
-        if let Some(indexer) = download.indexer.clone() {
-            extra.insert("indexer".to_owned(), json!(indexer));
-        }
-        self.emit_download_event(
-            "download.initiated",
-            &download,
-            &actor_type,
-            &actor_id,
-            Severity::Info,
-            Value::Object(extra),
-        )
-        .await;
-        Ok(download)
+        Ok(ClientAdd {
+            client,
+            client_id,
+            created,
+        })
     }
 
     async fn ensure_targets_exist(

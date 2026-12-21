@@ -64,10 +64,12 @@ pub trait ReleaseBlacklist: Send + Sync {
 pub trait DownloadGrab: Send + Sync {
     async fn initiate(&self, result: &SearchResult, target: &GrabTarget) -> Result<(), String>;
 
-    /// A manual grab from the manual search dialog: `Queue.initiate_download/2`
-    /// with `manual: true` (the operator's explicit escape hatch, so existing
-    /// files and the release blacklist do not block it, and season packs use
-    /// the requested season). Returns the created download and its target.
+    /// A manual grab from the manual search dialog (`Downloads.grab_async/2`):
+    /// creates the optimistic client-less download row with `manual: true`
+    /// (the operator's explicit escape hatch, so existing files and the
+    /// release blacklist do not block it, and season packs use the requested
+    /// season) and returns it with its target before the background grab task
+    /// finishes. The task's outcome is published as a `download.grab_*` event.
     async fn initiate_manual(
         &self,
         request: &ManualGrabInput,

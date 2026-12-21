@@ -87,6 +87,55 @@ download_event!(
     DownloadImported => "download.imported"
 );
 
+/// A manual grab's background task attached its optimistic row to a download
+/// client (`Grabber.grab_async/2`'s `{:grab_completed, %{download_id: id}}`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DownloadGrabCompleted {
+    pub download_id: Uuid,
+}
+
+impl Event for DownloadGrabCompleted {
+    const TOPIC: &'static str = "download.grab_completed";
+
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
+/// A manual grab's background task failed before the row reached a client
+/// (`{:grab_failed, %{download_id: id, reason: reason}}`); the row carries
+/// the same reason in `error_message`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DownloadGrabFailed {
+    pub download_id: Uuid,
+    pub reason: String,
+}
+
+impl Event for DownloadGrabFailed {
+    const TOPIC: &'static str = "download.grab_failed";
+
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
+/// A manual grab was refused as a duplicate and its optimistic row deleted
+/// (`{:grab_duplicate, %{download_id: id, reason: reason}}`). `reason` is
+/// `duplicate_download` or `already_have_files`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DownloadGrabDuplicate {
+    pub download_id: Uuid,
+    pub reason: String,
+}
+
+impl Event for DownloadGrabDuplicate {
+    const TOPIC: &'static str = "download.grab_duplicate";
+
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "tests may unwrap")]
@@ -145,6 +194,9 @@ mod tests {
         assert_eq!(DownloadCompleted::TOPIC, "download.completed");
         assert_eq!(DownloadFailed::TOPIC, "download.failed");
         assert_eq!(DownloadImported::TOPIC, "download.imported");
+        assert_eq!(DownloadGrabCompleted::TOPIC, "download.grab_completed");
+        assert_eq!(DownloadGrabFailed::TOPIC, "download.grab_failed");
+        assert_eq!(DownloadGrabDuplicate::TOPIC, "download.grab_duplicate");
         let media = Uuid::new_v4();
         assert_eq!(
             DownloadStarted::from_row(&row(Uuid::new_v4(), Some(media)), "started").audience(),
