@@ -93,14 +93,10 @@ const ALL_SOURCES: [&str; 3] = ["chapters", "fingerprint", "edl"];
 pub enum SegError {
     /// An atom reason such as `:path_not_resolved`.
     Atom(&'static str),
-    // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): `mydia-media` reports no exit
-    // code for ffmpeg, so a stored ffmpeg failure is `{:tag, output}` where Elixir
-    // stores `{:tag, exit_code, output}`; a full port exposes the exit status.
-    /// A tool's `{:tag, exit_code, output}` tuple. `mydia-media` reports
-    /// no exit code for ffmpeg, so ffmpeg failures are `{:tag, output}`.
+    /// A tool's `{:tag, exit_code, output}` tuple.
     Tool {
         tag: &'static str,
-        code: Option<i32>,
+        code: i32,
         output: String,
     },
     Other(String),
@@ -111,16 +107,9 @@ impl SegError {
     pub fn elixir(&self) -> String {
         match self {
             SegError::Atom(a) => format!(":{a}"),
-            SegError::Tool {
-                tag,
-                code: Some(code),
-                output,
-            } => format!("{{:{tag}, {code}, {}}}", inspect_string(output)),
-            SegError::Tool {
-                tag,
-                code: None,
-                output,
-            } => format!("{{:{tag}, {}}}", inspect_string(output)),
+            SegError::Tool { tag, code, output } => {
+                format!("{{:{tag}, {code}, {}}}", inspect_string(output))
+            }
             SegError::Other(s) => inspect_string(s),
         }
     }
@@ -133,13 +122,16 @@ impl SegError {
                 "ffmpeg_not_found"
             }),
             MediaError::Timeout => SegError::Atom("timeout"),
-            MediaError::Failed { stderr_tail } => SegError::Tool {
+            MediaError::Failed {
+                exit_code,
+                stderr_tail,
+            } => SegError::Tool {
                 tag: if tool == "ffprobe" {
                     "ffprobe_error"
                 } else {
                     "ffmpeg_error"
                 },
-                code: None,
+                code: exit_code,
                 output: redact_text(&stderr_tail.join("\n")),
             },
             other => SegError::Other(redact_text(&other.to_string())),
@@ -1112,20 +1104,22 @@ mod tests {
     #[test]
     fn tool_errors_redact_presigned_urls() {
         let err = SegError::from_media("ffmpeg")(MediaError::Failed {
+            exit_code: 1,
             stderr_tail: vec![
                 "[https @ 0x1] Error opening input https://h/b/k.mkv?X-Amz-Signature=s".into(),
             ],
         });
         assert_eq!(
             err.elixir(),
-            r#"{:ffmpeg_error, "[https @ 0x1] Error opening input https://h/b/k.mkv"}"#
+            r#"{:ffmpeg_error, 1, "[https @ 0x1] Error opening input https://h/b/k.mkv"}"#
         );
         let err = SegError::from_media("ffprobe")(MediaError::Failed {
+            exit_code: 2,
             stderr_tail: vec!["open 'http://h:9000/b/k.mkv?X-Amz-Credential=a&b=c' failed".into()],
         });
         assert_eq!(
             err.elixir(),
-            r#"{:ffprobe_error, "open 'http://h:9000/b/k.mkv' failed"}"#
+            r#"{:ffprobe_error, 2, "open 'http://h:9000/b/k.mkv' failed"}"#
         );
     }
 }

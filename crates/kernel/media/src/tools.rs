@@ -15,6 +15,25 @@ use crate::MediaError;
 /// Lines of stderr kept per child.
 const STDERR_KEEP: usize = 5;
 
+/// The exit code of a finished process in Elixir's `System.cmd/3` shape: the
+/// exit status, or `128 + signal` on Unix when a signal terminated it (what an
+/// Erlang `:exit_status` port reports).
+#[must_use]
+pub fn exit_code(status: &ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt as _;
+        status.signal().map_or(-1, |signal| 128 + signal)
+    }
+    #[cfg(not(unix))]
+    {
+        -1
+    }
+}
+
 /// The media tools the server resolves and provisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ToolName {
@@ -177,6 +196,7 @@ impl Tools {
             Ok(out)
         } else {
             Err(MediaError::Failed {
+                exit_code: exit_code(&status),
                 stderr_tail: child.stderr_tail(),
             })
         }

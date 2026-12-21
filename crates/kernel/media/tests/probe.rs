@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, reason = "tests")]
+#![allow(clippy::unwrap_used, clippy::panic, reason = "tests")]
 
 use std::ffi::OsString;
 use std::time::Duration;
@@ -86,4 +86,46 @@ async fn wait_with_timeout_kills_a_stuck_child() {
         .await
         .unwrap_err();
     assert!(matches!(err, mydia_media::MediaError::Timeout));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn run_reports_exit_code_and_signal_like_elixir() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use mydia_media::{MediaError, Tools};
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("ffmpeg");
+    let write = |body: &str| {
+        std::fs::write(&script, body).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let tools = Tools::new(script.clone(), script.clone());
+
+    write("#!/bin/sh\nprintf 'boom\\n' >&2\nexit 3\n");
+    let err = tools
+        .run(Tool::Ffmpeg, &[], Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    match err {
+        MediaError::Failed {
+            exit_code,
+            stderr_tail,
+        } => {
+            assert_eq!(exit_code, 3);
+            assert_eq!(stderr_tail, vec!["boom".to_owned()]);
+        }
+        other => panic!("expected Failed, got {other:?}"),
+    }
+
+    write("#!/bin/sh\nkill -9 $$\n");
+    let err = tools
+        .run(Tool::Ffmpeg, &[], Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    match err {
+        MediaError::Failed { exit_code, .. } => assert_eq!(exit_code, 137),
+        other => panic!("expected Failed, got {other:?}"),
+    }
 }
