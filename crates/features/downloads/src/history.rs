@@ -1065,3 +1065,41 @@ impl Downloads {
         Ok(filter_download_views(views, options.filter.as_deref()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::DownloadState;
+
+    fn reachable_status(id: &str) -> ClientPoll {
+        let status = DownloadStatus::new(id, "release", DownloadState::Downloading);
+        ClientPoll::Reachable(HashMap::from([(id.to_owned(), status)]))
+    }
+
+    #[test]
+    fn debrid_client_with_the_same_id_is_not_a_claimant() {
+        let id = "12345";
+        let statuses = HashMap::from([("debrid".to_owned(), reachable_status(id))]);
+        let client_types = HashMap::from([("debrid".to_owned(), ClientType::Debrid)]);
+
+        assert_eq!(find_claimant(id, &statuses, &client_types), None);
+    }
+
+    #[test]
+    fn a_single_torrent_client_with_the_id_is_the_claimant() {
+        let id = "12345";
+        let statuses = HashMap::from([
+            ("debrid".to_owned(), reachable_status(id)),
+            ("qbit".to_owned(), reachable_status(id)),
+        ]);
+        let client_types = HashMap::from([
+            ("debrid".to_owned(), ClientType::Debrid),
+            ("qbit".to_owned(), ClientType::Qbittorrent),
+        ]);
+
+        assert_eq!(
+            find_claimant(id, &statuses, &client_types),
+            Some("qbit".to_owned())
+        );
+    }
+}
