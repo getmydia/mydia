@@ -19,7 +19,7 @@ use crate::model::{
     TorrentInput,
 };
 
-pub(crate) use fetcher::{DebridState, apply_debrid_fetch};
+pub(crate) use fetcher::{DebridState, apply_debrid_fetch, debrid_status};
 
 pub struct Debrid;
 
@@ -1346,6 +1346,18 @@ pub(crate) async fn resolve_download_urls(
     resolve_urls(config, provider, job).await
 }
 
+/// One provider job (`provider_module.get_job/2` after the credential check
+/// and rate-limit acquire of `Debrid.get_status/2`).
+pub(crate) async fn get_provider_job(
+    config: &AdapterConfig,
+    client_id: &str,
+) -> Result<ProviderJob, ClientError> {
+    let provider = Provider::parse(config)?;
+    api_key(config)?;
+    acquire(config, provider)?;
+    get_job(config, provider, client_id).await
+}
+
 pub(crate) async fn list_provider_jobs(
     config: &AdapterConfig,
     ids: &[String],
@@ -1413,10 +1425,10 @@ impl DownloadClient for Debrid {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<DownloadStatus, ClientError> {
-        let provider = Provider::parse(config)?;
-        api_key(config)?;
-        acquire(config, provider)?;
-        Ok(get_job(config, provider, client_id).await?.status())
+        // The provider's view only: the adapter holds no database handle, so
+        // in-slice callers use `Downloads::client_status`, which synthesizes
+        // the local fetcher state from the download row (`debrid_status`).
+        Ok(get_provider_job(config, client_id).await?.status())
     }
 
     async fn list_torrents(

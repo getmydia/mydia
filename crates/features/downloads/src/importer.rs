@@ -15,7 +15,6 @@ use sea_orm::{DatabaseTransaction, EntityTrait as _, Set};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::model::ClientConfig;
 use crate::path_mapping::suggestion_attrs;
@@ -277,10 +276,7 @@ impl DownloadImporter for DownloadsImporter {
         let Some(config) = self.client_config(Some(client_name)).await else {
             return Err("no_client".into());
         };
-        let adapter = adapter_for(config.client_type);
-        let status = adapter
-            .get_status(&config.adapter_config(), client_id)
-            .await;
+        let status = self.downloads.client_status(&config, client_id).await;
         let record_save_path = download
             .metadata
             .as_ref()

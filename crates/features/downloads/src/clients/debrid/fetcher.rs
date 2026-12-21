@@ -17,8 +17,8 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::resolve_download_urls;
 use super::{AdapterConfig, ClientError, JobState, ProviderJob, materialize_descriptor};
+use super::{get_provider_job, resolve_download_urls};
 use crate::clients::helpers::percent_decode;
 use crate::entities::downloads;
 use crate::model::{ClientConfig, DownloadState, DownloadStatus};
@@ -196,6 +196,45 @@ pub(crate) async fn apply_debrid_fetch(
         statuses.insert(status.id.clone(), status);
     }
     statuses
+}
+
+/// `Debrid.get_status/2`: the synchronous status read (queue re-verify,
+/// import `save_path` resolution). It loads the Mydia download by its
+/// `download_client_id` so a ready job reports the local fetcher's
+/// `downloading` progress or `completed` with `save_path`, but neither
+/// persists `debrid_urls` nor claims the fetcher (the poll's job).
+pub(crate) async fn debrid_status(
+    downloads: &Downloads,
+    config: &AdapterConfig,
+    client_id: &str,
+) -> Result<DownloadStatus, ClientError> {
+    let job = get_provider_job(config, client_id).await?;
+    let download = download_by_client_id(downloads, client_id).await;
+    let fetcher_running = download
+        .as_ref()
+        .is_some_and(|row| downloads.debrid.is_running(row.id.0));
+    Ok(synthesize_status(
+        &job,
+        download.as_ref(),
+        fetcher_running,
+        downloads.now(),
+    ))
+}
+
+/// `lookup_download_by_client_id/1`: the first row with this client id; a
+/// failed lookup is no row, as Elixir's `rescue _ -> nil`.
+async fn download_by_client_id(downloads: &Downloads, client_id: &str) -> Option<downloads::Model> {
+    match downloads::Entity::find()
+        .filter(downloads::Column::DownloadClientId.eq(client_id))
+        .one(downloads.db.conn())
+        .await
+    {
+        Ok(row) => row,
+        Err(error) => {
+            tracing::debug!(client_id, %error, "Could not load the debrid download row");
+            None
+        }
+    }
 }
 
 async fn claim_debrid_fetch(

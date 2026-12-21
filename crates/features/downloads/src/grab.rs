@@ -1075,16 +1075,13 @@ impl Downloads {
         let Some(client_name) = row.download_client.as_deref() else {
             return Ok(true);
         };
-        let Some((config, adapter)) = self.client_for_name(client_name).await? else {
+        let Some((config, _adapter)) = self.client_for_name(client_name).await? else {
             return Ok(true);
         };
         let Some(client_id) = row.download_client_id.as_deref() else {
             return Ok(true);
         };
-        match adapter
-            .get_status(&config.adapter_config(), client_id)
-            .await
-        {
+        match self.client_status(&config, client_id).await {
             Ok(_) => Ok(true),
             Err(error) if error.is_not_found() => {
                 tracing::warn!(
