@@ -104,5 +104,8 @@ mod storage;
 #[path = "trash.rs"]
 mod trash;
 
+#[path = "trickplay.rs"]
+mod trickplay;
+
 #[path = "upgrades.rs"]
 mod upgrades;

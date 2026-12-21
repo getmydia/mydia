@@ -374,7 +374,7 @@ impl Library {
         }
     }
 
-    async fn path_get(&self, id: &str) -> Result<Option<LibraryPathData>, LibraryError> {
+    pub(crate) async fn path_get(&self, id: &str) -> Result<Option<LibraryPathData>, LibraryError> {
         match &self.paths {
             Some(paths) => paths.get(id).await.map_err(LibraryError::LibraryPaths),
             None => Ok(None),
