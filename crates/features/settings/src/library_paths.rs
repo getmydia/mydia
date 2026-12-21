@@ -20,8 +20,8 @@ use mydia_http::AppState;
 use mydia_library::Library;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
-    PaginatorTrait as _, QueryFilter as _, Set, SqlErr,
+    ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, DatabaseTransaction,
+    EntityTrait as _, IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, Set, SqlErr,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -929,16 +929,16 @@ impl LibraryPaths {
 
     /// The stored path of each row in `ids`, disabled ones included.
     pub async fn roots(&self, ids: &[Uuid]) -> Result<Vec<(Uuid, String)>, SettingsError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        Ok(library_paths::Entity::find()
-            .filter(library_paths::Column::Id.is_in(ids.iter().copied().map(DbUuid)))
-            .all(self.db.conn())
-            .await?
-            .into_iter()
-            .map(|r| (r.id.0, r.path))
-            .collect())
+        roots_on(self.db.conn(), ids).await
+    }
+
+    /// [`LibraryPaths::roots`] inside the caller's transaction.
+    pub async fn roots_in(
+        &self,
+        txn: &DatabaseTransaction,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, SettingsError> {
+        roots_on(txn, ids).await
     }
 
     /// The id and stored path of every row, disabled ones included.
@@ -1272,6 +1272,23 @@ impl LibraryPaths {
     }
 }
 
+/// The stored path of each row in `ids`, disabled ones included.
+async fn roots_on<C: ConnectionTrait>(
+    conn: &C,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, SettingsError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(library_paths::Entity::find()
+        .filter(library_paths::Column::Id.is_in(ids.iter().copied().map(DbUuid)))
+        .all(conn)
+        .await?
+        .into_iter()
+        .map(|r| (r.id.0, r.path))
+        .collect())
+}
+
 /// The fields a save writes, from a validated draft.
 fn draft_model(d: &Draft, now: UtcSeconds) -> library_paths::ActiveModel {
     let category_paths = d.category_paths.as_ref().map(|m| {
@@ -1302,7 +1319,7 @@ fn draft_model(d: &Draft, now: UtcSeconds) -> library_paths::ActiveModel {
 
 /// Clears `kind`'s flag from every other row and sets it on `row`
 /// (`set_default_library/2`). Runs inside the caller's transaction.
-async fn make_default<C: sea_orm::ConnectionTrait>(
+async fn make_default<C: ConnectionTrait>(
     conn: &C,
     row: library_paths::Model,
     kind: DefaultKind,

@@ -35,7 +35,7 @@ use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::add::{AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::{ItemKey, ProviderEpisode};
-use mydia_plugins::error::PluginError;
+use mydia_plugins::error::{PluginError, PluginErrorType};
 use mydia_plugins::hooks::{
     ContentRef, DefaultHooks, MediaRef, PlatformHooks, ProgressWrite, ProviderKey, WatchWriteStatus,
 };
@@ -1719,6 +1719,53 @@ async fn page_watch_state_description_names_the_episode_and_page_write_is_author
             .unwrap()
             .unwrap();
         assert_eq!(row.watched, Some(true));
+    }
+}
+
+#[tokio::test]
+async fn page_write_and_journal_roll_back_together_when_the_journal_insert_fails() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let slug = "txn-page";
+        let service = f.service();
+        service
+            .install_sideload(
+                page_manifest(slug, &["collections:write"]),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let user_id = f.user(Role::User).await;
+        mydia_plugins::grants::grant(
+            f.db_conn(),
+            slug,
+            user_id,
+            "collections:write",
+            "always",
+            "sess-txn",
+        )
+        .await
+        .unwrap();
+        // A journal insert that cannot succeed makes the whole write fail.
+        sql(f.db_conn(), "DROP TABLE plugin_write_journal").await;
+
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-txn")
+            .with_user(user_id, "user", "sess-txn");
+        let error = service
+            .page_collection_create(&ctx, json!({"name": "Rollback Me"}))
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, PluginErrorType::Internal);
+        assert_eq!(error.message, "could not record the write in the journal");
+
+        let account = principal(user_id, Role::User, Restrictions::default());
+        let collections = f.collections().list_owned(&account).await.unwrap();
+        assert!(
+            collections.is_empty(),
+            "the collection write must roll back with the journal failure: {collections:?}"
+        );
     }
 }
 

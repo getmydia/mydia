@@ -48,6 +48,20 @@ impl LibraryPathDirectory for Directory {
             .collect())
     }
 
+    async fn roots_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .0
+            .roots_in(txn, ids)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect())
+    }
+
     async fn all_roots(&self) -> Result<Vec<(Uuid, String)>, String> {
         self.0.all_roots().await.map_err(|e| e.to_string())
     }

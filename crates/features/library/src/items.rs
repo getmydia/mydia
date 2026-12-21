@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use sea_orm::{
+    ColumnTrait as _, ConnectionTrait, DatabaseTransaction, EntityTrait as _, QueryFilter as _,
+    QuerySelect as _,
+};
 use uuid::Uuid;
 
 use crate::detail::{Meta, effective_poster};
@@ -33,6 +36,25 @@ impl Library {
         p: &Principal,
         ids: &[Uuid],
     ) -> Result<Vec<Uuid>, LibraryError> {
+        self.visible_item_ids_on(self.db.conn(), p, ids).await
+    }
+
+    /// [`Library::visible_item_ids`] inside the caller's transaction.
+    pub async fn visible_item_ids_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, LibraryError> {
+        self.visible_item_ids_on(txn, p, ids).await
+    }
+
+    async fn visible_item_ids_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: &Principal,
+        ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, LibraryError> {
         let mut found = HashSet::new();
         for chunk in ids.chunks(CHUNK) {
             let rows: Vec<DbUuid> = scope::restrict(media_items::Entity::find(), p)
@@ -40,7 +62,7 @@ impl Library {
                 .column(media_items::Column::Id)
                 .filter(media_items::Column::Id.is_in(chunk.iter().map(|i| DbUuid(*i))))
                 .into_tuple()
-                .all(self.db.conn())
+                .all(conn)
                 .await?;
             found.extend(rows.into_iter().map(|id| id.0));
         }

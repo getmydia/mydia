@@ -1890,6 +1890,34 @@ pub async fn enqueue_episode_fetch(
     season_monitoring: Option<&str>,
     search_on_add: bool,
 ) -> Result<mydia_jobs::Inserted, JobsError> {
+    jobs.insert(episode_fetch_job(
+        media_item_id,
+        season_monitoring,
+        search_on_add,
+    ))
+    .await
+}
+
+/// [`enqueue_episode_fetch`] inside the caller's transaction.
+pub async fn enqueue_episode_fetch_in(
+    txn: &sea_orm::DatabaseTransaction,
+    jobs: &Jobs,
+    media_item_id: Uuid,
+    season_monitoring: Option<&str>,
+    search_on_add: bool,
+) -> Result<mydia_jobs::Inserted, JobsError> {
+    jobs.insert_in(
+        txn,
+        episode_fetch_job(media_item_id, season_monitoring, search_on_add),
+    )
+    .await
+}
+
+fn episode_fetch_job(
+    media_item_id: Uuid,
+    season_monitoring: Option<&str>,
+    search_on_add: bool,
+) -> NewJob {
     let mut args = Map::new();
     args.insert(
         "media_item_id".to_owned(),
@@ -1904,8 +1932,7 @@ pub async fn enqueue_episode_fetch(
     if search_on_add {
         args.insert("search_on_add".to_owned(), Value::Bool(true));
     }
-    jobs.insert(EPISODE_FETCH.new_job(Value::Object(args)))
-        .await
+    EPISODE_FETCH.new_job(Value::Object(args))
 }
 
 /// `Mydia.Jobs.EpisodeFetch.pending?/1`: true when an `EpisodeFetch` job for

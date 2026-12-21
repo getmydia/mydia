@@ -8,8 +8,9 @@ use mydia_core::auth::Principal;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_library::filter::{FilterValue, ItemField, ItemPredicate, ItemQuery};
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+    ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, DatabaseTransaction,
+    EntityTrait as _, IntoActiveModel as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    Set,
 };
 use uuid::Uuid;
 
@@ -244,6 +245,25 @@ impl Collections {
         p: &Principal,
         attrs: CollectionAttrs,
     ) -> Result<CollectionView, CollectionsError> {
+        let collections = self.clone();
+        let p_owned = p.clone();
+        let id = self
+            .db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { collections.create_in(txn, &p_owned, attrs).await })
+            })
+            .await?;
+        self.get(p, id).await?.ok_or(CollectionsError::NotFound)
+    }
+
+    /// [`Collections::create`] inside the caller's transaction, returning the
+    /// new collection's id.
+    pub async fn create_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        attrs: CollectionAttrs,
+    ) -> Result<Uuid, CollectionsError> {
         if attrs.visibility.as_deref() == Some("shared") && !p.is_admin() {
             return Err(CollectionsError::Unauthorized);
         }
@@ -267,12 +287,8 @@ impl Collections {
             exclusive: false,
         };
         changeset(&mut row, &attrs, true)?;
-        let saved = row
-            .into_active_model()
-            .reset_all()
-            .insert(self.db.conn())
-            .await?;
-        self.view(p, saved).await
+        let saved = row.into_active_model().reset_all().insert(txn).await?;
+        Ok(saved.id.0)
     }
 
     /// The viewer's own collection `id`, editable: someone else's (even
@@ -282,8 +298,17 @@ impl Collections {
         p: &Principal,
         id: Uuid,
     ) -> Result<collections::Model, CollectionsError> {
+        self.owned_on(self.db.conn(), p, id).await
+    }
+
+    pub(crate) async fn owned_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<collections::Model, CollectionsError> {
         let row = self
-            .visible(p, id)
+            .visible_on(conn, p, id)
             .await?
             .ok_or(CollectionsError::NotFound)?;
         if row.user_id.0 != p.user_id {
@@ -303,8 +328,27 @@ impl Collections {
         id: Uuid,
         attrs: CollectionAttrs,
     ) -> Result<CollectionView, CollectionsError> {
-        let row = self.owned(p, id).await?;
-        self.update_row(p, row, &attrs).await
+        let collections = self.clone();
+        let p_owned = p.clone();
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { collections.update_in(txn, &p_owned, id, attrs).await })
+            })
+            .await?;
+        self.get(p, id).await?.ok_or(CollectionsError::NotFound)
+    }
+
+    /// [`Collections::update`] inside the caller's transaction.
+    pub async fn update_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        id: Uuid,
+        attrs: CollectionAttrs,
+    ) -> Result<(), CollectionsError> {
+        let row = self.owned_on(txn, p, id).await?;
+        self.update_row_on(txn, p, row, &attrs).await?;
+        Ok(())
     }
 
     pub(crate) async fn update_row(
@@ -313,13 +357,24 @@ impl Collections {
         row: collections::Model,
         attrs: &CollectionAttrs,
     ) -> Result<CollectionView, CollectionsError> {
+        let saved = self.update_row_on(self.db.conn(), p, row, attrs).await?;
+        self.view(p, saved).await
+    }
+
+    pub(crate) async fn update_row_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: &Principal,
+        row: collections::Model,
+        attrs: &CollectionAttrs,
+    ) -> Result<collections::Model, CollectionsError> {
         if attrs.visibility.as_deref() == Some("shared") && !p.is_admin() {
             return Err(CollectionsError::Unauthorized);
         }
         let mut next = row.clone();
         changeset(&mut next, attrs, false)?;
         if next == row {
-            return self.view(p, row).await;
+            return Ok(row);
         }
         next.updated_at = UtcSeconds::new(self.clock.now());
         let mut active = row.into_active_model();
@@ -334,8 +389,7 @@ impl Collections {
         active.sidebar_icon = Set(next.sidebar_icon);
         active.exclusive = Set(next.exclusive);
         active.updated_at = Set(next.updated_at);
-        let saved = active.update(self.db.conn()).await?;
-        self.view(p, saved).await
+        Ok(active.update(conn).await?)
     }
 
     /// `delete_collection/2`: only the owner, never a system collection.
@@ -376,8 +430,17 @@ impl Collections {
         p: &Principal,
         id: Uuid,
     ) -> Result<collections::Model, CollectionsError> {
+        self.owned_manual_on(self.db.conn(), p, id).await
+    }
+
+    async fn owned_manual_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<collections::Model, CollectionsError> {
         let row = self
-            .visible(p, id)
+            .visible_on(conn, p, id)
             .await?
             .ok_or(CollectionsError::NotFound)?;
         if row.user_id.0 != p.user_id {
@@ -398,7 +461,25 @@ impl Collections {
         id: Uuid,
         media_item_ids: &[Uuid],
     ) -> Result<u64, CollectionsError> {
-        let row = self.owned_manual(p, id).await?;
+        let collections = self.clone();
+        let p_owned = p.clone();
+        let ids = media_item_ids.to_vec();
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move { collections.add_items_in(txn, &p_owned, id, &ids).await })
+            })
+            .await
+    }
+
+    /// [`Collections::add_items`] inside the caller's transaction.
+    pub async fn add_items_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        id: Uuid,
+        media_item_ids: &[Uuid],
+    ) -> Result<u64, CollectionsError> {
+        let row = self.owned_manual_on(txn, p, id).await?;
         let mut wanted: Vec<Uuid> = Vec::new();
         for item in media_item_ids {
             if !wanted.contains(item) {
@@ -407,7 +488,8 @@ impl Collections {
         }
         let found = self
             .library
-            .filter_item_ids(
+            .filter_item_ids_in(
+                txn,
                 None,
                 &ItemQuery::new(ItemPredicate::In(
                     ItemField::Id,
@@ -420,54 +502,45 @@ impl Collections {
         }
         let now = UtcSeconds::new(self.clock.now());
         let collection = row.id;
-        let ids = media_item_ids.to_vec();
-        let added = self
-            .db
-            .write_txn(move |txn| {
-                Box::pin(async move {
-                    let existing: HashSet<Uuid> = collection_items::Entity::find()
-                        .select_only()
-                        .column(collection_items::Column::MediaItemId)
-                        .filter(collection_items::Column::CollectionId.eq(collection))
-                        .into_tuple::<DbUuid>()
-                        .all(txn)
-                        .await?
-                        .into_iter()
-                        .map(|u| u.0)
-                        .collect();
-                    let last: Option<i32> = collection_items::Entity::find()
-                        .select_only()
-                        .column(collection_items::Column::Position)
-                        .filter(collection_items::Column::CollectionId.eq(collection))
-                        .order_by_desc(collection_items::Column::Position)
-                        .limit(1)
-                        .into_tuple()
-                        .one(txn)
-                        .await?;
-                    // `Enum.with_index(max + 1)`: a skipped duplicate still
-                    // takes its position number.
-                    let start = last.unwrap_or(-1) + 1;
-                    let mut seen = existing;
-                    let mut added = 0u64;
-                    for (offset, item) in ids.into_iter().enumerate() {
-                        if !seen.insert(item) {
-                            continue;
-                        }
-                        collection_items::ActiveModel {
-                            id: Set(DbUuid(Uuid::new_v4())),
-                            collection_id: Set(collection),
-                            media_item_id: Set(DbUuid(item)),
-                            position: Set(start + i32::try_from(offset).unwrap_or(i32::MAX)),
-                            inserted_at: Set(now),
-                        }
-                        .insert(txn)
-                        .await?;
-                        added += 1;
-                    }
-                    Ok(added)
-                })
-            })
+        let existing: HashSet<Uuid> = collection_items::Entity::find()
+            .select_only()
+            .column(collection_items::Column::MediaItemId)
+            .filter(collection_items::Column::CollectionId.eq(collection))
+            .into_tuple::<DbUuid>()
+            .all(txn)
+            .await?
+            .into_iter()
+            .map(|u| u.0)
+            .collect();
+        let last: Option<i32> = collection_items::Entity::find()
+            .select_only()
+            .column(collection_items::Column::Position)
+            .filter(collection_items::Column::CollectionId.eq(collection))
+            .order_by_desc(collection_items::Column::Position)
+            .limit(1)
+            .into_tuple()
+            .one(txn)
             .await?;
+        // `Enum.with_index(max + 1)`: a skipped duplicate still
+        // takes its position number.
+        let start = last.unwrap_or(-1) + 1;
+        let mut seen = existing;
+        let mut added = 0u64;
+        for (offset, item) in media_item_ids.iter().copied().enumerate() {
+            if !seen.insert(item) {
+                continue;
+            }
+            collection_items::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                collection_id: Set(collection),
+                media_item_id: Set(DbUuid(item)),
+                position: Set(start + i32::try_from(offset).unwrap_or(i32::MAX)),
+                inserted_at: Set(now),
+            }
+            .insert(txn)
+            .await?;
+            added += 1;
+        }
         Ok(added)
     }
 
@@ -528,11 +601,32 @@ impl Collections {
         id: Uuid,
         media_item_id: Uuid,
     ) -> Result<(), CollectionsError> {
-        let row = self.owned_manual(p, id).await?;
+        let collections = self.clone();
+        let p_owned = p.clone();
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    collections
+                        .remove_item_in(txn, &p_owned, id, media_item_id)
+                        .await
+                })
+            })
+            .await
+    }
+
+    /// [`Collections::remove_item`] inside the caller's transaction.
+    pub async fn remove_item_in(
+        &self,
+        txn: &DatabaseTransaction,
+        p: &Principal,
+        id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<(), CollectionsError> {
+        let row = self.owned_manual_on(txn, p, id).await?;
         let result = collection_items::Entity::delete_many()
             .filter(collection_items::Column::CollectionId.eq(row.id))
             .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_item_id)))
-            .exec(self.db.conn())
+            .exec(txn)
             .await?;
         if result.rows_affected == 0 {
             return Err(CollectionsError::ItemNotFound);

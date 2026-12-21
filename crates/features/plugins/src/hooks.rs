@@ -41,6 +41,7 @@ use mydia_requests::{
     CreateRequestInput, MediaRequestView, RequestMediaType, RequestStatus, RequestsService,
 };
 use mydia_streaming::playback::{Attr, Playback, PlaybackPageRow};
+use sea_orm::DatabaseTransaction;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -766,6 +767,151 @@ pub trait PlatformHooks: Send + Sync {
     async fn outstanding_request_keys(&self) -> Result<HashSet<ProviderKey>, PluginError> {
         Ok(HashSet::new())
     }
+
+    /// Transaction-joining variants of the page-write hooks. A write and its
+    /// journal entry share one database transaction, so each of these runs on
+    /// the caller's `txn`. The defaults call the non-transactional method,
+    /// for doubles that hold no database state.
+    async fn get_progress_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+    ) -> Result<Option<ProgressSnapshot>, PluginError> {
+        self.get_progress(user_id, content).await
+    }
+
+    async fn save_progress_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        write: &ProgressWrite,
+        origin: &str,
+    ) -> Result<(), PluginError> {
+        self.save_progress(user_id, content, write, origin).await
+    }
+
+    async fn ensure_watched_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<WatchWriteStatus, PluginError> {
+        self.ensure_watched(user_id, content, watched_at, origin)
+            .await
+    }
+
+    async fn delete_progress_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        origin: &str,
+    ) -> Result<(), PluginError> {
+        self.delete_progress(user_id, content, origin).await
+    }
+
+    async fn visible_item_ids_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, PluginError> {
+        let mut visible = Vec::new();
+        for id in ids {
+            if self.visible_media_item(user, *id).await?.is_some() {
+                visible.push(*id);
+            }
+        }
+        Ok(visible)
+    }
+
+    async fn add_favorite_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        media_item_id: Uuid,
+    ) -> Result<FavoriteResult, PluginError> {
+        self.add_favorite(user, media_item_id).await
+    }
+
+    async fn create_collection_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        input: &CollectionInput,
+    ) -> Result<Uuid, PluginError> {
+        self.create_collection(user, input).await
+    }
+
+    async fn update_collection_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        input: &CollectionInput,
+    ) -> Result<(), PluginError> {
+        self.update_collection(user, id, input).await
+    }
+
+    async fn collection_state_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+    ) -> Result<Option<CollectionSnapshot>, PluginError> {
+        self.collection_state(user, id).await
+    }
+
+    async fn collection_item_ids_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, PluginError> {
+        self.collection_item_ids(user, id).await
+    }
+
+    async fn add_collection_items_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        media_item_ids: &[Uuid],
+    ) -> Result<usize, PluginError> {
+        self.add_collection_items(user, id, media_item_ids).await
+    }
+
+    async fn remove_collection_item_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<(), PluginError> {
+        self.remove_collection_item(user, id, media_item_id).await
+    }
+
+    async fn create_request_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        input: &RequestInput,
+    ) -> Result<RequestCreateResult, PluginError> {
+        self.create_request(user, input).await
+    }
+
+    async fn execute_media_add_in(
+        &self,
+        _txn: &DatabaseTransaction,
+        user: &Principal,
+        prepared: &PreparedAdd,
+    ) -> Result<MediaAddResult, PluginError> {
+        self.execute_media_add(user, prepared).await
+    }
 }
 
 /// The `library` slice's `LibraryPathDirectory` hook over the settings
@@ -831,6 +977,20 @@ impl LibraryPathDirectory for PluginLibraryPaths {
         Ok(self
             .paths
             .roots(ids)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect())
+    }
+
+    async fn roots_in(
+        &self,
+        txn: &DatabaseTransaction,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .paths
+            .roots_in(txn, ids)
             .await
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -975,6 +1135,42 @@ impl RequestAutoApprover for PluginRequestAutoApprover {
             .referenced_by_other_users(user_id, media_item_id)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    async fn auto_approve_in(
+        &self,
+        txn: &DatabaseTransaction,
+        media_type: &str,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+        media_item_id: Uuid,
+        approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        let media_type = match media_type {
+            "movie" => RequestMediaType::Movie,
+            "tv_show" => RequestMediaType::TvShow,
+            other => return Err(format!("unknown media type {other}")),
+        };
+        let service =
+            RequestsService::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let approved = service
+            .auto_approve_matching_requests_in(
+                txn,
+                media_type,
+                tmdb_id,
+                tvdb_id,
+                media_item_id,
+                approved_by,
+                None,
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(approved.len())
     }
 }
 
@@ -2291,6 +2487,470 @@ impl PlatformHooks for DefaultHooks {
             }
         }
         Ok(out)
+    }
+
+    async fn get_progress_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+    ) -> Result<Option<ProgressSnapshot>, PluginError> {
+        let row = self
+            .playback()
+            .get_in(txn, user_id, item_key(content))
+            .await
+            .map_err(|e| PluginError::internal(e.to_string()))?;
+        Ok(row.map(|r| ProgressSnapshot {
+            watched: r.watched == Some(true),
+            position_seconds: Some(r.position_seconds),
+            duration_seconds: Some(r.duration_seconds),
+        }))
+    }
+
+    async fn save_progress_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        write: &ProgressWrite,
+        origin: &str,
+    ) -> Result<(), PluginError> {
+        let playback = self.playback();
+        let key = item_key(content);
+        if let Some(position) = write.position_seconds {
+            let duration = write.duration_seconds.unwrap_or(1).max(1);
+            if write.authoritative_watched {
+                playback
+                    .save_authoritative_in(
+                        txn,
+                        user_id,
+                        key,
+                        position,
+                        duration,
+                        write.watched,
+                        write.watched_at,
+                        origin,
+                    )
+                    .await
+                    .map_err(|e| PluginError::invalid_request(e.to_string()))?;
+            } else {
+                playback
+                    .update_in(
+                        txn,
+                        user_id,
+                        key,
+                        Attr::Int(i64::from(position)),
+                        Attr::Int(i64::from(duration)),
+                        origin,
+                    )
+                    .await
+                    .map_err(|e| PluginError::invalid_request(e.to_string()))?;
+                if write.watched {
+                    playback
+                        .mark_watched_in(txn, user_id, key, origin)
+                        .await
+                        .map_err(|e| PluginError::internal(e.to_string()))?;
+                }
+            }
+            Ok(())
+        } else if write.watched {
+            match self
+                .ensure_watched_in(txn, user_id, content, write.watched_at, origin)
+                .await?
+            {
+                WatchWriteStatus::NotFound => Err(PluginError::not_found("no progress row")),
+                _ => Ok(()),
+            }
+        } else {
+            match playback.mark_unwatched_in(txn, user_id, key, origin).await {
+                Ok(()) => Ok(()),
+                Err(mydia_streaming::playback::PlaybackError::NotFound) => {
+                    Err(PluginError::not_found("no progress row"))
+                }
+                Err(e) => Err(PluginError::internal(e.to_string())),
+            }
+        }
+    }
+
+    async fn ensure_watched_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        watched_at: Option<DateTime<Utc>>,
+        origin: &str,
+    ) -> Result<WatchWriteStatus, PluginError> {
+        let playback = self.playback();
+        let key = item_key(content);
+        if let Some(row) = playback
+            .get_in(txn, user_id, key)
+            .await
+            .map_err(|e| PluginError::internal(e.to_string()))?
+            && row.watched == Some(true)
+        {
+            return Ok(WatchWriteStatus::AlreadyWatched);
+        }
+        playback
+            .ensure_watched_at_in(txn, user_id, key, watched_at, origin)
+            .await
+            .map_err(|e| PluginError::internal(e.to_string()))?;
+        Ok(WatchWriteStatus::Changed)
+    }
+
+    async fn delete_progress_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user_id: Uuid,
+        content: ContentRef,
+        origin: &str,
+    ) -> Result<(), PluginError> {
+        match self
+            .playback()
+            .mark_unwatched_in(txn, user_id, item_key(content), origin)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                let msg = e.to_string();
+                if msg.to_ascii_lowercase().contains("not found") {
+                    Err(PluginError::not_found("no progress row"))
+                } else {
+                    Err(PluginError::internal(msg))
+                }
+            }
+        }
+    }
+
+    async fn visible_item_ids_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, PluginError> {
+        self.library()
+            .visible_item_ids_in(txn, user, ids)
+            .await
+            .map_err(db_error)
+    }
+
+    async fn add_favorite_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        media_item_id: Uuid,
+    ) -> Result<FavoriteResult, PluginError> {
+        let collections = self.collections();
+        if self
+            .library()
+            .visible_item_ids_in(txn, user, &[media_item_id])
+            .await
+            .map_err(db_error)?
+            .is_empty()
+        {
+            return Ok(FavoriteResult::NotFound);
+        }
+        if collections
+            .favorited_in(txn, user, &[media_item_id])
+            .await
+            .map_err(collections_error)?
+            .contains(&media_item_id)
+        {
+            return Ok(FavoriteResult::AlreadyFavorited);
+        }
+        let now_fav = collections
+            .toggle_favorite_in(txn, user, media_item_id)
+            .await
+            .map_err(collections_error)?;
+        Ok(if now_fav {
+            FavoriteResult::Changed
+        } else {
+            FavoriteResult::AlreadyFavorited
+        })
+    }
+
+    async fn create_collection_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        input: &CollectionInput,
+    ) -> Result<Uuid, PluginError> {
+        let attrs = collection_attrs(input, true);
+        self.collections()
+            .create_in(txn, user, attrs)
+            .await
+            .map_err(collections_error)
+    }
+
+    async fn update_collection_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        input: &CollectionInput,
+    ) -> Result<(), PluginError> {
+        let attrs = collection_attrs(input, false);
+        self.collections()
+            .update_in(txn, user, id, attrs)
+            .await
+            .map_err(collections_error)
+    }
+
+    async fn collection_state_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+    ) -> Result<Option<CollectionSnapshot>, PluginError> {
+        let record = self
+            .collections()
+            .record_in(txn, user, id)
+            .await
+            .map_err(collections_error)?;
+        Ok(record.map(|v| CollectionSnapshot {
+            id: v.id,
+            name: v.name,
+            description: v.description,
+            kind: v.kind,
+            smart_rules: v.smart_rules,
+            is_system: v.is_system,
+            owner: v.owner,
+        }))
+    }
+
+    async fn collection_item_ids_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, PluginError> {
+        self.collections()
+            .item_ids_in(txn, user, id)
+            .await
+            .map_err(collections_error)
+    }
+
+    async fn add_collection_items_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        media_item_ids: &[Uuid],
+    ) -> Result<usize, PluginError> {
+        let added = self
+            .collections()
+            .add_items_in(txn, user, id, media_item_ids)
+            .await
+            .map_err(collections_error)?;
+        Ok(usize::try_from(added).unwrap_or(usize::MAX))
+    }
+
+    async fn remove_collection_item_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<(), PluginError> {
+        self.collections()
+            .remove_item_in(txn, user, id, media_item_id)
+            .await
+            .map_err(collections_error)
+    }
+
+    async fn create_request_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        input: &RequestInput,
+    ) -> Result<RequestCreateResult, PluginError> {
+        let media_type = match input.media_type.as_str() {
+            "movie" => RequestMediaType::Movie,
+            "tv_show" => RequestMediaType::TvShow,
+            other => {
+                return Err(PluginError::invalid_request(format!(
+                    "unknown media type {other}"
+                )));
+            }
+        };
+        let req = CreateRequestInput {
+            media_type,
+            title: input.title.clone(),
+            original_title: None,
+            year: input.year,
+            tmdb_id: input.tmdb_id,
+            tvdb_id: input.tvdb_id,
+            imdb_id: None,
+            poster_path: None,
+            requester_notes: None,
+        };
+        match self.requests().create_request_in(txn, user, req).await {
+            Ok(view) => Ok(RequestCreateResult::Created(view.id)),
+            Err(e) => {
+                let msg = e.to_string();
+                if msg.contains("already requested") || msg.contains("duplicate") {
+                    Ok(RequestCreateResult::AlreadyRequested)
+                } else if msg.contains("already") {
+                    Ok(RequestCreateResult::AlreadyInLibrary)
+                } else {
+                    Err(requests_error(e))
+                }
+            }
+        }
+    }
+
+    async fn execute_media_add_in(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &Principal,
+        prepared: &PreparedAdd,
+    ) -> Result<MediaAddResult, PluginError> {
+        let defaults = &prepared.defaults;
+        let is_show = prepared.media_type == "tv_show";
+        let input = AddMediaInput {
+            media_type: prepared.media_type.clone(),
+            title: prepared.title.clone(),
+            original_title: prepared.original_title.clone(),
+            year: prepared.year,
+            tmdb_id: prepared.tmdb_id,
+            tvdb_id: prepared.tvdb_id,
+            imdb_id: prepared.imdb_id.clone(),
+            metadata_json: prepared.metadata_json.clone(),
+            metadata_source: is_show.then(|| prepared.metadata_source.clone()).flatten(),
+            monitored: defaults.monitored,
+            quality_profile_id: defaults.quality_profile_id,
+            library_path_id: defaults
+                .library_path_id
+                .as_deref()
+                .and_then(|id| Uuid::parse_str(id).ok()),
+            monitor_new_seasons: is_show.then(|| defaults.monitor_new_seasons().to_owned()),
+            episodes: Vec::new(),
+            actor_type: "user".to_owned(),
+            actor_id: user.user_id.to_string(),
+        };
+        match self.library().add_media_in(txn, input).await {
+            Ok(AddMediaOutcome::Created(media_item_id)) => {
+                if is_show {
+                    let jobs = self.jobs();
+                    if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch_in(
+                        txn,
+                        &jobs,
+                        media_item_id,
+                        Some(defaults.season_monitoring.as_str()),
+                        defaults.search_on_add,
+                    )
+                    .await
+                    {
+                        tracing::warn!(
+                            media_item_id = %media_item_id,
+                            %error,
+                            "media-add failed to enqueue EpisodeFetch; fetching episodes inline"
+                        );
+                        if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
+                            &self.metadata(),
+                            &self.library(),
+                            media_item_id,
+                            defaults.season_monitoring.as_str(),
+                        )
+                        .await
+                        {
+                            tracing::warn!(
+                                media_item_id = %media_item_id,
+                                error = %fetch_error,
+                                "media-add inline episode fetch failed"
+                            );
+                        }
+                        if defaults.search_on_add
+                            && let Err(error) = self
+                                .queue_movie_or_show_search_in(txn, media_item_id, true)
+                                .await
+                        {
+                            tracing::warn!(
+                                media_item_id = %media_item_id,
+                                %error,
+                                "media-add failed to queue the search on add"
+                            );
+                        }
+                    }
+                } else if defaults.search_on_add
+                    && let Err(error) = self
+                        .queue_movie_or_show_search_in(txn, media_item_id, false)
+                        .await
+                {
+                    tracing::warn!(
+                        media_item_id = %media_item_id,
+                        %error,
+                        "media-add failed to queue the search on add"
+                    );
+                }
+                Ok(MediaAddResult {
+                    media_item_id,
+                    already_in_library: false,
+                })
+            }
+            Ok(AddMediaOutcome::AlreadyInLibrary(media_item_id)) => {
+                let media_type = match prepared.media_type.as_str() {
+                    "tv_show" => Some(RequestMediaType::TvShow),
+                    "movie" => Some(RequestMediaType::Movie),
+                    _ => None,
+                };
+                if let Some(media_type) = media_type {
+                    self.requests()
+                        .auto_approve_matching_requests_in(
+                            txn,
+                            media_type,
+                            prepared.tmdb_id,
+                            prepared.tvdb_id,
+                            media_item_id,
+                            Some(user.user_id),
+                            None,
+                            None,
+                        )
+                        .await
+                        .map_err(requests_error)?;
+                }
+                Ok(MediaAddResult {
+                    media_item_id,
+                    already_in_library: true,
+                })
+            }
+            Err(AddMediaError::Validation(errors)) => {
+                let detail = errors
+                    .iter()
+                    .map(|e| format!("{} {}", e.field, e.message))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Err(PluginError::invalid_request(format!("media-add: {detail}")))
+            }
+            Err(AddMediaError::Library(error)) => Err(match error {
+                mydia_library::LibraryError::NotFound => PluginError::not_found(error.to_string()),
+                other => PluginError::internal(other.to_string()),
+            }),
+        }
+    }
+}
+
+impl DefaultHooks {
+    async fn queue_movie_or_show_search_in(
+        &self,
+        txn: &DatabaseTransaction,
+        media_item_id: Uuid,
+        is_show: bool,
+    ) -> Result<mydia_jobs::Inserted, mydia_jobs::JobsError> {
+        let id = media_item_id.to_string();
+        let job = if is_show {
+            mydia_indexers::jobs::TV_SHOW_SEARCH.new_job(serde_json::json!({
+                "mode": "show",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        } else {
+            mydia_indexers::jobs::MOVIE_SEARCH.new_job(serde_json::json!({
+                "mode": "specific",
+                "media_item_id": id,
+                "bypass_delay": true,
+            }))
+        };
+        self.jobs().insert_in(txn, job).await
     }
 }
 

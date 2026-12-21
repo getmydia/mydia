@@ -975,6 +975,14 @@ impl mydia_library::hooks::LibraryPathDirectory for SinglePath {
             })
             .collect())
     }
+
+    async fn roots_in(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>, String> {
+        self.roots(ids).await
+    }
 }
 
 #[async_trait]

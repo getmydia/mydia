@@ -5,10 +5,10 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_core::auth::{Principal, Role};
 use mydia_db::Db;
-use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    Set,
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    QueryFilter as _, QueryOrder as _, Set,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -706,6 +706,7 @@ impl PluginsService {
 
     async fn execute_op(
         &self,
+        txn: &DatabaseTransaction,
         op: &str,
         args: &Value,
         user: &Principal,
@@ -716,7 +717,10 @@ impl PluginsService {
         match op {
             "watch_state" => {
                 let content = parse_content(&map)?;
-                let prior = self.hooks.get_progress(user.user_id, content).await?;
+                let prior = self
+                    .hooks
+                    .get_progress_in(txn, user.user_id, content)
+                    .await?;
                 let position = map
                     .get("position_seconds")
                     .and_then(Value::as_i64)
@@ -728,7 +732,8 @@ impl PluginsService {
                 let watched = map.get("watched").and_then(Value::as_bool) == Some(true);
                 if position.is_some() {
                     self.hooks
-                        .save_progress(
+                        .save_progress_in(
+                            txn,
                             user.user_id,
                             content,
                             &ProgressWrite {
@@ -745,7 +750,7 @@ impl PluginsService {
                 } else if watched {
                     let status = self
                         .hooks
-                        .ensure_watched(user.user_id, content, None, origin)
+                        .ensure_watched_in(txn, user.user_id, content, None, origin)
                         .await?;
                     if status == WatchWriteStatus::NotFound {
                         return Err(PluginError::new(
@@ -756,7 +761,7 @@ impl PluginsService {
                 } else {
                     match self
                         .hooks
-                        .delete_progress(user.user_id, content, origin)
+                        .delete_progress_in(txn, user.user_id, content, origin)
                         .await
                     {
                         Ok(()) => {}
@@ -769,7 +774,10 @@ impl PluginsService {
                         }
                     }
                 }
-                let post = self.hooks.get_progress(user.user_id, content).await?;
+                let post = self
+                    .hooks
+                    .get_progress_in(txn, user.user_id, content)
+                    .await?;
                 Ok((
                     json!({"status": "changed"}),
                     Inverse::Map(json!({
@@ -783,13 +791,18 @@ impl PluginsService {
                     .get("media_item_id")
                     .and_then(parse_uuid)
                     .ok_or_else(|| PluginError::invalid_request("missing media_item_id"))?;
-                if self.hooks.visible_media_item(user, id).await?.is_none() {
+                if !self
+                    .hooks
+                    .visible_item_ids_in(txn, user, &[id])
+                    .await?
+                    .contains(&id)
+                {
                     return Err(PluginError::new(
                         PluginErrorType::Internal,
                         "could not add favorite",
                     ));
                 }
-                match self.hooks.add_favorite(user, id).await? {
+                match self.hooks.add_favorite_in(txn, user, id).await? {
                     FavoriteResult::AlreadyFavorited => {
                         Ok((json!({"status": "already-favorited"}), Inverse::Noop))
                     }
@@ -812,10 +825,10 @@ impl PluginsService {
                 {
                     return Err(PluginError::invalid_request("collection name is too long"));
                 }
-                let id = self.hooks.create_collection(user, &input).await?;
+                let id = self.hooks.create_collection_in(txn, user, &input).await?;
                 let after = self
                     .hooks
-                    .collection_state(user, id)
+                    .collection_state_in(txn, user, id)
                     .await?
                     .map(|state| snapshot_fields(&state, &["name", "description", "smart_rules"]))
                     .unwrap_or_else(|| {
@@ -835,7 +848,7 @@ impl PluginsService {
                     .get("id")
                     .and_then(parse_uuid)
                     .ok_or_else(|| PluginError::invalid_request("missing collection id"))?;
-                let current = self.owned_collection(user, id).await?;
+                let current = self.owned_collection_in(txn, user, id).await?;
                 let attrs = map
                     .get("attrs")
                     .and_then(Value::as_object)
@@ -844,10 +857,12 @@ impl PluginsService {
                 let keys: Vec<&str> = attrs.keys().map(String::as_str).collect();
                 let prior = snapshot_fields(&current, &keys);
                 let input = collection_input_from_args(&attrs);
-                self.hooks.update_collection(user, id, &input).await?;
+                self.hooks
+                    .update_collection_in(txn, user, id, &input)
+                    .await?;
                 let updated = self
                     .hooks
-                    .collection_state(user, id)
+                    .collection_state_in(txn, user, id)
                     .await?
                     .ok_or_else(|| {
                         PluginError::new(PluginErrorType::Internal, "collection disappeared")
@@ -863,24 +878,28 @@ impl PluginsService {
                     .get("id")
                     .and_then(parse_uuid)
                     .ok_or_else(|| PluginError::invalid_request("missing collection id"))?;
-                let current = self.owned_collection(user, id).await?;
+                let current = self.owned_collection_in(txn, user, id).await?;
                 if current.kind != "manual" {
                     return Err(PluginError::invalid_request(
                         "smart collections have no manual items",
                     ));
                 }
                 let ids = parse_id_list(map.get("media_item_ids"));
+                let visible_ids: std::collections::HashSet<Uuid> = self
+                    .hooks
+                    .visible_item_ids_in(txn, user, &ids)
+                    .await?
+                    .into_iter()
+                    .collect();
                 let mut visible = Vec::new();
                 for id in ids {
-                    if self.hooks.visible_media_item(user, id).await?.is_some()
-                        && !visible.contains(&id)
-                    {
+                    if visible_ids.contains(&id) && !visible.contains(&id) {
                         visible.push(id);
                     }
                 }
                 let present: std::collections::HashSet<Uuid> = self
                     .hooks
-                    .collection_item_ids(user, id)
+                    .collection_item_ids_in(txn, user, id)
                     .await?
                     .into_iter()
                     .collect();
@@ -891,7 +910,10 @@ impl PluginsService {
                 if added.is_empty() {
                     return Ok((json!({"added": 0}), Inverse::Noop));
                 }
-                let added_count = self.hooks.add_collection_items(user, id, &added).await?;
+                let added_count = self
+                    .hooks
+                    .add_collection_items_in(txn, user, id, &added)
+                    .await?;
                 Ok((
                     json!({"added": added_count}),
                     Inverse::Map(json!({
@@ -904,7 +926,7 @@ impl PluginsService {
                     .get("id")
                     .and_then(parse_uuid)
                     .ok_or_else(|| PluginError::invalid_request("missing collection id"))?;
-                let current = self.owned_collection(user, id).await?;
+                let current = self.owned_collection_in(txn, user, id).await?;
                 if current.kind != "manual" {
                     return Err(PluginError::invalid_request(
                         "smart collections have no manual items",
@@ -913,7 +935,7 @@ impl PluginsService {
                 let ids = parse_id_list(map.get("media_item_ids"));
                 let present: std::collections::HashSet<Uuid> = self
                     .hooks
-                    .collection_item_ids(user, id)
+                    .collection_item_ids_in(txn, user, id)
                     .await?
                     .into_iter()
                     .collect();
@@ -923,7 +945,9 @@ impl PluginsService {
                     return Ok((json!({"removed": 0}), Inverse::Noop));
                 }
                 for item in &removed {
-                    self.hooks.remove_collection_item(user, id, *item).await?;
+                    self.hooks
+                        .remove_collection_item_in(txn, user, id, *item)
+                        .await?;
                 }
                 Ok((
                     json!({"removed": removed.len()}),
@@ -957,7 +981,7 @@ impl PluginsService {
                         .and_then(Value::as_i64)
                         .and_then(|v| i32::try_from(v).ok()),
                 };
-                match self.hooks.create_request(user, &input).await? {
+                match self.hooks.create_request_in(txn, user, &input).await? {
                     RequestCreateResult::Created(id) => Ok((
                         json!({"request_id": id.to_string()}),
                         Inverse::Map(json!({"request_id": id.to_string()})),
@@ -977,7 +1001,7 @@ impl PluginsService {
                         "media_add must be prepared before it is executed",
                     )
                 })?;
-                match self.hooks.execute_media_add(user, prepared).await? {
+                match self.hooks.execute_media_add_in(txn, user, prepared).await? {
                     result if result.already_in_library => Ok((
                         json!({
                             "media_item_id": result.media_item_id.to_string(),
@@ -999,12 +1023,13 @@ impl PluginsService {
         }
     }
 
-    async fn owned_collection(
+    async fn owned_collection_in(
         &self,
+        txn: &DatabaseTransaction,
         user: &Principal,
         id: Uuid,
     ) -> Result<CollectionSnapshot, PluginError> {
-        let Some(state) = self.hooks.collection_state(user, id).await? else {
+        let Some(state) = self.hooks.collection_state_in(txn, user, id).await? else {
             return Err(PluginError::not_found(format!("collection {id} not found")));
         };
         if state.owner != user.user_id || state.is_system {
@@ -1024,34 +1049,45 @@ impl PluginsService {
     ) -> Result<Value, PluginError> {
         let prepared = self.prepare_op(op, args, user).await?;
         let origin = format!("plugin:{slug}");
-        // SIMPLIFIED(plugins): the write and its journal entry are not one
-        // database transaction across other slices' service APIs; a journal
-        // failure leaves the executed write in place and returns an error.
-        let (result, inverse) = self
-            .execute_op(op, args, user, &origin, prepared.as_ref())
-            .await?;
         let surface = surface_of(op)?;
-        match journal::record(
-            &self.db,
-            self.clock.as_ref(),
-            slug,
-            user.user_id,
-            op,
-            surface,
-            args,
-            &result,
-            inverse,
-            description,
-            batch_id,
-        )
-        .await
-        {
-            Ok(_) => Ok(result),
-            Err(_) => Err(PluginError::new(
-                PluginErrorType::Internal,
-                "could not record the write in the journal",
-            )),
-        }
+        let service = self.clone();
+        let slug = slug.to_owned();
+        let op = op.to_owned();
+        let user = user.clone();
+        let args = args.clone();
+        let description = description.to_owned();
+        let batch_id = batch_id.to_owned();
+        let now = UtcMicros::new(self.clock.now());
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    let (result, inverse) = service
+                        .execute_op(txn, &op, &args, &user, &origin, prepared.as_ref())
+                        .await?;
+                    journal::record_in(
+                        txn,
+                        now,
+                        &slug,
+                        user.user_id,
+                        &op,
+                        surface,
+                        &args,
+                        &result,
+                        inverse,
+                        &description,
+                        &batch_id,
+                    )
+                    .await
+                    .map_err(|_| {
+                        PluginError::new(
+                            PluginErrorType::Internal,
+                            "could not record the write in the journal",
+                        )
+                    })?;
+                    Ok::<Value, PluginError>(result)
+                })
+            })
+            .await
     }
 
     async fn park_pending(
