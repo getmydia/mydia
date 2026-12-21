@@ -471,6 +471,56 @@ impl Collections {
         Ok(added)
     }
 
+    /// `Collections.add_item/2` for an internal system add
+    /// (`ImportLists.maybe_add_to_target_collection/2`): append
+    /// `media_item_id` to manual collection `collection_id` at the end,
+    /// skipping an id already there, a smart collection and an unknown one.
+    /// Returns whether a row was added. No viewer check: the caller runs as
+    /// the system, as Elixir's import lists do.
+    pub async fn append_item(
+        &self,
+        collection_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, CollectionsError> {
+        let Some(row) = collections::Entity::find_by_id(DbUuid(collection_id))
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(false);
+        };
+        if row.r#type != "manual" {
+            return Ok(false);
+        }
+        let existing = collection_items::Entity::find()
+            .filter(collection_items::Column::CollectionId.eq(DbUuid(collection_id)))
+            .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .one(self.db.conn())
+            .await?;
+        if existing.is_some() {
+            return Ok(false);
+        }
+        let last: Option<i32> = collection_items::Entity::find()
+            .select_only()
+            .column(collection_items::Column::Position)
+            .filter(collection_items::Column::CollectionId.eq(DbUuid(collection_id)))
+            .order_by_desc(collection_items::Column::Position)
+            .limit(1)
+            .into_tuple()
+            .one(self.db.conn())
+            .await?;
+        let position = last.unwrap_or(-1).saturating_add(1);
+        collection_items::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            collection_id: Set(DbUuid(collection_id)),
+            media_item_id: Set(DbUuid(media_item_id)),
+            position: Set(position),
+            inserted_at: Set(UtcSeconds::new(self.clock.now())),
+        }
+        .insert(self.db.conn())
+        .await?;
+        Ok(true)
+    }
+
     /// `remove_item/2`: `ItemNotFound` when the item is not in it.
     pub async fn remove_item(
         &self,

@@ -1,48 +1,37 @@
 //! Real [`ImportListAddHook`] implementation for TMDB-backed items.
 //!
-//! Fetches full TMDB metadata through `mydia_metadata::Metadata`, adds the
-//! item and its TMDB episodes through [`mydia_library::Library::add_media`],
-//! stores the fetched content rating, stamps `seasons_refreshed_at` when every
-//! season loaded, and appends a created item to a manual target collection.
-//!
-//! `SIMPLIFIED(table:import_lists)`: the hook still fetches only TMDB metadata
-//! (not the richer TVDB enrichment Elixir resolves by default for TV
-//! libraries) and does not pick a franchise library when `library_path_id` is
-//! unset (its `Library` has no `LibraryPathDirectory` hook). The target
-//! collection is appended through `mydia_collections::entities` because the
-//! collections service has no internal add-by-id entry point; move that part
-//! to the Collections service once that public write API exists.
+//! Resolves TMDB metadata through the shared add resolution
+//! (`mydia_metadata::add::resolve_attrs`, Elixir's `Media.Add.resolve_attrs/4`),
+//! adds the item and its episodes through
+//! [`mydia_library::Library::add_media_trusting_library_path`], stores the
+//! fetched content rating, stamps `seasons_refreshed_at` when every season
+//! loaded, and appends a created item to a manual target collection through
+//! the collections service.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
-use mydia_collections::entities::{collection_items, collections};
+use mydia_collections::Collections;
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
-use mydia_db::types::{DbUuid, UtcSeconds};
-use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::add::{AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::ProviderEpisode;
+use mydia_metadata::add::{ResolveOptions, resolve_attrs};
 use mydia_metadata::content_rating::min_age;
-use mydia_metadata::{FetchOptions, MediaKind, Metadata, Ref, SeasonOptions};
-use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, Set,
-};
-use uuid::Uuid;
+use mydia_metadata::lookup::MetadataLookupImpl;
+use mydia_metadata::{MediaKind, Metadata, Ref, SeasonOptions};
 
 use crate::service::{ImportListAddContext, ImportListAddHook, ImportListAddOutcome};
 
 /// TMDB-backed implementation of [`ImportListAddHook`].
 pub struct TmdbImportListAddHook {
-    db: Db,
-    clock: Arc<dyn Clock>,
     metadata: Metadata,
     library: Library,
+    collections: Collections,
 }
 
 impl std::fmt::Debug for TmdbImportListAddHook {
@@ -55,59 +44,27 @@ impl std::fmt::Debug for TmdbImportListAddHook {
 impl TmdbImportListAddHook {
     /// Builds the hook with a metadata service sharing the given database,
     /// clock and config.
-    pub fn new(db: Db, clock: Arc<dyn Clock>, config: ConfigHandle, events: EventBus) -> Self {
-        let metadata = Metadata::new(db.clone(), clock.clone(), config);
-        let library = Library::new(db.clone(), clock.clone(), events);
+    pub fn new(
+        db: mydia_db::Db,
+        clock: Arc<dyn Clock>,
+        config: ConfigHandle,
+        events: EventBus,
+    ) -> Self {
+        let paths = mydia_settings::library_path_directory(
+            db.clone(),
+            config.clone(),
+            events.clone(),
+            clock.clone(),
+        );
+        let library = Library::from_parts(db.clone(), clock.clone(), events, &config)
+            .with_library_paths(paths);
+        let collections = Collections::new(db.clone(), clock.clone(), library.clone());
+        let metadata = Metadata::new(db, clock, config);
         Self {
-            db,
-            clock,
             metadata,
             library,
+            collections,
         }
-    }
-
-    async fn add_to_target_collection(
-        &self,
-        collection_id: Uuid,
-        media_item_id: Uuid,
-    ) -> Result<(), DbError> {
-        let Some(collection) = collections::Entity::find_by_id(DbUuid(collection_id))
-            .one(self.db.conn())
-            .await?
-        else {
-            return Ok(());
-        };
-        if collection.r#type != "manual" {
-            return Ok(());
-        }
-        let existing = collection_items::Entity::find()
-            .filter(collection_items::Column::CollectionId.eq(DbUuid(collection_id)))
-            .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_item_id)))
-            .one(self.db.conn())
-            .await?;
-        if existing.is_some() {
-            return Ok(());
-        }
-        let last: Option<i32> = collection_items::Entity::find()
-            .select_only()
-            .column(collection_items::Column::Position)
-            .filter(collection_items::Column::CollectionId.eq(DbUuid(collection_id)))
-            .order_by_desc(collection_items::Column::Position)
-            .limit(1)
-            .into_tuple()
-            .one(self.db.conn())
-            .await?;
-        let position = last.unwrap_or(-1).saturating_add(1);
-        collection_items::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            collection_id: Set(DbUuid(collection_id)),
-            media_item_id: Set(DbUuid(media_item_id)),
-            position: Set(position),
-            inserted_at: Set(UtcSeconds::new(self.clock.now())),
-        }
-        .insert(self.db.conn())
-        .await?;
-        Ok(())
     }
 }
 
@@ -126,30 +83,42 @@ impl ImportListAddHook for TmdbImportListAddHook {
             crate::domain::ImportListMediaType::TvShow => MediaKind::TvShow,
         };
         let reference = Ref::tmdb(i64::from(ctx.tmdb_id));
-        let metadata = self
-            .metadata
-            .fetch(
-                reference,
-                &FetchOptions {
-                    media_type: Some(kind),
-                    ..FetchOptions::default()
-                },
-            )
-            .await
-            .map_err(|err| {
-                tracing::warn!(
-                    tmdb_id = ctx.tmdb_id,
-                    %err,
-                    "Import list add failed to fetch TMDB metadata"
-                );
-                "Failed to fetch metadata".to_owned()
-            })?;
+        let lookup = MetadataLookupImpl::new(self.metadata.clone(), self.library.clone());
+        let resolved = resolve_attrs(
+            &lookup,
+            &self.library,
+            Some(reference),
+            kind,
+            &ResolveOptions {
+                library_path_id: ctx.library_path_id,
+                fetch_episodes: false,
+                lookup_franchise: true,
+            },
+        )
+        .await
+        .map_err(|err| {
+            tracing::warn!(
+                tmdb_id = ctx.tmdb_id,
+                %err,
+                "Import list add failed to fetch TMDB metadata"
+            );
+            "Failed to fetch metadata".to_owned()
+        })?;
 
+        let media_metadata = resolved.media_metadata();
         let (episodes_to_insert, season_fetch_failed) = if kind == MediaKind::TvShow {
             let mut to_insert: Vec<ProviderEpisode> = Vec::new();
             let mut seen = HashSet::new();
             let mut failed = false;
-            for season in metadata.seasons.clone().unwrap_or_default() {
+            let seasons = media_metadata
+                .as_ref()
+                .and_then(|meta| meta.seasons.clone())
+                .unwrap_or_default();
+            let original_language = media_metadata
+                .as_ref()
+                .and_then(|meta| meta.original_language.clone());
+            let primary = resolved.reference().unwrap_or(reference);
+            for season in seasons {
                 let Some(season_number) = season.season_number.and_then(|n| i32::try_from(n).ok())
                 else {
                     continue;
@@ -157,10 +126,11 @@ impl ImportListAddHook for TmdbImportListAddHook {
                 match self
                     .metadata
                     .fetch_season(
-                        reference,
+                        primary,
                         i64::from(season_number),
                         &SeasonOptions {
-                            original_language: metadata.original_language.clone(),
+                            tvdb_season_id: season.tvdb_season_id,
+                            original_language: original_language.clone(),
                             ..SeasonOptions::default()
                         },
                     )
@@ -214,25 +184,22 @@ impl ImportListAddHook for TmdbImportListAddHook {
             (Vec::new(), false)
         };
 
-        let title = metadata.title.clone().unwrap_or_else(|| ctx.title.clone());
-        let original_title = metadata.original_title.clone();
-        let year = metadata
-            .year
-            .or_else(|| year_from_date(metadata.release_date.as_deref()))
-            .or_else(|| year_from_date(metadata.first_air_date.as_deref()))
-            .or(ctx.year);
-        let imdb_id = metadata.imdb_id.clone().or_else(|| {
-            metadata
-                .external_ids
-                .as_ref()
-                .and_then(|ids| ids.imdb.clone())
-        });
-        let metadata_json = serde_json::to_string(&metadata).ok();
-        let monitored = ctx.monitored;
-        let metadata_source = match kind {
-            MediaKind::Movie => None,
-            MediaKind::TvShow => Some("tmdb".to_owned()),
+        let title = if resolved.metadata.title.trim().is_empty() {
+            ctx.title.clone()
+        } else {
+            resolved.metadata.title.clone()
         };
+        let original_title = resolved.metadata.original_title.clone();
+        let year = resolved.metadata.year.or(ctx.year);
+        let imdb_id = resolved
+            .metadata
+            .imdb_id
+            .clone()
+            .filter(|id| !id.is_empty());
+        let metadata_json = resolved.metadata_json().map(str::to_owned);
+        let content_rating = resolved.content_rating();
+        let monitored = ctx.monitored;
+        let metadata_source = resolved.metadata_source.clone();
         let monitor_new_seasons = match kind {
             MediaKind::Movie => None,
             MediaKind::TvShow => Some("all".to_owned()),
@@ -242,14 +209,14 @@ impl ImportListAddHook for TmdbImportListAddHook {
             title,
             original_title,
             year,
-            tmdb_id: Some(ctx.tmdb_id),
-            tvdb_id: None,
+            tmdb_id: resolved.tmdb_id,
+            tvdb_id: resolved.tvdb_id,
             imdb_id,
             metadata_json,
             metadata_source,
             monitored,
             quality_profile_id: ctx.quality_profile_id,
-            library_path_id: ctx.library_path_id,
+            library_path_id: resolved.library_path_id.or(ctx.library_path_id),
             monitor_new_seasons,
             episodes: episodes_to_insert,
             actor_type: "system".to_owned(),
@@ -264,10 +231,7 @@ impl ImportListAddHook for TmdbImportListAddHook {
             AddMediaOutcome::Created(id) => (id, true),
             AddMediaOutcome::AlreadyInLibrary(id) => (id, false),
         };
-        if let Some(rating) = metadata
-            .content_rating
-            .as_deref()
-            .filter(|r| !r.trim().is_empty())
+        if let Some(rating) = content_rating.as_deref().filter(|r| !r.trim().is_empty())
             && let Err(err) = self
                 .library
                 .set_content_rating(media_item_id, rating, min_age(Some(rating)))
@@ -293,7 +257,8 @@ impl ImportListAddHook for TmdbImportListAddHook {
         if created
             && let Some(collection_id) = ctx.target_collection_id
             && let Err(err) = self
-                .add_to_target_collection(collection_id, media_item_id)
+                .collections
+                .append_item(collection_id, media_item_id)
                 .await
         {
             tracing::warn!(
@@ -307,8 +272,4 @@ impl ImportListAddHook for TmdbImportListAddHook {
             created,
         })
     }
-}
-
-fn year_from_date(raw: Option<&str>) -> Option<i32> {
-    raw.and_then(|s| s.get(..4)).and_then(|y| y.parse().ok())
 }

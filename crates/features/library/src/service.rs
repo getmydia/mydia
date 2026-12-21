@@ -310,6 +310,30 @@ impl Library {
         self
     }
 
+    /// `Settings.derive_tv_metadata_source/0`: series/mixed libraries'
+    /// `tv_metadata_source` values, unique; none means `tvdb`, one value
+    /// wins, conflicting values mean `None`.
+    pub async fn derive_tv_metadata_source(&self) -> Option<String> {
+        let Some(paths) = &self.paths else {
+            return Some("tvdb".to_owned());
+        };
+        let Ok(list) = paths.list().await else {
+            return Some("tvdb".to_owned());
+        };
+        let mut sources: Vec<String> = list
+            .into_iter()
+            .filter(|p| matches!(p.r#type.as_str(), "series" | "mixed"))
+            .filter_map(|p| p.tv_metadata_source)
+            .collect();
+        sources.sort();
+        sources.dedup();
+        match sources.len() {
+            0 => Some("tvdb".to_owned()),
+            1 => sources.into_iter().next(),
+            _ => None,
+        }
+    }
+
     /// Reads generated media (hosted posters, trickplay files) under `base`
     /// instead of [`generated_media_base`].
     #[must_use]

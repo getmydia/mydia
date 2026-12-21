@@ -18,12 +18,26 @@ pub use library_paths::{
     DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathSyncStats, LibraryPathView,
     LibraryPaths, LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
 };
+
+/// The `LibraryPathDirectory` hook over [`LibraryPaths`] for a slice that
+/// builds its own `Library` before `Services` freeze (plugins, import lists).
+#[must_use]
+pub fn library_path_directory(
+    db: mydia_db::Db,
+    config: ConfigHandle,
+    events: mydia_events::EventBus,
+    clock: Arc<dyn mydia_core::clock::Clock>,
+) -> Arc<dyn LibraryPathDirectory> {
+    Arc::new(directory::Directory(LibraryPaths::new(
+        db, config, events, clock,
+    )))
+}
 pub use settings::{DEFAULT_LOCALE, LOCALES};
 
 use std::sync::Arc;
 
 use axum::Router;
-use mydia_config::SettingDef;
+use mydia_config::{ConfigHandle, SettingDef};
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 use mydia_library::hooks::LibraryPathDirectory;

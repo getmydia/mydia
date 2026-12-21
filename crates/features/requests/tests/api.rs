@@ -30,8 +30,8 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use mydia_library::entities::{episodes, media_items};
 use mydia_library::hooks::{
-    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderEpisode,
-    ProviderMetadata,
+    CandidateMatchOutcome, LibraryPathData, LibraryPathDirectory, MetadataFetchError,
+    MetadataLookup, ProviderEpisode, ProviderMetadata, ProviderSearchResult,
 };
 use mydia_library::scan::OutstandingCandidate;
 use mydia_requests::entities::media_requests;
@@ -173,10 +173,59 @@ impl RequestFulfillmentHook for StubFulfillment {
 
 struct StubMetadata {
     entries: HashMap<i64, String>,
+    /// `search_add` answers, keyed `"<provider>:<media_type>:<query>"`.
+    searches: HashMap<String, Vec<ProviderSearchResult>>,
     /// Counts `fetch_by_ref` calls.
     fetches: Arc<std::sync::atomic::AtomicUsize>,
     /// When set, `fetch_by_ref` waits for a permit before answering.
     gate: Option<Arc<tokio::sync::Semaphore>>,
+}
+
+struct TestPaths {
+    paths: Vec<LibraryPathData>,
+}
+
+fn test_path(id: Uuid, path: &str, kind: &str) -> LibraryPathData {
+    LibraryPathData {
+        id: id.to_string(),
+        path: path.to_owned(),
+        r#type: kind.to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: false,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: None,
+    }
+}
+
+#[async_trait]
+impl LibraryPathDirectory for TestPaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.paths.clone())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self.paths.iter().find(|path| path.id == id).cloned())
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(ids
+            .iter()
+            .filter_map(|id| {
+                self.paths
+                    .iter()
+                    .find(|path| path.id == id.to_string())
+                    .map(|path| (*id, path.path.clone()))
+            })
+            .collect())
+    }
+
+    async fn default_path(&self, _kind: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(None)
+    }
 }
 
 fn entry_i32(value: &Value, key: &str) -> Option<i32> {
@@ -289,6 +338,20 @@ impl MetadataLookup for StubMetadata {
     ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String> {
         Ok(HashMap::new())
     }
+
+    async fn search_add(
+        &self,
+        provider_type: &str,
+        media_type: &str,
+        query: &str,
+        _year: Option<i32>,
+    ) -> Result<Vec<ProviderSearchResult>, MetadataFetchError> {
+        Ok(self
+            .searches
+            .get(&format!("{provider_type}:{media_type}:{query}"))
+            .cloned()
+            .unwrap_or_default())
+    }
 }
 
 async fn exec_sql(db: &mydia_db::Db, statements: &[String]) {
@@ -328,13 +391,13 @@ impl TestApp {
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
     ) -> Self {
-        Self::build(backend, hook, entries, false, None).await
+        Self::build(backend, hook, entries, false, None, HashMap::new(), None).await
     }
 
     /// As [`Self::new_with_metadata`], with the job queue registered so an
     /// approval can enqueue `EpisodeFetch` and the search jobs.
     async fn new_with_jobs(backend: mydia_db::Backend, entries: HashMap<i64, String>) -> Self {
-        Self::build(backend, None, entries, true, None).await
+        Self::build(backend, None, entries, true, None, HashMap::new(), None).await
     }
 
     /// As [`Self::new_with_metadata`], with every metadata fetch held until a
@@ -344,16 +407,40 @@ impl TestApp {
         entries: HashMap<i64, String>,
     ) -> (Self, Arc<tokio::sync::Semaphore>) {
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
-        let app = Self::build(backend, None, entries, false, Some(gate.clone())).await;
+        let app = Self::build(
+            backend,
+            None,
+            entries,
+            false,
+            Some(gate.clone()),
+            HashMap::new(),
+            None,
+        )
+        .await;
         (app, gate)
     }
 
+    async fn new_with_search_and_paths(
+        backend: mydia_db::Backend,
+        entries: HashMap<i64, String>,
+        searches: HashMap<String, Vec<ProviderSearchResult>>,
+        paths: Option<Vec<LibraryPathData>>,
+    ) -> Self {
+        Self::build(backend, None, entries, false, None, searches, paths).await
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "test builder: hook, metadata, search, job and path variants"
+    )]
     async fn build(
         backend: mydia_db::Backend,
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
         entries: HashMap<i64, String>,
         with_jobs: bool,
         gate: Option<Arc<tokio::sync::Semaphore>>,
+        searches: HashMap<String, Vec<ProviderSearchResult>>,
+        paths: Option<Vec<LibraryPathData>>,
     ) -> Self {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db().clone();
@@ -383,10 +470,16 @@ impl TestApp {
         services
             .insert::<dyn MetadataLookup>(Arc::new(StubMetadata {
                 entries,
+                searches,
                 fetches: fetches.clone(),
                 gate,
             }))
             .unwrap();
+        if let Some(paths) = paths {
+            services
+                .insert::<dyn LibraryPathDirectory>(Arc::new(TestPaths { paths }))
+                .unwrap();
+        }
         if let Some(hook) = hook {
             services.insert::<dyn RequestFulfillmentHook>(hook).unwrap();
         }
@@ -1899,5 +1992,158 @@ async fn duplicate_checks_ignore_imdb_and_only_pending_requests_block() {
             )
             .await;
         assert_eq!(status, StatusCode::CREATED, "{backend:?}: {again}");
+    }
+}
+
+fn tvdb_search_hit(id: &str, title: &str, year: i32) -> ProviderSearchResult {
+    ProviderSearchResult {
+        provider_id: id.to_owned(),
+        provider: "tvdb".to_owned(),
+        media_type: "tv_show".to_owned(),
+        title: Some(title.to_owned()),
+        year: Some(year),
+        poster_path: None,
+    }
+}
+
+/// A TMDB show with no TVDB cross-reference resolves TVDB's metadata through
+/// the TVDB title/year search fallback when a request is approved.
+#[tokio::test]
+async fn approval_resolves_tvdb_metadata_by_title_search_for_a_tmdb_show() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            77_001_i64,
+            json!({ "title": "No Xref Show", "year": 2020 }).to_string(),
+        );
+        entries.insert(
+            99_001_i64,
+            json!({
+                "title": "TVDB Enriched Show",
+                "year": 2020,
+                "content_rating": "TV-14",
+                "poster_path": "/tvdb-enriched.jpg"
+            })
+            .to_string(),
+        );
+        let searches = HashMap::from([(
+            "tvdb:tv_show:No Xref Show".to_owned(),
+            vec![tvdb_search_hit("99001", "TVDB Enriched Show", 2020)],
+        )]);
+        let app = TestApp::new_with_search_and_paths(backend, entries, searches, None).await;
+
+        let item_id = submit_and_approve(&app, "tv_show", 77_001, json!({})).await;
+        let row = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .expect("fulfilled show");
+        assert_eq!(row.title, "TVDB Enriched Show", "{backend:?}");
+        assert_eq!(row.tmdb_id, Some(77_001), "{backend:?}");
+        assert_eq!(row.tvdb_id, Some(99_001), "{backend:?}");
+        assert_eq!(row.metadata_source.as_deref(), Some("tvdb"), "{backend:?}");
+        assert_eq!(row.content_rating_age, Some(14), "{backend:?}");
+    }
+}
+
+/// A movie approved with no library path lands in the library most of its
+/// TMDB collection already lives in.
+#[tokio::test]
+async fn approval_picks_franchise_library_for_a_movie_without_one() {
+    for backend in backends() {
+        let lp_id = Uuid::new_v4();
+        let sibling_id = Uuid::new_v4();
+        let mut entries = HashMap::new();
+        entries.insert(
+            77_002_i64,
+            json!({
+                "title": "Franchise Film",
+                "year": 2021,
+                "collection_id": 700,
+                "collection_name": "Franchise"
+            })
+            .to_string(),
+        );
+        let paths = vec![test_path(lp_id, "/movies", "movies")];
+        let app =
+            TestApp::new_with_search_and_paths(backend, entries, HashMap::new(), Some(paths)).await;
+        exec_sql(
+            app.test_db.db(),
+            &[
+                format!(
+                    "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                     VALUES ('{lp_id}', '/movies', 'movies', true, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+                ),
+                format!(
+                    "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata, monitored, library_path_id, category_override, metadata_source_pinned, inserted_at, updated_at) \
+                     VALUES ('{sibling_id}', 'movie', 'Sibling Film', 2020, 70001, '{{\"collection_id\":700}}', TRUE, '{lp_id}', FALSE, FALSE, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
+                ),
+            ],
+        )
+        .await;
+
+        let item_id = submit_and_approve(&app, "movie", 77_002, json!({})).await;
+        let row = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(app.test_db.db().conn())
+            .await
+            .unwrap()
+            .expect("fulfilled movie");
+        assert_eq!(row.title, "Franchise Film", "{backend:?}");
+        assert_eq!(row.library_path_id, Some(DbUuid(lp_id)), "{backend:?}");
+    }
+}
+
+/// The listing's poster backfill resolves a TMDB show with no TVDB
+/// cross-reference through TVDB's title search and stores TVDB's poster.
+#[tokio::test]
+async fn poster_backfill_resolves_tvdb_by_title_search_for_a_tmdb_show() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(
+            77_003_i64,
+            json!({
+                "title": "Poster Xref Show",
+                "year": 2020,
+                "poster_path": "/tmdb-poster.jpg"
+            })
+            .to_string(),
+        );
+        entries.insert(
+            99_003_i64,
+            json!({
+                "title": "Poster Xref Show",
+                "year": 2020,
+                "poster_path": "/tvdb-search-poster.jpg"
+            })
+            .to_string(),
+        );
+        let searches = HashMap::from([(
+            "tvdb:tv_show:Poster Xref Show".to_owned(),
+            vec![tvdb_search_hit("99003", "Poster Xref Show", 2020)],
+        )]);
+        let app = TestApp::new_with_search_and_paths(backend, entries, searches, None).await;
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("carol-token"),
+                Some(json!({
+                    "media_type": "tv_show",
+                    "title": "Poster Xref Show",
+                    "tmdb_id": 77_003
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+
+        let (status, _mine) = app
+            .call("GET", "/api/v1/requests/me", Some("carol-token"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{backend:?}");
+        assert_eq!(
+            wait_for_poster(&app, 77_003).await.as_deref(),
+            Some("/tvdb-search-poster.jpg"),
+            "{backend:?}"
+        );
     }
 }

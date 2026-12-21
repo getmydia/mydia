@@ -9,8 +9,8 @@ use chrono::NaiveDate;
 use mydia_core::auth::Restrictions;
 use mydia_library::Library;
 use mydia_library::hooks::{
-    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderEpisode,
-    ProviderMetadata, ProviderSearchResult,
+    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderCollection,
+    ProviderEpisode, ProviderMetadata, ProviderSearchResult,
 };
 use mydia_library::scan::OutstandingCandidate;
 
@@ -34,6 +34,39 @@ impl MetadataLookupImpl {
     pub fn new(metadata: Metadata, library: Library) -> Self {
         let batch = BatchMatcher::new(MetadataMatcher::new(metadata.clone(), library));
         Self { metadata, batch }
+    }
+
+    async fn season_episodes(
+        &self,
+        reference: Ref,
+        provider_type: &str,
+        provider_id: i64,
+        meta: &MediaMetadata,
+    ) -> Vec<ProviderEpisode> {
+        let original_language = meta.original_language.clone();
+        let mut episodes = Vec::new();
+        for (season_number, tvdb_season_id) in seasons_from_metadata(meta) {
+            let season_opts = SeasonOptions {
+                language: None,
+                tvdb_season_id,
+                original_language: original_language.clone(),
+            };
+            match self
+                .metadata
+                .fetch_season(reference, season_number, &season_opts)
+                .await
+            {
+                Ok(season) => episodes.extend(season_episodes(&season, season_number)),
+                Err(error) => tracing::warn!(
+                    provider = provider_type,
+                    provider_id,
+                    season = season_number,
+                    %error,
+                    "Failed to fetch season data"
+                ),
+            }
+        }
+        episodes
     }
 }
 
@@ -113,6 +146,52 @@ fn search_hit(result: SearchResult) -> ProviderSearchResult {
     }
 }
 
+#[allow(
+    clippy::similar_names,
+    reason = "TMDB and TVDB provider ids are distinct"
+)]
+fn provider_metadata(
+    meta: &MediaMetadata,
+    provider: Provider,
+    provider_id: i64,
+    kind: MediaKind,
+    episodes: Vec<ProviderEpisode>,
+) -> ProviderMetadata {
+    let external = meta.external_ids.as_ref();
+    let primary = parse_i32(provider_id);
+    let tmdb_id = match provider {
+        Provider::Tmdb => primary,
+        Provider::Tvdb => external.and_then(|e| e.tmdb).and_then(parse_i32),
+    };
+    let tvdb_id = match provider {
+        Provider::Tvdb => primary.or_else(|| external.and_then(|e| e.tvdb).and_then(parse_i32)),
+        Provider::Tmdb => external.and_then(|e| e.tvdb).and_then(parse_i32),
+    };
+    let imdb_id = meta
+        .imdb_id
+        .clone()
+        .or_else(|| external.and_then(|e| e.imdb.clone()))
+        .filter(|s| !s.is_empty());
+    let year = meta.year.or_else(|| {
+        year_from_date(meta.release_date.as_deref())
+            .or_else(|| year_from_date(meta.first_air_date.as_deref()))
+    });
+    let metadata_json = serde_json::to_string(meta).ok();
+    ProviderMetadata {
+        provider_type: provider.as_str().to_owned(),
+        provider_id,
+        media_type: kind.as_str().to_owned(),
+        title: meta.title.clone().unwrap_or_default(),
+        original_title: meta.original_title.clone(),
+        year,
+        tmdb_id,
+        tvdb_id,
+        imdb_id,
+        metadata_json,
+        episodes,
+    }
+}
+
 #[async_trait]
 impl MetadataLookup for MetadataLookupImpl {
     #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
@@ -150,66 +229,113 @@ impl MetadataLookup for MetadataLookupImpl {
             .fetch(reference, &opts)
             .await
             .map_err(map_error)?;
-
-        let mut episodes = Vec::new();
-        if fetch_episodes && kind == MediaKind::TvShow {
-            let original_language = meta.original_language.clone();
-            for (season_number, tvdb_season_id) in seasons_from_metadata(&meta) {
-                let season_opts = SeasonOptions {
-                    language: None,
-                    tvdb_season_id,
-                    original_language: original_language.clone(),
-                };
-                match self
-                    .metadata
-                    .fetch_season(reference, season_number, &season_opts)
-                    .await
-                {
-                    Ok(season) => episodes.extend(season_episodes(&season, season_number)),
-                    Err(error) => tracing::warn!(
-                        provider = provider_type,
-                        provider_id,
-                        season = season_number,
-                        %error,
-                        "Failed to fetch season data"
-                    ),
-                }
-            }
-        }
-
-        let external = meta.external_ids.as_ref();
-        let primary = parse_i32(provider_id);
-        let tmdb_id = match provider {
-            Provider::Tmdb => primary,
-            Provider::Tvdb => external.and_then(|e| e.tmdb).and_then(parse_i32),
+        let episodes = if fetch_episodes && kind == MediaKind::TvShow {
+            self.season_episodes(reference, provider_type, provider_id, &meta)
+                .await
+        } else {
+            Vec::new()
         };
-        let tvdb_id = match provider {
-            Provider::Tvdb => primary.or_else(|| external.and_then(|e| e.tvdb).and_then(parse_i32)),
-            Provider::Tmdb => external.and_then(|e| e.tvdb).and_then(parse_i32),
-        };
-        let imdb_id = meta
-            .imdb_id
-            .clone()
-            .or_else(|| external.and_then(|e| e.imdb.clone()))
-            .filter(|s| !s.is_empty());
-        let year = meta.year.or_else(|| {
-            year_from_date(meta.release_date.as_deref())
-                .or_else(|| year_from_date(meta.first_air_date.as_deref()))
-        });
-        let metadata_json = serde_json::to_string(&meta).ok();
-        Ok(ProviderMetadata {
-            provider_type: provider.as_str().to_owned(),
+        Ok(provider_metadata(
+            &meta,
+            provider,
             provider_id,
-            media_type: kind.as_str().to_owned(),
-            title: meta.title.clone().unwrap_or_default(),
-            original_title: meta.original_title.clone(),
-            year,
-            tmdb_id,
-            tvdb_id,
-            imdb_id,
-            metadata_json,
+            kind,
             episodes,
-        })
+        ))
+    }
+
+    async fn fetch_add_metadata(
+        &self,
+        provider_type: &str,
+        provider_id: i64,
+        media_type: &str,
+        fetch_episodes: bool,
+    ) -> Result<ProviderMetadata, MetadataFetchError> {
+        let provider = Provider::parse(provider_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown metadata provider {provider_type}"))
+        })?;
+        if provider_id <= 0 {
+            return Err(MetadataFetchError::Invalid(format!(
+                "invalid provider id {provider_id}"
+            )));
+        }
+        let kind = MediaKind::parse(media_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown media type {media_type}"))
+        })?;
+        let reference = Ref {
+            provider,
+            id: provider_id,
+        };
+        let opts = FetchOptions {
+            media_type: Some(kind),
+            ..FetchOptions::default()
+        };
+        let meta = self
+            .metadata
+            .fetch_by_ref(reference, &opts)
+            .await
+            .map_err(map_error)?;
+        let episodes = if fetch_episodes && kind == MediaKind::TvShow {
+            self.season_episodes(reference, provider_type, provider_id, &meta)
+                .await
+        } else {
+            Vec::new()
+        };
+        Ok(provider_metadata(
+            &meta,
+            provider,
+            provider_id,
+            kind,
+            episodes,
+        ))
+    }
+
+    async fn search_add(
+        &self,
+        provider_type: &str,
+        media_type: &str,
+        query: &str,
+        year: Option<i32>,
+    ) -> Result<Vec<ProviderSearchResult>, MetadataFetchError> {
+        let provider = Provider::parse(provider_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown metadata provider {provider_type}"))
+        })?;
+        let kind = MediaKind::parse(media_type).ok_or_else(|| {
+            MetadataFetchError::Invalid(format!("unknown media type {media_type}"))
+        })?;
+        let opts = SearchOptions {
+            media_type: Some(kind),
+            year,
+            provider: Some(provider),
+            ..SearchOptions::default()
+        };
+        let results = self
+            .metadata
+            .search_uncached(query, &opts)
+            .await
+            .map_err(map_error)?;
+        Ok(results.into_iter().map(search_hit).collect())
+    }
+
+    async fn collection_parts(
+        &self,
+        collection_id: i64,
+    ) -> Result<Option<ProviderCollection>, MetadataFetchError> {
+        let collection = self
+            .metadata
+            .fetch_collection(collection_id, None)
+            .await
+            .map_err(map_error)?;
+        let part_tmdb_ids = collection
+            .parts
+            .iter()
+            .filter_map(|part| part.provider_id.parse::<i32>().ok())
+            .filter(|id| *id > 0)
+            .collect();
+        Ok(Some(ProviderCollection {
+            name: collection.name,
+            part_tmdb_ids,
+        }))
     }
 
     async fn match_candidates(

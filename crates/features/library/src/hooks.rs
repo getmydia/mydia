@@ -534,6 +534,16 @@ pub struct ProviderEpisode {
     pub metadata_json: Option<String>,
 }
 
+/// A TMDB franchise's member ids and name, as
+/// [`MetadataLookup::collection_parts`] returns them for the add path's
+/// franchise-library vote (`FranchiseLibrary.library_for_collection/3`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderCollection {
+    pub name: Option<String>,
+    /// The TMDB ids of the collection's member movies.
+    pub part_tmdb_ids: Vec<i32>,
+}
+
 /// Full metadata returned by [`MetadataLookup::fetch_by_ref`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderMetadata {
@@ -607,6 +617,47 @@ pub trait MetadataLookup: Send + Sync {
         library_path: &LibraryPathData,
         candidates: &[OutstandingCandidate],
     ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String>;
+
+    /// `Metadata.fetch_by_ref/3` (uncached) for the add path
+    /// (`Media.Add.resolve_attrs/4`) and its poster lookup, with Elixir's
+    /// default `append_to_response`. `fetch_episodes` asks a TV show for its
+    /// seasons' episodes. Without an override it answers as
+    /// [`MetadataLookup::fetch_by_ref`] does.
+    async fn fetch_add_metadata(
+        &self,
+        provider_type: &str,
+        provider_id: i64,
+        media_type: &str,
+        fetch_episodes: bool,
+    ) -> Result<ProviderMetadata, MetadataFetchError> {
+        self.fetch_by_ref(provider_type, provider_id, media_type, fetch_episodes, None)
+            .await
+    }
+
+    /// `Metadata.search/3` for the add path's TVDB title-search fallback
+    /// (`Add.lookup_and_add_tvdb_id/2`). Without an override there is no
+    /// search.
+    async fn search_add(
+        &self,
+        _provider_type: &str,
+        _media_type: &str,
+        _query: &str,
+        _year: Option<i32>,
+    ) -> Result<Vec<ProviderSearchResult>, MetadataFetchError> {
+        Err(MetadataFetchError::Unavailable(
+            "metadata search unavailable".into(),
+        ))
+    }
+
+    /// `Metadata.fetch_collection/2`'s member movies, for the add path's
+    /// franchise-library pick (`FranchiseLibrary.library_for_collection/3`).
+    /// Without an override no collection parts are known.
+    async fn collection_parts(
+        &self,
+        _collection_id: i64,
+    ) -> Result<Option<ProviderCollection>, MetadataFetchError> {
+        Ok(None)
+    }
 
     /// `Metadata.search/3` plus `RemoteFilter.filter/3` (`FixMatch.search/6`):
     /// searches `provider_type` for `media_type`, retrying without `year`

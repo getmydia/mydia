@@ -1,5 +1,6 @@
 //! The `metadata` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod add;
 mod api;
 mod cache;
 pub mod content_rating;
@@ -35,6 +36,7 @@ use mydia_library::hooks::{CuratedLists, MediaNfoWriter, MetadataLookup};
 use mydia_library::scan::CandidateMatcher;
 use utoipa::OpenApi as _;
 
+pub use add::{ResolveError, ResolveOptions, ResolvedAttrs, resolve_attrs};
 pub use api::{DiscoverCategory, DiscoverItem, DiscoverPage, IgnoredTitle};
 pub use error::MetadataError;
 pub use ignores::IgnoreKey;
