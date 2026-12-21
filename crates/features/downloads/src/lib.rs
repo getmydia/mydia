@@ -14,6 +14,7 @@ mod activity;
 mod api;
 pub mod blacklist;
 pub mod built_in;
+mod client_adoption;
 pub mod client_configs;
 pub mod client_removal;
 pub mod clients;

@@ -305,11 +305,10 @@ fn enrich_torrent(
 }
 
 fn orphan_state(view: &DownloadView) -> bool {
-    view.import_failure_reason.as_deref() == Some("no_client")
-        || view.error_message.as_deref().is_some_and(|message| {
-            message.contains("is no longer configured in Mydia")
-                || message.contains("is disabled in Mydia")
-        })
+    crate::client_adoption::orphan_state(
+        view.import_failure_reason.as_deref(),
+        view.error_message.as_deref(),
+    )
 }
 
 fn find_claimant(
@@ -322,16 +321,10 @@ fn find_claimant(
         let ClientPoll::Reachable(torrents) = poll else {
             continue;
         };
-        if !client_types.get(name).is_some_and(|client_type| {
-            matches!(
-                client_type,
-                ClientType::Qbittorrent
-                    | ClientType::Transmission
-                    | ClientType::Rqbit
-                    | ClientType::Rtorrent
-                    | ClientType::Debrid
-            )
-        }) {
+        if !client_types
+            .get(name)
+            .is_some_and(|client_type| crate::client_adoption::adoptable(*client_type))
+        {
             continue;
         }
         if torrents.contains_key(client_id) {

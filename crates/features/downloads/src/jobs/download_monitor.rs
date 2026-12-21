@@ -1,13 +1,13 @@
 //! `Mydia.Jobs.DownloadMonitor`: polls clients, marks completions/failures,
-//! flags missing/stuck/stalled downloads, triggers imports, adopts untracked
-//! torrents matching the library, refreshes the external-torrent scan and
-//! finishes deferred client removal.
+//! flags missing/stuck/stalled downloads, triggers imports, adopts orphaned
+//! and untracked downloads, refreshes the external-torrent scan and finishes
+//! deferred client removal.
 //!
-//! `SIMPLIFIED(download_monitor)`: rqbit early import, client adoption writes,
-//! built-in client seeding/disk-space/VPN policies and some metadata healing
-//! are not ported yet. Core completion, failure, missing, stale-grab, stuck,
-//! stall, bad-content rejection, post-import junk sweep, auto-reject cap,
-//! untracked-torrent matching/adoption, the external-torrent scan and
+//! `SIMPLIFIED(job:Mydia.Jobs.DownloadMonitor)`: rqbit early import and
+//! built-in client seeding/disk-space/VPN policies are not ported yet. Core
+//! completion, failure, missing, stale-grab, stuck, stall, bad-content
+//! rejection, post-import junk sweep, auto-reject cap, orphan adoption and
+//! healing, untracked-torrent matching/adoption, the external-torrent scan and
 //! client-removal flows follow Elixir.
 
 use std::collections::{HashMap, HashSet};
@@ -267,6 +267,83 @@ impl DownloadMonitor {
                 json!({ "error_message": message }),
             )
             .await;
+    }
+
+    /// `DownloadMonitor.adopt_download/1`: persist an adoption proposed by the
+    /// read path, clearing orphan state when the row carries it.
+    async fn adopt_download(&self, view: &DownloadView) {
+        let Some(adopted_client) = view.adoptable_client.clone() else {
+            return;
+        };
+        let Ok(Some(row)) = self.downloads.get_download(view.id).await else {
+            return;
+        };
+        if row.removal_requested_at.is_some() {
+            return;
+        }
+        let clear_orphan = crate::client_adoption::orphan_state(
+            row.import_failure_reason.as_deref(),
+            row.error_message.as_deref(),
+        );
+        if !clear_orphan && row.download_client.as_deref() == Some(adopted_client.as_str()) {
+            return;
+        }
+        tracing::info!(
+            download_id = %view.id,
+            previous_client = ?row.download_client,
+            adopted_client = %adopted_client,
+            "Adopting download onto reconfigured client"
+        );
+        if let Err(error) = self
+            .downloads
+            .update_download(row, |active| {
+                active.download_client = Set(Some(adopted_client));
+                if clear_orphan {
+                    active.error_message = Set(None);
+                    active.import_failure_reason = Set(None);
+                    active.import_last_error = Set(None);
+                    active.import_failed_at = Set(None);
+                    active.import_next_retry_at = Set(None);
+                }
+            })
+            .await
+        {
+            tracing::warn!(
+                download_id = %view.id,
+                %error,
+                "Failed to adopt download onto new client"
+            );
+        }
+    }
+
+    /// `DownloadMonitor.tag_legacy_orphan/1`: backfill the grouping tag onto
+    /// orphans the previously released code marked, without replaying events.
+    async fn tag_legacy_orphan(&self, view: &DownloadView) {
+        tracing::info!(
+            download_id = %view.id,
+            client = ?view.download_client,
+            client_config_state = ?view.client_config_state,
+            "Tagging pre-existing orphaned download for grouping"
+        );
+        let Ok(Some(row)) = self.downloads.get_download(view.id).await else {
+            return;
+        };
+        if row.removal_requested_at.is_some() {
+            return;
+        }
+        if let Err(error) = self
+            .downloads
+            .update_download(row, |active| {
+                active.import_failure_reason = Set(Some("no_client".to_owned()));
+            })
+            .await
+        {
+            tracing::warn!(
+                download_id = %view.id,
+                %error,
+                "Failed to tag pre-existing orphaned download"
+            );
+        }
     }
 
     /// `DownloadMonitor.evaluate_content/1`: active downloads whose file list
@@ -823,6 +900,12 @@ impl Worker for DownloadMonitor {
             .collect();
         let views = self.downloads.record_observed_seed_time(views, now).await;
         let views = self.downloads.record_observed_upload(views, now).await;
+        for view in views.iter().filter(|view| view.adoptable_client.is_some()) {
+            self.adopt_download(view).await;
+        }
+        for view in views.iter().filter(|view| legacy_orphan(view)) {
+            self.tag_legacy_orphan(view).await;
+        }
         let completed: Vec<(Uuid, Option<String>)> = views
             .iter()
             .filter(|view| collect_completed(view))
@@ -950,6 +1033,16 @@ impl Worker for DownloadMonitor {
         self.maybe_schedule_fast_followup(has_active, job).await;
         Outcome::Ok
     }
+}
+
+fn legacy_orphan(view: &DownloadView) -> bool {
+    view.import_failure_reason.is_none()
+        && matches!(
+            view.client_config_state.as_deref(),
+            Some("removed" | "disabled")
+        )
+        && view.adoptable_client.is_none()
+        && crate::client_adoption::orphan_state(None, view.error_message.as_deref())
 }
 
 fn importable_path(path: &str) -> bool {
