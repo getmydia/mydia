@@ -15,6 +15,7 @@
 
 use crate::common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::TimeZone as _;
@@ -35,6 +36,7 @@ use mydia_indexers::ranking;
 use mydia_net::Client;
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::json;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 fn adapter(kind: &str, base: &str) -> AdapterConfig {
     let url = url::Url::parse(base).unwrap();
@@ -707,6 +709,148 @@ async fn cardigann_stored_definition_request_timeout_is_capped_at_thirty_seconds
     assert!(
         elapsed >= Duration::from_secs(30) && elapsed < Duration::from_secs(31),
         "the request must end at Elixir's 30 s receive cap, not the 100 s search timeout: {elapsed:?}"
+    );
+}
+
+fn cardigann_pages_yaml(base: &str) -> String {
+    format!(
+        r#"---
+id: pages
+name: pages
+description: test
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - {base}/
+caps:
+  categorymappings:
+    - {{id: "10", cat: "Movies/HD", desc: "HD"}}
+    - {{id: "20", cat: "TV/HD", desc: "TV HD"}}
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: 'page1'
+      response:
+        type: html
+    - path: 'page2'
+      response:
+        type: html
+    - path: 'page3'
+      response:
+        type: html
+  inputs:
+    q: "{{{{ .Keywords }}}}"
+  rows:
+    selector: "table tr.row"
+  fields:
+    category:
+      selector: td.cat
+    title:
+      selector: td.title
+    download:
+      selector: td.dl a
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seed
+"#
+    )
+}
+
+/// A tracker that answers page 1 and never answers page 2. The paging budget
+/// caps page 2's request at the time it has left, and page 1's rows come back
+/// when that runs out (`Adapter.Cardigann.@paging_budget_ms`,
+/// `SearchPages.collect/7`).
+#[tokio::test]
+async fn cardigann_paging_budget_caps_a_later_page_and_keeps_page_one() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requested = Arc::new(Mutex::new(Vec::<String>::new()));
+    let page_two = Arc::new(tokio::sync::Notify::new());
+    {
+        let requested = requested.clone();
+        let page_two = page_two.clone();
+        tokio::spawn(async move {
+            while let Ok((mut connection, _)) = listener.accept().await {
+                let requested = requested.clone();
+                let page_two = page_two.clone();
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !head.contains(&b'\n') {
+                        let Ok(read) = connection.read(&mut buf).await else {
+                            return;
+                        };
+                        if read == 0 {
+                            return;
+                        }
+                        head.extend_from_slice(&buf[..read]);
+                    }
+                    let text = String::from_utf8_lossy(&head).into_owned();
+                    let path = text
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap_or_default()
+                        .to_owned();
+                    requested.lock().unwrap().push(path.clone());
+                    if path.starts_with("/page1") {
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                             Connection: close\r\n\r\n{HTML_PAGE}",
+                            HTML_PAGE.len()
+                        );
+                        let _ = connection.write_all(response.as_bytes()).await;
+                        let _ = connection.shutdown().await;
+                    } else {
+                        page_two.notify_one();
+                        // The connection stays open without an answer, so only
+                        // the page's own timeout ends the wait.
+                        std::future::pending::<()>().await;
+                    }
+                });
+            }
+        });
+    }
+
+    let parsed =
+        cardigann::parse_definition(&cardigann_pages_yaml(&format!("http://{addr}"))).unwrap();
+    let config = CardigannConfig::new("pages", None);
+    let opts = SearchOptions::default();
+    let net = Client::direct();
+    let started = tokio::time::Instant::now();
+    // Time runs while page 1 is fetched, then pauses once page 2's request is in
+    // flight, so the page's capped timeout is the only thing that can end it.
+    let (outcome, ()) = tokio::join!(
+        search_defined(&net, &parsed, &config, "The Matrix", &opts),
+        async {
+            page_two.notified().await;
+            tokio::time::pause();
+        }
+    );
+    let elapsed = started.elapsed();
+    let outcome = outcome.unwrap();
+    let titles: Vec<&str> = outcome
+        .results
+        .iter()
+        .map(|result| result.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        vec!["The Matrix 1999 1080p BluRay x264", "Some Show S01E01 720p"]
+    );
+    // Page 2 spent the budget, so page 3 was never requested.
+    let requested = requested.lock().unwrap().clone();
+    assert_eq!(requested.len(), 2, "{requested:?}");
+    assert!(requested[0].starts_with("/page1"), "{requested:?}");
+    assert!(requested[1].starts_with("/page2"), "{requested:?}");
+    // Without the budget, page 2 would have held the search for the 30 s
+    // receive timeout cap.
+    assert!(
+        elapsed >= Duration::from_secs(14) && elapsed < Duration::from_secs(20),
+        "page 2 must be capped at the 15 s paging budget: {elapsed:?}"
     );
 }
 

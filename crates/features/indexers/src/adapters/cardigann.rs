@@ -59,6 +59,24 @@ pub fn request_timeout_ms(configured_ms: u64) -> u64 {
     configured_ms.clamp(1, RECEIVE_TIMEOUT_CAP_MS)
 }
 
+/// The time a multi-page search may spend on its later pages, measured from the
+/// search's start (`Adapter.Cardigann.@paging_budget_ms`). A search killed by
+/// its own deadline loses page 1's rows too, so a slow site returns the pages
+/// it has.
+pub const PAGING_BUDGET_MS: u64 = 15_000;
+
+/// `Adapter.Cardigann.paging_deadline/0`: when a search's later pages stop.
+fn paging_deadline() -> tokio::time::Instant {
+    tokio::time::Instant::now() + Duration::from_millis(PAGING_BUDGET_MS)
+}
+
+/// `SearchPages.remaining_ms/1`: the paging budget a page may still spend, or
+/// `None` once it is spent.
+fn remaining_paging_budget(deadline: tokio::time::Instant) -> Option<Duration> {
+    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+    (!remaining.is_zero()).then_some(remaining)
+}
+
 impl CardigannConfig {
     pub fn new(name: impl Into<String>, config: Option<Value>) -> Self {
         Self {
@@ -1047,6 +1065,17 @@ pub async fn search_defined(
     query: &str,
     opts: &SearchOptions,
 ) -> Result<SearchOutcome, IndexerError> {
+    search_defined_until(net, definition, config, query, opts, paging_deadline()).await
+}
+
+async fn search_defined_until(
+    net: &Client,
+    definition: &ParsedDefinition,
+    config: &CardigannConfig,
+    query: &str,
+    opts: &SearchOptions,
+    paging_deadline: tokio::time::Instant,
+) -> Result<SearchOutcome, IndexerError> {
     let categories = if opts.categories.is_empty() {
         Vec::new()
     } else {
@@ -1135,7 +1164,15 @@ pub async fn search_defined(
         .iter()
         .filter_map(|r| r.guid.clone().or_else(|| Some(r.download_url.clone())))
         .collect();
-    for path in paths.iter().skip(1) {
+    for (index, path) in paths.iter().enumerate().skip(1) {
+        let Some(remaining) = remaining_paging_budget(paging_deadline) else {
+            tracing::debug!(
+                definition = %definition.id,
+                page = index + 1,
+                "Cardigann paging budget spent, not requesting another page"
+            );
+            break;
+        };
         let ctx = build_context(
             definition,
             query,
@@ -1148,8 +1185,26 @@ pub async fn search_defined(
             &categories,
             Some(&used_base),
         );
-        let Ok(page) =
-            execute_on_candidates(net, definition, config, &pinned, path, &ctx, &used_base).await
+        // A page started just inside the budget must not hold the search for
+        // the engine's full receive timeout (`SearchPages.with_request_timeout/2`).
+        // SIMPLIFIED(integration:indexer:cardigann): Elixir also takes this
+        // page's `requestDelay` wait out of the budget and refuses a page whose
+        // wait outlasts it (`SearchRequest.throttled/2`). The throttle runs
+        // inside the request here, so a page can overrun by its own delay.
+        let page_config = CardigannConfig {
+            timeout_ms: u64::try_from(remaining.as_millis()).unwrap_or(u64::MAX),
+            ..config.clone()
+        };
+        let Ok(page) = execute_on_candidates(
+            net,
+            definition,
+            &page_config,
+            &pinned,
+            path,
+            &ctx,
+            &used_base,
+        )
+        .await
         else {
             break;
         };
@@ -1202,13 +1257,23 @@ async fn session_attempt(
     cookies: &[String],
     query: &str,
     opts: &SearchOptions,
+    paging_deadline: tokio::time::Instant,
 ) -> Result<SessionAttempt, IndexerError> {
     let mut attempt_config = config.clone();
     attempt_config.cookies = cookies.to_vec();
     let has_login = definition.login.is_some();
     let session_sent =
         !cookies.is_empty() && credentials_reach_first_candidate(definition, &attempt_config);
-    match search_defined(net, definition, &attempt_config, query, opts).await {
+    match search_defined_until(
+        net,
+        definition,
+        &attempt_config,
+        query,
+        opts,
+        paging_deadline,
+    )
+    .await
+    {
         Ok(outcome) if outcome.logged_out => Ok(SessionAttempt::LoggedOut),
         Ok(outcome) => Ok(SessionAttempt::Done(outcome)),
         Err(error) if logged_out_error(&error, has_login, session_sent) => {
@@ -1236,13 +1301,36 @@ pub async fn search_defined_with_session(
     opts: &SearchOptions,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<SearchOutcome, IndexerError> {
+    // The paging budget starts with the search, so logging in and a relogin
+    // retry spend it too (`Adapter.Cardigann.search/3`).
+    let paging_deadline = paging_deadline();
     let manager = SessionManager::new(db, net, now);
     let cookies = manager.user_config(definition, model).await?;
-    match session_attempt(net, definition, config, &cookies, query, opts).await? {
+    match session_attempt(
+        net,
+        definition,
+        config,
+        &cookies,
+        query,
+        opts,
+        paging_deadline,
+    )
+    .await?
+    {
         SessionAttempt::Done(outcome) => Ok(outcome),
         SessionAttempt::LoggedOut => {
             let fresh = manager.fresh_session(definition, model, &cookies).await?;
-            match session_attempt(net, definition, config, &fresh, query, opts).await? {
+            match session_attempt(
+                net,
+                definition,
+                config,
+                &fresh,
+                query,
+                opts,
+                paging_deadline,
+            )
+            .await?
+            {
                 SessionAttempt::Done(outcome) => Ok(outcome),
                 SessionAttempt::LoggedOut => Err(IndexerError::AuthenticationFailed(format!(
                     "Logged in, but {} still treats searches as logged out",
