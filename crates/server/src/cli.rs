@@ -1,10 +1,11 @@
 //! `mydia-cli` commands behind the binary's `user` and `plugin` subcommands
 //! (`Mix.Tasks.Mydia.User`, `Mix.Tasks.Mydia.Plugin` / `Mydia.Plugins.CLI`).
 //!
-//! Every command boots the database and configuration the same way the server
-//! does (migrations and the pre-migration backup included) without starting
-//! the HTTP server or the job engine, then uses the slices' public service
-//! APIs.
+//! Commands boot the database and configuration the same way the server does
+//! (migrations and the pre-migration backup included) without starting the
+//! HTTP server or the job engine, then use the slices' public service APIs.
+//! `plugin install` first reaches a running server's local admin channel and
+//! only boots offline when no server is up.
 
 use std::fmt;
 use std::io::{BufRead as _, Write as _};
@@ -24,6 +25,8 @@ use mydia_http::{Feature as _, ProvideCtx};
 use mydia_plugins::manifest::Manifest;
 use mydia_plugins::{Activation, PluginsFeature, PluginsService};
 use uuid::Uuid;
+
+use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
 
 const VALID_ROLES: &[&str] = &["admin", "user", "readonly", "guest"];
 
@@ -525,12 +528,9 @@ fn read_local(path: &Path, what: &str) -> Result<Vec<u8>, CliFailure> {
     })
 }
 
-// SIMPLIFIED(plugin:cli): Elixir's `mydia-cli plugin install` runs over `rpc`
-// on the live node, so the install lands in the running registry and its pool
-// starts without a restart. This installs offline against the database (no
-// running-server channel exists yet), so a running server only picks the
-// plugin up after a restart; a full port needs an authenticated local admin
-// endpoint (or socket) the CLI posts to when a server is up.
+// Installs through the running server's local admin channel when one is up,
+// so the plugin lands in the live registry without a restart; with no server
+// it boots the database and installs offline.
 async fn install_plugin(
     opts: &LoadOptions,
     wasm_path: &Path,
@@ -551,6 +551,31 @@ async fn install_plugin(
     let source_url = std::fs::canonicalize(wasm_path)
         .map(|path| format!("file://{}", path.display()))
         .ok();
+    let manifest_map = manifest.to_map();
+
+    match try_install(
+        opts,
+        manifest_map.clone(),
+        &wasm,
+        approve,
+        source_url.clone(),
+    )
+    .await
+    {
+        ChannelInstall::NotRunning => {}
+        ChannelInstall::Installed(ChannelResult::Active { slug, version }) => {
+            print_installed_active(&slug, &version);
+            return Ok(());
+        }
+        ChannelInstall::Installed(ChannelResult::Inactive) => {
+            print_installed_inactive();
+            return Ok(());
+        }
+        ChannelInstall::Failed(message) => {
+            err(format_args!("Error: {message}"));
+            return Err(CliFailure::Reported);
+        }
+    }
 
     let (db, config) = boot(opts).await?;
     let ctx = ProvideCtx {
@@ -568,20 +593,15 @@ async fn install_plugin(
         .get::<PluginsService>()
         .ok_or_else(|| CliFailure::Message("the plugin service is not available".to_owned()))?;
     match service
-        .install_sideload(manifest.to_map(), wasm, approve, source_url)
+        .install_sideload(manifest_map, wasm, approve, source_url)
         .await
     {
         Ok(Activation::Inactive | Activation::Disabled) => {
-            out(format_args!(
-                "Installed inactive. Approve its capabilities in Admin > Plugins."
-            ));
+            print_installed_inactive();
             Ok(())
         }
         Ok(Activation::Active(plugin)) => {
-            out(format_args!(
-                "Installed and activated {} {}.",
-                plugin.slug, plugin.version
-            ));
+            print_installed_active(&plugin.slug, &plugin.version);
             Ok(())
         }
         Err(error) => {
@@ -589,6 +609,16 @@ async fn install_plugin(
             Err(CliFailure::Reported)
         }
     }
+}
+
+fn print_installed_inactive() {
+    out(format_args!(
+        "Installed inactive. Approve its capabilities in Admin > Plugins."
+    ));
+}
+
+fn print_installed_active(slug: &str, version: &str) {
+    out(format_args!("Installed and activated {slug} {version}."));
 }
 
 #[cfg(test)]
