@@ -326,6 +326,27 @@ fn should_skip_season_refresh(
     diff < hours * 3600
 }
 
+/// The skipping branch of `EpisodeSync.refresh_episodes_for_tv_show/2`: a show
+/// inside its season-refresh threshold is not re-read, and the count it reports
+/// is the number of episodes it already has.
+async fn existing_episode_count(
+    library: &Library,
+    item: &media_items::Model,
+) -> Result<usize, String> {
+    tracing::info!(
+        "Skipping season refresh for {} - recently refreshed at {}",
+        item.title,
+        item.seasons_refreshed_at
+            .map(|at| at.get().to_rfc3339())
+            .unwrap_or_default()
+    );
+    library
+        .episodes_of(&system_admin(), item.id.0)
+        .await
+        .map(|episodes| episodes.len())
+        .map_err(|e| e.to_string())
+}
+
 /// `Mydia.Media.Refresh.resolve_provider/1`: resolves `(id, provider)` for a library item.
 pub fn resolve_provider(item: &media_items::Model) -> Option<(i64, Provider)> {
     match item.metadata_source.as_deref() {
@@ -1676,6 +1697,93 @@ impl EpisodeFetchWorker {
         self.jobs = Some(jobs);
         self
     }
+
+    /// The fetching branch of `EpisodeSync.refresh_episodes_for_tv_show/2`:
+    /// reads the show and every season it lists, upserts the episodes and
+    /// stamps `seasons_refreshed_at` when no season failed. Returns the number
+    /// of episodes fetched.
+    async fn fetch_and_store(
+        &self,
+        item: &media_items::Model,
+        provider: Provider,
+        provider_id: i64,
+    ) -> Result<usize, Outcome> {
+        let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+        // `EpisodeSync` fetches the show through uncached `Metadata.fetch_by_ref/3`.
+        let fetched = match self
+            .metadata
+            .fetch_by_ref(
+                Ref {
+                    provider,
+                    id: provider_id,
+                },
+                &FetchOptions {
+                    media_type: Some(MediaKind::TvShow),
+                    append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
+                    season_order,
+                    ..FetchOptions::default()
+                },
+            )
+            .await
+        {
+            Ok(m) => m,
+            Err(e) => return Err(Outcome::Error(e.to_string())),
+        };
+
+        // Every season the show lists is fetched, specials (season 0) included.
+        let season_nums: Vec<i32> = fetched
+            .seasons
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
+            .collect();
+
+        let fetched_episodes = if season_nums.is_empty() {
+            FetchedEpisodes {
+                episodes: Vec::new(),
+                failed_seasons: 0,
+            }
+        } else {
+            match fetch_show_episodes(
+                &self.metadata,
+                provider,
+                provider_id,
+                &season_nums,
+                season_order,
+                fetched.seasons.as_deref(),
+                fetched.original_language.as_deref(),
+            )
+            .await
+            {
+                Ok(fetched) => fetched,
+                Err(e) => return Err(Outcome::Error(e)),
+            }
+        };
+
+        if let Err(error) = self
+            .library
+            .upsert_episodes(item.id.0, &fetched_episodes.episodes)
+            .await
+        {
+            return Err(Outcome::Error(error.to_string()));
+        }
+        // `EpisodeSync.refresh_episodes_for_tv_show/2`: a partial pass leaves
+        // `seasons_refreshed_at` unstamped so the next refresh re-fetches the
+        // seasons that failed.
+        if fetched_episodes.failed_seasons == 0 {
+            if let Err(error) = self.library.mark_seasons_refreshed(item.id.0).await {
+                return Err(Outcome::Error(error.to_string()));
+            }
+        } else {
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                failed_seasons = fetched_episodes.failed_seasons,
+                "Not stamping seasons_refreshed_at: failed seasons"
+            );
+        }
+        Ok(fetched_episodes.episodes.len())
+    }
 }
 
 #[mydia_jobs::async_trait]
@@ -1726,81 +1834,17 @@ impl Worker for EpisodeFetchWorker {
             provider = Provider::Tvdb;
         }
 
-        let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
-        // `EpisodeSync` fetches the show through uncached `Metadata.fetch_by_ref/3`.
-        let fetched = match self
-            .metadata
-            .fetch_by_ref(
-                Ref {
-                    provider,
-                    id: provider_id,
-                },
-                &FetchOptions {
-                    media_type: Some(MediaKind::TvShow),
-                    append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
-                    season_order,
-                    ..FetchOptions::default()
-                },
-            )
-            .await
-        {
-            Ok(m) => m,
-            Err(e) => return Outcome::Error(e.to_string()),
-        };
-
-        // Every season the show lists is fetched, specials (season 0) included.
-        let season_nums: Vec<i32> = fetched
-            .seasons
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .filter_map(|s| s.season_number.and_then(|n| i32::try_from(n).ok()))
-            .collect();
-
-        let fetched_episodes = if season_nums.is_empty() {
-            FetchedEpisodes {
-                episodes: Vec::new(),
-                failed_seasons: 0,
+        let count = if should_skip_season_refresh(&self.metadata, &item, self.metadata.now()) {
+            match existing_episode_count(&self.library, &item).await {
+                Ok(count) => count,
+                Err(error) => return Outcome::Error(error),
             }
         } else {
-            match fetch_show_episodes(
-                &self.metadata,
-                provider,
-                provider_id,
-                &season_nums,
-                season_order,
-                fetched.seasons.as_deref(),
-                fetched.original_language.as_deref(),
-            )
-            .await
-            {
-                Ok(fetched) => fetched,
-                Err(e) => return Outcome::Error(e),
+            match self.fetch_and_store(&item, provider, provider_id).await {
+                Ok(count) => count,
+                Err(outcome) => return outcome,
             }
         };
-        let count = fetched_episodes.episodes.len();
-
-        if let Err(error) = self
-            .library
-            .upsert_episodes(item.id.0, &fetched_episodes.episodes)
-            .await
-        {
-            return Outcome::Error(error.to_string());
-        }
-        // `EpisodeSync.refresh_episodes_for_tv_show/2`: a partial pass leaves
-        // `seasons_refreshed_at` unstamped so the next refresh re-fetches the
-        // seasons that failed.
-        if fetched_episodes.failed_seasons == 0 {
-            if let Err(error) = self.library.mark_seasons_refreshed(item.id.0).await {
-                return Outcome::Error(error.to_string());
-            }
-        } else {
-            tracing::warn!(
-                media_item_id = %item.id.0,
-                failed_seasons = fetched_episodes.failed_seasons,
-                "Not stamping seasons_refreshed_at: failed seasons"
-            );
-        }
 
         let season_monitoring = job
             .args
@@ -2030,7 +2074,10 @@ pub fn cron() -> Vec<CronEntry> {
 }
 
 /// `Media.fetch_episodes_for_new_show/2`: the inline episode fetch `library_api`
-/// runs when enqueueing `EpisodeFetch` fails. Fetches the show's seasons,
+/// runs when enqueueing `EpisodeFetch` fails. A show inside its season-refresh
+/// threshold is not re-read: it reports its existing episode count, as
+/// Elixir's unforced `EpisodeSync.refresh_episodes_for_tv_show/2`. Otherwise
+/// fetches the show's seasons,
 /// persists them, applies the initial season monitoring, stamps
 /// `seasons_refreshed_at` and publishes no activity record, as Elixir's
 /// inline path emits none.
@@ -2060,6 +2107,14 @@ pub async fn fetch_episodes_inline(
         Some((tvdb_id, Provider::Tvdb)) => (tvdb_id, Provider::Tvdb),
         _ => (provider_id, provider),
     };
+    if should_skip_season_refresh(metadata, &item, metadata.now()) {
+        let count = existing_episode_count(library, &item).await?;
+        library
+            .apply_initial_season_monitoring(item.id.0, season_monitoring)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(count);
+    }
     let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
     // `Media.fetch_episodes_for_new_show/2` runs `EpisodeSync`, which uses
     // uncached `Metadata.fetch_by_ref/3`.

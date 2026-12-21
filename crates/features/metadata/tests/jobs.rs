@@ -28,7 +28,7 @@ use mydia_metadata::jobs::{
     CONTENT_RATING_FETCH, ContentRatingAgeBackfillWorker, ContentRatingFetchWorker, EPISODE_FETCH,
     EpisodeFetchWorker, METADATA_BACKFILL, METADATA_REFRESH, MetadataBackfillWorker,
     MetadataRefreshWorker, due_airing_seasons, enqueue_episode_fetch, episode_fetch_pending,
-    placeholder,
+    fetch_episodes_inline, placeholder,
 };
 use mydia_metadata::{
     FetchOptions, MediaKind, MetadataFeature, Ref, SeasonOptions, default_append_to_response,
@@ -1402,6 +1402,120 @@ async fn episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pend
             }
         }
         assert!(saw_refreshed);
+    }
+}
+
+/// A show `refreshed_hours_ago` with `status` (`None`: no metadata, so airing),
+/// holding one episode, for the season-refresh throttle tests.
+async fn throttled_show(env: &Env, status: Option<&str>, refreshed_hours_ago: i64) -> Uuid {
+    let show_id = Uuid::new_v4();
+    let refreshed = (now() - Duration::hours(refreshed_hours_ago)).format("%Y-%m-%dT%H:%M:%SZ");
+    let metadata = status.map_or_else(
+        || "NULL".to_owned(),
+        |s| format!("'{{\"status\":\"{s}\"}}'"),
+    );
+    env.sql(&[
+        format!(
+            "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, metadata, seasons_refreshed_at, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', {metadata}, '{refreshed}', TRUE, '{TS}', '{TS}')"
+        ),
+        format!(
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, inserted_at, updated_at) \
+             VALUES ('{}', '{show_id}', 1, 1, 'Existing', '{TS}', '{TS}')",
+            Uuid::new_v4()
+        ),
+    ])
+    .await;
+    show_id
+}
+
+/// The throttle cases: (show status, hours since `seasons_refreshed_at`,
+/// skipped). `EpisodeSync.should_skip_season_refresh?/1` uses 24 h for an
+/// airing show and 168 h for an ended (or cancelled) one.
+const THROTTLE_CASES: [(Option<&str>, i64, bool); 6] = [
+    (None, 23, true),
+    (None, 25, false),
+    (Some("Returning Series"), 23, true),
+    (Some("Ended"), 167, true),
+    (Some("Ended"), 169, false),
+    (Some("Canceled"), 100, true),
+];
+
+/// `EpisodeFetch` → `Media.fetch_episodes_for_new_show/2` →
+/// `EpisodeSync.refresh_episodes_for_tv_show/2` without `force: true`: a show
+/// inside its refresh threshold is not re-read, and the job reports the
+/// episodes it already has.
+#[tokio::test]
+async fn episode_fetch_skips_a_show_inside_its_season_refresh_threshold() {
+    for backend in backends() {
+        for (status, hours, skipped) in THROTTLE_CASES {
+            let env = Env::new(backend).await;
+            let show_id = throttled_show(&env, status, hours).await;
+            let mut rx = env.state.events.subscribe_all();
+            let worker =
+                EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+            let outcome = worker
+                .perform(&dummy_job(
+                    EPISODE_FETCH.name,
+                    json!({"media_item_id": show_id.to_string()}),
+                    json!({}),
+                ))
+                .await;
+            let case = format!("{backend:?} {status:?} {hours}h");
+            assert_eq!(outcome, Outcome::Ok, "{case}");
+
+            let show_hits = env.relay.hits("/tvdb/series/81189/extended").len();
+            let season_hits = env.relay.hits("/tvdb/seasons/30272/extended").len();
+            let episodes = env
+                .library()
+                .show_episodes(&[show_id])
+                .await
+                .unwrap()
+                .remove(&show_id)
+                .unwrap_or_default();
+            let mut count = None;
+            while let Ok(evt) = rx.try_recv() {
+                if evt.topic == "activity.record"
+                    && evt.payload["kind"] == "media_item.episodes_refreshed"
+                {
+                    count = evt.payload["metadata"]["episode_count"].as_u64();
+                }
+            }
+            if skipped {
+                assert_eq!((show_hits, season_hits), (0, 0), "{case}");
+                assert_eq!(episodes.len(), 1, "{case}");
+                assert_eq!(count, Some(1), "{case}: existing episode count");
+            } else {
+                assert_eq!((show_hits, season_hits), (1, 1), "{case}");
+                assert_eq!(episodes.len(), 3, "{case}");
+                assert_eq!(count, Some(3), "{case}: fetched episode count");
+            }
+        }
+    }
+}
+
+/// `Media.fetch_episodes_for_new_show/2` run inline: the same throttle, and
+/// the count it returns is the existing episodes' when skipped.
+#[tokio::test]
+async fn fetch_episodes_inline_skips_a_show_inside_its_season_refresh_threshold() {
+    for backend in backends() {
+        for (status, hours, skipped) in THROTTLE_CASES {
+            let env = Env::new(backend).await;
+            let show_id = throttled_show(&env, status, hours).await;
+            let count = fetch_episodes_inline(&env.metadata(), &env.library(), show_id, "all")
+                .await
+                .unwrap();
+            let case = format!("{backend:?} {status:?} {hours}h");
+            let show_hits = env.relay.hits("/tvdb/series/81189/extended").len();
+            let season_hits = env.relay.hits("/tvdb/seasons/30272/extended").len();
+            if skipped {
+                assert_eq!(count, 1, "{case}");
+                assert_eq!((show_hits, season_hits), (0, 0), "{case}");
+            } else {
+                assert_eq!(count, 3, "{case}");
+                assert_eq!((show_hits, season_hits), (1, 1), "{case}");
+            }
+        }
     }
 }
 

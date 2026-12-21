@@ -17,9 +17,13 @@ notes = "SettingDef registered (`AUTO_SEARCH_ON_ADD`, bool, default true); read 
 
 [[entry]]
 id = "config:media.completed_show_refresh_threshold_hours"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (int, default 168); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an ended show (status ended/canceled/cancelled) before its episodes are re-read. The threshold behaviour has no dedicated test yet, so the entry stays `ported`."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-metadata::integration::jobs::episode_fetch_skips_a_show_inside_its_season_refresh_threshold",
+    "mydia-metadata::integration::jobs::fetch_episodes_inline_skips_a_show_inside_its_season_refresh_threshold",
+]
+notes = "SettingDef registered (int, default 168); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an ended show (status ended/canceled/cancelled) before its episodes are re-read, in `MetadataRefresh`, `EpisodeFetch` and the inline `fetch_episodes_inline`."
 
 [[entry]]
 id = "config:media.default_season_monitoring"
@@ -77,9 +81,13 @@ notes = "Overlay key in the media section (not direct lookup): no default, env `
 
 [[entry]]
 id = "config:media.season_refresh_threshold_hours"
-status = "ported"
-evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
-notes = "SettingDef registered (int, default 24); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an airing show before its episodes are re-read. The threshold behaviour has no dedicated test yet, so the entry stays `ported`."
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-metadata::integration::jobs::episode_fetch_skips_a_show_inside_its_season_refresh_threshold",
+    "mydia-metadata::integration::jobs::fetch_episodes_inline_skips_a_show_inside_its_season_refresh_threshold",
+]
+notes = "SettingDef registered (int, default 24); read by metadata's `EpisodeSync.should_skip_season_refresh` (`EpisodeSync.should_skip_season_refresh?/1`) as the window for an airing show before its episodes are re-read, in `MetadataRefresh`, `EpisodeFetch` and the inline `fetch_episodes_inline`."
 
 [[entry]]
 id = "config:media.trash_retention_days"
