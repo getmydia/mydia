@@ -2,11 +2,11 @@
 //! the re-match destination rules (`Mydia.Library.TargetResolver` +
 //! `MediaFile.library_type_compatible?/3`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mydia_db::dialect::json_text;
 use mydia_db::types::DbUuid;
-use sea_orm::sea_query::{Expr, ExprTrait as _};
+use sea_orm::sea_query::{Condition, Expr, ExprTrait as _};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
 
@@ -101,6 +101,67 @@ impl Library {
             .one(self.db.conn())
             .await?;
         Ok(found.is_some())
+    }
+
+    /// `DownloadImports.imported_torrent_pairs/1`: the subset of the given
+    /// `(download_client, download_client_id)` pairs that any media file
+    /// carries as provenance, in chunks of 100 pairs per query.
+    pub async fn imported_torrent_pairs(
+        &self,
+        pairs: &[(String, String)],
+    ) -> Result<HashSet<(String, String)>, LibraryError> {
+        let backend = self.db.backend();
+        let metadata = || Expr::col((media_files::Entity, media_files::Column::Metadata));
+        let mut unique: Vec<&(String, String)> = Vec::with_capacity(pairs.len());
+        let mut seen: HashSet<&(String, String)> = HashSet::with_capacity(pairs.len());
+        for pair in pairs {
+            if seen.insert(pair) {
+                unique.push(pair);
+            }
+        }
+        let mut found = HashSet::new();
+        for chunk in unique.chunks(100) {
+            let wanted: HashSet<&(String, String)> = chunk.iter().copied().collect();
+            let mut condition = Condition::any();
+            for (client_name, client_id) in chunk {
+                condition = condition.add(
+                    json_text(backend, metadata(), &["download_client"])
+                        .eq(client_name.as_str())
+                        .and(
+                            json_text(backend, metadata(), &["download_client_id"])
+                                .eq(client_id.as_str()),
+                        ),
+                );
+            }
+            let rows: Vec<Option<String>> = media_files::Entity::find()
+                .select_only()
+                .column(media_files::Column::Metadata)
+                .filter(condition)
+                .into_tuple()
+                .all(self.db.conn())
+                .await?;
+            for raw in rows.into_iter().flatten() {
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                    continue;
+                };
+                let pair = (
+                    value
+                        .get("download_client")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    value
+                        .get("download_client_id")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                );
+                if wanted.contains(&pair) {
+                    found.insert(pair);
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// `DownloadImports.list_media_files_for_download/1`: the untrashed

@@ -73,6 +73,16 @@ pub struct TorrentMatch {
     pub match_reason: String,
 }
 
+/// One of the top library candidates for a release
+/// (`TorrentMatcher.find_top_candidates_in/3`'s suggestion map).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CandidateSuggestion {
+    pub media_item_id: Uuid,
+    pub title: String,
+    pub confidence: f64,
+    pub match_reason: String,
+}
+
 /// `TorrentMatcher.find_match/2` options.
 #[derive(Debug, Clone, Copy)]
 pub struct MatchOptions {
@@ -137,6 +147,52 @@ pub fn find_match_in(
         InfoKind::TvSeason => find_tv_season_match(&pool.tv_shows, info, opts),
         InfoKind::Unknown => Err(MatchError::NoMatchFound),
     }
+}
+
+/// `TorrentMatcher.find_top_candidates_in/3`: the highest-scoring library
+/// candidates for a release, without a confidence threshold. Unknown-type
+/// releases score both pools by title similarity.
+#[must_use]
+pub fn find_top_candidates_in(
+    pool: &CandidatePool,
+    info: &ParsedFileInfo,
+    max_results: usize,
+) -> Vec<CandidateSuggestion> {
+    let scored: Vec<(&MatchCandidate, f64)> = match info_kind(info) {
+        InfoKind::Movie => pool
+            .movies
+            .iter()
+            .map(|movie| (movie, calculate_movie_confidence(movie, info)))
+            .collect(),
+        InfoKind::Tv | InfoKind::TvSeason => pool
+            .tv_shows
+            .iter()
+            .map(|show| (show, calculate_tv_show_confidence(show, info)))
+            .collect(),
+        InfoKind::Unknown => pool
+            .movies
+            .iter()
+            .chain(pool.tv_shows.iter())
+            .map(|item| (item, calculate_tv_show_confidence(item, info)))
+            .collect(),
+    };
+    let mut suggestions: Vec<CandidateSuggestion> = scored
+        .into_iter()
+        .map(|(item, confidence)| CandidateSuggestion {
+            media_item_id: item.id,
+            title: item.title.clone(),
+            confidence: (confidence * 1000.0).round() / 1000.0,
+            match_reason: format!("Title similarity: {:.1}%", confidence * 100.0),
+        })
+        .filter(|suggestion| suggestion.confidence > SUGGESTION_FLOOR)
+        .collect();
+    suggestions.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(Ordering::Equal)
+    });
+    suggestions.truncate(max_results);
+    suggestions
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

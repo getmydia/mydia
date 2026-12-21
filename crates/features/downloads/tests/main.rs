@@ -23,6 +23,9 @@ mod debrid;
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "external_torrents.rs"]
+mod external_torrents;
+
 #[path = "grab.rs"]
 mod grab;
 

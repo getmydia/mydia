@@ -153,8 +153,9 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::external_torrents::external_scan_applies_the_external_torrents_setting",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name). Consumed by ExternalPolicy for untracked-torrent adoption and the monitor's external-torrent scan: the mode (with `auto` resolved against configured categories and category-capable client types) decides whether a foreign torrent lands in `needs_matching` or `external` with `excluded_by_policy`, scoring suggestions except for `ignore`."
 
 [[entry]]
 id = "config:download_clients.host"
@@ -453,8 +454,11 @@ evidence = [
     "mydia-downloads::integration::monitor::download_monitor_sweeps_completed_junk_downloads",
     "mydia-downloads::integration::untracked::download_monitor_adopts_untracked_torrents_and_records_activity",
     "mydia-downloads::integration::untracked::download_monitor_ignores_untracked_torrent_below_adoption_confidence",
+    "mydia-downloads::integration::external_torrents::download_monitor_refreshes_external_torrents_scan",
+    "mydia-downloads::integration::external_torrents::external_scan_applies_the_external_torrents_setting",
+    "mydia-downloads::integration::external_torrents::external_scan_records_failed_clients",
 ]
-notes = "SIMPLIFIED(download_monitor): rqbit early import, external-torrent scan, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
+notes = "SIMPLIFIED(download_monitor): rqbit early import, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), the external-torrent scan after adoption (ExternalTorrents + Classifier: every enabled qbittorrent/transmission/rqbit client including `ignore`, tracked-row and batched Library::imported_torrent_pairs subtraction, ExternalPolicy decisions, ReleaseIntake parse and TorrentMatcher::find_top_candidates_in suggestions, cached on `Downloads` for the views, failed clients named; Elixir's PubSub scan-updated broadcast and ExternalTorrents.remove/2 belong with the external-torrents views), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"

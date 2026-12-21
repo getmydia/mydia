@@ -1,13 +1,14 @@
 //! `Mydia.Jobs.DownloadMonitor`: polls clients, marks completions/failures,
 //! flags missing/stuck/stalled downloads, triggers imports, adopts untracked
-//! torrents matching the library and finishes deferred client removal.
+//! torrents matching the library, refreshes the external-torrent scan and
+//! finishes deferred client removal.
 //!
-//! `SIMPLIFIED(download_monitor)`: rqbit early import, external-torrent scan,
-//! client adoption writes, built-in client seeding/disk-space/VPN policies and
-//! some metadata healing are not ported yet. Core completion, failure, missing,
-//! stale-grab, stuck, stall, bad-content rejection, post-import junk sweep,
-//! auto-reject cap, untracked-torrent matching/adoption and client-removal
-//! flows follow Elixir.
+//! `SIMPLIFIED(download_monitor)`: rqbit early import, client adoption writes,
+//! built-in client seeding/disk-space/VPN policies and some metadata healing
+//! are not ported yet. Core completion, failure, missing, stale-grab, stuck,
+//! stall, bad-content rejection, post-import junk sweep, auto-reject cap,
+//! untracked-torrent matching/adoption, the external-torrent scan and
+//! client-removal flows follow Elixir.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -926,6 +927,13 @@ impl Worker for DownloadMonitor {
             count = untracked_matched.len(),
             "Matched untracked torrent(s) to library items"
         );
+        // Refresh the derived view of torrents Mydia does not manage. Runs
+        // after adoption so anything just adopted is already tracked and drops
+        // out of the scan on this pass rather than the next one.
+        let external_scan = self
+            .downloads
+            .refresh_external_torrents(self.error_reporter.as_ref())
+            .await;
         self.finish_pending_removals().await;
 
         tracing::info!(
@@ -933,6 +941,8 @@ impl Worker for DownloadMonitor {
             stalled_count = stalled,
             stall_update_failures = failures,
             untracked_matched = untracked_matched.len(),
+            external_needs_matching = external_scan.needs_matching.len(),
+            external_other = external_scan.external.len(),
             "Download monitoring completed"
         );
         self.maybe_schedule_fast_followup(has_active, job).await;
