@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use mydia_config::ConfigHandle;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -23,6 +23,14 @@ use uuid::Uuid;
 use crate::cardigann;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
+use crate::health::RuntimeState;
+
+/// Elixir's `:default_cardigann_rate_limit` searches per minute.
+pub const DEFAULT_CARDIGANN_RATE_LIMIT: i32 = 3;
+
+/// The sweep runs hourly, so a real search inside the last hour stands in for
+/// this round's probe (`Sweep.@recent_success_seconds`).
+const RECENT_SUCCESS_WINDOW_SECONDS: i64 = 3_600;
 
 pub const GITHUB_API_BASE: &str = "https://api.github.com";
 pub const GITHUB_REPO: &str = "Prowlarr/Indexers";
@@ -375,6 +383,7 @@ impl Definitions {
         &self,
         net: &Client,
         config: &ConfigHandle,
+        runtime: &RuntimeState,
         id: &str,
         now: DateTime<Utc>,
     ) -> Result<CardigannTestResult, IndexerError> {
@@ -404,15 +413,7 @@ impl Definitions {
         let cookies = match session.user_config(&parsed, &model).await {
             Ok(cookies) => cookies,
             Err(IndexerError::LoginRequired(_)) => {
-                return Ok(CardigannTestResult {
-                    success: false,
-                    status: "needs_login".to_owned(),
-                    message: "Needs login".to_owned(),
-                    response_time_ms: None,
-                    error: None,
-                    network_ms: None,
-                    rate_limited: None,
-                });
+                return Ok(needs_login_result());
             }
             Err(error) => {
                 let result = CardigannTestResult {
@@ -455,6 +456,7 @@ impl Definitions {
         .await
         {
             Ok(outcome) => {
+                runtime.record_success(id);
                 let elapsed = start.elapsed().as_millis() as u64;
                 let count = outcome.results.len();
                 if outcome.flaresolverr_required {
@@ -491,14 +493,18 @@ impl Definitions {
                 ..
             }) => {
                 let elapsed = start.elapsed().as_millis() as u64;
+                let until = runtime.record_rate_limited(id, retry_after);
                 CardigannTestResult {
                     success: false,
                     status: "degraded".to_owned(),
-                    message: "Rate limited".to_owned(),
+                    message: format!(
+                        "Tracker answered HTTP 429; paused until {}",
+                        until.format("%H:%M")
+                    ),
                     response_time_ms: Some(elapsed),
                     error: Some(message),
                     network_ms: Some(elapsed),
-                    rate_limited: Some(retry_after.is_some()),
+                    rate_limited: Some(true),
                 }
             }
             Err(error) => {
@@ -536,11 +542,6 @@ impl Definitions {
         result: &CardigannTestResult,
         now: DateTime<Utc>,
     ) -> Result<(), IndexerError> {
-        let failures = if result.success {
-            0
-        } else {
-            model.consecutive_failures.unwrap_or(0) + 1
-        };
         let now = UtcSeconds::new(now);
         let mut update = cardigann_definitions::Entity::update_many()
             .col_expr(
@@ -551,17 +552,27 @@ impl Definitions {
                 cardigann_definitions::Column::LastHealthCheckAt,
                 Expr::value(Some(now)),
             )
-            .col_expr(
-                cardigann_definitions::Column::ConsecutiveFailures,
-                Expr::value(Some(failures)),
-            )
             .col_expr(cardigann_definitions::Column::UpdatedAt, Expr::value(now))
             .filter(cardigann_definitions::Column::Id.eq(model.id))
             .filter(cardigann_definitions::Column::HealthStatus.ne("needs_login"));
-        if result.success && result.status == "healthy" {
+        if result.rate_limited.unwrap_or(false) {
+            // A 429 leaves consecutive_failures alone: the tracker is
+            // throttling Mydia, not broken.
+        } else if result.success {
+            update = update
+                .col_expr(
+                    cardigann_definitions::Column::ConsecutiveFailures,
+                    Expr::value(Some(0)),
+                )
+                .col_expr(
+                    cardigann_definitions::Column::LastSuccessfulQueryAt,
+                    Expr::value(Some(now)),
+                );
+        } else {
+            let failures = model.consecutive_failures.unwrap_or(0) + 1;
             update = update.col_expr(
-                cardigann_definitions::Column::LastSuccessfulQueryAt,
-                Expr::value(Some(now)),
+                cardigann_definitions::Column::ConsecutiveFailures,
+                Expr::value(Some(failures)),
             );
         }
         update.exec(self.db.conn()).await?;
@@ -622,12 +633,35 @@ impl Definitions {
         &self,
         net: &Client,
         config: &ConfigHandle,
+        runtime: &RuntimeState,
         now: DateTime<Utc>,
     ) -> Result<BTreeMap<String, CardigannTestResult>, IndexerError> {
         let mut out = BTreeMap::new();
         for definition in self.enabled_definitions().await? {
             let id = definition.id.0.to_string();
-            match self.check_definition(net, config, &id, now).await {
+            if let Some(until) = runtime.cooldown_until(&id) {
+                tracing::info!(
+                    "[CardigannHealthCheck] {} skipped: cooling down until {}",
+                    definition.name,
+                    until.format("%H:%M")
+                );
+                continue;
+            }
+            if let Some(at) = recent_success_since_last_check(runtime, &id, &definition, now) {
+                out.insert(id, self.trust_recent_success(&definition, at, now).await?);
+                continue;
+            }
+            if runtime
+                .take_search_slot(&id, Some(DEFAULT_CARDIGANN_RATE_LIMIT))
+                .is_err()
+            {
+                tracing::info!(
+                    "[CardigannHealthCheck] {} skipped: Mydia's per-minute limit reached",
+                    definition.name
+                );
+                continue;
+            }
+            match self.check_definition(net, config, runtime, &id, now).await {
                 Ok(result) => {
                     out.insert(id, result);
                 }
@@ -648,6 +682,79 @@ impl Definitions {
             }
         }
         Ok(out)
+    }
+
+    async fn trust_recent_success(
+        &self,
+        definition: &cardigann_definitions::Model,
+        at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<CardigannTestResult, IndexerError> {
+        let now_ts = UtcSeconds::new(now);
+        cardigann_definitions::Entity::update_many()
+            .col_expr(
+                cardigann_definitions::Column::HealthStatus,
+                Expr::value(Some("healthy".to_owned())),
+            )
+            .col_expr(
+                cardigann_definitions::Column::LastHealthCheckAt,
+                Expr::value(Some(now_ts)),
+            )
+            .col_expr(
+                cardigann_definitions::Column::ConsecutiveFailures,
+                Expr::value(Some(0)),
+            )
+            .col_expr(
+                cardigann_definitions::Column::UpdatedAt,
+                Expr::value(now_ts),
+            )
+            .filter(cardigann_definitions::Column::Id.eq(definition.id))
+            .filter(cardigann_definitions::Column::HealthStatus.ne("needs_login"))
+            .exec(self.db.conn())
+            .await?;
+        let stored = cardigann_definitions::Entity::find_by_id(definition.id)
+            .one(self.db.conn())
+            .await?;
+        if stored.as_ref().and_then(|row| row.health_status.as_deref()) == Some("needs_login") {
+            return Ok(needs_login_result());
+        }
+        Ok(CardigannTestResult {
+            success: true,
+            status: "healthy".to_owned(),
+            message: format!("Healthy: a search succeeded at {}", at.format("%H:%M")),
+            response_time_ms: None,
+            error: None,
+            network_ms: None,
+            rate_limited: None,
+        })
+    }
+}
+
+fn needs_login_result() -> CardigannTestResult {
+    CardigannTestResult {
+        success: false,
+        status: "needs_login".to_owned(),
+        message: "Needs login".to_owned(),
+        response_time_ms: None,
+        error: None,
+        network_ms: None,
+        rate_limited: None,
+    }
+}
+
+fn recent_success_since_last_check(
+    runtime: &RuntimeState,
+    id: &str,
+    definition: &cardigann_definitions::Model,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    let at = runtime.last_success_at(id)?;
+    if now - at >= Duration::seconds(RECENT_SUCCESS_WINDOW_SECONDS) {
+        return None;
+    }
+    match definition.last_health_check_at.map(UtcSeconds::get) {
+        Some(checked_at) if at.trunc_subsecs(0) <= checked_at => None,
+        _ => Some(at),
     }
 }
 

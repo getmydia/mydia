@@ -992,8 +992,15 @@ async fn cardigann_login_needing_a_person_parks_the_definition_as_needs_login() 
     assert_eq!(error.kind_name(), "login_required");
 
     let definitions = Definitions::new(env.db.db().clone());
+    let runtime = mydia_indexers::health::RuntimeState::new(env.clock.clone());
     let result = definitions
-        .check_definition(&net, &env.config, &model.id.0.to_string(), env.clock.now())
+        .check_definition(
+            &net,
+            &env.config,
+            &runtime,
+            &model.id.0.to_string(),
+            env.clock.now(),
+        )
         .await
         .unwrap();
     assert!(!result.success);

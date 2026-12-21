@@ -9,13 +9,14 @@
 
 use crate::common;
 
-use chrono::{DateTime, TimeZone as _, Utc};
+use chrono::{DateTime, Duration, TimeZone as _, Utc};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_indexers::cardigann::session::SessionManager;
-use mydia_indexers::definitions::Definitions;
+use mydia_indexers::definitions::{DEFAULT_CARDIGANN_RATE_LIMIT, Definitions};
 use mydia_indexers::entities::cardigann_definitions;
+use mydia_indexers::health::RuntimeState;
 use mydia_net::Client;
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::json;
@@ -140,10 +141,12 @@ async fn health_check_keeps_a_definition_parked_as_needs_login_during_the_probe(
         }
 
         let definitions = Definitions::new(env.db.db().clone());
+        let runtime = RuntimeState::new(env.clock.clone());
         let result = definitions
             .check_definition(
                 &Client::direct(),
                 &env.config,
+                &runtime,
                 &model.id.0.to_string(),
                 env.clock.now(),
             )
@@ -168,5 +171,366 @@ async fn health_check_keeps_a_definition_parked_as_needs_login_during_the_probe(
         );
         assert_eq!(row.consecutive_failures, Some(2), "{backend:?}");
         assert_eq!(row.last_successful_query_at, None, "{backend:?}");
+    }
+}
+
+async fn set_health(
+    env: &common::Env,
+    id: DbUuid,
+    health_status: &str,
+    last_health_check_at: Option<DateTime<Utc>>,
+    consecutive_failures: i32,
+) {
+    let row = cardigann_definitions::Entity::find_by_id(id)
+        .one(env.db.db().conn())
+        .await
+        .unwrap()
+        .unwrap();
+    let mut active: cardigann_definitions::ActiveModel = row.into();
+    active.health_status = Set(Some(health_status.to_owned()));
+    active.last_health_check_at = Set(last_health_check_at.map(UtcSeconds::new));
+    active.consecutive_failures = Set(Some(consecutive_failures));
+    active.update(env.db.db().conn()).await.unwrap();
+}
+
+async fn find_row(env: &common::Env, id: DbUuid) -> cardigann_definitions::Model {
+    cardigann_definitions::Entity::find_by_id(id)
+        .one(env.db.db().conn())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+async fn healthy_server() -> common::FakeServer {
+    common::FakeServer::start(common::FakeServer::handler(|_| {
+        common::xml_response(200, HEALTH_HTML)
+    }))
+    .await
+}
+
+#[tokio::test]
+async fn health_sweep_skips_a_cooling_definition_and_keeps_its_status() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let checked_at = Utc.with_ymd_and_hms(2026, 1, 1, 11, 0, 0).unwrap();
+        set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
+
+        let runtime = RuntimeState::new(env.clock.clone());
+        runtime.record_rate_limited(&id, None);
+
+        let definitions = Definitions::new(env.db.db().clone());
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        assert!(!results.contains_key(&id), "{backend:?} {results:?}");
+        assert!(
+            server.requests.lock().unwrap().is_empty(),
+            "{backend:?}: cooling definition must not be contacted"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("degraded"),
+            "{backend:?}"
+        );
+        assert_eq!(row.consecutive_failures, Some(2), "{backend:?}");
+        assert_eq!(
+            row.last_health_check_at,
+            Some(UtcSeconds::new(checked_at)),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn health_sweep_trusts_a_recent_successful_search_without_contacting_the_tracker() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let checked_at = env.clock.now() - Duration::seconds(1_800);
+        set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
+
+        let runtime = RuntimeState::new(env.clock.clone());
+        runtime.record_success(&id);
+
+        let definitions = Definitions::new(env.db.db().clone());
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        let result = results.get(&id).unwrap();
+        assert!(result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "healthy", "{backend:?}");
+        assert!(
+            result
+                .message
+                .starts_with("Healthy: a search succeeded at "),
+            "{backend:?} {}",
+            result.message
+        );
+        assert_eq!(result.response_time_ms, None, "{backend:?}");
+        assert!(
+            server.requests.lock().unwrap().is_empty(),
+            "{backend:?}: recent success must not be probed"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(row.health_status.as_deref(), Some("healthy"), "{backend:?}");
+        assert_eq!(row.consecutive_failures, Some(0), "{backend:?}");
+        assert!(
+            row.last_health_check_at.unwrap().get() > checked_at,
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn health_sweep_trusting_a_recent_success_leaves_a_needs_login_row_parked() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        set_health(&env, model.id, "needs_login", None, 0).await;
+
+        let runtime = RuntimeState::new(env.clock.clone());
+        runtime.record_success(&id);
+
+        let definitions = Definitions::new(env.db.db().clone());
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        let result = results.get(&id).unwrap();
+        assert!(!result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "needs_login", "{backend:?}");
+        assert!(
+            server.requests.lock().unwrap().is_empty(),
+            "{backend:?}: recent success must not be probed"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("needs_login"),
+            "{backend:?}"
+        );
+        assert_eq!(row.last_health_check_at, None, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn health_sweep_skips_a_definition_at_its_per_minute_slot_limit() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let checked_at = env.clock.now() - Duration::seconds(1_800);
+        set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
+
+        let runtime = RuntimeState::new(env.clock.clone());
+        for _ in 0..DEFAULT_CARDIGANN_RATE_LIMIT {
+            runtime
+                .take_search_slot(&id, Some(DEFAULT_CARDIGANN_RATE_LIMIT))
+                .unwrap();
+        }
+
+        let definitions = Definitions::new(env.db.db().clone());
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        assert!(!results.contains_key(&id), "{backend:?} {results:?}");
+        assert!(
+            server.requests.lock().unwrap().is_empty(),
+            "{backend:?}: a definition without a search slot must not be contacted"
+        );
+        assert_eq!(
+            runtime.search_requests_last_minute(&id),
+            i64::from(DEFAULT_CARDIGANN_RATE_LIMIT),
+            "{backend:?}"
+        );
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("degraded"),
+            "{backend:?}"
+        );
+        assert_eq!(row.consecutive_failures, Some(2), "{backend:?}");
+        assert_eq!(
+            row.last_health_check_at,
+            Some(UtcSeconds::new(checked_at)),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn health_sweep_probe_takes_a_slot_and_records_success() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let runtime = RuntimeState::new(env.clock.clone());
+        let definitions = Definitions::new(env.db.db().clone());
+
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        let result = results.get(&id).unwrap();
+        assert!(result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "healthy", "{backend:?}");
+        assert_eq!(
+            runtime.search_requests_last_minute(&id),
+            1,
+            "{backend:?}: the probe takes one search slot"
+        );
+        assert_eq!(
+            runtime.last_success_at(&id),
+            Some(env.clock.now()),
+            "{backend:?}: the probe records its success"
+        );
+        assert_eq!(server.requests.lock().unwrap().len(), 1, "{backend:?}");
+
+        // The probe's own success is not later than the check it wrote, so the
+        // next sweep probes again instead of trusting itself.
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        assert!(results.get(&id).unwrap().success, "{backend:?}");
+        assert_eq!(server.requests.lock().unwrap().len(), 2, "{backend:?}");
+        assert_eq!(runtime.search_requests_last_minute(&id), 2, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn health_sweep_probe_429_sets_cooldown_and_rate_limited_result() {
+    for backend in backends() {
+        let server = common::FakeServer::start(common::FakeServer::handler(|_| {
+            (
+                429,
+                vec![("retry-after".to_owned(), "300".to_owned())],
+                b"Too Many Requests".to_vec(),
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let checked_at = env.clock.now() - Duration::seconds(1_800);
+        set_health(&env, model.id, "healthy", Some(checked_at), 1).await;
+
+        let runtime = RuntimeState::new(env.clock.clone());
+        let definitions = Definitions::new(env.db.db().clone());
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        let result = results.get(&id).unwrap();
+        assert!(!result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "degraded", "{backend:?}");
+        assert_eq!(result.rate_limited, Some(true), "{backend:?}");
+        assert!(
+            result
+                .message
+                .starts_with("Tracker answered HTTP 429; paused until "),
+            "{backend:?} {}",
+            result.message
+        );
+
+        let until = runtime
+            .cooldown_until(&id)
+            .unwrap_or_else(|| panic!("{backend:?}: 429 must set a cooldown"));
+        assert_eq!(
+            (until - env.clock.now()).num_seconds(),
+            300,
+            "{backend:?}: Retry-After must be honoured"
+        );
+        assert_eq!(runtime.last_success_at(&id), None, "{backend:?}");
+        assert_eq!(runtime.search_requests_last_minute(&id), 1, "{backend:?}");
+
+        let row = find_row(&env, model.id).await;
+        assert_eq!(
+            row.health_status.as_deref(),
+            Some("degraded"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            row.consecutive_failures,
+            Some(1),
+            "{backend:?}: a 429 is not a failure"
+        );
+        assert_eq!(row.last_successful_query_at, None, "{backend:?}");
+        assert_eq!(
+            row.last_health_check_at,
+            Some(UtcSeconds::new(env.clock.now())),
+            "{backend:?}"
+        );
+
+        let requests = server.requests.lock().unwrap().len();
+        let results = definitions
+            .check_all_enabled(&Client::direct(), &env.config, &runtime, env.clock.now())
+            .await
+            .unwrap();
+        assert!(results.is_empty(), "{backend:?} {results:?}");
+        assert_eq!(
+            server.requests.lock().unwrap().len(),
+            requests,
+            "{backend:?}: a cooling definition is not probed again"
+        );
+    }
+}
+
+#[tokio::test]
+async fn manual_health_check_probes_during_cooldown_and_records_success() {
+    for backend in backends() {
+        let server = healthy_server().await;
+        let env = common::test_env(backend, &[], "").await;
+        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let id = model.id.0.to_string();
+        let runtime = RuntimeState::new(env.clock.clone());
+        runtime.record_rate_limited(&id, None);
+
+        let definitions = Definitions::new(env.db.db().clone());
+        let result = definitions
+            .check_definition(
+                &Client::direct(),
+                &env.config,
+                &runtime,
+                &id,
+                env.clock.now(),
+            )
+            .await
+            .unwrap();
+        assert!(result.success, "{backend:?} {result:?}");
+        assert_eq!(result.status, "healthy", "{backend:?}");
+        assert_eq!(
+            runtime.cooldown_until(&id),
+            None,
+            "{backend:?}: a successful probe clears the cooldown"
+        );
+        assert_eq!(
+            runtime.search_requests_last_minute(&id),
+            0,
+            "{backend:?}: a manual check does not take a slot"
+        );
+        assert_eq!(
+            runtime.last_success_at(&id),
+            Some(env.clock.now()),
+            "{backend:?}"
+        );
+        assert_eq!(server.requests.lock().unwrap().len(), 1, "{backend:?}");
     }
 }
