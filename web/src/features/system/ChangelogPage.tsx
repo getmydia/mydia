@@ -92,7 +92,7 @@ export function ChangelogPage() {
               </summary>
               <div
                 className={BODY}
-                // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders the bundled changelog Markdown subset to escaped HTML
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders the bundled changelog Markdown to escaped HTML
                 dangerouslySetInnerHTML={{ __html: entry.html }}
               />
             </details>
