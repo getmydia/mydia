@@ -41,6 +41,7 @@ mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 tower.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 
 [lints]
 workspace = true

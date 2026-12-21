@@ -69,7 +69,8 @@ async fn remux_mkv_produces_fragmented_mp4() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = video(dir.path(), "in", &Synth::default());
-    let body = remux::stream(&tools, &playable(path), None, false, Some(2.0)).unwrap();
+    let input = path.to_string_lossy().into_owned();
+    let body = remux::stream(&tools, &playable(path), &input, None, false, Some(2.0)).unwrap();
     let bytes = collect(body).await;
     assert!(contains_box(&bytes, *b"moof"), "no movie fragments");
     let probed = probe_bytes(&tools, dir.path(), &bytes).await;
@@ -91,7 +92,8 @@ async fn remux_transcodes_ac3_audio_to_aac() {
     let path = video(dir.path(), "in", &synth);
     let source = probe(&tools, &path, Duration::from_secs(20)).await.unwrap();
     assert_eq!(source.audio_codec_name.as_deref(), Some("ac3"));
-    let body = remux::stream(&tools, &playable(path), Some(1), true, None).unwrap();
+    let input = path.to_string_lossy().into_owned();
+    let body = remux::stream(&tools, &playable(path), &input, Some(1), true, None).unwrap();
     let probed = probe_bytes(&tools, dir.path(), &collect(body).await).await;
     assert_eq!(probed.audio_codec_name.as_deref(), Some("aac"));
     assert_eq!(probed.video_codec_name.as_deref(), Some("h264"));
@@ -108,6 +110,7 @@ async fn remux_copies_flac_audio_when_the_profile_accepts_it() {
         ..Synth::default()
     };
     let path = video(dir.path(), "copy-in", &synth);
+    let input = path.to_string_lossy().into_owned();
     let mut file = playable(path);
     file.streams = Some(vec![
         StreamInfo {
@@ -137,7 +140,7 @@ async fn remux_copies_flac_audio_when_the_profile_accepts_it() {
         Some(1),
         &profile
     ));
-    let body = remux::stream(&tools, &file, Some(1), false, None).unwrap();
+    let body = remux::stream(&tools, &file, &input, Some(1), false, None).unwrap();
     let probed = probe_bytes(&tools, dir.path(), &collect(body).await).await;
     assert_eq!(probed.audio_codec_name.as_deref(), Some("flac"));
     assert_eq!(probed.video_codec_name.as_deref(), Some("h264"));
@@ -165,7 +168,8 @@ async fn remux_client_disconnect_kills_ffmpeg() {
     };
     let path = video(dir.path(), "disconnect-probe", &synth);
     let needle = path.to_str().unwrap().to_owned();
-    let mut body = remux::stream(&tools, &playable(path), None, false, None).unwrap();
+    let input = path.to_string_lossy().into_owned();
+    let mut body = remux::stream(&tools, &playable(path), &input, None, false, None).unwrap();
     assert_eq!(live_pids(&needle).len(), 1, "one ffmpeg while streaming");
     let mut read = 0;
     while read < 64 * 1024 {
@@ -210,7 +214,9 @@ async fn remux_heartbeat_false_ends_the_response_and_kills_ffmpeg() {
         activity_interval: Duration::ZERO,
         ..Watch::default()
     };
-    let body = remux::stream_watched(&tools, &playable(path), None, false, None, watch).unwrap();
+    let input = path.to_string_lossy().into_owned();
+    let body =
+        remux::stream_watched(&tools, &playable(path), &input, None, false, None, watch).unwrap();
     // The first beat passes, the second halts: the body ends well short of
     // the whole output.
     let bytes = collect(body).await;
@@ -238,7 +244,8 @@ async fn remux_stall_kills_ffmpeg() {
         stall_timeout: Duration::from_millis(500),
         ..Watch::default()
     };
-    let body = remux::stream_watched(&tools, &playable(fifo), None, false, None, watch).unwrap();
+    let body =
+        remux::stream_watched(&tools, &playable(fifo), &needle, None, false, None, watch).unwrap();
     let bytes = tokio::time::timeout(Duration::from_secs(5), collect(body))
         .await
         .expect("a stalled remux ends");
@@ -361,7 +368,7 @@ fn audio_selection_ties_break_on_default_then_channels_then_index() {
 #[test]
 fn remux_args_match_elixir() {
     let args = |a, t, d, s| {
-        remux::args(Path::new("/m/in.mkv"), a, t, d, s)
+        remux::args("/m/in.mkv", a, t, d, s)
             .iter()
             .map(|s| s.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
@@ -422,16 +429,17 @@ async fn duration_for_remux_prefers_metadata_then_probes() {
             ..Synth::default()
         },
     );
+    let input = path.to_string_lossy().into_owned();
     let mut file = playable(path.clone());
     file.duration = Some(42.0);
     assert_eq!(
-        remux::duration_for_remux(&tools, &file, &path).await,
+        remux::duration_for_remux(&tools, &file, &input).await,
         Some(42.0)
     );
     // Absent or non-positive metadata falls back to a fresh ffprobe.
     for metadata in [None, Some(0.0)] {
         file.duration = metadata;
-        let probed = remux::duration_for_remux(&tools, &file, &path)
+        let probed = remux::duration_for_remux(&tools, &file, &input)
             .await
             .expect("probed duration");
         assert!((probed - 2.0).abs() < 0.5, "probed {probed} for a 2 s file");

@@ -26,8 +26,9 @@ use chrono::{DateTime, Utc};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
-use mydia_library::PlayableFile;
-use mydia_media::{ManagedChild, MediaError, Tool, Tools};
+use mydia_library::storage::{StorageError, redact_text};
+use mydia_library::{Library, PlayableFile};
+use mydia_media::{ManagedChild, Tool, Tools};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use tokio::io::{AsyncBufReadExt as _, BufReader, Lines};
@@ -191,7 +192,7 @@ pub(crate) struct Parts {
     pub effective_start: u64,
     pub dir: PathBuf,
     pub job_id: Uuid,
-    pub input: PathBuf,
+    pub library: Library,
     pub tools: Tools,
     pub params: PlanParams,
     pub plan: StreamPlan,
@@ -221,7 +222,7 @@ pub(crate) struct HlsSession {
     pub(crate) dir: PathBuf,
     pub(crate) job_id: Uuid,
     pub(crate) started_at: DateTime<Utc>,
-    input: PathBuf,
+    library: Library,
     tools: Tools,
     params: PlanParams,
     poll: Duration,
@@ -264,7 +265,7 @@ impl HlsSession {
             dir: parts.dir,
             job_id: parts.job_id,
             started_at,
-            input: parts.input,
+            library: parts.library,
             tools: parts.tools,
             params: parts.params,
             poll: parts.poll,
@@ -317,7 +318,7 @@ impl HlsSession {
     }
 
     /// Starts the first encoder.
-    pub(crate) async fn launch(self: &Arc<Self>) -> Result<(), MediaError> {
+    pub(crate) async fn launch(self: &Arc<Self>) -> Result<(), StreamingError> {
         let mut backend = self.backend.lock().await;
         let generation = self.window().generation;
         self.spawn_encoder(&mut backend, generation).await
@@ -489,7 +490,11 @@ impl HlsSession {
 
     async fn restart(self: &Arc<Self>, backend: &mut Backend, generation: u64) {
         if let Err(error) = self.spawn_encoder(backend, generation).await {
-            tracing::error!(session_id = %self.id, %error, "failed to restart the HLS encoder");
+            tracing::error!(
+                session_id = %self.id,
+                error = %redact_text(&error.to_string()),
+                "failed to restart the HLS encoder"
+            );
             self.window().running = false;
         }
         self.bump();
@@ -499,7 +504,11 @@ impl HlsSession {
         self: &Arc<Self>,
         backend: &mut Backend,
         generation: u64,
-    ) -> Result<(), MediaError> {
+    ) -> Result<(), StreamingError> {
+        // Resolved on every (re)start: a presigned S3 URL expires, and a seek
+        // or hardware fallback restarts ffmpeg long after the first one was
+        // minted.
+        let input = ffmpeg_input(&self.library, &self.file).await?;
         // The previous encoder's playlist would otherwise be read as this
         // one's until it writes its own.
         match tokio::fs::remove_file(self.dir.join(FFMPEG_PLAYLIST)).await {
@@ -509,7 +518,7 @@ impl HlsSession {
         }
         let args = args::hls(
             &backend.plan,
-            &self.input,
+            &input,
             &self.dir,
             backend.start_number,
             backend.seek,
@@ -521,6 +530,7 @@ impl HlsSession {
             session_id = %self.id,
             start_number = backend.start_number,
             tier = backend.plan.tier().map_or("copy", Tier::name),
+            input = %redact_text(&input),
             "starting the HLS encoder"
         );
         let (stop, stopped) = oneshot::channel();
@@ -738,7 +748,7 @@ async fn run(
             tracing::info!(session_id = %session.id, "HLS encoder finished");
         }
         other => {
-            let tail = child.stderr_tail();
+            let tail: Vec<String> = child.stderr_tail().iter().map(|l| redact_text(l)).collect();
             tracing::error!(
                 session_id = %session.id,
                 status = ?other.as_ref().map(ToString::to_string),
@@ -758,6 +768,27 @@ async fn run(
 /// Kills (if still running) and reaps.
 async fn reap(child: &mut ManagedChild) {
     let _ = child.wait_with_timeout(Duration::ZERO).await;
+}
+
+/// What ffmpeg reads for `file`: its local path when it exists, or a
+/// presigned GET URL for an S3-backed file (`Storage.input/1`).
+pub(crate) async fn ffmpeg_input(
+    library: &Library,
+    file: &PlayableFile,
+) -> Result<String, StreamingError> {
+    let source = library
+        .file_source(file)
+        .await
+        .map_err(|e| input_error(&e))?;
+    source.input().await.map_err(|e| input_error(&e))
+}
+
+fn input_error(error: &StorageError) -> StreamingError {
+    if error.is_not_found() {
+        StreamingError::MediaFileNotFound
+    } else {
+        StreamingError::StartFailed(redact_text(&error.to_string()))
+    }
 }
 
 /// `FfmpegHlsTranscoder.hwaccel_failure?/1`: ffmpeg's output describes a

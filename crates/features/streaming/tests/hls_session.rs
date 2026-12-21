@@ -31,6 +31,7 @@ use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::test_support::FakeS3;
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::entities::transcode_jobs;
@@ -90,7 +91,7 @@ impl Authenticator for Fake {
     }
 }
 
-struct Roots(Uuid, String);
+struct Roots(HashMap<Uuid, String>);
 
 #[async_trait]
 impl LibraryPathDirectory for Roots {
@@ -105,8 +106,7 @@ impl LibraryPathDirectory for Roots {
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
         Ok(ids
             .iter()
-            .filter(|id| **id == self.0)
-            .map(|id| (*id, self.1.clone()))
+            .filter_map(|id| self.0.get(id).map(|root| (*id, root.clone())))
             .collect())
     }
 }
@@ -137,21 +137,56 @@ struct Env {
     library: Uuid,
     dir: tempfile::TempDir,
     base: tempfile::TempDir,
+    s3: Option<Uuid>,
+    bucket: Option<FakeS3>,
 }
 
 impl Env {
     async fn new(backend: Backend, timeouts: Timeouts) -> Env {
+        Env::build(backend, timeouts, false).await
+    }
+
+    async fn new_s3(backend: Backend, timeouts: Timeouts) -> Env {
+        Env::build(backend, timeouts, true).await
+    }
+
+    async fn build(backend: Backend, timeouts: Timeouts, s3: bool) -> Env {
         let db = TestDb::migrated(backend).await;
         let dir = tempfile::tempdir().unwrap();
         let base = tempfile::tempdir().unwrap();
+        let bucket = if s3 {
+            Some(FakeS3::start("bucket").await)
+        } else {
+            None
+        };
+        let mut env_vars = HashMap::new();
+        if let Some(bucket) = &bucket {
+            env_vars.extend([
+                ("STORAGE_BACKEND_1_NAME".to_owned(), "bucket".to_owned()),
+                ("STORAGE_BACKEND_1_BUCKET".to_owned(), "bucket".to_owned()),
+                (
+                    "STORAGE_BACKEND_1_ENDPOINT".to_owned(),
+                    bucket.endpoint().to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_ACCESS_KEY_ID".to_owned(),
+                    "AK".to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_SECRET_ACCESS_KEY".to_owned(),
+                    "SK".to_owned(),
+                ),
+            ]);
+        }
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
-            env: HashMap::new(),
+            env: env_vars,
         };
         let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
         let clock = Arc::new(FixedClock::new(Utc::now()));
         let events = EventBus::new(64);
         let library = Uuid::new_v4();
+        let s3_library = s3.then(Uuid::new_v4);
         let fake = Arc::new(Fake::default());
         let hls = Arc::new(
             HlsManager::new(
@@ -163,13 +198,14 @@ impl Env {
             .with_base_dir(base.path().to_owned())
             .with_timeouts(timeouts),
         );
+        let mut roots = HashMap::from([(library, dir.path().to_str().unwrap().to_owned())]);
+        if let Some(id) = s3_library {
+            roots.insert(id, "s3://bucket/media".to_owned());
+        }
         let mut services = ServicesBuilder::default();
         services.insert::<dyn Authenticator>(fake.clone()).unwrap();
         services
-            .insert::<dyn LibraryPathDirectory>(Arc::new(Roots(
-                library,
-                dir.path().to_str().unwrap().to_owned(),
-            )))
+            .insert::<dyn LibraryPathDirectory>(Arc::new(Roots(roots)))
             .unwrap();
         services.insert(hls.clone()).unwrap();
         let state = AppState {
@@ -192,14 +228,84 @@ impl Env {
             library,
             dir,
             base,
+            s3: s3_library,
+            bucket,
         };
-        env.sql(&[format!(
+        let mut statements = vec![format!(
             "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
              VALUES ('{library}', '{}', 'mixed', '{TS}', '{TS}')",
             env.dir.path().display()
-        )])
-        .await;
+        )];
+        if let Some(id) = s3_library {
+            statements.push(format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{id}', 's3://bucket/media', 'mixed', '{TS}', '{TS}')"
+            ));
+        }
+        env.sql(&statements).await;
         env
+    }
+
+    /// A movie on the S3-backed library with a synthesized 12 s 320x240 mkv
+    /// uploaded to the fake bucket.
+    async fn s3_movie_file(&self) -> Uuid {
+        let s3_library = self.s3.unwrap();
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let src = tempfile::tempdir().unwrap();
+        let path = video(
+            src.path(),
+            "film",
+            &Synth {
+                seconds: 12,
+                width: 320,
+                height: 240,
+                ..Synth::default()
+            },
+        );
+        let metadata = json!({"container": "mkv", "duration": 12.0, "width": 320, "height": 240});
+        self.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) VALUES \
+                 ('{file}', '{movie}', '{s3_library}', '{file}/film.mkv', 'H.264 (High)', 'AAC', \
+                 '{metadata}', '{TS}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+        self.bucket.as_ref().unwrap().put(
+            &format!("media/{file}/film.mkv"),
+            std::fs::read(path).unwrap(),
+        );
+        file
+    }
+
+    /// A movie on the S3-backed library whose object is not valid media.
+    async fn s3_broken_movie_file(&self) -> Uuid {
+        let s3_library = self.s3.unwrap();
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let metadata = json!({"container": "mkv", "duration": 12.0, "width": 320, "height": 240});
+        self.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) VALUES \
+                 ('{file}', '{movie}', '{s3_library}', '{file}/film.mkv', 'H.264 (High)', 'AAC', \
+                 '{metadata}', '{TS}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+        self.bucket
+            .as_ref()
+            .unwrap()
+            .put(&format!("media/{file}/film.mkv"), b"not a video".to_vec());
+        file
     }
 
     async fn sql(&self, statements: &[String]) {
@@ -904,6 +1010,74 @@ async fn stream_route_hls_strategy_redirects_to_playlist() {
         );
         env.hls.stop_all().await;
         assert!(!env.base.path().join(sid).exists());
+    }
+}
+
+#[tokio::test]
+async fn s3_backed_file_hls_session_reads_a_presigned_url() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new_s3(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        let file_id = env.s3_movie_file().await;
+        let file = env.playable(&p, file_id).await;
+        assert!(file.local_path.is_none(), "S3 file has no local path");
+
+        let info = env.hls.start(&p, &file, full(0)).await.unwrap();
+        assert_eq!(info.playlist_mode, PlaylistMode::Full);
+        let playlist = env
+            .hls
+            .resolve(&p, info.id, "index.m3u8", Duration::ZERO)
+            .await
+            .unwrap();
+        let text = std::fs::read_to_string(&playlist.path).unwrap();
+        assert!(text.contains("#EXT-X-PLAYLIST-TYPE:VOD"), "{text}");
+        let segment = env.segment(&p, info.id, 0).await;
+        assert!(std::fs::metadata(&segment).unwrap().len() > 0);
+
+        let args = env.hls.backend_args(info.id).await.unwrap();
+        let input = arg(&args, "-i").unwrap();
+        assert!(
+            input.starts_with(&format!(
+                "{}/bucket/media/{file_id}/film.mkv?",
+                env.bucket.as_ref().unwrap().endpoint()
+            )),
+            "{input}"
+        );
+        assert!(input.contains("X-Amz-Signature="), "{input}");
+        env.hls.stop_all().await;
+    }
+}
+
+/// ffmpeg echoes the presigned URL in its errors; the session logs must not
+/// keep the credentials.
+#[tokio::test(flavor = "current_thread")]
+async fn s3_hls_encoder_failure_logs_redact_presigned_urls() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new_s3(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        let file_id = env.s3_broken_movie_file().await;
+        let file = env.playable(&p, file_id).await;
+        let (info, logs) = crate::support::capture_logs(async {
+            let info = env.hls.start(&p, &file, full(0)).await.unwrap();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            while env.hls.get(&p, info.id).is_some() && tokio::time::Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            info
+        })
+        .await;
+        let _ = info;
+        assert!(logs.contains("HLS encoder failed"), "{logs}");
+        assert!(!logs.contains("X-Amz-Signature"), "{logs}");
+        assert!(!logs.contains("X-Amz-Credential"), "{logs}");
+        assert!(!logs.contains("?X-Amz"), "{logs}");
+        env.hls.stop_all().await;
     }
 }
 

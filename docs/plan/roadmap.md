@@ -102,7 +102,7 @@ Scope decisions:
 - `subtitleSearch` and `downloadSubtitle`: the Phase 2 placeholders were completed in Phase 3 with subtitle providers, the management REST routes and the `SubtitleSearch`/`SubtitleResync` workers.
 - `trendingInLibrary` was completed in Phase 3 with the metadata relay's curated lists.
 - `job:Mydia.Jobs.ThumbnailGeneration`: ported in Phase 3 (still nothing in Elixir enqueues it but tests).
-- Files on S3 storage backends: direct play proxies S3 objects since Phase 3; remux and HLS of S3-backed files answer 502 `Failed to start streaming` (see the streaming ledger).
+- Files on S3 storage backends: direct play proxies S3 objects since Phase 3; remux, HLS and thumbnail generation read S3 objects through presigned URLs (see the streaming ledger).
 - Deliberate fixes: embedded subtitles are extracted to VTT with `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects); a `cursor:<non-integer>` starts at offset 1 instead of raising; a download interrupted by a restart is marked `failed` and download progress really moves (Elixir's never does); a deleted device's media token is 401 `Invalid device` (revoked: 403); an embedded bitmap subtitle is 415 and an unknown embedded index 404 (Elixir: 500); the `/player` config JSON escapes `<`, `>` and `&`; an invalid `ENABLE_PLAYER`, `ENABLE_REMOTE_ACCESS` or relay URL turns the feature off (Elixir refuses to boot).
 - `/admin/dashboard` (moved here from Phase 1) is ported with its backend in `streaming` and reads plays per day from `system` through the SPA (`streaming` does not depend on `system`).
 

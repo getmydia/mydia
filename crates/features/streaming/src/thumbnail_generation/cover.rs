@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use mydia_library::storage::redact_text;
 use mydia_media::Tools;
 
 use super::store::{Kind, Store};
@@ -15,29 +16,38 @@ const WIDTH: u32 = 480;
 const FALLBACK_SEEK: f64 = 10.0;
 
 /// Extracts the cover frame of `input`, stores it and returns its checksum.
-pub async fn generate(tools: &Tools, store: &Store, input: &Path) -> Result<String, GenError> {
+pub async fn generate(tools: &Tools, store: &Store, input: &str) -> Result<String, GenError> {
     let result = run(tools, store, input).await;
+    let shown = redact_text(input);
     match &result {
-        Err(GenError::NoVideoStream) => tracing::warn!(
-            "Cannot generate cover for {}: file has no valid video stream",
-            input.display()
-        ),
-        Err(GenError::CorruptedVideo) => tracing::warn!(
-            "Cannot generate cover for {}: video stream is corrupted or undecodable",
-            input.display()
-        ),
-        Err(err) => tracing::error!("Failed to generate cover: {err}"),
+        Err(GenError::NoVideoStream) => {
+            tracing::warn!("Cannot generate cover for {shown}: file has no valid video stream");
+        }
+        Err(GenError::CorruptedVideo) => {
+            tracing::warn!(
+                "Cannot generate cover for {shown}: video stream is corrupted or undecodable"
+            );
+        }
+        Err(err) => {
+            tracing::error!(
+                "Failed to generate cover: {}",
+                redact_text(&err.to_string())
+            );
+        }
         Ok(_) => {}
     }
     result
 }
 
-async fn run(tools: &Tools, store: &Store, input: &Path) -> Result<String, GenError> {
+async fn run(tools: &Tools, store: &Store, input: &str) -> Result<String, GenError> {
     validate_video_stream(tools, input).await?;
     let seek = match duration(tools, input).await {
         Ok(d) => d * (POSITION_PERCENT / 100.0),
         Err(err) => {
-            tracing::warn!("Could not get video duration: {err}, using 10s seek time");
+            tracing::warn!(
+                "Could not get video duration: {}, using 10s seek time",
+                redact_text(&err.to_string())
+            );
             FALLBACK_SEEK
         }
     };
@@ -51,7 +61,7 @@ async fn run(tools: &Tools, store: &Store, input: &Path) -> Result<String, GenEr
 
 /// `validate_video_stream/1`: a file whose streams ffprobe lists without a
 /// video one has no cover; an ffprobe failure still tries.
-async fn validate_video_stream(tools: &Tools, input: &Path) -> Result<(), GenError> {
+async fn validate_video_stream(tools: &Tools, input: &str) -> Result<(), GenError> {
     let probe = ffprobe(
         tools,
         Args::new()
@@ -63,7 +73,7 @@ async fn validate_video_stream(tools: &Tools, input: &Path) -> Result<(), GenErr
                 "-of",
                 "csv=p=0",
             ])
-            .path(input),
+            .arg(input),
     )
     .await;
     match probe {
@@ -87,7 +97,7 @@ fn classify(err: GenError) -> GenError {
 
 /// `run_ffmpeg_thumbnail/5`: input seeking, then output seeking, then (when
 /// the output seek was not 0) the first frame, then a forced pixel format.
-async fn extract(tools: &Tools, input: &Path, output: &Path, seek: f64) -> Result<(), GenError> {
+async fn extract(tools: &Tools, input: &str, output: &Path, seek: f64) -> Result<(), GenError> {
     let probe = || Args::new().args(["-probesize", "50M", "-analyzeduration", "100M"]);
     let encode = |args: Args| {
         args.args(["-vframes", "1", "-q:v"])
@@ -103,7 +113,7 @@ async fn extract(tools: &Tools, input: &Path, output: &Path, seek: f64) -> Resul
             .arg("-ss")
             .arg(format_time(seek))
             .arg("-i")
-            .path(input),
+            .arg(input),
     );
     if ffmpeg_to(tools, fast, output).await.is_ok() {
         return Ok(());
@@ -113,7 +123,7 @@ async fn extract(tools: &Tools, input: &Path, output: &Path, seek: f64) -> Resul
     let slow = encode(
         probe()
             .arg("-i")
-            .path(input)
+            .arg(input)
             .arg("-ss")
             .arg(format_time(effective)),
     );
@@ -132,7 +142,7 @@ async fn extract(tools: &Tools, input: &Path, output: &Path, seek: f64) -> Resul
                 "ignore_err",
                 "-i",
             ])
-            .path(input)
+            .arg(input)
     };
     if ffmpeg_to(tools, encode(lenient()), output).await.is_ok() {
         return Ok(());

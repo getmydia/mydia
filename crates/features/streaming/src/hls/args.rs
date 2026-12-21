@@ -265,13 +265,14 @@ pub enum PlaylistMode {
     Window,
 }
 
-/// The ffmpeg arguments of an HLS encode of `input` into `dir`
+/// The ffmpeg arguments of an HLS encode of `input` (a local path or a
+/// presigned URL) into `dir`
 /// (`index.m3u8`, `segment_%05d.ts` numbered from `start_number`).
 /// `absolute_timestamps` and `grid_aligned` follow from `mode` as
 /// `HlsSession` derives them (`grid_aligned?/4`: FULL and video encoded).
 pub fn hls(
     plan: &StreamPlan,
-    input: &Path,
+    input: &str,
     dir: &Path,
     start_number: u32,
     seek: Option<Seek>,
@@ -283,7 +284,7 @@ pub fn hls(
         args.extend(accel.input.iter().map(OsString::from));
     }
     args.push("-i".into());
-    args.push(input.as_os_str().to_owned());
+    args.push(input.into());
 
     if let Some(index) = plan.audio_index {
         args.extend(["-map", "0:V:0?", "-map"].map(OsString::from));

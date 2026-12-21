@@ -4,6 +4,7 @@
 #![allow(dead_code, reason = "each test binary uses part of it")]
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -34,6 +35,37 @@ use tower::ServiceExt as _;
 use uuid::Uuid;
 
 pub const TS: &str = "2026-08-18T21:01:36Z";
+
+/// Runs `f` with a thread-local tracing subscriber that writes every log line
+/// into the returned string. Use a current-thread runtime: the subscriber is
+/// thread-local.
+pub async fn capture_logs<F: Future>(f: F) -> (F::Output, String) {
+    #[derive(Clone, Default)]
+    struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Buffer {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(data);
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let buffer = Buffer::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let out = f.await;
+    drop(guard);
+    let text = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
+    (out, text)
+}
 
 /// Signs users in by cookie `mydia_session=<user id>`.
 #[derive(Default)]

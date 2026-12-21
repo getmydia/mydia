@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use mydia_library::storage::redact_text;
 use mydia_media::Tools;
 
 use super::store::{Kind, Store};
@@ -17,15 +18,18 @@ const WIDTH: u32 = 640;
 const CRF: u32 = 23;
 
 /// Generates and stores the preview clip of `input`; returns its checksum.
-pub async fn generate(tools: &Tools, store: &Store, input: &Path) -> Result<String, GenError> {
+pub async fn generate(tools: &Tools, store: &Store, input: &str) -> Result<String, GenError> {
     let result = run(tools, store, input).await;
     if let Err(err) = &result {
-        tracing::error!("Failed to generate video preview: {err}");
+        tracing::error!(
+            "Failed to generate video preview: {}",
+            redact_text(&err.to_string())
+        );
     }
     result
 }
 
-async fn run(tools: &Tools, store: &Store, input: &Path) -> Result<String, GenError> {
+async fn run(tools: &Tools, store: &Store, input: &str) -> Result<String, GenError> {
     let duration = duration(tools, input).await?;
     let starts = segment_starts(duration, SEGMENT_COUNT, SEGMENT_SECONDS)?;
     let temp = tempfile::Builder::new().prefix("preview_").tempdir()?;
@@ -90,7 +94,7 @@ pub fn segment_starts(duration: f64, count: usize, length: f64) -> Result<Vec<f6
 
 async fn extract_segment(
     tools: &Tools,
-    input: &Path,
+    input: &str,
     start: f64,
     output: &Path,
 ) -> Result<(), GenError> {
@@ -98,7 +102,7 @@ async fn extract_segment(
         .arg("-ss")
         .arg(format_time(start))
         .arg("-i")
-        .path(input)
+        .arg(input)
         // Elixir's `to_string(2.0)`.
         .args(["-t", "2.0", "-vf"])
         .arg(format!("scale={WIDTH}:-2"))

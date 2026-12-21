@@ -1084,17 +1084,6 @@ async fn s3_backed_file_plays_directly_through_a_ranged_proxy() {
         let res = env.get(&uris[0], &ann, &[("range", "bytes=999999-")]).await;
         assert_eq!(res.status, StatusCode::RANGE_NOT_SATISFIABLE);
 
-        // ffmpeg does not read objects: remux is refused.
-        let res = env
-            .get(
-                &format!("/api/v1/stream/file/{file}?strategy=REMUX"),
-                &ann,
-                &[],
-            )
-            .await;
-        assert_eq!(res.status, StatusCode::BAD_GATEWAY);
-        assert_eq!(res.json(), json!({"error": "Failed to start streaming"}));
-
         // A stream link proxies it too.
         let res = env.stream_link(&ann, file).await;
         assert_eq!(res.status, StatusCode::OK);
@@ -1113,6 +1102,102 @@ async fn s3_backed_file_plays_directly_through_a_ranged_proxy() {
             "exists? is false on any error"
         );
         env.bucket.set_status_override(None);
+    }
+}
+
+#[tokio::test]
+async fn s3_backed_file_remuxes_through_a_presigned_url() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let movie = env.movie("movie").await;
+        let src = tempfile::tempdir().unwrap();
+        let mkv = synth::video(src.path(), "cloud", &Synth::default());
+        let bytes = std::fs::read(mkv).unwrap();
+        let file = env
+            .file(
+                Owner::Movie(movie),
+                FileSpec {
+                    library: Some(env.s3),
+                    bytes: None,
+                    ..FileSpec::on_disk("Cloud.mkv", b"")
+                },
+            )
+            .await;
+        let key = format!("media/{file}/Cloud.mkv");
+        env.bucket.put(&key, bytes);
+        let uri = format!("/api/v1/stream/file/{file}?strategy=REMUX");
+        let res = env.get(&uri, &ann, &[]).await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        assert_eq!(res.header("content-type"), Some("video/mp4"));
+        assert_eq!(res.header("x-streaming-mode"), Some("remux"));
+        assert!(res.body.windows(4).any(|w| w == b"moof"));
+        let probed = probe_body(&tools, &env.dir, &res.body).await;
+        assert!(
+            probed
+                .duration_seconds
+                .is_some_and(|duration| (duration - 2.0).abs() < 0.5),
+            "{:?}",
+            probed.duration_seconds
+        );
+        // ffmpeg read the object over HTTP with the presigned GET.
+        assert!(
+            env.bucket
+                .log()
+                .iter()
+                .any(|(method, key_seen)| method == "GET" && key_seen == &key),
+            "{:?}",
+            env.bucket.log()
+        );
+        env.state
+            .services
+            .get::<DirectSessions>()
+            .unwrap()
+            .stop_all()
+            .await;
+    }
+}
+
+/// ffmpeg echoes the presigned URL in its errors; logs must not keep the
+/// credentials.
+#[tokio::test(flavor = "current_thread")]
+async fn s3_remux_logs_redact_presigned_urls() {
+    let Some(_) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let movie = env.movie("movie").await;
+        let file = env
+            .file(
+                Owner::Movie(movie),
+                FileSpec {
+                    library: Some(env.s3),
+                    bytes: None,
+                    ..FileSpec::on_disk("Broken.mkv", b"")
+                },
+            )
+            .await;
+        let key = format!("media/{file}/Broken.mkv");
+        env.bucket.put(&key, b"not a video".to_vec());
+        let uri = format!("/api/v1/stream/file/{file}?strategy=REMUX");
+        let (res, logs) =
+            crate::support::capture_logs(async { env.get(&uri, &ann, &[]).await }).await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        assert!(logs.contains("ffmpeg remux exited with an error"), "{logs}");
+        assert!(!logs.contains("X-Amz-Signature"), "{logs}");
+        assert!(!logs.contains("X-Amz-Credential"), "{logs}");
+        assert!(!logs.contains("X-Amz"), "{logs}");
+        env.state
+            .services
+            .get::<DirectSessions>()
+            .unwrap()
+            .stop_all()
+            .await;
     }
 }
 

@@ -4,6 +4,7 @@ use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use mydia_core::error::{Classify, ErrorKind};
+use mydia_library::storage::redact_text;
 use mydia_media::MediaError;
 use sea_orm::DbErr;
 use serde_json::json;
@@ -54,7 +55,7 @@ pub enum StreamingError {
 
 impl From<MediaError> for StreamingError {
     fn from(err: MediaError) -> Self {
-        StreamingError::StartFailed(err.to_string())
+        StreamingError::StartFailed(redact_text(&err.to_string()))
     }
 }
 

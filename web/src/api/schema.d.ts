@@ -26052,7 +26052,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `{"error": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk */
+            /** @description `{"error": ...}`: no such file, hidden, trashed, or missing on disk */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26240,7 +26240,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `{"error": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk */
+            /** @description `{"error": ...}`: no such file, hidden, trashed, or missing on disk */
             404: {
                 headers: {
                     [name: string]: unknown;
