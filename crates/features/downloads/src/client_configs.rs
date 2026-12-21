@@ -2,15 +2,16 @@
 //! (`Mydia.Settings.ServiceConfigs` download clients +
 //! `Mydia.Config.Loader.DownloadClientEnv`).
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
+use mydia_config::ConfigValidator;
 use mydia_db::types::{DbUuid, JsonMap, UtcSeconds};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::entities::download_client_configs;
@@ -368,179 +369,258 @@ fn now_seconds(downloads: &Downloads) -> UtcSeconds {
     UtcSeconds::new(downloads.now())
 }
 
-fn yaml_string(map: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    let value = map
-        .iter()
+fn yaml_client_value<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    map.iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(key))
-        .map(|(_, v)| v)?;
-    match value {
-        Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
+        .map(|(_, v)| v)
+}
+
+fn yaml_client_string(map: &Map<String, Value>, key: &str) -> Result<Option<String>, &'static str> {
+    match yaml_client_value(map, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(trimmed.to_owned()))
+            }
+        }
+        Some(_) => Err("is invalid"),
     }
 }
 
-fn yaml_has_key(map: &serde_json::Map<String, Value>, key: &str) -> bool {
-    map.iter().any(|(k, _)| k.eq_ignore_ascii_case(key))
-}
-
-fn yaml_bool(map: &serde_json::Map<String, Value>, key: &str) -> Result<Option<bool>, String> {
-    let Some(value) = map
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case(key))
-        .map(|(_, v)| v)
-    else {
-        return Ok(None);
-    };
-    match value {
-        Value::Bool(b) => Ok(Some(*b)),
-        Value::String(s) => match s.trim() {
+fn yaml_client_bool(map: &Map<String, Value>, key: &str) -> Result<Option<bool>, &'static str> {
+    match yaml_client_value(map, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(Value::String(s)) => match s.trim() {
             "true" | "1" => Ok(Some(true)),
             "false" | "0" => Ok(Some(false)),
-            _ => Err(format!("{key} is invalid")),
+            _ => Err("is invalid"),
         },
-        _ => Err(format!("{key} is invalid")),
+        Some(_) => Err("is invalid"),
     }
 }
 
-fn yaml_int(map: &serde_json::Map<String, Value>, key: &str) -> Result<Option<i32>, String> {
-    let Some(value) = map
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case(key))
-        .map(|(_, v)| v)
-    else {
-        return Ok(None);
-    };
-    match value {
-        Value::Number(n) => n
-            .as_i64()
-            .and_then(|v| i32::try_from(v).ok())
-            .map(Some)
-            .ok_or_else(|| format!("{key} is invalid")),
-        Value::String(s) => s
-            .trim()
-            .parse::<i32>()
-            .map(Some)
-            .map_err(|_| format!("{key} is invalid")),
-        _ => Err(format!("{key} is invalid")),
+fn yaml_client_int(map: &Map<String, Value>, key: &str) -> Result<Option<i32>, &'static str> {
+    match yaml_client_value(map, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => match n.as_i64().and_then(|v| i32::try_from(v).ok()) {
+            Some(value) => Ok(Some(value)),
+            None => Err("is invalid"),
+        },
+        Some(Value::String(s)) => s.trim().parse::<i32>().map(Some).map_err(|_| "is invalid"),
+        Some(_) => Err("is invalid"),
     }
 }
 
-fn yaml_connection_settings(map: &serde_json::Map<String, Value>) -> Result<Value, &'static str> {
-    let Some(value) = map
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("connection_settings"))
-        .map(|(_, v)| v)
-    else {
-        return Ok(json!({}));
-    };
-    let Value::Object(obj) = value else {
-        return Err("connection_settings must be a map");
-    };
-    let mut out = serde_json::Map::new();
-    for (k, v) in obj {
-        out.insert(k.to_ascii_lowercase(), v.clone());
-    }
-    Ok(Value::Object(out))
-}
-
-/// One `download_clients:` YAML entry, cast like Elixir's
-/// `DownloadClientChangeset` + `map_to_download_client_config/1`. Returns the
-/// error message when the entry is invalid.
-fn cast_yaml_client(map: &serde_json::Map<String, Value>) -> Result<ClientConfig, String> {
-    let name = yaml_string(map, "name").ok_or_else(|| "name can't be blank".to_owned())?;
-    let type_raw = yaml_string(map, "type").ok_or_else(|| "type can't be blank".to_owned())?;
-    let client_type = ClientType::from_str(&type_raw)?;
-
-    let enabled = yaml_bool(map, "enabled")?.unwrap_or(true);
-    let priority = match yaml_int(map, "priority")? {
-        Some(value) if value > 0 => value,
-        Some(_) => return Err("priority must be greater than 0".to_owned()),
-        None => 10,
-    };
-    let use_ssl = yaml_bool(map, "use_ssl")?.unwrap_or(false);
-    let port = match yaml_int(map, "port")? {
-        Some(value) if (1..=65535).contains(&value) => Some(value),
-        Some(_) => {
-            return Err("port must be less than 65536 and greater than 0".to_owned());
-        }
-        None => {
-            if yaml_has_key(map, "port") {
-                return Err("port is invalid".to_owned());
+fn yaml_client_connection_settings(map: &Map<String, Value>) -> Result<Value, &'static str> {
+    match yaml_client_value(map, "connection_settings") {
+        None | Some(Value::Null) => Ok(json!({})),
+        Some(Value::Object(obj)) => {
+            let mut out = Map::new();
+            for (k, v) in obj {
+                out.insert(k.to_ascii_lowercase(), v.clone());
             }
+            Ok(Value::Object(out))
+        }
+        Some(_) => Err("is invalid"),
+    }
+}
+
+fn yaml_client_external(map: &Map<String, Value>) -> Result<Option<String>, &'static str> {
+    match yaml_client_value(map, "external_torrents") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let normalized = s.trim().to_ascii_lowercase();
+            if normalized.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(normalized))
+            }
+        }
+        Some(_) => Err("is invalid"),
+    }
+}
+
+fn take_client_field<T>(
+    errors: &mut Vec<ClientFieldError>,
+    field: &'static str,
+    parsed: Result<Option<T>, &'static str>,
+) -> Option<T> {
+    match parsed {
+        Ok(value) => value,
+        Err(message) => {
+            errors.push((field, message.to_owned()));
             None
         }
-    };
-    let connection_settings = yaml_connection_settings(map).map_err(str::to_owned)?;
-    let external_raw = map
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("external_torrents"))
-        .map(|(_, v)| v);
-    let external_torrents = match external_raw {
-        None => "auto".to_owned(),
-        Some(Value::String(s)) => s.trim().to_ascii_lowercase(),
-        Some(_) => return Err("external_torrents is invalid".to_owned()),
-    };
-    if !EXTERNAL_MODES.contains(&external_torrents.as_str()) {
-        return Err(format!(
-            "external_torrents must be one of: {}",
-            EXTERNAL_MODES.join(", ")
-        ));
     }
-    if external_torrents == "category_only" && !client_type.category_capable() {
-        return Err(format!(
-            "external_torrents category_only is not supported for {client_type} clients, which do not report categories (supported: qbittorrent, transmission)"
-        ));
-    }
-    let host = yaml_string(map, "host");
-    let api_key = yaml_string(map, "api_key");
-    match client_type {
-        ClientType::Blackhole => {}
-        ClientType::Debrid => {
-            if api_key.is_none() {
-                return Err("api_key can't be blank".to_owned());
-            }
-            match connection_settings.get("provider").and_then(Value::as_str) {
-                Some(provider) if DEBRID_PROVIDERS.contains(&provider) => {}
-                Some(provider) => {
-                    return Err(format!(
-                        "connection_settings provider must be one of: {} (got {provider:?})",
-                        DEBRID_PROVIDERS.join(", ")
-                    ));
-                }
-                None => {
-                    return Err(format!(
-                        "connection_settings must include provider (one of: {})",
-                        DEBRID_PROVIDERS.join(", ")
-                    ));
-                }
-            }
-        }
-        _ => {
-            if host.is_none() {
-                return Err("host can't be blank".to_owned());
-            }
-            if port.is_none() {
-                return Err("port can't be blank".to_owned());
-            }
-        }
-    }
+}
 
-    Ok(ClientConfig {
-        id: format!("{RUNTIME_CLIENT_PREFIX}{name}"),
+/// One schema field and the changeset message it failed with.
+type ClientFieldError = (&'static str, String);
+
+/// The raw fields of one YAML/env download client before the config-schema
+/// cast (`Mydia.Config.Schema.DownloadClientChangeset`).
+struct RawClient {
+    name: Option<String>,
+    kind: Option<String>,
+    enabled: Option<bool>,
+    priority: Option<i32>,
+    host: Option<String>,
+    port: Option<i32>,
+    use_ssl: Option<bool>,
+    url_base: Option<String>,
+    web_ui_url: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
+    api_key: Option<String>,
+    category: Option<String>,
+    download_directory: Option<String>,
+    connection_settings: Value,
+    external_torrents: Option<String>,
+}
+
+fn ensure_client_error(errors: &mut Vec<ClientFieldError>, field: &'static str, message: &str) {
+    if !errors.iter().any(|(existing, _)| *existing == field) {
+        errors.push((field, message.to_owned()));
+    }
+}
+
+/// Casts and validates one declared download client like
+/// `Mydia.Config.Schema.DownloadClientChangeset.changeset/2`. Collects every
+/// field error.
+fn cast_declared_client(
+    raw: RawClient,
+    errors: &mut Vec<ClientFieldError>,
+) -> Option<ClientConfig> {
+    let RawClient {
         name,
-        client_type,
+        kind,
         enabled,
         priority,
         host,
         port,
         use_ssl,
-        url_base: yaml_string(map, "url_base"),
-        web_ui_url: yaml_string(map, "web_ui_url"),
-        username: yaml_string(map, "username"),
-        password: yaml_string(map, "password"),
+        url_base,
+        web_ui_url,
+        username,
+        password,
         api_key,
-        category: yaml_string(map, "category"),
+        category,
+        download_directory,
+        connection_settings,
+        external_torrents,
+    } = raw;
+
+    let name = name
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    if name.is_none() {
+        ensure_client_error(errors, "name", "can't be blank");
+    }
+
+    let client_type =
+        if let Some(raw_type) = kind.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            if let Ok(client_type) = ClientType::from_str(raw_type) {
+                Some(client_type)
+            } else {
+                ensure_client_error(errors, "type", "is invalid");
+                None
+            }
+        } else {
+            ensure_client_error(errors, "type", "can't be blank");
+            None
+        };
+
+    let priority = priority.unwrap_or(1);
+    if priority <= 0 {
+        ensure_client_error(errors, "priority", "must be greater than 0");
+    }
+    if let Some(value) = port {
+        if value <= 0 {
+            ensure_client_error(errors, "port", "must be greater than 0");
+        } else if value >= 65_536 {
+            ensure_client_error(errors, "port", "must be less than 65536");
+        }
+    }
+
+    match client_type {
+        Some(ClientType::Debrid) => {
+            if api_key
+                .as_deref()
+                .is_none_or(|value| value.trim().is_empty())
+            {
+                ensure_client_error(errors, "api_key", "can't be blank");
+            }
+            let provider = connection_settings.get("provider").and_then(Value::as_str);
+            if provider.is_none_or(|value| !DEBRID_PROVIDERS.contains(&value)) {
+                errors.push((
+                    "connection_settings",
+                    format!(
+                        "must include provider (one of: {})",
+                        DEBRID_PROVIDERS.join(", ")
+                    ),
+                ));
+            }
+        }
+        Some(ClientType::Blackhole) => {}
+        _ => {
+            if host.as_deref().is_none_or(|value| value.trim().is_empty()) {
+                ensure_client_error(errors, "host", "can't be blank");
+            }
+            if port.is_none() {
+                ensure_client_error(errors, "port", "can't be blank");
+            }
+        }
+    }
+
+    let external_torrents = match external_torrents {
+        None => "auto".to_owned(),
+        Some(raw_mode) => {
+            let normalized = raw_mode.trim().to_ascii_lowercase();
+            if EXTERNAL_MODES.contains(&normalized.as_str()) {
+                normalized
+            } else {
+                ensure_client_error(errors, "external_torrents", "is invalid");
+                "auto".to_owned()
+            }
+        }
+    };
+    if external_torrents == "category_only"
+        && client_type.is_none_or(|client_type| !client_type.category_capable())
+    {
+        let type_name = client_type.map_or("", ClientType::as_str);
+        errors.push((
+            "external_torrents",
+            format!(
+                "category_only is not supported for {type_name} clients, which do not report categories (supported: qbittorrent, transmission)"
+            ),
+        ));
+    }
+
+    if !errors.is_empty() {
+        return None;
+    }
+    let name = name?;
+    let client_type = client_type?;
+
+    Some(ClientConfig {
+        id: format!("{RUNTIME_CLIENT_PREFIX}{name}"),
+        name,
+        client_type,
+        enabled: enabled.unwrap_or(true),
+        priority,
+        host: host.filter(|value| !value.trim().is_empty()),
+        port,
+        use_ssl: use_ssl.unwrap_or(false),
+        url_base: url_base.filter(|value| !value.trim().is_empty()),
+        web_ui_url: web_ui_url.filter(|value| !value.trim().is_empty()),
+        username: username.filter(|value| !value.trim().is_empty()),
+        password: password.filter(|value| !value.trim().is_empty()),
+        api_key: api_key.filter(|value| !value.trim().is_empty()),
+        category: category.filter(|value| !value.trim().is_empty()),
         categories: json!({}),
         priority_profile: json!({}),
         incomplete_grace_minutes: if client_type == ClientType::Debrid {
@@ -548,7 +628,7 @@ fn cast_yaml_client(map: &serde_json::Map<String, Value>) -> Result<ClientConfig
         } else {
             60
         },
-        download_directory: yaml_string(map, "download_directory"),
+        download_directory: download_directory.filter(|value| !value.trim().is_empty()),
         connection_settings,
         remove_completed: false,
         external_torrents,
@@ -559,136 +639,282 @@ fn cast_yaml_client(map: &serde_json::Map<String, Value>) -> Result<ClientConfig
     })
 }
 
-fn yaml_clients(config: &mydia_config::Config) -> Vec<ClientConfig> {
-    let Some(Value::Array(items)) = config.yaml_raw("download_clients") else {
+/// `download_clients:` YAML entries, run through the same schema cast.
+fn yaml_clients(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<ClientConfig> {
+    let Some(raw_value) = config.yaml_raw("download_clients") else {
+        return Vec::new();
+    };
+    let source = format!("YAML file {}", config.config_file().display());
+    let Value::Array(items) = raw_value else {
+        errors.push(format!("`download_clients` in {source}: is invalid"));
         return Vec::new();
     };
     let mut clients = Vec::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
+        let entry_key = format!("download_clients[{index}]");
         let Value::Object(map) = item else {
-            tracing::warn!("Ignoring a download client declared in YAML: expected a map");
+            errors.push(format!("`{entry_key}` in {source}: must be a map"));
             continue;
         };
-        match cast_yaml_client(&map) {
-            Ok(client) => clients.push(client),
-            Err(reason) => {
-                // SIMPLIFIED(config:download_clients): Elixir's config schema refuses to boot
-                // when a YAML/env download client fails its changeset validation; here an
-                // invalid entry is skipped with a warning. A full port validates the list in
-                // config loading and fails with the changeset errors.
-                tracing::warn!("Ignoring an invalid download client declared in YAML: {reason}");
+        let mut field_errors: Vec<ClientFieldError> = Vec::new();
+        let connection_settings = match yaml_client_connection_settings(map) {
+            Ok(settings) => settings,
+            Err(message) => {
+                field_errors.push(("connection_settings", message.to_owned()));
+                json!({})
+            }
+        };
+        let raw = RawClient {
+            name: take_client_field(&mut field_errors, "name", yaml_client_string(map, "name")),
+            kind: take_client_field(&mut field_errors, "type", yaml_client_string(map, "type")),
+            enabled: take_client_field(
+                &mut field_errors,
+                "enabled",
+                yaml_client_bool(map, "enabled"),
+            ),
+            priority: take_client_field(
+                &mut field_errors,
+                "priority",
+                yaml_client_int(map, "priority"),
+            ),
+            host: take_client_field(&mut field_errors, "host", yaml_client_string(map, "host")),
+            port: take_client_field(&mut field_errors, "port", yaml_client_int(map, "port")),
+            use_ssl: take_client_field(
+                &mut field_errors,
+                "use_ssl",
+                yaml_client_bool(map, "use_ssl"),
+            ),
+            url_base: take_client_field(
+                &mut field_errors,
+                "url_base",
+                yaml_client_string(map, "url_base"),
+            ),
+            web_ui_url: take_client_field(
+                &mut field_errors,
+                "web_ui_url",
+                yaml_client_string(map, "web_ui_url"),
+            ),
+            username: take_client_field(
+                &mut field_errors,
+                "username",
+                yaml_client_string(map, "username"),
+            ),
+            password: take_client_field(
+                &mut field_errors,
+                "password",
+                yaml_client_string(map, "password"),
+            ),
+            api_key: take_client_field(
+                &mut field_errors,
+                "api_key",
+                yaml_client_string(map, "api_key"),
+            ),
+            category: take_client_field(
+                &mut field_errors,
+                "category",
+                yaml_client_string(map, "category"),
+            ),
+            download_directory: take_client_field(
+                &mut field_errors,
+                "download_directory",
+                yaml_client_string(map, "download_directory"),
+            ),
+            connection_settings,
+            external_torrents: take_client_field(
+                &mut field_errors,
+                "external_torrents",
+                yaml_client_external(map),
+            ),
+        };
+        match cast_declared_client(raw, &mut field_errors) {
+            Some(client) if field_errors.is_empty() => clients.push(client),
+            _ => {
+                for (field, message) in field_errors {
+                    errors.push(format!("`{entry_key}.{field}` in {source}: {message}"));
+                }
             }
         }
     }
     clients
 }
 
-fn runtime_clients(downloads: &Downloads) -> Vec<ClientConfig> {
-    let config = downloads.config.current();
-    let mut clients = yaml_clients(&config);
+fn env_client_key(index: &str, field: &str) -> String {
+    let suffix = match field {
+        "connection_settings" => "PROVIDER",
+        "name" => "NAME",
+        "type" => "TYPE",
+        "enabled" => "ENABLED",
+        "priority" => "PRIORITY",
+        "host" => "HOST",
+        "port" => "PORT",
+        "use_ssl" => "USE_SSL",
+        "url_base" => "URL_BASE",
+        "web_ui_url" => "WEB_UI_URL",
+        "username" => "USERNAME",
+        "password" => "PASSWORD",
+        "api_key" => "API_KEY",
+        "category" => "CATEGORY",
+        "download_directory" => "DOWNLOAD_DIRECTORY",
+        "external_torrents" => "EXTERNAL_TORRENTS",
+        other => return format!("DOWNLOAD_CLIENT_{index}_{}", other.to_ascii_uppercase()),
+    };
+    format!("DOWNLOAD_CLIENT_{index}_{suffix}")
+}
+
+/// `DOWNLOAD_CLIENT_<N>_*` declarations, run through the same schema cast.
+fn env_clients(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<ClientConfig> {
     let env = config.env_with_prefix("DOWNLOAD_CLIENT_");
-    let mut indices: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for (key, value) in env {
-        let Some(rest) = key.strip_prefix("DOWNLOAD_CLIENT_") else {
-            continue;
-        };
-        let Some((index, field)) = rest.split_once('_') else {
-            continue;
-        };
-        indices
-            .entry(index.to_owned())
-            .or_default()
-            .insert(field.to_owned(), value);
+    let mut indices = BTreeSet::<String>::new();
+    for key in env.keys() {
+        if let Some(rest) = key.strip_prefix("DOWNLOAD_CLIENT_")
+            && let Some(index) = rest.strip_suffix("_NAME")
+            && !index.is_empty()
+        {
+            indices.insert(index.to_owned());
+        }
     }
-    for (index, fields) in indices {
-        let Some(name) = fields.get("NAME").cloned() else {
-            continue;
+    let source = "the environment";
+    let mut clients = Vec::new();
+    for index in indices {
+        let field = |suffix: &str| {
+            env.get(&format!("DOWNLOAD_CLIENT_{index}_{suffix}"))
+                .filter(|value| !value.is_empty())
+                .cloned()
         };
-        let Some(type_raw) = fields.get("TYPE") else {
-            tracing::warn!("Ignoring download client {index}: TYPE missing");
-            continue;
-        };
-        let Ok(client_type) = ClientType::from_str(type_raw) else {
-            tracing::warn!("Ignoring download client {index}: invalid TYPE {type_raw:?}");
-            continue;
-        };
-        let parse_bool = |key: &str, default: bool| -> bool {
-            fields.get(key).map_or(default, |raw| {
-                matches!(
-                    raw.trim().to_ascii_lowercase().as_str(),
-                    "true" | "1" | "yes" | "on"
-                )
-            })
-        };
-        let parse_int = |key: &str| -> Option<i32> {
-            fields
-                .get(key)
-                .and_then(|raw| raw.trim().parse::<i32>().ok())
-        };
-        let mut connection_settings = serde_json::Map::new();
+        let name = field("NAME");
+        let kind = field("TYPE");
+        let enabled = field("ENABLED").and_then(|value| match value.as_str() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        });
+        let priority = field("PRIORITY").and_then(|value| value.parse::<i32>().ok());
+        let host = field("HOST");
+        let port = field("PORT").and_then(|value| value.parse::<i32>().ok());
+        let use_ssl = field("USE_SSL").and_then(|value| match value.as_str() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        });
+        let url_base = field("URL_BASE");
+        let web_ui_url = field("WEB_UI_URL").and_then(|url| {
+            if valid_web_ui_url(&url) {
+                Some(url)
+            } else {
+                tracing::warn!(
+                    "Ignoring DOWNLOAD_CLIENT_{index}_WEB_UI_URL {url:?}: expected an http:// or https:// address"
+                );
+                None
+            }
+        });
+        let username = field("USERNAME");
+        let password = field("PASSWORD");
+        let api_key = field("API_KEY");
+        let category = field("CATEGORY");
+        let download_directory = field("DOWNLOAD_DIRECTORY");
+        let external_torrents =
+            field("EXTERNAL_TORRENTS").map(|raw| raw.trim().to_ascii_lowercase());
+        let mut connection_settings = Map::new();
         for (env_key, setting_key) in [
             ("PROVIDER", "provider"),
             ("WATCH_FOLDER", "watch_folder"),
             ("COMPLETED_FOLDER", "completed_folder"),
         ] {
-            if let Some(value) = fields.get(env_key)
-                && !value.is_empty()
-            {
-                connection_settings.insert(setting_key.to_owned(), json!(value));
+            if let Some(value) = field(env_key) {
+                connection_settings.insert(setting_key.to_owned(), Value::String(value));
             }
         }
-        let web_ui_url = fields
-            .get("WEB_UI_URL")
-            .filter(|url| valid_web_ui_url(url))
-            .cloned();
-        if let Some(url) = fields.get("WEB_UI_URL")
-            && web_ui_url.is_none()
-        {
-            tracing::warn!(
-                "Ignoring DOWNLOAD_CLIENT_{index}_WEB_UI_URL {url:?}: expected an http:// or https:// address"
-            );
+        let has_settings = !connection_settings.is_empty();
+        let provided = name.is_some()
+            || kind.is_some()
+            || enabled.is_some()
+            || priority.is_some()
+            || host.is_some()
+            || port.is_some()
+            || use_ssl.is_some()
+            || url_base.is_some()
+            || web_ui_url.is_some()
+            || username.is_some()
+            || password.is_some()
+            || api_key.is_some()
+            || category.is_some()
+            || download_directory.is_some()
+            || external_torrents.is_some()
+            || has_settings;
+        if !provided {
+            continue;
         }
-        let external = fields
-            .get("EXTERNAL_TORRENTS")
-            .map(|raw| raw.trim().to_ascii_lowercase())
-            .filter(|raw| EXTERNAL_MODES.contains(&raw.as_str()))
-            .unwrap_or_else(|| "auto".to_owned());
-        clients.push(ClientConfig {
-            id: format!("{RUNTIME_CLIENT_PREFIX}{name}"),
+        let mut field_errors: Vec<ClientFieldError> = Vec::new();
+        let raw = RawClient {
             name,
-            client_type,
-            enabled: parse_bool("ENABLED", true),
-            priority: parse_int("PRIORITY").unwrap_or(10),
-            host: fields.get("HOST").cloned().filter(|v| !v.is_empty()),
-            port: parse_int("PORT"),
-            use_ssl: parse_bool("USE_SSL", false),
-            url_base: fields.get("URL_BASE").cloned().filter(|v| !v.is_empty()),
+            kind,
+            enabled,
+            priority,
+            host,
+            port,
+            use_ssl,
+            url_base,
             web_ui_url,
-            username: fields.get("USERNAME").cloned().filter(|v| !v.is_empty()),
-            password: fields.get("PASSWORD").cloned().filter(|v| !v.is_empty()),
-            api_key: fields.get("API_KEY").cloned().filter(|v| !v.is_empty()),
-            category: fields.get("CATEGORY").cloned().filter(|v| !v.is_empty()),
-            categories: json!({}),
-            priority_profile: json!({}),
-            incomplete_grace_minutes: if client_type == ClientType::Debrid {
-                1440
-            } else {
-                60
-            },
-            download_directory: fields
-                .get("DOWNLOAD_DIRECTORY")
-                .cloned()
-                .filter(|v| !v.is_empty()),
+            username,
+            password,
+            api_key,
+            category,
+            download_directory,
             connection_settings: Value::Object(connection_settings),
-            remove_completed: false,
-            external_torrents: external,
-            updated_by_id: None,
-            inserted_at: None,
-            updated_at: None,
-            runtime: true,
-        });
+            external_torrents,
+        };
+        match cast_declared_client(raw, &mut field_errors) {
+            Some(client) if field_errors.is_empty() => clients.push(client),
+            _ => {
+                for (field, message) in field_errors {
+                    errors.push(format!(
+                        "`{}` in {source}: {message}",
+                        env_client_key(&index, field)
+                    ));
+                }
+            }
+        }
     }
     clients
+}
+
+fn declared_clients(
+    config: &mydia_config::Config,
+) -> Result<Vec<ClientConfig>, mydia_config::ConfigError> {
+    let mut errors = Vec::new();
+    let mut clients = yaml_clients(config, &mut errors);
+    clients.extend(env_clients(config, &mut errors));
+    if errors.is_empty() {
+        Ok(clients)
+    } else {
+        Err(mydia_config::ConfigError::Section {
+            section: "download_clients".to_owned(),
+            message: errors.join("; "),
+        })
+    }
+}
+
+/// Validates the YAML `download_clients:` list and `DOWNLOAD_CLIENT_<N>_*`
+/// declarations like `Mydia.Config.Schema.DownloadClientChangeset`, refusing
+/// config load on the changeset errors.
+pub fn validate_declared_download_clients(
+    config: &mydia_config::Config,
+) -> Result<(), mydia_config::ConfigError> {
+    declared_clients(config).map(|_| ())
+}
+
+/// The configuration validators this slice contributes to boot and config
+/// reload.
+pub fn config_validators() -> Vec<ConfigValidator> {
+    vec![validate_declared_download_clients]
+}
+
+/// Parse `download_clients:` YAML entries and `DOWNLOAD_CLIENT_<N>_*`
+/// environment declarations, YAML first as Elixir's list merge appends env
+/// entries after YAML. Invalid entries are errors; config load already
+/// validated them.
+fn runtime_clients(downloads: &Downloads) -> Result<Vec<ClientConfig>, mydia_config::ConfigError> {
+    declared_clients(&downloads.config.current())
 }
 
 impl Downloads {
@@ -713,7 +939,9 @@ impl Downloads {
             .collect();
         let existing: std::collections::HashSet<String> =
             configs.iter().map(|c| c.name.clone()).collect();
-        for runtime in runtime_clients(self) {
+        let runtime_clients =
+            runtime_clients(self).map_err(|error| DownloadsError::invalid(error.to_string()))?;
+        for runtime in runtime_clients {
             if !existing.contains(&runtime.name) {
                 configs.push(runtime);
             }

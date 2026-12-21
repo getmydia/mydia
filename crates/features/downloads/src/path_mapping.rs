@@ -1,11 +1,12 @@
 //! Path mappings CRUD and the remote→local rewrite/suggestion helpers
 //! (`Mydia.Settings.PathMappingConfig`, `Mydia.Library.PathMapping`).
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use mydia_config::ConfigValidator;
 use mydia_core::paths;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
@@ -119,82 +120,254 @@ fn view_from_model(model: path_mapping_configs::Model) -> PathMappingView {
     }
 }
 
-fn yaml_mappings(config: &mydia_config::Config) -> Vec<PathMappingView> {
-    let Some(serde_json::Value::Array(items)) = config.yaml_raw("path_mappings") else {
+/// One schema field and the changeset message it failed with.
+type MappingFieldError = (&'static str, String);
+
+fn yaml_mapping_value<'a>(
+    map: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Option<&'a serde_json::Value> {
+    map.iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v)
+}
+
+fn yaml_mapping_string(
+    map: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Result<Option<String>, &'static str> {
+    match yaml_mapping_value(map, key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(value)) => {
+            if value.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(value.clone()))
+            }
+        }
+        Some(_) => Err("is invalid"),
+    }
+}
+
+fn ensure_mapping_error(errors: &mut Vec<MappingFieldError>, field: &'static str, message: &str) {
+    if !errors.iter().any(|(existing, _)| *existing == field) {
+        errors.push((field, message.to_owned()));
+    }
+}
+
+/// Casts and validates one declared path mapping like
+/// `Mydia.Config.Schema.PathMappingChangeset.changeset/2`. Collects every
+/// field error.
+fn cast_declared_mapping(
+    remote_raw: Option<String>,
+    local_raw: Option<String>,
+    errors: &mut Vec<MappingFieldError>,
+) -> Option<(String, String)> {
+    let normalize = |errors: &mut Vec<MappingFieldError>,
+                     field: &'static str,
+                     raw: Option<String>|
+     -> Option<String> {
+        match raw.map(|value| normalize_prefix(&value)) {
+            Some(normalized) if !normalized.is_empty() => Some(normalized),
+            _ => {
+                ensure_mapping_error(errors, field, "can't be blank");
+                None
+            }
+        }
+    };
+    let remote = normalize(errors, "remote_prefix", remote_raw);
+    let local = normalize(errors, "local_prefix", local_raw);
+
+    if let Some(value) = &remote {
+        if !absolute_prefix(value) {
+            errors.push((
+                "remote_prefix",
+                "must be an absolute path (start with /)".to_owned(),
+            ));
+        }
+        if has_traversal(value) {
+            errors.push(("remote_prefix", "must not contain '..' segments".to_owned()));
+        }
+        if !remote_prefix_specific(value) {
+            errors.push((
+                "remote_prefix",
+                "must be at least two path segments deep (e.g. /downloads/complete)".to_owned(),
+            ));
+        }
+    }
+    if let Some(value) = &local {
+        if !absolute_prefix(value) {
+            errors.push((
+                "local_prefix",
+                "must be an absolute path (start with /)".to_owned(),
+            ));
+        }
+        if has_traversal(value) {
+            errors.push(("local_prefix", "must not contain '..' segments".to_owned()));
+        }
+    }
+    if let (Some(remote), Some(local)) = (&remote, &local)
+        && remote == local
+    {
+        errors.push((
+            "local_prefix",
+            "must differ from the remote prefix".to_owned(),
+        ));
+    }
+
+    if errors.is_empty() {
+        Some((remote?, local?))
+    } else {
+        None
+    }
+}
+
+fn mapping_view(remote: String, local: String) -> PathMappingView {
+    PathMappingView {
+        id: format!("{RUNTIME_PATH_MAPPING_PREFIX}{remote}"),
+        remote_prefix: remote,
+        local_prefix: local,
+        runtime: true,
+        updated_by_id: None,
+        inserted_at: None,
+        updated_at: None,
+    }
+}
+
+/// `path_mappings:` YAML entries, run through the same schema cast.
+fn yaml_mappings(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<PathMappingView> {
+    let Some(raw_value) = config.yaml_raw("path_mappings") else {
+        return Vec::new();
+    };
+    let source = format!("YAML file {}", config.config_file().display());
+    let serde_json::Value::Array(items) = raw_value else {
+        errors.push(format!("`path_mappings` in {source}: is invalid"));
         return Vec::new();
     };
     let mut mappings = Vec::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
+        let entry_key = format!("path_mappings[{index}]");
         let serde_json::Value::Object(map) = item else {
-            tracing::warn!("Ignoring a path mapping declared in YAML: expected a map");
+            errors.push(format!("`{entry_key}` in {source}: must be a map"));
             continue;
         };
-        let field = |key: &str| {
-            map.iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(key))
-                .and_then(|(_, v)| v.as_str())
+        let mut field_errors: Vec<MappingFieldError> = Vec::new();
+        let remote_raw = match yaml_mapping_string(map, "remote_prefix") {
+            Ok(value) => value,
+            Err(message) => {
+                field_errors.push(("remote_prefix", message.to_owned()));
+                None
+            }
         };
-        let remote = normalize_prefix(field("remote_prefix").unwrap_or(""));
-        let local = normalize_prefix(field("local_prefix").unwrap_or(""));
-        if let Err(err) = validate_prefixes(&remote, &local) {
-            // SIMPLIFIED(config:path_mappings): Elixir's config schema refuses to boot when a
-            // YAML/env path mapping fails its changeset validation; here an invalid entry is
-            // skipped with a warning. A full port validates the list in config loading and fails
-            // with the changeset errors.
-            tracing::warn!("Ignoring an invalid path mapping declared in YAML: {err}");
-            continue;
+        let local_raw = match yaml_mapping_string(map, "local_prefix") {
+            Ok(value) => value,
+            Err(message) => {
+                field_errors.push(("local_prefix", message.to_owned()));
+                None
+            }
+        };
+        match cast_declared_mapping(remote_raw, local_raw, &mut field_errors) {
+            Some((remote, local)) if field_errors.is_empty() => {
+                mappings.push(mapping_view(remote, local));
+            }
+            _ => {
+                for (field, message) in field_errors {
+                    errors.push(format!("`{entry_key}.{field}` in {source}: {message}"));
+                }
+            }
         }
-        mappings.push(PathMappingView {
-            id: format!("{RUNTIME_PATH_MAPPING_PREFIX}{remote}"),
-            remote_prefix: remote,
-            local_prefix: local,
-            runtime: true,
-            updated_by_id: None,
-            inserted_at: None,
-            updated_at: None,
-        });
     }
     mappings
 }
 
-fn runtime_mappings(downloads: &Downloads) -> Vec<PathMappingView> {
-    let config = downloads.config.current();
-    let mut mappings = yaml_mappings(&config);
+fn env_mapping_key(index: &str, field: &str) -> String {
+    let suffix = match field {
+        "remote_prefix" => "REMOTE",
+        "local_prefix" => "LOCAL",
+        other => return format!("PATH_MAPPING_{index}_{}", other.to_ascii_uppercase()),
+    };
+    format!("PATH_MAPPING_{index}_{suffix}")
+}
+
+/// `PATH_MAPPING_<N>_*` declarations, run through the same schema cast.
+fn env_mappings(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<PathMappingView> {
     let env = config.env_with_prefix("PATH_MAPPING_");
-    let mut indices: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for (key, value) in env {
-        let Some(rest) = key.strip_prefix("PATH_MAPPING_") else {
-            continue;
-        };
-        let Some((index, field)) = rest.split_once('_') else {
-            continue;
-        };
-        indices
-            .entry(index.to_owned())
-            .or_default()
-            .insert(field.to_owned(), value);
+    let mut indices = BTreeSet::<String>::new();
+    for key in env.keys() {
+        if let Some(rest) = key.strip_prefix("PATH_MAPPING_")
+            && let Some(index) = rest.strip_suffix("_REMOTE")
+            && !index.is_empty()
+        {
+            indices.insert(index.to_owned());
+        }
     }
-    for fields in indices.into_values() {
-        let Some(remote) = fields.get("REMOTE").map(|v| normalize_prefix(v)) else {
-            continue;
-        };
-        let Some(local) = fields.get("LOCAL").map(|v| normalize_prefix(v)) else {
-            continue;
-        };
-        if remote.is_empty() || local.is_empty() {
+    let source = "the environment";
+    let mut mappings = Vec::new();
+    for index in indices {
+        let remote_raw = env
+            .get(&format!("PATH_MAPPING_{index}_REMOTE"))
+            .filter(|value| !value.is_empty())
+            .cloned();
+        let local_raw = env
+            .get(&format!("PATH_MAPPING_{index}_LOCAL"))
+            .filter(|value| !value.is_empty())
+            .cloned();
+        if remote_raw.is_none() && local_raw.is_none() {
             continue;
         }
-        mappings.push(PathMappingView {
-            id: format!("{RUNTIME_PATH_MAPPING_PREFIX}{remote}"),
-            remote_prefix: remote,
-            local_prefix: local,
-            runtime: true,
-            updated_by_id: None,
-            inserted_at: None,
-            updated_at: None,
-        });
+        let mut field_errors: Vec<MappingFieldError> = Vec::new();
+        match cast_declared_mapping(remote_raw, local_raw, &mut field_errors) {
+            Some((remote, local)) if field_errors.is_empty() => {
+                mappings.push(mapping_view(remote, local));
+            }
+            _ => {
+                for (field, message) in field_errors {
+                    errors.push(format!(
+                        "`{}` in {source}: {message}",
+                        env_mapping_key(&index, field)
+                    ));
+                }
+            }
+        }
     }
     mappings
+}
+
+fn declared_mappings(
+    config: &mydia_config::Config,
+) -> Result<Vec<PathMappingView>, mydia_config::ConfigError> {
+    let mut errors = Vec::new();
+    let mut mappings = yaml_mappings(config, &mut errors);
+    mappings.extend(env_mappings(config, &mut errors));
+    if errors.is_empty() {
+        Ok(mappings)
+    } else {
+        Err(mydia_config::ConfigError::Section {
+            section: "path_mappings".to_owned(),
+            message: errors.join("; "),
+        })
+    }
+}
+
+/// Validates the YAML `path_mappings:` list and `PATH_MAPPING_<N>_*`
+/// declarations like `Mydia.Config.Schema.PathMappingChangeset`, refusing
+/// config load on the changeset errors.
+pub fn validate_declared_path_mappings(
+    config: &mydia_config::Config,
+) -> Result<(), mydia_config::ConfigError> {
+    declared_mappings(config).map(|_| ())
+}
+
+/// The configuration validators this slice contributes to boot and config
+/// reload.
+pub fn config_validators() -> Vec<ConfigValidator> {
+    vec![validate_declared_path_mappings]
+}
+
+fn runtime_mappings(
+    downloads: &Downloads,
+) -> Result<Vec<PathMappingView>, mydia_config::ConfigError> {
+    declared_mappings(&downloads.config.current())
 }
 
 impl Downloads {
@@ -210,7 +383,9 @@ impl Downloads {
             .map(|mapping| mapping.remote_prefix.clone())
             .collect();
         let mut all = db;
-        for mapping in runtime_mappings(self) {
+        let runtime =
+            runtime_mappings(self).map_err(|error| DownloadsError::invalid(error.to_string()))?;
+        for mapping in runtime {
             if !existing.contains(&mapping.remote_prefix) {
                 all.push(mapping);
             }

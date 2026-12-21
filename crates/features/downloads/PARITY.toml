@@ -103,8 +103,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.category"
@@ -113,8 +115,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.connection_settings"
@@ -123,8 +127,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.download_directory"
@@ -133,8 +139,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.enabled"
@@ -143,8 +151,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.external_torrents"
@@ -154,8 +164,10 @@ evidence = [
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
     "mydia-downloads::integration::external_torrents::external_scan_applies_the_external_torrents_setting",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name). Consumed by ExternalPolicy for untracked-torrent adoption and the monitor's external-torrent scan: the mode (with `auto` resolved against configured categories and category-capable client types) decides whether a foreign torrent lands in `needs_matching` or `external` with `excluded_by_policy`, scoring suggestions except for `ignore`."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors. Consumed by ExternalPolicy for untracked-torrent adoption and the monitor's external-torrent scan: the mode (with `auto` resolved against configured categories and category-capable client types) decides whether a foreign torrent lands in `needs_matching` or `external` with `excluded_by_policy`, scoring suggestions except for `ignore`."
 
 [[entry]]
 id = "config:download_clients.host"
@@ -164,8 +176,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.name"
@@ -174,8 +188,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.password"
@@ -184,8 +200,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.port"
@@ -194,8 +212,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.priority"
@@ -204,8 +224,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.type"
@@ -214,8 +236,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.url_base"
@@ -224,8 +248,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.use_ssl"
@@ -234,8 +260,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.username"
@@ -244,8 +272,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:download_clients.web_ui_url"
@@ -254,8 +284,10 @@ evidence = [
     "mydia-downloads::integration::service::client_config_crud_validates_and_round_trips",
     "mydia-downloads::integration::service::runtime_download_clients_come_from_env_and_are_read_only",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the schema changeset are skipped with a warning instead of refusing to boot; otherwise read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name)."
+notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:downloads.audio_language"
@@ -308,8 +340,10 @@ evidence = [
     "mydia-downloads::integration::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
     "mydia-downloads::integration::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_path_mapping_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_path_mapping_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
+notes = "Loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "config:path_mappings.remote_prefix"
@@ -318,8 +352,10 @@ evidence = [
     "mydia-downloads::integration::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
     "mydia-downloads::integration::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
+    "mydia-downloads::integration::service::invalid_declared_path_mapping_fails_config_load",
+    "mydia-downloads::integration::service::invalid_declared_path_mapping_in_env_fails_config_load",
 ]
-notes = "SIMPLIFIED: YAML entries that fail the changeset are skipped with a warning instead of refusing to boot; otherwise loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix)."
+notes = "Loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix); invalid declarations fail config load with the changeset errors."
 
 [[entry]]
 id = "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor"
