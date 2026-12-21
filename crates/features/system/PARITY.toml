@@ -215,10 +215,11 @@ status = "verified"
 evidence = [
     "mydia-system::integration::entities::entities_load_from_baseline",
     "mydia-system::integration::activity::recorder_persists_records_with_elixir_encoding",
+    "mydia-system::integration::activity::record_activity_in_stores_row_in_the_callers_transaction",
     "mydia-system::integration::activity::activity_pagination_has_more",
     "mydia-server::integration::system_api::library_edit_is_recorded_in_the_feed",
     "mydia-system::integration::activity::recorder_keeps_every_record_of_a_burst_while_inserts_are_slow",
     "mydia-system::integration::activity::recorder_drops_the_oldest_beyond_5000_pending",
     "mydia-system::integration::activity::recorder_shutdown_stores_pending_records",
 ]
-notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag. The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2)."
+notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag; changes that must be atomic with their event use `System::record_activity_in` to insert the row on the caller's transaction and publish `ActivityCreated` after it commits (Elixir's `create_event/1` inside `Repo.transaction/2`). The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2)."

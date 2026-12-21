@@ -22,11 +22,10 @@ use common::{Episode, Fixture, Item};
 use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
-use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::DbUuid;
+use mydia_db::{Backend, Db};
 use mydia_events::EventBus;
-use mydia_events::activity::ActivityRecord;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -46,6 +45,7 @@ use mydia_library::maintenance::show_file_repair::{
     self, SHOW_FILE_REPAIR, enqueue_show_file_repair,
 };
 use mydia_library::{Library, LibraryFeature};
+use mydia_system::{ActivityCreated, System};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -350,7 +350,7 @@ async fn monitoring_repair_restores_disabled_items_skips_reenabled_and_batches()
         )
         .await;
 
-        let mut act_rx = state.events.subscribe::<ActivityRecord>();
+        let mut act_rx = state.events.subscribe::<ActivityCreated>();
         jobs.insert(MONITORING_REPAIR.new_job(json!({ "batch_size": 1 })))
             .await
             .unwrap();
@@ -380,8 +380,8 @@ async fn monitoring_repair_restores_disabled_items_skips_reenabled_and_batches()
         }
         assert!(
             acts.iter()
-                .any(|ev| ev.kind == "media_item.monitoring_changed"
-                    && ev.actor_id.as_deref() == Some("monitoring_repair"))
+                .any(|ev| ev.event.kind == "media_item.monitoring_changed"
+                    && ev.event.actor_id.as_deref() == Some("monitoring_repair"))
         );
 
         let scheduled = jobs
@@ -444,7 +444,7 @@ async fn monitoring_repair_recheck_skips_a_reenable_written_after_selection() {
             now - TimeDelta::minutes(1),
         )
         .await;
-        let mut rx = state.events.subscribe::<ActivityRecord>();
+        let mut rx = state.events.subscribe::<ActivityCreated>();
         assert_eq!(
             monitoring_repair::repair_one(&lib, item).await.unwrap(),
             RepairOneOutcome::Skipped,
@@ -460,6 +460,92 @@ async fn monitoring_repair_recheck_skips_a_reenable_written_after_selection() {
             rx.try_recv().is_err(),
             "a skipped repair must not record a monitoring_changed event: {backend:?}"
         );
+        let decisions = System::new(db.clone(), Arc::new(FixedClock::new(now)))
+            .resource_decisions("media_item", &[item], &["media_item.monitoring_changed"])
+            .await
+            .unwrap();
+        assert!(decisions.is_empty(), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn monitoring_repair_rolls_back_the_update_when_the_event_write_fails() {
+    let now = DateTime::parse_from_rfc3339("2026-10-01T12:00:00Z")
+        .unwrap()
+        .to_utc();
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db();
+        let fx = Fixture::new(db);
+        let item = fx.insert_movie(Item::new("Item").monitored(true)).await;
+        insert_event(
+            db,
+            "media_item.updated",
+            item,
+            &json!({ "reason": "Monitoring disabled" }),
+            now - TimeDelta::minutes(10),
+        )
+        .await;
+        let before = media_items::Entity::find_by_id(DbUuid(item))
+            .one(db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(before.monitored, Some(true), "{backend:?}");
+
+        // Fail every insert into `events`; reads (the decision recheck) still
+        // succeed, so the update runs and only the event write fails.
+        match backend {
+            Backend::Sqlite => {
+                execute_all(
+                    db,
+                    &["CREATE TRIGGER events_fail_insert BEFORE INSERT ON events \
+                       BEGIN SELECT RAISE(ABORT, 'forced events insert failure'); END"],
+                )
+                .await;
+            }
+            Backend::Postgres => {
+                execute_all(
+                    db,
+                    &[
+                        "CREATE FUNCTION events_fail_insert() RETURNS trigger AS $$ \
+                         BEGIN RAISE EXCEPTION 'forced events insert failure'; END \
+                         $$ LANGUAGE plpgsql",
+                        "CREATE TRIGGER events_fail_insert BEFORE INSERT ON events \
+                         FOR EACH ROW EXECUTE FUNCTION events_fail_insert()",
+                    ],
+                )
+                .await;
+            }
+        }
+
+        let (state, _jobs, _engine) = make_state(&tdb, now, Vec::new()).await;
+        let lib = Library::from_state(&state);
+        let error = monitoring_repair::repair_one(&lib, item)
+            .await
+            .expect_err("the failed event write must fail the repair");
+        assert!(
+            error.contains("forced events insert failure"),
+            "{backend:?}: {error}"
+        );
+
+        let after = media_items::Entity::find_by_id(DbUuid(item))
+            .one(db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(after.monitored, Some(true), "{backend:?}");
+        assert_eq!(after.updated_at, before.updated_at, "{backend:?}");
+        let decisions = System::new(db.clone(), Arc::new(FixedClock::new(now)))
+            .resource_decisions(
+                "media_item",
+                &[item],
+                &["media_item.updated", "media_item.monitoring_changed"],
+            )
+            .await
+            .unwrap();
+        assert_eq!(decisions.len(), 1, "{backend:?}");
+        assert_eq!(decisions[0].kind, "media_item.updated", "{backend:?}");
     }
 }
 
