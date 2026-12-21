@@ -2,11 +2,13 @@
 
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
+use std::io::PipeReader;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
+use tokio::fs::File as AsyncFile;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::{Child, ChildStdout, Command};
 
@@ -172,7 +174,64 @@ impl Tools {
             })
         });
 
-        Ok(ManagedChild { child, tail, drain })
+        Ok(ManagedChild {
+            child,
+            tail,
+            drain,
+            merged: None,
+        })
+    }
+
+    /// Starts `tool` with stderr merged into stdout at the pipe level
+    /// (`stderr_to_stdout: true`): both streams share one write end, so the
+    /// output keeps the order the process wrote it in. The child is killed
+    /// when the handle drops.
+    fn spawn_merged(&self, tool: Tool, args: &[OsString]) -> Result<ManagedChild, MediaError> {
+        let (reader, writer) = std::io::pipe()?;
+        let stderr = writer.try_clone()?;
+        let child = Command::new(self.path(tool))
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(writer))
+            .stderr(Stdio::from(stderr))
+            .kill_on_drop(true)
+            .spawn()?;
+        Ok(ManagedChild {
+            child,
+            tail: Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_KEEP))),
+            drain: None,
+            merged: Some(AsyncFile::from_std(pipe_reader_file(reader))),
+        })
+    }
+
+    /// Runs `tool` to completion and returns stdout with stderr merged in at
+    /// the pipe level (`stderr_to_stdout: true`), in the order written. A
+    /// non-zero exit is [`MediaError::Failed`] with the last five combined
+    /// lines as its tail, and exceeding `timeout` kills the process.
+    pub async fn run_merged(
+        &self,
+        tool: Tool,
+        args: &[OsString],
+        timeout: Duration,
+    ) -> Result<Vec<u8>, MediaError> {
+        let mut child = self.spawn_merged(tool, args)?;
+        let mut merged = child
+            .merged
+            .take()
+            .ok_or_else(|| MediaError::Io(std::io::Error::other("child has no merged pipe")))?;
+        let mut out = Vec::new();
+        tokio::time::timeout(timeout, merged.read_to_end(&mut out))
+            .await
+            .map_err(|_| MediaError::Timeout)??;
+        let status = child.wait_with_timeout(timeout).await?;
+        if status.success() {
+            Ok(out)
+        } else {
+            Err(MediaError::Failed {
+                exit_code: exit_code(&status),
+                stderr_tail: tail_lines(&out),
+            })
+        }
     }
 
     /// Runs `tool` to completion and returns its stdout. A non-zero exit is
@@ -205,6 +264,25 @@ impl Tools {
 
 /// The process-wide tool lookup (server boot and config reloads).
 static TOOL_LOOKUP: OnceLock<RwLock<Option<ToolLookup>>> = OnceLock::new();
+
+#[cfg(unix)]
+fn pipe_reader_file(reader: PipeReader) -> std::fs::File {
+    std::fs::File::from(std::os::fd::OwnedFd::from(reader))
+}
+
+#[cfg(windows)]
+fn pipe_reader_file(reader: PipeReader) -> std::fs::File {
+    std::fs::File::from(std::os::windows::io::OwnedHandle::from(reader))
+}
+
+/// The last (up to five) lines of a process's combined output.
+fn tail_lines(output: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(output);
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let keep_from = lines.len().saturating_sub(STDERR_KEEP);
+    lines.drain(..keep_from);
+    lines
+}
 
 fn tool_lookup_cell() -> &'static RwLock<Option<ToolLookup>> {
     TOOL_LOOKUP.get_or_init(|| RwLock::new(None))
@@ -335,6 +413,7 @@ pub struct ManagedChild {
     child: Child,
     tail: Arc<Mutex<VecDeque<String>>>,
     drain: Option<tokio::task::JoinHandle<()>>,
+    merged: Option<AsyncFile>,
 }
 
 impl ManagedChild {
