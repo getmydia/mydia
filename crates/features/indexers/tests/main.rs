@@ -39,5 +39,8 @@ mod manual;
 #[path = "selection.rs"]
 mod selection;
 
+#[path = "template.rs"]
+mod template;
+
 #[path = "upgrades.rs"]
 mod upgrades;

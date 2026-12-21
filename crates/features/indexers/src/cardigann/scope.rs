@@ -28,6 +28,8 @@ pub(crate) fn scope_context(parsed: &ParsedDefinition, config: &Value) -> Templa
         categories: Vec::new(),
         result: BTreeMap::new(),
         download_uri: BTreeMap::new(),
+        settings: BTreeMap::new(),
+        extra: BTreeMap::new(),
     }
 }
 
