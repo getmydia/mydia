@@ -3,6 +3,7 @@
 //! row (parent flip), stamping provenance, and cleaning up the source.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::SecondsFormat;
@@ -87,6 +88,18 @@ impl RematchError {
 impl std::fmt::Display for RematchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.inspect())
+    }
+}
+
+impl From<sea_orm::DbErr> for RematchError {
+    fn from(error: sea_orm::DbErr) -> Self {
+        Self::Db(error.to_string())
+    }
+}
+
+impl From<mydia_db::DbError> for RematchError {
+    fn from(error: mydia_db::DbError) -> Self {
+        Self::Db(error.to_string())
     }
 }
 
@@ -354,6 +367,7 @@ async fn cleanup_source(
 
 async fn relink(
     lib: &Library,
+    importer: Arc<dyn DownloadImporter>,
     snapshot: &media_files::Model,
     target: &LibraryPathData,
     new_rel: &str,
@@ -376,21 +390,22 @@ async fn relink(
         PlacedKind::Hardlink | PlacedKind::Copy | PlacedKind::Move
     );
     let now = UtcSeconds::new(lib.clock.now());
-    let outcome: Result<Result<media_files::Model, RematchError>, mydia_db::DbError> = lib
-        .db
-        .write_txn(move |txn| {
+    let provenance = provenance_metadata(lib, snapshot, download);
+    let download_id = download.id;
+    lib.db
+        .write_txn_with(move |txn| {
             Box::pin(async move {
                 let Some(current) = media_files::Entity::find_by_id(snapshot_id)
                     .one(txn)
                     .await?
                 else {
-                    return Ok(Err(RematchError::MediaFileGone));
+                    return Err(RematchError::MediaFileGone);
                 };
                 if current.trashed_at.is_some() {
-                    return Ok(Err(RematchError::MediaFileTrashed));
+                    return Err(RematchError::MediaFileTrashed);
                 }
                 if current.relative_path != snapshot_rel || current.library_path_id != snapshot_lp {
-                    return Ok(Err(RematchError::MediaFileMoved));
+                    return Err(RematchError::MediaFileMoved);
                 }
                 if let Some(duplicate) = media_files::Entity::find()
                     .filter(media_files::Column::LibraryPathId.eq(DbUuid(target_id)))
@@ -410,7 +425,7 @@ async fn relink(
                             .exec(txn)
                             .await?;
                     } else {
-                        return Ok(Err(RematchError::Conflict));
+                        return Err(RematchError::Conflict);
                     }
                 }
                 let mut active = current.into_active_model();
@@ -426,19 +441,46 @@ async fn relink(
                 // be linked.
                 let covered: Vec<Uuid> = parent_episode.into_iter().collect();
                 crate::episode_links::replace_episode_links(txn, updated.id, &covered, now).await?;
-                Ok(Ok(updated))
+                importer
+                    .update_rematch_metadata_in(txn, download_id, provenance)
+                    .await
+                    .map_err(RematchError::ProvenanceFailed)?;
+                Ok(updated)
             })
         })
-        .await;
-    match outcome {
-        Ok(result) => result,
-        Err(error) => Err(RematchError::Db(error.to_string())),
-    }
+        .await
+}
+
+fn provenance_metadata(
+    lib: &Library,
+    snapshot: &media_files::Model,
+    download: &DownloadRecord,
+) -> Value {
+    let mut metadata = topic_map(download.metadata.as_ref());
+    metadata.insert(
+        "rematched_from_media_item_id".into(),
+        match snapshot.media_item_id {
+            Some(id) => Value::String(id.0.to_string()),
+            None => Value::Null,
+        },
+    );
+    metadata.insert(
+        "rematched_from_episode_id".into(),
+        match snapshot.episode_id {
+            Some(id) => Value::String(id.0.to_string()),
+            None => Value::Null,
+        },
+    );
+    metadata.insert(
+        "rematched_at".into(),
+        Value::String(lib.clock.now().to_rfc3339_opts(SecondsFormat::Secs, true)),
+    );
+    Value::Object(metadata)
 }
 
 async fn run(
     lib: &Library,
-    importer: &dyn DownloadImporter,
+    importer: Arc<dyn DownloadImporter>,
     download: &DownloadRecord,
 ) -> Result<(), RematchError> {
     if download.imported_at.is_none() {
@@ -475,36 +517,17 @@ async fn run(
     let new_rel = dirs::relative_to(&dest, &target.path);
     let placed = place(lib, &source, &dest, &target, media_file.size).await?;
 
-    // SIMPLIFIED(job:Mydia.Jobs.MediaRematch): provenance is written through
-    // the downloads hook before the relink transaction opens (the slices do not
-    // share a transaction). A relink that subsequently fails leaves the
-    // provenance metadata behind, where Elixir would have rolled it back.
-    let mut metadata = topic_map(download.metadata.as_ref());
-    metadata.insert(
-        "rematched_from_media_item_id".into(),
-        match media_file.media_item_id {
-            Some(id) => Value::String(id.0.to_string()),
-            None => Value::Null,
-        },
-    );
-    metadata.insert(
-        "rematched_from_episode_id".into(),
-        match media_file.episode_id {
-            Some(id) => Value::String(id.0.to_string()),
-            None => Value::Null,
-        },
-    );
-    metadata.insert(
-        "rematched_at".into(),
-        Value::String(lib.clock.now().to_rfc3339_opts(SecondsFormat::Secs, true)),
-    );
-    importer
-        .update_rematch_metadata(download.id, Value::Object(metadata))
-        .await
-        .map_err(RematchError::ProvenanceFailed)?;
-
-    let _updated = relink(lib, &media_file, &target, &new_rel, download, &placed).await?;
-    cleanup_source(lib, importer, download.id, &source, &dest).await;
+    let _updated = relink(
+        lib,
+        Arc::clone(&importer),
+        &media_file,
+        &target,
+        &new_rel,
+        download,
+        &placed,
+    )
+    .await?;
+    cleanup_source(lib, importer.as_ref(), download.id, &source, &dest).await;
     lib.notify_media_servers(Some(&dest)).await;
     // SIMPLIFIED(job:Mydia.Jobs.MediaRematch): `Downloads.broadcast_download_update/1`
     // is not sent here.
@@ -528,7 +551,7 @@ impl Library {
             }
             Err(error) => return Outcome::Error(error),
         };
-        match run(self, importer.as_ref(), &download).await {
+        match run(self, Arc::clone(&importer), &download).await {
             Ok(()) => Outcome::Ok,
             Err(error) => {
                 tracing::error!(

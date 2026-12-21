@@ -337,6 +337,55 @@ async fn records_success_failure_and_metadata_updates() {
         );
         assert!(updated.import_failed_at.is_some());
 
+        // Rematch metadata written inside a caller's transaction commits with it.
+        let in_txn = importer.clone();
+        let download_id = row.id.0;
+        ctx.db
+            .db()
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    in_txn
+                        .update_rematch_metadata_in(
+                            txn,
+                            download_id,
+                            json!({"rematched_at": "2026-02-01T00:00:00Z"}),
+                        )
+                        .await
+                        .map_err(mydia_db::DbError::UnknownState)
+                })
+            })
+            .await
+            .unwrap();
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.metadata.as_deref(),
+            Some(r#"{"rematched_at":"2026-02-01T00:00:00Z"}"#)
+        );
+        // And rolls back with it.
+        let in_txn = importer.clone();
+        let rolled_back: Result<(), mydia_db::DbError> = ctx
+            .db
+            .db()
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    in_txn
+                        .update_rematch_metadata_in(
+                            txn,
+                            download_id,
+                            json!({"rematched_at": "2026-03-01T00:00:00Z"}),
+                        )
+                        .await
+                        .map_err(mydia_db::DbError::UnknownState)?;
+                    Err(mydia_db::DbError::UnknownState("rollback".to_owned()))
+                })
+            })
+            .await;
+        assert!(rolled_back.is_err());
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.metadata.as_deref(),
+            Some(r#"{"rematched_at":"2026-02-01T00:00:00Z"}"#)
+        );
         // Rematch metadata on a missing row is a no-op.
         assert!(
             importer
@@ -344,6 +393,19 @@ async fn records_success_failure_and_metadata_updates() {
                 .await
                 .is_ok()
         );
+        let in_txn = importer.clone();
+        ctx.db
+            .db()
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    in_txn
+                        .update_rematch_metadata_in(txn, Uuid::new_v4(), json!({}))
+                        .await
+                        .map_err(mydia_db::DbError::UnknownState)
+                })
+            })
+            .await
+            .unwrap();
     }
 }
 

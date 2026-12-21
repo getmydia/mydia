@@ -502,6 +502,25 @@ impl Downloads {
         Ok(updated)
     }
 
+    /// [`Downloads::update_download`] inside the caller's transaction, so the
+    /// row change commits or rolls back with the caller's work.
+    pub async fn update_download_in(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        row: downloads::Model,
+        apply: impl FnOnce(&mut downloads::ActiveModel),
+    ) -> Result<downloads::Model, DownloadsError> {
+        let mut active = sea_orm::IntoActiveModel::into_active_model(row);
+        apply(&mut active);
+        active.updated_at = Set(UtcSeconds::new(self.now()));
+        let updated = active.update(txn).await?;
+        self.events
+            .publish(crate::events::DownloadUpdated::from_row(
+                &updated, "updated",
+            ));
+        Ok(updated)
+    }
+
     /// `History.mark_download_completed/1`.
     pub async fn mark_download_completed(
         &self,

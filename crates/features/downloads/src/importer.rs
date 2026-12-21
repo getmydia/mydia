@@ -6,16 +6,17 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use chrono::TimeDelta;
-use mydia_db::types::UtcSeconds;
+use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_library::hooks::{
     DownloadImportComplete, DownloadImportFailure, DownloadImporter, DownloadRecord,
     DownloadSourceFile,
 };
-use sea_orm::Set;
+use sea_orm::{DatabaseTransaction, EntityTrait as _, Set};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::clients::adapter_for;
+use crate::entities::downloads;
 use crate::model::ClientConfig;
 use crate::path_mapping::suggestion_attrs;
 use crate::service::Downloads;
@@ -572,6 +573,29 @@ impl DownloadImporter for DownloadsImporter {
         metadata: Value,
     ) -> Result<(), String> {
         self.update_download_metadata(download_id, metadata).await
+    }
+
+    async fn update_rematch_metadata_in(
+        &self,
+        txn: &DatabaseTransaction,
+        download_id: Uuid,
+        metadata: Value,
+    ) -> Result<(), String> {
+        let Some(row) = downloads::Entity::find_by_id(DbUuid(download_id))
+            .one(txn)
+            .await
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(());
+        };
+        let metadata = metadata.to_string();
+        self.downloads
+            .update_download_in(txn, row, |active| {
+                active.metadata = Set(Some(metadata));
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     async fn record_rematch_failure(&self, download_id: Uuid, error: &str) -> Result<(), String> {

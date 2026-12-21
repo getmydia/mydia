@@ -8,6 +8,7 @@ use mydia_library::hooks::{
     DownloadImportComplete, DownloadImportFailure, DownloadImporter, DownloadRecord,
     DownloadSourceFile, LibraryPathData, LibraryPathDirectory, MediaServerNotifier,
 };
+use sea_orm::{ConnectionTrait as _, DatabaseTransaction, Statement};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -176,6 +177,42 @@ impl DownloadImporter for FakeImporter {
             && record.id == download_id
         {
             record.metadata = last;
+        }
+        Ok(())
+    }
+
+    async fn update_rematch_metadata_in(
+        &self,
+        txn: &DatabaseTransaction,
+        download_id: Uuid,
+        metadata: Value,
+    ) -> Result<(), String> {
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.fail_rematch_metadata {
+                return Err("provenance failed".into());
+            }
+            state
+                .rematch_metadata_updates
+                .push((download_id, metadata.clone()));
+            if state.deleted_mid_rematch {
+                state.record = None;
+                return Ok(());
+            }
+        }
+        let sql = format!(
+            "UPDATE downloads SET metadata = '{}' WHERE id = '{}'",
+            metadata.to_string().replace('\'', "''"),
+            download_id
+        );
+        txn.execute_raw(Statement::from_string(txn.get_database_backend(), sql))
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut state = self.state.lock().unwrap();
+        if let Some(record) = state.record.as_mut()
+            && record.id == download_id
+        {
+            record.metadata = Some(metadata);
         }
         Ok(())
     }
