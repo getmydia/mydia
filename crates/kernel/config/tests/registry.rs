@@ -176,6 +176,31 @@ fn builder_sets_every_field() {
     let plain = def("a.c");
     assert!(plain.editable && !plain.secret && !plain.db_over_env);
     assert_eq!((plain.default, plain.placeholder), (None, None));
+    assert!(plain.normalize.is_none());
+    assert_eq!(plain.normalized(" x "), " x ");
+}
+
+#[tokio::test]
+async fn check_change_normalises_and_check_removal_drops_the_row() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        let (o, _d) = opts("", &[]);
+        insert(t.db(), "x.name", "old").await;
+        let cfg = load(&o, t.db()).await.unwrap();
+
+        let checked = SettingDef::new("x.name", "general", "Name", SettingKind::String)
+            .normalize_with(|raw| raw.trim().to_ascii_lowercase())
+            .validate_with(|candidate, _key, _raw| {
+                if candidate.overlay_rows().contains_key("x.name") {
+                    Ok(())
+                } else {
+                    Err("must be set".to_owned())
+                }
+            });
+        assert_eq!(checked.normalized("  AbC  "), "abc");
+        assert_eq!(checked.check_change(&cfg, "  AbC  "), Ok(()));
+        assert_eq!(checked.check_removal(&cfg), Err("must be set".to_owned()));
+    }
 }
 
 #[tokio::test]

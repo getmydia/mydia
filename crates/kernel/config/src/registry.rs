@@ -55,12 +55,20 @@ pub struct SettingDef {
     /// saved: `validate(candidate, key, raw)` gets the config with `raw`
     /// already overlaid on `key`, so it can check the value against its
     /// sibling settings (Elixir's changeset validations, such as a VPN type
-    /// the provider does not offer). Run by the settings API before a write.
+    /// the provider does not offer). Run by the settings API before a write
+    /// and before a delete (with no value).
     pub validate: Option<ValidateRule>,
+    /// Rewrites a value before it is validated and stored (Elixir's
+    /// `update_change` in a settings changeset, such as a VPN provider
+    /// trimmed and lowercased).
+    pub normalize: Option<NormalizeRule>,
 }
 
 /// See [`SettingDef::validate`].
 pub type ValidateRule = fn(&Config, &str, &str) -> Result<(), String>;
+
+/// See [`SettingDef::normalize`].
+pub type NormalizeRule = fn(&str) -> String;
 
 impl SettingDef {
     /// An editable, non-secret setting with no variables and no default.
@@ -84,6 +92,7 @@ impl SettingDef {
             direct_lookup: false,
             unconsumed: None,
             validate: None,
+            normalize: None,
         }
     }
 
@@ -149,13 +158,40 @@ impl SettingDef {
         self
     }
 
+    /// Rewrites each value before it is validated and stored (see
+    /// [`SettingDef::normalize`]).
+    #[must_use]
+    pub const fn normalize_with(mut self, rule: fn(&str) -> String) -> Self {
+        self.normalize = Some(rule);
+        self
+    }
+
+    /// [`normalize`](Self::normalize) applied to `raw`, or `raw` unchanged.
+    pub fn normalized(&self, raw: &str) -> String {
+        match self.normalize {
+            Some(rule) => rule(raw),
+            None => raw.to_owned(),
+        }
+    }
+
     /// Runs [`validate`](Self::validate) for saving `raw` over `config`.
     pub fn check_change(&self, config: &Config, raw: &str) -> Result<(), String> {
+        let raw = self.normalized(raw);
+        self.check_overlay(config, Some(&raw))
+    }
+
+    /// Runs [`validate`](Self::validate) for removing this key's stored row:
+    /// the configuration without it, with no value.
+    pub fn check_removal(&self, config: &Config) -> Result<(), String> {
+        self.check_overlay(config, None)
+    }
+
+    fn check_overlay(&self, config: &Config, raw: Option<&str>) -> Result<(), String> {
         match self.validate {
             Some(rule) => rule(
-                &config.with_overlay_change(self.key, Some(raw)),
+                &config.with_overlay_change(self.key, raw),
                 self.key,
-                raw,
+                raw.unwrap_or(""),
             ),
             None => Ok(()),
         }

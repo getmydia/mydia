@@ -81,9 +81,12 @@ evidence = [
     "mydia-vpn::validation::tests::an_unsupported_provider_is_refused_and_known_ones_normalised",
     "mydia-vpn::validation::tests::the_type_must_be_offered_by_the_provider",
     "mydia-vpn::validation::tests::changing_the_provider_is_blamed_on_a_type_it_cannot_serve",
+    "mydia-vpn::validation::tests::deleting_a_row_runs_the_same_validation",
     "mydia-server::integration::settings_api::put_rejects_env_controlled_key_with_elixir_message",
+    "mydia-server::integration::settings_api::vpn_settings_store_trimmed_and_lowercased_values",
+    "mydia-server::integration::settings_api::vpn_deletes_run_the_same_validation",
 ]
-notes = "Plain string, trimmed and lowercased on read (it reaches VPN_SERVICE_PROVIDER and the status). Every write is validated against the gluetun provider table (Mydia.Vpn.Providers; mydia-vpn providers.rs/validation.rs through SettingDef::validate): unsupported provider, blank while on, a type or port forwarding the provider lacks, credentials when on. Deliberate deviation: Elixir's form also rewrites the stored value trimmed and lowercased on save; here the stored value is kept as typed and normalised when read."
+notes = "Plain string, trimmed and lowercased on read (it reaches VPN_SERVICE_PROVIDER and the status). Saves store it trimmed and lowercased (`normalize_identifier`, as Elixir's form). Every write is validated against the gluetun provider table (Mydia.Vpn.Providers; mydia-vpn providers.rs/validation.rs through SettingDef::validate): unsupported provider, blank while on, a type or port forwarding the provider lacks, credentials when on. A delete of a stored row runs the same rule on the config without the row and refuses a combination it would break."
 
 [[entry]]
 id = "config:vpn.proxy_port"
@@ -155,9 +158,12 @@ evidence = [
     "mydia-vpn::validation::tests::an_unsupported_provider_is_refused_and_known_ones_normalised",
     "mydia-vpn::validation::tests::the_type_must_be_offered_by_the_provider",
     "mydia-vpn::validation::tests::changing_the_provider_is_blamed_on_a_type_it_cannot_serve",
+    "mydia-vpn::validation::tests::deleting_a_row_runs_the_same_validation",
     "mydia-server::integration::settings_api::put_rejects_env_controlled_key_with_elixir_message",
+    "mydia-server::integration::settings_api::vpn_settings_store_trimmed_and_lowercased_values",
+    "mydia-server::integration::settings_api::vpn_deletes_run_the_same_validation",
 ]
-notes = "Plain string, trimmed and lowercased on read; picks the tunnel interface (wireguard -> wg0, otherwise tun0) and reaches VPN_TYPE. Every write is checked against the provider's types (Mydia.Vpn.Providers; \"is not available for <label> (use openvpn or wireguard)\"). Deliberate deviation: the stored value is kept as typed and normalised when read (Elixir rewrites it on save)."
+notes = "Plain string, trimmed and lowercased on read; picks the tunnel interface (wireguard -> wg0, otherwise tun0) and reaches VPN_TYPE. Saves store it trimmed and lowercased (`normalize_identifier`, as Elixir's form). Every write is checked against the provider's types (Mydia.Vpn.Providers; \"is not available for <label> (use openvpn or wireguard)\"). A delete of a stored row runs the same rule on the config without the row and refuses a combination it would break."
 
 [[entry]]
 id = "config:vpn.wireguard_addresses"
