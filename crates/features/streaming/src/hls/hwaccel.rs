@@ -13,9 +13,12 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use mydia_config::Config;
+use mydia_config::{Config, ConfigHandle};
+use mydia_events::EventBus;
+use mydia_events::tools::MediaToolsChanged;
 use serde_json::Value;
 use tokio::process::Command;
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 
 use crate::compat::Tonemap;
@@ -440,14 +443,17 @@ struct State {
 #[derive(Debug)]
 struct Inner {
     state: Mutex<State>,
-    /// Set once the probe has started; `true` once it finished.
+    /// `false` while a probe is in flight; `true` once it finished.
     probed: watch::Sender<bool>,
     started: std::sync::atomic::AtomicBool,
+    /// Serializes probes: a re-probe waits for the one in flight.
+    probing: tokio::sync::Mutex<()>,
 }
 
 /// The hardware probe result and the slot ration, registered in `Services`
-/// by the slice. `start_probe` runs the probe once (the slice's `start`);
-/// until it is called the answer is software.
+/// by the slice. `spawn_probe` runs the probe at boot and [`spawn_tool_watcher`]
+/// re-runs it when media tools become available; until the first probe is
+/// called the answer is software.
 #[derive(Debug, Clone)]
 pub struct HwAccel {
     inner: Arc<Inner>,
@@ -470,6 +476,7 @@ impl HwAccel {
                 }),
                 probed: watch::channel(false).0,
                 started: std::sync::atomic::AtomicBool::new(false),
+                probing: tokio::sync::Mutex::new(()),
             }),
         }
     }
@@ -484,15 +491,14 @@ impl HwAccel {
     /// Probes the hardware, then the tonemap filters (always, as Elixir's
     /// `handle_continue(:probe)`; the VAAPI tonemap test only with a VAAPI
     /// device), stores the tonemap answer with `Tonemap::set_current`, and
-    /// releases every waiting caller. Runs once; later calls return at once.
+    /// releases every waiting caller. A later call (a tool-change re-probe)
+    /// runs again once any probe in flight finishes, replacing the answer.
     pub async fn probe(&self, runner: &dyn CommandRunner, config: &ProbeConfig) {
-        if self
-            .inner
+        let _probe = self.inner.probing.lock().await;
+        self.inner
             .started
-            .swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
-            return;
-        }
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.inner.probed.send_replace(false);
         let caps = probe(runner, config).await;
         if caps.accelerated() {
             tracing::info!(
@@ -515,7 +521,11 @@ impl HwAccel {
             tonemap.libplacebo,
             tonemap.vaapi
         );
-        self.state().caps = Some(caps);
+        {
+            let mut state = self.state();
+            state.caps = Some(caps);
+            state.failures.clear();
+        }
         self.inner.probed.send_replace(true);
     }
 
@@ -594,6 +604,29 @@ impl HwAccel {
     pub fn leases_in_use(&self) -> usize {
         self.state().leases
     }
+}
+
+/// Re-runs the probe whenever the media tools change (`MediaToolsChanged`:
+/// a provisioning run installed tools, or the configuration reloaded its
+/// lookup), with the current configuration. A burst of changes is one probe.
+pub fn spawn_tool_watcher(
+    events: &EventBus,
+    config: ConfigHandle,
+    hwaccel: HwAccel,
+    runner: Arc<dyn CommandRunner>,
+) {
+    let mut changes = events.subscribe::<MediaToolsChanged>();
+    tokio::spawn(async move {
+        loop {
+            match changes.recv().await {
+                Ok(_) | Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+            while changes.try_recv().is_ok() {}
+            let probe_config = ProbeConfig::from_config(&config.current());
+            hwaccel.probe(runner.as_ref(), &probe_config).await;
+        }
+    });
 }
 
 /// A claimed hardware slot, released on drop.
