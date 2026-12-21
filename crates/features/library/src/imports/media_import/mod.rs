@@ -1,5 +1,6 @@
 //! `Mydia.Jobs.MediaImport`: importing completed downloads into the library.
 
+pub(crate) mod content_probe;
 pub(crate) mod failure;
 pub(crate) mod partial;
 pub(crate) mod paths;
@@ -464,7 +465,7 @@ impl Library {
         if result.is_ok() {
             return result;
         }
-        let candidates = placement::build_candidates(files, library_type);
+        let candidates = placement::build_candidates(files, library_type).await;
         match importer.get_download(ctx.download.id).await {
             Ok(Some(current)) => {
                 let mut metadata = topic_map(current.metadata.as_ref());
