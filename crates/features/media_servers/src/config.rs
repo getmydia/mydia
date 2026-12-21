@@ -316,6 +316,7 @@ impl MediaServers {
         rows.sort_by(|a, b| b.enabled.cmp(&a.enabled).then_with(|| a.name.cmp(&b.name)));
         let stored: HashSet<String> = rows.iter().map(|c| c.name.clone()).collect();
         let runtime = settings::runtime_servers(&self.config.current())
+            .map_err(|error| MediaServersError::Invalid(error.to_string()))?
             .into_iter()
             .filter(|c| !stored.contains(&c.name));
         rows.extend(runtime);
@@ -326,6 +327,7 @@ impl MediaServers {
     pub async fn find_config(&self, id: &str) -> Result<Option<ServerConfig>, MediaServersError> {
         if let Some(name) = settings::runtime_name(id) {
             return Ok(settings::runtime_servers(&self.config.current())
+                .map_err(|error| MediaServersError::Invalid(error.to_string()))?
                 .into_iter()
                 .find(|c| c.name == name));
         }

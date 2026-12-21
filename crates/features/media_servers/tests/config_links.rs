@@ -16,12 +16,14 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::routing::get;
 use axum::{Json, Router};
 use common::{Env, config_input};
-use mydia_config::{ConfigHandle, LoadOptions, load};
+use mydia_config::{ConfigHandle, LoadOptions, load_with_validators};
 use mydia_db::harness::{TestDb, backends};
+use mydia_http::Feature as _;
 use mydia_jobs::Jobs;
 use mydia_media_servers::config::MediaServerConfigInput;
 use mydia_media_servers::{
-    LinkEntry, LinkInput, LinkUpdateInput, MediaServers, MediaServersError, UpsertOptions,
+    LinkEntry, LinkInput, LinkUpdateInput, MediaServers, MediaServersError, MediaServersFeature,
+    UpsertOptions,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -170,16 +172,21 @@ async fn yaml_media_servers_are_loaded_after_schema_casts() {
     std::fs::write(
         &yaml,
         "media_servers:\n  \
-         - name: From YAML\n    type: jellyfin\n    url: http://yaml:8096\n    token: yt\n    enabled: false\n  \
-         - name: No URL\n    type: jellyfin\n  \
-         - name: Bad Type\n    type: plex\n    url: http://plex\n",
+         - name: From YAML\n    type: jellyfin\n    url: http://yaml:8096\n    token: yt\n    enabled: false\n",
     )
     .unwrap();
     let opts = LoadOptions {
         config_file: yaml,
         env: HashMap::new(),
     };
-    let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+    let loaded = load_with_validators(
+        &opts,
+        test_db.db(),
+        &MediaServersFeature.config_validators(),
+    )
+    .await
+    .unwrap();
+    let config = ConfigHandle::new(loaded, opts);
     let servers = MediaServers::new(
         test_db.db().clone(),
         config,
@@ -196,6 +203,141 @@ async fn yaml_media_servers_are_loaded_after_schema_casts() {
     assert!(!configs[0].enabled);
     assert_eq!(configs[0].token.as_deref(), Some("yt"));
     assert!(configs[0].read_only);
+}
+
+#[tokio::test]
+async fn invalid_declared_media_servers_fail_config_load() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.yml");
+        std::fs::write(
+            &file,
+            r"
+media_servers:
+  - name: Good
+    type: jellyfin
+    url: http://good:8096
+  - type: jellyfin
+    url: http://missing-name:8096
+  - name: Missing URL
+    type: jellyfin
+  - name: Blank URL
+    type: jellyfin
+    url: '   '
+  - name: Unsupported Type
+    type: emby
+    url: http://unsupported:8096
+",
+        )
+        .unwrap();
+        let opts = LoadOptions {
+            config_file: file.clone(),
+            env: HashMap::new(),
+        };
+        let validators = MediaServersFeature.config_validators();
+        let err = load_with_validators(&opts, db.db(), &validators)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, mydia_config::ConfigError::Section { .. }),
+            "{backend:?}: {err}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("invalid configuration for section `media_servers`"),
+            "{message}"
+        );
+        assert!(
+            message.contains("media_servers[1].name") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("media_servers[2].url") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("media_servers[3].url") && message.contains("can't be blank"),
+            "{message}"
+        );
+        assert!(
+            message.contains("media_servers[4].type") && message.contains("is invalid"),
+            "{message}"
+        );
+        assert!(message.contains("config.yml"), "{message}");
+
+        // A valid declared list still loads.
+        std::fs::write(
+            &file,
+            "media_servers:\n  - name: Good\n    type: jellyfin\n    url: http://good:8096\n",
+        )
+        .unwrap();
+        load_with_validators(&opts, db.db(), &validators)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn invalid_declared_media_servers_in_env_fail_config_load() {
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, "").unwrap();
+    let env = HashMap::from([
+        ("MEDIA_SERVER_1_NAME".to_owned(), "BadEnv".to_owned()),
+        ("MEDIA_SERVER_1_TYPE".to_owned(), "emby".to_owned()),
+        (
+            "MEDIA_SERVER_1_URL".to_owned(),
+            "http://bad-env:8096".to_owned(),
+        ),
+        ("MEDIA_SERVER_2_NAME".to_owned(), "NoUrl".to_owned()),
+        ("MEDIA_SERVER_2_TYPE".to_owned(), "jellyfin".to_owned()),
+        ("MEDIA_SERVER_3_NAME".to_owned(), String::new()),
+        ("MEDIA_SERVER_3_TYPE".to_owned(), "jellyfin".to_owned()),
+        (
+            "MEDIA_SERVER_3_URL".to_owned(),
+            "http://missing-name:8096".to_owned(),
+        ),
+        ("MEDIA_SERVER_4_NAME".to_owned(), "BlankUrl".to_owned()),
+        ("MEDIA_SERVER_4_TYPE".to_owned(), "jellyfin".to_owned()),
+        ("MEDIA_SERVER_4_URL".to_owned(), "   ".to_owned()),
+        ("MEDIA_SERVER_5_NAME".to_owned(), "GoodEnv".to_owned()),
+        ("MEDIA_SERVER_5_TYPE".to_owned(), "jellyfin".to_owned()),
+        (
+            "MEDIA_SERVER_5_URL".to_owned(),
+            "http://good-env:8096".to_owned(),
+        ),
+    ]);
+    let opts = LoadOptions {
+        config_file: file,
+        env,
+    };
+    let err = load_with_validators(&opts, db.db(), &MediaServersFeature.config_validators())
+        .await
+        .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("invalid configuration for section `media_servers`"),
+        "{message}"
+    );
+    assert!(
+        message.contains("MEDIA_SERVER_1_TYPE") && message.contains("is invalid"),
+        "{message}"
+    );
+    assert!(
+        message.contains("MEDIA_SERVER_2_URL") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(
+        message.contains("MEDIA_SERVER_3_NAME") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(
+        message.contains("MEDIA_SERVER_4_URL") && message.contains("can't be blank"),
+        "{message}"
+    );
+    assert!(message.contains("the environment"), "{message}");
 }
 
 #[tokio::test]

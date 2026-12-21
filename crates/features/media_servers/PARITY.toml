@@ -10,8 +10,10 @@ status = "ported"
 evidence = [
     "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
 ]
-notes = "SIMPLIFIED: valid `media_servers:` YAML and `MEDIA_SERVER_<N>_*` env entries are cast (name/type/url required, type jellyfin, enabled defaults true) and merged as read-only entries; an invalid declared entry is skipped with a warning instead of refusing boot as Elixir does. No SettingDef is registered because Elixir's media_servers section is an embedded list, not a scalar settings key."
+notes = "`media_servers:` YAML and `MEDIA_SERVER_<N>_*` env entries are cast (name/type/url required, type jellyfin, enabled defaults true) and merged as read-only entries; invalid declared entries fail config load with the changeset errors. No SettingDef is registered because Elixir's media_servers section is an embedded list, not a scalar settings key."
 
 [[entry]]
 id = "config:media_servers.name"
@@ -19,8 +21,10 @@ status = "ported"
 evidence = [
     "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
 ]
-notes = "SIMPLIFIED: invalid declared entries (including a missing or blank name) are skipped with a warning instead of failing boot."
+notes = "Required for declared entries (a missing or blank name fails config load with `name can't be blank`) and on stored rows, where duplicates return 409."
 
 [[entry]]
 id = "config:media_servers.token"
@@ -28,8 +32,10 @@ status = "ported"
 evidence = [
     "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
 ]
-notes = "SIMPLIFIED: invalid declared entries are skipped with a warning instead of failing boot."
+notes = "Invalid declared entries fail config load with the changeset errors."
 
 [[entry]]
 id = "config:media_servers.type"
@@ -37,8 +43,10 @@ status = "ported"
 evidence = [
     "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
 ]
-notes = "SIMPLIFIED: only `jellyfin` is accepted; an invalid declared type is skipped with a warning instead of refusing boot. Deprecated `plex` entries are translated into Plex plugin instances by the plugins slice (config:plugin_instances.legacy_source) and excluded here without a warning."
+notes = "Only `jellyfin` is accepted; a declared type outside `[:jellyfin]` fails config load with `type is invalid`. Deprecated `plex` entries are translated into Plex plugin instances by the plugins slice (config:plugin_instances.legacy_source) and excluded here without a warning."
 
 [[entry]]
 id = "config:media_servers.url"
@@ -46,8 +54,10 @@ status = "ported"
 evidence = [
     "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
 ]
-notes = "SIMPLIFIED: a declared entry without an addressable url is skipped with a warning instead of refusing boot."
+notes = "A declared entry without an addressable url fails config load with `url can't be blank`."
 
 [[entry]]
 id = 'cron:*/30 * * * * Mydia.Jobs.MediaServerWatchedSync {"mode":"all_enabled"}'

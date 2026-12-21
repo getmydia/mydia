@@ -56,6 +56,10 @@ impl Feature for MediaServersFeature {
         api::routes()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        settings::config_validators()
+    }
+
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         api::Doc::openapi()
     }

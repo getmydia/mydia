@@ -2676,7 +2676,8 @@ plugin_instances:
         );
 
         // Non-plex declarations remain media servers and are not translated.
-        let media_servers = mydia_media_servers::settings::runtime_servers(&f.config.current());
+        let media_servers =
+            mydia_media_servers::settings::runtime_servers(&f.config.current()).unwrap();
         let media_names: Vec<&str> = media_servers.iter().map(|s| s.name.as_str()).collect();
         assert!(media_names.contains(&"Jellyfin YAML"), "{media_names:?}");
         assert!(media_names.contains(&"Env Jellyfin"), "{media_names:?}");
