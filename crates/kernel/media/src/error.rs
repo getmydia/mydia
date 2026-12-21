@@ -12,9 +12,14 @@ pub enum MediaError {
     Io(#[from] std::io::Error),
     #[error("the process did not finish in time")]
     Timeout,
-    /// The process exited unsuccessfully; carries the last stderr lines.
-    #[error("process failed: {}", stderr_tail.join(" | "))]
-    Failed { stderr_tail: Vec<String> },
+    /// The process exited unsuccessfully; carries its exit code and the last
+    /// stderr lines. `exit_code` matches Elixir's `System.cmd/3` status (on
+    /// Unix a signal is `128 + signal`).
+    #[error("process failed with exit code {exit_code}: {}", stderr_tail.join(" | "))]
+    Failed {
+        exit_code: i32,
+        stderr_tail: Vec<String>,
+    },
 }
 
 impl Classify for MediaError {

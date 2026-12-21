@@ -525,12 +525,12 @@ async fn detector_resolves_a_provisioned_tool_configured_after_construction() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn presigned_url_in_ffmpeg_stderr_is_redacted_in_the_stored_error() {
+async fn failing_ffmpeg_error_includes_exit_code_and_redacts_presigned_url() {
     let _guard = TOOL_LOOKUP_LOCK.lock().await;
     let tools_dir = tempfile::tempdir().unwrap();
     write_script(
         &tools_dir.path().join("ffmpeg"),
-        "#!/bin/sh\nprintf '%s\\n' 'Error opening input \"https://bucket.s3.amazonaws.com/show/ep1.mkv?X-Amz-Credential=AKIA&X-Amz-Signature=secret\": Invalid data found' >&2\nexit 1\n",
+        "#!/bin/sh\nprintf '%s\\n' 'Error opening input \"https://bucket.s3.amazonaws.com/show/ep1.mkv?X-Amz-Credential=AKIA&X-Amz-Signature=secret\": Invalid data found' >&2\nexit 7\n",
     );
     write_script(&tools_dir.path().join("ffprobe"), "#!/bin/sh\nexit 0\n");
     write_script(&tools_dir.path().join("fpcalc"), "#!/bin/sh\nexit 0\n");
@@ -553,13 +553,11 @@ async fn presigned_url_in_ffmpeg_stderr_is_redacted_in_the_stored_error() {
         d.analyze_season(show, 1).await.unwrap();
         let row = e.file(a).await;
         let error = row.last_segment_analysis_error.unwrap();
-        assert!(
-            error.contains("ffmpeg_error")
-                && error.contains("https://bucket.s3.amazonaws.com/show/ep1.mkv"),
-            "{backend:?}: {error}"
+        assert_eq!(
+            error,
+            r#"{:ffmpeg_error, 7, "Error opening input \"https://bucket.s3.amazonaws.com/show/ep1.mkv\": Invalid data found"}"#,
+            "{backend:?}"
         );
-        assert!(!error.contains("X-Amz-Signature"), "{backend:?}: {error}");
-        assert!(!error.contains("X-Amz-Credential"), "{backend:?}: {error}");
         assert_eq!(row.segment_analysis_state, "pending");
         assert_eq!(row.segment_analysis_attempts, 1);
     }
@@ -851,7 +849,7 @@ fn errors_render_as_elixir_terms() {
     );
     let e = SegError::Tool {
         tag: "fpcalc_error",
-        code: Some(2),
+        code: 2,
         output: "bad \"file\"\n".into(),
     };
     assert_eq!(e.elixir(), r#"{:fpcalc_error, 2, "bad \"file\"\n"}"#);

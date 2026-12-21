@@ -67,10 +67,10 @@ pub async fn probe(tools: &Tools, path: &Path, timeout: Duration) -> Result<Prob
         .run(Tool::Ffprobe, &args, timeout)
         .await
         .map_err(|e| match e {
-            MediaError::Failed { stderr_tail } if stderr_tail.is_empty() => {
+            MediaError::Failed { stderr_tail, .. } if stderr_tail.is_empty() => {
                 MediaError::Probe("ffprobe produced no output".to_string())
             }
-            MediaError::Failed { stderr_tail } => MediaError::Probe(stderr_tail.join(" ")),
+            MediaError::Failed { stderr_tail, .. } => MediaError::Probe(stderr_tail.join(" ")),
             other => other,
         })?;
     if output.is_empty() {

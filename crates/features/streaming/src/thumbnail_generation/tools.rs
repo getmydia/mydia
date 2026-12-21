@@ -59,7 +59,7 @@ impl From<MediaError> for GenError {
         match err {
             MediaError::ToolMissing(_) => GenError::FfmpegNotFound,
             MediaError::Io(err) => GenError::Io(err),
-            MediaError::Failed { stderr_tail } => {
+            MediaError::Failed { stderr_tail, .. } => {
                 GenError::Tool(redact_text(&stderr_tail.join("\n")))
             }
             other => GenError::Tool(redact_text(&other.to_string())),
@@ -230,6 +230,7 @@ mod tests {
     #[test]
     fn tool_errors_redact_presigned_urls() {
         let error = GenError::from(MediaError::Failed {
+            exit_code: 1,
             stderr_tail: vec![
                 "Error opening input file http://s3.local/media/film.mkv?X-Amz-Signature=SECRET."
                     .to_owned(),

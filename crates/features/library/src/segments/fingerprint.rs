@@ -170,7 +170,7 @@ async fn run_fpcalc(binary: &Path, tmp: &Path, length_s: f64) -> Result<String, 
     } else {
         Err(SegError::Tool {
             tag: "fpcalc_error",
-            code: output.status.code(),
+            code: mydia_media::exit_code(&output.status),
             output: text,
         })
     }
