@@ -444,8 +444,8 @@ impl Library {
         self
     }
 
-    /// Uses `torrent_removal` for client-torrent cleanup after an item delete
-    /// (`Deletion.enqueue_client_removals/2`).
+    /// Uses `torrent_removal` for client-torrent cleanup inside an item delete
+    /// transaction (`Deletion.enqueue_client_removals/2`).
     #[must_use]
     pub fn with_torrent_removal(mut self, torrent_removal: Arc<dyn TorrentRemoval>) -> Self {
         self.torrent_removal = Some(torrent_removal);

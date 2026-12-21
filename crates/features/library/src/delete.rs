@@ -1,11 +1,11 @@
 //! Removing media items (`Mydia.Media.Deletion`, `DiskRemoval` and the
 //! import-candidate parking of `ImportCandidates.Store`).
 //!
-//! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing an item calls
-//! the [`crate::hooks::TorrentRemoval`] hook after the delete commits with
-//! the torrent provenance read before deletion (the flattened media-file
-//! provenance plus the downloads rows via `DownloadActivity::client_torrents`);
-//! the `downloads` slice's implementation enqueues `RemoveClientTorrent` jobs.
+//! Removing an item calls the [`crate::hooks::TorrentRemoval`] hook inside the
+//! delete transaction with the torrent provenance read before deletion (the
+//! flattened media-file provenance plus the downloads rows via
+//! `DownloadActivity::client_torrents`); the `downloads` slice's
+//! implementation enqueues `RemoveClientTorrent` jobs in the same transaction.
 //! External subtitle sidecars go through
 //! [`crate::hooks::SubtitleRemoval`], implemented by `subtitles`: planned before
 //! the delete transaction, removed after it for the videos that went; without a
@@ -404,6 +404,7 @@ impl Library {
         let eps_owned = item_eps.clone();
         let roots_owned = roots.clone();
         let open_episode_ids = episode_ids.clone();
+        let torrent_removal = self.torrent_removal.clone();
         self.db
             .write_txn(move |txn| {
                 Box::pin(async move {
@@ -493,6 +494,20 @@ impl Library {
                             }
                         }
                     }
+                    // Elixir's `enqueue_client_removals/2`: the jobs are
+                    // inserted inside the delete's transaction, so they run
+                    // only if it commits and a failed enqueue aborts it.
+                    if let Some(hook) = &torrent_removal
+                        && !torrents.is_empty()
+                    {
+                        hook.enqueue_removals_in(txn, id, &episode_uuids, &torrents, delete_files)
+                            .await
+                            .map_err(|error| {
+                                mydia_db::DbError::Query(sea_orm::DbErr::Custom(format!(
+                                    "client torrent removal: {error}"
+                                )))
+                            })?;
+                    }
                     media_items::Entity::delete_by_id(DbUuid(id))
                         .exec(txn)
                         .await?;
@@ -516,21 +531,6 @@ impl Library {
             }),
         });
 
-        if let Some(hook) = &self.torrent_removal
-            && !torrents.is_empty()
-        {
-            let ids: Vec<Uuid> = episode_ids.iter().map(|e| e.0).collect();
-            if let Err(error) = hook
-                .enqueue_removals(id, &ids, &torrents, delete_files)
-                .await
-            {
-                tracing::warn!(
-                    media_item_id = %id,
-                    %error,
-                    "Failed to enqueue client torrent removals"
-                );
-            }
-        }
         delete_hosted_poster(&self.generated_base, item.poster_override.as_deref()).await;
 
         let mut result = DeleteMediaItemResult::default();
