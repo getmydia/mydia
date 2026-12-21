@@ -1452,6 +1452,57 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
 }
 
 #[tokio::test]
+async fn shelf_writes_stamp_updated_at_from_the_injected_clock() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "shelf-plugin";
+        f.service
+            .install_sideload(shelf_manifest(slug), b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, _principal) = f.user(Role::User).await;
+        {
+            let mut state = f.hooks.state.lock().unwrap();
+            for id in 1..=4 {
+                state.metadata.insert(
+                    format!("tmdb:{id}"),
+                    MetadataSummary {
+                        title: format!("Movie {id}"),
+                        year: Some(2020 + id),
+                        poster_path: None,
+                        media_type: "movie".to_owned(),
+                        content_rating: Some("PG".to_owned()),
+                        provider: "tmdb".to_owned(),
+                        provider_id: id.to_string(),
+                        genres: vec![],
+                        origin_country: vec![],
+                        original_language: None,
+                    },
+                );
+            }
+        }
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+        let shelf_id = views[0].shelf.id;
+
+        // A fill (claim, then mark filled) stamps the clock's time.
+        f.clock.advance(chrono::TimeDelta::days(3));
+        f.runtime.push(GuestCallResult::Shelf(
+            (1..=4)
+                .map(|id| json!({"item": {"media_type": "movie", "tmdb_id": id}}))
+                .collect(),
+        ));
+        let outcome = f.service.fill_shelf(shelf_id).await.unwrap();
+        assert_eq!(outcome, ShelfFillOutcome::Filled);
+        let shelf = shelves::get_shelf(f.db_conn(), shelf_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(shelf.updated_at, f.clock.now());
+        assert_eq!(shelf.filled_at, Some(f.clock.now()));
+    }
+}
+
+#[tokio::test]
 async fn undo_rating_publishes_shelf_updated() {
     for backend in backends() {
         let f = fixture(backend, None).await;
