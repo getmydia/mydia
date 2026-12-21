@@ -11,9 +11,9 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use mydia_db::Backend;
+use mydia_db::dialect::json_number;
 use mydia_db::types::UtcSeconds;
-use sea_orm::sea_query::Expr;
+use sea_orm::sea_query::{Expr, ExprTrait as _};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
     QueryFilter as _, Set,
@@ -46,14 +46,12 @@ impl Library {
         part_tmdb_ids: &[i32],
     ) -> Result<Option<Uuid>, LibraryError> {
         let backend = self.db.backend();
-        let collection_cond = match backend {
-            Backend::Sqlite => Expr::cust(format!(
-                "json_extract(metadata, '$.collection_id') = {collection_id}"
-            )),
-            Backend::Postgres => {
-                Expr::cust(format!("(metadata->>'collection_id') = '{collection_id}'"))
-            }
-        };
+        let collection_cond = json_number(
+            backend,
+            Expr::col((media_items::Entity, media_items::Column::Metadata)),
+            &["collection_id"],
+        )
+        .eq(collection_id);
         let local = media_items::Entity::find()
             .filter(media_items::Column::Type.eq("movie"))
             .filter(media_items::Column::TmdbId.ne(tmdb_id))
