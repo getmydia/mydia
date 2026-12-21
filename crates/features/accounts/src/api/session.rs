@@ -1,4 +1,4 @@
-//! Bootstrap, first-time setup and sign-in (`/bootstrap`, `/setup`,
+//! Bootstrap, first-time setup and sign-in (`/bootstrap`, `/flash`, `/setup`,
 //! `/session`, `/session/totp`).
 
 use axum::Json;
@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    Auth, ClientIp, ErrorBody, PENDING_COOKIE, UserBody, expired_cookie, pending_cookie,
-    relying_party, secure_cookies, session_cookie,
+    Auth, ClientIp, ErrorBody, FLASH_COOKIE, FLASH_TYP, PENDING_COOKIE, UserBody, expired_cookie,
+    pending_cookie, relying_party, secure_cookies, session_cookie,
 };
 use crate::authn::{LoginError, LoginOutcome};
 use crate::{AccountsError, LOCALES, NewUser};
@@ -79,6 +79,46 @@ pub(crate) async fn bootstrap(
         locales: LOCALES.to_vec(),
         instance_time_zone: Some(state.config.current().instance_time_zone()),
     }))
+}
+
+/// The pending error flash carried in the signed `mydia_flash` cookie.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct FlashResponse {
+    /// `AuthController.format_errors/1`'s text for the pending failure, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    errors: Option<String>,
+}
+
+/// Reads the signed flash cookie (`auth.issuer().verify_typed`) and clears it.
+/// A missing, forged or expired cookie answers no flash.
+#[utoipa::path(
+    get,
+    path = "/flash",
+    operation_id = "accounts_get_flash",
+    tag = "accounts",
+    responses((status = 200, description = "The pending flash, consumed", body = FlashResponse))
+)]
+pub(crate) async fn consume_flash(
+    State(state): State<AppState>,
+    Auth(auth): Auth,
+    jar: CookieJar,
+) -> (CookieJar, Json<FlashResponse>) {
+    let Some(token) = jar.get(FLASH_COOKIE).map(|c| c.value().to_owned()) else {
+        return (jar, Json(FlashResponse { errors: None }));
+    };
+    let errors = auth
+        .issuer()
+        .verify_typed(&token, FLASH_TYP, auth.now())
+        .ok()
+        .and_then(|claims| {
+            claims
+                .extra
+                .get("errors")
+                .and_then(|value| value.as_str())
+                .map(str::to_owned)
+        });
+    let jar = jar.add(expired_cookie(FLASH_COOKIE, secure_cookies(&state)));
+    (jar, Json(FlashResponse { errors }))
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -169,6 +169,15 @@ pub enum OidcError {
     Db(#[from] DbError),
     #[error("{0}")]
     Internal(String),
+    /// A provider failure `UeberauthOidcc.Error.describe_error/2` describes,
+    /// rendered by `AuthController.format_errors/1` as
+    /// `"{message} ({message_key})"`.
+    #[error("{message} ({message_key})")]
+    Ueberauth {
+        code: &'static str,
+        message: String,
+        message_key: String,
+    },
 }
 
 impl From<sea_orm::DbErr> for OidcError {
@@ -214,6 +223,99 @@ impl OidcError {
             Self::Invalid { .. } => "invalid",
             Self::NotFound => "not_found",
             Self::Db(_) | Self::Internal(_) => "internal",
+            Self::Ueberauth { code, .. } => code,
+        }
+    }
+
+    /// `AuthController.format_errors/1`'s text when the failure is one
+    /// Ueberauth describes from the provider's error.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            Self::Ueberauth {
+                message,
+                message_key,
+                ..
+            } => Some(format!("{message} ({message_key})")),
+            _ => None,
+        }
+    }
+
+    /// `UeberauthOidcc.Error.describe_error/2` for a token endpoint refusal
+    /// with an OAuth error document: `error_description (error)`.
+    fn token_endpoint_error(body: &Value) -> Self {
+        let Some(error) = body.get("error").and_then(Value::as_str) else {
+            return Self::TokenExchange;
+        };
+        let description = body
+            .get("error_description")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Self::Ueberauth {
+            code: "oidc_token_failed",
+            message: description.to_owned(),
+            message_key: error.to_owned(),
+        }
+    }
+
+    /// `UeberauthOidcc.Error.describe_error({:missing_claim, {claim, expected}, claims}, _)`.
+    fn invalid_claim(claim: &str, expected: &str, value: Option<&Value>) -> Self {
+        let actual = value.map_or_else(|| "nil".to_owned(), elixir_inspect);
+        Self::Ueberauth {
+            code: "oidc_invalid_token",
+            message: format!("Received invalid claim {claim}: expected {expected}, got {actual}"),
+            message_key: claim.to_owned(),
+        }
+    }
+
+    /// `UeberauthOidcc.Error.describe_error({:missing_claim, claim, _}, _)`.
+    fn missing_claim(claim: &str) -> Self {
+        Self::Ueberauth {
+            code: "oidc_invalid_token",
+            message: format!("Missing required claim {claim}"),
+            message_key: claim.to_owned(),
+        }
+    }
+
+    /// An error Ueberauth describes only by its inspected reason under
+    /// `handle_callback!`.
+    fn described_id_token(message: &str) -> Self {
+        Self::Ueberauth {
+            code: "oidc_invalid_token",
+            message: message.to_owned(),
+            message_key: "handle_callback!".to_owned(),
+        }
+    }
+}
+
+/// Elixir's `inspect/1` for the claim values Ueberauth's messages interpolate.
+fn elixir_inspect(value: &Value) -> String {
+    match value {
+        Value::Null => "nil".to_owned(),
+        Value::Bool(value) => value.to_string(),
+        Value::Number(value) => value.to_string(),
+        Value::String(value) => format!("{value:?}"),
+        Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(elixir_inspect)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Object(map) => {
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_by_key(|(key, _)| *key);
+            let fields: Vec<_> = entries
+                .into_iter()
+                .map(|(key, value)| {
+                    format!(
+                        "{} => {}",
+                        elixir_inspect(&Value::String(key.clone())),
+                        elixir_inspect(value)
+                    )
+                })
+                .collect();
+            format!("%{{{}}}", fields.join(", "))
         }
     }
 }
@@ -769,7 +871,7 @@ impl OidcService {
             })?;
         if !(200..300).contains(&status) {
             tracing::warn!(status, "OIDC token endpoint refused the code");
-            return Err(OidcError::TokenExchange);
+            return Err(OidcError::token_endpoint_error(&body));
         }
         let token_object = body.as_object().ok_or(OidcError::TokenExchange)?;
         let id_token = token_object
@@ -886,11 +988,11 @@ impl OidcService {
                     .ok()
             })
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .ok_or(OidcError::InvalidIdToken)?;
+            .ok_or_else(|| OidcError::described_id_token(":invalid_jwt_token"))?;
         let alg_name = raw_header
             .get("alg")
             .and_then(Value::as_str)
-            .ok_or(OidcError::InvalidIdToken)?
+            .ok_or_else(|| OidcError::described_id_token(":invalid_jwt_token"))?
             .to_owned();
         let listed = |alg: &str| metadata.id_token_signing_algs.iter().any(|a| a == alg);
         let mut unsigned = false;
@@ -900,7 +1002,7 @@ impl OidcService {
             // the provider's `id_token_signing_alg_values_supported`.
             hs @ ("HS256" | "HS384" | "HS512") => {
                 if !listed(hs) {
-                    return Err(OidcError::InvalidIdToken);
+                    return Err(OidcError::described_id_token("Invalid signature"));
                 }
                 let algorithm = match hs {
                     "HS256" => Algorithm::HS256,
@@ -912,7 +1014,7 @@ impl OidcService {
                     .as_deref()
                     .ok_or(OidcError::NotConfigured)?;
                 let key = DecodingKey::from_secret(secret.as_bytes())
-                    .map_err(|_| OidcError::InvalidIdToken)?;
+                    .map_err(|_| OidcError::described_id_token(":invalid_jwt_token"))?;
                 let mut validation = Validation::new(algorithm);
                 validation.validate_exp = false;
                 validation.validate_nbf = false;
@@ -921,9 +1023,9 @@ impl OidcService {
                 match jsonwebtoken::decode::<Value>(id_token, &key, &validation) {
                     Ok(token) => match token.claims {
                         Value::Object(claims) => claims,
-                        _ => return Err(OidcError::InvalidIdToken),
+                        _ => return Err(OidcError::described_id_token(":invalid_jwt_token")),
                     },
-                    Err(_) => return Err(OidcError::InvalidIdToken),
+                    Err(_) => return Err(OidcError::described_id_token("Invalid signature")),
                 }
             }
             // `{:none_alg_used, token}`: accepted only when the provider lists
@@ -952,8 +1054,8 @@ impl OidcService {
                     .ok_or(OidcError::InvalidIdToken)?
             }
             _ => {
-                let header =
-                    jsonwebtoken::decode_header(id_token).map_err(|_| OidcError::InvalidIdToken)?;
+                let header = jsonwebtoken::decode_header(id_token)
+                    .map_err(|_| OidcError::described_id_token(":invalid_jwt_token"))?;
                 let allowed = matches!(
                     header.alg,
                     Algorithm::RS256
@@ -966,7 +1068,7 @@ impl OidcService {
                         | Algorithm::PS512
                 );
                 if !allowed {
-                    return Err(OidcError::InvalidIdToken);
+                    return Err(OidcError::described_id_token("Invalid signature"));
                 }
                 let decode_with = |set: &JwkSet| -> Option<Map<String, Value>> {
                     for jwk in &set.keys {
@@ -998,13 +1100,24 @@ impl OidcService {
                     claims
                 } else {
                     let refreshed = self.jwks(&metadata.jwks_uri, now, true).await?;
-                    decode_with(&refreshed).ok_or(OidcError::InvalidIdToken)?
+                    decode_with(&refreshed)
+                        .ok_or_else(|| OidcError::described_id_token("Invalid signature"))?
                 }
             }
         };
         let client_id = cfg.client_id.as_deref().ok_or(OidcError::NotConfigured)?;
+        let expected_issuer = elixir_inspect(&Value::String(metadata.issuer.clone()));
         if claims.get("iss").and_then(Value::as_str) != Some(metadata.issuer.as_str()) {
-            return Err(OidcError::InvalidIdToken);
+            return Err(OidcError::invalid_claim(
+                "iss",
+                &expected_issuer,
+                claims.get("iss"),
+            ));
+        }
+        for claim in ["iss", "sub", "aud", "exp", "iat"] {
+            if !claims.contains_key(claim) {
+                return Err(OidcError::missing_claim(claim));
+            }
         }
         if claims
             .get("sub")
@@ -1013,37 +1126,45 @@ impl OidcService {
         {
             return Err(OidcError::InvalidIdToken);
         }
-        let audience = claims.get("aud").ok_or(OidcError::InvalidIdToken)?;
+        let audience = claims
+            .get("aud")
+            .ok_or_else(|| OidcError::missing_claim("aud"))?;
         let aud_ok = match audience {
             Value::String(aud) => aud == client_id,
             Value::Array(list) => list.iter().any(|a| a.as_str() == Some(client_id)),
             _ => false,
         };
         if !aud_ok {
-            return Err(OidcError::InvalidIdToken);
-        }
-        if let Some(azp) = claims.get("azp")
-            && azp.as_str() != Some(client_id)
-        {
-            return Err(OidcError::InvalidIdToken);
+            return Err(OidcError::invalid_claim(
+                "aud",
+                &elixir_inspect(&Value::String(client_id.to_owned())),
+                Some(audience),
+            ));
         }
         let exp = claims
             .get("exp")
             .and_then(Value::as_i64)
-            .ok_or(OidcError::InvalidIdToken)?;
+            .ok_or_else(|| OidcError::missing_claim("exp"))?;
         if now.timestamp() > exp {
-            return Err(OidcError::InvalidIdToken);
+            return Err(OidcError::described_id_token(":token_expired"));
         }
         if let Some(nbf) = claims.get("nbf").and_then(Value::as_i64)
             && now.timestamp() < nbf
         {
-            return Err(OidcError::InvalidIdToken);
-        }
-        if !claims.contains_key("iat") {
-            return Err(OidcError::InvalidIdToken);
+            return Err(OidcError::described_id_token(":token_not_yet_valid"));
         }
         if claims.get("nonce").and_then(Value::as_str) != Some(expected_nonce) {
-            return Err(OidcError::InvalidIdToken);
+            return Err(OidcError::invalid_claim(
+                "nonce",
+                &elixir_inspect(&Value::String(expected_nonce.to_owned())),
+                claims.get("nonce"),
+            ));
+        }
+        if let Some(azp) = claims.get("azp")
+            && azp.as_str() != Some(client_id)
+        {
+            let expected = elixir_inspect(&Value::Array(vec![Value::String(client_id.to_owned())]));
+            return Err(OidcError::invalid_claim("azp", &expected, Some(azp)));
         }
         Ok((claims, unsigned))
     }

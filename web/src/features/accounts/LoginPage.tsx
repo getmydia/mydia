@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
@@ -24,7 +24,23 @@ export function LoginPage() {
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
 
-  const shown = error ?? authErrorMessage(t, errorParam);
+  // The signed `mydia_flash` cookie an OIDC callback failure leaves carries
+  // `AuthController.format_errors/1`'s detail; the endpoint verifies and
+  // clears it.
+  const flash = useQuery({
+    queryKey: ["auth-flash"],
+    queryFn: async () => {
+      const { data } = await api.GET("/api/v1/accounts/flash");
+      return data?.errors ?? null;
+    },
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const flashError = flash.data
+    ? t("Authentication failed: %{errors}", { errors: flash.data })
+    : null;
+  const shown = error ?? flashError ?? authErrorMessage(t, errorParam);
 
   async function passkeySignIn() {
     setPasskeyBusy(true);

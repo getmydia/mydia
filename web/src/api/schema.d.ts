@@ -107,6 +107,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/flash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reads the signed flash cookie (`auth.issuer().verify_typed`) and clears it.
+         *     A missing, forged or expired cookie answers no flash.
+         */
+        get: operations["accounts_get_flash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/me": {
         parameters: {
             query?: never;
@@ -7842,6 +7862,11 @@ export interface components {
             status: string;
             version?: string | null;
         };
+        /** @description The pending error flash carried in the signed `mydia_flash` cookie. */
+        FlashResponse: {
+            /** @description `AuthController.format_errors/1`'s text for the pending failure, if any. */
+            errors?: string | null;
+        };
         /** @description One condition row of the editor. */
         FormCondition: {
             field: string;
@@ -12316,6 +12341,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bootstrap"];
+                };
+            };
+        };
+    };
+    accounts_get_flash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending flash, consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlashResponse"];
                 };
             };
         };

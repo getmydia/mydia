@@ -95,6 +95,22 @@ test.each([
   expect(await screen.findByRole("alert")).toHaveTextContent(text);
 });
 
+test("login_shows_the_oidc_flash_detail", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, oidc_enabled: true } },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+    "GET /api/v1/accounts/flash": {
+      body: { errors: "The authorization code has expired (invalid_grant)" },
+    },
+  });
+  renderApp("/auth/login?error=oidc_token_failed");
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Authentication failed: The authorization code has expired (invalid_grant)",
+    ),
+  );
+});
+
 test("totp_page_shows_error_from_form_redirect", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
