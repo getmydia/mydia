@@ -751,16 +751,18 @@ notes = "Registration verifies the none, packed (attestation certificate or self
 
 [[entry]]
 id = "table:user_preferences"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-accounts::integration::entities::entities_load_from_baseline",
     "mydia-accounts::integration::users::preferences_defaults_and_merge_keep_unknown_keys",
     "mydia-accounts::integration::users::preferences_reject_invalid_values_for_every_validated_key",
+    "mydia-accounts::integration::users::add_library_path_preferences_require_a_matching_path_type",
     "mydia-accounts::integration::session::me_updates_profile_password_and_preferences",
     "mydia-accounts::integration::themes::custom_theme_is_valid_for_its_own_preference_slot",
     "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
+    "mydia-settings::integration::library_paths::library_path_exists_as_type_checks_type_and_disabled",
 ]
-notes = "User preference writes validate every key with Elixir's UserPreference.validate_preferences/1 order and messages (theme, metadata_language, booleans, season monitoring, clock format, week start and home_widgets over the merged map; light_theme/dark_theme against the built-in and imported custom themes of their slot; radius, interface_language, time_zone, discover_home_country, discover_streaming_services, poster_fields and library_listing only when changed), and add_quality_profile_id plus the add library path ids in the delta must name existing rows (\"unknown <key>: <id>\"). add-defaults is surfaced in the profile UI. Remaining: the add library path ids are checked for existence only, not the library path's type."
+notes = "User preference writes validate every key with Elixir's UserPreference.validate_preferences/1 order and messages (theme, metadata_language, booleans, season monitoring, clock format, week start and home_widgets over the merged map; light_theme/dark_theme against the built-in and imported custom themes of their slot; radius, interface_language, time_zone, discover_home_country, discover_streaming_services, poster_fields and library_listing only when changed), and add_quality_profile_id plus the add library path ids in the delta must name existing rows of the right type (\"unknown <key>: <id>\"; add_movie_library_path_id accepts only enabled movies/mixed libraries and add_series_library_path_id only series/mixed, as Elixir's library_path_exists_as_type?/2). add-defaults is surfaced in the profile UI."
 
 [[entry]]
 id = "table:user_recovery_codes"

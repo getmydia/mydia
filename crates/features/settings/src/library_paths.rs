@@ -37,6 +37,12 @@ pub const RUNTIME_ID_PREFIX: &str = "runtime::library_path::";
 
 /// `LibraryPath` `@path_types`.
 const TYPES: &[&str] = &["movies", "series", "mixed"];
+/// `LibraryPath.movie_library_types/0`: library types that can serve a
+/// movies add target.
+pub const MOVIE_LIBRARY_TYPES: &[&str] = &["movies", "mixed"];
+/// `LibraryPath.series_library_types/0`: library types that can serve a
+/// series add target.
+pub const SERIES_LIBRARY_TYPES: &[&str] = &["series", "mixed"];
 /// Types the config schema still accepts and downgrades to an unmonitored
 /// mixed library (`Schema.coerce_removed_library_types/1`).
 const REMOVED_TYPES: &[&str] = &["music", "books", "adult"];
@@ -1394,6 +1400,24 @@ async fn check_directory(path: &str) -> Result<(), SettingsError> {
 pub async fn library_path_exists(db: &Db, id: Uuid) -> Result<bool, SettingsError> {
     let count = library_paths::Entity::find()
         .filter(library_paths::Column::Id.eq(DbUuid(id)))
+        .count(db.conn())
+        .await?;
+    Ok(count > 0)
+}
+
+/// `Mydia.Settings.library_path_exists_as_type?/2`: whether an enabled
+/// `library_paths` row with this id has one of `allowed_types` (see
+/// [`MOVIE_LIBRARY_TYPES`] and [`SERIES_LIBRARY_TYPES`]). Disabled rows and
+/// malformed ids do not match.
+pub async fn library_path_exists_as_type(
+    db: &Db,
+    id: Uuid,
+    allowed_types: &[&str],
+) -> Result<bool, SettingsError> {
+    let count = library_paths::Entity::find()
+        .filter(library_paths::Column::Id.eq(DbUuid(id)))
+        .filter(library_paths::Column::Type.is_in(allowed_types.iter().copied()))
+        .filter(library_paths::Column::Disabled.eq(false))
         .count(db.conn())
         .await?;
     Ok(count > 0)

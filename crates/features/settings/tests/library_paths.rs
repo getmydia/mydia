@@ -22,7 +22,8 @@ use mydia_events::EventBus;
 use mydia_settings::entities::library_paths;
 use mydia_settings::{
     DefaultKind, LibraryPathInput, LibraryPathView, LibraryPaths, LibraryPathsChanged,
-    SettingsError, library_path_exists,
+    MOVIE_LIBRARY_TYPES, SERIES_LIBRARY_TYPES, SettingsError, library_path_exists,
+    library_path_exists_as_type,
 };
 use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, IntoActiveModel as _, Statement};
 use uuid::Uuid;
@@ -614,6 +615,65 @@ async fn library_path_exists_finds_only_stored_ids() {
         let id = insert_row(db, "/media/movies", "movies", true, false).await;
         assert!(library_path_exists(db, id).await.unwrap());
         assert!(!library_path_exists(db, Uuid::new_v4()).await.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn library_path_exists_as_type_checks_type_and_disabled() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let movies = insert_row(db, "/media/movies", "movies", true, false).await;
+        let series = insert_row(db, "/media/series", "series", true, false).await;
+        let mixed = insert_row(db, "/media/mixed", "mixed", true, false).await;
+        let disabled = insert_row(db, "/media/disabled", "movies", true, true).await;
+        let missing = Uuid::new_v4();
+
+        assert!(
+            library_path_exists_as_type(db, movies, MOVIE_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !library_path_exists_as_type(db, movies, SERIES_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !library_path_exists_as_type(db, series, MOVIE_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            library_path_exists_as_type(db, series, SERIES_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            library_path_exists_as_type(db, mixed, MOVIE_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            library_path_exists_as_type(db, mixed, SERIES_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !library_path_exists_as_type(db, disabled, MOVIE_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !library_path_exists_as_type(db, missing, MOVIE_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !library_path_exists_as_type(db, missing, SERIES_LIBRARY_TYPES)
+                .await
+                .unwrap()
+        );
     }
 }
 

@@ -17,7 +17,8 @@ pub use error::SettingsError;
 pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
 pub use library_paths::{
     DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathSyncStats, LibraryPathView,
-    LibraryPaths, LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
+    LibraryPaths, LibraryPathsChanged, MOVIE_LIBRARY_TYPES, RUNTIME_ID_PREFIX,
+    SERIES_LIBRARY_TYPES, library_path_exists, library_path_exists_as_type,
 };
 
 /// The `LibraryPathDirectory` hook over [`LibraryPaths`] for a slice that

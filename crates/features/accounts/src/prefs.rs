@@ -152,8 +152,18 @@ const RULES: &[(&str, Rule)] = &[
     ("library_listing", Rule::LibraryListing),
 ];
 
-/// Preferences that hold a `library_paths` id; checked against the delta only.
-const LIBRARY_PATH_KEYS: &[&str] = &["add_movie_library_path_id", "add_series_library_path_id"];
+/// Preferences that hold a `library_paths` id, with the library types each
+/// accepts; checked against the delta only.
+const LIBRARY_PATH_KEYS: &[(&str, &[&str])] = &[
+    (
+        "add_movie_library_path_id",
+        mydia_settings::MOVIE_LIBRARY_TYPES,
+    ),
+    (
+        "add_series_library_path_id",
+        mydia_settings::SERIES_LIBRARY_TYPES,
+    ),
+];
 
 /// `TimeDisplay.parse_time_zone/1` accepts it.
 fn valid_time_zone(value: &Value) -> bool {
@@ -369,22 +379,26 @@ impl Accounts {
     }
 
     /// Merges `delta` into the stored preferences and returns the result over
-    /// `@defaults`. Validated like Elixir; `add_*_library_path_id` and
-    /// `add_quality_profile_id` values in the delta must name an existing row
-    /// (`""` means inherit).
+    /// `@defaults`. Validated like Elixir; `add_movie_library_path_id` /
+    /// `add_series_library_path_id` and `add_quality_profile_id` values in the
+    /// delta must name an existing row of the right library type (`""` means
+    /// inherit).
     pub async fn update_preferences(
         &self,
         user_id: Uuid,
         delta: Map<String, Value>,
     ) -> Result<Map<String, Value>, AccountsError> {
-        for key in LIBRARY_PATH_KEYS {
+        for (key, allowed_types) in LIBRARY_PATH_KEYS {
             let id = match delta.get(*key) {
                 None | Some(Value::Null) => continue,
                 Some(Value::String(s)) if s.is_empty() => continue,
                 Some(value) => value,
             };
             let exists = match id.as_str().and_then(|s| Uuid::parse_str(s).ok()) {
-                Some(uuid) => mydia_settings::library_path_exists(&self.db, uuid).await?,
+                Some(uuid) => {
+                    mydia_settings::library_path_exists_as_type(&self.db, uuid, allowed_types)
+                        .await?
+                }
                 None => false,
             };
             if !exists {
@@ -432,7 +446,7 @@ impl Accounts {
     }
 }
 
-/// The message for an `add_*` reference that names no existing row.
+/// The message for an `add_*` reference that names no matching row.
 fn unknown_reference(key: &str, id: &Value) -> AccountsError {
     let shown = id.as_str().map_or_else(|| id.to_string(), str::to_owned);
     AccountsError::invalid("preferences", format!("unknown {key}: {shown}"))
