@@ -4,15 +4,9 @@
 //! The iframe runs in an opaque origin and cannot use the session cookie.
 //! The host page mints this token for the signed-in user and the frame sends
 //! it back as `?frame_token=` or `x-mydia-frame-token`. It expires after one
-//! hour and is bound to a credential fingerprint so a password/account
-//! change invalidates it; the controller re-reads the user on every request.
-//!
-//! `SIMPLIFIED(plugins)`: Elixir's credential is the first 16 hex chars of
-//! sha256 of the stored password hash. This port cannot read another slice's
-//! user password hash through its public API, so it binds to a fingerprint of
-//! the user's `updated_at`/`has_password`/`totp_enabled` (updated on password
-//! and profile changes). A future `Authenticator` hook method can restore the
-//! exact hash fingerprint.
+//! hour and is bound to the user's current password hash, so a password
+//! change invalidates it at once; the controller re-reads the user on every
+//! request.
 
 use std::time::Duration;
 
@@ -21,7 +15,8 @@ use mydia_accounts::User;
 use mydia_config::ConfigHandle;
 use mydia_core::auth::Principal;
 use mydia_core::plug_crypto::{Etf, sign, verify};
-use sha2::{Digest as _, Sha256};
+use mydia_http::AppState;
+use mydia_http::auth::Authenticator;
 use uuid::Uuid;
 
 use crate::error::PluginError;
@@ -50,22 +45,17 @@ fn secret(config: &ConfigHandle) -> Result<String, PluginError> {
         .ok_or_else(|| PluginError::internal("no signing secret configured"))
 }
 
-/// The credential fingerprint bound into tokens (`PluginFrameToken.credential/1`).
-pub fn credential(user: &User) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(user.updated_at.to_rfc3339().as_bytes());
-    hasher.update(if user.has_password {
-        &b":pw"[..]
-    } else {
-        &b":np"[..]
-    });
-    hasher.update(if user.totp_enabled {
-        &b":totp"[..]
-    } else {
-        &b":nototp"[..]
-    });
-    let digest = hasher.finalize();
-    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+/// The credential fingerprint bound into tokens (`PluginFrameToken.credential/1`),
+/// from the `Authenticator` hook. `None` when no hook is registered or the
+/// user no longer exists.
+pub async fn credential(state: &AppState, user_id: Uuid) -> Result<Option<String>, PluginError> {
+    let Some(authenticator) = state.services.get::<dyn Authenticator>() else {
+        return Ok(None);
+    };
+    authenticator
+        .credential_fingerprint(user_id)
+        .await
+        .map_err(|_| PluginError::internal("could not read the frame credential"))
 }
 
 pub fn sign_claims(
@@ -147,8 +137,8 @@ pub fn verify_claims(
 }
 
 /// True when the token's credential still matches the user's.
-pub fn current(claims: &FrameClaims, user: &User) -> bool {
-    claims.credential == credential(user)
+pub fn current(claims: &FrameClaims, credential: &str) -> bool {
+    claims.credential == credential
 }
 
 /// Builds a principal for the frame's user (page calls run as that user).

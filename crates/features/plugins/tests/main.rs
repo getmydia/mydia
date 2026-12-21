@@ -11,6 +11,9 @@
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "frame_token.rs"]
+mod frame_token;
+
 #[path = "hooks.rs"]
 mod hooks;
 

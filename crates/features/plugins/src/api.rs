@@ -2006,11 +2006,14 @@ async fn page_session(
         })?;
     let session_id = Uuid::new_v4().to_string();
     crate::grants::prune_sessions(&state.db, user.id, &slug, &session_id).await?;
+    let credential = frame_token::credential(&state, user.id)
+        .await?
+        .ok_or_else(|| PluginError::internal("no frame credential for the user"))?;
     let claims = frame_token::FrameClaims {
         slug: slug.clone(),
         user_id: user.id,
         session_id: session_id.clone(),
-        credential: frame_token::credential(&user),
+        credential,
     };
     let token = frame_token::sign_claims(&state.config, &claims, state.clock.now())?;
     let choices = crate::grants::allowed_choices(&state.db, &slug, principal.role.as_str()).await?;
