@@ -241,6 +241,7 @@ id = "integration:indexer:cardigann"
 status = "ported"
 evidence = [
     "mydia-indexers::integration::adapters::cardigann_html_search_template_filters_and_failover",
+    "mydia-indexers::integration::adapters::cardigann_search_tries_at_most_three_candidates",
     "mydia-indexers::integration::adapters::cardigann_json_rows_attribute_and_parent_selectors",
     "mydia-indexers::integration::adapters::cardigann_xml_rows_and_fields",
     "mydia-indexers::integration::adapters::cardigann_template_and_filters",

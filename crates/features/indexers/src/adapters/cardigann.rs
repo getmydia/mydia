@@ -189,6 +189,9 @@ fn join_url(base: &str, path: &str) -> String {
     }
 }
 
+/// How many mirrors one search tries before giving up (`@max_search_candidates`).
+const MAX_SEARCH_CANDIDATES: usize = 3;
+
 fn candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(active) = active_link.map(str::trim).filter(|a| !a.is_empty()) {
@@ -199,6 +202,12 @@ fn candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<S
             out.push(link);
         }
     }
+    out
+}
+
+fn search_candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<String> {
+    let mut out = candidates(definition, active_link);
+    out.truncate(MAX_SEARCH_CANDIDATES);
     out
 }
 
@@ -1003,7 +1012,7 @@ pub async fn search_defined(
     let first_path = paths
         .first()
         .ok_or_else(|| IndexerError::InvalidConfig("No search path configured".to_owned()))?;
-    let base_candidates = candidates(definition, config.active_link.as_deref());
+    let base_candidates = search_candidates(definition, config.active_link.as_deref());
     if base_candidates.is_empty() {
         return Err(IndexerError::search_failed("No base URL configured"));
     }
@@ -1137,7 +1146,7 @@ fn credentials_reach_first_candidate(
     definition: &ParsedDefinition,
     config: &CardigannConfig,
 ) -> bool {
-    candidates(definition, config.active_link.as_deref())
+    search_candidates(definition, config.active_link.as_deref())
         .first()
         .is_some_and(|candidate| scope::credential_allowed(definition, &config.config, candidate))
 }

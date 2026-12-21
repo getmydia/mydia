@@ -578,6 +578,48 @@ async fn cardigann_html_search_template_filters_and_failover() {
     assert!(caps.searching.movie_search.available);
 }
 
+#[tokio::test]
+async fn cardigann_search_tries_at_most_three_candidates() {
+    let dead_links = [
+        FakeServer::start(FakeServer::handler(|_| FakeServer::text(404, "gone"))).await,
+        FakeServer::start(FakeServer::handler(|_| FakeServer::text(404, "gone"))).await,
+        FakeServer::start(FakeServer::handler(|_| FakeServer::text(404, "gone"))).await,
+    ];
+    let good = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(200, HTML_PAGE)
+    }))
+    .await;
+    // The fourth link answers, but a search only tries the first three mirrors.
+    let yaml = cardigann_yaml(&good.base).replace(
+        &format!("  - {}/", good.base),
+        &format!(
+            "  - {}/\n  - {}/\n  - {}/\n  - {}/",
+            dead_links[0].base, dead_links[1].base, dead_links[2].base, good.base
+        ),
+    );
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    assert_eq!(parsed.links.len(), 4);
+
+    let config = CardigannConfig::new("FakeTracker", Some(json!({})));
+    let error = search_defined(
+        &Client::direct(),
+        &parsed,
+        &config,
+        "The Matrix",
+        &SearchOptions {
+            limit: Some(100),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.kind_name(), "search_failed");
+    for dead in &dead_links {
+        assert_eq!(dead.requests.lock().unwrap().len(), 1);
+    }
+    assert!(good.requests.lock().unwrap().is_empty());
+}
+
 fn cardigann_json_yaml(base: &str) -> String {
     format!(
         r#"---
