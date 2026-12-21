@@ -309,7 +309,7 @@ fn rd_parse_job(id: &str, body: &Value) -> ProviderJob {
     ProviderJob {
         provider_id: id.to_owned(),
         state,
-        progress: helpers::value_f64(body, "progress") * 100.0,
+        progress: helpers::value_f64(body, "progress"),
         name: body
             .get("filename")
             .and_then(Value::as_str)

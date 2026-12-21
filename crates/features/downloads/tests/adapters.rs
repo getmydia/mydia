@@ -1235,6 +1235,34 @@ async fn debrid_adapter_supports_all_four_providers() {
     ));
 }
 
+#[tokio::test]
+async fn real_debrid_progress_is_parsed_verbatim_on_the_0_to_100_scale() {
+    let app = Router::new().route(
+        "/torrents/info/{id}",
+        get(|| async {
+            Json(json!({
+                "status": "downloading",
+                "progress": 42.5,
+                "filename": "Movie",
+                "bytes": 1_000_000,
+                "files": [],
+                "links": []
+            }))
+        }),
+    );
+    let url = spawn_router(app).await;
+    let mut cfg = config(ClientType::Debrid, &url);
+    cfg.api_key = Some("secret".to_owned());
+    cfg.connection_settings = json!({"provider": "real_debrid", "base_url": url});
+    let adapter = adapter_for(ClientType::Debrid);
+
+    let status = adapter.get_status(&cfg, "RD123").await.unwrap();
+    assert_eq!(status.state, DownloadState::Downloading);
+    assert!((status.progress - 42.5).abs() < 0.01);
+    assert_eq!(status.size, 1_000_000);
+    assert_eq!(status.downloaded, 425_000);
+}
+
 /// Elixir's `Debrid.fetch_torrent_bytes/1` is `Egress.get(:indexers, url)`:
 /// a release's `.torrent` link goes through the indexers client, and an
 /// adapter config without one refuses instead of fetching direct.
