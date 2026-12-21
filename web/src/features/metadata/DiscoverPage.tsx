@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { meQuery, type User, useMe } from "../../app/auth";
@@ -66,6 +66,12 @@ type T = ReturnType<typeof useT>;
 
 const discoverKey = ["metadata", "discover"] as const;
 const ignoresKey = ["metadata", "ignores"] as const;
+
+// `DiscoverLive.Index`'s @page_size, @max_auto_advance and
+// @max_auto_advance_restricted.
+const PAGE_SIZE = 20;
+const MAX_AUTO_ADVANCE = 3;
+const MAX_AUTO_ADVANCE_RESTRICTED = 8;
 
 function categoryLabel(t: T, c: Category): string {
   switch (c) {
@@ -585,6 +591,103 @@ export function DiscoverPage() {
   const visible = items.filter((item) => !hidden(item));
   const restricted = results.data?.pages[0]?.restricted ?? false;
   const ignoredCount = ignores.data?.length ?? 0;
+
+  // `maybe_auto_advance/3`: hiding owned or ignored titles (or a restriction)
+  // can leave a page short or empty, so keep fetching until the grid holds a
+  // page worth of visible titles, bounded so a fully hidden category cannot
+  // spin. A filter change or a new query restarts the chain at zero advances.
+  const hidingIgnored =
+    category !== "search" &&
+    !showIgnored &&
+    (ignoredCount > 0 || items.some((item) => item.ignored));
+  const refill = hideOwned || hidingIgnored || restricted;
+  const ignoredKeys = (ignores.data ?? [])
+    .map((key) => ignoreKey(key.media_type, key.ref))
+    .sort()
+    .join(",");
+  const chainKey = [
+    JSON.stringify(search),
+    homeCountry ?? "",
+    hideOwned,
+    showIgnored,
+    ignoredKeys,
+  ].join("|");
+  const chain = useRef({
+    key: "",
+    advances: 0,
+    target: PAGE_SIZE,
+    pending: null as { data: unknown } | null,
+  });
+  const resultsData = results.data;
+  const fetchingMore = results.isFetchingNextPage;
+  const loadFailed = results.isError;
+  const hasMore = results.hasNextPage;
+  const fetchNextPage = results.fetchNextPage;
+  useEffect(() => {
+    if (people || landing) {
+      return;
+    }
+    const state = chain.current;
+    if (state.key !== chainKey) {
+      state.key = chainKey;
+      state.advances = 0;
+      state.target = PAGE_SIZE;
+      state.pending = null;
+    }
+    if (!resultsData || resultsData.pages.length === 0) {
+      return;
+    }
+    // Wait for the page we requested to land before deciding again. A failed
+    // page keeps hasMore and the data as they were; advancing would only
+    // re-request it, so wait for Retry.
+    if (state.pending) {
+      if (fetchingMore || resultsData === state.pending.data) {
+        return;
+      }
+      state.pending = null;
+    }
+    const cap = restricted ? MAX_AUTO_ADVANCE_RESTRICTED : MAX_AUTO_ADVANCE;
+    if (
+      !refill ||
+      fetchingMore ||
+      loadFailed ||
+      state.advances >= cap ||
+      visible.length >= state.target ||
+      !hasMore
+    ) {
+      return;
+    }
+    state.advances += 1;
+    state.pending = { data: resultsData };
+    void fetchNextPage();
+  }, [
+    chainKey,
+    fetchNextPage,
+    fetchingMore,
+    hasMore,
+    landing,
+    loadFailed,
+    people,
+    refill,
+    restricted,
+    resultsData,
+    visible.length,
+  ]);
+
+  // A "Load more" click aims for a full page on top of what is already shown,
+  // so it always buys roughly a page of new titles however many turn out to be
+  // hidden (`handle_event("load_more", ...)`).
+  const loadMore = () => {
+    if (results.isFetchingNextPage || !results.hasNextPage) {
+      return;
+    }
+    chain.current.key = chainKey;
+    chain.current.advances = 0;
+    chain.current.target = visible.length + PAGE_SIZE;
+    chain.current.pending = results.data ? { data: results.data } : null;
+    void results.fetchNextPage();
+  };
+
   const categories = type === "tv_show" ? TV_CATEGORIES : MOVIE_CATEGORIES;
   const columns = gridColumnsClass(density);
   const selectedItem = selected ? applyAdded(selected) : null;
@@ -1070,7 +1173,7 @@ export function DiscoverPage() {
             hasMore={!!results.hasNextPage}
             loadingMore={results.isFetchingNextPage}
             error={results.isError}
-            onMore={() => void results.fetchNextPage()}
+            onMore={loadMore}
           />
         </>
       )}

@@ -512,6 +512,137 @@ test("discover_empty_error_and_restricted_states", async () => {
   expect(await screen.findByText("No results found")).toBeInTheDocument();
 });
 
+test("discover_auto_advances_past_a_page_emptied_by_hide_in_library", async () => {
+  const owned = "00000000-0000-4000-8000-0000000000a1";
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": [
+        page([item(603, "The Matrix", { library_item_id: owned })], { total_pages: 2 }),
+        page([item(27205, "Inception")], { page: 2, total_pages: 2 }),
+      ],
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  // No IntersectionObserver is stubbed, so the sentinel cannot load page 2.
+  fireEvent.click(screen.getByRole("checkbox", { name: "Hide in library" }));
+  expect(await screen.findByRole("heading", { level: 3, name: "Inception" })).toBeInTheDocument();
+  expect(hasCard("The Matrix")).toBe(false);
+  expect(discoverCalls(calls)).toEqual([
+    "/api/v1/metadata/discover?type=movie&page=1",
+    "/api/v1/metadata/discover?type=movie&page=2",
+  ]);
+});
+
+test("discover_auto_advances_while_a_partly_hidden_page_leaves_the_grid_short", async () => {
+  const owned = "00000000-0000-4000-8000-0000000000a1";
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": [
+        page(
+          [item(603, "Marooned Aurora", { library_item_id: owned }), item(27205, "Paper Comet")],
+          { total_pages: 2 },
+        ),
+        page([item(155, "Velvet Static")], { page: 2, total_pages: 2 }),
+      ],
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "Paper Comet" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Hide in library" }));
+  expect(
+    await screen.findByRole("heading", { level: 3, name: "Velvet Static" }),
+  ).toBeInTheDocument();
+  expect(hasCard("Marooned Aurora")).toBe(false);
+  expect(hasCard("Paper Comet")).toBe(true);
+  expect(discoverCalls(calls)).toHaveLength(2);
+});
+
+test("discover_auto_advance_stops_after_three_pages_when_every_page_is_hidden", async () => {
+  const owned = "00000000-0000-4000-8000-0000000000a1";
+  const baseUser = user("user");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": {
+        body: {
+          ...baseUser,
+          preferences: { ...baseUser.preferences, discover_hide_owned: true },
+        },
+      },
+      "GET /api/v1/metadata/discover": (call) => {
+        const n = Number(new URL(call.path, "http://localhost").searchParams.get("page") ?? "1");
+        return page([item(6000 + n, `Owned ${n}`, { library_item_id: owned })], {
+          page: n,
+          total_pages: 10,
+        });
+      },
+    }),
+  );
+  renderApp("/discover");
+  await waitFor(() => expect(discoverCalls(calls)).toHaveLength(4));
+  // Pages remain, but the three-fetch bound stops the chain.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(discoverCalls(calls)).toEqual(
+    Array.from({ length: 4 }, (_, i) => `/api/v1/metadata/discover?type=movie&page=${i + 1}`),
+  );
+  expect(await screen.findByText("No results found")).toBeInTheDocument();
+});
+
+test("discover_restricted_refill_advances_past_an_emptied_page", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": [
+        page([], { total_pages: 2, restricted: true }),
+        page([item(27205, "Kite Harbor")], { page: 2, total_pages: 2, restricted: true }),
+      ],
+    }),
+  );
+  renderApp("/discover");
+  expect(await screen.findByRole("heading", { level: 3, name: "Kite Harbor" })).toBeInTheDocument();
+  expect(discoverCalls(calls)).toEqual([
+    "/api/v1/metadata/discover?type=movie&page=1",
+    "/api/v1/metadata/discover?type=movie&page=2",
+  ]);
+});
+
+test("discover_restricted_refill_stops_once_the_grid_holds_a_page_worth", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": (call) => {
+        const n = Number(new URL(call.path, "http://localhost").searchParams.get("page") ?? "1");
+        const results =
+          n === 1 ? [] : Array.from({ length: 20 }, (_, i) => item(7300 + i, `Allowed ${i}`));
+        return page(results, { page: n, total_pages: 5, restricted: true });
+      },
+    }),
+  );
+  renderApp("/discover");
+  await screen.findByRole("heading", { level: 3, name: "Allowed 0" });
+  await waitFor(() => expect(discoverCalls(calls)).toHaveLength(2));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(discoverCalls(calls)).toHaveLength(2);
+});
+
+test("discover_restricted_scope_refills_up_to_eight_pages", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": (call) => {
+        const n = Number(new URL(call.path, "http://localhost").searchParams.get("page") ?? "1");
+        return page([], { page: n, total_pages: 12, restricted: true });
+      },
+    }),
+  );
+  renderApp("/discover");
+  await waitFor(() => expect(discoverCalls(calls)).toHaveLength(9));
+  // Pages remain, but eight advances is the restricted bound.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(discoverCalls(calls)).toEqual(
+    Array.from({ length: 9 }, (_, i) => `/api/v1/metadata/discover?type=movie&page=${i + 1}`),
+  );
+  expect(document.getElementById("discover-restricted-empty")).toBeNull();
+  expect(await screen.findByText("No results found")).toBeInTheDocument();
+});
+
 test("discover_search_params_fall_back_to_defaults", () => {
   expect(discoverSearch({})).toEqual({});
   // People keeps its query and nothing else.
