@@ -2011,6 +2011,21 @@ async fn default_hooks_media_add_uses_instance_and_user_add_defaults() {
             &rows.iter().map(String::as_str).collect::<Vec<_>>(),
         )
         .await;
+        let config_row = Uuid::new_v4();
+        let config_sql = match backend {
+            mydia_db::Backend::Sqlite => format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{config_row}', 'media.default_quality_profile_id', '{qp_default}', \
+                 'media', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')"
+            ),
+            mydia_db::Backend::Postgres => format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{config_row}', 'media.default_quality_profile_id', '{qp_default}', \
+                 'media', '2020-01-01 00:00:00', '2020-01-01 00:00:00')"
+            ),
+        };
+        execute_all(f.db_conn(), &[&config_sql]).await;
+        f.config.reload(f.db_conn()).await.unwrap();
         let user_id = f.user(Role::User).await;
         let user = principal(user_id, Role::User, Restrictions::default());
 
