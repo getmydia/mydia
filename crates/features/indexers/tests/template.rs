@@ -16,7 +16,8 @@
 
 use mydia_indexers::cardigann;
 use mydia_indexers::cardigann::template::{
-    TemplateContext, render, render_encoded, try_render_encoded,
+    TemplateContext, render, render_encoded, render_encoded_with_charset, try_render_encoded,
+    try_render_encoded_with_charset,
 };
 use serde_json::json;
 
@@ -120,6 +121,43 @@ fn renders_keywords_config_query_and_functions() {
     assert_eq!(
         render("{{ .Keywords }}", &keywords("Dune: Part Two 2024")),
         "Dune: Part Two 2024"
+    );
+}
+
+#[test]
+fn transcodes_template_values_in_the_definition_encoding() {
+    let cyrillic = keywords("Привет");
+    assert_eq!(
+        render_encoded_with_charset("{{ .Keywords }}", &cyrillic, "windows-1251"),
+        "%CF%F0%E8%E2%E5%F2"
+    );
+    assert_eq!(
+        try_render_encoded_with_charset("{{ .Keywords }}", &cyrillic, "windows-1251").as_deref(),
+        Some("%CF%F0%E8%E2%E5%F2")
+    );
+    assert_eq!(
+        render_encoded_with_charset("{{ .Keywords }}", &keywords("Łódź"), "ISO-8859-2"),
+        "%A3%F3d%BC"
+    );
+    assert_eq!(
+        render_encoded_with_charset("{{ .Keywords }}", &cyrillic, "UTF-8"),
+        "%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82"
+    );
+    assert_eq!(
+        render_encoded_with_charset("{{ .Keywords }}", &cyrillic, "x-klingon"),
+        "%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82"
+    );
+    assert_eq!(
+        cardigann::charset::decode(&[0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2], "windows-1251"),
+        "Привет"
+    );
+    assert_eq!(
+        cardigann::charset::encode("Привет", "windows-1251"),
+        vec![0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2]
+    );
+    assert_eq!(
+        cardigann::charset::encode("日本", "windows-1251"),
+        "日本".as_bytes()
     );
 }
 

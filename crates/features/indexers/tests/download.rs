@@ -48,6 +48,10 @@ fn respond(body: impl Into<String>) -> FakeHandler {
     std::sync::Arc::new(move |_| (200, Vec::new(), body.clone()))
 }
 
+fn respond_bytes(body: Vec<u8>) -> FakeHandler {
+    std::sync::Arc::new(move |_| (200, Vec::new(), body.clone()))
+}
+
 async fn resolve(
     db: &TestDb,
     name: &str,
@@ -438,6 +442,41 @@ async fn contains_selector_matches_the_landing_page() {
             .unwrap(),
         );
         assert_eq!(link, format!("{}/get/24845983.torrent", tracker.base));
+    }
+}
+
+#[tokio::test]
+async fn windows_1251_download_page_is_decoded_before_matching() {
+    for backend in backends() {
+        let env = common::test_env(backend, &[], "").await;
+        let mut page = Vec::new();
+        page.extend_from_slice(b"<html><body><a href=\"/get/1.torrent\">");
+        page.extend_from_slice(&[0xD1, 0xEA, 0xE0, 0xF7, 0xE0, 0xF2, 0xFC]);
+        page.extend_from_slice(b"</a></body></html>");
+        let tracker = FakeServer::start(respond_bytes(page)).await;
+        let yaml = definition_yaml(
+            "cp1251selectortest",
+            "CP1251 Selector Test",
+            &tracker.base,
+            "",
+            r#"download:
+  selectors:
+    - selector: a:contains("Скачать")
+      attribute: href
+"#,
+        )
+        .replace("encoding: UTF-8", "encoding: windows-1251");
+        store_definition(&env.db, "CP1251 Selector Test", &yaml, json!({}), None).await;
+        let link = link_of(
+            resolve(
+                &env.db,
+                "CP1251 Selector Test",
+                &format!("{}/info/1", tracker.base),
+            )
+            .await
+            .unwrap(),
+        );
+        assert_eq!(link, format!("{}/get/1.torrent", tracker.base));
     }
 }
 

@@ -1412,7 +1412,7 @@ fn run_fixture(
     let response = ["response.html", "response.json", "response.xml"]
         .into_iter()
         .find_map(|name| std::fs::read(dir.join(name)).ok())
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        .map(|bytes| cardigann::charset::decode(&bytes, &definition.encoding));
     let body = response?;
     let ctx = fixture_context(&definition, query, config);
     let path = definition.search.paths.first()?.clone();

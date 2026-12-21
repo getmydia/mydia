@@ -14,6 +14,7 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 
 use crate::adapters::cardigann::{DEFAULT_USER_AGENT, throttle_definition};
+use crate::cardigann::charset;
 use crate::cardigann::flaresolverr::{
     self, FlareSolverrFailure, FlareSolverrSettings, SolveRequest, clearance_lookup,
 };
@@ -367,9 +368,10 @@ async fn fetch_download_response(
             remaining -= 1;
             continue;
         }
-        return Ok(FetchResult::Response(
-            String::from_utf8_lossy(&request.body).into_owned(),
-        ));
+        return Ok(FetchResult::Response(charset::decode(
+            &request.body,
+            &parsed.encoding,
+        )));
     }
 }
 

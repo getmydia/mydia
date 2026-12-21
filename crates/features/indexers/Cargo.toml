@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 ego-tree.workspace = true
+encoding_rs.workspace = true
 html5ever.workspace = true
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }

@@ -4164,6 +4164,7 @@ dependencies = [
  "axum",
  "chrono",
  "ego-tree",
+ "encoding_rs",
  "html5ever",
  "mydia-config",
  "mydia-core",
