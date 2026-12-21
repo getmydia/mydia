@@ -30,6 +30,7 @@ use mydia_graphql::{GqlCtx, GraphqlExecutor, GraphqlHandle, Source};
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::test_support::FakeS3;
 use mydia_p2p_core::{
     GraphQLRequest, GraphQLResponse, HlsRequest, Host, HostConfig, MydiaRequest, MydiaResponse,
     PeerConnectionType, ReadMediaRequest,
@@ -83,8 +84,8 @@ impl GraphqlExecutor for Executor {
     }
 }
 
-/// Every library path is the test's directory.
-struct Roots(String);
+/// The test's local directory and the fake bucket's library root.
+struct Roots(HashMap<Uuid, String>);
 
 #[async_trait]
 impl LibraryPathDirectory for Roots {
@@ -97,7 +98,10 @@ impl LibraryPathDirectory for Roots {
     }
 
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
-        Ok(ids.iter().map(|id| (*id, self.0.clone())).collect())
+        Ok(ids
+            .iter()
+            .filter_map(|id| self.0.get(id).map(|root| (*id, root.clone())))
+            .collect())
     }
 }
 
@@ -106,24 +110,43 @@ struct Env {
     state: AppState,
     executor: Arc<Executor>,
     library: Uuid,
+    s3: Uuid,
+    /// The bucket behind the `s3://bucket/media` library.
+    bucket: FakeS3,
     dir: tempfile::TempDir,
 }
 
 impl Env {
     async fn new(backend: Backend) -> Env {
         let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let bucket = FakeS3::start("bucket").await;
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env: HashMap::from([
                 ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
                 ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
                 ("PUBLIC_IP_ENABLED".to_owned(), "false".to_owned()),
+                ("STORAGE_BACKEND_1_NAME".to_owned(), "bucket".to_owned()),
+                ("STORAGE_BACKEND_1_BUCKET".to_owned(), "bucket".to_owned()),
+                (
+                    "STORAGE_BACKEND_1_ENDPOINT".to_owned(),
+                    bucket.endpoint().to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_ACCESS_KEY_ID".to_owned(),
+                    "AK".to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_SECRET_ACCESS_KEY".to_owned(),
+                    "SK".to_owned(),
+                ),
             ]),
         };
         let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
         let clock = Arc::new(FixedClock::new(Utc::now()));
         let events = EventBus::new(64);
-        let dir = tempfile::tempdir().unwrap();
+        let (library, s3) = (Uuid::new_v4(), Uuid::new_v4());
         let ctx = ProvideCtx {
             db: db.db().clone(),
             events: events.clone(),
@@ -133,9 +156,10 @@ impl Env {
         let mut services = ServicesBuilder::default();
         services.insert(Arc::new(GraphqlHandle::default())).unwrap();
         services
-            .insert::<dyn LibraryPathDirectory>(Arc::new(Roots(
-                dir.path().to_str().unwrap().to_owned(),
-            )))
+            .insert::<dyn LibraryPathDirectory>(Arc::new(Roots(HashMap::from([
+                (library, dir.path().to_str().unwrap().to_owned()),
+                (s3, "s3://bucket/media".to_owned()),
+            ]))))
             .unwrap();
         AccountsFeature.provide(&ctx, &mut services).unwrap();
         RemoteAccessFeature.provide(&ctx, &mut services).unwrap();
@@ -165,19 +189,26 @@ impl Env {
                 .unwrap()
                 .set(executor.clone())
         );
-        let library = Uuid::new_v4();
         let env = Env {
             db,
             state,
             executor,
             library,
+            s3,
+            bucket,
             dir,
         };
-        env.sql(&[format!(
-            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
-             VALUES ('{library}', '{}', 'mixed', '{TS}', '{TS}')",
-            env.dir.path().display()
-        )])
+        env.sql(&[
+            format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{library}', '{}', 'mixed', '{TS}', '{TS}')",
+                env.dir.path().display()
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{s3}', 's3://bucket/media', 'mixed', '{TS}', '{TS}')"
+            ),
+        ])
         .await;
         env
     }
@@ -224,6 +255,35 @@ impl Env {
         let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
         let relative = format!("{file}.mkv");
         std::fs::write(self.dir.path().join(&relative), content()).unwrap();
+        self.movie_file(movie, file, category, &relative, self.library)
+            .await;
+        (movie, file)
+    }
+
+    /// A movie on an S3-backed library, its object holding [`content`].
+    async fn s3_movie(&self, category: &str) -> (Uuid, Uuid) {
+        self.s3_movie_with_object(category, Some(content())).await
+    }
+
+    async fn s3_movie_with_object(&self, category: &str, object: Option<Vec<u8>>) -> (Uuid, Uuid) {
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let relative = format!("{file}.mkv");
+        if let Some(bytes) = object {
+            self.bucket.put(&format!("media/{relative}"), bytes);
+        }
+        self.movie_file(movie, file, category, &relative, self.s3)
+            .await;
+        (movie, file)
+    }
+
+    async fn movie_file(
+        &self,
+        movie: Uuid,
+        file: Uuid,
+        category: &str,
+        relative: &str,
+        library: Uuid,
+    ) {
         let metadata = json!({"container": "mkv", "duration": 12.0, "width": 1280, "height": 720});
         self.sql(&[
             format!(
@@ -233,13 +293,11 @@ impl Env {
             format!(
                 "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
                  resolution, bitrate, codec, audio_codec, metadata, inserted_at, updated_at) \
-                 VALUES ('{file}', '{movie}', '{}', '{relative}', '720p', 5000000, \
-                 'H.264 (High)', 'AAC', '{metadata}', '{TS}', '{TS}')",
-                self.library
+                 VALUES ('{file}', '{movie}', '{library}', '{relative}', '720p', 5000000, \
+                 'H.264 (High)', 'AAC', '{metadata}', '{TS}', '{TS}')"
             ),
         ])
         .await;
-        (movie, file)
     }
 
     /// A ready download job of `file` whose output holds [`content`].
@@ -308,7 +366,7 @@ fn decode(response: &GraphQLResponse) -> Value {
 }
 
 /// The bytes a reply's body stands for.
-fn bytes(reply: &HlsReply) -> Vec<u8> {
+async fn bytes(reply: &HlsReply) -> Vec<u8> {
     match &reply.body {
         HlsBody::Bytes(bytes) => bytes.clone(),
         HlsBody::File {
@@ -319,6 +377,17 @@ fn bytes(reply: &HlsReply) -> Vec<u8> {
             let all = std::fs::read(path).unwrap();
             let start = usize::try_from(*offset).unwrap();
             all[start..start + usize::try_from(*length).unwrap()].to_vec()
+        }
+        HlsBody::Storage {
+            source,
+            offset,
+            length,
+        } => {
+            if *length == 0 {
+                Vec::new()
+            } else {
+                source.read_range(*offset, *length).await.unwrap()
+            }
         }
     }
 }
@@ -474,7 +543,7 @@ async fn hls_direct_range_header_and_bytes() {
         assert_eq!(reply.header.content_length, 1000);
         assert_eq!(reply.header.content_range, None);
         assert_eq!(reply.header.cache_control, None);
-        assert_eq!(bytes(&reply), all);
+        assert_eq!(bytes(&reply).await, all);
 
         for (range, (start, end)) in [
             ((Some(0), Some(9)), (0, 9)),
@@ -491,7 +560,7 @@ async fn hls_direct_range_header_and_bytes() {
             );
             assert_eq!(reply.header.content_length, end - start + 1);
             assert_eq!(
-                bytes(&reply),
+                bytes(&reply).await,
                 all[usize::try_from(start).unwrap()..=usize::try_from(end).unwrap()]
             );
         }
@@ -507,14 +576,14 @@ async fn hls_direct_range_header_and_bytes() {
             .await;
         assert_eq!(reply.header.status, 206, "{backend:?}");
         assert_eq!(reply.header.content_type, "video/mp4");
-        assert_eq!(bytes(&reply), all[..10]);
+        assert_eq!(bytes(&reply).await, all[..10]);
 
         // No token, a bad token: 401; unknown sessions and artwork: 404.
         for bad in [None, Some("nope")] {
             let reply = env.stream(&id, (None, None), bad).await;
             assert_eq!(reply.header.status, 401, "{backend:?}");
             assert_eq!(reply.header.content_type, "text/plain");
-            assert_eq!(bytes(&reply), b"Unauthorized");
+            assert_eq!(bytes(&reply).await, b"Unauthorized");
         }
         for (session, message) in [
             (format!("{}", Uuid::new_v4()), "Session not found"),
@@ -525,9 +594,73 @@ async fn hls_direct_range_header_and_bytes() {
         ] {
             let reply = env.stream(&session, (None, None), Some(&token)).await;
             assert_eq!(reply.header.status, 404, "{backend:?} {session}");
-            assert_eq!(bytes(&reply), message.as_bytes(), "{session}");
+            assert_eq!(bytes(&reply).await, message.as_bytes(), "{session}");
             assert_eq!(reply.header.content_length, message.len() as u64);
         }
+    }
+}
+
+#[tokio::test]
+async fn hls_direct_streams_an_s3_backed_file_with_ranges() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (_, token) = env.user(&[]).await;
+        let (_, file) = env.s3_movie("movie").await;
+        let id = format!("direct:{file}");
+        let all = content();
+
+        let reply = env.stream(&id, (None, None), Some(&token)).await;
+        assert_eq!(reply.header.status, 200, "{backend:?}");
+        assert_eq!(reply.header.content_type, "video/x-matroska");
+        assert_eq!(reply.header.content_length, 1000);
+        assert_eq!(reply.header.content_range, None);
+        assert_eq!(reply.header.cache_control, None);
+        assert!(matches!(&reply.body, HlsBody::Storage { .. }));
+        assert_eq!(bytes(&reply).await, all);
+
+        for (range, (start, end)) in [
+            ((Some(0), Some(9)), (0, 9)),
+            ((Some(990), None), (990, 999)),
+            ((None, Some(9)), (0, 9)),
+            ((Some(500), Some(5000)), (500, 999)),
+            ((Some(0), Some(0)), (0, 0)),
+        ] {
+            let reply = env.stream(&id, range, Some(&token)).await;
+            assert_eq!(reply.header.status, 206, "{backend:?} {range:?}");
+            assert!(matches!(&reply.body, HlsBody::Storage { .. }));
+            assert_eq!(
+                reply.header.content_range.as_deref(),
+                Some(format!("bytes {start}-{end}/1000").as_str())
+            );
+            assert_eq!(reply.header.content_length, end - start + 1);
+            assert_eq!(
+                bytes(&reply).await,
+                all[usize::try_from(start).unwrap()..=usize::try_from(end).unwrap()]
+            );
+        }
+
+        let reply = env.stream(&id, (Some(1000), None), Some(&token)).await;
+        assert_eq!(reply.header.status, 416, "{backend:?}");
+        assert_eq!(reply.header.content_type, "text/plain");
+        assert_eq!(reply.header.content_range, None);
+        assert_eq!(bytes(&reply).await, b"Range not satisfiable");
+
+        assert!(
+            env.bucket
+                .log()
+                .iter()
+                .any(|(method, key)| { method == "GET" && key == &format!("media/{file}.mkv") }),
+            "{:?}",
+            env.bucket.log()
+        );
+
+        // No object in the bucket: `exists?` answers 404 before reading.
+        let (_, missing) = env.s3_movie_with_object("movie", None).await;
+        let reply = env
+            .stream(&format!("direct:{missing}"), (None, None), Some(&token))
+            .await;
+        assert_eq!(reply.header.status, 404, "{backend:?}");
+        assert_eq!(bytes(&reply).await, b"File not found on disk");
     }
 }
 
@@ -546,13 +679,13 @@ async fn restricted_user_p2p_direct_is_404() {
 
         let reply = env.stream(&direct, (Some(0), Some(9)), Some(&kid)).await;
         assert_eq!(reply.header.status, 404, "{backend:?}");
-        assert_eq!(bytes(&reply), b"Media file not found");
+        assert_eq!(bytes(&reply).await, b"Media file not found");
 
         let reply = env
             .stream(&format!("download:{job}"), (None, None), Some(&kid))
             .await;
         assert_eq!(reply.header.status, 404, "{backend:?}");
-        assert_eq!(bytes(&reply), b"Job not found");
+        assert_eq!(bytes(&reply).await, b"Job not found");
 
         let response = decode(
             &env.graphql(&candidates_query(movie), Some(&kid), &peer(None))
@@ -612,6 +745,7 @@ async fn two_hosts_end_to_end_graphql() {
     let env = Env::new(Backend::Sqlite).await;
     let (_, token) = env.user(&[]).await;
     let (movie, file) = env.movie("movie").await;
+    let (_, s3_file) = env.s3_movie("movie").await;
 
     let server = P2pHost::new();
     server.set_handler(Arc::new(env.handler()));
@@ -675,7 +809,7 @@ async fn two_hosts_end_to_end_graphql() {
                 path: "file".to_owned(),
                 range_start: Some(10),
                 range_end: Some(29),
-                auth_token: Some(token),
+                auth_token: Some(token.clone()),
             },
         ),
     )
@@ -692,6 +826,35 @@ async fn two_hosts_end_to_end_graphql() {
         body.extend(chunk);
     }
     assert_eq!(body, content()[10..30]);
+    assert_eq!(stream.outcome.await.unwrap(), Ok(()));
+
+    // The same range of an S3-backed file travels in storage chunks.
+    let mut stream = tokio::time::timeout(
+        Duration::from_secs(30),
+        client.send_hls_request(
+            server_id.clone(),
+            HlsRequest {
+                session_id: format!("direct:{s3_file}"),
+                path: "file".to_owned(),
+                range_start: Some(100),
+                range_end: Some(199),
+                auth_token: Some(token),
+            },
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(stream.header.status, 206);
+    assert_eq!(
+        stream.header.content_range.as_deref(),
+        Some("bytes 100-199/1000")
+    );
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.chunk_rx.recv().await {
+        body.extend(chunk);
+    }
+    assert_eq!(body, content()[100..200]);
     assert_eq!(stream.outcome.await.unwrap(), Ok(()));
 
     client.shutdown().await;

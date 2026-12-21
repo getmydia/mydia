@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use mydia_core::auth::Principal;
 use mydia_http::AppState;
+use mydia_library::storage::{Source, StorageErrorKind, redact};
 use mydia_library::{FileRef, Library, LibraryError};
 use mydia_p2p_core::{HlsRequest, HlsResponseHeader};
 use mydia_streaming::StreamingError;
@@ -67,10 +68,8 @@ async fn direct(state: &AppState, p: &Principal, file_id: &str, req: &HlsRequest
     let Ok(file_id) = Uuid::parse_str(file_id) else {
         return not_found();
     };
-    let media = match Library::from_state(state)
-        .playable_file(p, FileRef::File(file_id))
-        .await
-    {
+    let library = Library::from_state(state);
+    let media = match library.playable_file(p, FileRef::File(file_id)).await {
         Ok(media) => media,
         Err(LibraryError::NotFound | LibraryError::NoFiles) => {
             tracing::warn!("Direct stream: media file {file_id} not found");
@@ -81,23 +80,12 @@ async fn direct(state: &AppState, p: &Principal, file_id: &str, req: &HlsRequest
             return error(500, "Internal error");
         }
     };
-    if media
-        .library_root
-        .as_deref()
-        .is_some_and(|root| root.starts_with("s3://"))
-    {
-        // SIMPLIFIED(remote_access): p2p direct play only serves local files;
-        // an S3-backed library file answers 404 `Media file not available`
-        // here although streaming's direct play proxies S3 objects. A full
-        // port streams the storage source over p2p too.
-        return error(404, "Media file not available");
-    }
-    let Some(path) = media.local_path.clone() else {
+    let Ok(source) = library.file_source(&media).await else {
         tracing::warn!("Direct stream: cannot resolve path for file {file_id}");
         return error(404, "File path not found");
     };
-    if !path.is_file() {
-        tracing::warn!("Direct stream: file not found at {}", path.display());
+    if !source.exists().await {
+        tracing::warn!("Direct stream: file not found at {}", redact(&source.path));
         return error(404, "File not found on disk");
     }
     if let Some(sessions) = state.services.get::<DirectSessions>() {
@@ -112,7 +100,10 @@ async fn direct(state: &AppState, p: &Principal, file_id: &str, req: &HlsRequest
     } else {
         tracing::warn!("no direct play session tracker registered");
     }
-    file(&path, req).await
+    match source.local_path() {
+        Some(path) => file(&path, req).await,
+        None => storage(&source, req).await,
+    }
 }
 
 /// `handle_download_stream/5`: a ready job's output, if the caller may see
@@ -186,6 +177,56 @@ pub fn session_file_error(err: &StreamingError) -> (u16, &'static str) {
         StreamingError::PlaylistTimeout => (503, "Transcoding not ready"),
         StreamingError::SessionNotFound => (404, "Session not found"),
         _ => (404, "Not found"),
+    }
+}
+
+/// `StorageStream.stream/4`: an object's bytes, read from storage in
+/// chunks. Ranges as Elixir's `StorageStream`: a start at or past the
+/// object's end is 416 `Range not satisfiable`.
+async fn storage(source: &Source, req: &HlsRequest) -> HlsReply {
+    let size = match source.stat().await {
+        Ok(entry) => entry.size,
+        Err(err) if err.kind == StorageErrorKind::NotFound => return error(404, "Not found"),
+        Err(err) => {
+            tracing::warn!(path = %source.path, error = %err, "Storage stream: object stat failed");
+            return error(502, "Storage unavailable");
+        }
+    };
+    let content_type = files::content_type(&source.path).to_owned();
+    let cache_control = cache_control(Path::new(&source.path));
+    let body = |offset, length| HlsBody::Storage {
+        source: source.clone(),
+        offset,
+        length,
+    };
+    if req.range_start.is_none() && req.range_end.is_none() {
+        return HlsReply {
+            header: HlsResponseHeader {
+                status: 200,
+                content_type,
+                content_length: size,
+                content_range: None,
+                cache_control,
+            },
+            body: body(0, size),
+        };
+    }
+    let start = req.range_start.unwrap_or(0);
+    let end = size
+        .checked_sub(1)
+        .map(|last| req.range_end.map_or(last, |end| end.min(last)));
+    match end.filter(|end| start <= *end) {
+        Some(end) => HlsReply {
+            header: HlsResponseHeader {
+                status: 206,
+                content_type,
+                content_length: end - start + 1,
+                content_range: Some(format!("bytes {start}-{end}/{size}")),
+                cache_control,
+            },
+            body: body(start, end - start + 1),
+        },
+        None => error(416, "Range not satisfiable"),
     }
 }
 

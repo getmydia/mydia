@@ -11,6 +11,7 @@ axum.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
+futures = "0.3"
 rcgen.workspace = true
 # Only for the node id a keypair gives (`iroh::SecretKey`); the version and
 # features are `mydia_p2p_core`'s.
@@ -48,6 +49,8 @@ axum.workspace = true
 chrono.workspace = true
 mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+# `FakeS3` for the S3-backed p2p stream tests.
+mydia-library = { path = "../library", features = ["test-support"] }
 # `Host::new_offline` for the loopback test (no relays).
 mydia_p2p_core = { path = "../../shared/mydia_p2p_core", features = ["test-introspection"] }
 tempfile.workspace = true
