@@ -384,16 +384,18 @@ impl RuntimeState {
             .or(hint)
             .unwrap_or(0)
             .min(MAX_RETRY_AFTER_SECONDS * 1000);
-        let entry = inner.cooldowns.entry(id.to_owned()).or_insert(Cooldown {
-            until: now,
-            level: 0,
-        });
-        let level = if entry.until > now {
-            entry.level
-        } else if entry.until + Duration::seconds(COOLDOWN_IDLE_SECONDS) < now {
-            0
-        } else {
-            (entry.level + 1).min(COOLDOWN_LADDER_SECONDS.len() - 1)
+        let (level, previous_until) = match inner.cooldowns.get(id).cloned() {
+            None => (0, None),
+            Some(entry) => {
+                let level = if entry.until > now {
+                    entry.level
+                } else if entry.until + Duration::seconds(COOLDOWN_IDLE_SECONDS) < now {
+                    0
+                } else {
+                    (entry.level + 1).min(COOLDOWN_LADDER_SECONDS.len() - 1)
+                };
+                (level, Some(entry.until))
+            }
         };
         let ladder = COOLDOWN_LADDER_SECONDS
             .get(level)
@@ -402,9 +404,11 @@ impl RuntimeState {
             * 1000;
         let wait = ladder.max(retry_ms);
         let candidate = now + Duration::milliseconds(wait);
-        entry.level = level;
-        entry.until = entry.until.max(candidate);
-        entry.until
+        let until = previous_until.map_or(candidate, |previous| previous.max(candidate));
+        inner
+            .cooldowns
+            .insert(id.to_owned(), Cooldown { until, level });
+        until
     }
 
     pub fn record_success(&self, id: &str) {

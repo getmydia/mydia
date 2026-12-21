@@ -587,7 +587,7 @@ impl IndexersService {
     ) -> Result<CardigannTestResult, IndexerError> {
         let net = self.net();
         self.definitions()
-            .check_definition(&net, &self.config, id, self.now())
+            .check_definition(&net, &self.config, &self.runtime, id, self.now())
             .await
     }
 
@@ -596,7 +596,7 @@ impl IndexersService {
     ) -> Result<std::collections::BTreeMap<String, CardigannTestResult>, IndexerError> {
         let net = self.net();
         self.definitions()
-            .check_all_enabled(&net, &self.config, self.now())
+            .check_all_enabled(&net, &self.config, &self.runtime, self.now())
             .await
     }
 
@@ -1023,7 +1023,11 @@ impl IndexersService {
             interactive: opts.interactive,
             ..SearchOptions::default()
         };
-        let result = match self.runtime.gate(&id, &name, Some(3)) {
+        let result = match self.runtime.gate(
+            &id,
+            &name,
+            Some(crate::definitions::DEFAULT_CARDIGANN_RATE_LIMIT),
+        ) {
             Ok(()) => {
                 let result = match self.guard_tracker_query(&name, rules) {
                     Ok(()) => {

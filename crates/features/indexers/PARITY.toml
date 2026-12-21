@@ -333,8 +333,16 @@ notes = "SIMPLIFIED: the privacy lookup is uncached per search (Elixir caches fo
 [[entry]]
 id = "job:Mydia.Jobs.CardigannHealthCheck"
 status = "ported"
-evidence = ["mydia-indexers::integration::jobs::cardigann_health_check_job_updates_status"]
-notes = "SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), cooldown skipping and health cache share the service runtime only within a process copy, and search result count uses parsed rows. Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags."
+evidence = [
+    "mydia-indexers::integration::jobs::cardigann_health_check_job_updates_status",
+    "mydia-indexers::integration::definitions::health_sweep_skips_a_cooling_definition_and_keeps_its_status",
+    "mydia-indexers::integration::definitions::health_sweep_trusts_a_recent_successful_search_without_contacting_the_tracker",
+    "mydia-indexers::integration::definitions::health_sweep_trusting_a_recent_success_leaves_a_needs_login_row_parked",
+    "mydia-indexers::integration::definitions::health_sweep_skips_a_definition_at_its_per_minute_slot_limit",
+    "mydia-indexers::integration::definitions::health_sweep_probe_takes_a_slot_and_records_success",
+    "mydia-indexers::integration::definitions::health_sweep_probe_429_sets_cooldown_and_rate_limited_result",
+]
+notes = "Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags. The sweep follows Elixir's limiter rules: a cooling definition is skipped and keeps its stored status, a real search that succeeded within the last hour stands in for the probe, a probe takes one of the definition's per-minute search slots (default 3), and probe success/429 outcomes update the service runtime. SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), health and rate-limit state is process memory (shared within one service runtime copy), and search result count uses parsed rows."
 
 [[entry]]
 id = "job:Mydia.Jobs.DefinitionSync"
