@@ -396,11 +396,12 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
     let env = Env::new(TestDb::migrated(backends()[0]).await).await;
     let who = env.user(Restrictions::default()).await;
 
-    // `category=home` is `:home`, not an unknown category falling back to the
-    // curated trending list. Without a source it still runs TMDB discover
-    // (the home tab's `build_discover_opts/1` base is empty without a source).
+    // `category=home` with a usable saved home country is `:home`, not an
+    // unknown category falling back to the curated trending list. Without a
+    // source it still runs TMDB discover (the home tab's
+    // `build_discover_opts/1` base is empty without a source).
     let page = env
-        .get("/api/v1/metadata/discover?category=home", &who)
+        .get("/api/v1/metadata/discover?category=home&country=CA", &who)
         .await;
     assert_eq!(page["category"], "home");
     let seen = env.relay.seen().last().cloned().unwrap();
@@ -415,7 +416,7 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
     // Filters stay on the home tab instead of switching the response to Custom.
     let page = env
         .get(
-            "/api/v1/metadata/discover?category=home&genre=28&year_from=2020&year_to=2020&rating=7",
+            "/api/v1/metadata/discover?category=home&country=CA&genre=28&year_from=2020&year_to=2020&rating=7",
             &who,
         )
         .await;
@@ -443,11 +444,59 @@ async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
 
     // The home tab works for TV as well.
     let page = env
-        .get("/api/v1/metadata/discover?type=tv_show&category=home", &who)
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=home&country=CA",
+            &who,
+        )
         .await;
     assert_eq!(page["category"], "home");
     assert_eq!(page["media_type"], "tv_show");
     assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/tv/discover");
+}
+
+#[tokio::test]
+async fn discover_home_without_a_home_country_falls_back_to_trending() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // `handle_params` rewrites `:home` to `:trending` when there is no saved
+    // home country: an old link loads the curated trending list with no
+    // discover call.
+    let page = env
+        .get("/api/v1/metadata/discover?category=home", &who)
+        .await;
+    assert_eq!(page["category"], "trending");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/trending"
+    );
+    assert!(env.relay.hits("/tmdb/movies/discover").is_empty());
+
+    // A stale country code is not a usable home country either, and the home
+    // tab's source does not apply.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=XX",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "trending");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/trending"
+    );
+    assert!(env.relay.hits("/tmdb/movies/discover").is_empty());
+
+    // Filters fall back the same way an unknown category does: Custom.
+    let page = env
+        .get("/api/v1/metadata/discover?category=home&genre=28", &who)
+        .await;
+    assert_eq!(page["category"], "discover");
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["with_genres"], "28");
 }
 
 #[tokio::test]

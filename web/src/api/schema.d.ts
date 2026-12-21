@@ -4226,7 +4226,10 @@ export interface paths {
         };
         /**
          * Full metadata of a title (`tmdb:603`, `tvdb:81189`): cast, crew,
-         *     videos, seasons. A title outside the caller's restrictions is 404.
+         *     videos, seasons. A TMDB show resolves through the libraries' derived TV
+         *     metadata source (TVDB by default, as `Media.Add.resolve_tvdb_metadata/2`),
+         *     falling back to TMDB metadata. A title outside the caller's restrictions
+         *     is 404.
          */
         get: operations["metadata_get_details"];
         put?: never;
@@ -14555,6 +14558,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description The fallback would violate the setting's rule */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
         };
     };
     streaming_download_cancel_job: {
@@ -22618,7 +22630,8 @@ export interface operations {
                 type?: string;
                 /**
                  * @description `trending` (default), `popular`, `upcoming`/`now_playing` (movies),
-                 *     `on_the_air`/`airing_today` (shows) or `discover`.
+                 *     `on_the_air`/`airing_today` (shows), `discover` or `home` (with a
+                 *     listed `country`).
                  */
                 category?: string;
                 /** @description A search query; wins over the category. */
@@ -22640,7 +22653,10 @@ export interface operations {
                  *     field (`primary_release_date` or `first_air_date`) `.desc`/`.asc`.
                  */
                 sort?: string;
-                /** @description Home country (ISO 3166-1 alpha-2) for a regional `source`. */
+                /**
+                 * @description Home country (ISO 3166-1 alpha-2): a listed code enables the home tab
+                 *     and is the region of a regional `source`.
+                 */
                 country?: string;
                 /**
                  * @description A country source (`in_cinemas`, `coming_soon`, `service-<id>`): the

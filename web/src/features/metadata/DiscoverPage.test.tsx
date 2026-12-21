@@ -416,11 +416,42 @@ test("discover_country_tab_prompts_for_streaming_services", async () => {
 });
 
 test("discover_home_link_without_a_country_is_trending", async () => {
-  stubApi(base({ "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]) }));
-  renderApp("/discover?category=home");
+  const calls = stubApi(base({ "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]) }));
+  const { router } = renderApp("/discover?category=home");
   await screen.findByRole("heading", { level: 3, name: "The Matrix" });
   expect(screen.getByRole("tab", { name: "Trending" })).toHaveAttribute("aria-selected", "true");
   expect(document.getElementById("discover-home-tab")).toBeNull();
+  // The request is Trending's, not the raw `category=home`.
+  expect(discoverCalls(calls)).toEqual(["/api/v1/metadata/discover?type=movie&page=1"]);
+  expect(discoverCalls(calls).some((p) => p.includes("category="))).toBe(false);
+
+  // Filters fall back to Custom like any unknown category.
+  await router.navigate({ to: "/discover", search: { category: "home", genre: 28 } as never });
+  await waitFor(() =>
+    expect(discoverCalls(calls).at(-1)).toBe(
+      "/api/v1/metadata/discover?type=movie&category=discover&page=1&genre=28",
+    ),
+  );
+});
+
+test("discover_home_link_with_a_stale_country_is_trending", async () => {
+  const baseUser = user("user");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/me": {
+        body: {
+          ...baseUser,
+          preferences: { ...baseUser.preferences, discover_home_country: "XX" },
+        },
+      },
+      "GET /api/v1/metadata/discover": page([item(603, "The Matrix")]),
+    }),
+  );
+  renderApp("/discover?category=home&source=in_cinemas");
+  await screen.findByRole("heading", { level: 3, name: "The Matrix" });
+  expect(screen.getByRole("tab", { name: "Trending" })).toHaveAttribute("aria-selected", "true");
+  expect(document.getElementById("discover-home-tab")).toBeNull();
+  expect(discoverCalls(calls)).toEqual(["/api/v1/metadata/discover?type=movie&page=1"]);
 });
 
 test("discover_ignores_and_unignores_titles", async () => {

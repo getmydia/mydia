@@ -168,13 +168,14 @@ async function fetchPage(
   search: DiscoverSearch,
   page: number,
   country: string | null,
+  category: Category | "search",
 ): Promise<Page> {
-  const home = search.category === "home" && country !== null && search.source !== undefined;
+  const home = category === "home" && country !== null && search.source !== undefined;
   const { data, error } = await api.GET("/api/v1/metadata/discover", {
     params: {
       query: {
         type: mediaType(search),
-        category: search.category,
+        category: category === "search" || category === "trending" ? undefined : category,
         q: search.q,
         page: String(page),
         genre: search.genre?.toString(),
@@ -294,7 +295,7 @@ export function DiscoverPage() {
 
   const results = useInfiniteQuery({
     queryKey: [...discoverKey, search, homeCountry],
-    queryFn: ({ pageParam }) => fetchPage(search, pageParam, homeCountry),
+    queryFn: ({ pageParam }) => fetchPage(search, pageParam, homeCountry, category),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.total_pages ? last.page + 1 : undefined),
     enabled: !people && !landing,

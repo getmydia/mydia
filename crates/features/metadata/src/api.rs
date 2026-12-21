@@ -165,7 +165,8 @@ pub(crate) struct DiscoverParams {
     #[param(rename = "type")]
     media_type: Option<String>,
     /// `trending` (default), `popular`, `upcoming`/`now_playing` (movies),
-    /// `on_the_air`/`airing_today` (shows) or `discover`.
+    /// `on_the_air`/`airing_today` (shows), `discover` or `home` (with a
+    /// listed `country`).
     category: Option<String>,
     /// A search query; wins over the category.
     q: Option<String>,
@@ -184,7 +185,8 @@ pub(crate) struct DiscoverParams {
     /// `popularity.desc` (default), `vote_average.desc`, or the type's date
     /// field (`primary_release_date` or `first_air_date`) `.desc`/`.asc`.
     sort: Option<String>,
-    /// Home country (ISO 3166-1 alpha-2) for a regional `source`.
+    /// Home country (ISO 3166-1 alpha-2): a listed code enables the home tab
+    /// and is the region of a regional `source`.
     country: Option<String>,
     /// A country source (`in_cinemas`, `coming_soon`, `service-<id>`): the
     /// titles in `country` with the other filters applied. Movies only for
@@ -192,12 +194,26 @@ pub(crate) struct DiscoverParams {
     source: Option<String>,
 }
 
+/// `Mydia.Metadata.Countries`: the curated home country codes. A stored code
+/// that is no longer listed reads as unset.
+const COUNTRIES: &[&str] = &[
+    "AR", "AU", "AT", "BE", "BR", "CA", "CL", "CN", "CO", "CZ", "DK", "EG", "FI", "FR", "DE", "GR",
+    "HK", "HU", "IS", "IN", "ID", "IR", "IE", "IL", "IT", "JP", "MX", "NL", "NZ", "NG", "NO", "PH",
+    "PL", "PT", "RO", "RU", "ZA", "KR", "ES", "SE", "CH", "TW", "TH", "TR", "UA", "GB", "US",
+];
+
+/// The home country a request carries, when it is a listed code
+/// (`UserPreference.discover_home_country/1`).
+fn home_country(params: &DiscoverParams) -> Option<String> {
+    let code = nonblank(params.country.as_ref())?.to_ascii_uppercase();
+    COUNTRIES.contains(&code.as_str()).then_some(code)
+}
+
 /// `source` with a valid `country`; either alone is ignored.
 fn regional_param(params: &DiscoverParams) -> Option<(RegionalSource, String)> {
     let source = RegionalSource::from_param(nonblank(params.source.as_ref())?)?;
-    let country = nonblank(params.country.as_ref())?.to_ascii_uppercase();
-    (country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase()))
-        .then_some((source, country))
+    let country = home_country(params)?;
+    Some((source, country))
 }
 
 fn kind_param(s: Option<&str>) -> MediaKind {
@@ -356,6 +372,12 @@ pub(crate) async fn discover(
     let query = nonblank(params.q.as_ref());
     let opts = discover_options(&params, kind, page);
     let mut category = DiscoverCategory::parse(params.category.as_deref(), kind);
+    // `handle_params`: the home tab needs a saved country. Without one (an old
+    // link, or the tab was just removed) `:home` falls back the same way an
+    // unknown category does, before the filters-active rewrite.
+    if category == DiscoverCategory::Home && home_country(&params).is_none() {
+        category = DiscoverCategory::Trending;
+    }
     // `handle_params` keeps `:home` ahead of the filters-active rewrite: the
     // country tab's filters stay on the home tab rather than becoming Custom.
     if query.is_some() {
