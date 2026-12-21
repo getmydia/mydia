@@ -71,8 +71,10 @@ in
     VITE_PORT = lib.mkDefault (toString (port + 1)); # pnpm -C web dev, proxies /api to PORT
     MYDIA_PG_PORT = lib.mkDefault (toString (port + 2));
 
-    # The admin URL database tests use. When nothing answers there (no
-    # `devenv up`) they run on SQLite only, unless MYDIA_REQUIRE_POSTGRES=1.
+    # The admin URL database tests use. When nothing answers on this
+    # worktree's port, shell entry reuses another worktree's answering Postgres
+    # (scripts/test-postgres-url) and says so, or warns that they run on SQLite
+    # only; MYDIA_REQUIRE_POSTGRES=1 makes a missing server a failure.
     MYDIA_TEST_POSTGRES_URL = "postgres://postgres@127.0.0.1:${toString pgPort}/postgres";
     # Bare `psql` opens the dev database (devenv sets PGHOST and PGPORT).
     PGUSER = "postgres";
@@ -179,6 +181,18 @@ in
     # kache's shims (cargo, cc, rustdoc) go through the cache; they must come
     # before the real toolchain on PATH. `KACHE_DISABLED=1` bypasses kache.
     ${lib.optionalString (!isCI) "export PATH=\"${pkgs.kache.shims}/bin:$PATH\""}
+    # Database tests use MYDIA_TEST_POSTGRES_URL: this worktree's Postgres when
+    # it answers, otherwise another worktree's answering server, otherwise a
+    # loud warning that they will run on SQLite only. scripts/test-postgres-url
+    # makes the choice (an explicit non-worktree URL is never replaced).
+    __mydia_pg="$("$DEVENV_ROOT/scripts/test-postgres-url" 2>/dev/null || true)"
+    if [ -n "$__mydia_pg" ] && [ "$__mydia_pg" != "$MYDIA_TEST_POSTGRES_URL" ]; then
+      echo "mydia: no Postgres on this worktree's port $MYDIA_PG_PORT; using $__mydia_pg (start this worktree's with: devenv up -d postgres)" >&2
+      export MYDIA_TEST_POSTGRES_URL="$__mydia_pg"
+    elif [ -z "$__mydia_pg" ]; then
+      echo "mydia: WARNING: no Postgres answers at $MYDIA_TEST_POSTGRES_URL; database tests will run on SQLite only (start one with: devenv up -d postgres)" >&2
+    fi
+    unset __mydia_pg
     # @playwright/test must match nixpkgs' browsers exactly.
     __locked="$(grep -oE "'@playwright/test@[^']+'" "$DEVENV_ROOT/web/pnpm-lock.yaml" 2>/dev/null | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
     if [ -n "$__locked" ] && [ "$__locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then

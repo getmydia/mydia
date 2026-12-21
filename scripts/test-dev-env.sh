@@ -37,7 +37,7 @@ make_repo() { # dir [playwright-version]
   git init -q -b main "$1"
   cp "$REPO"/{devenv.nix,devenv.yaml,devenv.lock,rust-toolchain.toml,.gitignore} "$1/"
   mkdir -p "$1/web" "$1/scripts"
-  cp "$SCRIPTS/devenv-exports" "$SCRIPTS/agent-env" "$SCRIPTS/seed-target" "$1/scripts/"
+  cp "$SCRIPTS/devenv-exports" "$SCRIPTS/agent-env" "$SCRIPTS/seed-target" "$SCRIPTS/test-postgres-url" "$1/scripts/"
   printf "  '@playwright/test@%s':\n" "${2:-$MYDIA_NIX_PLAYWRIGHT_VERSION}" >"$1/web/pnpm-lock.yaml"
   git -C "$1" add -A
   git -C "$1" -c user.name=t -c user.email=t@t commit -q -m init
@@ -154,6 +154,55 @@ test_postgres_replaces_legacy_server() {
   assert_eq "$(psql "postgres://postgres@127.0.0.1:$port/postgres" -XAtqc "select 1 from pg_database where datname = 'mydia_dev'")" 1 "devenv's server answers"
   down "$T/main"
   trap - EXIT
+}
+
+# A worktree with no Postgres of its own reuses another worktree's answering
+# server: `devenv shell` exports that URL and says so, and
+# scripts/test-postgres-url prints it. Its own server wins when it answers.
+test_postgres_reuses_other_worktree() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  local main_port main_url wt_port wt_url out err
+  main_port="$(($(expected_port "$T/main") + 2))"
+  main_url="postgres://postgres@127.0.0.1:$main_port/postgres"
+  wt_port="$(($(expected_port "$T/wt-a") + 2))"
+  wt_url="postgres://postgres@127.0.0.1:$wt_port/postgres"
+  (cd "$T/main" && devenv up -d postgres) >>"$T/devenv.log" 2>&1 || fail "devenv up failed, see $T/devenv.log"
+  # shellcheck disable=SC2064 # expanded now: the trap runs after this function returns
+  trap "down '$T/main'; down '$T/wt-a'" EXIT
+  wait_pg "$main_port" || fail "Postgres is not up on $main_port"
+  out="$(shell_vars "$T/wt-a" MYDIA_TEST_POSTGRES_URL)" || fail "devenv shell failed in wt-a"
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "$main_url" "wt-a reuses main's Postgres"
+  err="$( (cd "$T/wt-a" && devenv shell -- true) 2>&1 >/dev/null )" || fail "devenv shell failed in wt-a"
+  assert_contains "$err" "using $main_url" "reuse notice"
+  assert_eq "$( (cd "$T/wt-a" && devenv shell -- scripts/test-postgres-url) 2>>"$T/devenv.log")" "$main_url" "test-postgres-url picks main"
+  # Once the worktree has its own server, that one wins.
+  down "$T/main"
+  if pg_isready -q -h 127.0.0.1 -p "$main_port"; then fail "main's Postgres still answers"; fi
+  (cd "$T/wt-a" && devenv up -d postgres) >>"$T/devenv.log" 2>&1 || fail "devenv up failed in wt-a, see $T/devenv.log"
+  wait_pg "$wt_port" || fail "Postgres is not up on $wt_port"
+  out="$(shell_vars "$T/wt-a" MYDIA_TEST_POSTGRES_URL)" || fail "devenv shell failed in wt-a"
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "$wt_url" "wt-a uses its own Postgres"
+  down "$T/wt-a"
+  trap - EXIT
+}
+
+# With no server answering anywhere the URL stays this worktree's own port and
+# shell entry warns loudly that database tests run on SQLite only.
+test_postgres_missing_warns() {
+  make_repo "$T/main"
+  local url out err
+  url="postgres://postgres@127.0.0.1:$(($(expected_port "$T/main") + 2))/postgres"
+  out="$(shell_vars "$T/main" MYDIA_TEST_POSTGRES_URL)" || fail "devenv shell failed"
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "$url" "own URL kept"
+  err="$( (cd "$T/main" && devenv shell -- true) 2>&1 >/dev/null )" || fail "devenv shell failed"
+  assert_contains "$err" "WARNING: no Postgres answers at $url" "missing server warning"
+  assert_contains "$err" "database tests will run on SQLite only" "warning says the consequence"
+  assert_contains "$err" "devenv up -d postgres" "warning says how to start it"
+  if (cd "$T/main" && devenv shell -- scripts/test-postgres-url) >/dev/null 2>>"$T/devenv.log"; then
+    fail "test-postgres-url found a server when none answers"
+  fi
+  true
 }
 
 # ── scripts/seed-target ───────────────────────────────────────────────────────
@@ -276,6 +325,28 @@ test_agent_env() {
   "$T/main/scripts/devenv-exports" "$T/main" "$T/env.mydia-base" >/dev/null 2>>"$T/devenv.log"
   [ "$T/main/devenv.nix" -nt "$cached" ] && fail "cache not rebuilt after devenv.nix changed"
   true
+}
+
+# The session's cached exports name the server that answered when they were
+# built; the hook's snippet resolves MYDIA_TEST_POSTGRES_URL before each
+# command, so a worktree reaches Postgres another worktree started later.
+test_agent_env_reuses_other_worktree_postgres() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  local port url summary out
+  port="$(($(expected_port "$T/main") + 2))"
+  url="postgres://postgres@127.0.0.1:$port/postgres"
+  summary="$(CLAUDE_ENV_FILE="$T/env-wt" CLAUDE_PROJECT_DIR="$T/wt-a" "$T/wt-a/scripts/agent-env" 2>>"$T/devenv.log")" ||
+    fail "agent-env failed"
+  assert_contains "$summary" "WARNING: no Postgres answers" "summary warns when nothing answers"
+  (cd "$T/main" && devenv up -d postgres) >>"$T/devenv.log" 2>&1 || fail "devenv up failed, see $T/devenv.log"
+  # shellcheck disable=SC2064 # expanded now: the trap runs after this function returns
+  trap "down '$T/main'" EXIT
+  wait_pg "$port" || fail "Postgres is not up on $port"
+  out="$(claude_command "$T/env-wt" "$T/wt-a" MYDIA_TEST_POSTGRES_URL)"
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "$url" "wt-a command reuses main's Postgres"
+  down "$T/main"
+  trap - EXIT
 }
 
 test_agent_env_without_devenv() {

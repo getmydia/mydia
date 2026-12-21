@@ -27,18 +27,31 @@ file="$("$scripts/devenv-exports" "$root" "$base")" || {
 {
   printf 'source %q\n' "$file"
   printf '__mydia_base=%q\n' "$base"
-  # A command run in another worktree than the session started in gets that
-  # worktree's environment (ports, Postgres URL), from its own cached exports.
   cat <<'SNIPPET'
+# A command run in another worktree than the session started in gets that
+# worktree's environment (ports, Postgres URL), from its own cached exports.
 if __mydia_r="$(git rev-parse --show-toplevel 2>/dev/null)" && [ "$__mydia_r" != "${DEVENV_ROOT-}" ] &&
   [ -x "$__mydia_r/scripts/devenv-exports" ] &&
   __mydia_f="$("$__mydia_r/scripts/devenv-exports" "$__mydia_r" "$__mydia_base" 2>/dev/null)"; then
   source "$__mydia_f"
 fi
-unset __mydia_r __mydia_f __mydia_base
+# The cached exports name whichever server answered when they were built.
+# Resolve the URL before every command, so database tests reach the Postgres
+# that answers now (this worktree's, else another worktree's of the repository).
+if __mydia_pg="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null)" && [ -n "$__mydia_pg" ]; then
+  export MYDIA_TEST_POSTGRES_URL="$__mydia_pg"
+fi
+unset __mydia_r __mydia_f __mydia_pg __mydia_base
 SNIPPET
 } >>"$CLAUDE_ENV_FILE"
 
 # shellcheck disable=SC1090
 source "$file"
-echo "devenv loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, MYDIA_TEST_POSTGRES_URL=${MYDIA_TEST_POSTGRES_URL-unset} (Postgres runs only under \`devenv up\`)"
+pg_url="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null || true)"
+if [ -n "$pg_url" ]; then
+  pg_note="Postgres at $pg_url (MYDIA_TEST_POSTGRES_URL)"
+else
+  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: devenv up -d postgres)"
+fi
+echo "devenv loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, $pg_note"
+unset pg_url pg_note
