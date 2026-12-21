@@ -10,6 +10,7 @@ use mydia_config::ConfigHandle;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_net::{Client, RawRequest};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
@@ -540,15 +541,30 @@ impl Definitions {
         } else {
             model.consecutive_failures.unwrap_or(0) + 1
         };
-        let mut active: cardigann_definitions::ActiveModel = model.clone().into();
-        active.health_status = Set(Some(result.status.clone()));
-        active.last_health_check_at = Set(Some(UtcSeconds::new(now)));
-        active.consecutive_failures = Set(Some(failures));
+        let now = UtcSeconds::new(now);
+        let mut update = cardigann_definitions::Entity::update_many()
+            .col_expr(
+                cardigann_definitions::Column::HealthStatus,
+                Expr::value(Some(result.status.clone())),
+            )
+            .col_expr(
+                cardigann_definitions::Column::LastHealthCheckAt,
+                Expr::value(Some(now)),
+            )
+            .col_expr(
+                cardigann_definitions::Column::ConsecutiveFailures,
+                Expr::value(Some(failures)),
+            )
+            .col_expr(cardigann_definitions::Column::UpdatedAt, Expr::value(now))
+            .filter(cardigann_definitions::Column::Id.eq(model.id))
+            .filter(cardigann_definitions::Column::HealthStatus.ne("needs_login"));
         if result.success && result.status == "healthy" {
-            active.last_successful_query_at = Set(Some(UtcSeconds::new(now)));
+            update = update.col_expr(
+                cardigann_definitions::Column::LastSuccessfulQueryAt,
+                Expr::value(Some(now)),
+            );
         }
-        active.updated_at = Set(UtcSeconds::new(now));
-        active.update(self.db.conn()).await?;
+        update.exec(self.db.conn()).await?;
         Ok(())
     }
 

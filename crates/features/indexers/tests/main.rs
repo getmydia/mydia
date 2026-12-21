@@ -24,6 +24,9 @@ mod cardigann_auth;
 #[path = "configs.rs"]
 mod configs;
 
+#[path = "definitions.rs"]
+mod definitions;
+
 #[path = "download.rs"]
 mod download;
 
