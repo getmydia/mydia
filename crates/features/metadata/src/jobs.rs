@@ -6,7 +6,7 @@
 //! - `Mydia.Jobs.ContentRatingAgeBackfill` (enqueued once at boot)
 //! - `Mydia.Jobs.EpisodeFetch`
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
@@ -741,46 +741,36 @@ async fn fetch_show_episodes(
             }
         }
         Provider::Tvdb => {
-            let mut tvdb_season_ids: HashMap<i64, i64> = stored_seasons
-                .into_iter()
-                .flatten()
-                .filter_map(|s| Some((s.season_number?, s.tvdb_season_id?)))
-                .collect();
-            if season_numbers
-                .iter()
-                .any(|n| !tvdb_season_ids.contains_key(&i64::from(*n)))
-            {
-                let order_type = season_order.unwrap_or_default().tvdb_type();
-                let raw = metadata
-                    .tvdb_raw_seasons(provider_id)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                for entry in raw {
-                    let matches_order = entry
-                        .get("type")
-                        .and_then(|t| t.get("type"))
-                        .and_then(Value::as_str)
-                        == Some(order_type);
-                    if matches_order
-                        && let (Some(num), Some(sid)) = (
-                            entry.get("number").and_then(Value::as_i64),
-                            entry.get("id").and_then(Value::as_i64),
-                        )
-                    {
-                        tvdb_season_ids.insert(num, sid);
-                    }
-                }
-            }
+            let (listed_seasons, tvdb_season_ids) = tvdb_listed_seasons(
+                metadata,
+                provider_id,
+                season_numbers,
+                season_order,
+                stored_seasons,
+            )
+            .await?;
             for &season_num in season_numbers {
-                let Some(&tvdb_sid) = tvdb_season_ids.get(&i64::from(season_num)) else {
+                // `EpisodeSync.refresh_seasons/3` skips a season its show does
+                // not list.
+                if !listed_seasons.contains(&i64::from(season_num)) {
+                    tracing::warn!(
+                        provider_id,
+                        season_number = season_num,
+                        "Season missing from stored metadata, skipping refresh"
+                    );
                     continue;
-                };
+                }
+                // A listed season without a TVDB season id is still fetched:
+                // `fetch_season` refuses it (`fetch_season_by_ref_cached/4`'s
+                // `validate_tvdb_season_opts/2`), so it counts as a failed
+                // season and `seasons_refreshed_at` stays unstamped, as in
+                // `EpisodeSync.create_episodes_for_season/3`.
                 match fetch_season_episodes(
                     metadata,
                     series_ref,
                     provider_id,
                     season_num,
-                    Some(tvdb_sid),
+                    tvdb_season_ids.get(&i64::from(season_num)).copied(),
                     original_language,
                 )
                 .await
@@ -800,6 +790,56 @@ async fn fetch_show_episodes(
         }
     }
     Ok(fetched)
+}
+
+/// The seasons a TVDB show lists in its ordering (with or without a TVDB
+/// season id) and the TVDB season id of each that has one: the stored
+/// seasons first, then the series' raw seasons when a wanted season has no id.
+async fn tvdb_listed_seasons(
+    metadata: &Metadata,
+    provider_id: i64,
+    season_numbers: &[i32],
+    season_order: Option<SeasonOrder>,
+    stored_seasons: Option<&[crate::types::SeasonInfo]>,
+) -> Result<(HashSet<i64>, HashMap<i64, i64>), String> {
+    let mut listed_seasons: HashSet<i64> = stored_seasons
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.season_number)
+        .collect();
+    let mut tvdb_season_ids: HashMap<i64, i64> = stored_seasons
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s.season_number?, s.tvdb_season_id?)))
+        .collect();
+    if season_numbers
+        .iter()
+        .any(|n| !tvdb_season_ids.contains_key(&i64::from(*n)))
+    {
+        let order_type = season_order.unwrap_or_default().tvdb_type();
+        let raw = metadata
+            .tvdb_raw_seasons(provider_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        for entry in raw {
+            let matches_order = entry
+                .get("type")
+                .and_then(|t| t.get("type"))
+                .and_then(Value::as_str)
+                == Some(order_type);
+            let Some(num) = entry.get("number").and_then(Value::as_i64) else {
+                continue;
+            };
+            if !matches_order {
+                continue;
+            }
+            listed_seasons.insert(num);
+            if let Some(sid) = entry.get("id").and_then(Value::as_i64) {
+                tvdb_season_ids.insert(num, sid);
+            }
+        }
+    }
+    Ok((listed_seasons, tvdb_season_ids))
 }
 
 /// One season's episodes. `EpisodeSync.refresh_episodes_for_tv_show/2` and

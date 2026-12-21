@@ -1110,6 +1110,76 @@ async fn episode_fetch_keeps_a_partial_result_on_the_final_attempt() {
     }
 }
 
+/// `EpisodeSync.create_episodes_for_season/3` fetches a TVDB season through
+/// `fetch_season_by_ref_cached/4`, which refuses a season without a
+/// `tvdb_season_id`: the season counts as failed, so `seasons_refreshed_at`
+/// stays unstamped and the job asks for a retry.
+#[tokio::test]
+async fn episode_fetch_counts_a_tvdb_season_without_a_season_id_as_failed() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let show_id = Uuid::new_v4();
+        env.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+             VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', TRUE, '{TS}', '{TS}')"
+        )])
+        .await;
+        // The official season 1 is listed without its TVDB season id.
+        let mut series: serde_json::Value = serde_json::from_str(include_str!(
+            "fixtures/relay/tvdb/series/81189/extended.json"
+        ))
+        .unwrap();
+        for season in series["data"]["seasons"].as_array_mut().unwrap() {
+            if season["number"] == 1 && season["type"]["type"] == "official" {
+                season.as_object_mut().unwrap().remove("id");
+            }
+        }
+        env.relay.answer("/tvdb/series/81189/extended", series);
+
+        let worker =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let outcome = worker
+            .perform(&dummy_job(
+                EPISODE_FETCH.name,
+                json!({"media_item_id": show_id.to_string()}),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(
+            outcome,
+            Outcome::Error("partial_refresh".to_owned()),
+            "{backend:?}"
+        );
+        // Season 1 never reaches the relay; the specials still fetch.
+        assert!(
+            env.relay.hits("/tvdb/seasons/30272/extended").is_empty(),
+            "{backend:?}"
+        );
+        assert_eq!(
+            env.relay.hits("/tvdb/seasons/30271/extended").len(),
+            1,
+            "{backend:?}"
+        );
+        let row = env
+            .library()
+            .item_for(&system_principal(), show_id)
+            .await
+            .unwrap();
+        assert_eq!(row.seasons_refreshed_at, None, "{backend:?}");
+        let coords: Vec<(i32, i32)> = env
+            .library()
+            .show_episodes(&[show_id])
+            .await
+            .unwrap()
+            .remove(&show_id)
+            .unwrap_or_default()
+            .iter()
+            .map(|e| (e.season_number, e.episode_number))
+            .collect();
+        assert_eq!(coords, vec![(0, 1)], "{backend:?}");
+    }
+}
+
 #[tokio::test]
 async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter() {
     assert!(placeholder::is_title(Some("TBA ")));
