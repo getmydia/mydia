@@ -26,6 +26,7 @@ use mydia_subtitles::entities::subtitles;
 use mydia_subtitles::providers::ProviderType;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use uuid::Uuid;
 
 const SRT: &str =
@@ -65,6 +66,7 @@ fn bytes_reply(body: &[u8]) -> Reply {
 }
 
 type Responder = Arc<dyn Fn(&Seen) -> Reply + Send + Sync>;
+type RawResponder = Arc<dyn Fn(&Seen) -> Option<Reply> + Send + Sync>;
 
 /// A mock provider world answering through `respond`; its base URL and the
 /// requests it saw.
@@ -115,6 +117,95 @@ async fn mock(
         }
     });
     (serve(router).await, log)
+}
+
+/// A bare HTTP/1.1 mock: one request per connection, closed after each
+/// answer. `respond` returns `None` to drop the connection without answering.
+async fn raw_mock(
+    respond: impl Fn(&Seen) -> Option<Reply> + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<Seen>>>) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let respond: RawResponder = Arc::new(respond);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let log_in = log.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            let respond = respond.clone();
+            let log = log_in.clone();
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0_u8; 1024];
+                let head_end = loop {
+                    let n = socket.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break pos + 4;
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+                let mut lines = head.lines();
+                let mut request_line = lines.next().unwrap_or("").split_whitespace();
+                let method = request_line.next().unwrap_or("").to_owned();
+                let target = request_line.next().unwrap_or("");
+                let (path, query_raw) = target.split_once('?').unwrap_or((target, ""));
+                let headers: HashMap<String, String> = lines
+                    .take_while(|line| !line.is_empty())
+                    .filter_map(|line| {
+                        line.split_once(':')
+                            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
+                    })
+                    .collect();
+                let length = headers
+                    .get("content-length")
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(0);
+                while buf.len() < head_end + length {
+                    let n = socket.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let body = buf
+                    .get(head_end..head_end + length)
+                    .map_or(&[][..], |bytes| bytes);
+                let seen = Seen {
+                    method,
+                    path: path.to_owned(),
+                    query: url::form_urlencoded::parse(query_raw.as_bytes())
+                        .into_owned()
+                        .collect(),
+                    host: headers.get("host").cloned().unwrap_or_default(),
+                    headers,
+                    body: serde_json::from_slice(body).unwrap_or(Value::Null),
+                };
+                log.lock().unwrap().push(seen.clone());
+                if let Some(reply) = respond(&seen) {
+                    let mut out = format!(
+                        "HTTP/1.1 {} X\r\nConnection: close\r\nContent-Length: {}\r\n",
+                        reply.status,
+                        reply.body.len()
+                    )
+                    .into_bytes();
+                    for (k, v) in reply.headers {
+                        out.extend_from_slice(format!("{k}: {v}\r\n").as_bytes());
+                    }
+                    out.extend_from_slice(b"\r\n");
+                    out.extend_from_slice(&reply.body);
+                    let _ = socket.write_all(&out).await;
+                }
+                let _ = socket.shutdown().await;
+            });
+        }
+    });
+    (format!("http://{addr}"), log)
 }
 
 async fn env_at(backend: mydia_db::Backend, base: &str) -> Env {
@@ -414,6 +505,141 @@ async fn opensubtitles_failures_become_statuses_and_open_the_circuit() {
 }
 
 #[tokio::test]
+async fn opensubtitles_retries_transient_get_responses() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let counter = calls.clone();
+    let (base, log) = mock(
+        move |seen| match (seen.method.as_str(), seen.path.as_str()) {
+            ("POST", "/os/api/v1/login") => json_reply(200, &json!({"token": "jwt-1"})),
+            ("GET", "/os/api/v1/subtitles") => {
+                let n = {
+                    let mut n = counter.lock().unwrap();
+                    *n += 1;
+                    *n
+                };
+                match n {
+                    1 => json_reply(503, &json!({})),
+                    2 => Reply {
+                        status: 429,
+                        headers: vec![("retry-after", "0".into())],
+                        body: vec![],
+                    },
+                    _ => json_reply(
+                        200,
+                        &json!({"data": [{
+                            "id": "9", "attributes": {
+                                "language": "en", "format": "srt",
+                                "files": [{"file_id": 777, "file_name": "Film.srt"}]
+                            }
+                        }]}),
+                    ),
+                }
+            }
+            _ => not_found(),
+        },
+    )
+    .await;
+    for backend in backends() {
+        *calls.lock().unwrap() = 0;
+        log.lock().unwrap().clear();
+        let env = env_at(backend, &base).await;
+        relay_off(&env).await;
+        env.provider_row(
+            "OS",
+            "opensubtitles",
+            50,
+            &[("api_key", "'k'"), ("username", "'u'"), ("password", "'p'")],
+        )
+        .await;
+        let movie = env.movie_ids(Some("tt1"), None).await;
+        let file = env.file(movie, None, "{}").await;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert_eq!(found.results.len(), 1, "{:?}", found.providers);
+        assert!(found.providers[0].error.is_none(), "{:?}", found.providers);
+        assert_eq!(*calls.lock().unwrap(), 3);
+        let login = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.path == "/os/api/v1/login")
+            .count();
+        assert_eq!(login, 1);
+    }
+}
+
+#[tokio::test]
+async fn opensubtitles_posts_are_not_retried() {
+    let login_calls = Arc::new(Mutex::new(0u32));
+    let download_calls = Arc::new(Mutex::new(0u32));
+    let fail_login = Arc::new(Mutex::new(true));
+    let (logins, downloads, failing) = (
+        login_calls.clone(),
+        download_calls.clone(),
+        fail_login.clone(),
+    );
+    let (base, _log) = mock(
+        move |seen| match (seen.method.as_str(), seen.path.as_str()) {
+            ("POST", "/os/api/v1/login") => {
+                *logins.lock().unwrap() += 1;
+                if *failing.lock().unwrap() {
+                    json_reply(503, &json!({}))
+                } else {
+                    json_reply(200, &json!({"token": "jwt-1"}))
+                }
+            }
+            ("GET", "/os/api/v1/subtitles") => json_reply(
+                200,
+                &json!({"data": [{
+                    "id": "9", "attributes": {
+                        "language": "en", "format": "srt",
+                        "files": [{"file_id": 777, "file_name": "Film.srt"}]
+                    }
+                }]}),
+            ),
+            ("POST", "/os/api/v1/download") => {
+                *downloads.lock().unwrap() += 1;
+                json_reply(503, &json!({}))
+            }
+            _ => not_found(),
+        },
+    )
+    .await;
+    for backend in backends() {
+        *login_calls.lock().unwrap() = 0;
+        *download_calls.lock().unwrap() = 0;
+        *fail_login.lock().unwrap() = true;
+        let env = env_at(backend, &base).await;
+        relay_off(&env).await;
+        env.provider_row(
+            "OS",
+            "opensubtitles",
+            50,
+            &[("api_key", "'k'"), ("username", "'u'"), ("password", "'p'")],
+        )
+        .await;
+        let movie = env.movie_ids(Some("tt1"), None).await;
+        let file = env.file(movie, None, "{}").await;
+
+        let failed = env.search().search_candidates(file, "en").await.unwrap();
+        assert_eq!(
+            failed.providers[0].error.as_deref(),
+            Some("Search failed: {:login_failed, 503}")
+        );
+        assert_eq!(*login_calls.lock().unwrap(), 1);
+
+        *fail_login.lock().unwrap() = false;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert_eq!(found.results.len(), 1, "{:?}", found.providers);
+        let downloaded = env
+            .search()
+            .download(&found.results[0].payload(file), file)
+            .await;
+        assert!(downloaded.is_err(), "{downloaded:?}");
+        assert_eq!(*download_calls.lock().unwrap(), 1);
+    }
+}
+
+#[tokio::test]
 async fn gestdown_searches_an_episode_by_tvdb_and_downloads() {
     let (base, log) = mock(|seen| match seen.path.as_str() {
         "/gestdown/shows/external/tvdb/121361" => {
@@ -479,6 +705,178 @@ async fn gestdown_searches_an_episode_by_tvdb_and_downloads() {
             row.file_path
         );
         assert_eq!(std::fs::read_to_string(&row.file_path).unwrap(), SRT);
+    }
+}
+
+#[tokio::test]
+async fn gestdown_retries_transient_get_responses() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let counter = calls.clone();
+    let (base, log) = mock(move |seen| match seen.path.as_str() {
+        "/gestdown/shows/external/tvdb/121361" => {
+            let n = {
+                let mut n = counter.lock().unwrap();
+                *n += 1;
+                *n
+            };
+            match n {
+                1 => json_reply(503, &json!({})),
+                2 => Reply {
+                    status: 429,
+                    headers: vec![("retry-after", "0".into())],
+                    body: vec![],
+                },
+                _ => json_reply(200, &json!({"shows": [{"id": "show-uuid"}]})),
+            }
+        }
+        "/gestdown/subtitles/get/show-uuid/1/2/English" => json_reply(
+            200,
+            &json!({"matchingSubtitles": [
+                {"subtitleId": "s1", "version": "KILLERS", "downloadCount": 5,
+                 "hearingImpaired": false, "completed": true}
+            ]}),
+        ),
+        _ => not_found(),
+    })
+    .await;
+    for backend in backends() {
+        *calls.lock().unwrap() = 0;
+        log.lock().unwrap().clear();
+        let env = env_at(backend, &base).await;
+        let file = env.episode_file(121_361, 1, 2).await;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert_eq!(found.results.len(), 1, "{:?}", found.providers);
+        assert_eq!(found.providers[0].name, "Gestdown");
+        assert!(found.providers[0].error.is_none(), "{:?}", found.providers);
+        assert_eq!(*calls.lock().unwrap(), 3);
+        let shows = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.path == "/gestdown/shows/external/tvdb/121361")
+            .count();
+        assert_eq!(shows, 3);
+    }
+}
+
+#[tokio::test]
+async fn gestdown_retries_a_dropped_connection() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let counter = calls.clone();
+    let (base, log) = raw_mock(move |seen| match seen.path.as_str() {
+        "/gestdown/shows/external/tvdb/121361" => {
+            let n = {
+                let mut n = counter.lock().unwrap();
+                *n += 1;
+                *n
+            };
+            match n {
+                1 => None,
+                _ => Some(json_reply(200, &json!({"shows": [{"id": "show-uuid"}]}))),
+            }
+        }
+        "/gestdown/subtitles/get/show-uuid/1/2/English" => Some(json_reply(
+            200,
+            &json!({"matchingSubtitles": [
+                {"subtitleId": "s1", "version": "KILLERS", "downloadCount": 5,
+                 "hearingImpaired": false, "completed": true}
+            ]}),
+        )),
+        _ => Some(not_found()),
+    })
+    .await;
+    for backend in backends() {
+        *calls.lock().unwrap() = 0;
+        log.lock().unwrap().clear();
+        let env = env_at(backend, &base).await;
+        let file = env.episode_file(121_361, 1, 2).await;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert_eq!(found.results.len(), 1, "{:?}", found.providers);
+        assert!(found.providers[0].error.is_none(), "{:?}", found.providers);
+        assert_eq!(*calls.lock().unwrap(), 2);
+    }
+}
+
+#[tokio::test]
+async fn gestdown_does_not_retry_a_bad_request() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let counter = calls.clone();
+    let (base, _log) = mock(move |_seen| {
+        *counter.lock().unwrap() += 1;
+        json_reply(400, &json!({}))
+    })
+    .await;
+    for backend in backends() {
+        *calls.lock().unwrap() = 0;
+        let env = env_at(backend, &base).await;
+        let file = env.episode_file(121_361, 1, 2).await;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert!(found.results.is_empty());
+        assert_eq!(
+            found.providers[0].error.as_deref(),
+            Some("Search failed: {:http_error, 400}")
+        );
+        assert_eq!(*calls.lock().unwrap(), 1);
+    }
+}
+
+#[tokio::test]
+async fn gestdown_gives_up_after_three_retries() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let counter = calls.clone();
+    let (base, _log) = mock(move |_seen| {
+        *counter.lock().unwrap() += 1;
+        json_reply(503, &json!({}))
+    })
+    .await;
+    for backend in backends() {
+        *calls.lock().unwrap() = 0;
+        let env = env_at(backend, &base).await;
+        let file = env.episode_file(121_361, 1, 2).await;
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert!(found.results.is_empty());
+        assert_eq!(
+            found.providers[0].error.as_deref(),
+            Some("Search failed: {:http_error, 503}")
+        );
+        assert_eq!(*calls.lock().unwrap(), 4);
+    }
+}
+
+#[tokio::test]
+async fn provider_deadline_bounds_retry_waits() {
+    let (base, _log) = mock(|_seen| Reply {
+        status: 429,
+        headers: vec![("retry-after", "5".into())],
+        body: vec![],
+    })
+    .await;
+    let mut endpoints = endpoints_at(&base);
+    endpoints.backoff_scale = 1.0;
+    for backend in backends() {
+        let env = Env::with(
+            backend,
+            Options {
+                endpoints: Some(endpoints.clone()),
+                ..Options::default()
+            },
+        )
+        .await;
+        env.provider_row(
+            "Short",
+            "gestdown",
+            10,
+            &[("connection_settings", r#"'{"timeout": 200}'"#)],
+        )
+        .await;
+        let file = env.episode_file(121_361, 1, 2).await;
+        let started = std::time::Instant::now();
+        let found = env.search().search_candidates(file, "en").await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(
+            found.providers[0].error.as_deref(),
+            Some("The provider did not respond in time")
+        );
     }
 }
 

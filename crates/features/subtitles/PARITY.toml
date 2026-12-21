@@ -348,8 +348,13 @@ id = "integration:subtitle:gestdown"
 status = "verified"
 evidence = [
     "mydia-subtitles::integration::search::gestdown_searches_an_episode_by_tvdb_and_downloads",
+    "mydia-subtitles::integration::search::gestdown_retries_transient_get_responses",
+    "mydia-subtitles::integration::search::gestdown_retries_a_dropped_connection",
+    "mydia-subtitles::integration::search::gestdown_does_not_retry_a_bad_request",
+    "mydia-subtitles::integration::search::gestdown_gives_up_after_three_retries",
+    "mydia-subtitles::integration::search::provider_deadline_bounds_retry_waits",
 ]
-notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`)."
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). GETs retry as Req's `:safe_transient` default: 408/429/500/502/503/504 and transient transport errors, three retries, `Retry-After` on 429/503 and exponential backoff with jitter otherwise; the chain's per-provider deadline still bounds search retries."
 
 [[entry]]
 id = "integration:subtitle:open_subtitles"
@@ -357,8 +362,10 @@ status = "verified"
 evidence = [
     "mydia-subtitles::integration::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
     "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+    "mydia-subtitles::integration::search::opensubtitles_retries_transient_get_responses",
+    "mydia-subtitles::integration::search::opensubtitles_posts_are_not_retried",
 ]
-notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). `quota_info` (`/infos/user`) is not ported: Elixir never calls it."
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). GETs retry as Req's `:safe_transient` default; `/login` and `/api/v1/download` POSTs are sent once. `quota_info` (`/infos/user`) is not ported: Elixir never calls it."
 
 [[entry]]
 id = "integration:subtitle:relay"

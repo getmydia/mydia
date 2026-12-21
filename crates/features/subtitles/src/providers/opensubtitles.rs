@@ -45,9 +45,7 @@ async fn request(
     req: RawRequest,
 ) -> Result<Option<Value>, ProviderError> {
     let req = headers(config, req).header("Authorization", format!("Bearer {token}"));
-    let reply = ctx
-        .client
-        .raw(req)
+    let reply = super::retry::send(ctx, req)
         .await
         .map_err(ProviderError::transport)?;
     match reply.status {
@@ -183,9 +181,7 @@ pub async fn download(
             "{:invalid_download_response, _}".into(),
         ));
     };
-    let reply = ctx
-        .client
-        .raw(RawRequest::get(link, TIMEOUT))
+    let reply = super::retry::send(ctx, RawRequest::get(link, TIMEOUT))
         .await
         .map_err(ProviderError::transport)?;
     content(reply)

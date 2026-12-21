@@ -9,6 +9,7 @@ pub mod archive;
 pub mod gestdown;
 pub mod opensubtitles;
 pub mod relay;
+mod retry;
 pub mod subdl;
 
 use std::fmt;
@@ -370,7 +371,7 @@ pub struct Endpoints {
     pub subdl_download: String,
     /// The metadata relay; `None` resolves it from the configuration.
     pub relay: Option<String>,
-    /// Seconds slept before a relay retry are multiplied by this (1.0 in
+    /// Seconds slept before a provider retry are multiplied by this (1.0 in
     /// production; tests set 0).
     pub backoff_scale: f64,
 }

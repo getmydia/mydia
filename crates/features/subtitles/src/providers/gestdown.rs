@@ -77,9 +77,7 @@ enum Got {
 
 async fn get(ctx: &ProviderCtx, path: &str) -> Result<Got, ProviderError> {
     let url = format!("{}{path}", ctx.endpoints.gestdown);
-    let reply = ctx
-        .client
-        .raw(RawRequest::get(url, TIMEOUT))
+    let reply = super::retry::send(ctx, RawRequest::get(url, TIMEOUT))
         .await
         .map_err(ProviderError::transport)?;
     match reply.status {
@@ -180,9 +178,7 @@ fn result(subtitle: &Value, code: &str) -> Option<SearchResult> {
 
 pub async fn download(ctx: &ProviderCtx, file_id: &FileId) -> Result<Vec<u8>, ProviderError> {
     let url = format!("{}/subtitles/download/{file_id}", ctx.endpoints.gestdown);
-    let reply = ctx
-        .client
-        .raw(RawRequest::get(url, TIMEOUT))
+    let reply = super::retry::send(ctx, RawRequest::get(url, TIMEOUT))
         .await
         .map_err(ProviderError::transport)?;
     match reply.status {

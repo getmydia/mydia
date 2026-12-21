@@ -22,6 +22,7 @@ mydia-media = { path = "../../kernel/media" }
 mydia-net = { path = "../../kernel/net" }
 mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia_subsync = { path = "../../shared/mydia_subsync" }
+rand.workspace = true
 regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true

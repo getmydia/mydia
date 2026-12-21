@@ -4710,6 +4710,7 @@ dependencies = [
  "mydia-net",
  "mydia-release-parser",
  "mydia_subsync",
+ "rand 0.9.5",
  "regex",
  "sea-orm",
  "serde",

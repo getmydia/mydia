@@ -148,7 +148,7 @@ pub struct Options {
 }
 
 /// Every provider at `base` (a [`serve`]d mock): `/os`, `/gestdown`,
-/// `/subdl`, `/subdl-dl`, `/relay`; relay retries without sleeping.
+/// `/subdl`, `/subdl-dl`, `/relay`; provider retries without sleeping.
 pub fn endpoints_at(base: &str) -> Endpoints {
     Endpoints {
         opensubtitles: format!("{base}/os"),
