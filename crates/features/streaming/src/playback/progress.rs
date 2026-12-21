@@ -18,7 +18,7 @@ use mydia_library::PlayableFile;
 use mydia_library::hooks::{ItemKey, ProgressData};
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, EntityTrait as _,
-    IntoActiveModel as _, ModelTrait as _, QueryFilter as _,
+    IntoActiveModel as _, ModelTrait as _, QueryFilter as _, QuerySelect as _,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -263,6 +263,40 @@ impl Playback {
             }
         }
         Ok(out)
+    }
+
+    /// `Deletion.in_use?/2`'s progress query: whether a user other than
+    /// `user_id` has a progress row for `media_item_id` or one of
+    /// `episode_ids`.
+    pub async fn has_progress_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<bool, PlaybackError> {
+        let others = playback_progress::Column::UserId.ne(DbUuid(user_id));
+        let item = playback_progress::Entity::find()
+            .filter(others.clone())
+            .filter(playback_progress::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .limit(1)
+            .one(self.db.conn())
+            .await?;
+        if item.is_some() {
+            return Ok(true);
+        }
+        for chunk in episode_ids.chunks(500) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let row = playback_progress::Entity::find()
+                .filter(others.clone())
+                .filter(playback_progress::Column::EpisodeId.is_in(keys))
+                .limit(1)
+                .one(self.db.conn())
+                .await?;
+            if row.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// `save_progress/4`: writes `position`/`duration` for `user`, then

@@ -17,10 +17,10 @@ use uuid::Uuid;
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
-    AddPreferences, DownloadActivity, DownloadImporter, EpisodeKeeps, LibraryPathDirectory,
-    MediaNfoWriter, MediaServerNotifier, MetadataLookup, RequestAutoApprover, SectionExclusions,
-    SubtitleRemoval, SubtitleTracks, TorrentRemoval, UpgradeBackoffs, UpgradeDownloads,
-    UpgradeJobFactory, WatchState,
+    AddPreferences, DownloadActivity, DownloadImporter, EpisodeKeeps, FavoriteState,
+    LibraryPathDirectory, MediaNfoWriter, MediaServerNotifier, MetadataLookup, RequestAutoApprover,
+    SectionExclusions, SubtitleRemoval, SubtitleTracks, TorrentRemoval, UpgradeBackoffs,
+    UpgradeDownloads, UpgradeJobFactory, WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -45,6 +45,12 @@ pub enum LibraryError {
     /// The section exclusions hook failed.
     #[error("sections: {0}")]
     Sections(String),
+    /// The favorites hook failed.
+    #[error("favorites: {0}")]
+    Favorites(String),
+    /// The requests hook failed.
+    #[error("requests: {0}")]
+    Requests(String),
     /// No such item or episode, or the principal may not see it.
     #[error("Media item not found")]
     NotFound,
@@ -82,6 +88,8 @@ impl Classify for LibraryError {
             | LibraryError::LibraryPaths(_)
             | LibraryError::WatchState(_)
             | LibraryError::Sections(_)
+            | LibraryError::Favorites(_)
+            | LibraryError::Requests(_)
             | LibraryError::Upgrades(_) => ErrorKind::Internal,
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
@@ -106,6 +114,7 @@ pub struct Library {
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) watch: Option<Arc<dyn WatchState>>,
+    pub(crate) favorites: Option<Arc<dyn FavoriteState>>,
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
     pub(crate) episode_keeps: Option<Arc<dyn EpisodeKeeps>>,
     pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
@@ -151,6 +160,7 @@ impl Library {
             activity: None,
             paths: None,
             watch: None,
+            favorites: None,
             sections: None,
             episode_keeps: None,
             quality: None,
@@ -227,6 +237,7 @@ impl Library {
         lib.activity = state.services.get::<dyn DownloadActivity>();
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
+        lib.favorites = state.services.get::<dyn FavoriteState>();
         lib.sections = state.services.get::<dyn SectionExclusions>();
         lib.episode_keeps = state.services.get::<dyn EpisodeKeeps>();
         lib.quality = state.services.get::<dyn QualityDirectory>();
@@ -312,6 +323,14 @@ impl Library {
     #[must_use]
     pub fn with_watch_state(mut self, watch: Arc<dyn WatchState>) -> Self {
         self.watch = Some(watch);
+        self
+    }
+
+    /// Uses `favorites` for whether another user's collection holds an item
+    /// (`Deletion.in_use?/2`). Without one no other collection holds it.
+    #[must_use]
+    pub fn with_favorite_state(mut self, favorites: Arc<dyn FavoriteState>) -> Self {
+        self.favorites = Some(favorites);
         self
     }
 

@@ -34,6 +34,19 @@ impl WatchState for StreamingHooks {
             .await
             .map_err(|e| e.to_string())
     }
+
+    /// `Deletion.in_use?/2`'s progress query.
+    async fn progress_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        self.playback
+            .has_progress_by_others(user_id, media_item_id, episode_ids)
+            .await
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[async_trait]

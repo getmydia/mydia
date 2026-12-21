@@ -18,7 +18,7 @@ use mydia_http::AppState;
 use mydia_library::{Library, LibraryError};
 use sea_orm::{
     ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _,
+    QuerySelect as _, QueryTrait as _,
 };
 use uuid::Uuid;
 
@@ -190,6 +190,27 @@ impl Collections {
             views.push(self.view(p, row).await?);
         }
         Ok(views)
+    }
+
+    /// Whether `media_item_id` sits in a collection owned by someone other
+    /// than `user_id` (`Deletion.in_use?/2`'s collection query).
+    pub async fn referenced_by_other_users(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, CollectionsError> {
+        let others = collections::Entity::find()
+            .select_only()
+            .column(collections::Column::Id)
+            .filter(collections::Column::UserId.ne(DbUuid(user_id)))
+            .into_query();
+        let found = collection_items::Entity::find()
+            .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .filter(collection_items::Column::CollectionId.in_subquery(others))
+            .limit(1)
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
     }
 
     /// The first `first` of [`Collections::list`].

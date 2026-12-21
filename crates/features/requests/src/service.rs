@@ -397,6 +397,22 @@ impl RequestsService {
         Library::new(self.db.clone(), self.clock.clone(), self.events.clone())
     }
 
+    /// Whether a user other than `user_id` has a request linked to
+    /// `media_item_id` (`Deletion.in_use?/2`'s requests query).
+    pub async fn referenced_by_other_users(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, RequestsError> {
+        let found = media_requests::Entity::find()
+            .filter(media_requests::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .filter(media_requests::Column::RequesterId.ne(DbUuid(user_id)))
+            .limit(1)
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
+    }
+
     /// Submits a new media request for `principal` after validating fields,
     /// checking whether the title is already in the library, and checking for
     /// duplicate pending requests. Only guest accounts may submit requests.

@@ -71,6 +71,17 @@ pub trait DownloadActivity: Send + Sync {
     /// `downloads.media_item_id`. For the batch auto search's movies.
     async fn occupying_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
 
+    /// Whether any download row (in any state) is attached to
+    /// `media_item_id` or one of `episode_ids` (`Deletion.in_use?/2`'s
+    /// downloads query). Without an override no download references an item.
+    async fn references_item(
+        &self,
+        _media_item_id: Uuid,
+        _episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// The client torrents of the downloads attached to a media item or its
     /// episodes (`Deletion.client_torrents/1`): `download_client` and
     /// `download_client_id` where both are set. Read before the delete
@@ -121,6 +132,18 @@ pub trait WatchState: Send + Sync {
         user: &Principal,
         keys: &[ItemKey],
     ) -> Result<HashMap<ItemKey, ProgressData>, String>;
+
+    /// Whether a user other than `user_id` has a progress row for
+    /// `media_item_id` or one of `episode_ids` (`Deletion.in_use?/2`'s
+    /// progress query). Without an override nobody else has progress.
+    async fn progress_by_others(
+        &self,
+        _user_id: Uuid,
+        _media_item_id: Uuid,
+        _episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 /// Whether a remembered subtitle choice names a track or turns subtitles
@@ -286,6 +309,17 @@ pub trait FavoriteState: Send + Sync {
         user: &Principal,
         media_item_ids: &[Uuid],
     ) -> Result<HashSet<Uuid>, String>;
+
+    /// Whether `media_item_id` sits in a collection owned by someone other
+    /// than `user_id` (`Deletion.in_use?/2`'s collection query). Without an
+    /// override no other user's collection holds it.
+    async fn in_other_users_collection(
+        &self,
+        _user_id: Uuid,
+        _media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 /// A library path (`LibraryPath`), stored or declared in the environment.
@@ -811,6 +845,17 @@ pub trait RequestAutoApprover: Send + Sync {
         media_item_id: Uuid,
         approved_by: Option<Uuid>,
     ) -> Result<usize, String>;
+
+    /// Whether a user other than `user_id` has a request linked to
+    /// `media_item_id` (`Deletion.in_use?/2`'s requests query). Without an
+    /// override no request references the item.
+    async fn requested_by_others(
+        &self,
+        _user_id: Uuid,
+        _media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 /// `.nfo` sidecar writing for a media item (`Mydia.Metadata.NfoWriter`),

@@ -117,6 +117,37 @@ impl DownloadActivity for DownloadsActivity {
             .await
     }
 
+    /// `Deletion.in_use?/2`'s downloads query: any row attached to
+    /// `media_item_id` or one of `episode_ids`, in any state.
+    async fn references_item(
+        &self,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        let item = downloads::Entity::find()
+            .filter(downloads::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .limit(1)
+            .one(self.db.conn())
+            .await
+            .map_err(|e| e.to_string())?;
+        if item.is_some() {
+            return Ok(true);
+        }
+        for chunk in episode_ids.chunks(ID_CHUNK) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let row = downloads::Entity::find()
+                .filter(downloads::Column::EpisodeId.is_in(keys))
+                .limit(1)
+                .one(self.db.conn())
+                .await
+                .map_err(|e| e.to_string())?;
+            if row.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// `Deletion.client_torrents/1`'s downloads-table half: rows attached to
     /// `media_item_id` or any of `episode_ids` whose client pair is set.
     async fn client_torrents(

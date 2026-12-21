@@ -63,4 +63,16 @@ impl RequestAutoApprover for LibraryRequestAutoApprover {
             .map_err(|error| error.to_string())?;
         Ok(approved.len())
     }
+
+    /// `Deletion.in_use?/2`'s requests query.
+    async fn requested_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        RequestsService::new(self.db.clone(), self.clock.clone(), self.events.clone())
+            .referenced_by_other_users(user_id, media_item_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
 }

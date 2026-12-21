@@ -40,7 +40,7 @@ use mydia_plugins::hooks::{
     ContentRef, DefaultHooks, MediaRef, PlatformHooks, ProgressWrite, ProviderKey, WatchWriteStatus,
 };
 use mydia_plugins::host_functions::HostContext;
-use mydia_plugins::page::WriteOutcome;
+use mydia_plugins::page::{UndoError, WriteOutcome};
 use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler};
 use mydia_plugins::service::PluginsService;
 use mydia_plugins::shelves::ShelfFillOutcome;
@@ -1744,6 +1744,131 @@ async fn default_hooks_prepare_and_execute_media_add_create_then_find_existing()
             .unwrap();
         assert_eq!(results[0]["ok"], json!(true));
         assert_eq!(results[0]["result"]["status"], json!("already-in-library"));
+    }
+}
+
+#[tokio::test]
+async fn default_hooks_media_add_undo_removes_the_item_and_respects_in_use() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let slug = "media-add-undo-page";
+        let service = f.service();
+        service
+            .install_sideload(
+                page_manifest(slug, &["media:add"]),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        let user_id = f.user(Role::User).await;
+        let account = principal(user_id, Role::User, Restrictions::default());
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-add")
+            .with_user(user_id, "user", "sess-add");
+
+        let outcome = service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap();
+        let WriteOutcome::NeedsConfirmation(pending_id) = outcome else {
+            panic!("expected pending media-add confirmation");
+        };
+        let results = service
+            .confirm_pending(slug, &account, "sess-add", &[pending_id], "always")
+            .await
+            .unwrap();
+        assert_eq!(results[0]["ok"], json!(true));
+        let item_id =
+            Uuid::parse_str(results[0]["result"]["media_item_id"].as_str().unwrap()).unwrap();
+        f.library().detail(&account, item_id).await.unwrap();
+        let entries = service.journal_list(slug, user_id, 10).await.unwrap();
+        let entry = entries.into_iter().find(|e| e.op == "media_add").unwrap();
+        let undone = service
+            .journal_undo_entry(&account, entry.id)
+            .await
+            .unwrap();
+        assert_eq!(undone.status, "undone");
+        assert!(matches!(
+            f.library().detail(&account, item_id).await,
+            Err(mydia_library::LibraryError::NotFound)
+        ));
+
+        // Another user's progress puts the item in use: undo refuses and
+        // leaves it in the library.
+        let outcome = service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 56}))
+            .await
+            .unwrap();
+        let WriteOutcome::Done(result) = outcome else {
+            panic!("expected an immediate write under the standing grant");
+        };
+        let other_item = Uuid::parse_str(result["media_item_id"].as_str().unwrap()).unwrap();
+        let other_user = f.user(Role::User).await;
+        f.playback()
+            .update(
+                other_user,
+                ItemKey::Movie(other_item),
+                Attr::Int(10),
+                Attr::Int(100),
+                "player",
+            )
+            .await
+            .unwrap();
+        let entries = service.journal_list(slug, user_id, 10).await.unwrap();
+        let entry = entries
+            .iter()
+            .find(|e| e.status == "applied")
+            .unwrap()
+            .clone();
+        let err = service
+            .journal_undo_entry(&account, entry.id)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, UndoError::Conflict));
+        f.library().detail(&account, other_item).await.unwrap();
+        let entries = service.journal_list(slug, user_id, 10).await.unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.id == entry.id && e.status == "conflict")
+        );
+
+        // The adder's own progress is their own bookkeeping: the item still
+        // goes.
+        let outcome = service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap();
+        let WriteOutcome::Done(result) = outcome else {
+            panic!("expected an immediate write under the standing grant");
+        };
+        let own_item = Uuid::parse_str(result["media_item_id"].as_str().unwrap()).unwrap();
+        f.playback()
+            .update(
+                user_id,
+                ItemKey::Movie(own_item),
+                Attr::Int(10),
+                Attr::Int(100),
+                "player",
+            )
+            .await
+            .unwrap();
+        let entries = service.journal_list(slug, user_id, 10).await.unwrap();
+        let entry = entries
+            .iter()
+            .find(|e| e.status == "applied")
+            .unwrap()
+            .clone();
+        let undone = service
+            .journal_undo_entry(&account, entry.id)
+            .await
+            .unwrap();
+        assert_eq!(undone.status, "undone");
+        assert!(matches!(
+            f.library().detail(&account, own_item).await,
+            Err(mydia_library::LibraryError::NotFound)
+        ));
     }
 }
 
