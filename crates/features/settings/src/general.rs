@@ -148,19 +148,20 @@ impl Settings {
         actor: Option<Uuid>,
     ) -> Result<Resolved, SettingsError> {
         let def = self.writable(key)?;
-        let parsed = validate(def, raw).map_err(|reason| SettingsError::InvalidValue {
+        let raw = def.normalized(raw);
+        let parsed = validate(def, &raw).map_err(|reason| SettingsError::InvalidValue {
             key: key.to_owned(),
             reason,
         })?;
-        self.check_auth_change(key, Some(raw))?;
-        self.check_def_rule(def, raw)?;
+        self.check_auth_change(key, Some(&raw))?;
+        self.check_def_rule(def, &raw)?;
         // A `db_over_env` value equal to the env-derived one is still
         // stored: saving pins it against later env changes (Elixir).
         let current = self.resolve(def);
         if current.value == parsed && (!def.db_over_env || current.source == Source::Database) {
             return Ok(current);
         }
-        self.write(def, raw, None, actor).await?;
+        self.write(def, &raw, None, actor).await?;
         self.reloaded(key).await?;
         Ok(self.resolve(def))
     }
@@ -178,14 +179,15 @@ impl Settings {
         category_for_new: &str,
     ) -> Result<(bool, StoredRow), SettingsError> {
         let def = self.writable(key)?;
-        validate(def, raw).map_err(|reason| SettingsError::InvalidValue {
+        let raw = def.normalized(raw);
+        validate(def, &raw).map_err(|reason| SettingsError::InvalidValue {
             key: key.to_owned(),
             reason,
         })?;
-        self.check_auth_change(key, Some(raw))?;
-        self.check_def_rule(def, raw)?;
+        self.check_auth_change(key, Some(&raw))?;
+        self.check_def_rule(def, &raw)?;
         let created = self
-            .write_with_category(def, raw, description, Actor::Keep, category_for_new)
+            .write_with_category(def, &raw, description, Actor::Keep, category_for_new)
             .await?;
         self.reloaded(key).await?;
         let row = self.row(key).await?.ok_or(SettingsError::NoOverride)?;
@@ -203,6 +205,7 @@ impl Settings {
             });
         }
         self.check_auth_change(key, None)?;
+        self.check_def_removal(def)?;
         let deleted = config_settings::Entity::delete_many()
             .filter(config_settings::Column::Key.eq(key))
             .exec(self.db.conn())
@@ -295,6 +298,16 @@ impl Settings {
     /// produce (`SettingDef::validate`).
     fn check_def_rule(&self, def: &SettingDef, raw: &str) -> Result<(), SettingsError> {
         def.check_change(&self.config.current(), raw)
+            .map_err(|reason| SettingsError::InvalidValue {
+                key: def.key.to_owned(),
+                reason,
+            })
+    }
+
+    /// Runs the definition's own rule over the configuration removing the
+    /// stored row would produce.
+    fn check_def_removal(&self, def: &SettingDef) -> Result<(), SettingsError> {
+        def.check_removal(&self.config.current())
             .map_err(|reason| SettingsError::InvalidValue {
                 key: def.key.to_owned(),
                 reason,

@@ -351,7 +351,8 @@ pub(crate) async fn update(
     responses(
         (status = 200, description = "`{message, key, new_value, new_source}`", body = Value),
         (status = 403, description = "Set by an environment variable, or not an admin", body = Value),
-        (status = 404, description = "No stored row", body = Value)
+        (status = 404, description = "No stored row", body = Value),
+        (status = 422, description = "The fallback would violate the setting's rule", body = Value)
     )
 )]
 pub(crate) async fn delete(
@@ -385,6 +386,7 @@ pub(crate) async fn delete(
             Json(json!({"error": "No database override exists for this setting"})),
         )
             .into_response()),
+        Err(SettingsError::InvalidValue { reason, .. }) => Ok(validation_failed("value", reason)),
         Err(other) => Err(other.into()),
     }
 }

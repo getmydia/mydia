@@ -694,6 +694,168 @@ async fn invalid_registered_row_is_listed_and_deletable() {
 }
 
 #[tokio::test]
+async fn vpn_settings_store_trimmed_and_lowercased_values() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/vpn.provider",
+                Some(json!({"value": "  Mullvad  "})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}: {}", res.body);
+        assert_eq!(res.body["value"], "mullvad", "{backend:?}: {}", res.body);
+        assert_eq!(res.body["source"], "database");
+
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/vpn.type",
+                Some(json!({"value": " WireGuard "})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}: {}", res.body);
+        assert_eq!(res.body["data"]["value"], "wireguard");
+
+        let stored: HashMap<String, String> = config_settings::Entity::find()
+            .all(app.state.db.conn())
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|r| r.value.map(|v| (r.key, v)))
+            .collect();
+        assert_eq!(
+            (
+                stored.get("vpn.provider").map(String::as_str),
+                stored.get("vpn.type").map(String::as_str)
+            ),
+            (Some("mullvad"), Some("wireguard")),
+            "{backend:?}: {stored:?}"
+        );
+
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(row(&general.body, "vpn.provider")["value"], "mullvad");
+        assert_eq!(row(&general.body, "vpn.type")["value"], "wireguard");
+    }
+}
+
+#[tokio::test]
+async fn vpn_deletes_run_the_same_validation() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        for (key, value) in [
+            ("vpn.provider", "mullvad"),
+            ("vpn.type", "wireguard"),
+            ("vpn.wireguard_private_key", "wg-key"),
+            ("vpn.wireguard_addresses", "10.0.0.2/32"),
+            ("vpn.enabled", "true"),
+        ] {
+            let res = app
+                .call(
+                    "PUT",
+                    &format!("/api/v1/settings/general/{key}"),
+                    Some(json!({"value": value})),
+                    &cookie,
+                )
+                .await;
+            assert_eq!(
+                res.status,
+                StatusCode::OK,
+                "{backend:?} {key}: {}",
+                res.body
+            );
+        }
+
+        // Removing the credential the enabled WireGuard tunnel needs is
+        // refused and leaves the row in place.
+        let res = app
+            .call(
+                "DELETE",
+                "/api/v1/config/vpn.wireguard_private_key",
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{backend:?}: {}",
+            res.body
+        );
+        assert_eq!(
+            res.body,
+            json!({"error": "Validation failed", "details": {"value": ["can't be blank"]}})
+        );
+        // So is removing the provider of an enabled VPN.
+        let res = app
+            .call("DELETE", "/api/v1/config/vpn.provider", None, &cookie)
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{backend:?}: {}",
+            res.body
+        );
+        assert_eq!(res.body["details"]["value"][0], "can't be blank");
+        assert_eq!(
+            app.row_keys().await,
+            vec![
+                "vpn.enabled".to_owned(),
+                "vpn.provider".to_owned(),
+                "vpn.type".to_owned(),
+                "vpn.wireguard_addresses".to_owned(),
+                "vpn.wireguard_private_key".to_owned(),
+            ],
+            "{backend:?}"
+        );
+        let config = app.state.config.current();
+        let overlay = config.overlay_rows();
+        assert_eq!(
+            overlay.get("vpn.provider").map(String::as_str),
+            Some("mullvad")
+        );
+        assert_eq!(
+            overlay.get("vpn.wireguard_private_key").map(String::as_str),
+            Some("wg-key")
+        );
+
+        // A row the validation does not need deletes normally.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/vpn.server_countries",
+                Some(json!({"value": "Sweden"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}: {}", res.body);
+        let res = app
+            .call(
+                "DELETE",
+                "/api/v1/config/vpn.server_countries",
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}: {}", res.body);
+        assert_eq!(res.body["key"], "vpn.server_countries");
+        assert!(
+            !app.row_keys()
+                .await
+                .contains(&"vpn.server_countries".to_owned())
+        );
+    }
+}
+
+#[tokio::test]
 async fn legacy_config_get_put_delete_shapes() {
     for backend in backends() {
         let app = App::new(backend, &[("PORT", "4123")]).await;

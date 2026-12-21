@@ -11,6 +11,10 @@
 //! also needs its credentials (`WireGuard`: private key and addresses;
 //! otherwise `OpenVPN` user and password, except for providers without a
 //! login). A field an environment variable sets is never blamed.
+//!
+//! `vpn.provider` and `vpn.type` also carry the changeset's
+//! `normalize_identifier/1` ([`normalize_identifier`]), so saves store them
+//! trimmed and lowercased.
 
 use mydia_config::{Config, SettingDef, Source};
 
@@ -27,6 +31,12 @@ pub const MAX_VALUE_BYTES: usize = 4096;
 /// Providers whose `OpenVPN` login is not a username and password (gluetun's
 /// `isUserRequired` in `settings/openvpn.go`).
 const NO_LOGIN_PROVIDERS: [&str; 2] = ["airvpn", "vpnsecure"];
+
+/// `Mydia.Vpn.Settings`'s `normalize_identifier/1`: a stored provider or
+/// type value is trimmed and lowercased.
+pub fn normalize_identifier(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
+}
 
 /// `SettingDef::validate` for every `vpn.*` text and flag setting.
 pub fn validate(candidate: &Config, key: &str, raw: &str) -> Result<(), String> {
@@ -325,5 +335,25 @@ mod tests {
     async fn nothing_is_checked_while_off_with_no_provider() {
         assert_eq!(check(&[], &[], "vpn.type", "wireguard").await, Ok(()));
         assert_eq!(check(&[], &[], "vpn.openvpn_user", "me").await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_row_runs_the_same_validation() {
+        let mut rows = vec![("vpn.enabled", "true"), ("vpn.provider", "mullvad")];
+        rows.extend(LOGIN);
+        let mut config = base(&[]).await;
+        for (k, v) in &rows {
+            config = config.with_overlay_change(k, Some(v));
+        }
+        let def = |key: &str| settings::defs().into_iter().find(|d| d.key == key).unwrap();
+        assert_eq!(
+            def("vpn.openvpn_password").check_removal(&config),
+            Err("can't be blank".to_owned())
+        );
+        assert_eq!(
+            def("vpn.provider").check_removal(&config),
+            Err("can't be blank".to_owned())
+        );
+        assert_eq!(def("vpn.server_countries").check_removal(&config), Ok(()));
     }
 }

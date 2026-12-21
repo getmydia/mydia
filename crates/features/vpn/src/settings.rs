@@ -134,7 +134,8 @@ pub const CONTROL_PORT: SettingDef = SettingDef::new(
 
 /// All 14 `vpn.*` setting definitions, in Elixir's schema order. Every
 /// setting but the two ports carries the Admin Settings form's validation
-/// (`validation::validate`).
+/// (`validation::validate`), and `provider`/`type` the form's
+/// `normalize_identifier` (`validation::normalize_identifier`).
 pub fn defs() -> Vec<SettingDef> {
     [
         ENABLED,
@@ -155,6 +156,9 @@ pub fn defs() -> Vec<SettingDef> {
     .into_iter()
     .map(|def| match def.key {
         "vpn.proxy_port" | "vpn.control_port" => def,
+        "vpn.provider" | "vpn.type" => def
+            .validate_with(validation::validate)
+            .normalize_with(validation::normalize_identifier),
         _ => def.validate_with(validation::validate),
     })
     .collect()
@@ -419,6 +423,18 @@ mod tests {
                     Some(json!(47_800)),
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn provider_and_type_defs_normalise_on_save() {
+        let all = defs();
+        let find = |key: &str| all.iter().find(|d| d.key == key).unwrap();
+        assert_eq!(find("vpn.provider").normalized("  Mullvad  "), "mullvad");
+        assert_eq!(find("vpn.type").normalized(" WireGuard "), "wireguard");
+        assert_eq!(
+            find("vpn.server_cities").normalized("  Stockholm  "),
+            "  Stockholm  "
         );
     }
 
