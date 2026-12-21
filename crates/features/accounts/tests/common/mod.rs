@@ -33,6 +33,7 @@ use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{SigningKey, VerifyingKey};
 use p256::elliptic_curve::Generate as _;
 use rand::RngCore as _;
+use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SigningKey as _};
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -286,12 +287,23 @@ fn cbor_text(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(text.as_bytes());
 }
 
+/// A registration attestation format the software authenticator can produce.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttestationFormat {
+    None,
+    PackedCertificate,
+    PackedSelf,
+    Tpm,
+}
+
 /// A software `WebAuthn` authenticator over P-256.
 pub struct SoftAuthenticator {
     pub credential_id: Vec<u8>,
     signing: SigningKey,
     pub user_handle: Option<Vec<u8>>,
     pub sign_count: u32,
+    pub attestation: AttestationFormat,
+    pub invalid_signature: bool,
 }
 
 impl SoftAuthenticator {
@@ -303,11 +315,23 @@ impl SoftAuthenticator {
             signing: SigningKey::generate(),
             user_handle: None,
             sign_count: 0,
+            attestation: AttestationFormat::None,
+            invalid_signature: false,
         }
     }
 
     pub fn for_user(mut self, user_id: Uuid) -> Self {
         self.user_handle = Some(user_id.as_bytes().to_vec());
+        self
+    }
+
+    pub fn with_attestation(mut self, attestation: AttestationFormat) -> Self {
+        self.attestation = attestation;
+        self
+    }
+
+    pub fn with_invalid_signature(mut self) -> Self {
+        self.invalid_signature = true;
         self
     }
 
@@ -381,12 +405,38 @@ impl SoftAuthenticator {
             .extend_from_slice(&(u16::try_from(self.credential_id.len()).unwrap()).to_be_bytes());
         auth_data.extend_from_slice(&self.credential_id);
         auth_data.extend_from_slice(&cose);
+        let client_data_hash = Sha256::digest(&client_data);
+        let mut signed_attestation = auth_data.clone();
+        signed_attestation.extend_from_slice(&client_data_hash);
+        let (fmt, stmt) = match self.attestation {
+            AttestationFormat::None => ("none", empty_map()),
+            AttestationFormat::PackedSelf => {
+                let signature = self.sign_credential(&signed_attestation);
+                ("packed", packed_statement(&signature, None))
+            }
+            AttestationFormat::PackedCertificate => {
+                let (cert, key) = self_signed_attestation_cert();
+                let signature =
+                    sign_with_cert_key(&key, &signed_attestation, self.invalid_signature);
+                ("packed", packed_statement(&signature, Some(&cert)))
+            }
+            AttestationFormat::Tpm => {
+                let pub_area = self.tpm_pub_area();
+                let cert_info = tpm_cert_info(&signed_attestation, &pub_area);
+                let (cert, key) = self_signed_attestation_cert();
+                let signature = sign_with_cert_key(&key, &cert_info, self.invalid_signature);
+                (
+                    "tpm",
+                    tpm_statement(&signature, &cert, &cert_info, &pub_area),
+                )
+            }
+        };
         let mut att = Vec::new();
         cbor_header(&mut att, 5, 3);
         cbor_text(&mut att, "fmt");
-        cbor_text(&mut att, "none");
+        cbor_text(&mut att, fmt);
         cbor_text(&mut att, "attStmt");
-        cbor_header(&mut att, 5, 0);
+        att.extend_from_slice(&stmt);
         cbor_text(&mut att, "authData");
         cbor_bytes(&mut att, &auth_data);
         let id = self.credential_id();
@@ -400,6 +450,35 @@ impl SoftAuthenticator {
                 "transports": ["internal"],
             }
         })
+    }
+
+    fn sign_credential(&self, message: &[u8]) -> Vec<u8> {
+        if self.invalid_signature {
+            return vec![0u8; 8];
+        }
+        let signature: p256::ecdsa::Signature = self.signing.sign(message);
+        signature.to_der().as_bytes().to_vec()
+    }
+
+    fn tpm_pub_area(&self) -> Vec<u8> {
+        let verifying = self.verifying();
+        let point = verifying.to_sec1_point(false);
+        let bytes = point.as_bytes();
+        let mut out = Vec::new();
+        out.extend_from_slice(&0x0023u16.to_be_bytes());
+        out.extend_from_slice(&0x000Bu16.to_be_bytes());
+        out.extend_from_slice(&[0u8; 4]);
+        out.extend_from_slice(&0u16.to_be_bytes());
+        out.extend_from_slice(&0x0010u16.to_be_bytes());
+        out.extend_from_slice(&0u16.to_be_bytes());
+        out.extend_from_slice(&0x0003u16.to_be_bytes());
+        out.extend_from_slice(&0x0010u16.to_be_bytes());
+        out.extend_from_slice(&0u16.to_be_bytes());
+        out.extend_from_slice(&32u16.to_be_bytes());
+        out.extend_from_slice(&bytes[1..33]);
+        out.extend_from_slice(&32u16.to_be_bytes());
+        out.extend_from_slice(&bytes[33..65]);
+        out
     }
 
     pub fn assert(&mut self, options: &Value, origin: &str) -> Value {
@@ -468,6 +547,86 @@ impl SoftAuthenticator {
             "response": Value::Object(response),
         })
     }
+}
+
+fn empty_map() -> Vec<u8> {
+    let mut out = Vec::new();
+    cbor_header(&mut out, 5, 0);
+    out
+}
+
+fn packed_statement(signature: &[u8], cert: Option<&[u8]>) -> Vec<u8> {
+    let mut stmt = Vec::new();
+    cbor_header(&mut stmt, 5, if cert.is_some() { 3 } else { 2 });
+    cbor_text(&mut stmt, "alg");
+    cbor_int(&mut stmt, -7);
+    cbor_text(&mut stmt, "sig");
+    cbor_bytes(&mut stmt, signature);
+    if let Some(cert) = cert {
+        cbor_text(&mut stmt, "x5c");
+        cbor_header(&mut stmt, 4, 1);
+        cbor_bytes(&mut stmt, cert);
+    }
+    stmt
+}
+
+fn tpm_statement(signature: &[u8], cert: &[u8], cert_info: &[u8], pub_area: &[u8]) -> Vec<u8> {
+    let mut stmt = Vec::new();
+    cbor_header(&mut stmt, 5, 6);
+    cbor_text(&mut stmt, "ver");
+    cbor_text(&mut stmt, "2.0");
+    cbor_text(&mut stmt, "alg");
+    cbor_int(&mut stmt, -7);
+    cbor_text(&mut stmt, "sig");
+    cbor_bytes(&mut stmt, signature);
+    cbor_text(&mut stmt, "x5c");
+    cbor_header(&mut stmt, 4, 1);
+    cbor_bytes(&mut stmt, cert);
+    cbor_text(&mut stmt, "certInfo");
+    cbor_bytes(&mut stmt, cert_info);
+    cbor_text(&mut stmt, "pubArea");
+    cbor_bytes(&mut stmt, pub_area);
+    stmt
+}
+
+fn self_signed_attestation_cert() -> (Vec<u8>, KeyPair) {
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let mut params = CertificateParams::default();
+    let mut name = DistinguishedName::new();
+    name.push(DnType::CountryName, "US");
+    name.push(DnType::OrganizationName, "Mydia");
+    name.push(DnType::OrganizationalUnitName, "Authenticator Attestation");
+    name.push(DnType::CommonName, "Mydia Soft Authenticator");
+    params.distinguished_name = name;
+    params.is_ca = rcgen::IsCa::NoCa;
+    let cert = params.self_signed(&key).unwrap();
+    (cert.der().to_vec(), key)
+}
+
+fn sign_with_cert_key(key: &KeyPair, message: &[u8], invalid: bool) -> Vec<u8> {
+    if invalid {
+        vec![0u8; 8]
+    } else {
+        key.sign(message).unwrap()
+    }
+}
+
+fn tpm_cert_info(signed_attestation: &[u8], pub_area: &[u8]) -> Vec<u8> {
+    let extra_data = Sha256::digest(signed_attestation);
+    let name_hash = Sha256::digest(pub_area);
+    let mut out = Vec::new();
+    out.extend_from_slice(&0xFF54_4347u32.to_be_bytes());
+    out.extend_from_slice(&0x8017u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&32u16.to_be_bytes());
+    out.extend_from_slice(&extra_data);
+    out.extend_from_slice(&[0u8; 17]);
+    out.extend_from_slice(&[0u8; 8]);
+    out.extend_from_slice(&34u16.to_be_bytes());
+    out.extend_from_slice(&0x000Bu16.to_be_bytes());
+    out.extend_from_slice(&name_hash);
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out
 }
 
 impl Default for SoftAuthenticator {

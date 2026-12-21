@@ -738,13 +738,14 @@ evidence = [
 
 [[entry]]
 id = "table:user_passkeys"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-accounts::integration::entities::entities_load_from_baseline",
     "mydia-accounts::integration::passkeys::registration_requires_password_and_stores_credentials",
+    "mydia-accounts::integration::passkeys::registration_accepts_packed_tpm_and_self_attestations",
     "mydia-accounts::integration::passkeys::assertions_check_challenge_rp_user_handle_and_sign_count",
 ]
-notes = "SIMPLIFIED: packed/tpm/self-attestation formats are refused (only the none format is accepted); a full port needs the other attestation formats Elixir's wax accepts with verify_trust_root false. COSE public key is stored as Erlang external-term bytes like Elixir's term_to_binary (decoded subset: int/binary/map), transports are a JSON string, credential_id is base64url without padding, and ES256 and RS256 signatures are verified."
+notes = "Registration verifies the none, packed (attestation certificate or self-attestation) and tpm attestation statements without trust-root validation, matching Elixir's wax_ with verify_trust_root false; COSE public key is stored as Erlang external-term bytes like Elixir's term_to_binary (decoded subset: int/binary/map), transports are a JSON string, credential_id is base64url without padding, and ES256 and RS256 signatures are verified."
 
 [[entry]]
 id = "table:user_preferences"

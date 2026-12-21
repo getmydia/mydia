@@ -52,11 +52,13 @@ tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
 utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
+x509-parser.workspace = true
 
 [dev-dependencies]
 tower.workspace = true
 mydia-accounts = { path = ".", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+rcgen.workspace = true
 sea-orm.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 

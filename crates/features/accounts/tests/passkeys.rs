@@ -10,7 +10,7 @@ use crate::common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use common::{App, SoftAuthenticator, b64, backends_or_sqlite};
+use common::{App, AttestationFormat, SoftAuthenticator, b64, backends_or_sqlite};
 use mydia_accounts::AccountsError;
 use mydia_core::auth::Role;
 use serde_json::{Value, json};
@@ -161,6 +161,64 @@ async fn registration_requires_password_and_stores_credentials() {
             .unwrap_err();
         assert!(matches!(error, AccountsError::Invalid { field, .. } if field == "name"));
         let _ = second;
+    }
+}
+
+#[tokio::test]
+async fn registration_accepts_packed_tpm_and_self_attestations() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let accounts = app.accounts();
+        let user_id = app.create_user("alice", Role::User, "password1").await;
+        for (format, name) in [
+            (AttestationFormat::PackedCertificate, "Packed"),
+            (AttestationFormat::PackedSelf, "Self"),
+            (AttestationFormat::Tpm, "Tpm"),
+        ] {
+            let (challenge, options) = accounts
+                .begin_passkey_registration(
+                    user_id,
+                    "password1",
+                    "mydia.test",
+                    "https://mydia.test",
+                )
+                .await
+                .unwrap();
+            let authn = SoftAuthenticator::new()
+                .for_user(user_id)
+                .with_attestation(format);
+            let payload = authn.attest(&options, "https://mydia.test");
+            let passkey = accounts
+                .register_passkey(user_id, &challenge, &payload, Some(name))
+                .await
+                .unwrap_or_else(|error| panic!("{format:?}: {error:?}"));
+            assert_eq!(passkey.credential_id, authn.credential_id());
+            assert_eq!(passkey.name, name);
+
+            let (challenge, options) = accounts
+                .begin_passkey_registration(
+                    user_id,
+                    "password1",
+                    "mydia.test",
+                    "https://mydia.test",
+                )
+                .await
+                .unwrap();
+            let forged = SoftAuthenticator::new()
+                .for_user(user_id)
+                .with_attestation(format)
+                .with_invalid_signature();
+            let payload = forged.attest(&options, "https://mydia.test");
+            let error = accounts
+                .register_passkey(user_id, &challenge, &payload, Some(name))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&error, AccountsError::Invalid { message, .. } if message == "Passkey not recognised"),
+                "{format:?}: {error:?}"
+            );
+        }
+        assert_eq!(accounts.list_passkeys(user_id).await.unwrap().len(), 3);
     }
 }
 

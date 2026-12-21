@@ -1,11 +1,6 @@
 //! Pure `WebAuthn` helpers: challenges, the JSON options the browser needs,
 //! and verification of registration attestations and assertions. Ports
 //! `Mydia.Accounts.WebAuthn`.
-//!
-// SIMPLIFIED(table:user_passkeys): packed/tpm/self-attestation formats are
-// refused (only the `none` format is accepted); `wax_` accepts them when
-// `verify_trust_root: false`.
-//!
 
 use std::collections::BTreeMap;
 
@@ -17,6 +12,7 @@ use rand::RngCore as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
+use x509_parser::oid_registry::{OID_EC_P256, OID_KEY_TYPE_EC_PUBLIC_KEY, OID_PKCS1_RSAENCRYPTION};
 
 /// `WebAuthn.@timeout_seconds`.
 pub const TIMEOUT_SECONDS: u32 = 300;
@@ -198,6 +194,7 @@ pub fn verify_registration(
     let map = decoded.as_map().ok_or(WebAuthnError::Malformed)?;
     let mut fmt = None;
     let mut auth_data = None;
+    let mut att_stmt = None;
     for (key, value) in map {
         match key.as_text() {
             Some("fmt") => fmt = value.as_text().map(str::to_owned),
@@ -210,25 +207,34 @@ pub fn verify_registration(
                     _ => return Err(WebAuthnError::Malformed),
                 });
             }
-            Some("attStmt") if value.as_map().is_none() => {
-                return Err(WebAuthnError::Malformed);
+            Some("attStmt") => {
+                att_stmt = Some(value.as_map().ok_or(WebAuthnError::Malformed)?);
             }
             _ => {}
         }
     }
-    // SIMPLIFIED(table:user_passkeys): only the `none` attestation format is
-    // accepted; Elixir's wax_ also accepts packed/tpm/self-attestation with no
-    // trust-root verification. A full port accepts those formats.
-    if fmt.as_deref() != Some("none") {
+    let fmt = fmt.ok_or(WebAuthnError::Malformed)?;
+    if !matches!(fmt.as_str(), "none" | "packed" | "tpm") {
         return Err(WebAuthnError::UnsupportedAttestation);
     }
     let auth_data = auth_data.ok_or(WebAuthnError::Malformed)?;
+    let att_stmt = att_stmt.ok_or(WebAuthnError::Malformed)?;
     let parsed = parse_auth_data(&auth_data, challenge.rp_id.as_str())?;
     if !parsed.up {
         return Err(WebAuthnError::InvalidRegistration);
     }
-    let attested = parsed.attested.ok_or(WebAuthnError::NoCredentialData)?;
+    let attested = parsed
+        .attested
+        .as_ref()
+        .ok_or(WebAuthnError::NoCredentialData)?;
     let cose = CoseKey::from_cbor(&attested.public_key)?;
+    let client_data_hash = Sha256::digest(&client_data);
+    match fmt.as_str() {
+        "none" => {}
+        "packed" => verify_packed_attestation(att_stmt, &auth_data, &client_data_hash, &cose)?,
+        "tpm" => verify_tpm_attestation(att_stmt, &auth_data, &client_data_hash, &cose)?,
+        _ => return Err(WebAuthnError::UnsupportedAttestation),
+    }
     let public_key = cose.to_erlang_term();
     let aaguid = if attested.aaguid.iter().all(|b| *b == 0) {
         None
@@ -253,6 +259,384 @@ pub fn verify_registration(
         aaguid,
         transports,
     })
+}
+
+fn text_entries(map: &[(Cbor, Cbor)]) -> Result<BTreeMap<&str, &Cbor>, WebAuthnError> {
+    let mut entries = BTreeMap::new();
+    for (key, value) in map {
+        let key = key.as_text().ok_or(WebAuthnError::Malformed)?;
+        entries.insert(key, value);
+    }
+    Ok(entries)
+}
+
+fn byte_array(value: &Cbor) -> Result<Vec<Vec<u8>>, WebAuthnError> {
+    let Cbor::Array(items) = value else {
+        return Err(WebAuthnError::Malformed);
+    };
+    items
+        .iter()
+        .map(|item| {
+            item.as_bytes()
+                .map(<[u8]>::to_vec)
+                .ok_or(WebAuthnError::Malformed)
+        })
+        .collect()
+}
+
+fn verify_attestation_signature(
+    key: &CoseKey,
+    auth_data: &[u8],
+    client_data_hash: &[u8],
+    signature: &[u8],
+) -> Result<(), WebAuthnError> {
+    let mut signed = Vec::with_capacity(auth_data.len() + client_data_hash.len());
+    signed.extend_from_slice(auth_data);
+    signed.extend_from_slice(client_data_hash);
+    key.verify(&signed, signature)
+        .map_err(|_| WebAuthnError::InvalidRegistration)
+}
+
+fn verify_packed_attestation(
+    map: &[(Cbor, Cbor)],
+    auth_data: &[u8],
+    client_data_hash: &[u8],
+    credential: &CoseKey,
+) -> Result<(), WebAuthnError> {
+    let entries = text_entries(map)?;
+    let alg = entries
+        .get("alg")
+        .and_then(|value| value.as_int())
+        .ok_or(WebAuthnError::Malformed)?;
+    let sig = entries
+        .get("sig")
+        .and_then(|value| value.as_bytes())
+        .ok_or(WebAuthnError::Malformed)?;
+    if let Some(x5c) = entries.get("x5c") {
+        if entries.len() != 3 {
+            return Err(WebAuthnError::Malformed);
+        }
+        let chain = byte_array(x5c)?;
+        let leaf = chain.first().ok_or(WebAuthnError::Malformed)?;
+        let key = certificate_key(leaf, alg)?;
+        verify_attestation_signature(&key, auth_data, client_data_hash, sig)
+    } else {
+        if entries.len() != 2 {
+            return Err(WebAuthnError::Malformed);
+        }
+        if alg != credential.alg() {
+            return Err(WebAuthnError::InvalidRegistration);
+        }
+        verify_attestation_signature(credential, auth_data, client_data_hash, sig)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum HashAlg {
+    Sha1,
+    Sha256,
+    Sha384,
+    Sha512,
+}
+
+impl HashAlg {
+    fn digest(self, data: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Sha1 => sha1::Sha1::digest(data).to_vec(),
+            Self::Sha256 => Sha256::digest(data).to_vec(),
+            Self::Sha384 => sha2::Sha384::digest(data).to_vec(),
+            Self::Sha512 => sha2::Sha512::digest(data).to_vec(),
+        }
+    }
+}
+
+fn hash_for_cose_alg(alg: i64) -> Result<HashAlg, WebAuthnError> {
+    match alg {
+        -7 | -257 => Ok(HashAlg::Sha256),
+        _ => Err(WebAuthnError::Malformed),
+    }
+}
+
+fn hash_for_tpm_name_alg(alg: u16) -> Result<HashAlg, WebAuthnError> {
+    match alg {
+        0x0004 => Ok(HashAlg::Sha1),
+        0x000B => Ok(HashAlg::Sha256),
+        0x000C => Ok(HashAlg::Sha384),
+        0x000D => Ok(HashAlg::Sha512),
+        _ => Err(WebAuthnError::Malformed),
+    }
+}
+
+struct TpmCertInfo {
+    extra_data: Vec<u8>,
+    name_alg: u16,
+    attested_name_hash: Vec<u8>,
+}
+
+enum TpmPublicKey {
+    Rsa { modulus: Vec<u8>, exponent: u32 },
+    Ecc { curve: u16, x: Vec<u8>, y: Vec<u8> },
+}
+
+struct TpmPubArea {
+    key: TpmPublicKey,
+}
+
+struct TpmReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> TpmReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    fn take(&mut self, len: usize) -> Result<&'a [u8], WebAuthnError> {
+        let end = self.pos.checked_add(len).ok_or(WebAuthnError::Malformed)?;
+        let slice = self
+            .data
+            .get(self.pos..end)
+            .ok_or(WebAuthnError::Malformed)?;
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn u16(&mut self) -> Result<u16, WebAuthnError> {
+        let bytes: [u8; 2] = self
+            .take(2)?
+            .try_into()
+            .map_err(|_| WebAuthnError::Malformed)?;
+        Ok(u16::from_be_bytes(bytes))
+    }
+
+    fn u32(&mut self) -> Result<u32, WebAuthnError> {
+        let bytes: [u8; 4] = self
+            .take(4)?
+            .try_into()
+            .map_err(|_| WebAuthnError::Malformed)?;
+        Ok(u32::from_be_bytes(bytes))
+    }
+
+    fn finish(&self) -> Result<(), WebAuthnError> {
+        if self.pos == self.data.len() {
+            Ok(())
+        } else {
+            Err(WebAuthnError::Malformed)
+        }
+    }
+}
+
+fn parse_tpm_cert_info(data: &[u8]) -> Result<TpmCertInfo, WebAuthnError> {
+    let mut reader = TpmReader::new(data);
+    if reader.u32()? != 0xFF54_4347 || reader.u16()? != 0x8017 {
+        return Err(WebAuthnError::Malformed);
+    }
+    let signer_len = usize::from(reader.u16()?);
+    reader.take(signer_len)?;
+    let extra_len = usize::from(reader.u16()?);
+    let extra_data = reader.take(extra_len)?.to_vec();
+    reader.take(17)?;
+    reader.take(8)?;
+    let name_len = usize::from(reader.u16()?);
+    let name = reader.take(name_len)?;
+    let qualified_name_len = usize::from(reader.u16()?);
+    reader.take(qualified_name_len)?;
+    reader.finish()?;
+    if name.len() < 2 {
+        return Err(WebAuthnError::Malformed);
+    }
+    Ok(TpmCertInfo {
+        extra_data,
+        name_alg: u16::from_be_bytes([name[0], name[1]]),
+        attested_name_hash: name[2..].to_vec(),
+    })
+}
+
+fn parse_tpm_pub_area(data: &[u8]) -> Result<TpmPubArea, WebAuthnError> {
+    let mut reader = TpmReader::new(data);
+    let key_type = reader.u16()?;
+    reader.u16()?;
+    reader.take(4)?;
+    let policy_len = usize::from(reader.u16()?);
+    reader.take(policy_len)?;
+    if reader.u16()? != 0x0010 {
+        return Err(WebAuthnError::Malformed);
+    }
+    match key_type {
+        0x0001 => {
+            reader.u16()?;
+            reader.u16()?;
+            let exponent = reader.u32()?;
+            let modulus_len = usize::from(reader.u16()?);
+            let modulus = reader.take(modulus_len)?.to_vec();
+            reader.finish()?;
+            Ok(TpmPubArea {
+                key: TpmPublicKey::Rsa { modulus, exponent },
+            })
+        }
+        0x0023 => {
+            reader.u16()?;
+            let curve = reader.u16()?;
+            if reader.u16()? != 0x0010 {
+                return Err(WebAuthnError::Malformed);
+            }
+            reader.u16()?;
+            let x_len = usize::from(reader.u16()?);
+            let x = reader.take(x_len)?.to_vec();
+            let y_len = usize::from(reader.u16()?);
+            let y = reader.take(y_len)?.to_vec();
+            reader.finish()?;
+            Ok(TpmPubArea {
+                key: TpmPublicKey::Ecc { curve, x, y },
+            })
+        }
+        _ => Err(WebAuthnError::Malformed),
+    }
+}
+
+fn verify_tpm_attestation(
+    map: &[(Cbor, Cbor)],
+    auth_data: &[u8],
+    client_data_hash: &[u8],
+    credential: &CoseKey,
+) -> Result<(), WebAuthnError> {
+    let entries = text_entries(map)?;
+    if entries.len() != 6 {
+        return Err(WebAuthnError::Malformed);
+    }
+    let ver = entries
+        .get("ver")
+        .and_then(|value| value.as_text())
+        .ok_or(WebAuthnError::Malformed)?;
+    if ver != "2.0" {
+        return Err(WebAuthnError::Malformed);
+    }
+    let alg = entries
+        .get("alg")
+        .and_then(|value| value.as_int())
+        .ok_or(WebAuthnError::Malformed)?;
+    let sig = entries
+        .get("sig")
+        .and_then(|value| value.as_bytes())
+        .ok_or(WebAuthnError::Malformed)?;
+    let chain = byte_array(entries.get("x5c").ok_or(WebAuthnError::Malformed)?)?;
+    let leaf = chain.first().ok_or(WebAuthnError::Malformed)?;
+    let cert_info_bytes = entries
+        .get("certInfo")
+        .and_then(|value| value.as_bytes())
+        .ok_or(WebAuthnError::Malformed)?;
+    let pub_area_bytes = entries
+        .get("pubArea")
+        .and_then(|value| value.as_bytes())
+        .ok_or(WebAuthnError::Malformed)?;
+    let cert_info = parse_tpm_cert_info(cert_info_bytes)?;
+    let pub_area = parse_tpm_pub_area(pub_area_bytes)?;
+    verify_tpm_public_key(&pub_area.key, credential)?;
+    let mut signed = Vec::with_capacity(auth_data.len() + client_data_hash.len());
+    signed.extend_from_slice(auth_data);
+    signed.extend_from_slice(client_data_hash);
+    if cert_info.extra_data != hash_for_cose_alg(alg)?.digest(&signed) {
+        return Err(WebAuthnError::InvalidRegistration);
+    }
+    if cert_info.attested_name_hash
+        != hash_for_tpm_name_alg(cert_info.name_alg)?.digest(pub_area_bytes)
+    {
+        return Err(WebAuthnError::InvalidRegistration);
+    }
+    let key = certificate_key(leaf, alg)?;
+    key.verify(cert_info_bytes, sig)
+        .map_err(|_| WebAuthnError::InvalidRegistration)
+}
+
+fn verify_tpm_public_key(
+    pub_area: &TpmPublicKey,
+    credential: &CoseKey,
+) -> Result<(), WebAuthnError> {
+    match (pub_area, credential) {
+        (TpmPublicKey::Ecc { curve, x, y }, CoseKey::Ec2 { x: cx, y: cy, .. }) => {
+            if *curve != 0x0003 {
+                return Err(WebAuthnError::Malformed);
+            }
+            if x != cx || y != cy {
+                return Err(WebAuthnError::InvalidRegistration);
+            }
+            Ok(())
+        }
+        (TpmPublicKey::Rsa { modulus, exponent }, CoseKey::Rsa { n, e, .. }) => {
+            if trim_leading_zeros(modulus) != trim_leading_zeros(n) {
+                return Err(WebAuthnError::InvalidRegistration);
+            }
+            let expected = u64::from(if *exponent == 0 { 65537 } else { *exponent });
+            if expected != bytes_to_u64(e)? {
+                return Err(WebAuthnError::InvalidRegistration);
+            }
+            Ok(())
+        }
+        _ => Err(WebAuthnError::InvalidRegistration),
+    }
+}
+
+fn bytes_to_u64(bytes: &[u8]) -> Result<u64, WebAuthnError> {
+    if bytes.len() > 8 {
+        return Err(WebAuthnError::Malformed);
+    }
+    let mut value = 0u64;
+    for byte in bytes {
+        value = (value << 8) | u64::from(*byte);
+    }
+    Ok(value)
+}
+
+fn trim_leading_zeros(bytes: &[u8]) -> Vec<u8> {
+    let start = bytes
+        .iter()
+        .position(|byte| *byte != 0)
+        .unwrap_or(bytes.len());
+    bytes[start..].to_vec()
+}
+
+fn certificate_key(der: &[u8], alg: i64) -> Result<CoseKey, WebAuthnError> {
+    let (_, cert) =
+        x509_parser::parse_x509_certificate(der).map_err(|_| WebAuthnError::Malformed)?;
+    let spki = cert.public_key();
+    let oid = spki.algorithm.oid();
+    if *oid == OID_KEY_TYPE_EC_PUBLIC_KEY {
+        if alg != -7 {
+            return Err(WebAuthnError::Malformed);
+        }
+        let curve = spki
+            .algorithm
+            .parameters()
+            .and_then(|parameters| parameters.as_oid().ok())
+            .ok_or(WebAuthnError::Malformed)?;
+        if curve != OID_EC_P256 {
+            return Err(WebAuthnError::Malformed);
+        }
+        let bytes = spki.subject_public_key.data.as_ref();
+        if bytes.len() != 65 || bytes[0] != 4 {
+            return Err(WebAuthnError::Malformed);
+        }
+        Ok(CoseKey::Ec2 {
+            alg,
+            x: bytes[1..33].to_vec(),
+            y: bytes[33..65].to_vec(),
+        })
+    } else if *oid == OID_PKCS1_RSAENCRYPTION {
+        if alg != -257 {
+            return Err(WebAuthnError::Malformed);
+        }
+        match spki.parsed().map_err(|_| WebAuthnError::Malformed)? {
+            x509_parser::public_key::PublicKey::RSA(rsa) => Ok(CoseKey::Rsa {
+                alg,
+                n: trim_leading_zeros(rsa.modulus),
+                e: trim_leading_zeros(rsa.exponent),
+            }),
+            _ => Err(WebAuthnError::Malformed),
+        }
+    } else {
+        Err(WebAuthnError::Malformed)
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -465,6 +849,12 @@ impl CoseKey {
                 Ok(Self::Rsa { alg, n, e })
             }
             _ => Err(WebAuthnError::Malformed),
+        }
+    }
+
+    fn alg(&self) -> i64 {
+        match self {
+            Self::Ec2 { alg, .. } | Self::Rsa { alg, .. } => *alg,
         }
     }
 
