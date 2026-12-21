@@ -50,6 +50,7 @@ impl Feature for VpnFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        status::publish_on(ctx.events.clone());
         services.insert::<dyn mydia_system::hooks::VpnHealthSource>(Arc::new(health::VpnHealth))?;
         services.insert(Arc::new(VpnService::new(ctx.config.clone())))
     }

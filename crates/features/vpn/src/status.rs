@@ -6,6 +6,8 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use chrono::{DateTime, Utc};
 
 use crate::config::{VpnConfig, VpnWarning};
+use mydia_events::EventBus;
+use mydia_events::vpn::VpnStatusChanged;
 use mydia_net::vpn;
 
 /// The identity of the VPN's network namespace (`(major, minor, inode)`).
@@ -99,9 +101,30 @@ pub struct StatusSnapshot {
 }
 
 static STATUS: OnceLock<Mutex<StatusSnapshot>> = OnceLock::new();
+static EVENTS: OnceLock<EventBus> = OnceLock::new();
 
 fn status_lock() -> &'static Mutex<StatusSnapshot> {
     STATUS.get_or_init(|| Mutex::new(StatusSnapshot::default()))
+}
+
+/// Publishes [`VpnStatusChanged`] on `events` whenever the status changes.
+pub fn publish_on(events: EventBus) {
+    let _ = EVENTS.set(events);
+}
+
+fn notify_status_changed() {
+    if let Some(events) = EVENTS.get() {
+        events.publish(VpnStatusChanged);
+    }
+}
+
+fn replace_status(parts: StatusSnapshot) -> bool {
+    let mut guard = status_lock().lock().unwrap_or_else(PoisonError::into_inner);
+    if *guard == parts {
+        return false;
+    }
+    *guard = parts;
+    true
 }
 
 /// The current status.
@@ -114,21 +137,33 @@ pub fn current() -> StatusSnapshot {
 
 /// Replaces the status fields (`Status.merge/2`).
 pub fn merge(parts: StatusSnapshot) {
-    let mut guard = status_lock().lock().unwrap_or_else(PoisonError::into_inner);
-    *guard = parts;
+    if replace_status(parts) {
+        notify_status_changed();
+    }
 }
 
 /// Sets the warnings carried on the status.
 pub fn set_warnings(warnings: Vec<VpnWarning>) {
-    let mut guard = status_lock().lock().unwrap_or_else(PoisonError::into_inner);
-    guard.warnings = warnings;
+    let changed = {
+        let mut guard = status_lock().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.warnings == warnings {
+            false
+        } else {
+            guard.warnings = warnings;
+            true
+        }
+    };
+    if changed {
+        notify_status_changed();
+    }
 }
 
 /// Clears the status (tests and shutdown).
 #[doc(hidden)]
 pub fn reset() {
-    let mut guard = status_lock().lock().unwrap_or_else(PoisonError::into_inner);
-    *guard = StatusSnapshot::default();
+    if replace_status(StatusSnapshot::default()) {
+        notify_status_changed();
+    }
 }
 
 impl StatusSnapshot {
@@ -350,7 +385,7 @@ pub fn publish_tunnel(vpn: VpnState, leak: LeakStatus) {
 
 /// Publishes a complete snapshot to the status store and `mydia-net`.
 pub fn publish(status: &StatusSnapshot) {
-    merge(status.clone());
+    let changed = replace_status(status.clone());
     let ready = status.proxy_ready();
     vpn::put_proxy_ready(ready);
     vpn::put_blocking_message(
@@ -358,6 +393,9 @@ pub fn publish(status: &StatusSnapshot) {
             proxy_unavailable_message(status.proxy_blocking_reason().as_ref(), Some(status))
         }),
     );
+    if changed {
+        notify_status_changed();
+    }
 }
 
 /// The config warnings are shown on the admin panel even while the VPN is off.
@@ -512,6 +550,50 @@ mod tests {
             proxy_unavailable_message(None, None),
             "Built-in VPN is not connected"
         );
+    }
+
+    #[test]
+    fn a_status_change_is_published_for_other_slices() {
+        vpn::reset();
+        reset();
+        let bus = EventBus::new(16);
+        publish_on(bus.clone());
+        let mut changes = bus.subscribe::<VpnStatusChanged>();
+
+        let down = StatusSnapshot {
+            vpn: VpnState::Down(Reason::new("vpn_down")),
+            port: None,
+            leak: LeakStatus::default(),
+            warnings: Vec::new(),
+        };
+        publish(&down);
+        assert!(matches!(changes.try_recv(), Ok(VpnStatusChanged)));
+        publish(&down);
+        assert!(matches!(
+            changes.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+
+        let warnings = vec![VpnWarning::MovedConfigKey {
+            old: "torrent_provider".to_owned(),
+            new: "provider".to_owned(),
+        }];
+        set_warnings(warnings.clone());
+        assert!(matches!(changes.try_recv(), Ok(VpnStatusChanged)));
+        set_warnings(warnings);
+        assert!(matches!(
+            changes.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+
+        reset();
+        assert!(matches!(changes.try_recv(), Ok(VpnStatusChanged)));
+        reset();
+        assert!(matches!(
+            changes.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+        vpn::reset();
     }
 
     #[test]
