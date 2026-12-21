@@ -63,7 +63,13 @@ pub fn parse_results(
         },
         None => detect_format(trimmed),
     };
-    let plan = CompiledPlan::compile(definition, ctx);
+    let plan = CompiledPlan::compile(definition, ctx).map_err(|message| {
+        // Elixir's `CardigannResultParser.compile/3` rescue: a definition
+        // whose plan cannot be compiled is a search failure, not a crash.
+        let message = format!("Failed to compile the {indexer_name} definition: {message}");
+        tracing::error!("{message}");
+        IndexerError::search_failed(message)
+    })?;
     let rows = match format {
         Format::Html => extract_html_rows(&plan, body, ctx, indexer_name)?,
         Format::Json => extract_json_rows(&plan, body, ctx)?,
@@ -245,7 +251,18 @@ struct CompiledPlan {
 }
 
 impl CompiledPlan {
-    fn compile(definition: &ParsedDefinition, ctx: &TemplateContext) -> Self {
+    /// `Result.Plan.compile/3`. `Err` is the message of the exception
+    /// Elixir's plan raises on a field it cannot render to strings
+    /// (`FieldSpec::compile_error`), for the first such field by name.
+    fn compile(definition: &ParsedDefinition, ctx: &TemplateContext) -> Result<Self, String> {
+        if let Some(message) = definition
+            .search
+            .fields
+            .values()
+            .find_map(|field| field.compile_error.clone())
+        {
+            return Err(message);
+        }
         let rows = &definition.search.rows;
         let compiled_rows = CompiledRows {
             selector: render_static(&rows.selector, ctx),
@@ -277,12 +294,12 @@ impl CompiledPlan {
         text_fields.sort_by(|left, right| left.name.cmp(&right.name));
         let selector_fields = order_fields(selector_fields, selector_templates);
         let text_fields = order_fields(text_fields, |field| field.text.clone().unwrap_or_default());
-        Self {
+        Ok(Self {
             rows: compiled_rows,
             selector_fields,
             text_fields,
             andmatch,
-        }
+        })
     }
 
     fn declared_selectors(&self) -> Vec<String> {

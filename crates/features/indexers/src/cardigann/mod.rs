@@ -66,6 +66,12 @@ pub struct FieldSpec {
     pub text: Option<String>,
     pub optional: bool,
     pub default: Option<String>,
+    /// Why Elixir's `Result.Plan.compile` raises on this field: a `remove`
+    /// entry or `case` key/value its `to_string/1` cannot convert (a map, or
+    /// a list that is not chardata). The result parser turns it into a
+    /// `search_failed` once a non-empty response is parsed, as Elixir's
+    /// `CardigannResultParser.compile/3` rescue does.
+    pub compile_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -188,6 +194,114 @@ pub fn value_to_string(value: &Yaml) -> String {
             .unwrap_or_default()
             .trim()
             .to_owned(),
+    }
+}
+
+/// Elixir's `to_string/1` on a decoded YAML value: scalars convert, a list
+/// converts as chardata (strings, code points and nested such lists), and a
+/// map or any other list raises. `Err` carries the exception's message.
+pub(crate) fn elixir_to_string(value: &Yaml) -> Result<String, String> {
+    match value {
+        Yaml::Mapping(_) => Err(format!(
+            "protocol String.Chars not implemented for type Map\n\nGot value:\n\n    {}\n",
+            inspect_yaml(value)
+        )),
+        Yaml::Sequence(_) => {
+            let mut out = String::new();
+            chardata(value, &mut out).map_err(|error| match error {
+                Chardata::InvalidCodePoint(n) => format!("invalid code point {n}"),
+                Chardata::NotChardata => format!(
+                    "cannot convert the given list to a string.\n\n\
+                     To be converted to a string, a list must either be empty or only\n\
+                     contain the following elements:\n\n  \
+                     * strings\n  \
+                     * integers representing Unicode code points\n  \
+                     * a list containing one of these three elements\n\n\
+                     Please check the given list or call inspect/1 to get the list \
+                     representation, got:\n\n{}\n",
+                    inspect_yaml(value)
+                ),
+            })?;
+            Ok(out)
+        }
+        Yaml::Tagged(tagged) => elixir_to_string(&tagged.value),
+        other => Ok(value_to_string(other)),
+    }
+}
+
+enum Chardata {
+    InvalidCodePoint(i128),
+    NotChardata,
+}
+
+fn chardata(value: &Yaml, out: &mut String) -> Result<(), Chardata> {
+    match value {
+        Yaml::Sequence(items) => items.iter().try_for_each(|item| chardata(item, out)),
+        Yaml::String(s) => {
+            out.push_str(s);
+            Ok(())
+        }
+        Yaml::Number(n) => {
+            let Some(code) = n
+                .as_i64()
+                .map(i128::from)
+                .or_else(|| n.as_u64().map(i128::from))
+            else {
+                return Err(Chardata::NotChardata);
+            };
+            let c = u32::try_from(code)
+                .ok()
+                .and_then(char::from_u32)
+                .ok_or(Chardata::InvalidCodePoint(code))?;
+            out.push(c);
+            Ok(())
+        }
+        _ => Err(Chardata::NotChardata),
+    }
+}
+
+// SIMPLIFIED(integration:indexer:cardigann): an approximation of Elixir's
+// `inspect/1` for the compile-error message: no line wrapping of long values
+// and Rust's float formatting; a full port needs Inspect.Algebra's layout.
+fn inspect_yaml(value: &Yaml) -> String {
+    match value {
+        Yaml::Null => "nil".to_owned(),
+        Yaml::Bool(b) => b.to_string(),
+        Yaml::Number(_) => value_to_string(value),
+        Yaml::String(s) => {
+            let mut out = String::from("\"");
+            let mut chars = s.chars().peekable();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    '#' if chars.peek() == Some(&'{') => out.push_str("\\#"),
+                    other => out.push(other),
+                }
+            }
+            out.push('"');
+            out
+        }
+        Yaml::Sequence(items) => {
+            let items: Vec<String> = items.iter().map(inspect_yaml).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Yaml::Mapping(map) => {
+            let mut entries: Vec<(String, String)> = map
+                .iter()
+                .map(|(k, v)| (inspect_yaml(k), inspect_yaml(v)))
+                .collect();
+            entries.sort();
+            let entries: Vec<String> = entries
+                .into_iter()
+                .map(|(k, v)| format!("{k} => {v}"))
+                .collect();
+            format!("%{{{}}}", entries.join(", "))
+        }
+        Yaml::Tagged(tagged) => inspect_yaml(&tagged.value),
     }
 }
 
@@ -423,42 +537,61 @@ fn parse_fields(fields: &Yaml) -> Result<BTreeMap<String, FieldSpec>, String> {
                 selector: Some(selector.clone()),
                 ..FieldSpec::default()
             },
-            Yaml::Mapping(m) => {
-                let selector = yaml_string(map_get(m, "selector"));
-                let remove = match map_get(m, "remove") {
-                    Some(Yaml::Sequence(items)) => items.iter().map(value_to_string).collect(),
-                    Some(item) => vec![value_to_string(item)],
-                    None => Vec::new(),
-                };
-                let mut case = Vec::new();
-                if let Some(Yaml::Mapping(case_map)) = map_get(m, "case") {
-                    for (k, v) in case_map {
-                        case.push((value_to_string(k), value_to_string(v)));
-                    }
-                }
-                case.sort_by(|(a, _), (b, _)| (a == "*", a.clone()).cmp(&(b == "*", b.clone())));
-                let default = match map_get(m, "default") {
-                    Some(Yaml::Null) | None => None,
-                    Some(v) => Some(value_to_string(v)),
-                };
-                FieldSpec {
-                    selector,
-                    attribute: yaml_string(map_get(m, "attribute")),
-                    remove,
-                    case,
-                    filters: parse_filters(map_get(m, "filters")),
-                    text: map_get(m, "text")
-                        .filter(|v| !v.is_null())
-                        .map(value_to_string),
-                    optional: yaml_bool(map_get(m, "optional"), false),
-                    default,
-                }
-            }
+            Yaml::Mapping(m) => parse_field_map(m),
             _ => return Err(format!("Field {name} config is not a map")),
         };
         out.insert(name, spec);
     }
     Ok(out)
+}
+
+/// One `fields`/`selectors` entry given as a map (`CardigannParser`'s
+/// `normalize_selector/1` followed by `Result.Plan.compile_field/3`).
+fn parse_field_map(m: &serde_yaml::Mapping) -> FieldSpec {
+    let mut compile_error = None;
+    let mut convert = |value: &Yaml| match elixir_to_string(value) {
+        Ok(text) => text,
+        Err(message) => {
+            compile_error.get_or_insert(message);
+            value_to_string(value)
+        }
+    };
+    // `compile_remove/2`: nil stays nil, anything else is `List.wrap`ped.
+    let remove = match map_get(m, "remove") {
+        Some(Yaml::Sequence(items)) => items.iter().map(&mut convert).collect(),
+        Some(Yaml::Null) | None => Vec::new(),
+        Some(item) => vec![convert(item)],
+    };
+    // `compile_case/2` walks the map in Elixir's key order (sorted for the
+    // small maps a definition holds), converting each key, then its value.
+    let mut case = Vec::new();
+    if let Some(Yaml::Mapping(case_map)) = map_get(m, "case") {
+        let mut entries: Vec<(&Yaml, &Yaml)> = case_map.iter().collect();
+        entries.sort_by_key(|(key, _)| value_to_string(key));
+        for (k, v) in entries {
+            let key = convert(k);
+            let value = convert(v);
+            case.push((key, value));
+        }
+    }
+    case.sort_by(|(a, _), (b, _)| (a == "*", a.clone()).cmp(&(b == "*", b.clone())));
+    let default = match map_get(m, "default") {
+        Some(Yaml::Null) | None => None,
+        Some(v) => Some(value_to_string(v)),
+    };
+    FieldSpec {
+        selector: yaml_string(map_get(m, "selector")),
+        attribute: yaml_string(map_get(m, "attribute")),
+        remove,
+        case,
+        filters: parse_filters(map_get(m, "filters")),
+        text: map_get(m, "text")
+            .filter(|v| !v.is_null())
+            .map(value_to_string),
+        optional: yaml_bool(map_get(m, "optional"), false),
+        default,
+        compile_error,
+    }
 }
 
 fn parse_download_selector(value: &Yaml) -> Option<FieldSpec> {
@@ -468,37 +601,7 @@ fn parse_download_selector(value: &Yaml) -> Option<FieldSpec> {
             selector: Some(selector.clone()),
             ..FieldSpec::default()
         }),
-        Yaml::Mapping(m) => {
-            let selector = yaml_string(map_get(m, "selector"));
-            let remove = match map_get(m, "remove") {
-                Some(Yaml::Sequence(items)) => items.iter().map(value_to_string).collect(),
-                Some(item) => vec![value_to_string(item)],
-                None => Vec::new(),
-            };
-            let mut case = Vec::new();
-            if let Some(Yaml::Mapping(case_map)) = map_get(m, "case") {
-                for (k, v) in case_map {
-                    case.push((value_to_string(k), value_to_string(v)));
-                }
-            }
-            case.sort_by(|(a, _), (b, _)| (a == "*", a.clone()).cmp(&(b == "*", b.clone())));
-            let default = match map_get(m, "default") {
-                Some(Yaml::Null) | None => None,
-                Some(v) => Some(value_to_string(v)),
-            };
-            Some(FieldSpec {
-                selector,
-                attribute: yaml_string(map_get(m, "attribute")),
-                remove,
-                case,
-                filters: parse_filters(map_get(m, "filters")),
-                text: map_get(m, "text")
-                    .filter(|v| !v.is_null())
-                    .map(value_to_string),
-                optional: yaml_bool(map_get(m, "optional"), false),
-                default,
-            })
-        }
+        Yaml::Mapping(m) => Some(parse_field_map(m)),
         _ => None,
     }
 }

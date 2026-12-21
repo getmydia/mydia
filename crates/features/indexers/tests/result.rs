@@ -1365,6 +1365,80 @@ fn error_messages_name_the_indexer_or_format() {
     assert!(message.contains("tr[[["));
 }
 
+/// Elixir's `compile errors` tests: a `case` value or `remove` entry that
+/// `to_string/1` cannot convert makes `Plan.compile` raise, which the result
+/// parser reports as a `search_failed` naming the indexer, never a crash and
+/// never a silently accepted definition. An empty body is not compiled.
+#[test]
+fn non_scalar_case_values_and_remove_entries_fail_the_search() {
+    let html = "<html><body><table><tr><td>x</td></tr></table></body></html>";
+    let compile_failure = |field_yaml: &str, indexer: &str| {
+        let yaml_text = format!(
+            "id: bad\nname: {indexer}\nlinks: [\"{BASE}/\"]\ncaps:\n  modes: {{search: [q]}}\n\
+             search:\n  path: /search\n  rows: {{selector: tr}}\n  fields:\n    \
+             title: {field_yaml}\n    download: {{selector: a, attribute: href}}\n"
+        );
+        let definition = cardigann::parse_definition(&yaml_text).expect("definition parses");
+        assert!(parse(&definition, "  ").unwrap().is_empty());
+        let error = parse_with(
+            &definition,
+            html,
+            &TemplateContext::default(),
+            Some("html"),
+            indexer,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind_name(), "search_failed");
+        error.to_string()
+    };
+
+    let message = compile_failure(r#"{selector: td, case: {"*": {nested: map}}}"#, "Bad Case");
+    assert!(
+        message.contains(
+            "Failed to compile the Bad Case definition: protocol String.Chars not implemented \
+             for type Map\n\nGot value:\n\n    %{\"nested\" => \"map\"}\n"
+        ),
+        "{message}"
+    );
+
+    let message = compile_failure("{selector: td, remove: [{nested: map}]}", "Bad Remove");
+    assert!(
+        message.contains("Failed to compile the Bad Remove definition: protocol String.Chars"),
+        "{message}"
+    );
+
+    // A bare map `remove` is wrapped in a list and fails the same way; a list
+    // that is not chardata raises List.to_string's ArgumentError.
+    let message = compile_failure("{selector: td, remove: {nested: map}}", "Bare Remove");
+    assert!(
+        message.contains("Failed to compile the Bare Remove definition"),
+        "{message}"
+    );
+    let message = compile_failure(r#"{selector: td, case: {"*": [1.5]}}"#, "List Case");
+    assert!(
+        message.contains("cannot convert the given list to a string.") && message.contains("[1.5]"),
+        "{message}"
+    );
+
+    // Chardata lists convert as Elixir's to_string/1 does, so they compile.
+    let yaml_text = format!(
+        "id: ok\nname: Fine\nlinks: [\"{BASE}/\"]\ncaps:\n  modes: {{search: [q]}}\n\
+         search:\n  path: /search\n  rows: {{selector: tr}}\n  fields:\n    \
+         title: {{selector: td, case: {{\"*\": [Light, house]}}}}\n    \
+         download: {{text: \"{BASE}/x.torrent\"}}\n    size: {{text: 1 GB}}\n    \
+         seeders: {{text: 1}}\n"
+    );
+    let definition = cardigann::parse_definition(&yaml_text).expect("definition parses");
+    assert_eq!(
+        definition.search.fields["title"].case,
+        vec![("*".to_owned(), "Lighthouse".to_owned())]
+    );
+    assert_eq!(
+        titles(&parse(&definition, html).unwrap()),
+        vec!["Lighthouse"]
+    );
+}
+
 fn fixture_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
