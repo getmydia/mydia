@@ -15,7 +15,7 @@ use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::{DbUuid, UtcSeconds};
-use mydia_db::{Backend, Db};
+use mydia_db::{Backend, Db, DbError};
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_events::{Audience, EventBus};
 use mydia_system::entities::events;
@@ -660,5 +660,122 @@ async fn errors_category_filters_severity() {
         assert_eq!(ids(ActivityCategory::Downloads).await, [stalled, failed]);
         assert_eq!(ids(ActivityCategory::Media).await, [added]);
         assert!(ids(ActivityCategory::Requests).await.is_empty());
+    }
+}
+
+/// `System::record_activity_in` stores a row on the caller's transaction: it
+/// commits and rolls back with it, encodes like the recorder, and refuses an
+/// invalid record without writing anything.
+#[tokio::test]
+async fn record_activity_in_stores_row_in_the_callers_transaction() {
+    fn to_db(error: &mydia_system::SystemError) -> DbError {
+        DbError::Query(sea_orm::DbErr::Custom(error.to_string()))
+    }
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db().clone();
+        let now = Utc.with_ymd_and_hms(2026, 8, 18, 21, 1, 36).unwrap()
+            + chrono::Duration::milliseconds(789);
+        let system = System::new(db.clone(), Arc::new(FixedClock::new(now)));
+        let rec = record("media_item.updated");
+        let count = || async { events::Entity::find().count(db.conn()).await.unwrap() };
+
+        // Invalid record: rejected, nothing written.
+        let mut bad = rec.clone();
+        bad.kind = "media_item.exploded".to_owned();
+        let sys = system.clone();
+        db.write_txn(move |txn| {
+            Box::pin(async move {
+                let result = sys.record_activity_in(txn, &bad).await;
+                assert!(
+                    matches!(result, Err(mydia_system::SystemError::Invalid(_))),
+                    "{backend:?}: {result:?}"
+                );
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(count().await, 0, "{backend:?}");
+
+        // Rolled back with the transaction.
+        let sys = system.clone();
+        let rec_txn = rec.clone();
+        let rolled = db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let view = sys
+                        .record_activity_in(txn, &rec_txn)
+                        .await
+                        .map_err(|e| to_db(&e))?;
+                    assert_eq!(view.kind, "media_item.updated");
+                    Err::<(), DbError>(DbError::Query(sea_orm::DbErr::Custom(
+                        "forced rollback".to_owned(),
+                    )))
+                })
+            })
+            .await;
+        assert!(rolled.is_err(), "{backend:?}");
+        assert_eq!(count().await, 0, "{backend:?}");
+
+        // Committed with the transaction, with the recorder's encoding.
+        let sys = system.clone();
+        let rec_txn = rec.clone();
+        let view = db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    sys.record_activity_in(txn, &rec_txn)
+                        .await
+                        .map_err(|e| to_db(&e))
+                })
+            })
+            .await
+            .unwrap();
+        let row = events::Entity::find()
+            .one(db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let expected_meta = rec.metadata.to_string();
+        assert_eq!(row.id, DbUuid(view.id), "{backend:?}");
+        assert_eq!(row.category, "media", "{backend:?}");
+        assert_eq!(row.r#type, "media_item.updated", "{backend:?}");
+        assert_eq!(row.actor_type.as_deref(), Some("user"), "{backend:?}");
+        assert_eq!(
+            row.actor_id.as_deref(),
+            Some("8d2b3c1e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            row.resource_type.as_deref(),
+            Some("media_item"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            row.resource_id,
+            Some(DbUuid(
+                Uuid::parse_str("b0f2d6e3-12c0-4d6a-8a51-0c6a1c1d2e3f").unwrap()
+            )),
+            "{backend:?}"
+        );
+        assert_eq!(row.severity, "info", "{backend:?}");
+        assert_eq!(row.metadata.as_deref(), Some(expected_meta.as_str()));
+        assert!(
+            !expected_meta.contains(": "),
+            "compact JSON: {expected_meta}"
+        );
+        assert_eq!(
+            row.inserted_at.get(),
+            UtcSeconds::new(now).get(),
+            "{backend:?}"
+        );
+        assert_eq!(view.kind, "media_item.updated", "{backend:?}");
+        assert_eq!(view.actor_label, "User", "{backend:?}");
+        assert_eq!(
+            view.inserted_at,
+            now - chrono::Duration::milliseconds(789),
+            "{backend:?}"
+        );
+        assert_eq!(view.metadata["title"], "Dune", "{backend:?}");
     }
 }

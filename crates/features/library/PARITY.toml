@@ -2771,12 +2771,13 @@ notes = "Queue default, max_attempts 10, infinite unique on download_id over sus
 
 [[entry]]
 id = "job:Mydia.Jobs.MonitoringRepair"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-library::integration::repair_jobs::monitoring_repair_restores_disabled_items_skips_reenabled_and_batches",
     "mydia-library::integration::repair_jobs::monitoring_repair_recheck_skips_a_reenable_written_after_selection",
+    "mydia-library::integration::repair_jobs::monitoring_repair_rolls_back_the_update_when_the_event_write_fails",
 ]
-notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching, 5s reschedule and a latest-decision recheck inside the same write transaction as the update (row locked on Postgres) so a concurrent operator re-enable is never overwritten. SIMPLIFIED: publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching, 5s reschedule and a latest-decision recheck inside the same write transaction as the update (row locked on Postgres) so a concurrent operator re-enable is never overwritten. The `media_item.monitoring_changed` event row is written through `System::record_activity_in` in that same write transaction and published as `ActivityCreated` once it commits, so the update and its event commit or roll back together."
 
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"

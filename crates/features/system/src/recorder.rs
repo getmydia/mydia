@@ -19,7 +19,6 @@ use std::time::Duration;
 
 use mydia_core::clock::Clock;
 use mydia_db::Db;
-use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_events::activity::ActivityRecord;
 use sea_orm::{EntityTrait as _, IntoActiveModel as _};
@@ -28,9 +27,8 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
-use uuid::Uuid;
 
-use crate::activity::{ActivityCreated, ActivityView, validate};
+use crate::activity::{ActivityCreated, ActivityView, row_for};
 use crate::entities::events;
 
 /// Rows per insert (`@max_batch`).
@@ -246,28 +244,13 @@ async fn write(shared: Arc<Shared>, db: Db, events: EventBus) {
 /// The row for a valid record, stamped now (whole seconds); `None` (logged)
 /// for an invalid one.
 fn build(record: &ActivityRecord, clock: &dyn Clock) -> Option<events::Model> {
-    if let Err(error) = validate(record) {
-        tracing::error!(kind = %record.kind, %error, "Failed to create event asynchronously");
-        return None;
+    match row_for(record, clock.now()) {
+        Ok(row) => Some(row),
+        Err(error) => {
+            tracing::error!(kind = %record.kind, %error, "Failed to create event asynchronously");
+            None
+        }
     }
-    let blank_to_none = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
-    let metadata = if record.metadata.is_null() {
-        "{}".to_owned()
-    } else {
-        record.metadata.to_string()
-    };
-    Some(events::Model {
-        id: DbUuid(Uuid::new_v4()),
-        category: record.category.clone(),
-        r#type: record.kind.clone(),
-        actor_type: blank_to_none(&record.actor_type),
-        actor_id: blank_to_none(&record.actor_id),
-        resource_type: blank_to_none(&record.resource_type),
-        resource_id: record.resource_id.map(DbUuid),
-        severity: record.severity.as_str().to_owned(),
-        metadata: Some(metadata),
-        inserted_at: UtcSeconds::new(clock.now()),
-    })
 }
 
 async fn flush(db: &Db, events: &EventBus, batch: Vec<events::Model>) {
@@ -293,6 +276,9 @@ async fn flush(db: &Db, events: &EventBus, batch: Vec<events::Model>) {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "test code")]
+
+    use mydia_db::types::{DbUuid, UtcSeconds};
+    use uuid::Uuid;
 
     use super::*;
 

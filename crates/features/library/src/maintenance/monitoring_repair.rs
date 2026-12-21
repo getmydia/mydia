@@ -10,7 +10,7 @@ use mydia_http::AppState;
 use mydia_jobs::{
     Job, JobState, Jobs, Outcome, Unique, UniqueField, UniqueStates, Worker, WorkerDef,
 };
-use mydia_system::{ResourceDecision, System};
+use mydia_system::{ActivityCreated, ResourceDecision, System};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait as _, EntityTrait as _,
     IntoActiveModel as _, QueryFilter as _, QueryOrder as _, Set,
@@ -197,34 +197,37 @@ pub async fn repair_one(lib: &Library, id: Uuid) -> Result<RepairOneOutcome, Str
                 active.monitored = Set(Some(false));
                 active.updated_at = Set(UtcSeconds::new(now));
                 let saved = active.update(txn).await?;
-                Ok(Some(saved))
+                let system = System::new(lib_for_txn.db.clone(), lib_for_txn.clock.clone());
+                let event = system
+                    .record_activity_in(
+                        txn,
+                        &ActivityRecord {
+                            category: "media".into(),
+                            kind: "media_item.monitoring_changed".into(),
+                            actor_type: Some("job".into()),
+                            actor_id: Some("monitoring_repair".into()),
+                            resource_type: Some("media_item".into()),
+                            resource_id: Some(saved.id.0),
+                            severity: Severity::Info,
+                            metadata: json!({
+                                "title": saved.title.as_str(),
+                                "media_type": saved.r#type.as_str(),
+                                "monitored": false,
+                            }),
+                        },
+                    )
+                    .await
+                    .map_err(|e| mydia_db::DbError::Query(sea_orm::DbErr::Custom(e.to_string())))?;
+                Ok(Some(event))
             })
         })
         .await
         .map_err(|e| e.to_string())?;
 
-    let Some(saved) = updated_item else {
+    let Some(event) = updated_item else {
         return Ok(RepairOneOutcome::Skipped);
     };
-
-    // SIMPLIFIED(job:Mydia.Jobs.MonitoringRepair): Elixir writes the
-    // `media_item.monitoring_changed` event synchronously inside the same
-    // `Repo.transaction` as the update; `mydia_events` publishes via
-    // `EventBus` asynchronously after commit so `system` remains decoupled.
-    lib.events.publish(ActivityRecord {
-        category: "media".into(),
-        kind: "media_item.monitoring_changed".into(),
-        actor_type: Some("job".into()),
-        actor_id: Some("monitoring_repair".into()),
-        resource_type: Some("media_item".into()),
-        resource_id: Some(saved.id.0),
-        severity: Severity::Info,
-        metadata: json!({
-            "title": saved.title,
-            "media_type": saved.r#type,
-            "monitored": false,
-        }),
-    });
+    lib.events.publish(ActivityCreated { event });
 
     Ok(RepairOneOutcome::Updated)
 }

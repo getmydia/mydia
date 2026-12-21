@@ -6,11 +6,12 @@
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone as _, Utc};
 use chrono_tz::Tz;
 use mydia_core::auth::Principal;
-use mydia_db::types::UtcSeconds;
+use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::ActivityRecord;
 use mydia_events::{Audience, Event};
 use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    IntoActiveModel as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -133,6 +134,33 @@ pub fn validate(record: &ActivityRecord) -> Result<(), String> {
         return Err("metadata: is invalid".to_owned());
     }
     Ok(())
+}
+
+/// The `events` row for a valid record, stamped `now` (whole seconds); `Err`
+/// is the changeset message from [`validate`].
+pub(crate) fn row_for(
+    record: &ActivityRecord,
+    now: DateTime<Utc>,
+) -> Result<events::Model, String> {
+    validate(record)?;
+    let blank_to_none = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
+    let metadata = if record.metadata.is_null() {
+        "{}".to_owned()
+    } else {
+        record.metadata.to_string()
+    };
+    Ok(events::Model {
+        id: DbUuid(Uuid::new_v4()),
+        category: record.category.clone(),
+        r#type: record.kind.clone(),
+        actor_type: blank_to_none(&record.actor_type),
+        actor_id: blank_to_none(&record.actor_id),
+        resource_type: blank_to_none(&record.resource_type),
+        resource_id: record.resource_id.map(DbUuid),
+        severity: record.severity.as_str().to_owned(),
+        metadata: Some(metadata),
+        inserted_at: UtcSeconds::new(now),
+    })
 }
 
 /// One stored activity entry. The SPA renders the title and icon from
@@ -400,6 +428,23 @@ pub struct ActivityPage {
 }
 
 impl System {
+    /// Stores one activity record as an `events` row in the caller's
+    /// transaction, as Elixir's `Events.create_event/1` does when called
+    /// inside `Repo.transaction/2`. The record is validated like
+    /// `Event.changeset/2` (an invalid one is `Invalid` and writes nothing);
+    /// the row commits or rolls back with the caller. The returned view is
+    /// what the caller publishes as [`ActivityCreated`] once the transaction
+    /// commits.
+    pub async fn record_activity_in(
+        &self,
+        txn: &DatabaseTransaction,
+        record: &ActivityRecord,
+    ) -> Result<ActivityView, SystemError> {
+        let row = row_for(record, self.clock.now()).map_err(SystemError::Invalid)?;
+        let inserted = row.into_active_model().insert(txn).await?;
+        Ok(ActivityView::from(inserted))
+    }
+
     /// One page of the activity feed `p` may read, newest first
     /// (`inserted_at desc, id desc`), without the feed-hidden types.
     pub async fn activity(
