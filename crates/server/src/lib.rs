@@ -1,5 +1,6 @@
 //! The `mydia` server: boot sequence, router assembly, embedded SPA.
 
+mod admin_channel;
 pub mod cli;
 pub mod error_tracker;
 mod features;
@@ -222,7 +223,7 @@ pub async fn run_with(
 
     let data_root = mydia_config::data_root(&opts.env);
     mydia_config::ensure_data_root(&data_root).map_err(|source| BootError::DataRoot {
-        path: data_root,
+        path: data_root.clone(),
         source,
     })?;
     let db = connect(&bootstrap.db).await?;
@@ -344,6 +345,7 @@ pub async fn run_with(
         _ => None,
     };
     let https_addr = https.as_ref().and_then(|l| l.local_addr().ok());
+    let admin_channel = admin_channel::start(&state, &data_root).await;
     log_started(
         addr,
         db_backend,
@@ -390,6 +392,9 @@ pub async fn run_with(
         engine.shutdown(JOBS_SHUTDOWN_GRACE).await;
         for feature in features.iter().rev() {
             feature.stop(&state).await;
+        }
+        if let Some(channel) = admin_channel {
+            channel.stop().await;
         }
         served
     });

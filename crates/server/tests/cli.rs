@@ -413,6 +413,136 @@ fn data_dir_flag_sets_mydia_data_dir_for_every_subcommand() {
     assert_eq!(out.trim(), "No users found.");
 }
 
+/// `mydia plugin install` reaches a running server through its authenticated
+/// local admin channel, so the installed plugin is live without a restart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugin_install_reaches_a_running_server_without_a_restart() {
+    let dir = TempDir::new().unwrap();
+    let url = db_url(&dir);
+    let data_root = dir.path().join("data");
+    let secret_base = "k".repeat(64);
+    let env: std::collections::HashMap<String, String> = [
+        ("ENABLE_REMOTE_ACCESS", "false"),
+        ("ENABLE_PLAYER", "false"),
+        ("DATABASE_URL", url.as_str()),
+        ("MYDIA_DATA_DIR", data_root.to_str().unwrap()),
+        ("PORT", "0"),
+        ("PHX_IP", "127.0.0.1"),
+        ("HTTPS_PORT", "0"),
+        (
+            "GUARDIAN_SECRET_KEY",
+            "test-guardian-secret-key-0123456789abcdef",
+        ),
+        ("SECRET_KEY_BASE", secret_base.as_str()),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let opts = mydia_config::LoadOptions {
+        config_file: dir.path().join("nonexistent-config.yml"),
+        env: env.clone(),
+    };
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = mydia_server::run(opts, async move {
+        let _ = shutdown_rx.await;
+    })
+    .await
+    .expect("the server boots");
+
+    let manifest_path = dir.path().join("manifest.json");
+    let bundled = include_str!("../../features/plugins/bundled/webhook_notifier.json");
+    std::fs::write(
+        &manifest_path,
+        bundled.replace("\"webhook-notifier\"", "\"cli-live-plugin\""),
+    )
+    .unwrap();
+    let wasm_path = dir.path().join("cli-live-plugin.wasm");
+    std::fs::write(
+        &wasm_path,
+        include_bytes!("../../features/plugins/bundled/webhook_notifier.wasm"),
+    )
+    .unwrap();
+
+    let channel_file = data_root.join("admin_channel.json");
+    assert!(
+        channel_file.is_file(),
+        "the server publishes its admin channel"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&channel_file)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "the admin channel token is private");
+    }
+
+    let run_cli = |args: &[&str]| {
+        let mut command = Command::cargo_bin("mydia").unwrap();
+        command.current_dir(dir.path()).env_clear();
+        for (key, value) in &env {
+            command.env(key, value);
+        }
+        command.args(args).assert()
+    };
+
+    // A wrong token is refused and does not fall back to an offline install.
+    let original = std::fs::read(&channel_file).unwrap();
+    let mut tampered: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    tampered["token"] = serde_json::Value::String("not-the-token".to_owned());
+    std::fs::write(&channel_file, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    let failed = run_cli(&[
+        "plugin",
+        "install",
+        wasm_path.to_str().unwrap(),
+        manifest_path.to_str().unwrap(),
+    ])
+    .failure();
+    let stderr = String::from_utf8_lossy(&failed.get_output().stderr).into_owned();
+    assert!(stderr.contains("Error:"), "{stderr}");
+    assert!(stderr.contains("invalid admin channel token"), "{stderr}");
+    assert_eq!(
+        query_one(
+            &url,
+            "SELECT slug FROM plugin_configs WHERE slug = 'cli-live-plugin'"
+        )
+        .await,
+        None,
+        "a refused channel request must not install offline"
+    );
+    std::fs::write(&channel_file, &original).unwrap();
+
+    let out = stdout(run_cli(&[
+        "plugin",
+        "install",
+        wasm_path.to_str().unwrap(),
+        manifest_path.to_str().unwrap(),
+        "--approve",
+    ]));
+    assert_eq!(out.trim(), "Installed and activated cli-live-plugin 1.2.0.");
+    let service = server
+        .services
+        .get::<mydia_plugins::PluginsService>()
+        .expect("the plugin service is registered");
+    assert!(
+        service.registry().registered("cli-live-plugin"),
+        "the installed plugin is in the running registry"
+    );
+    assert!(
+        service.runtime().is_running("cli-live-plugin"),
+        "the installed plugin is live in the running server without a restart"
+    );
+
+    let _ = shutdown_tx.send(());
+    server.handle.await.unwrap().unwrap();
+    assert!(
+        !channel_file.exists(),
+        "the server removes its admin channel file on shutdown"
+    );
+}
+
 #[tokio::test]
 async fn plugin_install_and_mydia_cli_alias() {
     let dir = TempDir::new().unwrap();

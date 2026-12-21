@@ -1140,7 +1140,7 @@ async fn install_sideload(
     Ok(Json(activation_json(outcome)))
 }
 
-fn activation_json(outcome: Activation) -> Value {
+pub fn activation_json(outcome: Activation) -> Value {
     match outcome {
         Activation::Active(plugin) => json!({
             "status": "active",
