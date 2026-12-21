@@ -17,11 +17,14 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
+use axum::extract::State;
 use axum::http::{Request, StatusCode, header};
+use axum::response::Response;
 use chrono::{DateTime, Utc};
 use common::FakeServer;
 use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
@@ -46,6 +49,8 @@ use mydia_quality::{
     QualityDirectory, QualityProfileInput, QualityProfileView, QualityService, QualityStandards,
 };
 use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio_stream::StreamExt as _;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
@@ -203,6 +208,89 @@ impl TestApp {
         (status, json)
     }
 
+    async fn call_manual_search(
+        &self,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let (status, events) = self.manual_search_events(token, body).await;
+        if status != StatusCode::OK {
+            return (status, events.into_iter().next().unwrap_or(Value::Null));
+        }
+        let response = events
+            .into_iter()
+            .rev()
+            .find(|event| event["type"] == "done")
+            .map_or(Value::Null, |event| event["response"].clone());
+        (status, response)
+    }
+
+    async fn manual_search_events(
+        &self,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Vec<Value>) {
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/indexers/search/manual");
+        if let Some(token) = token {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let body = match body {
+            Some(value) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(value.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let is_stream = res
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            == Some("application/x-ndjson");
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        if !is_stream {
+            let json = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
+            };
+            return (status, vec![json]);
+        }
+        let events = String::from_utf8_lossy(&bytes)
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        (status, events)
+    }
+
+    async fn open_manual_search(
+        &self,
+        token: &str,
+        body: Value,
+    ) -> (StatusCode, axum::body::BodyDataStream) {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/indexers/search/manual")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        (status, res.into_body().into_data_stream())
+    }
+
     async fn create_jackett(&self, base_url: &str, name: &str) {
         ConfigStore::new(self.state.db.clone(), self.state.config.clone())
             .create_indexer(IndexerConfigInput {
@@ -337,6 +425,73 @@ fn torznab_xml(items: &[(&str, &str, i64)]) -> String {
     }
     body.push_str("</channel></rss>");
     body
+}
+
+/// Reads newline-delimited JSON events from a manual-search response stream.
+struct StreamEvents {
+    stream: axum::body::BodyDataStream,
+    buffer: String,
+}
+
+impl StreamEvents {
+    fn new(stream: axum::body::BodyDataStream) -> Self {
+        Self {
+            stream,
+            buffer: String::new(),
+        }
+    }
+
+    async fn next_event(&mut self) -> Option<Value> {
+        loop {
+            if let Some(index) = self.buffer.find('\n') {
+                let line = self.buffer[..index].trim().to_owned();
+                self.buffer.drain(..=index);
+                if !line.is_empty() {
+                    return Some(serde_json::from_str(&line).unwrap());
+                }
+                continue;
+            }
+            let chunk = self.stream.next().await?;
+            self.buffer
+                .push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+        }
+    }
+}
+
+/// A Jackett-compatible indexer server that holds every answer until the test
+/// releases its gate.
+async fn gated_indexer_server(released: watch::Receiver<bool>) -> FakeServer {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let router = Router::new()
+        .fallback(gated_indexer_response)
+        .with_state(released);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    FakeServer {
+        base: format!("http://{addr}"),
+        requests: Arc::new(Mutex::new(Vec::new())),
+        addr,
+    }
+}
+
+async fn gated_indexer_response(State(mut released): State<watch::Receiver<bool>>) -> Response {
+    loop {
+        let open = *released.borrow();
+        if open || released.changed().await.is_err() {
+            break;
+        }
+    }
+    Response::builder()
+        .status(200)
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(Body::from(torznab_xml(&[(
+            "Slow Release 1999 1080p WEB-DL x264",
+            "slow",
+            10,
+        )])))
+        .unwrap()
 }
 
 struct FakeManual {
@@ -551,9 +706,7 @@ async fn manual_search_ranks_with_profile_limits_and_identity_kept_and_reports_c
         .await;
 
         let (status, body) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"media_item_id": movie_id, "min_seeders": 0})),
             )
@@ -667,9 +820,7 @@ async fn manual_search_season_and_episode_contexts_and_existing_files() {
         // Season search: existing_files is the season summary, and the target
         // carries the season number for season-pack duplicate scoping.
         let (status, body) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({
                     "media_item_id": show_id,
@@ -694,12 +845,7 @@ async fn manual_search_season_and_episode_contexts_and_existing_files() {
 
         // Episode search: resolves the episode's show and derives the query.
         let (status, body) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
-                Some("user-token"),
-                Some(json!({"episode_id": ep1})),
-            )
+            .call_manual_search(Some("user-token"), Some(json!({"episode_id": ep1})))
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["query"], "Test Show S01E01");
@@ -742,12 +888,7 @@ async fn manual_search_degrades_context_on_hook_error_and_validates_requests() {
         // A failed context hook leaves blocking_downloads empty and the rows
         // without prior attempts instead of failing the search.
         let (status, body) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
-                Some("user-token"),
-                Some(json!({"query": "Matrix"})),
-            )
+            .call_manual_search(Some("user-token"), Some(json!({"query": "Matrix"})))
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["blocking_downloads"], json!([]));
@@ -756,41 +897,27 @@ async fn manual_search_degrades_context_on_hook_error_and_validates_requests() {
 
         // Anonymous search is rejected.
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
-                None,
-                Some(json!({"query": "Matrix"})),
-            )
+            .call_manual_search(None, Some(json!({"query": "Matrix"})))
             .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
         // No context and no query is a validation error.
         let (status, body) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
-                Some("user-token"),
-                Some(json!({})),
-            )
+            .call_manual_search(Some("user-token"), Some(json!({})))
             .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert_eq!(body["error"]["code"], "invalid");
 
         // A season number without a media item, and a negative season.
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"query": "Test", "season_number": 1})),
             )
             .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"query": "Test", "season_number": -1})),
             )
@@ -799,18 +926,14 @@ async fn manual_search_degrades_context_on_hook_error_and_validates_requests() {
 
         // Missing media item and episode are 404.
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"media_item_id": Uuid::new_v4()})),
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"episode_id": Uuid::new_v4()})),
             )
@@ -821,14 +944,95 @@ async fn manual_search_degrades_context_on_hook_error_and_validates_requests() {
         let movie_id = Uuid::new_v4();
         insert_media_item(&app.state.db, movie_id, "movie", "The Matrix", 1999, None).await;
         let (status, _) = app
-            .call(
-                "POST",
-                "/api/v1/indexers/search/manual",
+            .call_manual_search(
                 Some("user-token"),
                 Some(json!({"media_item_id": movie_id, "season_number": 1})),
             )
             .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
+async fn manual_search_streams_progress_and_reports_the_fast_indexer_first() {
+    for backend in backends() {
+        let (release_tx, release_rx) = watch::channel(false);
+        let slow = gated_indexer_server(release_rx).await;
+        let fast = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Fast Release 1999 1080p WEB-DL x264", "fast", 80)]),
+            )
+        }))
+        .await;
+        let app = TestApp::new(backend, TestHooks::default()).await;
+        app.create_jackett(&slow.base, "Slow Indexer").await;
+        app.create_jackett(&fast.base, "Fast Indexer").await;
+
+        let (status, stream) = app
+            .open_manual_search("user-token", json!({"query": "Release 1999"}))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let mut events = StreamEvents::new(stream);
+
+        let start = tokio::time::timeout(Duration::from_secs(5), events.next_event())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(start["type"], "start", "{start}");
+        assert_eq!(start["total"], 2);
+        let pending = start["indexers"].as_array().unwrap();
+        assert_eq!(pending.len(), 2);
+        assert!(
+            pending.iter().all(|entry| entry["status"] == "pending"),
+            "{start}"
+        );
+        assert!(
+            pending
+                .iter()
+                .any(|entry| entry["indexer"] == "Slow Indexer")
+        );
+
+        // The fast indexer settles and its row streams while the slow indexer
+        // is still blocked on its request.
+        let fast_event = tokio::time::timeout(Duration::from_secs(5), events.next_event())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fast_event["type"], "indexer_result", "{fast_event}");
+        assert_eq!(fast_event["indexer"]["indexer"], "Fast Indexer");
+        assert_eq!(fast_event["indexer"]["status"], "ok");
+        assert_eq!(fast_event["indexer"]["completed"], 1);
+        assert_eq!(fast_event["indexer"]["total"], 2);
+        assert_eq!(fast_event["indexer"]["result_count"], 1);
+        let rows = fast_event["indexer"]["results"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{fast_event}");
+        assert_eq!(rows[0]["result"]["guid"], "fast");
+        assert_eq!(rows[0]["stream_position"], 0);
+        assert!(rows[0]["score"].is_number());
+
+        release_tx.send(true).unwrap();
+        let slow_event = tokio::time::timeout(Duration::from_secs(5), events.next_event())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(slow_event["indexer"]["indexer"], "Slow Indexer");
+        assert_eq!(slow_event["indexer"]["status"], "ok");
+        assert_eq!(slow_event["indexer"]["completed"], 2);
+        assert_eq!(
+            slow_event["indexer"]["results"].as_array().unwrap().len(),
+            2
+        );
+
+        let done = tokio::time::timeout(Duration::from_secs(5), events.next_event())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(done["type"], "done", "{done}");
+        assert_eq!(done["response"]["query"], "Release 1999");
+        assert_eq!(done["response"]["indexers_searched"], 2);
+        assert_eq!(done["response"]["results"].as_array().unwrap().len(), 2);
+        assert!(events.next_event().await.is_none());
     }
 }
 

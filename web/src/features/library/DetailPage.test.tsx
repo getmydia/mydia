@@ -738,6 +738,11 @@ function manualSearchResponse(over: Record<string, unknown> = {}) {
   };
 }
 
+/** The manual search's newline-delimited JSON answer with one final `done` event. */
+function manualSearchStream(response: ReturnType<typeof manualSearchResponse>) {
+  return `${JSON.stringify({ type: "done", response })}\n`;
+}
+
 const grabOutcome = {
   download: {
     id: "00000000-0000-4000-8000-0000000000d9",
@@ -767,7 +772,9 @@ const grabOutcome = {
 test("detail_manual_search_shows_results_context_and_grabs", async () => {
   const calls = stubApi(
     routes("admin", detail(), {
-      "POST /api/v1/indexers/search/manual": { body: manualSearchResponse() },
+      "POST /api/v1/indexers/search/manual": {
+        rawBody: manualSearchStream(manualSearchResponse()),
+      },
       "POST /api/v1/indexers/grab": { status: 201, body: grabOutcome },
     }),
   );
@@ -825,11 +832,118 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
 });
 
+test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive", async () => {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+    },
+  });
+  const send = (event: unknown) => {
+    controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+  };
+  stubApi(
+    routes("admin", detail(), {
+      "POST /api/v1/indexers/search/manual": { stream },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.getElementById("manual-search-button")!);
+  const dialog = await screen.findByRole("dialog");
+
+  const pending = (indexer: string, indexerId: string) => ({
+    indexer,
+    indexer_id: indexerId,
+    status: "pending",
+    result_count: 0,
+    error: null,
+    error_type: null,
+    duration_ms: 0,
+    completed: 0,
+    total: 2,
+    results: [],
+  });
+  send({
+    type: "start",
+    query: "Long Show",
+    total: 2,
+    existing_files: null,
+    blocking_downloads: [],
+    indexers: [pending("Fast Indexer", "fast"), pending("Slow Indexer", "slow")],
+  });
+  expect(await within(dialog).findByText("0 results · 0/2 indexers")).toBeInTheDocument();
+  expect(within(dialog).getAllByText("searching...")).toHaveLength(2);
+
+  const fastRow = manualResult();
+  send({
+    type: "indexer_result",
+    indexer: {
+      indexer: "Fast Indexer",
+      indexer_id: "fast",
+      status: "ok",
+      result_count: 1,
+      error: null,
+      error_type: null,
+      duration_ms: 12,
+      completed: 1,
+      total: 2,
+      results: [fastRow],
+    },
+  });
+  expect(await within(dialog).findByText("Long.Show.S02.1080p.BluRay.x264")).toBeInTheDocument();
+  expect(within(dialog).getByText("1 result · 1/2 indexers")).toBeInTheDocument();
+  expect(within(dialog).getByText("1 result · 12ms")).toBeInTheDocument();
+  expect(document.getElementById("manual-search-loading-state")).toBeNull();
+
+  const slowRow = manualResult({
+    result: {
+      ...fastRow.result,
+      title: "Long.Show.S02.1080p.WEB-DL.x264",
+      download_url: "https://example.com/dl/long-show-web",
+    },
+    stream_position: 1,
+  });
+  send({
+    type: "indexer_result",
+    indexer: {
+      indexer: "Slow Indexer",
+      indexer_id: "slow",
+      status: "ok",
+      result_count: 1,
+      error: null,
+      error_type: null,
+      duration_ms: 250,
+      completed: 2,
+      total: 2,
+      results: [fastRow, slowRow],
+    },
+  });
+  expect(await within(dialog).findByText("Long.Show.S02.1080p.WEB-DL.x264")).toBeInTheDocument();
+  expect(within(dialog).getByText("2 results · 2/2 indexers")).toBeInTheDocument();
+  expect(within(dialog).getByText("1 result · 250ms")).toBeInTheDocument();
+
+  send({
+    type: "done",
+    response: manualSearchResponse({
+      results: [fastRow, slowRow],
+      indexer_errors: [],
+      existing_files: null,
+      blocking_downloads: [],
+    }),
+  });
+  controller?.close();
+  await waitFor(() => expect(document.getElementById("manual-search-loading-state")).toBeNull());
+});
+
 test("detail_manual_search_grab_is_hidden_for_readonly", async () => {
   stubApi(
     routes("readonly", detail(), {
       "POST /api/v1/indexers/search/manual": {
-        body: manualSearchResponse({ existing_files: null, blocking_downloads: [] }),
+        rawBody: manualSearchStream(
+          manualSearchResponse({ existing_files: null, blocking_downloads: [] }),
+        ),
       },
     }),
   );
@@ -847,12 +961,14 @@ test("detail_season_and_episode_manual_search_send_their_context", async () => {
   const calls = stubApi(
     routes("admin", detail(), {
       "POST /api/v1/indexers/search/manual": (call: Call) => ({
-        body: manualSearchResponse({
-          query: (call.body as { query?: string }).query ?? "",
-          existing_files: null,
-          blocking_downloads: [],
-          results: [],
-        }),
+        rawBody: manualSearchStream(
+          manualSearchResponse({
+            query: (call.body as { query?: string }).query ?? "",
+            existing_files: null,
+            blocking_downloads: [],
+            results: [],
+          }),
+        ),
       }),
     }),
   );
@@ -910,12 +1026,14 @@ test("detail_movie_manual_search_uses_title_and_year", async () => {
       }),
     },
     "POST /api/v1/indexers/search/manual": {
-      body: manualSearchResponse({
-        query: "The Matrix 1999",
-        results: [],
-        existing_files: null,
-        blocking_downloads: [],
-      }),
+      rawBody: manualSearchStream(
+        manualSearchResponse({
+          query: "The Matrix 1999",
+          results: [],
+          existing_files: null,
+          blocking_downloads: [],
+        }),
+      ),
     },
   } as Parameters<typeof stubApi>[0]);
   renderApp(`/movies/${movieId}`);

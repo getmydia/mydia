@@ -13,9 +13,11 @@ import {
   type BlockingDownload,
   type ExistingFilesSummary,
   type IndexerScoreBreakdown,
+  type IndexerSearchError,
   type ManualGrabRequest,
+  type ManualIndexerProgress,
+  type ManualSearchEvent,
   type ManualSearchRequest,
-  type ManualSearchResponse,
   type ManualSearchResult,
   manualGrab,
   manualSearch,
@@ -389,6 +391,126 @@ function SortHeader({
   );
 }
 
+function indexerStatusLabel(t: Translate, row: ManualIndexerProgress): string {
+  switch (row.status) {
+    case "pending":
+      return t("searching...");
+    case "ok":
+      return t.nt(
+        "%{count} result · %{duration}ms",
+        "%{count} results · %{duration}ms",
+        row.result_count,
+        { duration: row.duration_ms },
+      );
+    case "timeout":
+      return t("timed out");
+    case "error":
+      return row.error || t("failed");
+  }
+}
+
+function IndexerSearchStatus({ indexers }: { indexers: Record<string, ManualIndexerProgress> }) {
+  const t = useT();
+  const rows = useMemo(
+    () => Object.values(indexers).sort((a, b) => a.indexer.localeCompare(b.indexer)),
+    [indexers],
+  );
+  if (rows.length === 0) {
+    return null;
+  }
+  const totalResults = rows
+    .filter((row) => row.status === "ok")
+    .reduce((sum, row) => sum + row.result_count, 0);
+  const done = rows.filter((row) => row.status !== "pending").length;
+  const total = rows.length;
+  const failed = rows.filter((row) => row.status === "error" || row.status === "timeout").length;
+  const searching = done < total;
+  return (
+    <div id="indexer-search-status" className="mb-4" aria-busy={searching}>
+      <details className="collapse collapse-arrow border border-base-300 bg-base-200/50">
+        <summary className="collapse-title flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+          {searching ? (
+            <span
+              className="loading loading-spinner loading-xs shrink-0 text-primary"
+              aria-hidden="true"
+            />
+          ) : (
+            <HeroIcon name="check-circle" className="h-4 w-4 shrink-0 text-success" />
+          )}
+          {searching && <span className="sr-only">{t("Searching indexers")}</span>}
+          <span>
+            {t.nt(
+              "%{count} result · %{done}/%{total} indexers",
+              "%{count} results · %{done}/%{total} indexers",
+              totalResults,
+              { done, total },
+            )}
+          </span>
+          {failed > 0 && (
+            <span className="badge badge-error badge-sm">
+              {t.nt("%{count} failed", "%{count} failed", failed)}
+            </span>
+          )}
+          {searching && (
+            <progress className="progress progress-primary h-1 w-full" value={done} max={total} />
+          )}
+        </summary>
+        <div className="collapse-content">
+          <ul className="w-full divide-y divide-base-300 text-sm">
+            {rows.map((row) => (
+              <li
+                key={row.indexer_id}
+                id={`indexer-status-${row.indexer_id}`}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2"
+              >
+                {row.status === "pending" ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : row.status === "ok" ? (
+                  <HeroIcon name="check-circle" className="h-4 w-4 shrink-0 text-success" />
+                ) : row.status === "error" ? (
+                  <HeroIcon name="exclamation-triangle" className="h-4 w-4 shrink-0 text-error" />
+                ) : (
+                  <HeroIcon name="clock" className="h-4 w-4 shrink-0 text-warning" />
+                )}
+                <span className="min-w-0 flex-1 truncate font-medium">{row.indexer}</span>
+                <span className="min-w-0 break-words text-right text-xs opacity-70">
+                  {indexerStatusLabel(t, row)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+type ManualSearchStatus = "idle" | "searching" | "done" | "error";
+
+interface ManualSearchState {
+  status: ManualSearchStatus;
+  query: string;
+  results: ManualSearchResult[];
+  indexerErrors: IndexerSearchError[];
+  existingFiles: ExistingFilesSummary | null;
+  blockingDownloads: BlockingDownload[];
+  indexers: Record<string, ManualIndexerProgress>;
+  error: string | null;
+}
+
+function initialSearchState(query: string): ManualSearchState {
+  return {
+    status: "idle",
+    query,
+    results: [],
+    indexerErrors: [],
+    existingFiles: null,
+    blockingDownloads: [],
+    indexers: {},
+    error: null,
+  };
+}
+
 export function ManualSearchModal({
   target,
   canGrab,
@@ -403,10 +525,14 @@ export function ManualSearchModal({
   const me = useMe();
   const initialQuery = defaultManualSearchQuery(target);
   const [query, setQuery] = useState(initialQuery);
-  const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const [sortBy, setSortBy] = useState<SortBy>("quality");
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [rowStates, setRowStates] = useState<Record<string, "grabbing" | "grabbed">>({});
+  const [searchState, setSearchState] = useState<ManualSearchState>(() =>
+    initialSearchState(initialQuery),
+  );
+  const searchAbort = useRef<AbortController | null>(null);
+  const searchToken = useRef(0);
   const storedClose = me.data?.preferences?.close_manual_search_after_grab === true;
   const [closeAfterGrab, setCloseAfterGrab] = useState(storedClose);
 
@@ -414,24 +540,83 @@ export function ManualSearchModal({
     setCloseAfterGrab(storedClose);
   }, [storedClose]);
 
-  const search = useMutation({
-    mutationFn: (request: ManualSearchRequest) => manualSearch(request),
-    onMutate: () => {
-      setDownloadError(null);
-    },
-  });
+  const applySearchEvent = (token: number, event: ManualSearchEvent) => {
+    if (searchToken.current !== token) {
+      return;
+    }
+    if (event.type === "start") {
+      const indexers: Record<string, ManualIndexerProgress> = {};
+      for (const entry of event.indexers) {
+        indexers[entry.indexer_id] = entry;
+      }
+      setSearchState((state) => ({
+        ...state,
+        query: event.query,
+        indexers,
+        existingFiles: event.existing_files ?? null,
+        blockingDownloads: event.blocking_downloads,
+        results: [],
+      }));
+    } else if (event.type === "indexer_result") {
+      const entry = event.indexer;
+      setSearchState((state) => ({
+        ...state,
+        indexers: { ...state.indexers, [entry.indexer_id]: entry },
+        results: entry.results,
+      }));
+    }
+  };
+
+  const runSearch = (text: string) => {
+    const trimmed = text.trim();
+    const effective = trimmed === "" ? defaultManualSearchQuery(target) : trimmed;
+    searchAbort.current?.abort();
+    const controller = new AbortController();
+    searchAbort.current = controller;
+    const token = ++searchToken.current;
+    setDownloadError(null);
+    setRowStates({});
+    setSearchState({ ...initialSearchState(effective), status: "searching" });
+    void manualSearch(
+      searchRequest(target, effective),
+      (event) => applySearchEvent(token, event),
+      controller.signal,
+    )
+      .then((response) => {
+        if (searchToken.current !== token) {
+          return;
+        }
+        setSearchState((state) => ({
+          ...state,
+          status: "done",
+          query: response.query,
+          results: response.results,
+          indexerErrors: response.indexer_errors,
+          existingFiles: response.existing_files ?? null,
+          blockingDownloads: response.blocking_downloads,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (searchToken.current !== token || controller.signal.aborted) {
+          return;
+        }
+        setSearchState((state) => ({
+          ...state,
+          status: "error",
+          error:
+            error instanceof ApiFailure && error.message
+              ? error.message
+              : t("Search failed unexpectedly"),
+        }));
+      });
+  };
 
   const grab = useMutation({
     mutationFn: (row: ManualSearchResult) => manualGrab(grabRequest(target, row.result)),
   });
 
   const startSearch = (text: string) => {
-    const trimmed = text.trim();
-    const effective = trimmed === "" ? defaultManualSearchQuery(target) : trimmed;
-    setSubmittedQuery(effective);
-    setDownloadError(null);
-    setRowStates({});
-    search.mutate(searchRequest(target, effective));
+    runSearch(text);
   };
 
   const started = useRef(false);
@@ -442,7 +627,11 @@ export function ManualSearchModal({
       return;
     }
     started.current = true;
-    search.mutate(searchRequest(target, initialQuery));
+    runSearch(initialQuery);
+    return () => {
+      started.current = false;
+      searchAbort.current?.abort();
+    };
     // Run once when the dialog opens for this target.
   }, []);
 
@@ -509,12 +698,11 @@ export function ManualSearchModal({
     });
   };
 
-  const data: ManualSearchResponse | undefined = search.data;
-  const results = data?.results ?? [];
+  const results = searchState.results;
   const sorted = useMemo(() => sortRows(results, sortBy), [results, sortBy]);
-  const indexerErrors = data?.indexer_errors ?? [];
-  const displayQuery = data?.query ?? submittedQuery;
-  const pending = search.isPending;
+  const indexerErrors = searchState.indexerErrors;
+  const displayQuery = searchState.query || initialQuery;
+  const pending = searchState.status === "searching";
   const pendingUrl = grab.isPending ? grab.variables?.result.download_url : undefined;
 
   const contextLabel = (() => {
@@ -600,7 +788,7 @@ export function ManualSearchModal({
             <span className="text-base-content/70">{t("Searching for:")}</span>
             <span className="truncate font-semibold">{displayQuery}</span>
           </div>
-          {data?.existing_files && <ExistingFiles existing={data.existing_files} />}
+          {searchState.existingFiles && <ExistingFiles existing={searchState.existingFiles} />}
         </div>
 
         <div id="manual-search-results-pane" className="min-h-0 flex-1 overflow-y-auto">
@@ -614,21 +802,21 @@ export function ManualSearchModal({
               <span className="text-sm">{downloadError}</span>
             </div>
           )}
-          {search.isError && (
+          {searchState.status === "error" && searchState.error && (
             <div role="alert" id="manual-search-error" className="alert alert-error mx-4 mb-1 mt-3">
               <HeroIcon name="exclamation-circle" className="h-5 w-5 shrink-0" />
               <span className="text-sm">
-                {t("Search failed: %{reason}", {
-                  reason:
-                    search.error instanceof ApiFailure && search.error.message
-                      ? search.error.message
-                      : t("Search failed unexpectedly"),
-                })}
+                {t("Search failed: %{reason}", { reason: searchState.error })}
               </span>
             </div>
           )}
-          {data && data.blocking_downloads.length > 0 && (
-            <BlockingBanner blocking={data.blocking_downloads} target={target} />
+          {searchState.blockingDownloads.length > 0 && (
+            <BlockingBanner blocking={searchState.blockingDownloads} target={target} />
+          )}
+          {Object.keys(searchState.indexers).length > 0 && (
+            <div className="px-4 pt-3">
+              <IndexerSearchStatus indexers={searchState.indexers} />
+            </div>
           )}
           {indexerErrors.length > 0 && (
             <div role="alert" className="alert alert-warning mx-4 mb-1 mt-3">
@@ -648,7 +836,7 @@ export function ManualSearchModal({
             </div>
           )}
 
-          {pending && (
+          {pending && sorted.length === 0 && (
             <div
               id="manual-search-loading-state"
               className="flex flex-col items-center justify-center py-16"
@@ -661,7 +849,7 @@ export function ManualSearchModal({
             </div>
           )}
 
-          {!pending && !search.isError && data && sorted.length === 0 && (
+          {searchState.status === "done" && sorted.length === 0 && (
             <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
               <HeroIcon name="exclamation-circle" className="mb-4 h-16 w-16 text-base-content/20" />
               <h3 className="mb-2 text-xl font-semibold text-base-content/70">
@@ -676,7 +864,7 @@ export function ManualSearchModal({
             </div>
           )}
 
-          {!pending && sorted.length > 0 && (
+          {sorted.length > 0 && (
             <table className="table table-sm" id="manual-search-results">
               <thead className="sticky top-0 z-10 bg-base-100 text-xs">
                 <tr>

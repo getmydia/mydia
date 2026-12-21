@@ -14,6 +14,8 @@ export type IndexerSearchError = components["schemas"]["IndexerSearchError"];
 export type ManualSearchRequest = components["schemas"]["ManualSearchRequest"];
 export type ManualSearchResponse = components["schemas"]["ManualSearchResponse"];
 export type ManualSearchResult = components["schemas"]["ManualSearchResult"];
+export type ManualSearchEvent = components["schemas"]["ManualSearchEvent"];
+export type ManualIndexerProgress = components["schemas"]["ManualIndexerProgress"];
 export type ManualGrabRequest = components["schemas"]["ManualGrabRequest"];
 export type ManualGrabOutcome = components["schemas"]["ManualGrabOutcome"];
 export type ExistingFilesSummary = components["schemas"]["ExistingFilesSummary"];
@@ -224,14 +226,66 @@ export function searchQuery(params: SearchRequest) {
   });
 }
 
-/** Profile-aware manual search from the media detail page (`POST /api/v1/indexers/search/manual`). */
-export async function manualSearch(body: ManualSearchRequest): Promise<ManualSearchResponse> {
-  const { data, error, response } = await api.POST("/api/v1/indexers/search/manual", { body });
+/**
+ * Profile-aware manual search from the media detail page
+ * (`POST /api/v1/indexers/search/manual`). The server answers a newline-delimited
+ * JSON stream of progress events ending with the ranked response; `onEvent`
+ * receives each start/indexer event as it arrives.
+ */
+export async function manualSearch(
+  body: ManualSearchRequest,
+  onEvent: (event: ManualSearchEvent) => void,
+  signal?: AbortSignal,
+): Promise<ManualSearchResponse> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/search/manual", {
+    body,
+    parseAs: "stream",
+    signal,
+  });
   check(response.ok, error);
   if (!data) {
     throw new Error("could not search indexers");
   }
-  return data;
+  const reader = data.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let final: ManualSearchResponse | undefined;
+  const handleLine = (raw: string) => {
+    const line = raw.trim();
+    if (line === "") {
+      return;
+    }
+    const event = JSON.parse(line) as ManualSearchEvent;
+    if (event.type === "done") {
+      final = event.response;
+      return;
+    }
+    if (event.type === "error") {
+      throw new Error(event.message);
+    }
+    onEvent(event);
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+    }
+    let newline = buffer.indexOf("\n");
+    while (newline >= 0) {
+      handleLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf("\n");
+    }
+    if (done) {
+      break;
+    }
+  }
+  buffer += decoder.decode();
+  handleLine(buffer);
+  if (!final) {
+    throw new Error("search stream ended without a response");
+  }
+  return final;
 }
 
 /** Manual grab of a manual-search result (`POST /api/v1/indexers/grab`). */

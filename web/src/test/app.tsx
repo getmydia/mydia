@@ -8,8 +8,18 @@ import { createAppRouter } from "../router";
 /** A recorded API call: method, path (with query) and parsed JSON body. */
 export type Call = { method: string; path: string; body: unknown; headers: Headers };
 
-type Reply =
-  { status?: number; body?: unknown } | ((call: Call) => { status?: number; body?: unknown });
+type ReplyBody = {
+  status?: number;
+  body?: unknown;
+  /** A verbatim body (e.g. newline-delimited JSON), sent as `contentType`. */
+  rawBody?: string;
+  /** Defaults to `application/json`, or `application/x-ndjson` with `rawBody`. */
+  contentType?: string;
+  /** A streaming response body, for endpoints that answer in chunks. */
+  stream?: ReadableStream<Uint8Array>;
+};
+
+type Reply = ReplyBody | ((call: Call) => ReplyBody);
 
 /**
  * Stubs `fetch` with a table keyed by `"<METHOD> <pathname>"`. A value that is
@@ -37,9 +47,19 @@ export function stubApi(routes: Record<string, Reply | Reply[]>) {
       entry = entry[Math.min(n, entry.length - 1)];
     }
     const reply = typeof entry === "function" ? entry(call) : (entry ?? { status: 404, body: {} });
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+    const responseBody =
+      reply.stream ??
+      (reply.rawBody !== undefined
+        ? reply.rawBody
+        : reply.body === undefined
+          ? null
+          : JSON.stringify(reply.body));
+    const contentType =
+      reply.contentType ??
+      (reply.rawBody !== undefined ? "application/x-ndjson" : "application/json");
+    return new Response(responseBody, {
       status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": contentType },
     });
   });
   vi.stubGlobal("fetch", fetchMock);
