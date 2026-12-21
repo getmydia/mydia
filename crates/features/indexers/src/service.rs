@@ -949,7 +949,6 @@ impl IndexersService {
         };
         let search_opts = SearchOptions {
             categories: resolved.categories.clone(),
-            limit: Some(i64::try_from(opts.max_results).unwrap_or(i64::MAX)),
             min_seeders: Some(opts.min_seeders),
             interactive: opts.interactive,
             ..SearchOptions::default()
@@ -1018,7 +1017,6 @@ impl IndexersService {
         );
         let search_opts = SearchOptions {
             categories: opts.categories.clone(),
-            limit: Some(i64::try_from(opts.max_results).unwrap_or(i64::MAX)),
             min_seeders: Some(opts.min_seeders),
             interactive: opts.interactive,
             ..SearchOptions::default()
