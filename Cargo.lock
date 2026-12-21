@@ -4098,6 +4098,8 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "ego-tree",
+ "html5ever",
  "mydia-config",
  "mydia-core",
  "mydia-db",

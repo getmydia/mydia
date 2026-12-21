@@ -10,6 +10,7 @@ pub mod flaresolverr;
 pub mod login;
 pub mod result;
 pub mod scope;
+pub mod selector;
 pub mod session;
 pub mod template;
 
@@ -47,6 +48,7 @@ pub struct RowSpec {
     pub attribute: Option<String>,
     pub after: usize,
     pub count: Option<usize>,
+    pub count_selector: Option<String>,
     pub andmatch: bool,
     pub missing_attribute_equals_no_results: bool,
     pub filters: Vec<FilterSpec>,
@@ -377,11 +379,15 @@ fn parse_rows(rows: &Yaml) -> Result<RowSpec, String> {
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(0);
             let count = void_count(map_get(map, "count"));
+            let count_selector = map_get(map, "count")
+                .and_then(Yaml::as_mapping)
+                .and_then(|count| yaml_string(map_get(count, "selector")));
             Ok(RowSpec {
                 selector,
                 attribute: yaml_string(map_get(map, "attribute")),
                 after,
                 count,
+                count_selector,
                 andmatch: yaml_bool(map_get(map, "andmatch"), false),
                 missing_attribute_equals_no_results: yaml_bool(
                     map_get(map, "missingAttributeEqualsNoResults"),

@@ -16,7 +16,6 @@ use chrono::{DateTime, Utc};
 use mydia_config::ConfigHandle;
 use mydia_db::types::DbUuid;
 use mydia_net::{Client, Method, RawReply, RawRequest};
-use scraper::Html;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 
@@ -24,10 +23,9 @@ use crate::adapters::cardigann::DEFAULT_USER_AGENT;
 use crate::cardigann::flaresolverr::{
     self, FlareSolverrFailure, FlareSolverrSettings, SolveRequest,
 };
-use crate::cardigann::result::{
-    apply_filters, html_matches_needles, html_selector, json_navigate, json_value_string,
-};
+use crate::cardigann::result::{apply_filters, json_navigate, json_value_string};
 use crate::cardigann::scope;
+use crate::cardigann::selector::HtmlDocument;
 use crate::cardigann::template::render;
 use crate::cardigann::{
     FieldSpec, ParsedDefinition, TemplateContext, parse_definition, value_to_string,
@@ -399,15 +397,12 @@ fn extract_html(body: &str, field: &FieldSpec, context: &TemplateContext) -> Opt
     if selector == ":root" {
         return Some(body.trim().to_owned());
     }
-    let (parsed, needles) = html_selector(selector).ok()?;
-    let document = Html::parse_document(body);
-    let element = document
-        .select(&parsed)
-        .find(|element| html_matches_needles(element, &needles))?;
+    let document = HtmlDocument::parse(body, &[selector.to_owned()]);
+    let element = document.find(None, selector).ok()?.into_iter().next()?;
     if let Some(attribute) = field.attribute.as_deref() {
         return element.value().attr(attribute).map(str::to_owned);
     }
-    Some(element.text().collect::<String>().trim().to_owned())
+    Some(document.text_without(element, &[]).ok()?.trim().to_owned())
 }
 
 fn extract_json(body: &str, field: &FieldSpec, context: &TemplateContext) -> Option<String> {
