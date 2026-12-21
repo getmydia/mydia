@@ -16,8 +16,7 @@ pub const CRASH_REPORTING_ENABLED: SettingDef = SettingDef::new(
 .env(&["CRASH_REPORTING_ENABLED"])
 .default("false")
 .db_over_env()
-.direct_lookup()
-.unconsumed("the crash reporter (Mydia.CrashReporter) is not ported");
+.direct_lookup();
 
 pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     "feedback.enabled",

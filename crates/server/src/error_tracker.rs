@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use mydia_core::error_report::{ErrorReport, PANIC_KIND};
 use mydia_http::{AppState, InternalErrorDetail};
 use mydia_system::System;
+use mydia_system::crash_reporter::CrashReporter;
 use mydia_system::errors::NewErrorOccurrence;
 use serde_json::{Map, Value, json};
 
@@ -209,10 +210,13 @@ pub async fn track(State(state): State<AppState>, request: Request, next: Next) 
         Value::Object(map) => map,
         _ => Map::new(),
     };
-    let occurrence = NewErrorOccurrence::from_report(report);
+    let occurrence = NewErrorOccurrence::from_report(report.clone());
     let system = System::new(state.db.clone(), state.clock.clone());
     if let Err(error) = system.record_error(occurrence).await {
         tracing::warn!(%error, "could not record a tracked error");
+    }
+    if let Some(crash) = state.services.get::<CrashReporter>() {
+        crash.report_event(&report);
     }
     response
 }

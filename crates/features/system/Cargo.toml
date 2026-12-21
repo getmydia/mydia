@@ -22,6 +22,7 @@ mydia-jobs = { path = "../../kernel/jobs" }
 mydia-media = { path = "../../kernel/media" }
 mydia-net = { path = "../../kernel/net" }
 rand.workspace = true
+regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
