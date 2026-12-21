@@ -52,6 +52,7 @@ struct IdpState {
     userinfo: Value,
     userinfo_failure: bool,
     token_status: u16,
+    token_error_body: Option<Value>,
     alg_none: bool,
     /// Sign the ID token with the client secret (`HS256`, `HS384`, `HS512`).
     hmac_alg: Option<(jsonwebtoken::Algorithm, &'static str)>,
@@ -88,6 +89,7 @@ impl FakeIdp {
                 userinfo: json!({}),
                 userinfo_failure: false,
                 token_status: 200,
+                token_error_body: None,
                 alg_none: false,
                 hmac_alg: None,
                 id_token_algs: None,
@@ -130,6 +132,7 @@ impl FakeIdp {
         state.alg_none = false;
         state.hmac_alg = None;
         state.token_status = 200;
+        state.token_error_body = None;
         state.userinfo = json!({});
         state.userinfo_failure = false;
     }
@@ -144,6 +147,14 @@ impl FakeIdp {
 
     fn set_token_status(&self, status: u16) {
         self.state.lock().unwrap().token_status = status;
+    }
+
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "test helper takes json! literals"
+    )]
+    fn set_token_error(&self, body: Value) {
+        self.state.lock().unwrap().token_error_body = Some(body);
     }
 
     fn set_alg_none(&self) {
@@ -301,7 +312,11 @@ impl OidcTransport for FakeIdp {
             .token_authorizations
             .push(authorization.map(str::to_owned));
         if state.token_status != 200 {
-            return Ok((state.token_status, json!({"error": "invalid_grant"})));
+            let body = state
+                .token_error_body
+                .clone()
+                .unwrap_or_else(|| json!({"error": "invalid_grant"}));
+            return Ok((state.token_status, body));
         }
         let id_token = self.id_token(&state);
         Ok((
@@ -714,6 +729,122 @@ async fn token_exchange_server_client_secret_basic_per_provider_metadata() {
     let res = callback(&app, &started, None, "code-1").await;
     assert_eq!(res.location(), "/auth/login?error=oidc_token_failed");
     assert_eq!(idp.token_forms().len(), 0);
+}
+
+#[tokio::test]
+async fn callback_token_error_description_rides_in_a_signed_flash() {
+    let idp = FakeIdp::new("https://idp.example.test");
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let started = start_oidc(&app).await;
+    idp.prepare(
+        &started.params["nonce"],
+        app.clock.now().timestamp(),
+        json!({"sub": "sub-token-error"}),
+    );
+    idp.set_token_status(400);
+    idp.set_token_error(json!({
+        "error": "invalid_grant",
+        "error_description": "The authorization code has expired",
+    }));
+
+    let res = callback(&app, &started, None, "code").await;
+    assert_eq!(res.status, StatusCode::FOUND, "{}", res.body);
+    // The redirect carries only the code, never the provider's description.
+    assert_eq!(res.location(), "/auth/login?error=oidc_token_failed");
+    assert!(!res.location().contains("authorization code"));
+    assert!(!res.location().contains("invalid_grant"));
+
+    // The description travels in the signed `mydia_flash` cookie, unreadable
+    // without the signature key.
+    let flash_header = res.set_cookie("mydia_flash").unwrap();
+    assert!(flash_header.contains("HttpOnly"));
+    assert!(flash_header.contains("Max-Age=300"));
+    let flash_cookie = res.cookie("mydia_flash").unwrap();
+    assert!(!flash_cookie.contains("authorization code"));
+    assert!(!flash_cookie.contains("invalid_grant"));
+
+    // The flash endpoint verifies it, answers `AuthController.format_errors/1`'s
+    // text (`message (message_key)`) and clears the cookie.
+    let flash = app.get("/api/v1/accounts/flash", Some(&flash_cookie)).await;
+    assert_eq!(flash.status, StatusCode::OK, "{}", flash.body);
+    assert_eq!(
+        flash.body["errors"],
+        "The authorization code has expired (invalid_grant)"
+    );
+    assert!(
+        flash
+            .set_cookie("mydia_flash")
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+
+    // A forged cookie is not trusted and is cleared.
+    let forged = app
+        .get("/api/v1/accounts/flash", Some("mydia_flash=not-a-token"))
+        .await;
+    assert_eq!(forged.status, StatusCode::OK);
+    assert!(forged.body.get("errors").is_none());
+    assert!(
+        forged
+            .set_cookie("mydia_flash")
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+}
+
+#[tokio::test]
+async fn callback_claim_and_signature_failures_carry_ueberauths_text() {
+    use jsonwebtoken::Algorithm;
+    let idp = FakeIdp::new("https://idp.example.test");
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let now = app.clock.now().timestamp();
+
+    // Nonce mismatch: `{:missing_claim, {nonce, expected}, claims}`.
+    let started = start_oidc(&app).await;
+    idp.prepare(
+        &started.params["nonce"],
+        now,
+        json!({"sub": "sub-nonce", "nonce": "wrong"}),
+    );
+    let res = callback(&app, &started, None, "code").await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_invalid_token");
+    let flash_cookie = res.cookie("mydia_flash").unwrap();
+    let flash = app.get("/api/v1/accounts/flash", Some(&flash_cookie)).await;
+    assert_eq!(
+        flash.body["errors"],
+        format!(
+            "Received invalid claim nonce: expected {:?}, got \"wrong\" (nonce)",
+            started.params["nonce"]
+        )
+    );
+
+    // Issuer mismatch.
+    let started = start_oidc(&app).await;
+    idp.prepare(
+        &started.params["nonce"],
+        now,
+        json!({"sub": "sub-iss", "iss": "https://evil.example.test"}),
+    );
+    let res = callback(&app, &started, None, "code").await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_invalid_token");
+    let flash_cookie = res.cookie("mydia_flash").unwrap();
+    let flash = app.get("/api/v1/accounts/flash", Some(&flash_cookie)).await;
+    assert_eq!(
+        flash.body["errors"],
+        "Received invalid claim iss: expected \"https://idp.example.test\", got \"https://evil.example.test\" (iss)"
+    );
+
+    // Signature failure: `no_matching_key` with the callback message key.
+    idp.set_id_token_algs(json!(["HS256"]));
+    let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let started = start_oidc(&app).await;
+    idp.prepare(&started.params["nonce"], now, json!({"sub": "sub-sig"}));
+    idp.set_hmac_with_secret(Algorithm::HS256, "not-the-client-secret");
+    let res = callback(&app, &started, None, "code").await;
+    assert_eq!(res.location(), "/auth/login?error=oidc_invalid_token");
+    let flash_cookie = res.cookie("mydia_flash").unwrap();
+    let flash = app.get("/api/v1/accounts/flash", Some(&flash_cookie)).await;
+    assert_eq!(flash.body["errors"], "Invalid signature (handle_callback!)");
 }
 
 #[tokio::test]

@@ -48,6 +48,11 @@ pub(crate) const WEBAUTHN_COOKIE: &str = "mydia_webauthn";
 pub(crate) const OIDC_STATE_COOKIE: &str = "mydia_oidc_state";
 /// The OIDC link-intent cookie.
 pub(crate) const OIDC_LINK_COOKIE: &str = "mydia_oidc_link";
+/// The signed cookie carrying an error detail across a redirect for the next
+/// page to show (`AuthController`'s `put_flash(:error, ...)`).
+pub(crate) const FLASH_COOKIE: &str = "mydia_flash";
+/// `typ` of the signed flash token.
+pub(crate) const FLASH_TYP: &str = "flash";
 /// `typ` of the signed `WebAuthn` challenge token.
 pub(crate) const PASSKEY_CHALLENGE_TYP: &str = "passkey_challenge";
 /// `Max-Age` of the session cookie: the access token's 30 days.
@@ -58,11 +63,16 @@ const PENDING_MAX_AGE: time::Duration = time::Duration::seconds(300);
 pub(crate) const WEBAUTHN_MAX_AGE: time::Duration = time::Duration::seconds(300);
 /// `Max-Age` of the OIDC state and link-intent cookies: 600 s.
 pub(crate) const OIDC_MAX_AGE: time::Duration = time::Duration::seconds(600);
+/// `Max-Age` of the flash cookie.
+const FLASH_MAX_AGE: time::Duration = time::Duration::seconds(300);
+/// Lifetime of the signed flash token.
+const FLASH_TTL: chrono::TimeDelta = chrono::TimeDelta::seconds(300);
 
 /// REST routes, relative to `/api/v1/accounts`.
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/bootstrap", get(session::bootstrap))
+        .route("/flash", get(session::consume_flash))
         .route("/setup", post(session::setup))
         .route(
             "/session",
@@ -112,6 +122,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[openapi(
     paths(
         session::bootstrap,
+        session::consume_flash,
         session::setup,
         session::create_session,
         session::delete_session,
@@ -157,6 +168,7 @@ pub(crate) fn routes() -> Router<AppState> {
         ErrorBody,
         ErrorDetail,
         session::Bootstrap,
+        session::FlashResponse,
         session::SetupRequest,
         session::PasswordMode,
         session::SetupResponse,
@@ -390,6 +402,22 @@ pub(crate) fn flow_cookie(
     let mut cookie = base_cookie(name, value, secure);
     cookie.set_max_age(max_age);
     cookie
+}
+
+/// The signed `mydia_flash` cookie holding `AuthController.format_errors/1`'s
+/// error detail for the page a redirect lands on.
+pub(crate) fn flash_cookie(
+    auth: &AccountsAuthenticator,
+    errors: String,
+    secure: bool,
+) -> Cookie<'static> {
+    let mut extra = Map::new();
+    extra.insert("errors".into(), Value::from(errors));
+    let token = auth
+        .issuer()
+        .issue_typed(FLASH_TYP, Uuid::nil(), extra, FLASH_TTL, auth.now())
+        .0;
+    flow_cookie(FLASH_COOKIE, token, FLASH_MAX_AGE, secure)
 }
 
 /// Issues the signed `WebAuthn` challenge cookie for `purpose`.

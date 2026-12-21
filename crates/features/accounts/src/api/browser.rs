@@ -22,8 +22,9 @@ use uuid::Uuid;
 
 use super::{
     Auth, BrowserAuth, ClientIp, OIDC_LINK_COOKIE, OIDC_MAX_AGE, OIDC_STATE_COOKIE, PENDING_COOKIE,
-    WEBAUTHN_COOKIE, expired_cookie, flow_cookie, passkey_challenge_cookie, pending_cookie,
-    public_origin, relying_party, secure_cookies, session_cookie, verify_passkey_challenge,
+    WEBAUTHN_COOKIE, expired_cookie, flash_cookie, flow_cookie, passkey_challenge_cookie,
+    pending_cookie, public_origin, relying_party, secure_cookies, session_cookie,
+    verify_passkey_challenge,
 };
 use crate::authn::{LoginError, LoginOutcome};
 use crate::oidc::{OIDC_LINK_INTENT, OIDC_STATE, OidcState, STATE_TTL};
@@ -530,19 +531,34 @@ fn clear_oidc_cookies(jar: CookieJar, secure: bool) -> CookieJar {
 }
 
 // Failures redirect with `?error=<code>`; the SPA's `authErrorMessage` renders
-// Elixir's flash text for each code.
-// SIMPLIFIED(route:GET /auth/:provider/callback): the provider-supplied part of
-// Ueberauth's "Authentication failed: %{errors}" (token endpoint error
-// descriptions, claim mismatches, signature failures) is not carried in the
-// redirect (a query parameter would let any link inject text into the login
-// page); those codes read "Authentication failed. Please try again." A full
-// port carries the detail in a signed flash.
-fn oidc_error_response(jar: &CookieJar, secure: bool, code: &str, target: &str) -> Response {
-    (
-        clear_oidc_cookies(jar.clone(), secure),
-        found(&format!("{target}?error={code}")),
-    )
-        .into_response()
+// Elixir's flash text for each code. A failure Ueberauth describes from the
+// provider's error also carries `AuthController.format_errors/1`'s text in the
+// signed `mydia_flash` cookie, which the login page reads through
+// `GET /api/v1/accounts/flash` and clears.
+fn oidc_error_response(
+    auth: &crate::authn::AccountsAuthenticator,
+    jar: &CookieJar,
+    secure: bool,
+    code: &str,
+    detail: Option<String>,
+    target: &str,
+) -> Response {
+    let jar = clear_oidc_cookies(jar.clone(), secure);
+    let jar = match detail {
+        Some(detail) => jar.add(flash_cookie(auth, detail, secure)),
+        None => jar,
+    };
+    (jar, found(&format!("{target}?error={code}"))).into_response()
+}
+
+fn oidc_failure_response(
+    auth: &crate::authn::AccountsAuthenticator,
+    jar: &CookieJar,
+    secure: bool,
+    error: &OidcError,
+    target: &str,
+) -> Response {
+    oidc_error_response(auth, jar, secure, error.code(), error.detail(), target)
 }
 
 /// `GET /auth/:provider`: redirects to the identity provider with state,
@@ -562,7 +578,7 @@ async fn oidc_request(
         "/auth/login"
     };
     if provider != "oidc" || !cfg.configured() {
-        return oidc_error_response(&jar, secure, "oidc_not_configured", target);
+        return oidc_error_response(&auth, &jar, secure, "oidc_not_configured", None, target);
     }
     let server = state
         .config
@@ -592,7 +608,7 @@ async fn oidc_request(
         }
         Err(error) => {
             tracing::warn!(%error, "OIDC authorization request failed");
-            oidc_error_response(&jar, secure, error.code(), target)
+            oidc_failure_response(&auth, &jar, secure, &error, target)
         }
     }
 }
@@ -651,7 +667,7 @@ async fn handle_oidc_callback(
     if provider != "oidc" || !cfg.configured() {
         // No strategy runs, so `callback/2`'s last clause answers
         // "Authentication failed. Please try again."
-        return oidc_error_response(&jar, secure, "oidc_failed", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_failed", None, target);
     }
     if let Some(error) = params.get("error") {
         tracing::warn!(
@@ -660,22 +676,22 @@ async fn handle_oidc_callback(
             "OIDC provider returned an error"
         );
         // A provider error carries no `code`: `:missing_code`.
-        return oidc_error_response(&jar, secure, "oidc_missing_code", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_missing_code", None, target);
     }
     let now = auth.now();
     // `claims_from_params` runs before `validate_state`.
     let Some(code) = params.get("code").filter(|code| !code.is_empty()) else {
-        return oidc_error_response(&jar, secure, "oidc_missing_code", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_missing_code", None, target);
     };
     let Some(oidc_state) = verified_oidc_state(auth, &jar) else {
-        return oidc_error_response(&jar, secure, "oidc_invalid_state", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_invalid_state", None, target);
     };
     if params.get("state").map(String::as_str) != Some(oidc_state.state.as_str()) {
-        return oidc_error_response(&jar, secure, "oidc_invalid_state", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_invalid_state", None, target);
     }
     let redirect_uri = cfg.redirect_uri(&server, provider);
     if oidc_state.redirect_uri != redirect_uri || oidc_state.provider != provider {
-        return oidc_error_response(&jar, secure, "oidc_invalid_state", target);
+        return oidc_error_response(auth, &jar, secure, "oidc_invalid_state", None, target);
     }
     let login = match auth
         .oidc()
@@ -685,20 +701,20 @@ async fn handle_oidc_callback(
         Ok(login) => login,
         Err(error) => {
             tracing::warn!(%error, "OIDC callback failed");
-            return oidc_error_response(&jar, secure, error.code(), target);
+            return oidc_failure_response(auth, &jar, secure, &error, target);
         }
     };
     if has_intent {
         let target = "/profile";
         let Some((intent_user_id, issued_at)) = intent else {
-            return oidc_error_response(&jar, secure, "oidc_link_expired", target);
+            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
         };
         if now.timestamp().saturating_sub(issued_at) > STATE_TTL.num_seconds() {
             tracing::info!(
                 user_id = %intent_user_id,
                 "OIDC link not completed: expired"
             );
-            return oidc_error_response(&jar, secure, "oidc_link_expired", target);
+            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
         }
         let session_user = match jar.get(SESSION_COOKIE).map(|c| c.value().to_owned()) {
             Some(token) => auth.access_token_user(&token).await.ok().flatten(),
@@ -706,11 +722,11 @@ async fn handle_oidc_callback(
         };
         let Some(session_user_id) = session_user else {
             tracing::info!("OIDC link not completed: no session");
-            return oidc_error_response(&jar, secure, "oidc_link_expired", target);
+            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
         };
         if session_user_id != intent_user_id {
             tracing::info!("OIDC link not completed: user mismatch");
-            return oidc_error_response(&jar, secure, "oidc_link_expired", target);
+            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
         }
         return match auth
             .accounts()
@@ -720,7 +736,7 @@ async fn handle_oidc_callback(
             Ok(_) => (clear_oidc_cookies(jar, secure), found("/profile")).into_response(),
             Err(error) => {
                 tracing::warn!(%error, "OIDC link failed");
-                oidc_error_response(&jar, secure, error.code(), target)
+                oidc_failure_response(auth, &jar, secure, &error, target)
             }
         };
     }
@@ -732,7 +748,7 @@ async fn handle_oidc_callback(
         Ok(user) => {
             if let Err(error) = auth.accounts().record_login(user.id).await {
                 tracing::error!(%error, "could not record an OIDC login");
-                return oidc_error_response(&jar, secure, "internal", target);
+                return oidc_error_response(auth, &jar, secure, "internal", None, target);
             }
             let token = auth.issue_session(user.id);
             let jar = clear_oidc_cookies(jar, secure)
@@ -742,7 +758,7 @@ async fn handle_oidc_callback(
         }
         Err(error) => {
             tracing::warn!(%error, "OIDC sign-in failed");
-            oidc_error_response(&jar, secure, error.code(), target)
+            oidc_failure_response(auth, &jar, secure, &error, target)
         }
     }
 }
