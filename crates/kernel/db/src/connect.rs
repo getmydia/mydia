@@ -1,6 +1,7 @@
 //! Opening a pool against SQLite or Postgres, with SQLite settings pinned.
 
 use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
@@ -188,12 +189,49 @@ fn sqlite_drive_url(url: &str) -> Cow<'_, str> {
     }
 }
 
+/// The file a SQLite URL opens, read as sqlx reads it (scheme stripped,
+/// query split off, path percent-decoded), or `None` for an in-memory
+/// database (`:memory:`, an empty path or `mode=memory`).
+fn sqlite_file(url: &str) -> Option<PathBuf> {
+    let rest = url
+        .trim_start_matches("sqlite://")
+        .trim_start_matches("sqlite:");
+    let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
+    let in_memory = url::form_urlencoded::parse(params.as_bytes())
+        .any(|(key, value)| key == "mode" && value == "memory");
+    if in_memory || database.is_empty() || database == ":memory:" {
+        return None;
+    }
+    Some(mydia_core::paths::to_native(&percent_decode(database)))
+}
+
+/// Creates the missing parent directories of a SQLite database file, as
+/// exqlite does on every connect (`File.mkdir_p(Path.dirname(path))`):
+/// SQLite's `create_if_missing` creates the file but not its directory.
+fn ensure_sqlite_parent(url: &str) -> Result<(), DbError> {
+    let Some(parent) = sqlite_file(url)
+        .as_deref()
+        .and_then(Path::parent)
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+    else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&parent).map_err(|err| {
+        DbError::Connect(format!(
+            "could not create the SQLite database directory {}: {err}",
+            parent.display()
+        ))
+    })
+}
+
 /// Opens a pool for `cfg.url`.
 ///
 /// On SQLite every pooled connection gets the pinned settings, overriding
 /// anything in the URL: `journal_mode=WAL`, `synchronous=NORMAL`,
 /// `foreign_keys=ON`, `busy_timeout=30000`, `cache_size=-64000`,
-/// `temp_store=MEMORY`; the file is created if missing.
+/// `temp_store=MEMORY`; the file is created if missing, and so are its
+/// parent directories (as exqlite does), except for in-memory databases.
 ///
 /// Errors never carry the URL's credentials: the URL is parsed here first
 /// ([`DbError::InvalidUrl`] shows it redacted), and connection errors are
@@ -211,6 +249,7 @@ pub async fn connect(cfg: &DbConfig) -> Result<Db, DbError> {
     let mut opts = ConnectOptions::new(url.into_owned());
     opts.max_connections(cfg.pool_size).sqlx_logging(false);
     if backend == Backend::Sqlite {
+        ensure_sqlite_parent(&cfg.url)?;
         opts.map_sqlx_sqlite_opts(|o| {
             o.create_if_missing(true)
                 .journal_mode(SqliteJournalMode::Wal)
@@ -294,6 +333,27 @@ mod tests {
     }
 
     #[test]
+    fn sqlite_file_reads_the_path_as_sqlx_does() {
+        let native = mydia_core::paths::to_native;
+        assert_eq!(sqlite_file("sqlite::memory:"), None);
+        assert_eq!(sqlite_file("sqlite://:memory:"), None);
+        assert_eq!(sqlite_file("sqlite://?mode=memory"), None);
+        assert_eq!(sqlite_file("sqlite://x.db?mode=memory&cache=shared"), None);
+        assert_eq!(
+            sqlite_file("sqlite:///config/sub/mydia.db?mode=rwc"),
+            Some(native("/config/sub/mydia.db"))
+        );
+        assert_eq!(
+            sqlite_file("sqlite://mydia_dev.db"),
+            Some(native("mydia_dev.db"))
+        );
+        assert_eq!(
+            sqlite_file("sqlite:///data/a%3Fb/x.db"),
+            Some(native("/data/a?b/x.db"))
+        );
+    }
+
+    #[test]
     fn scrub_removes_raw_and_decoded_passwords() {
         let url = "postgres://user:p%40ss@h/db";
         let message = format!("failed for {url}: password p@ss / p%40ss rejected for user");
@@ -309,10 +369,7 @@ mod tests {
         assert_eq!(url, r"sqlite:C:\Users\me\mydia.db");
         assert!(url::Url::parse(&url).is_ok());
         let opts: sea_orm::sqlx::sqlite::SqliteConnectOptions = url.parse().unwrap();
-        assert_eq!(
-            opts.get_filename(),
-            std::path::Path::new(r"C:\Users\me\mydia.db")
-        );
+        assert_eq!(opts.get_filename(), Path::new(r"C:\Users\me\mydia.db"));
         assert_eq!(
             sqlite_drive_url("sqlite://d:/data/mydia.db?mode=rwc"),
             "sqlite:d:/data/mydia.db?mode=rwc"
