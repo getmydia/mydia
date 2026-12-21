@@ -77,10 +77,7 @@ pub const BUILT_IN_DOWNLOAD_PATH: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_TORRENT_DOWNLOAD_PATH"])
-.default("/data/downloads")
-.unconsumed(
-    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
-);
+.default("/data/downloads");
 
 pub const BUILT_IN_STATE_PATH: SettingDef = SettingDef::new(
     "built_in_torrent.state_path",
@@ -122,10 +119,7 @@ pub const BUILT_IN_MIN_FREE_SPACE_GB: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_MIN_FREE_SPACE_GB"])
-.default("5")
-.unconsumed(
-    "the built-in torrent client (Mydia.Downloads.BuiltIn) is not ported; SIMPLIFIED(built_in)",
-);
+.default("5");
 
 pub const BUILT_IN_PRIORITY: SettingDef = SettingDef::new(
     "built_in_torrent.priority",
@@ -283,6 +277,31 @@ pub fn subtitle_language(config: &Config) -> Vec<String> {
             .filter(|v| !v.is_empty())
             .collect(),
         _ => vec!["en".to_owned()],
+    }
+}
+
+/// `built_in_torrent.download_path`: the built-in client's download volume
+/// (`BuiltIn.Config.download_path/1`, default `/data/downloads`).
+#[must_use]
+pub fn built_in_download_path(config: &Config) -> String {
+    config
+        .typed(&BUILT_IN_DOWNLOAD_PATH)
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "/data/downloads".to_owned())
+}
+
+/// `built_in_torrent.min_free_space_gb` in bytes (decimal GB, `0` when the
+/// reserve is unset or non-positive).
+#[must_use]
+pub fn built_in_min_free_space_bytes(config: &Config) -> u64 {
+    match config.typed(&BUILT_IN_MIN_FREE_SPACE_GB) {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .filter(|gb| *gb > 0)
+            .and_then(|gb| u64::try_from(gb).ok())
+            .map_or(0, |gb| gb.saturating_mul(1_000_000_000)),
+        _ => 0,
     }
 }
 

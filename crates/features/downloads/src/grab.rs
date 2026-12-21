@@ -30,11 +30,14 @@ use uuid::Uuid;
 
 use crate::blacklist;
 use crate::clients::{DownloadClient, adapter_for};
+use crate::disk_guard::{self, BuiltInDisk};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::history::NewDownload;
-use crate::model::{AddOptions, ClientConfig, Protocol, TorrentInput};
+use crate::model::{AddOptions, ClientConfig, Protocol, TorrentFileEntry, TorrentInput};
+use crate::seeding_limits;
 use crate::service::Downloads;
+use crate::wanted_files::{ContextInput, WantedFiles, WantedFilesContext};
 
 /// Season-pack context for a grab (`SearchResultMetadata.season_pack/3`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,6 +58,9 @@ pub struct InitiateDownloadOptions {
     pub client_name: Option<String>,
     /// Explicit category override (wins over per-content-type and legacy).
     pub category: Option<String>,
+    /// Priority atom (`Priority.t/0`); `normal` when unset
+    /// (`Priority.default/0`).
+    pub priority: Option<String>,
     /// Manual grabs skip the existing-media-files check.
     pub manual: bool,
     /// Refuse a release whose info hash is blacklisted (`TorrentFetch`'s
@@ -294,14 +300,6 @@ fn resolve_category(
     config.category.clone().filter(|value| !value.is_empty())
 }
 
-fn is_managed(config: &ClientConfig) -> bool {
-    config
-        .connection_settings
-        .get("managed")
-        .and_then(Value::as_bool)
-        == Some(true)
-}
-
 /// `Downloads.ClientSelection.supports_download_type?/2`.
 fn supports_download_type(config: &ClientConfig, protocol: Option<Protocol>) -> bool {
     match protocol {
@@ -407,6 +405,7 @@ struct ClientAdd {
     client: ClientConfig,
     client_id: String,
     created: bool,
+    selection: Option<WantedFiles>,
 }
 
 impl Downloads {
@@ -420,7 +419,8 @@ impl Downloads {
         result: &SearchResult,
         options: &InitiateDownloadOptions,
     ) -> Result<downloads::Model, DownloadsError> {
-        let metadata = self.build_download_metadata(result, options).await?;
+        let terms = self.effective_tracker_terms(result).await?;
+        let metadata = build_download_metadata(result, options, terms.as_ref());
         let download = self
             .create_download(NewDownload {
                 media_item_id: options.media_item_id,
@@ -439,7 +439,7 @@ impl Downloads {
         let result = result.clone();
         let options = options.clone();
         tokio::spawn(async move {
-            service.run_grab(row, &result, &options).await;
+            service.run_grab(row, &result, &options, terms).await;
         });
         Ok(download)
     }
@@ -450,6 +450,7 @@ impl Downloads {
         download: downloads::Model,
         result: &SearchResult,
         options: &InitiateDownloadOptions,
+        terms: Option<TrackerTerms>,
     ) {
         let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
         let item = match self.target_item(options, &library).await {
@@ -488,11 +489,7 @@ impl Downloads {
         }
 
         let added = match self
-            .add_to_client(
-                result,
-                options,
-                item.as_ref().map(|item| item.kind.as_str()),
-            )
+            .add_to_client(result, options, &library, item.as_ref(), terms.as_ref())
             .await
         {
             Ok(added) => added,
@@ -503,7 +500,12 @@ impl Downloads {
         };
 
         let updated = match self
-            .assign_client(&download, &added.client.name, &added.client_id)
+            .assign_client(
+                &download,
+                &added.client.name,
+                &added.client_id,
+                added.selection.as_ref(),
+            )
             .await
         {
             Ok(updated) => updated,
@@ -542,9 +544,10 @@ impl Downloads {
         download: &downloads::Model,
         client_name: &str,
         client_id: &str,
+        selection: Option<&WantedFiles>,
     ) -> Result<downloads::Model, DownloadsError> {
         match self
-            .set_client_fields(download.clone(), client_name, client_id)
+            .set_client_fields(download.clone(), client_name, client_id, selection)
             .await
         {
             Ok(updated) => Ok(updated),
@@ -564,7 +567,7 @@ impl Downloads {
                     "Deleting stale download record before grab finalize"
                 );
                 self.delete_download(stale.id.0).await?;
-                self.set_client_fields(download.clone(), client_name, client_id)
+                self.set_client_fields(download.clone(), client_name, client_id, selection)
                     .await
             }
             Err(error) => Err(error),
@@ -576,12 +579,25 @@ impl Downloads {
         download: downloads::Model,
         client_name: &str,
         client_id: &str,
+        selection: Option<&WantedFiles>,
     ) -> Result<downloads::Model, DownloadsError> {
         let client_name = client_name.to_owned();
         let client_id = client_id.to_owned();
+        let metadata = selection.map(|selection| {
+            let mut metadata = blacklist::download_metadata(&download);
+            if let (Some(object), selection) = (metadata.as_object_mut(), selection.to_metadata()) {
+                for (key, value) in selection {
+                    object.insert(key, value);
+                }
+            }
+            metadata.to_string()
+        });
         self.update_download(download, |active| {
             active.download_client = Set(Some(client_name));
             active.download_client_id = Set(Some(client_id));
+            if let Some(metadata) = metadata.clone() {
+                active.metadata = Set(Some(metadata));
+            }
         })
         .await
     }
@@ -677,14 +693,12 @@ impl Downloads {
 
         // Built before the add so a metadata error never leaves an orphan
         // torrent in the client.
-        let metadata = self.build_download_metadata(result, options).await?;
+        let terms = self.effective_tracker_terms(result).await?;
+        let metadata = build_download_metadata(result, options, terms.as_ref());
         let added = self
-            .add_to_client(
-                result,
-                options,
-                item.as_ref().map(|item| item.kind.as_str()),
-            )
+            .add_to_client(result, options, &library, item.as_ref(), terms.as_ref())
             .await?;
+        let metadata = merge_selection_metadata(metadata, added.selection.as_ref());
 
         let new_download = NewDownload {
             media_item_id: options.media_item_id,
@@ -718,13 +732,16 @@ impl Downloads {
 
     /// `Queue.ClientSelection.add_to_client/2`'s prepare/select/add pipeline:
     /// prepare the torrent/NZB input, refuse a banned info hash, resolve the
-    /// content type and category, select a client, note whether the client
-    /// already held the torrent, and add it.
+    /// content type and category, select a client, list its files and choose
+    /// the wanted ones, guard the disk, note whether the client already held
+    /// the torrent, add it and push the tracker's seeding limits.
     async fn add_to_client(
         &self,
         result: &SearchResult,
         options: &InitiateDownloadOptions,
-        item_kind: Option<&str>,
+        library: &Library,
+        item: Option<&ApiItem>,
+        terms: Option<&TrackerTerms>,
     ) -> Result<ClientAdd, DownloadsError> {
         let prepared = self
             .prepare_torrent_input(&result.download_url, Some(result.indexer.as_str()))
@@ -732,16 +749,24 @@ impl Downloads {
         self.refuse_banned_info_hash(&prepared.input, result, options.enforce_blacklist)
             .await?;
         let download_type = protocol_of(result).or(prepared.detected_type);
-        let content_type = resolve_content_type(options, item_kind);
+        let content_type = resolve_content_type(options, item.map(|item| item.kind.as_str()));
         let client = self
             .select_download_client(options.client_name.as_deref(), download_type)
             .await?;
         let adapter = adapter_for(client.client_type);
         let input = prepared.input;
-        // SIMPLIFIED(downloads): WantedFiles file selection, DiskGuard, the
-        // initial SeedingLimits push, FilePreview/only_files and the default
-        // Priority pass-through are not ported; every file is added and the
-        // effective tracker terms are only recorded in the download metadata.
+        let (selection, peers, listed) = self
+            .select_files(
+                adapter,
+                &client,
+                &input,
+                download_type,
+                result,
+                options,
+                library,
+                item,
+            )
+            .await;
         let add_options = AddOptions {
             category: resolve_category(
                 &client,
@@ -749,8 +774,17 @@ impl Downloads {
                 options.category.as_deref(),
             ),
             title: Some(result.title.clone()),
+            priority: Some(
+                options
+                    .priority
+                    .clone()
+                    .unwrap_or_else(|| crate::priority::default().to_owned()),
+            ),
+            only_files: add_only_files(selection.as_ref(), &listed),
+            initial_peers: peers,
             ..AddOptions::default()
         };
+        disk_guard::check(&client, selection.as_ref(), result, &self.built_in_disk()).await?;
         tracing::info!(
             client = %client.name,
             content_type = ?content_type,
@@ -764,6 +798,8 @@ impl Downloads {
             .await
             .map_err(|error| DownloadsError::unavailable(format!("client_error: {error}")))?;
         let created = created(&presence, &client_id);
+        // Best effort; the removal guard applies whatever the client says.
+        seeding_limits::push(adapter, &self.adapter_config(&client), &client_id, terms).await;
         tracing::info!(
             client = %client.name,
             %client_id,
@@ -774,7 +810,113 @@ impl Downloads {
             client,
             client_id,
             created,
+            selection,
         })
+    }
+
+    /// `Queue.ClientSelection.select_files/6`: lists a torrent's files and
+    /// decides which ones to download. Any failure means "add every file":
+    /// the selection is an optimisation, never a reason to refuse a grab.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors Queue.ClientSelection.select_files/6's arguments"
+    )]
+    async fn select_files(
+        &self,
+        adapter: &dyn DownloadClient,
+        client: &ClientConfig,
+        input: &TorrentInput,
+        download_type: Option<Protocol>,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        library: &Library,
+        item: Option<&ApiItem>,
+    ) -> (
+        Option<WantedFiles>,
+        Option<Vec<String>>,
+        Vec<TorrentFileEntry>,
+    ) {
+        if !torrent_input_matches(input, download_type) {
+            return (None, None, Vec::new());
+        }
+        match adapter
+            .list_torrent_files(&self.adapter_config(client), input.clone())
+            .await
+        {
+            Ok(listing) => {
+                let selection = self
+                    .safe_select(library, item, result, options, &listing.files)
+                    .await;
+                (selection, Some(listing.peers), listing.files)
+            }
+            Err(crate::clients::ClientError::Unsupported(_)) => (None, None, Vec::new()),
+            Err(error) => {
+                tracing::warn!(
+                    title = %result.title,
+                    %error,
+                    "Could not list torrent files; adding every file"
+                );
+                (None, None, Vec::new())
+            }
+        }
+    }
+
+    async fn safe_select(
+        &self,
+        library: &Library,
+        item: Option<&ApiItem>,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        files: &[TorrentFileEntry],
+    ) -> Option<WantedFiles> {
+        let input = ContextInput {
+            media_item_id: options.media_item_id,
+            episode_id: options.episode_id,
+            metadata_season_number: season_pack_number(options)
+                .or_else(|| result.metadata.as_ref().and_then(|m| m.season_number)),
+            metadata_episode_ids: {
+                let season_ids = season_pack_episode_ids(options);
+                if season_ids.is_empty() {
+                    result
+                        .metadata
+                        .as_ref()
+                        .and_then(|m| m.episode_ids.clone())
+                        .unwrap_or_default()
+                } else {
+                    season_ids
+                }
+            },
+        };
+        let context = match WantedFilesContext::for_grab(library, &input, item).await {
+            Ok(context) => context,
+            Err(error) => {
+                tracing::warn!(
+                    title = %result.title,
+                    %error,
+                    "File selection failed; adding every file"
+                );
+                return None;
+            }
+        };
+        match crate::wanted_files::select_for_grab(library, &context, files).await {
+            Ok(selection) => Some(selection),
+            Err(error) => {
+                tracing::warn!(
+                    title = %result.title,
+                    %error,
+                    "File selection failed; adding every file"
+                );
+                None
+            }
+        }
+    }
+
+    fn built_in_disk(&self) -> BuiltInDisk {
+        let config = self.config.current();
+        BuiltInDisk {
+            download_path: crate::settings::built_in_download_path(&config),
+            reserve_bytes: crate::settings::built_in_min_free_space_bytes(&config),
+        }
     }
 
     async fn ensure_targets_exist(
@@ -1082,7 +1224,7 @@ impl Downloads {
             .min_by(|left, right| {
                 left.priority
                     .cmp(&right.priority)
-                    .then_with(|| (!is_managed(left)).cmp(&(!is_managed(right))))
+                    .then_with(|| (!left.is_managed()).cmp(&(!right.is_managed())))
                     .then_with(|| left.name.cmp(&right.name))
             })
             .ok_or_else(|| DownloadsError::unavailable("no_clients_configured"))?;
@@ -1094,85 +1236,6 @@ impl Downloads {
             "Selected download client"
         );
         Ok(client)
-    }
-
-    /// `Queue.ClientSelection.build_download_metadata/1` plus the effective
-    /// tracker terms and release guid.
-    async fn build_download_metadata(
-        &self,
-        result: &SearchResult,
-        options: &InitiateDownloadOptions,
-    ) -> Result<Value, DownloadsError> {
-        let pack = season_pack_enabled(options);
-        let season_number = if pack {
-            season_pack_number(options)
-        } else {
-            None
-        };
-        let episode_count = if pack {
-            season_pack_episode_count(options)
-        } else {
-            None
-        };
-        let episode_ids = if pack {
-            season_pack_episode_ids(options)
-        } else {
-            Vec::new()
-        };
-        let quality = result.quality.as_ref().map_or(Value::Null, |quality| {
-            serde_json::to_value(quality).unwrap_or(Value::Null)
-        });
-        let guid = result
-            .guid
-            .as_deref()
-            .filter(|guid| !guid.is_empty())
-            .map_or_else(
-                || {
-                    blacklist::fallback_guid(
-                        Some(&result.indexer),
-                        Some(&result.title),
-                        Some(result.size),
-                    )
-                },
-                str::to_owned,
-            );
-        let mut metadata = Map::new();
-        metadata.insert("size".to_owned(), json!(result.size));
-        metadata.insert("seeders".to_owned(), option_json(result.seeders));
-        metadata.insert("leechers".to_owned(), option_json(result.leechers));
-        metadata.insert("quality".to_owned(), quality);
-        metadata.insert(
-            "season_pack".to_owned(),
-            if pack { Value::Bool(true) } else { Value::Null },
-        );
-        metadata.insert("season_number".to_owned(), json!(season_number));
-        metadata.insert("episode_count".to_owned(), json!(episode_count));
-        metadata.insert(
-            "episode_ids".to_owned(),
-            if pack && !episode_ids.is_empty() {
-                json!(episode_ids)
-            } else {
-                Value::Null
-            },
-        );
-        metadata.insert(
-            "download_protocol".to_owned(),
-            result
-                .download_protocol
-                .as_deref()
-                .map_or(Value::Null, |protocol| json!(protocol)),
-        );
-        metadata.insert("indexer".to_owned(), json!(result.indexer));
-        metadata.insert("guid".to_owned(), json!(guid));
-        if let Some(terms) = self.effective_tracker_terms(result).await? {
-            metadata.insert("tracker_terms".to_owned(), Value::Object(terms.to_map()));
-        }
-        if let Some(patch) = &options.metadata_patch {
-            for (key, value) in patch {
-                metadata.insert(key.clone(), value.clone());
-            }
-        }
-        Ok(Value::Object(metadata))
     }
 
     async fn effective_tracker_terms(
@@ -1266,6 +1329,133 @@ impl Downloads {
             ),
         }
     }
+}
+
+/// `Queue.ClientSelection.build_download_metadata/1` plus the effective
+/// tracker terms and release guid.
+fn build_download_metadata(
+    result: &SearchResult,
+    options: &InitiateDownloadOptions,
+    terms: Option<&TrackerTerms>,
+) -> Value {
+    let pack = season_pack_enabled(options);
+    let season_number = if pack {
+        season_pack_number(options)
+    } else {
+        None
+    };
+    let episode_count = if pack {
+        season_pack_episode_count(options)
+    } else {
+        None
+    };
+    let episode_ids = if pack {
+        season_pack_episode_ids(options)
+    } else {
+        Vec::new()
+    };
+    let quality = result.quality.as_ref().map_or(Value::Null, |quality| {
+        serde_json::to_value(quality).unwrap_or(Value::Null)
+    });
+    let guid = result
+        .guid
+        .as_deref()
+        .filter(|guid| !guid.is_empty())
+        .map_or_else(
+            || {
+                blacklist::fallback_guid(
+                    Some(&result.indexer),
+                    Some(&result.title),
+                    Some(result.size),
+                )
+            },
+            str::to_owned,
+        );
+    let mut metadata = Map::new();
+    metadata.insert("size".to_owned(), json!(result.size));
+    metadata.insert("seeders".to_owned(), option_json(result.seeders));
+    metadata.insert("leechers".to_owned(), option_json(result.leechers));
+    metadata.insert("quality".to_owned(), quality);
+    metadata.insert(
+        "season_pack".to_owned(),
+        if pack { Value::Bool(true) } else { Value::Null },
+    );
+    metadata.insert("season_number".to_owned(), json!(season_number));
+    metadata.insert("episode_count".to_owned(), json!(episode_count));
+    metadata.insert(
+        "episode_ids".to_owned(),
+        if pack && !episode_ids.is_empty() {
+            json!(episode_ids)
+        } else {
+            Value::Null
+        },
+    );
+    metadata.insert(
+        "download_protocol".to_owned(),
+        result
+            .download_protocol
+            .as_deref()
+            .map_or(Value::Null, |protocol| json!(protocol)),
+    );
+    metadata.insert("indexer".to_owned(), json!(result.indexer));
+    metadata.insert("guid".to_owned(), json!(guid));
+    if let Some(terms) = terms {
+        metadata.insert("tracker_terms".to_owned(), Value::Object(terms.to_map()));
+    }
+    if let Some(patch) = &options.metadata_patch {
+        for (key, value) in patch {
+            metadata.insert(key.clone(), value.clone());
+        }
+    }
+    Value::Object(metadata)
+}
+
+/// `ClientSelection.add_only_files/2`: the indexes the add asks for. A
+/// selection that keeps every file leaves `only_files` nil, but the add
+/// still names every listed file: rqbit keeps an older, narrower selection on
+/// a torrent it already manages unless the add asks for something explicit.
+fn add_only_files(
+    selection: Option<&WantedFiles>,
+    listed: &[TorrentFileEntry],
+) -> Option<Vec<u32>> {
+    let all_listed = (!listed.is_empty()).then(|| {
+        let mut indexes: Vec<u32> = listed.iter().map(|file| file.index).collect();
+        indexes.sort_unstable();
+        indexes
+    });
+    match selection {
+        Some(WantedFiles {
+            only_files: Some(only_files),
+            ..
+        }) => Some(only_files.clone()),
+        Some(_) | None => all_listed,
+    }
+}
+
+/// `ClientSelection.torrent_input?/2`: only a torrent input is listed; an
+/// NZB is added as it is.
+fn torrent_input_matches(input: &TorrentInput, download_type: Option<Protocol>) -> bool {
+    match input {
+        TorrentInput::Magnet(_) => {
+            download_type.is_none() || download_type == Some(Protocol::Torrent)
+        }
+        TorrentInput::Url(_) | TorrentInput::File(_) => download_type == Some(Protocol::Torrent),
+    }
+}
+
+/// `ClientSelection.create_download_record/4`'s merge of the wanted-files
+/// metadata into the download metadata.
+fn merge_selection_metadata(metadata: Value, selection: Option<&WantedFiles>) -> Value {
+    let Some(selection) = selection else {
+        return metadata;
+    };
+    let mut metadata = metadata;
+    if let Some(object) = metadata.as_object_mut() {
+        for (key, value) in selection.to_metadata() {
+            object.insert(key, value);
+        }
+    }
+    metadata
 }
 
 fn option_json<T: Into<Value>>(value: Option<T>) -> Value {

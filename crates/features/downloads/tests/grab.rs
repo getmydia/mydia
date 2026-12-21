@@ -10,12 +10,14 @@
 
 use crate::common;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
 use axum::Router;
-use axum::extract::State;
+use axum::body::Bytes;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -153,6 +155,7 @@ fn magnet_file_path(watch: &str, subfolder: Option<&str>) -> std::path::PathBuf 
 struct MockTransmission {
     torrents: Arc<Mutex<Value>>,
     added: Arc<Mutex<Vec<String>>>,
+    calls: Arc<Mutex<Vec<Value>>>,
 }
 
 async fn mock_transmission_rpc(
@@ -168,6 +171,7 @@ async fn mock_transmission_rpc(
         )
             .into_response();
     }
+    state.calls.lock().unwrap().push(body.clone());
     let method = body["method"].as_str().unwrap_or("");
     let response = match method {
         "torrent-get" => json!({
@@ -200,6 +204,15 @@ async fn spawn_mock_transmission() -> (String, MockTransmission) {
 }
 
 async fn add_transmission_config(ctx: &common::Ctx, url: &str, name: &str) {
+    add_transmission_config_with_profile(ctx, url, name, json!({})).await;
+}
+
+async fn add_transmission_config_with_profile(
+    ctx: &common::Ctx,
+    url: &str,
+    name: &str,
+    priority_profile: Value,
+) {
     let parsed = url::Url::parse(url).unwrap();
     ctx.service
         .create_client_config(ClientConfigInput {
@@ -207,6 +220,7 @@ async fn add_transmission_config(ctx: &common::Ctx, url: &str, name: &str) {
             client_type: Some("transmission".to_owned()),
             host: Some(parsed.host_str().unwrap().to_owned()),
             port: Some(i32::from(parsed.port().unwrap())),
+            priority_profile: Some(priority_profile),
             ..ClientConfigInput::default()
         })
         .await
@@ -954,6 +968,269 @@ async fn upgrade_grab_is_manual_and_stamps_target_and_reason() {
         assert_eq!(
             rows[0].media_item_id.as_ref().map(|id| id.0),
             Some(movie_id)
+        );
+    }
+}
+
+type RqbitRequests = Arc<Mutex<Vec<(HashMap<String, String>, String)>>>;
+
+#[derive(Clone, Default)]
+struct MockRqbit {
+    requests: RqbitRequests,
+}
+
+async fn mock_rqbit_torrents(
+    State(state): State<MockRqbit>,
+    Query(query): Query<HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let body = String::from_utf8_lossy(&body).into_owned();
+    state.requests.lock().unwrap().push((query.clone(), body));
+    if query.get("list_only").map(String::as_str) == Some("true") {
+        return Json(json!({
+            "details": {"files": [
+                {"name": "Show.S01E01.1080p.mkv", "length": 1000},
+                {"name": "Show.S01E02.1080p.mkv", "length": 2000},
+                {"name": "Show.S01E02.1080p.srt", "length": 10},
+                {"name": "Sample/sample.mkv", "length": 50},
+                {"name": "Show.S01E03.1080p.mkv", "length": 3000},
+                {"name": "release.nfo", "length": 1}
+            ]},
+            "seen_peers": ["1.2.3.4:6881"]
+        }))
+        .into_response();
+    }
+    Json(json!({
+        "details": {"info_hash": "0123456789abcdef0123456789abcdef01234567"}
+    }))
+    .into_response()
+}
+
+async fn mock_rqbit_not_found() -> StatusCode {
+    StatusCode::NOT_FOUND
+}
+
+fn rqbit_config_input(name: &str, url: &str) -> ClientConfigInput {
+    let parsed = url::Url::parse(url).unwrap();
+    ClientConfigInput {
+        name: Some(name.to_owned()),
+        client_type: Some("rqbit".to_owned()),
+        priority: Some(1),
+        host: Some(parsed.host_str().unwrap().to_owned()),
+        port: Some(i32::from(parsed.port().unwrap())),
+        ..ClientConfigInput::default()
+    }
+}
+
+#[tokio::test]
+async fn initiate_download_adds_only_wanted_files_and_records_the_selection() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = MockRqbit::default();
+        let app = Router::new()
+            .route("/torrents", post(mock_rqbit_torrents))
+            .fallback(mock_rqbit_not_found)
+            .with_state(state.clone());
+        let url = spawn_router(app).await;
+        ctx.service
+            .create_client_config(rqbit_config_input("rqbit-main", &url))
+            .await
+            .unwrap();
+        let show_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), show_id, "tv_show", "Show").await;
+        let ep1 = Uuid::new_v4();
+        let ep2 = Uuid::new_v4();
+        insert_episode(ctx.db.db(), ep1, show_id, 1, 1).await;
+        insert_episode(ctx.db.db(), ep2, show_id, 1, 2).await;
+        insert_media_file(ctx.db.db(), Some(show_id), Some(ep1), None, false).await;
+        let mut result = search_result("Show S01 COMPLETE 1080p", MAGNET);
+        result.download_protocol = Some("torrent".to_owned());
+        result.guid = Some("guid-pack".to_owned());
+
+        let created = ctx
+            .service
+            .initiate_download(
+                &result,
+                &InitiateDownloadOptions {
+                    media_item_id: Some(show_id),
+                    season_pack: Some(SeasonPack {
+                        season_number: 1,
+                        episode_count: Some(1),
+                        episode_ids: vec![ep2],
+                    }),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let requests = state.requests.lock().unwrap().clone();
+        let listing = requests
+            .iter()
+            .find(|(query, _)| query.get("list_only").map(String::as_str) == Some("true"))
+            .expect("torrent listing requested");
+        assert!(listing.1.starts_with(MAGNET), "{backend:?}: {}", listing.1);
+        let add = requests
+            .iter()
+            .find(|(query, _)| !query.contains_key("list_only"))
+            .expect("torrent add requested");
+        // E01 is owned and untargeted, the sample and nfo are junk; E02, its
+        // subtitle and the unmapped E03 are kept.
+        assert_eq!(
+            add.0.get("only_files").map(String::as_str),
+            Some("1,2,4"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            add.0.get("initial_peers").map(String::as_str),
+            Some("1.2.3.4:6881"),
+            "{backend:?}"
+        );
+
+        let metadata: Value = serde_json::from_str(created.metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(metadata["selected_files"], json!([1, 2, 4]));
+        assert_eq!(metadata["file_episodes"], json!({"1": ep2}));
+        assert_eq!(metadata["skipped_owned_episode_ids"], json!([ep1]));
+        assert_eq!(
+            metadata["file_selection"],
+            json!({"source": "auto", "skipped": 3})
+        );
+    }
+}
+
+#[tokio::test]
+async fn initiate_download_refuses_a_managed_grab_when_disk_space_is_low() {
+    for backend in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        let ctx = common::ctx_with_env(
+            backend,
+            &[
+                ("MYDIA_TORRENT_DOWNLOAD_PATH", path.as_str()),
+                ("MYDIA_TORRENT_MIN_FREE_SPACE_GB", "1000000000"),
+            ],
+        )
+        .await;
+        let managed = ctx
+            .service
+            .create_client_config(ClientConfigInput {
+                connection_settings: Some(json!({"managed": true})),
+                ..rqbit_config_input("managed-rqbit", "http://127.0.0.1:1")
+            })
+            .await
+            .unwrap();
+        assert_eq!(managed.name, "managed-rqbit");
+        create_blackhole(&ctx, "plain", 2, json!({}), None).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie_id, "movie", "The Matrix").await;
+        let result = search_result("The Matrix 1999 1080p", MAGNET);
+
+        let error = ctx
+            .service
+            .initiate_download(
+                &result,
+                &InitiateDownloadOptions {
+                    media_item_id: Some(movie_id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Not enough space on the download volume"),
+            "{backend:?}: {error}"
+        );
+        assert!(ctx.service.list_downloads().await.unwrap().is_empty());
+
+        // Another client is never guarded, so the same grab goes through.
+        let created = ctx
+            .service
+            .initiate_download(
+                &result,
+                &InitiateDownloadOptions {
+                    media_item_id: Some(movie_id),
+                    client_name: Some("plain".to_owned()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.download_client.as_deref(), Some("plain"));
+    }
+}
+
+#[tokio::test]
+async fn initiate_download_pushes_tracker_seeding_limits() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let (url, mock) = spawn_mock_transmission().await;
+        add_transmission_config(&ctx, &url, "test-client").await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie_id, "movie", "The Matrix").await;
+        let mut result = search_result("The Matrix 1999 1080p", MAGNET);
+        result.download_protocol = Some("torrent".to_owned());
+        result.terms = Some(TrackerTerms {
+            private: Some(true),
+            minimum_ratio: Some(2.0),
+            minimum_seed_time: Some(3600),
+            download_volume_factor: None,
+            upload_volume_factor: None,
+        });
+
+        ctx.service
+            .initiate_download(
+                &result,
+                &InitiateDownloadOptions {
+                    media_item_id: Some(movie_id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let calls = mock.calls.lock().unwrap().clone();
+        let limits = calls
+            .iter()
+            .find(|body| body["method"] == "torrent-set")
+            .unwrap_or_else(|| panic!("no share limits pushed on {backend:?}"));
+        assert_eq!(limits["arguments"]["seedRatioLimit"], json!(2.0));
+        assert_eq!(limits["arguments"]["seedRatioMode"], json!(1));
+    }
+}
+
+#[tokio::test]
+async fn initiate_download_passes_the_default_priority() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let (url, mock) = spawn_mock_transmission().await;
+        add_transmission_config_with_profile(&ctx, &url, "test-client", json!({"normal": 1})).await;
+        let movie_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie_id, "movie", "The Matrix").await;
+        let mut result = search_result("The Matrix 1999 1080p", MAGNET);
+        result.download_protocol = Some("torrent".to_owned());
+
+        ctx.service
+            .initiate_download(
+                &result,
+                &InitiateDownloadOptions {
+                    media_item_id: Some(movie_id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let calls = mock.calls.lock().unwrap().clone();
+        let add = calls
+            .iter()
+            .find(|body| body["method"] == "torrent-add")
+            .unwrap_or_else(|| panic!("no torrent added on {backend:?}"));
+        assert_eq!(
+            add["arguments"]["bandwidthPriority"],
+            json!(1),
+            "Priority.default/0 (`normal`) reaches the adapter"
         );
     }
 }

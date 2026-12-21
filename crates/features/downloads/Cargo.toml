@@ -31,7 +31,7 @@ serde_json.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time", "fs", "io-util"] }
+tokio = { workspace = true, features = ["time", "fs", "io-util", "process"] }
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true

@@ -154,6 +154,23 @@ pub struct AddOptions {
     pub initial_peers: Option<Vec<String>>,
 }
 
+/// One file of a torrent's listing before add (`Client.torrent_listing/0`):
+/// the index `only_files` takes, the relative path and its length.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TorrentFileEntry {
+    pub index: u32,
+    pub path: String,
+    pub length: i64,
+}
+
+/// A torrent's files and peers, listed without adding it
+/// (`Client.torrent_listing/0`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TorrentListing {
+    pub files: Vec<TorrentFileEntry>,
+    pub peers: Vec<String>,
+}
+
 /// Options for listing torrents from a client.
 #[derive(Debug, Clone, Default)]
 pub struct ListOptions {
@@ -407,16 +424,21 @@ impl ClientConfig {
         }
     }
 
+    /// Whether this is the managed built-in torrent client
+    /// (`BuiltIn.managed?/1`).
+    #[must_use]
+    pub fn is_managed(&self) -> bool {
+        self.connection_settings
+            .get("managed")
+            .and_then(Value::as_bool)
+            == Some(true)
+    }
+
     /// The browser address for this client's own web UI, or `None` when the
     /// type has none or the client is the managed built-in one.
     #[must_use]
     pub fn web_ui_url(&self) -> Option<String> {
-        if self
-            .connection_settings
-            .get("managed")
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
+        if self.is_managed() {
             return None;
         }
         if let Some(url) = self.web_ui_url.as_deref()

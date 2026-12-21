@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{AdapterConfig, ClientError, DownloadClient, http};
 use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, FileProgress, ListOptions, Protocol,
-    RemoveOptions, TorrentInput,
+    RemoveOptions, TorrentFileEntry, TorrentInput, TorrentListing,
 };
 
 pub struct Rqbit;
@@ -251,6 +251,60 @@ fn extract_info_hash(body: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// `Rqbit.listing_path/1`: the components joined when rqbit reports them,
+/// else the file's name.
+fn listing_path(file: &Value) -> String {
+    if let Some(parts) = file.get("components").and_then(Value::as_array)
+        && !parts.is_empty()
+    {
+        return parts
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("/");
+    }
+    file.get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// `Rqbit.parse_listing/1`: the listed files with their indexes, relative
+/// paths and lengths, plus the peers seen while fetching metadata.
+fn parse_listing(body: &Value) -> TorrentListing {
+    let files = body
+        .pointer("/details/files")
+        .and_then(Value::as_array)
+        .map(|files| {
+            files
+                .iter()
+                .enumerate()
+                .map(|(index, file)| TorrentFileEntry {
+                    index: u32::try_from(index).unwrap_or(u32::MAX),
+                    path: listing_path(file),
+                    length: file
+                        .get("length")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0)
+                        .max(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let peers = body
+        .get("seen_peers")
+        .and_then(Value::as_array)
+        .map(|peers| {
+            peers
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    TorrentListing { files, peers }
+}
+
 async fn control(config: &AdapterConfig, client_id: &str, action: &str) -> Result<(), ClientError> {
     let request = http::request(
         Method::Post,
@@ -417,6 +471,35 @@ impl DownloadClient for Rqbit {
             .await?
             .files
             .unwrap_or_default())
+    }
+
+    async fn list_torrent_files(
+        &self,
+        config: &AdapterConfig,
+        input: TorrentInput,
+    ) -> Result<TorrentListing, ClientError> {
+        let (body, is_url) = match &input {
+            TorrentInput::Magnet(text) | TorrentInput::Url(text) => {
+                (text.clone().into_bytes(), true)
+            }
+            TorrentInput::File(bytes) => (bytes.clone(), false),
+        };
+        let mut request = http::request(Method::Post, endpoint(config, "/torrents")).raw_body(
+            body,
+            Some(if is_url {
+                "text/plain"
+            } else {
+                "application/x-bittorrent"
+            }),
+        );
+        request = request
+            .query("is_url", is_url.to_string())
+            .query("list_only", "true".to_owned());
+        let reply = http::send(authed(config, request)).await?;
+        if !(200..300).contains(&reply.status) {
+            return Err(api_error_from(&reply));
+        }
+        Ok(parse_listing(&reply.json().unwrap_or(Value::Null)))
     }
 
     async fn set_file_selection(

@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::model::{
     AddOptions, ClientInfo, ClientType, DownloadStatus, ListOptions, Protocol, RemoveOptions,
-    TorrentInput,
+    TorrentInput, TorrentListing,
 };
 
 /// Error returned by download client adapters, mirroring
@@ -265,6 +265,19 @@ pub trait DownloadClient: Send + Sync {
         _client_id: &str,
     ) -> Result<Vec<String>, ClientError> {
         Err(ClientError::unsupported("listing files is not supported"))
+    }
+
+    /// Lists a torrent's files without adding it, so the caller can pick
+    /// wanted files and then add with `only_files`/`initial_peers`
+    /// (`Client.list_torrent_files/2`).
+    async fn list_torrent_files(
+        &self,
+        _config: &AdapterConfig,
+        _input: TorrentInput,
+    ) -> Result<TorrentListing, ClientError> {
+        Err(ClientError::unsupported(
+            "listing torrent files before add is not supported",
+        ))
     }
 
     async fn set_share_limits(
