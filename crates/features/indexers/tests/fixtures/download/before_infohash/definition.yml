@@ -1,0 +1,37 @@
+---
+id: before-infohash
+name: Before Infohash
+description: Cardigann download fixture
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://fixture.example/
+download:
+  before:
+    path: api/json_info
+    inputs:
+      hashes: "{{ re_replace .DownloadUri.AbsolutePath \"/info/\" \"\" }}"
+  infohash:
+    usebeforeresponse: true
+    hash:
+      selector: :root
+      filters:
+        - name: regexp
+          args: ([A-Fa-f0-9]{40})
+    title:
+      selector: result[0].name
+caps:
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search
+  rows:
+    selector: tr
+  fields:
+    title:
+      selector: a
+    download:
+      selector: a
+      attribute: href

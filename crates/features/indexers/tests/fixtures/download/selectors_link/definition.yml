@@ -1,0 +1,27 @@
+---
+id: selectors-link
+name: Selectors Link
+description: Cardigann download fixture
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://fixture.example/
+download:
+  selectors:
+    - selector: a.download-link
+      attribute: href
+caps:
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search
+  rows:
+    selector: tr
+  fields:
+    title:
+      selector: a
+    download:
+      selector: a
+      attribute: href

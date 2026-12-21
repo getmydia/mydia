@@ -2,12 +2,6 @@
 //! (`Mydia.Indexers.CardigannDownload`, `Indexers.get_cardigann_download_config`,
 //! `Indexers.resolve_cardigann_download`,
 //! `Indexers.cardigann_download_credential_allowed`, `Mydia.Indexers.FlareSolverr`).
-//!
-//! SIMPLIFIED(cardigann): the built-in engine resolves the common `download:`
-//! block shapes (a `before` request, an `infohash` hash/title selector pair and
-//! `download` link selectors) over HTML/JSON responses, but the full Go
-//! template language and `CardigannResultParser` filter surface remain as
-//! simplified as the search parser.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,13 +13,12 @@ use mydia_net::{Client, Method, RawReply, RawRequest};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde_json::{Value, json};
 
-use crate::adapters::cardigann::DEFAULT_USER_AGENT;
+use crate::adapters::cardigann::{DEFAULT_USER_AGENT, throttle_definition};
 use crate::cardigann::flaresolverr::{
-    self, FlareSolverrFailure, FlareSolverrSettings, SolveRequest,
+    self, FlareSolverrFailure, FlareSolverrSettings, SolveRequest, clearance_lookup,
 };
-use crate::cardigann::result::{apply_filters, json_navigate, json_value_string};
+use crate::cardigann::result::{StandaloneValue, apply_filters, extract_standalone_selector};
 use crate::cardigann::scope;
-use crate::cardigann::selector::HtmlDocument;
 use crate::cardigann::template::render;
 use crate::cardigann::{
     FieldSpec, ParsedDefinition, TemplateContext, parse_definition, value_to_string,
@@ -264,25 +257,15 @@ fn render_inputs(
     inputs: &BTreeMap<String, serde_yaml::Value>,
     context: &TemplateContext,
 ) -> BTreeMap<String, String> {
-    let mut rendered = BTreeMap::new();
-    for (key, value) in inputs {
-        let raw = value_to_string(value);
-        let template = raw.strip_prefix("$raw:").unwrap_or(&raw);
-        let value = if template.contains("{{") {
-            render(template, context)
-        } else {
-            template.to_owned()
-        };
-        if !value.is_empty() {
-            rendered.insert(key.clone(), value);
-        }
-    }
-    rendered
+    inputs
+        .iter()
+        .map(|(key, value)| (key.clone(), render(&value_to_string(value), context)))
+        .collect()
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the download block request carries the definition, cookies, url, inputs and template context"
+    reason = "the download block request carries the definition, cookies, url and inputs"
 )]
 async fn raw_request(
     net: &Client,
@@ -292,7 +275,6 @@ async fn raw_request(
     url: &str,
     method: &str,
     inputs: &BTreeMap<String, String>,
-    context: &TemplateContext,
 ) -> Result<RawReply, IndexerError> {
     let is_post = method.trim().eq_ignore_ascii_case("post");
     let mut request = if is_post {
@@ -311,26 +293,36 @@ async fn raw_request(
         }
         request
     };
-    request = request.header("User-Agent", DEFAULT_USER_AGENT);
-    for (name, values) in &parsed.search.headers {
-        for value in values {
-            request = request.header(name.clone(), render(value, context));
+    let clearance = clearance_lookup(url, Utc::now().timestamp());
+    let user_agent = clearance
+        .as_ref()
+        .and_then(|clearance| clearance.user_agent.clone())
+        .unwrap_or_else(|| DEFAULT_USER_AGENT.to_owned());
+    request = request.header("User-Agent", user_agent);
+    let mut cookie_parts = Vec::new();
+    if let Some(cookie) = cookie_header_for(parsed, config, cookies, url) {
+        cookie_parts.push(cookie);
+    }
+    if let Some(clearance) = clearance {
+        for (name, value) in &clearance.cookies {
+            cookie_parts.push(format!("{name}={value}"));
         }
     }
-    if let Some(cookie) = cookie_header_for(parsed, config, cookies, url) {
-        request = request.header("Cookie", cookie);
+    if !cookie_parts.is_empty() {
+        request = request.header("Cookie", cookie_parts.join("; "));
     }
+    throttle_definition(&parsed.id, parsed.request_delay_ms).await;
     net.raw(request).await.map_err(map_net_error)
 }
 
-#[derive(Debug)]
-struct HttpResponse {
-    body: String,
+enum FetchResult {
+    Response(String),
+    Magnet(String),
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the download block request carries the definition, cookies, url, inputs and template context"
+    reason = "the download block request carries the definition, cookies, url and inputs"
 )]
 async fn fetch_download_response(
     net: &Client,
@@ -340,8 +332,7 @@ async fn fetch_download_response(
     url: &str,
     method: &str,
     inputs: &BTreeMap<String, String>,
-    context: &TemplateContext,
-) -> Result<HttpResponse, IndexerError> {
+) -> Result<FetchResult, IndexerError> {
     let mut current = url.to_owned();
     let mut remaining = MAX_DOWNLOAD_HOPS;
     loop {
@@ -350,10 +341,7 @@ async fn fetch_download_response(
                 "Too many redirects resolving download URL {current}"
             )));
         }
-        let request = raw_request(
-            net, parsed, config, cookies, &current, method, inputs, context,
-        )
-        .await?;
+        let request = raw_request(net, parsed, config, cookies, &current, method, inputs).await?;
         if (300..400).contains(&request.status) {
             let Some(location) = request.header("location").map(str::to_owned) else {
                 return Err(IndexerError::search_failed(format!(
@@ -361,7 +349,7 @@ async fn fetch_download_response(
                 )));
             };
             if location.starts_with("magnet:") {
-                return Ok(HttpResponse { body: location });
+                return Ok(FetchResult::Magnet(location));
             }
             if !parsed.follow_redirect {
                 return Err(IndexerError::search_failed(format!(
@@ -376,9 +364,9 @@ async fn fetch_download_response(
             remaining -= 1;
             continue;
         }
-        return Ok(HttpResponse {
-            body: String::from_utf8_lossy(&request.body).into_owned(),
-        });
+        return Ok(FetchResult::Response(
+            String::from_utf8_lossy(&request.body).into_owned(),
+        ));
     }
 }
 
@@ -391,78 +379,32 @@ fn map_net_error(error: mydia_net::NetError) -> IndexerError {
     }
 }
 
-fn extract_html(body: &str, field: &FieldSpec, context: &TemplateContext) -> Option<String> {
-    let selector = render(field.selector.as_deref().unwrap_or(""), context);
-    let selector = selector.trim();
-    if selector == ":root" {
-        return Some(body.trim().to_owned());
-    }
-    let document = HtmlDocument::parse(body, &[selector.to_owned()]);
-    let element = document.find(None, selector).ok()?.into_iter().next()?;
-    if let Some(attribute) = field.attribute.as_deref() {
-        return element.value().attr(attribute).map(str::to_owned);
-    }
-    Some(document.text_without(element, &[]).ok()?.trim().to_owned())
-}
-
-fn extract_json(body: &str, field: &FieldSpec, context: &TemplateContext) -> Option<String> {
-    let selector = render(field.selector.as_deref().unwrap_or(""), context);
-    let selector = selector.trim();
-    if selector.is_empty() || selector == ":root" {
-        return Some(body.trim().to_owned());
-    }
-    let document: Value = serde_json::from_str(body).ok()?;
-    let selector = selector.strip_prefix("..").unwrap_or(selector);
-    json_navigate(&document, selector)
-        .ok()
-        .as_ref()
-        .and_then(json_value_string)
-}
-
 fn apply_selector(
-    _parsed: &ParsedDefinition,
+    parsed: &ParsedDefinition,
     field: &FieldSpec,
     body: &str,
     context: &TemplateContext,
     label: &str,
 ) -> Result<String, IndexerError> {
-    let trimmed = body.trim_start();
-    let is_json = (trimmed.starts_with('{') || trimmed.starts_with('['))
-        && serde_json::from_str::<Value>(trimmed).is_ok();
-    let raw = if is_json {
-        extract_json(body, field, context)
-    } else {
-        extract_html(body, field, context)
-    };
-    let value = match raw {
-        Some(raw) if !field.case.is_empty() => {
-            let mut selected = None;
-            for (key, mapped) in &field.case {
-                let key = render(key, context);
-                if key == "*" || raw == key {
-                    selected = Some(mapped.clone());
-                    break;
-                }
+    match extract_standalone_selector(field, body, context) {
+        StandaloneValue::InvalidSelector(message) => Err(IndexerError::search_failed(format!(
+            "Invalid selector in the {} definition ({label}): {message}",
+            parsed.id
+        ))),
+        StandaloneValue::NotFound(selector) => Err(IndexerError::search_failed(format!(
+            "{label} selector {selector} matched nothing"
+        ))),
+        StandaloneValue::Found(raw) => {
+            let filtered = apply_filters(raw, &field.filters, context);
+            let filtered = filtered.trim().to_owned();
+            if filtered.is_empty() {
+                return Err(IndexerError::search_failed(format!(
+                    "{label} selector matched an empty value"
+                )));
             }
-            selected
+            Ok(filtered)
         }
-        Some(raw) => Some(raw),
-        None if field.optional => field.default.as_ref().map(|value| render(value, context)),
-        None => None,
-    };
-    let Some(value) = value else {
-        return Err(IndexerError::search_failed(format!(
-            "Cardigann download {label} selector matched nothing"
-        )));
-    };
-    let filtered = apply_filters(value.trim().to_owned(), &field.filters, context);
-    let filtered = filtered.trim().to_owned();
-    if filtered.is_empty() {
-        return Err(IndexerError::search_failed(format!(
-            "Cardigann download {label} selector matched an empty value"
-        )));
     }
-    Ok(filtered)
 }
 
 fn base_url(parsed: &ParsedDefinition, active_link: Option<&str>) -> Option<String> {
@@ -507,7 +449,7 @@ async fn run_before(
     context: &TemplateContext,
     config: &Value,
     cookies: &[String],
-) -> Result<Option<HttpResponse>, IndexerError> {
+) -> Result<Option<String>, IndexerError> {
     let Some(before) = spec.before.as_ref() else {
         return Ok(None);
     };
@@ -523,18 +465,52 @@ async fn run_before(
         .map(|joined| joined.to_string())
         .unwrap_or_else(|_| format!("{base}/{}", path.trim_start_matches('/')));
     let inputs = render_inputs(&before.inputs, context);
-    let response = fetch_download_response(
-        net,
-        parsed,
-        config,
-        cookies,
-        &url,
-        &before.method,
-        &inputs,
-        context,
-    )
-    .await?;
-    Ok(Some(response))
+    let response =
+        fetch_download_response(net, parsed, config, cookies, &url, &before.method, &inputs)
+            .await?;
+    Ok(Some(match response {
+        FetchResult::Response(body) | FetchResult::Magnet(body) => body,
+    }))
+}
+
+fn resolve_download_selectors(
+    parsed: &ParsedDefinition,
+    selectors: &[FieldSpec],
+    active_link: Option<&str>,
+    absolute: &str,
+    body: &str,
+    context: &TemplateContext,
+) -> Result<CardigannDownloadResolution, IndexerError> {
+    let results: Vec<Result<String, IndexerError>> = selectors
+        .iter()
+        .map(|selector| apply_selector(parsed, selector, body, context, "download link"))
+        .collect();
+    let found = results.iter().find_map(|result| match result {
+        Ok(link) if !link.is_empty() => Some(link.clone()),
+        _ => None,
+    });
+    let Some(link) = found else {
+        let invalid = results.into_iter().find_map(|result| match result {
+            Err(error) if error.to_string().starts_with("Invalid selector") => Some(error),
+            _ => None,
+        });
+        return Err(invalid.unwrap_or_else(|| {
+            IndexerError::search_failed("no download selector matched the response")
+        }));
+    };
+    if link.starts_with("magnet:") {
+        return Ok(CardigannDownloadResolution::Resolved(
+            ResolvedDownload::Magnet(link),
+        ));
+    }
+    let base = base_url(parsed, active_link).unwrap_or_else(|| absolute.to_owned());
+    let resolved = url::Url::parse(&format!("{base}/"))
+        .and_then(|base| base.join(&link))
+        .map(|joined| joined.to_string())
+        .unwrap_or(link);
+    Ok(CardigannDownloadResolution::Resolved(
+        ResolvedDownload::Link(resolved),
+    ))
 }
 
 async fn resolve_block(
@@ -548,39 +524,47 @@ async fn resolve_block(
     let Some(spec) = parsed.download.as_ref() else {
         return Ok(CardigannDownloadResolution::NotApplicable);
     };
-    let infohash = spec
+    let absolute = absolutize_download_url(parsed, active_link, download_url)?;
+    let has_infohash = spec
         .infohash
         .as_ref()
-        .filter(|infohash| infohash.hash.is_some());
-    if infohash.is_none() && spec.selectors.is_empty() {
+        .is_some_and(|infohash| infohash.hash.is_some());
+    if !has_infohash && spec.selectors.is_empty() {
         return Ok(CardigannDownloadResolution::NotApplicable);
     }
-    let absolute = absolutize_download_url(parsed, active_link, download_url)?;
     let context = download_context(parsed, config, active_link, &absolute);
     let before_response =
         run_before(net, parsed, spec, active_link, &context, config, cookies).await?;
-    if let Some(infohash) = infohash {
-        let source = if infohash.use_before_response {
-            before_response.map(|response| response.body)
+    if let Some(infohash) = spec
+        .infohash
+        .as_ref()
+        .filter(|infohash| infohash.hash.is_some())
+    {
+        let body = if infohash.use_before_response {
+            before_response.clone()
         } else {
             None
         };
-        let body = match source {
+        let body = match body {
             Some(body) => body,
-            None => {
-                fetch_download_response(
-                    net,
-                    parsed,
-                    config,
-                    cookies,
-                    &absolute,
-                    "get",
-                    &BTreeMap::new(),
-                    &context,
-                )
-                .await?
-                .body
-            }
+            None => match fetch_download_response(
+                net,
+                parsed,
+                config,
+                cookies,
+                &absolute,
+                "get",
+                &BTreeMap::new(),
+            )
+            .await?
+            {
+                FetchResult::Magnet(magnet) => {
+                    return Ok(CardigannDownloadResolution::Resolved(
+                        ResolvedDownload::Magnet(magnet),
+                    ));
+                }
+                FetchResult::Response(body) => body,
+            },
         };
         let Some(hash_selector) = infohash.hash.as_ref() else {
             return Ok(CardigannDownloadResolution::NotApplicable);
@@ -599,50 +583,34 @@ async fn resolve_block(
         ));
     }
     let body = match before_response {
-        Some(response) => response.body,
-        None => {
-            fetch_download_response(
-                net,
-                parsed,
-                config,
-                cookies,
-                &absolute,
-                "get",
-                &BTreeMap::new(),
-                &context,
-            )
-            .await?
-            .body
-        }
-    };
-    let mut last_error = None;
-    for selector in &spec.selectors {
-        match apply_selector(parsed, selector, &body, &context, "download link") {
-            Ok(link) => {
-                if link.starts_with("magnet:") {
-                    return Ok(CardigannDownloadResolution::Resolved(
-                        ResolvedDownload::Magnet(link),
-                    ));
-                }
-                let resolved = if link.starts_with("http://") || link.starts_with("https://") {
-                    link
-                } else {
-                    let base = base_url(parsed, active_link).unwrap_or_else(|| absolute.clone());
-                    url::Url::parse(&format!("{base}/"))
-                        .and_then(|base| base.join(&link))
-                        .map(|joined| joined.to_string())
-                        .unwrap_or(link)
-                };
+        Some(body) => body,
+        None => match fetch_download_response(
+            net,
+            parsed,
+            config,
+            cookies,
+            &absolute,
+            "get",
+            &BTreeMap::new(),
+        )
+        .await?
+        {
+            FetchResult::Magnet(magnet) => {
                 return Ok(CardigannDownloadResolution::Resolved(
-                    ResolvedDownload::Link(resolved),
+                    ResolvedDownload::Magnet(magnet),
                 ));
             }
-            Err(error) => last_error = Some(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| {
-        IndexerError::search_failed("no download selector matched the response")
-    }))
+            FetchResult::Response(body) => body,
+        },
+    };
+    resolve_download_selectors(
+        parsed,
+        &spec.selectors,
+        active_link,
+        &absolute,
+        &body,
+        &context,
+    )
 }
 
 /// `Indexers.resolve_cardigann_download/2`: consult the stored definition's
