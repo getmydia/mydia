@@ -15,15 +15,25 @@
 
 use crate::common;
 
+use std::time::Duration;
+
+use chrono::TimeZone as _;
 use common::FakeServer;
-use mydia_indexers::adapters::cardigann::{CardigannConfig, DEFAULT_USER_AGENT, search_defined};
-use mydia_indexers::adapters::{AdapterConfig, SearchOptions, jackett, newznab, prowlarr};
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_indexers::adapters::cardigann::{
+    CardigannConfig, DEFAULT_USER_AGENT, request_timeout_ms, search_defined,
+};
+use mydia_indexers::adapters::{
+    AdapterConfig, DEFAULT_SEARCH_TIMEOUT_MS, SearchOptions, jackett, newznab, prowlarr,
+};
 use mydia_indexers::cardigann;
 use mydia_indexers::cardigann::template::{TemplateContext, render, render_encoded};
 use mydia_indexers::category;
+use mydia_indexers::entities::cardigann_definitions;
 use mydia_indexers::model::SearchResult;
 use mydia_indexers::ranking;
 use mydia_net::Client;
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::json;
 
 fn adapter(kind: &str, base: &str) -> AdapterConfig {
@@ -618,6 +628,86 @@ async fn cardigann_search_tries_at_most_three_candidates() {
         assert_eq!(dead.requests.lock().unwrap().len(), 1);
     }
     assert!(good.requests.lock().unwrap().is_empty());
+}
+
+/// A tracker that accepts the connection and never answers, so a search ends
+/// when its request timeout fires. Time is paused for the request, so the wait
+/// costs no wall clock.
+#[tokio::test]
+async fn cardigann_stored_definition_request_timeout_is_capped_at_thirty_seconds() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((connection, _)) = listener.accept().await {
+            held.push(connection);
+        }
+    });
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    let now = chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    cardigann_definitions::ActiveModel {
+        id: Set(DbUuid(uuid::Uuid::new_v4())),
+        indexer_id: Set("fake".to_owned()),
+        name: Set("FakeTracker".to_owned()),
+        description: Set(None),
+        language: Set(Some("en-US".to_owned())),
+        r#type: Set("private".to_owned()),
+        encoding: Set(Some("UTF-8".to_owned())),
+        links: Set(json!({"default": format!("http://{addr}/")}).to_string()),
+        capabilities: Set(json!({}).to_string()),
+        definition: Set(cardigann_yaml(&format!("http://{addr}"))),
+        schema_version: Set("v11".to_owned()),
+        enabled: Set(true),
+        config: Set(None),
+        last_synced_at: Set(Some(UtcSeconds::new(now))),
+        inserted_at: Set(UtcSeconds::new(now)),
+        updated_at: Set(UtcSeconds::new(now)),
+        health_status: Set(Some("unknown".to_owned())),
+        last_health_check_at: Set(None),
+        last_successful_query_at: Set(None),
+        consecutive_failures: Set(Some(0)),
+        flaresolverr_required: Set(Some(false)),
+        flaresolverr_enabled: Set(Some(false)),
+        active_link: Set(None),
+        link_status: Set(None),
+        in_library: Set(true),
+    }
+    .insert(env.db.db().conn())
+    .await
+    .unwrap();
+    let model = cardigann_definitions::Entity::find()
+        .one(env.db.db().conn())
+        .await
+        .unwrap()
+        .unwrap();
+    let parsed = cardigann::parse_definition(&model.definition).unwrap();
+    let config = CardigannConfig::for_stored_definition(&model, &env.config, Vec::new());
+
+    // A stored definition searches with the 100 s indexer timeout, but Elixir
+    // caps one Cardigann request at 30 s (`SearchRequest.receive_timeout/1`).
+    assert_eq!(config.timeout_ms, DEFAULT_SEARCH_TIMEOUT_MS);
+    assert_eq!(config.timeout_ms, 100_000);
+    assert_eq!(config.request_timeout(), Duration::from_secs(30));
+    // A smaller timeout is the one the request gets.
+    assert_eq!(request_timeout_ms(5_000), 5_000);
+
+    let started = tokio::time::Instant::now();
+    tokio::time::pause();
+    let error = search_defined(
+        &Client::direct(),
+        &parsed,
+        &config,
+        "The Matrix",
+        &SearchOptions::default(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.kind_name(), "timeout");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed >= Duration::from_secs(30) && elapsed < Duration::from_secs(31),
+        "the request must end at Elixir's 30 s receive cap, not the 100 s search timeout: {elapsed:?}"
+    );
 }
 
 fn cardigann_json_yaml(base: &str) -> String {
@@ -1486,7 +1576,7 @@ async fn cardigann_request_delay_throttles_requests() {
         .await
         .unwrap();
     assert!(
-        started.elapsed() >= std::time::Duration::from_millis(100),
+        started.elapsed() >= Duration::from_millis(100),
         "second request should wait for requestDelay, took {:?}",
         started.elapsed()
     );

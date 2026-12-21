@@ -1011,22 +1011,11 @@ impl IndexersService {
                 return (name, Vec::new(), Some(error));
             }
         };
-        let config_json = definition
-            .config
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-            .unwrap_or(Value::Null);
-        let adapter_config = adapters::cardigann::CardigannConfig {
-            name: name.clone(),
-            config: config_json,
-            active_link: definition.active_link.clone(),
-            timeout_ms: adapters::DEFAULT_SEARCH_TIMEOUT_MS,
-            cookies: Vec::new(),
-            flaresolverr: Some(adapters::cardigann::FlareSolverrOptions::for_definition(
-                definition,
-                &self.config,
-            )),
-        };
+        let adapter_config = adapters::cardigann::CardigannConfig::for_stored_definition(
+            definition,
+            &self.config,
+            Vec::new(),
+        );
         let search_opts = SearchOptions {
             categories: opts.categories.clone(),
             limit: Some(i64::try_from(opts.max_results).unwrap_or(i64::MAX)),

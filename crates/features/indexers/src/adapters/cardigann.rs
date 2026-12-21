@@ -45,6 +45,20 @@ pub struct CardigannConfig {
     pub flaresolverr: Option<FlareSolverrOptions>,
 }
 
+/// The receive timeout every Cardigann request is capped at
+/// (`SearchRequest.@default_receive_timeout`).
+pub const RECEIVE_TIMEOUT_CAP_MS: u64 = 30_000;
+
+/// `SearchRequest.receive_timeout/1`: the receive timeout a Cardigann request
+/// gets, the caller's timeout capped at 30 s.
+// SIMPLIFIED(integration:indexer:cardigann): Elixir also caps the connect phase
+// at 10 s (`SearchRequest.connect_timeout/1`). `mydia_net::RawRequest` carries
+// one total timeout and reqwest exposes a connect timeout only per client, so
+// a Cardigann request's connect phase shares its receive timeout.
+pub fn request_timeout_ms(configured_ms: u64) -> u64 {
+    configured_ms.clamp(1, RECEIVE_TIMEOUT_CAP_MS)
+}
+
 impl CardigannConfig {
     pub fn new(name: impl Into<String>, config: Option<Value>) -> Self {
         Self {
@@ -55,6 +69,36 @@ impl CardigannConfig {
             cookies: Vec::new(),
             flaresolverr: None,
         }
+    }
+
+    /// The config of one stored definition: its saved settings, active link,
+    /// the session cookies the caller resolved and the FlareSolverr options its
+    /// row and the settings give it. A stored definition searches with
+    /// `DEFAULT_SEARCH_TIMEOUT_MS`; [`CardigannConfig::request_timeout`] caps
+    /// what a request may wait for.
+    pub fn for_stored_definition(
+        model: &cardigann_definitions::Model,
+        config: &ConfigHandle,
+        cookies: Vec<String>,
+    ) -> Self {
+        Self {
+            name: model.name.clone(),
+            config: model
+                .config
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                .unwrap_or(Value::Null),
+            active_link: model.active_link.clone(),
+            timeout_ms: DEFAULT_SEARCH_TIMEOUT_MS,
+            cookies,
+            flaresolverr: Some(FlareSolverrOptions::for_definition(model, config)),
+        }
+    }
+
+    /// `SearchRequest.receive_timeout/1`: the receive timeout this config's
+    /// requests use.
+    pub fn request_timeout(&self) -> Duration {
+        Duration::from_millis(request_timeout_ms(self.timeout_ms))
     }
 }
 
@@ -438,7 +482,7 @@ async fn send_search_request(
     ctx: &crate::cardigann::TemplateContext,
     follow_redirect: bool,
 ) -> Result<(RawReply, bool), IndexerError> {
-    let timeout = Duration::from_millis(config.timeout_ms.max(1));
+    let timeout = config.request_timeout();
     let mut req = if is_post {
         let mut form = url::form_urlencoded::Serializer::new(String::new());
         for (key, value) in inputs {
@@ -1234,7 +1278,9 @@ pub async fn test_defined(
             "No base URL configured in definition".to_owned(),
         ));
     }
-    let timeout = Duration::from_millis(config.timeout_ms.max(1));
+    // `CardigannHealthCheck.homepage_request_opts/1` probes the homepage with
+    // a fixed 30 s receive timeout.
+    let timeout = Duration::from_millis(RECEIVE_TIMEOUT_CAP_MS);
     let mut reachable = None;
     for candidate in &base_candidates {
         let mut req = RawRequest::get(candidate.clone(), timeout);

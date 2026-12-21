@@ -395,11 +395,6 @@ impl Definitions {
                 return Ok(result);
             }
         };
-        let config_json = model
-            .config
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-            .unwrap_or(Value::Null);
         // The probe builds the same authenticated session a real search gets
         // (`SessionManager.user_config/2`). A definition waiting on a person is
         // already parked as needs_login, so the check reports it without
@@ -432,16 +427,9 @@ impl Definitions {
                 return Ok(result);
             }
         };
-        let cardigann_config = crate::adapters::cardigann::CardigannConfig {
-            name: model.name.clone(),
-            config: config_json,
-            active_link: model.active_link.clone(),
-            timeout_ms: crate::adapters::DEFAULT_SEARCH_TIMEOUT_MS,
-            cookies,
-            flaresolverr: Some(
-                crate::adapters::cardigann::FlareSolverrOptions::for_definition(&model, config),
-            ),
-        };
+        let cardigann_config = crate::adapters::cardigann::CardigannConfig::for_stored_definition(
+            &model, config, cookies,
+        );
         let probe_query = if cardigann::has_mode(&parsed, &["movie-search", "moviesearch"]) {
             "The Matrix"
         } else if cardigann::has_mode(&parsed, &["tv-search", "tvsearch"]) {
