@@ -131,13 +131,14 @@ notes = "The page follows `AdminSystemLive`: hub tabs, System, Database and Conf
 
 [[entry]]
 id = "page:/changelog"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-system::integration::changelog::changelog_lists_bundled_entries_and_unseen_flag",
     "mydia-system::integration::changelog::changelog_reads_and_updates_last_seen_version_through_hook",
+    "mydia-system::integration::changelog::markdown_renderer_matches_earmark_for_blockquote_fence_and_ordered_list",
     "system.spec.ts::changelog_page_lists_releases",
 ]
-notes = "SIMPLIFIED: renders bundled release notes (44 entries from priv/changelog/*.md) via a safe lightweight markdown-to-HTML subset that omits blockquotes, fenced code blocks and ordered lists; a full port needs Elixir's markdown renderer. The /changelog SPA page and user last-seen persistence are ported: `GET /api/v1/system/changelog` reads and advances `user.last_seen_changelog_version` (stored in the user's preferences through the `ChangelogSeen` hook implemented by accounts), with `?since=` still accepted as an explicit override."
+notes = "Bundled release notes (44 entries from priv/changelog/*.md) are rendered with comrak (CommonMark + GFM) configured to Earmark's options: strikethrough, tables, bare-URL autolinks, smart punctuation and escaped raw HTML; its HTML structure and text match Earmark's for the proof inputs. Deliberate deviations: comrak emits canonical HTML without Earmark's indentation, keeps `...` literal in autolink text where Earmark's smartypants makes an ellipsis, writes fenced-code languages as a `language-<lang>` class where Earmark uses the bare language class, and escapes block-level raw HTML (Earmark 1.4.50's `escape: true` escapes inline HTML but passes HTML blocks through). The /changelog SPA page and user last-seen persistence are ported: `GET /api/v1/system/changelog` reads and advances `user.last_seen_changelog_version` (stored in the user's preferences through the `ChangelogSeen` hook implemented by accounts), with `?since=` still accepted as an explicit override."
 
 [[entry]]
 id = "route:FORWARD /admin/errors"
