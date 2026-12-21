@@ -1955,8 +1955,14 @@ async fn undo_shelf_rating(
             "shelf item id mismatch",
         ));
     }
-    let restored =
-        shelves::undo_rating(&state.db, state.clock.as_ref(), user.user_id, &item).await?;
+    let restored = shelves::undo_rating(
+        &state.db,
+        &state.events,
+        state.clock.as_ref(),
+        user.user_id,
+        &item,
+    )
+    .await?;
     Ok(Json(json!({"restored": restored})))
 }
 

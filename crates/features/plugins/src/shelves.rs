@@ -687,9 +687,13 @@ pub async fn record_added(
     upsert_feedback(db, clock, &shelf, &item, "up", Some("added")).await
 }
 
-/// Takes back a rating made by `rate_item` (`undo_rating/2`).
+/// Takes back a rating made by `rate_item` (`undo_rating/2`). Publishes
+/// [`ShelfUpdated`] whenever the shelf is the user's, including when the card
+/// is not restored (`{:ok, :not_restored}`); a missing or foreign shelf
+/// publishes nothing.
 pub async fn undo_rating(
     db: &Db,
+    events: &EventBus,
     clock: &dyn Clock,
     user_id: Uuid,
     item: &ShelfItemRecord,
@@ -723,28 +727,32 @@ pub async fn undo_rating(
     let same_fill = filled_at.is_some()
         && all_items.iter().all(|i| i.inserted_at == item.inserted_at)
         && (!all_items.is_empty() || filled_at == Some(item.inserted_at));
-    if !same_fill {
-        return Ok(false);
+    if same_fill {
+        let now = UtcMicros::new(clock.now());
+        plugin_shelf_items::Entity::insert(plugin_shelf_items::ActiveModel {
+            id: Set(DbUuid(item.id)),
+            shelf_id: Set(DbUuid(item.shelf_id)),
+            position: Set(item.position),
+            media_type: Set(item.media_type.clone()),
+            provider: Set(item.provider.clone()),
+            provider_id: Set(item.provider_id),
+            reason: Set(item.reason.clone()),
+            title: Set(item.title.clone()),
+            year: Set(item.year),
+            poster_path: Set(item.poster_path.clone()),
+            inserted_at: Set(UtcMicros::new(item.inserted_at)),
+            updated_at: Set(now),
+        })
+        .on_conflict(OnConflict::new().do_nothing().to_owned())
+        .exec(db.conn())
+        .await?;
     }
-    let now = UtcMicros::new(clock.now());
-    plugin_shelf_items::Entity::insert(plugin_shelf_items::ActiveModel {
-        id: Set(DbUuid(item.id)),
-        shelf_id: Set(DbUuid(item.shelf_id)),
-        position: Set(item.position),
-        media_type: Set(item.media_type.clone()),
-        provider: Set(item.provider.clone()),
-        provider_id: Set(item.provider_id),
-        reason: Set(item.reason.clone()),
-        title: Set(item.title.clone()),
-        year: Set(item.year),
-        poster_path: Set(item.poster_path.clone()),
-        inserted_at: Set(UtcMicros::new(item.inserted_at)),
-        updated_at: Set(now),
-    })
-    .on_conflict(OnConflict::new().do_nothing().to_owned())
-    .exec(db.conn())
-    .await?;
-    Ok(true)
+    // After the write, so a subscriber that reloads sees the card back.
+    events.publish(ShelfUpdated {
+        user_id,
+        shelf_id: shelf.id,
+    });
+    Ok(same_fill)
 }
 
 fn backoff_seconds(failures: i32, ttl: i64) -> i64 {

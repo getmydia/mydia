@@ -6,8 +6,9 @@ use serde::Serialize;
 use uuid::Uuid;
 
 /// A user's plugin shelf changed (`{:shelf_updated, shelf_id}` on Elixir's
-/// `plugin_shelves:<user_id>` PubSub topic): a fill committed, or an access
-/// restriction change reset it. Seen by that user and admins.
+/// `plugin_shelves:<user_id>` PubSub topic): a fill committed, a rating was
+/// undone, or an access restriction change reset it. Seen by that user and
+/// admins.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ShelfUpdated {
     pub user_id: Uuid,

@@ -1451,6 +1451,128 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
     }
 }
 
+#[tokio::test]
+async fn undo_rating_publishes_shelf_updated() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "shelf-undo-plugin";
+        f.service
+            .install_sideload(shelf_manifest(slug), b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, _principal) = f.user(Role::User).await;
+        {
+            let mut state = f.hooks.state.lock().unwrap();
+            for id in 1..=6 {
+                state.metadata.insert(
+                    format!("tmdb:{id}"),
+                    MetadataSummary {
+                        title: format!("Movie {id}"),
+                        year: Some(2020 + id),
+                        poster_path: Some(format!("/p{id}.jpg")),
+                        media_type: "movie".to_owned(),
+                        content_rating: Some("PG".to_owned()),
+                        provider: "tmdb".to_owned(),
+                        provider_id: id.to_string(),
+                        genres: vec!["Action".to_owned()],
+                        origin_country: vec!["US".to_owned()],
+                        original_language: Some("en".to_owned()),
+                    },
+                );
+            }
+        }
+        let shelf_id = f.service.shelves_for_user(user_id, "home").await.unwrap()[0]
+            .shelf
+            .id;
+        f.runtime.push(GuestCallResult::Shelf(vec![
+            json!({"item": {"media_type": "movie", "tmdb_id": 1}, "reason": "first"}),
+            json!({"item": {"media_type": "movie", "tmdb_id": 2}, "reason": "second"}),
+            json!({"item": {"media_type": "movie", "tmdb_id": 3}, "reason": "third"}),
+        ]));
+        assert_eq!(
+            f.service.fill_shelf(shelf_id).await.unwrap(),
+            ShelfFillOutcome::Filled
+        );
+        let item = f.service.shelves_for_user(user_id, "home").await.unwrap()[0].items[0].clone();
+        shelves::rate_item(f.db_conn(), f.clock.as_ref(), user_id, item.id, "down")
+            .await
+            .unwrap();
+
+        let mut shelf_events = f.events.subscribe::<mydia_plugins::events::ShelfUpdated>();
+
+        // A foreign user's undo, and a card of a shelf that no longer exists,
+        // are refused and publish nothing.
+        assert!(
+            !shelves::undo_rating(
+                f.db_conn(),
+                &f.events,
+                f.clock.as_ref(),
+                Uuid::new_v4(),
+                &item
+            )
+            .await
+            .unwrap()
+        );
+        let gone = mydia_plugins::shelves::ShelfItemRecord {
+            shelf_id: Uuid::new_v4(),
+            ..item.clone()
+        };
+        assert!(
+            !shelves::undo_rating(f.db_conn(), &f.events, f.clock.as_ref(), user_id, &gone)
+                .await
+                .unwrap()
+        );
+        assert!(shelf_events.try_recv().is_err());
+
+        // The owner's undo restores the card and publishes shelf_updated.
+        assert!(
+            shelves::undo_rating(f.db_conn(), &f.events, f.clock.as_ref(), user_id, &item)
+                .await
+                .unwrap()
+        );
+        let updated = shelf_events
+            .try_recv()
+            .expect("undo publishes shelf_updated");
+        assert_eq!(updated.user_id, user_id);
+        assert_eq!(updated.shelf_id, shelf_id);
+        assert!(shelf_events.try_recv().is_err());
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+        assert!(views[0].items.iter().any(|i| i.id == item.id));
+
+        // After a refill the card is not restored, but Elixir still broadcasts.
+        shelves::rate_item(f.db_conn(), f.clock.as_ref(), user_id, item.id, "down")
+            .await
+            .unwrap();
+        f.clock.advance(chrono::TimeDelta::seconds(1));
+        f.runtime.push(GuestCallResult::Shelf(vec![
+            json!({"item": {"media_type": "movie", "tmdb_id": 4}, "reason": "a"}),
+            json!({"item": {"media_type": "movie", "tmdb_id": 5}, "reason": "b"}),
+            json!({"item": {"media_type": "movie", "tmdb_id": 6}, "reason": "c"}),
+        ]));
+        assert_eq!(
+            f.service.fill_shelf(shelf_id).await.unwrap(),
+            ShelfFillOutcome::Filled
+        );
+        let refilled = shelf_events
+            .try_recv()
+            .expect("fill publishes shelf_updated");
+        assert_eq!(refilled.shelf_id, shelf_id);
+        assert!(
+            !shelves::undo_rating(f.db_conn(), &f.events, f.clock.as_ref(), user_id, &item)
+                .await
+                .unwrap()
+        );
+        let updated = shelf_events
+            .try_recv()
+            .expect("a not-restored undo still publishes shelf_updated");
+        assert_eq!(updated.user_id, user_id);
+        assert_eq!(updated.shelf_id, shelf_id);
+        assert!(shelf_events.try_recv().is_err());
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
+        assert!(views[0].items.iter().all(|i| i.id != item.id));
+    }
+}
+
 #[derive(Debug, Clone)]
 struct RawEnvelope(Value);
 
