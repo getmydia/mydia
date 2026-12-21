@@ -21,6 +21,7 @@ use mydia_core::auth::{AuthMethod, Principal, Role};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_downloads::Downloads;
+use mydia_downloads::DownloadsActivity;
 use mydia_downloads::history::ListDownloads;
 use mydia_events::EventBus;
 use mydia_library::Library;
@@ -29,8 +30,8 @@ use mydia_library::add_defaults::{AddDefaults, AddDefaultsOptions};
 use mydia_library::api_items::ExternalId;
 use mydia_library::detail::MediaDetail;
 use mydia_library::hooks::{
-    AddPreferences, ItemKey, LibraryPathData, LibraryPathDirectory, RequestAutoApprover,
-    ScanRecord, UserAddPreferences,
+    AddPreferences, FavoriteState, ItemKey, LibraryPathData, LibraryPathDirectory, ProgressData,
+    RequestAutoApprover, ScanRecord, UserAddPreferences, WatchState,
 };
 use mydia_library::search::{SearchKind, SearchResult as LibraryHit};
 use mydia_metadata::{
@@ -726,6 +727,23 @@ pub trait PlatformHooks: Send + Sync {
         Err(unsupported("media:add"))
     }
 
+    /// Whether anything other than `user_id`'s own bookkeeping depends on the
+    /// item (`Mydia.Media.in_use?/2`), before a page `media:add` write is
+    /// undone.
+    async fn media_item_in_use(
+        &self,
+        _user_id: Uuid,
+        _media_item_id: Uuid,
+    ) -> Result<bool, PluginError> {
+        Err(unsupported("media:add undo"))
+    }
+
+    /// Deletes the item a page `media:add` write created
+    /// (`Mydia.Media.delete_media_item/3` with `delete_files: false`).
+    async fn delete_media_item(&self, _media_item_id: Uuid) -> Result<(), PluginError> {
+        Err(unsupported("media:add undo"))
+    }
+
     async fn resolve_metadata(
         &self,
         _target: &MediaRef,
@@ -947,6 +965,80 @@ impl RequestAutoApprover for PluginRequestAutoApprover {
             .map_err(|error| error.to_string())?;
         Ok(approved.len())
     }
+
+    async fn requested_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        RequestsService::new(self.db.clone(), self.clock.clone(), self.events.clone())
+            .referenced_by_other_users(user_id, media_item_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// `library`'s `WatchState` hook over the streaming slice's public
+/// `Playback`, as `streaming` provides it.
+struct PluginWatchState {
+    playback: Playback,
+}
+
+#[async_trait]
+impl WatchState for PluginWatchState {
+    async fn progress(
+        &self,
+        user: &Principal,
+        keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, String> {
+        self.playback
+            .progress_for(user.user_id, keys)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn progress_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        self.playback
+            .has_progress_by_others(user_id, media_item_id, episode_ids)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// `library`'s `FavoriteState` hook over the collections slice's public
+/// `Collections`, as `collections` provides it.
+struct PluginFavoriteState {
+    collections: Collections,
+}
+
+#[async_trait]
+impl FavoriteState for PluginFavoriteState {
+    async fn is_favorite(
+        &self,
+        user: &Principal,
+        media_item_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, String> {
+        self.collections
+            .favorited(user, media_item_ids)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn in_other_users_collection(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        self.collections
+            .referenced_by_other_users(user_id, media_item_id)
+            .await
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// Default hook implementation over the public service APIs.
@@ -994,7 +1086,7 @@ impl DefaultHooks {
                 self.clock.clone(),
                 self.events.clone(),
             ));
-        Library::from_parts(
+        let base = Library::from_parts(
             self.db.clone(),
             self.clock.clone(),
             self.events.clone(),
@@ -1002,7 +1094,13 @@ impl DefaultHooks {
         )
         .with_library_paths(paths)
         .with_add_preferences(prefs)
-        .with_request_auto_approver(approver)
+        .with_request_auto_approver(approver);
+        let collections = Collections::new(self.db.clone(), self.clock.clone(), base.clone());
+        base.with_download_activity(std::sync::Arc::new(DownloadsActivity::new(self.db.clone())))
+            .with_watch_state(std::sync::Arc::new(PluginWatchState {
+                playback: self.playback(),
+            }))
+            .with_favorite_state(std::sync::Arc::new(PluginFavoriteState { collections }))
     }
 
     fn jobs(&self) -> mydia_jobs::Jobs {
@@ -2120,6 +2218,28 @@ impl PlatformHooks for DefaultHooks {
                 other => PluginError::internal(other.to_string()),
             }),
         }
+    }
+
+    async fn media_item_in_use(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, PluginError> {
+        self.library()
+            .in_use(media_item_id, user_id)
+            .await
+            .map_err(|error| PluginError::internal(error.to_string()))
+    }
+
+    async fn delete_media_item(&self, media_item_id: Uuid) -> Result<(), PluginError> {
+        self.library()
+            .delete_media_item(media_item_id, false, "system", "media_context")
+            .await
+            .map(|_| ())
+            .map_err(|error| match error {
+                mydia_library::LibraryError::NotFound => PluginError::not_found(error.to_string()),
+                other => PluginError::internal(other.to_string()),
+            })
     }
 
     async fn resolve_metadata(

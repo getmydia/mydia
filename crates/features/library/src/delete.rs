@@ -218,6 +218,82 @@ async fn delete_hosted_poster(base: &std::path::Path, poster: Option<&str>) {
 }
 
 impl Library {
+    /// `Mydia.Media.in_use?/2`: whether anything other than `user_id`'s own
+    /// bookkeeping depends on the item — a media file (a movie's directly or
+    /// an episode's), a download, another user's progress, collection item or
+    /// request.
+    pub async fn in_use(&self, media_item_id: Uuid, user_id: Uuid) -> Result<bool, LibraryError> {
+        let episode_ids: Vec<DbUuid> = episodes::Entity::find()
+            .select_only()
+            .column(episodes::Column::Id)
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+
+        let files = if episode_ids.is_empty() {
+            Condition::all().add(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+        } else {
+            Condition::any()
+                .add(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+                .add(media_files::Column::EpisodeId.is_in(episode_ids.clone()))
+        };
+        if media_files::Entity::find()
+            .filter(files)
+            .limit(1)
+            .one(self.db.conn())
+            .await?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        if !episode_ids.is_empty()
+            && media_file_episodes::Entity::find()
+                .filter(media_file_episodes::Column::EpisodeId.is_in(episode_ids.clone()))
+                .limit(1)
+                .one(self.db.conn())
+                .await?
+                .is_some()
+        {
+            return Ok(true);
+        }
+
+        let episode_uuids: Vec<Uuid> = episode_ids.into_iter().map(|id| id.0).collect();
+        if let Some(activity) = &self.activity
+            && activity
+                .references_item(media_item_id, &episode_uuids)
+                .await
+                .map_err(LibraryError::DownloadActivity)?
+        {
+            return Ok(true);
+        }
+        if let Some(watch) = &self.watch
+            && watch
+                .progress_by_others(user_id, media_item_id, &episode_uuids)
+                .await
+                .map_err(LibraryError::WatchState)?
+        {
+            return Ok(true);
+        }
+        if let Some(favorites) = &self.favorites
+            && favorites
+                .in_other_users_collection(user_id, media_item_id)
+                .await
+                .map_err(LibraryError::Favorites)?
+        {
+            return Ok(true);
+        }
+        if let Some(approver) = &self.request_auto_approver
+            && approver
+                .requested_by_others(user_id, media_item_id)
+                .await
+                .map_err(LibraryError::Requests)?
+        {
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// `Mydia.Media.delete_media_item/3`: delete the item (cascading its
     /// database rows) and, when `delete_files`, remove its files and empty
     /// folders from storage. With `delete_files` false its files are parked as

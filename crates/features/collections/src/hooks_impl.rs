@@ -36,6 +36,18 @@ impl FavoriteState for Hooks {
             .await
             .map_err(|e| e.to_string())
     }
+
+    /// `Deletion.in_use?/2`'s collection query.
+    async fn in_other_users_collection(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        self.0
+            .referenced_by_other_users(user_id, media_item_id)
+            .await
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[async_trait]

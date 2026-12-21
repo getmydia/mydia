@@ -138,6 +138,8 @@ struct HookState {
     media_add_calls: Vec<(Uuid, PreparedAdd)>,
     next_added_id: Option<Uuid>,
     already_in_library: bool,
+    in_use: HashSet<Uuid>,
+    deleted: Vec<Uuid>,
     ensure_watched_calls: Vec<(Uuid, Option<DateTime<Utc>>)>,
     progress_writes: Vec<ProgressWrite>,
 }
@@ -726,10 +728,41 @@ impl PlatformHooks for TestHooks {
         let media_item_id = state
             .next_added_id
             .unwrap_or_else(|| Uuid::parse_str("11111111-1111-1111-1111-111111111111").unwrap());
+        if !state.already_in_library {
+            state.media.insert(
+                media_item_id,
+                MediaItemProjection {
+                    id: media_item_id,
+                    item_type: prepared.media_type.clone(),
+                    title: prepared.title.clone(),
+                    year: prepared.year,
+                    tmdb_id: prepared.tmdb_id,
+                    tvdb_id: prepared.tvdb_id,
+                    ..MediaItemProjection::default()
+                },
+            );
+        }
         Ok(MediaAddResult {
             media_item_id,
             already_in_library: state.already_in_library,
         })
+    }
+
+    async fn media_item_in_use(
+        &self,
+        _user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, PluginError> {
+        Ok(self.state.lock().unwrap().in_use.contains(&media_item_id))
+    }
+
+    async fn delete_media_item(&self, media_item_id: Uuid) -> Result<(), PluginError> {
+        let mut state = self.state.lock().unwrap();
+        if state.media.remove(&media_item_id).is_none() {
+            return Err(PluginError::not_found("media item not found"));
+        }
+        state.deleted.push(media_item_id);
+        Ok(())
     }
 }
 
@@ -3004,6 +3037,103 @@ async fn page_media_add_prepares_and_executes_through_hooks() {
             panic!("expected an immediate write under the standing grant");
         };
         assert_eq!(result["status"], json!("already-in-library"));
+    }
+}
+
+#[tokio::test]
+async fn page_media_add_undo_removes_the_item_unless_in_use() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "media-add-undo-plugin";
+        let manifest = basic_manifest(
+            slug,
+            json!({
+                "capabilities": {
+                    "events:subscribe": ["media_item.added"],
+                    "surfaces:page": true,
+                    "surfaces:write": ["media:add"]
+                },
+                "page": {"title": "Add", "icon": "hero-film"}
+            }),
+        );
+        f.service
+            .install_sideload(manifest, b"fake-wasm".to_vec(), true, None)
+            .await
+            .unwrap();
+        let (user_id, principal) = f.user(Role::User).await;
+        f.hooks.state.lock().unwrap().metadata.insert(
+            "tmdb:55".to_owned(),
+            MetadataSummary {
+                title: "Movie 55".to_owned(),
+                year: Some(2025),
+                poster_path: None,
+                media_type: "movie".to_owned(),
+                content_rating: None,
+                provider: "tmdb".to_owned(),
+                provider_id: "55".to_owned(),
+                genres: Vec::new(),
+                origin_country: Vec::new(),
+                original_language: None,
+            },
+        );
+        let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-add-undo").with_user(
+            user_id,
+            "user",
+            "sess-undo",
+        );
+
+        let added = Uuid::new_v4();
+        f.hooks.state.lock().unwrap().next_added_id = Some(added);
+        let outcome = f
+            .service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap();
+        let WriteOutcome::NeedsConfirmation(pending_id) = outcome else {
+            panic!("expected pending media-add confirmation");
+        };
+        let results = f
+            .service
+            .confirm_pending(slug, &principal, "sess-undo", &[pending_id], "always")
+            .await
+            .unwrap();
+        assert_eq!(results[0]["ok"], json!(true));
+        assert!(f.hooks.state.lock().unwrap().media.contains_key(&added));
+        let entries = f.service.journal_list(slug, user_id, 10).await.unwrap();
+        let entry = entries.into_iter().find(|e| e.op == "media_add").unwrap();
+        let undone = f
+            .service
+            .journal_undo_entry(&principal, entry.id)
+            .await
+            .unwrap();
+        assert_eq!(undone.status, "undone");
+        assert!(!f.hooks.state.lock().unwrap().media.contains_key(&added));
+        assert_eq!(f.hooks.state.lock().unwrap().deleted, vec![added]);
+
+        let blocked = Uuid::new_v4();
+        {
+            let mut state = f.hooks.state.lock().unwrap();
+            state.next_added_id = Some(blocked);
+            state.in_use.insert(blocked);
+        }
+        let WriteOutcome::Done(result) = f
+            .service
+            .page_media_add(&ctx, json!({"media-type": "movie", "tmdb-id": 55}))
+            .await
+            .unwrap()
+        else {
+            panic!("expected an immediate write under the standing grant");
+        };
+        assert_eq!(result["media_item_id"], json!(blocked.to_string()));
+        let entries = f.service.journal_list(slug, user_id, 10).await.unwrap();
+        let entry = entries.into_iter().find(|e| e.status == "applied").unwrap();
+        let err = f
+            .service
+            .journal_undo_entry(&principal, entry.id)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, UndoError::Conflict));
+        assert!(f.hooks.state.lock().unwrap().media.contains_key(&blocked));
     }
 }
 

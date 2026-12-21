@@ -1665,10 +1665,36 @@ impl PluginsService {
                 }
             }
             "media_add" => {
-                // SIMPLIFIED(plugins): removing a library item created by a
-                // page write needs the library's delete/in-use API, which is
-                // not exposed as a hook here; undo stays irreversible.
-                Err(UndoError::Irreversible)
+                let id = inverse_map
+                    .get("media_item_id")
+                    .and_then(parse_uuid)
+                    .ok_or(UndoError::Conflict)?;
+                if !matches!(user.role, Role::Admin | Role::User) {
+                    return Err(UndoError::Other(PluginError::capability_denied(
+                        "this user may not remove media",
+                    )));
+                }
+                if self
+                    .hooks
+                    .visible_media_item(user, id)
+                    .await
+                    .map_err(UndoError::Other)?
+                    .is_none()
+                {
+                    return Err(UndoError::Conflict);
+                }
+                if self
+                    .hooks
+                    .media_item_in_use(user.user_id, id)
+                    .await
+                    .map_err(UndoError::Other)?
+                {
+                    return Err(UndoError::Conflict);
+                }
+                self.hooks
+                    .delete_media_item(id)
+                    .await
+                    .map_err(UndoError::Other)
             }
             other => Err(UndoError::Other(PluginError::invalid_request(format!(
                 "unknown page write op {other}"

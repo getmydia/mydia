@@ -9,7 +9,7 @@
 
 use crate::common;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -17,6 +17,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, TimeZone as _, Utc};
 use common::fakes::TestPaths;
 use common::{Fixture, Item, TS};
+use mydia_core::auth::Principal;
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
@@ -25,7 +26,10 @@ use mydia_events::EventBus;
 use mydia_library::Library;
 use mydia_library::delete::DeleteMediaItemResult;
 use mydia_library::entities::media_items;
-use mydia_library::hooks::{ActiveDownloads, ClientTorrentRef, DownloadActivity, TorrentRemoval};
+use mydia_library::hooks::{
+    ActiveDownloads, ClientTorrentRef, DownloadActivity, FavoriteState, ItemKey, ProgressData,
+    RequestAutoApprover, TorrentRemoval, WatchState,
+};
 #[cfg(unix)]
 use mydia_library::hooks::{PlannedSidecar, SubtitleRemoval};
 use mydia_library::test_support::FakeS3;
@@ -87,6 +91,212 @@ impl DownloadActivity for FakeActivity {
             self.item_visible_at_read.store(visible, Ordering::SeqCst);
         }
         Ok(self.torrents.lock().unwrap().clone())
+    }
+}
+
+#[derive(Default)]
+struct UsageHooks {
+    downloads: AtomicBool,
+    progress: AtomicBool,
+    progress_args: Mutex<Option<(Uuid, Uuid, Vec<Uuid>)>>,
+    collection: AtomicBool,
+    collection_args: Mutex<Option<(Uuid, Uuid)>>,
+    request: AtomicBool,
+    request_args: Mutex<Option<(Uuid, Uuid)>>,
+}
+
+#[async_trait]
+impl DownloadActivity for UsageHooks {
+    async fn active(&self, _media_item_ids: &[Uuid]) -> Result<ActiveDownloads, String> {
+        Ok(ActiveDownloads::default())
+    }
+
+    async fn in_flight_episodes(&self, _episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn in_flight_items(&self, _media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn occupying_episodes(&self, _episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn occupying_items(&self, _media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn references_item(
+        &self,
+        _media_item_id: Uuid,
+        _episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        Ok(self.downloads.load(Ordering::SeqCst))
+    }
+}
+
+#[async_trait]
+impl WatchState for UsageHooks {
+    async fn progress(
+        &self,
+        _user: &Principal,
+        _keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, String> {
+        Ok(HashMap::new())
+    }
+
+    async fn progress_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+        episode_ids: &[Uuid],
+    ) -> Result<bool, String> {
+        *self.progress_args.lock().unwrap() = Some((user_id, media_item_id, episode_ids.to_vec()));
+        Ok(self.progress.load(Ordering::SeqCst))
+    }
+}
+
+#[async_trait]
+impl FavoriteState for UsageHooks {
+    async fn is_favorite(
+        &self,
+        _user: &Principal,
+        _media_item_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
+    async fn in_other_users_collection(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        *self.collection_args.lock().unwrap() = Some((user_id, media_item_id));
+        Ok(self.collection.load(Ordering::SeqCst))
+    }
+}
+
+#[async_trait]
+impl RequestAutoApprover for UsageHooks {
+    async fn auto_approve(
+        &self,
+        _media_type: &str,
+        _tmdb_id: Option<i32>,
+        _tvdb_id: Option<i32>,
+        _media_item_id: Uuid,
+        _approved_by: Option<Uuid>,
+    ) -> Result<usize, String> {
+        Ok(0)
+    }
+
+    async fn requested_by_others(
+        &self,
+        user_id: Uuid,
+        media_item_id: Uuid,
+    ) -> Result<bool, String> {
+        *self.request_args.lock().unwrap() = Some((user_id, media_item_id));
+        Ok(self.request.load(Ordering::SeqCst))
+    }
+}
+
+#[tokio::test]
+async fn in_use_checks_media_files_and_other_slices() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db().clone();
+        let fx = Fixture::new(&db);
+        let lp_id = fx.insert_library_path("/media/mixed").await;
+        let movie = fx.insert_movie(Item::new("Film").library(lp_id)).await;
+        let show = fx.insert_show(Item::new("Show").library(lp_id)).await;
+        let episode = fx
+            .insert_episode_with(show, &common::Episode::new(1, 1))
+            .await;
+        let linked_show = fx
+            .insert_show(Item::new("Linked Show").library(lp_id))
+            .await;
+        let linked_episode = fx
+            .insert_episode_with(linked_show, &common::Episode::new(1, 1))
+            .await;
+
+        let usage = Arc::new(UsageHooks::default());
+        let lib = Library::new(db.clone(), format_clock(), EventBus::new(16))
+            .with_download_activity(usage.clone())
+            .with_watch_state(usage.clone())
+            .with_favorite_state(usage.clone())
+            .with_request_auto_approver(usage.clone());
+        let user = Uuid::new_v4();
+        assert!(!lib.in_use(movie, user).await.unwrap(), "{backend:?}");
+        assert!(!lib.in_use(show, user).await.unwrap(), "{backend:?}");
+
+        usage.downloads.store(true, Ordering::SeqCst);
+        assert!(lib.in_use(movie, user).await.unwrap(), "{backend:?}");
+        usage.downloads.store(false, Ordering::SeqCst);
+
+        usage.progress.store(true, Ordering::SeqCst);
+        assert!(lib.in_use(show, user).await.unwrap(), "{backend:?}");
+        assert_eq!(
+            *usage.progress_args.lock().unwrap(),
+            Some((user, show, vec![episode])),
+            "{backend:?}"
+        );
+        usage.progress.store(false, Ordering::SeqCst);
+
+        usage.collection.store(true, Ordering::SeqCst);
+        assert!(lib.in_use(movie, user).await.unwrap(), "{backend:?}");
+        assert_eq!(
+            *usage.collection_args.lock().unwrap(),
+            Some((user, movie)),
+            "{backend:?}"
+        );
+        usage.collection.store(false, Ordering::SeqCst);
+
+        usage.request.store(true, Ordering::SeqCst);
+        assert!(lib.in_use(movie, user).await.unwrap(), "{backend:?}");
+        assert_eq!(
+            *usage.request_args.lock().unwrap(),
+            Some((user, movie)),
+            "{backend:?}"
+        );
+        usage.request.store(false, Ordering::SeqCst);
+
+        insert_file_row(&db, lp_id, movie, "Film/film.mkv", None, 4).await;
+        assert!(lib.in_use(movie, user).await.unwrap(), "{backend:?}");
+
+        let episode_file = Uuid::new_v4();
+        execute_all(
+            &db,
+            &[&format!(
+                "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, size, \
+                 metadata, inserted_at, updated_at) \
+                 VALUES ('{episode_file}', '{episode}', '{lp_id}', 'Show/e.mkv', 4, NULL, \
+                 '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+        assert!(lib.in_use(show, user).await.unwrap(), "{backend:?}");
+
+        let linked_file = Uuid::new_v4();
+        execute_all(
+            &db,
+            &[&format!(
+                "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, size, \
+                 metadata, inserted_at, updated_at) \
+                 VALUES ('{linked_file}', '{episode}', '{lp_id}', 'Linked/l.mkv', 4, NULL, \
+                 '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+        execute_all(
+            &db,
+            &[&format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, \
+                 updated_at) VALUES ('{}', '{linked_file}', '{linked_episode}', '{TS}', '{TS}')",
+                Uuid::new_v4()
+            )],
+        )
+        .await;
+        assert!(lib.in_use(linked_show, user).await.unwrap(), "{backend:?}");
     }
 }
 
