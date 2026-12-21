@@ -206,7 +206,12 @@ async fn serve(
         Ok(Some(user)) => user,
         _ => return fail(StatusCode::UNAUTHORIZED),
     };
-    if !frame_token::current(&claims, &user) {
+    let credential = match frame_token::credential(&state, claims.user_id).await {
+        Ok(Some(credential)) => credential,
+        Ok(None) => return fail(StatusCode::UNAUTHORIZED),
+        Err(_) => return fail(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    if !frame_token::current(&claims, &credential) {
         return fail(StatusCode::UNAUTHORIZED);
     }
     let svc = PluginsService::from_state(&state);

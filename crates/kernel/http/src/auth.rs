@@ -232,6 +232,20 @@ pub trait Authenticator: Send + Sync {
         permission: MediaPermission,
     ) -> Result<Principal, MediaAuthFailure>;
 
+    /// The credential fingerprint of a user's stored password
+    /// (`MydiaWeb.PluginFrameToken.credential/1`), which a plugin frame token
+    /// binds to: the first 16 lower-case hex characters of the SHA-256 of the
+    /// stored password hash, or of the empty string when the account has no
+    /// password. `Ok(None)` when the user does not exist,
+    /// [`AuthFailure::Internal`] when the row could not be read. The default
+    /// has no fingerprint.
+    async fn credential_fingerprint(
+        &self,
+        _user_id: uuid::Uuid,
+    ) -> Result<Option<String>, AuthFailure> {
+        Ok(None)
+    }
+
     /// The principal of `user_id` for a stream link whose token named it
     /// ([`mydia_core::auth::AuthMethod::StreamLink`]): `Ok(None)` when the
     /// user no longer exists, [`AuthFailure::Internal`] when it could not be

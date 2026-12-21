@@ -33,6 +33,7 @@ use mydia_http::media_auth::MediaAuthFailure;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _};
 use serde_json::{Map, Value};
+use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use crate::crypto::jwt::{Issuer, JwtError};
@@ -687,6 +688,20 @@ impl AccountsAuthenticator {
     }
 }
 
+/// `MydiaWeb.PluginFrameToken.credential/1`: the first 16 lower-case hex
+/// characters of the SHA-256 of the stored password hash, the hash of the
+/// empty string when the account has no password.
+pub(crate) fn frame_credential(password_hash: Option<&str>) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = Sha256::digest(password_hash.unwrap_or("").as_bytes());
+    let mut out = String::with_capacity(16);
+    for byte in digest.iter().take(8) {
+        out.push(char::from(HEX[usize::from(byte >> 4)]));
+        out.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    out
+}
+
 #[async_trait]
 impl Authenticator for AccountsAuthenticator {
     async fn library_api_key(&self, key: &str, ip: IpAddr) -> Result<LibraryKey, AuthFailure> {
@@ -746,6 +761,17 @@ impl Authenticator for AccountsAuthenticator {
         permission: MediaPermission,
     ) -> Result<Principal, MediaAuthFailure> {
         self.verify_media_token(token, permission).await
+    }
+
+    async fn credential_fingerprint(&self, user_id: Uuid) -> Result<Option<String>, AuthFailure> {
+        let row = users::Entity::find_by_id(DbUuid(user_id))
+            .one(self.accounts.db.conn())
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "could not load a user's password hash");
+                AuthFailure::Internal
+            })?;
+        Ok(row.map(|user| frame_credential(user.password_hash.as_deref())))
     }
 
     async fn stream_link(&self, user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
@@ -935,7 +961,18 @@ impl Accounts {
 mod tests {
     use uuid::Uuid;
 
-    use super::{LoginOutcome, username_bucket};
+    use super::{LoginOutcome, frame_credential, username_bucket};
+
+    #[test]
+    fn frame_credential_is_the_first_16_hex_chars_of_the_password_hash_digest() {
+        assert_eq!(frame_credential(None), "e3b0c44298fc1c14");
+        assert_eq!(
+            frame_credential(Some(
+                "$2b$04$oBhNVcZl4le0HtdVAwYZauFyG7mJcgNt8psqmZMQ7pK2F.Mwc/DR."
+            )),
+            "73b1523521275033"
+        );
+    }
 
     #[test]
     fn login_outcome_debug_hides_tokens() {
