@@ -457,8 +457,12 @@ evidence = [
     "mydia-downloads::integration::external_torrents::download_monitor_refreshes_external_torrents_scan",
     "mydia-downloads::integration::external_torrents::external_scan_applies_the_external_torrents_setting",
     "mydia-downloads::integration::external_torrents::external_scan_records_failed_clients",
+    "mydia-downloads::integration::monitor::download_monitor_adopts_renamed_client_and_clears_orphan_state",
+    "mydia-downloads::integration::monitor::download_monitor_heals_disabled_then_enabled_client",
+    "mydia-downloads::integration::monitor::download_monitor_adopts_legacy_prefix_orphan_on_own_client",
+    "mydia-downloads::integration::monitor::download_monitor_tags_legacy_orphan_for_grouping",
 ]
-notes = "SIMPLIFIED(download_monitor): rqbit early import, built-in seeding/disk-space/VPN policies and some metadata healing are not ported yet. Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), the external-torrent scan after adoption (ExternalTorrents + Classifier: every enabled qbittorrent/transmission/rqbit client including `ignore`, tracked-row and batched Library::imported_torrent_pairs subtraction, ExternalPolicy decisions, ReleaseIntake parse and TorrentMatcher::find_top_candidates_in suggestions, cached on `Downloads` for the views, failed clients named; Elixir's PubSub scan-updated broadcast and ExternalTorrents.remove/2 belong with the external-torrents views), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
+notes = "SIMPLIFIED: rqbit early import and built-in seeding/disk-space/VPN policies are not ported yet (NEXT-10, NEXT-11). Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), orphan re-adoption onto the client holding the torrent with orphan-state clearing (renamed client, disabled-then-enabled client, legacy \"Removed from download client\" rows) and the legacy-orphan grouping-tag backfill, pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), the external-torrent scan after adoption (ExternalTorrents + Classifier: every enabled qbittorrent/transmission/rqbit client including `ignore`, tracked-row and batched Library::imported_torrent_pairs subtraction, ExternalPolicy decisions, ReleaseIntake parse and TorrentMatcher::find_top_candidates_in suggestions, cached on `Downloads` for the views, failed clients named; Elixir's PubSub scan-updated broadcast and ExternalTorrents.remove/2 belong with the external-torrents views), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
@@ -562,6 +566,10 @@ evidence = [
     "mydia-downloads::integration::queue::reject_queues_replacement_search_by_media_type_and_skips_deleted_items",
     "mydia-downloads::integration::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
     "mydia-downloads::integration::monitor::download_monitor_sweeps_completed_junk_downloads",
+    "mydia-downloads::integration::monitor::download_monitor_adopts_renamed_client_and_clears_orphan_state",
+    "mydia-downloads::integration::monitor::download_monitor_heals_disabled_then_enabled_client",
+    "mydia-downloads::integration::monitor::download_monitor_adopts_legacy_prefix_orphan_on_own_client",
+    "mydia-downloads::integration::monitor::download_monitor_tags_legacy_orphan_for_grouping",
     "mydia-downloads::integration::monitor::download_events_carry_media_context_and_publish_on_the_bus",
     "mydia-downloads::integration::importer::real_download_to_import_handoff_imports_file_and_emits_imported_event",
     "mydia-downloads::integration::rematch::rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility",

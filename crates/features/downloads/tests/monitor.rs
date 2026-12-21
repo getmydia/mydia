@@ -94,20 +94,31 @@ async fn spawn_mock(torrents: Value) -> (String, MockState) {
     (url, state)
 }
 
-async fn add_transmission_config(ctx: &common::Ctx, url: &str, remove_completed: bool) -> String {
+async fn add_named_transmission_config(
+    ctx: &common::Ctx,
+    name: &str,
+    url: &str,
+    remove_completed: bool,
+    enabled: bool,
+) -> String {
     let parsed = url::Url::parse(url).unwrap();
     ctx.service
         .create_client_config(ClientConfigInput {
-            name: Some("mock-transmission".to_owned()),
+            name: Some(name.to_owned()),
             client_type: Some("transmission".to_owned()),
             host: Some(parsed.host_str().unwrap().to_owned()),
             port: Some(i32::from(parsed.port().unwrap())),
+            enabled: Some(enabled),
             remove_completed: Some(remove_completed),
             ..ClientConfigInput::default()
         })
         .await
         .unwrap()
         .id
+}
+
+async fn add_transmission_config(ctx: &common::Ctx, url: &str, remove_completed: bool) -> String {
+    add_named_transmission_config(ctx, "mock-transmission", url, remove_completed, true).await
 }
 
 fn torrent(id: &str, name: &str, status: i64, percent: f64) -> Value {
@@ -271,6 +282,239 @@ async fn download_monitor_does_not_mark_missing_when_client_unreachable() {
         let row = service.get_download(row.id.0).await.unwrap().unwrap();
         assert!(row.error_message.is_none());
         assert!(row.completed_at.is_none());
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_adopts_renamed_client_and_clears_orphan_state() {
+    for backend in backends() {
+        let hash = "renamed-hash";
+        let (url, _state) = spawn_mock(json!([torrent(hash, "Renamed", 4, 0.5)])).await;
+        let ctx = ctx(backend).await;
+        add_named_transmission_config(&ctx, "new-client", &url, false, true).await;
+        let service = &ctx.service;
+        let now = UtcSeconds::new(ctx.clock.now());
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Renamed".to_owned(),
+                download_client: Some("old-client".to_owned()),
+                download_client_id: Some(hash.to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(row.clone(), |active| {
+                active.error_message = Set(Some(
+                    "Download client 'old-client' is no longer configured in Mydia.".to_owned(),
+                ));
+                active.import_failure_reason = Set(Some("no_client".to_owned()));
+                active.import_last_error = Set(Some(
+                    "Download client 'old-client' is no longer configured in Mydia.".to_owned(),
+                ));
+                active.import_failed_at = Set(Some(now));
+                active.import_next_retry_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.download_client.as_deref(),
+            Some("new-client"),
+            "{backend:?}"
+        );
+        assert_eq!(updated.error_message, None, "{backend:?}");
+        assert_eq!(updated.import_failure_reason, None, "{backend:?}");
+        assert_eq!(updated.import_last_error, None, "{backend:?}");
+        assert_eq!(updated.import_failed_at, None, "{backend:?}");
+        assert_eq!(updated.import_next_retry_at, None, "{backend:?}");
+        assert_eq!(
+            service.list_downloads().await.unwrap().len(),
+            1,
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_heals_disabled_then_enabled_client() {
+    for backend in backends() {
+        let hash = "heal-hash";
+        let (url, _state) = spawn_mock(json!([torrent(hash, "Healed", 4, 0.5)])).await;
+        let ctx = ctx(backend).await;
+        let client_id = add_named_transmission_config(&ctx, "qbit", &url, false, false).await;
+        let service = &ctx.service;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Healed".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some(hash.to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let parked = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            parked.import_failure_reason.as_deref(),
+            Some("no_client"),
+            "{backend:?}"
+        );
+        assert!(
+            parked
+                .error_message
+                .as_deref()
+                .unwrap_or("")
+                .contains("is disabled in Mydia"),
+            "{backend:?}"
+        );
+
+        let now = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(parked, |active| {
+                active.import_last_error = Set(Some("disabled".to_owned()));
+                active.import_failed_at = Set(Some(now));
+                active.import_next_retry_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        service
+            .update_client_config(
+                &client_id,
+                ClientConfigInput {
+                    enabled: Some(true),
+                    ..ClientConfigInput::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let healed = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            healed.download_client.as_deref(),
+            Some("qbit"),
+            "{backend:?}"
+        );
+        assert_eq!(healed.error_message, None, "{backend:?}");
+        assert_eq!(healed.import_failure_reason, None, "{backend:?}");
+        assert_eq!(healed.import_last_error, None, "{backend:?}");
+        assert_eq!(healed.import_failed_at, None, "{backend:?}");
+        assert_eq!(healed.import_next_retry_at, None, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_adopts_legacy_prefix_orphan_on_own_client() {
+    for backend in backends() {
+        let hash = "legacy-hash";
+        let (url, _state) = spawn_mock(json!([torrent(hash, "Legacy", 4, 0.5)])).await;
+        let ctx = ctx(backend).await;
+        add_named_transmission_config(&ctx, "qbit", &url, false, true).await;
+        let service = &ctx.service;
+        let legacy_message = "Removed from download client 'qbit' before import completed. \
+                              The download may have been manually deleted, or the client may \
+                              have encountered an error.";
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Legacy".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some(hash.to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let now = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(row.clone(), |active| {
+                active.error_message = Set(Some(legacy_message.to_owned()));
+                active.import_last_error = Set(Some(legacy_message.to_owned()));
+                active.import_failed_at = Set(Some(now));
+                active.import_next_retry_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.download_client.as_deref(),
+            Some("qbit"),
+            "{backend:?}"
+        );
+        assert_eq!(updated.error_message, None, "{backend:?}");
+        assert_eq!(updated.import_failure_reason, None, "{backend:?}");
+        assert_eq!(updated.import_last_error, None, "{backend:?}");
+        assert_eq!(updated.import_failed_at, None, "{backend:?}");
+        assert_eq!(updated.import_next_retry_at, None, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_tags_legacy_orphan_for_grouping() {
+    for backend in backends() {
+        let (url, _state) = spawn_mock(json!([])).await;
+        let ctx = ctx(backend).await;
+        add_named_transmission_config(&ctx, "kept", &url, false, true).await;
+        let service = &ctx.service;
+        let legacy_message = "Removed from download client 'qbit-old' before import completed. \
+                              The download may have been manually deleted, or the client may \
+                              have encountered an error.";
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Legacy".to_owned(),
+                download_client: Some("qbit-old".to_owned()),
+                download_client_id: Some("legacy-tag-hash".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(row.clone(), |active| {
+                active.error_message = Set(Some(legacy_message.to_owned()));
+            })
+            .await
+            .unwrap();
+        let mut activity = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
+
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.import_failure_reason.as_deref(),
+            Some("no_client"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            updated.error_message.as_deref(),
+            Some(legacy_message),
+            "{backend:?}"
+        );
+        let mut kinds = Vec::new();
+        while let Ok(event) = activity.try_recv() {
+            kinds.push(event.kind);
+        }
+        assert!(
+            !kinds.iter().any(|kind| kind == "download.failed"),
+            "{backend:?} {kinds:?}"
+        );
     }
 }
 
