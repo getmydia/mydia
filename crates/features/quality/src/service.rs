@@ -11,12 +11,13 @@ use mydia_config::ConfigHandle;
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
 use mydia_db::types::{DbUuid, TextArray, UtcSeconds};
-use mydia_db::{Db, is_foreign_key_violation};
+use mydia_db::{Backend, Db, is_foreign_key_violation};
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    Set, SqlErr,
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    QueryFilter as _, QueryOrder as _, Set, SqlErr, SqliteTransactionMode, TransactionOptions,
+    TransactionTrait as _,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -68,11 +69,19 @@ impl Event for CustomFormatsChanged {
 }
 
 /// Optional hook implemented by `library` to report/clear `quality_profile_id`
-/// references before deleting a profile.
+/// references while deleting a profile in one transaction.
 #[async_trait]
 pub trait QualityProfileUsage: Send + Sync {
-    async fn count_media_items(&self, profile_id: Uuid) -> Result<u64, String>;
-    async fn clear_profile_usage(&self, profile_id: Uuid) -> Result<(), String>;
+    async fn count_media_items(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<u64, String>;
+    async fn clear_profile_usage(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<(), String>;
 }
 
 /// One custom format score assignment attached to a quality profile.
@@ -562,41 +571,59 @@ impl QualityService {
 
     /// Deletes a quality profile. Refuses with [`QualityError::ProfileInUse`] if
     /// assigned to media items unless `force` is `true` (which unassigns it via
-    /// the [`QualityProfileUsage`] hook first).
+    /// the [`QualityProfileUsage`] hook in the same transaction).
     pub async fn delete_profile(&self, id: Uuid, force: bool) -> Result<(), QualityError> {
-        let existing = quality_profiles::Entity::find_by_id(DbUuid(id))
-            .one(self.db.conn())
-            .await?
-            .ok_or(QualityError::ProfileNotFound)?;
+        let options = TransactionOptions {
+            sqlite_transaction_mode: (self.db.backend() == Backend::Sqlite)
+                .then_some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        };
+        let txn = self.db.conn().begin_with_options(options).await?;
+        let result: Result<(), QualityError> = async {
+            let existing = quality_profiles::Entity::find_by_id(DbUuid(id))
+                .one(&txn)
+                .await?
+                .ok_or(QualityError::ProfileNotFound)?;
 
-        if let Some(usage) = &self.usage {
-            let count = usage
-                .count_media_items(id)
-                .await
-                .map_err(QualityError::UsageHook)?;
-            if count > 0 {
-                if !force {
-                    return Err(QualityError::ProfileInUse { count });
-                }
-                usage
-                    .clear_profile_usage(id)
+            if let Some(usage) = &self.usage {
+                let count = usage
+                    .count_media_items(&txn, id)
                     .await
                     .map_err(QualityError::UsageHook)?;
+                if count > 0 {
+                    if !force {
+                        return Err(QualityError::ProfileInUse { count });
+                    }
+                    usage
+                        .clear_profile_usage(&txn, id)
+                        .await
+                        .map_err(QualityError::UsageHook)?;
+                }
+            }
+
+            match quality_profiles::Entity::delete_by_id(existing.id)
+                .exec(&txn)
+                .await
+            {
+                Ok(_) => Ok(()),
+                Err(err) if is_foreign_key_violation(&err) => {
+                    Err(QualityError::ProfileInUse { count: 1 })
+                }
+                Err(err) => Err(err.into()),
             }
         }
+        .await;
 
-        let res = quality_profiles::Entity::delete_by_id(existing.id)
-            .exec(self.db.conn())
-            .await;
-        match res {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
+                txn.commit().await?;
                 self.events.publish(QualityProfilesChanged);
                 Ok(())
             }
-            Err(err) if is_foreign_key_violation(&err) => {
-                Err(QualityError::ProfileInUse { count: 1 })
+            Err(err) => {
+                let _ = txn.rollback().await;
+                Err(err)
             }
-            Err(err) => Err(err.into()),
         }
     }
 

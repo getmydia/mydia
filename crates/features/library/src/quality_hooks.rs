@@ -5,11 +5,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use mydia_db::Db;
 use mydia_db::types::DbUuid;
 use mydia_quality::{HdrBase, MediaFileInput, MediaType, QualityDirectory, QualityProfileUsage};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, PaginatorTrait as _, QueryFilter as _};
+use sea_orm::{
+    ColumnTrait as _, DatabaseTransaction, EntityTrait as _, PaginatorTrait as _, QueryFilter as _,
+};
 use uuid::Uuid;
 
 use crate::duplicates::{ProfileScorer, ScoredFile};
@@ -82,28 +83,34 @@ impl ProfileScorer for QualityProfileScorer {
 }
 
 /// `Mydia.Settings.QualityProfiles`' media-item usage queries.
-pub(crate) struct LibraryQualityUsage {
-    pub(crate) db: Db,
-}
+pub(crate) struct LibraryQualityUsage;
 
 #[async_trait]
 impl QualityProfileUsage for LibraryQualityUsage {
-    async fn count_media_items(&self, profile_id: Uuid) -> Result<u64, String> {
+    async fn count_media_items(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<u64, String> {
         media_items::Entity::find()
             .filter(media_items::Column::QualityProfileId.eq(DbUuid(profile_id)))
-            .count(self.db.conn())
+            .count(txn)
             .await
             .map_err(|e| e.to_string())
     }
 
-    async fn clear_profile_usage(&self, profile_id: Uuid) -> Result<(), String> {
+    async fn clear_profile_usage(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<(), String> {
         media_items::Entity::update_many()
             .col_expr(
                 media_items::Column::QualityProfileId,
                 Expr::value(Option::<DbUuid>::None),
             )
             .filter(media_items::Column::QualityProfileId.eq(DbUuid(profile_id)))
-            .exec(self.db.conn())
+            .exec(txn)
             .await
             .map(|_| ())
             .map_err(|e| e.to_string())

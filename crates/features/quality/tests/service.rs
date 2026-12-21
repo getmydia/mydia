@@ -27,7 +27,10 @@ use mydia_quality::{
     QualityProfilesChanged, QualityService, QualityStandards, ScoreReleaseRequest, UpgradeOptions,
     UpgradeReason, UpgradeVerdict,
 };
+use sea_orm::{ConnectionTrait as _, DatabaseTransaction, Statement};
 use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
 
 fn s(items: &[&str]) -> Vec<String> {
     items.iter().map(|v| (*v).to_owned()).collect()
@@ -70,14 +73,73 @@ struct MockUsage {
 
 #[async_trait]
 impl QualityProfileUsage for MockUsage {
-    async fn count_media_items(&self, _profile_id: Uuid) -> Result<u64, String> {
+    async fn count_media_items(
+        &self,
+        _txn: &DatabaseTransaction,
+        _profile_id: Uuid,
+    ) -> Result<u64, String> {
         Ok(self.count.load(Ordering::SeqCst))
     }
 
-    async fn clear_profile_usage(&self, _profile_id: Uuid) -> Result<(), String> {
+    async fn clear_profile_usage(
+        &self,
+        _txn: &DatabaseTransaction,
+        _profile_id: Uuid,
+    ) -> Result<(), String> {
         self.cleared.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
+}
+
+struct DbUsage;
+
+#[async_trait]
+impl QualityProfileUsage for DbUsage {
+    async fn count_media_items(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<u64, String> {
+        let row = txn
+            .query_one_raw(Statement::from_string(
+                txn.get_database_backend(),
+                format!(
+                    "SELECT COUNT(*) FROM media_items WHERE quality_profile_id = '{profile_id}'"
+                ),
+            ))
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "missing count row".to_owned())?;
+        let count: i64 = row.try_get_by_index(0).map_err(|e| e.to_string())?;
+        Ok(count.unsigned_abs())
+    }
+
+    async fn clear_profile_usage(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+    ) -> Result<(), String> {
+        txn.execute_unprepared(&format!(
+            "UPDATE media_items SET quality_profile_id = NULL \
+             WHERE quality_profile_id = '{profile_id}'"
+        ))
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+}
+
+async fn media_items_using_profile(db: &Db, profile_id: Uuid) -> u64 {
+    let conn = db.conn();
+    let row = conn
+        .query_one_raw(Statement::from_string(
+            conn.get_database_backend(),
+            format!("SELECT COUNT(*) FROM media_items WHERE quality_profile_id = '{profile_id}'"),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    row.try_get_by_index::<i64>(0).unwrap().unsigned_abs()
 }
 
 #[tokio::test]
@@ -257,6 +319,79 @@ async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
 
         assert!(matches!(
             fx.service.get_profile(created.id).await,
+            Err(QualityError::ProfileNotFound)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn force_delete_rolls_back_the_clear_when_the_profile_delete_fails() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let profile = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "Rollback Profile".to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(85),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+
+        let item_id = Uuid::new_v4();
+        let file_id = Uuid::new_v4();
+        execute_all(
+            &fx.db,
+            &[
+                &format!(
+                    "INSERT INTO media_items (id, type, title, quality_profile_id, inserted_at, updated_at) \
+                     VALUES ('{item_id}', 'movie', 'Dune', '{}', '{TS}', '{TS}')",
+                    profile.id
+                ),
+                &format!(
+                    "INSERT INTO media_files (id, media_item_id, quality_profile_id, inserted_at, updated_at) \
+                     VALUES ('{file_id}', '{item_id}', '{}', '{TS}', '{TS}')",
+                    profile.id
+                ),
+            ],
+        )
+        .await;
+
+        let service = fx.service.clone().with_usage(Arc::new(DbUsage));
+        let failed = service.delete_profile(profile.id, true).await;
+        assert!(
+            matches!(failed, Err(QualityError::ProfileInUse { count: 1 })),
+            "{backend:?}: {failed:?}"
+        );
+
+        // The clear ran before the failing delete and rolled back with it.
+        assert_eq!(
+            media_items_using_profile(&fx.db, profile.id).await,
+            1,
+            "{backend:?}"
+        );
+        assert!(
+            fx.service.get_profile(profile.id).await.is_ok(),
+            "{backend:?}"
+        );
+
+        // Without the blocking file reference, the forced delete clears and deletes.
+        execute_all(
+            &fx.db,
+            &[&format!("DELETE FROM media_files WHERE id = '{file_id}'")],
+        )
+        .await;
+        service.delete_profile(profile.id, true).await.unwrap();
+        assert_eq!(media_items_using_profile(&fx.db, profile.id).await, 0);
+        assert!(matches!(
+            fx.service.get_profile(profile.id).await,
             Err(QualityError::ProfileNotFound)
         ));
     }

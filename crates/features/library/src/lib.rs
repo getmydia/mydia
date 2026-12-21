@@ -135,7 +135,7 @@ impl Feature for LibraryFeature {
     ) -> Result<(), String> {
         use std::sync::Arc;
         let usage: Arc<dyn mydia_quality::QualityProfileUsage> =
-            Arc::new(quality_hooks::LibraryQualityUsage { db: ctx.db.clone() });
+            Arc::new(quality_hooks::LibraryQualityUsage);
         services.insert(usage)?;
         let quality = Arc::new(mydia_quality::QualityService::new(
             ctx.db.clone(),
