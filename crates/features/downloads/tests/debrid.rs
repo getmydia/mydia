@@ -10,7 +10,7 @@
 use crate::common;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,10 +23,11 @@ use axum::{Json, Router};
 use common::{ctx, job_rows, make_job, spawn_router};
 use mydia_db::harness::backends;
 use mydia_downloads::Downloads;
+use mydia_downloads::clients::{AdapterConfig, ClientError, adapter_for};
 use mydia_downloads::history::{ListDownloads, NewDownload};
 use mydia_downloads::importer::DownloadsImporter;
 use mydia_downloads::jobs::DownloadMonitor;
-use mydia_downloads::model::ClientConfigInput;
+use mydia_downloads::model::{AddOptions, ClientConfigInput, ClientType, TorrentInput};
 use mydia_jobs::{Outcome, Worker as _};
 use mydia_library::hooks::DownloadImporter as _;
 use serde_json::{Value, json};
@@ -322,5 +323,225 @@ async fn torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_ti
             std::fs::read(staging_dir.join("torbox-55-5.bin")).unwrap(),
             payload
         );
+    }
+}
+
+#[derive(Clone)]
+struct RealDebridErrorState {
+    status: Arc<AtomicU16>,
+    body: Arc<Mutex<String>>,
+}
+
+async fn rd_add_magnet_error(State(state): State<RealDebridErrorState>) -> Response {
+    let status = StatusCode::from_u16(state.status.load(Ordering::SeqCst)).unwrap();
+    (status, state.body.lock().unwrap().clone()).into_response()
+}
+
+fn rd_error_config(base_url: &str, api_key: String) -> AdapterConfig {
+    let parsed = url::Url::parse(base_url).unwrap();
+    AdapterConfig {
+        client_type: ClientType::Debrid,
+        host: parsed.host_str().map(str::to_owned),
+        port: Some(i32::from(parsed.port().unwrap())),
+        use_ssl: false,
+        username: None,
+        password: None,
+        api_key: Some(api_key),
+        url_base: None,
+        connection_settings: json!({"provider": "real_debrid", "base_url": base_url}),
+        categories: json!({}),
+        priority_profile: json!({}),
+        download_directory: None,
+        incomplete_grace_minutes: None,
+        indexer_client: Some(mydia_net::Client::direct()),
+    }
+}
+
+#[tokio::test]
+async fn real_debrid_error_codes_are_classified_before_http_status() {
+    let state = RealDebridErrorState {
+        status: Arc::new(AtomicU16::new(400)),
+        body: Arc::new(Mutex::new(String::new())),
+    };
+    let router = Router::new()
+        .route("/torrents/addMagnet", post(rd_add_magnet_error))
+        .with_state(state.clone());
+    let base_url = spawn_router(router).await;
+    let adapter = adapter_for(ClientType::Debrid);
+    let cases = [
+        (
+            401,
+            r#"{"error_code":8,"error":"bad_token"}"#,
+            ClientError::AuthenticationFailed("RD bad token".to_owned()),
+        ),
+        (
+            404,
+            r#"{"error":"unknown_ressource","error_code":7}"#,
+            ClientError::InvalidTorrent("RD rejected the torrent after acceptance".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":7}"#,
+            ClientError::InvalidTorrent("RD rejected the torrent after acceptance".to_owned()),
+        ),
+        (
+            503,
+            r#"{"error_code":8}"#,
+            ClientError::AuthenticationFailed("RD bad token".to_owned()),
+        ),
+        (
+            401,
+            r#"{"error_code":9}"#,
+            ClientError::AuthenticationFailed("RD auth failed".to_owned()),
+        ),
+        (
+            401,
+            "",
+            ClientError::AuthenticationFailed("RD auth failed".to_owned()),
+        ),
+        (
+            403,
+            r#"{"error":"forbidden"}"#,
+            ClientError::AuthenticationFailed("RD access forbidden".to_owned()),
+        ),
+        (429, "", ClientError::ApiError("rate-limited".to_owned())),
+        (
+            429,
+            r#"{"error_code":34}"#,
+            ClientError::ApiError("rate-limited".to_owned()),
+        ),
+        (
+            404,
+            "",
+            ClientError::NotFound("RD resource not found".to_owned()),
+        ),
+        (
+            404,
+            r#"{"error_code":33}"#,
+            ClientError::NotFound("RD resource not found".to_owned()),
+        ),
+        (
+            503,
+            "",
+            ClientError::NetworkError("RD upstream unavailable".to_owned()),
+        ),
+        (
+            503,
+            r#"{"error_code":25}"#,
+            ClientError::NetworkError("RD upstream unavailable".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":9}"#,
+            ClientError::AuthenticationFailed("RD permission denied".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":14}"#,
+            ClientError::AuthenticationFailed("RD permission denied".to_owned()),
+        ),
+        (
+            500,
+            r#"{"error_code":9}"#,
+            ClientError::AuthenticationFailed("RD permission denied".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":21}"#,
+            ClientError::ApiError("RD active slot limit".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":23}"#,
+            ClientError::ApiError("RD quota exhausted".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":36}"#,
+            ClientError::ApiError("RD quota exhausted".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":33}"#,
+            ClientError::DuplicateTorrent("RD duplicate".to_owned()),
+        ),
+        (
+            500,
+            r#"{"error_code":33}"#,
+            ClientError::DuplicateTorrent("RD duplicate".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":34}"#,
+            ClientError::ApiError("RD rate-limited".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":5}"#,
+            ClientError::ApiError("RD rate-limited".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":35}"#,
+            ClientError::InvalidTorrent("RD infringing".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":25}"#,
+            ClientError::NetworkError("RD network error".to_owned()),
+        ),
+        (
+            500,
+            r#"{"error_code":25}"#,
+            ClientError::NetworkError("RD network error".to_owned()),
+        ),
+        (
+            500,
+            "",
+            ClientError::NetworkError("RD upstream error 500".to_owned()),
+        ),
+        (400, "", ClientError::ApiError("RD HTTP 400".to_owned())),
+        (
+            418,
+            r#"{"error":"teapot"}"#,
+            ClientError::ApiError("RD HTTP 418".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":99}"#,
+            ClientError::ApiError("RD HTTP 400".to_owned()),
+        ),
+        (
+            500,
+            r#"{"error_code":99}"#,
+            ClientError::NetworkError("RD upstream error 500".to_owned()),
+        ),
+        (
+            400,
+            r#"{"error_code":"8"}"#,
+            ClientError::ApiError("RD HTTP 400".to_owned()),
+        ),
+        (
+            400,
+            "{not json",
+            ClientError::ApiError("RD HTTP 400".to_owned()),
+        ),
+    ];
+
+    for (index, (status, body, expected)) in cases.into_iter().enumerate() {
+        state.status.store(status, Ordering::SeqCst);
+        *state.body.lock().unwrap() = body.to_owned();
+        let config = rd_error_config(&base_url, format!("rd-error-{}-{index}", Uuid::new_v4()));
+        let error = adapter
+            .add_torrent(
+                &config,
+                TorrentInput::Magnet(
+                    "magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01".to_owned(),
+                ),
+                &AddOptions::default(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error, expected, "HTTP {status} body {body:?}");
     }
 }

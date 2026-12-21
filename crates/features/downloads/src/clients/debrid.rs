@@ -102,6 +102,9 @@ fn auth_headers(
 }
 
 fn status_from_reply(reply: &mydia_net::RawReply, provider: Provider) -> ClientError {
+    if provider == Provider::RealDebrid {
+        return rd_error_from_reply(reply);
+    }
     match reply.status {
         401 | 403 => {
             ClientError::authentication_failed(format!("{} rejected the API key", provider.label()))
@@ -113,6 +116,46 @@ fn status_from_reply(reply: &mydia_net::RawReply, provider: Provider) -> ClientE
             ClientError::network_error(format!("{} upstream error {status}", provider.label()))
         }
         status => ClientError::api_error(format!("{} HTTP {status}", provider.label())),
+    }
+}
+
+fn rd_error_code(reply: &mydia_net::RawReply) -> Option<i64> {
+    reply.json()?.get("error_code")?.as_i64()
+}
+
+/// Real-Debrid's `build_error/3`: `error_code` 8 and 7 come before any HTTP
+/// status, then 401/403/429/404/503, then the rest of the code table, then a
+/// status fallback.
+fn rd_error_from_reply(reply: &mydia_net::RawReply) -> ClientError {
+    let status = reply.status;
+    let code = rd_error_code(reply);
+
+    if code == Some(8) {
+        return ClientError::authentication_failed("RD bad token");
+    }
+    if code == Some(7) {
+        return ClientError::invalid_torrent("RD rejected the torrent after acceptance");
+    }
+
+    match status {
+        401 => return ClientError::authentication_failed("RD auth failed"),
+        403 => return ClientError::authentication_failed("RD access forbidden"),
+        429 => return ClientError::api_error("rate-limited"),
+        404 => return ClientError::not_found("RD resource not found"),
+        503 => return ClientError::network_error("RD upstream unavailable"),
+        _ => {}
+    }
+
+    match code {
+        Some(9 | 14) => ClientError::authentication_failed("RD permission denied"),
+        Some(21) => ClientError::api_error("RD active slot limit"),
+        Some(23 | 36) => ClientError::api_error("RD quota exhausted"),
+        Some(33) => ClientError::DuplicateTorrent("RD duplicate".to_owned()),
+        Some(34 | 5) => ClientError::api_error("RD rate-limited"),
+        Some(35) => ClientError::invalid_torrent("RD infringing"),
+        Some(25) => ClientError::network_error("RD network error"),
+        _ if status >= 500 => ClientError::network_error(format!("RD upstream error {status}")),
+        _ => ClientError::api_error(format!("RD HTTP {status}")),
     }
 }
 
