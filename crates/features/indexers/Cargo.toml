@@ -44,7 +44,7 @@ chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 serde_json.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros", "test-util"] }
 tower = { workspace = true, features = ["util"] }
 uuid.workspace = true
 

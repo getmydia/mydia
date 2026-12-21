@@ -47,7 +47,10 @@ pub enum CardigannDownloadResolution {
     Resolved(ResolvedDownload),
 }
 
-const HTTP_TIMEOUT: Duration = Duration::from_millis(crate::adapters::DEFAULT_SEARCH_TIMEOUT_MS);
+/// `CardigannDownload` sends its requests through the search engine's
+/// `build_request_options/5`, whose receive timeout is capped at 30 s.
+const HTTP_TIMEOUT: Duration =
+    Duration::from_millis(crate::adapters::cardigann::RECEIVE_TIMEOUT_CAP_MS);
 const MAX_DOWNLOAD_HOPS: usize = 5;
 
 struct DefinitionRow {
