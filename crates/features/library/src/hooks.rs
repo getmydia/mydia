@@ -851,6 +851,10 @@ pub trait DownloadImporter: Send + Sync {
     }
 
     async fn record_rematch_failure(&self, download_id: Uuid, error: &str) -> Result<(), String>;
+
+    /// `Downloads.broadcast_download_update/1`: republishes the download's
+    /// update event so open download views refresh after a job changed the row.
+    async fn broadcast_download_update(&self, download_id: Uuid) -> Result<(), String>;
 }
 
 /// A torrent still in a download client that the client should forget when

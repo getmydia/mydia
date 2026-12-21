@@ -521,6 +521,21 @@ impl Downloads {
         Ok(updated)
     }
 
+    /// `History.broadcast_download_update/1`: publishes the row's current state
+    /// as `download.updated` so open download views refetch. A row that is gone
+    /// has nothing to show and publishes nothing.
+    pub async fn broadcast_download_update(&self, id: Uuid) -> Result<(), DownloadsError> {
+        let Some(row) = downloads::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(());
+        };
+        self.events
+            .publish(crate::events::DownloadUpdated::from_row(&row, "updated"));
+        Ok(())
+    }
+
     /// `History.mark_download_completed/1`.
     pub async fn mark_download_completed(
         &self,

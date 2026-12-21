@@ -618,4 +618,11 @@ impl DownloadImporter for DownloadsImporter {
             .map_err(|e| e.to_string())?;
         Ok(())
     }
+
+    async fn broadcast_download_update(&self, download_id: Uuid) -> Result<(), String> {
+        self.downloads
+            .broadcast_download_update(download_id)
+            .await
+            .map_err(|e| e.to_string())
+    }
 }

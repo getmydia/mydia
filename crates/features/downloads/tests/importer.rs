@@ -4,6 +4,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::too_many_lines,
+    clippy::cast_possible_wrap,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
@@ -613,5 +614,119 @@ async fn real_download_to_import_handoff_imports_file_and_emits_imported_event()
         let event = imported_events.try_recv().expect("DownloadImported event");
         assert_eq!(event.download_id, row.id.0);
         assert_eq!(event.media_item_id, Some(movie));
+    }
+}
+
+#[tokio::test]
+async fn real_rematch_moves_the_file_and_publishes_download_updated() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let root = tempfile::tempdir().unwrap();
+        let library_root = root.path().join("library");
+        std::fs::create_dir_all(library_root.join("Wrong Movie (2020)")).unwrap();
+        std::fs::write(
+            library_root.join("Wrong Movie (2020)/movie.mkv"),
+            b"movie-bytes",
+        )
+        .unwrap();
+
+        let lp = Uuid::new_v4();
+        let old_movie = Uuid::new_v4();
+        let new_movie = Uuid::new_v4();
+        execute_all(
+            ctx.db.db(),
+            &[
+                &format!(
+                    "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+                     VALUES ('{lp}', '{}', 'movies', TRUE, '{HANDOFF_TS}', '{HANDOFF_TS}')",
+                    library_root.display()
+                ),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, year, monitored, library_path_id, inserted_at, updated_at) \
+                     VALUES ('{old_movie}', 'movie', 'Wrong Movie', 2020, TRUE, '{lp}', '{HANDOFF_TS}', '{HANDOFF_TS}')"
+                ),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, year, monitored, library_path_id, inserted_at, updated_at) \
+                     VALUES ('{new_movie}', 'movie', 'Right Movie', 2021, TRUE, '{lp}', '{HANDOFF_TS}', '{HANDOFF_TS}')"
+                ),
+            ],
+        )
+        .await;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                media_item_id: Some(new_movie),
+                title: "Release".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "UPDATE downloads SET imported_at = '{HANDOFF_TS}' WHERE id = '{}'",
+                row.id.0
+            )],
+        )
+        .await;
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, \
+                 metadata, inserted_at, updated_at) \
+                 VALUES ('{}', '{old_movie}', '{lp}', 'Wrong Movie (2020)/movie.mkv', {}, \
+                 '{}', '{HANDOFF_TS}', '{HANDOFF_TS}')",
+                Uuid::new_v4(),
+                b"movie-bytes".len() as i64,
+                json!({"imported_from_download_id": row.id.0.to_string()})
+            )],
+        )
+        .await;
+
+        let paths = Arc::new(TestPaths {
+            data: LibraryPathData {
+                id: lp.to_string(),
+                path: library_root.display().to_string(),
+                r#type: "movies".to_owned(),
+                monitored: true,
+                scan_interval: None,
+                last_scan_at: None,
+                auto_organize: false,
+                auto_import: false,
+                write_nfo: false,
+                auto_rename: false,
+                tv_metadata_source: None,
+            },
+        });
+        let lib = Library::new(ctx.db.db().clone(), ctx.clock.clone(), ctx.events.clone())
+            .with_library_paths(paths)
+            .with_download_importer(Arc::new(DownloadsImporter::new(service.clone())));
+        let mut updates = ctx.events.subscribe::<mydia_downloads::DownloadUpdated>();
+        let rematch_job = make_job(
+            "Mydia.Jobs.MediaRematch",
+            json!({"download_id": row.id.0}),
+            1,
+            10,
+        );
+        assert_eq!(
+            mydia_library::imports::MediaRematchWorker::new(lib)
+                .perform(&rematch_job)
+                .await,
+            Outcome::Ok,
+            "{backend:?}"
+        );
+
+        let placed = library_root.join("Right Movie (2021)/movie.mkv");
+        assert!(placed.is_file(), "{backend:?} missing {}", placed.display());
+        assert!(!library_root.join("Wrong Movie (2020)/movie.mkv").exists());
+        let events: Vec<_> = std::iter::from_fn(|| updates.try_recv().ok()).collect();
+        let last = events
+            .last()
+            .expect("download.updated published after the re-match");
+        assert_eq!(last.download_id, row.id.0);
+        assert_eq!(last.media_item_id, Some(new_movie));
+        assert_eq!(last.title, "Release");
+        assert_eq!(last.status, "updated");
+        assert!(last.imported_at.is_some(), "{backend:?}");
     }
 }

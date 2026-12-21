@@ -529,8 +529,13 @@ async fn run(
     .await?;
     cleanup_source(lib, importer.as_ref(), download.id, &source, &dest).await;
     lib.notify_media_servers(Some(&dest)).await;
-    // SIMPLIFIED(job:Mydia.Jobs.MediaRematch): `Downloads.broadcast_download_update/1`
-    // is not sent here.
+    if let Err(error) = importer.broadcast_download_update(download.id).await {
+        tracing::warn!(
+            download_id = %download.id,
+            %error,
+            "Could not broadcast the re-match download update"
+        );
+    }
     tracing::info!(download_id = %download.id, %dest, "Re-match complete");
     Ok(())
 }

@@ -258,6 +258,12 @@ async fn movie_rematch_moves_relinks_and_stamps_provenance() {
             .len(),
             1
         );
+        // `MediaRematch` ends with `Downloads.broadcast_download_update/1`.
+        assert_eq!(
+            e.importer.state.lock().unwrap().broadcasts,
+            vec![download_id],
+            "{backend:?}"
+        );
 
         let state = e.importer.state.lock().unwrap();
         let stamp = &state.rematch_metadata_updates.last().unwrap().1;
@@ -466,6 +472,10 @@ async fn rematch_failures_and_deleted_stamp_edge_cases() {
         assert_eq!(
             state.rematch_failures[0].1,
             "re-match failed: :not_imported"
+        );
+        assert!(
+            state.broadcasts.is_empty(),
+            "{backend:?}: a failed re-match broadcasts nothing"
         );
         drop(state);
 

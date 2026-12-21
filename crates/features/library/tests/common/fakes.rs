@@ -29,6 +29,7 @@ pub struct FakeState {
     pub unresolved_updates: Vec<(Uuid, Value)>,
     pub rematch_metadata_updates: Vec<(Uuid, Value)>,
     pub rematch_failures: Vec<(Uuid, String)>,
+    pub broadcasts: Vec<Uuid>,
     pub fail_rematch_metadata: bool,
     pub deleted_mid_rematch: bool,
 }
@@ -223,6 +224,11 @@ impl DownloadImporter for FakeImporter {
             .unwrap()
             .rematch_failures
             .push((download_id, error.to_owned()));
+        Ok(())
+    }
+
+    async fn broadcast_download_update(&self, download_id: Uuid) -> Result<(), String> {
+        self.state.lock().unwrap().broadcasts.push(download_id);
         Ok(())
     }
 }
