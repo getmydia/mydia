@@ -20,6 +20,7 @@ mydia-library = { path = "../library" }
 mydia-metadata = { path = "../metadata" }
 mydia-net = { path = "../../kernel/net" }
 mydia-quality = { path = "../quality" }
+mydia-settings = { path = "../settings" }
 regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true

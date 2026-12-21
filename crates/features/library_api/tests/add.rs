@@ -56,7 +56,10 @@ struct FakePaths {
 #[async_trait]
 impl LibraryPathDirectory for FakePaths {
     async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
-        Ok(vec![self.path.clone()])
+        Ok(std::iter::once(&self.path)
+            .chain(&self.others)
+            .cloned()
+            .collect())
     }
 
     async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
@@ -306,6 +309,22 @@ fn tmdb_movie_body(id: i32, title: &str) -> Value {
         "overview": "x",
         "credits": {"cast": [], "crew": []},
         "genres": []
+    })
+}
+
+fn tmdb_tv_body(id: i32, title: &str) -> Value {
+    json!({
+        "id": id,
+        "name": title,
+        "original_name": title,
+        "first_air_date": "2020-01-01",
+        "overview": "x",
+        "poster_path": "/show.jpg",
+        "genres": [],
+        "content_ratings": {"results": []},
+        "external_ids": {"imdb_id": "tt123"},
+        "credits": {"cast": [], "crew": []},
+        "seasons": []
     })
 }
 
@@ -844,6 +863,84 @@ async fn rest_add_reports_metadata_errors_and_invalid_input_elixir_shapes() {
                 "code": "INVALID_INPUT",
                 "message": "Not a valid id"
             }])
+        );
+    }
+}
+
+#[tokio::test]
+async fn graphql_add_tv_show_without_a_tvdb_cross_reference_resolves_tvdb_by_title_search() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/tv/shows/920" => (200, tmdb_tv_body(920, "No Xref Show")),
+        "/tvdb/search" => (
+            200,
+            json!({
+                "status": "success",
+                "data": [{"id": 9005, "name": "TVDB Search Show", "first_air_time": "2020-01-01"}]
+            }),
+        ),
+        "/tvdb/series/9005/extended" => (200, tvdb_series_body(9005, "TVDB Search Show")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        let add_show = "mutation($input: AddTvShowInput!) { addTvShow(input: $input) { mediaItem { id title tmdbId tvdbId } userErrors { field code message } } }";
+        let body = run_gql(
+            &app.state,
+            env_principal(),
+            add_show,
+            json!({"input": {"tmdbId": 920}}),
+        )
+        .await;
+        assert_eq!(body["data"]["addTvShow"]["userErrors"], json!([]), "{body}");
+        let item = &body["data"]["addTvShow"]["mediaItem"];
+        assert_eq!(item["title"], "TVDB Search Show", "{backend:?}");
+        assert_eq!(item["tmdbId"], 920, "{backend:?}");
+        assert_eq!(item["tvdbId"], 9005, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn rest_add_movie_without_library_picks_franchise_library() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/930" => {
+            let mut movie = tmdb_movie_body(930, "Franchise Film");
+            movie["belongs_to_collection"] = json!({"id": 700, "name": "Franchise"});
+            (200, movie)
+        }
+        "/tmdb/collections/700" => (200, json!({"id": 700, "name": "Franchise", "parts": []})),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        let sibling = Uuid::new_v4();
+        execute_all(
+            &app.state.db,
+            &[&format!(
+                "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata, monitored, \
+                 library_path_id, category_override, metadata_source_pinned, inserted_at, updated_at) \
+                 VALUES ('{sibling}', 'movie', 'Franchise Sibling', 2020, 70001, \
+                 '{{\"collection_id\":700}}', TRUE, '{MOVIES_PATH_ID}', FALSE, FALSE, \
+                 '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')"
+            )],
+        )
+        .await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/movie",
+                json!({"tmdb_id": 930}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {body}");
+        let item_id = body["media_item"]["id"].as_str().unwrap();
+        assert_eq!(
+            item_library_path(&app, item_id).await.as_deref(),
+            Some(MOVIES_PATH_ID),
+            "{backend:?}"
         );
     }
 }

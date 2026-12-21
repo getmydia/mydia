@@ -25,7 +25,7 @@ evidence = [
     "mydia-import-lists::integration::add_hook::tv_season_failure_still_adds_the_show",
     "mydia-import-lists::integration::add_hook::target_collection_only_accepts_manual_collections",
 ]
-notes = "Queue `import_lists`, max_attempts 3, unique 120s on `import_list_id`; missing list is Ok and pending items go through `auto_add_items`. The `TmdbImportListAddHook` (registered in `ImportListsFeature::provide`) fetches TMDB metadata, adds the item and its TMDB episodes through `Library::add_media_trusting_library_path`, stores the content rating and derived age, stamps `seasons_refreshed_at` when every season loaded, and appends the created item to a manual target collection through `mydia_collections::entities`. SIMPLIFIED: TV adds use TMDB metadata only (not Elixir's default TVDB enrichment) and do not pick a franchise library when `library_path_id` is unset; the target-collection insert bypasses the collections service because it has no internal add-by-id API."
+notes = "Queue `import_lists`, max_attempts 3, unique 120s on `import_list_id`; missing list is Ok and pending items go through `auto_add_items`. The `TmdbImportListAddHook` (registered in `ImportListsFeature::provide`) resolves TMDB metadata through the metadata slice's shared add resolution (TVDB enrichment with title-search fallback, movie franchise-library pick), adds the item and its episodes through `Library::add_media_trusting_library_path`, stores the content rating and derived age, stamps `seasons_refreshed_at` when every season loaded, and appends the created item to a manual target collection through `Collections::append_item`."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListScheduler"

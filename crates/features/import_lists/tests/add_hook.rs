@@ -9,7 +9,8 @@
 use crate::common;
 
 use common::{Env, insert_movie, movie_metadata, now, season_metadata, show_metadata};
-use mydia_collections::entities::{collection_items, collections};
+use mydia_collections::Collections;
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_db::harness::backends;
 use mydia_db::types::{DbDate, DbUuid};
 use mydia_import_lists::domain::{EffectiveItemStatus, ImportListItemStatus, ImportListMediaType};
@@ -25,9 +26,24 @@ use serde_json::json;
 use uuid::Uuid;
 
 struct Targets {
+    user: Uuid,
     library_path: Uuid,
     quality_profile: Uuid,
     collection: Uuid,
+}
+
+fn owner_principal(user_id: Uuid) -> Principal {
+    Principal::new(
+        user_id,
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::ApiKey,
+    )
+}
+
+fn collections(env: &Env) -> Collections {
+    Collections::from_state(&env.state)
 }
 
 async fn setup_targets(env: &Env) -> Targets {
@@ -56,6 +72,7 @@ async fn setup_targets(env: &Env) -> Targets {
     ))
     .await;
     Targets {
+        user,
         library_path,
         quality_profile,
         collection,
@@ -166,14 +183,11 @@ async fn auto_add_creates_movie_with_targets_and_collection() {
                 .contains("Halcyon Fields")
         );
 
-        let members = collection_items::Entity::find()
-            .filter(collection_items::Column::CollectionId.eq(DbUuid(targets.collection)))
-            .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_id)))
-            .all(env.state.db.conn())
+        let members = collections(&env)
+            .items(&owner_principal(targets.user), targets.collection, 100, 0)
             .await
             .unwrap();
-        assert_eq!(members.len(), 1, "{backend:?}");
-        assert_eq!(members[0].position, 0);
+        assert_eq!(members, vec![media_id], "{backend:?}");
     }
 }
 
@@ -273,6 +287,12 @@ async fn duplicates_link_existing_and_failed_items_continue() {
 async fn tv_show_creates_episodes_and_monitoring() {
     for backend in backends() {
         let env = Env::new(backend).await;
+        let lp = Uuid::new_v4();
+        env.exec(&format!(
+            "INSERT INTO library_paths (id, path, type, tv_metadata_source, inserted_at, updated_at) \
+             VALUES ('{lp}', '/tmp/tv-tmdb', 'series', 'tmdb', '2026-12-16T12:00:00Z', '2026-12-16T12:00:00Z')"
+        ))
+        .await;
         env.relay
             .stub("/tmdb/tv/shows/1396", show_metadata(1396, "Breaking Bad"));
         env.relay.stub("/tmdb/tv/shows/1396/0", season_metadata(0));
@@ -393,17 +413,117 @@ async fn target_collection_only_accepts_manual_collections() {
     assert_eq!(svc.auto_add_items(list.id).await.unwrap().added, 1);
     let item = svc.get_import_list_item(item_id).await.unwrap();
     let media_id = item.media_item_id.unwrap();
-    let members: Vec<collection_items::Model> = collection_items::Entity::find()
-        .filter(collection_items::Column::MediaItemId.eq(DbUuid(media_id)))
-        .all(env.state.db.conn())
+    let memberships = collections(&env)
+        .collections_for_item(&owner_principal(targets.user), media_id)
         .await
         .unwrap();
-    assert!(members.is_empty());
-    assert!(
-        collections::Entity::find_by_id(DbUuid(targets.collection))
+    assert!(memberships.is_empty());
+}
+
+/// A TMDB show with no TVDB cross-reference resolves TVDB's metadata through
+/// the TVDB title/year search fallback.
+#[tokio::test]
+async fn tv_show_without_tvdb_cross_reference_resolves_tvdb_by_title_search() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let mut show = show_metadata(212, "No Xref Show");
+        show["external_ids"] = json!({"imdb_id": "tt0903747"});
+        env.relay.stub("/tmdb/tv/shows/212", show);
+        env.relay.stub(
+            "/tvdb/search",
+            json!({
+                "status": "success",
+                "data": [{"id": 9002, "name": "TVDB Search Show", "first_air_time": "2020-01-01"}]
+            }),
+        );
+        env.relay.stub(
+            "/tvdb/series/9002/extended",
+            json!({
+                "status": "success",
+                "data": {
+                    "id": 9002,
+                    "name": "TVDB Search Show",
+                    "firstAired": "2020-01-01",
+                    "seasons": []
+                }
+            }),
+        );
+        let svc = env.service();
+        let list = create_list(&svc, ImportListMediaType::TvShow, true, true, None).await;
+        let item_id = add_pending(&svc, list.id, 212, "No Xref Show", Some(2020)).await;
+
+        assert_eq!(
+            svc.auto_add_items(list.id).await.unwrap().added,
+            1,
+            "{backend:?}"
+        );
+        let item = svc.get_import_list_item(item_id).await.unwrap();
+        assert_eq!(item.status, ImportListItemStatus::Added, "{backend:?}");
+        let media_id = item.media_item_id.unwrap();
+        let media = media_items::Entity::find_by_id(DbUuid(media_id))
             .one(env.state.db.conn())
             .await
             .unwrap()
-            .is_some()
-    );
+            .unwrap();
+        assert_eq!(media.title, "TVDB Search Show", "{backend:?}");
+        assert_eq!(media.tmdb_id, Some(212), "{backend:?}");
+        assert_eq!(media.tvdb_id, Some(9002), "{backend:?}");
+        assert_eq!(
+            media.metadata_source.as_deref(),
+            Some("tvdb"),
+            "{backend:?}"
+        );
+        assert_eq!(env.relay.hits("/tvdb/search"), 1, "{backend:?}");
+        assert_eq!(
+            env.relay.hits("/tvdb/series/9002/extended"),
+            1,
+            "{backend:?}"
+        );
+    }
+}
+
+/// A movie added without a library path lands in the library most of its
+/// TMDB collection already lives in.
+#[tokio::test]
+async fn movie_without_library_path_picks_franchise_library() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let lp = Uuid::new_v4();
+        env.exec(&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{lp}', '/tmp/import-lists-franchise', 'movies', '2026-12-16T12:00:00Z', '2026-12-16T12:00:00Z')"
+        ))
+        .await;
+        let sibling = Uuid::new_v4();
+        env.exec(&format!(
+            "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata, monitored, library_path_id, category_override, metadata_source_pinned, inserted_at, updated_at) \
+             VALUES ('{sibling}', 'movie', 'Franchise Sibling', 2020, 424249, '{{\"collection_id\":700}}', TRUE, '{lp}', FALSE, FALSE, '2026-12-16T12:00:00Z', '2026-12-16T12:00:00Z')"
+        ))
+        .await;
+        let mut movie = movie_metadata(424_250, "Franchise Film");
+        movie["belongs_to_collection"] = json!({"id": 700, "name": "Franchise"});
+        env.relay.stub("/tmdb/movies/424250", movie);
+        env.relay.stub(
+            "/tmdb/collections/700",
+            json!({"id": 700, "name": "Franchise", "parts": []}),
+        );
+        let svc = env.service();
+        let list = create_list(&svc, ImportListMediaType::Movie, true, true, None).await;
+        let item_id = add_pending(&svc, list.id, 424_250, "Franchise Film", Some(2024)).await;
+
+        assert_eq!(
+            svc.auto_add_items(list.id).await.unwrap().added,
+            1,
+            "{backend:?}"
+        );
+        let item = svc.get_import_list_item(item_id).await.unwrap();
+        let media_id = item.media_item_id.unwrap();
+        let media = media_items::Entity::find_by_id(DbUuid(media_id))
+            .one(env.state.db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(media.title, "Franchise Film", "{backend:?}");
+        assert_eq!(media.library_path_id, Some(DbUuid(lp)), "{backend:?}");
+    }
 }

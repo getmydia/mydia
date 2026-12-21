@@ -34,9 +34,9 @@ use mydia_library::hooks::{
     RequestAutoApprover, ScanRecord, UserAddPreferences, WatchState,
 };
 use mydia_library::search::{SearchKind, SearchResult as LibraryHit};
-use mydia_metadata::{
-    FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions, default_append_to_response,
-};
+use mydia_metadata::add::{ResolveOptions, resolve_attrs};
+use mydia_metadata::lookup::MetadataLookupImpl;
+use mydia_metadata::{FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions};
 use mydia_requests::{
     CreateRequestInput, MediaRequestView, RequestMediaType, RequestStatus, RequestsService,
 };
@@ -1940,9 +1940,6 @@ impl PlatformHooks for DefaultHooks {
     ) -> Result<PreparedAdd, PluginError> {
         // `PageWrites.prepare("media_add", ...)`: the relay lookup and
         // `Media.AddDefaults.resolve/3` happen before the write transaction.
-        // SIMPLIFIED(plugins): a TMDB-keyed show keeps TMDB metadata (TVDB
-        // cross-reference if supplied) rather than re-resolving TVDB's richer
-        // metadata first.
         let kind = match media_type {
             "movie" => MediaKind::Movie,
             "tv_show" => MediaKind::TvShow,
@@ -1966,99 +1963,36 @@ impl PlatformHooks for DefaultHooks {
                 }
             },
         };
-        let meta = self
-            .metadata()
-            .fetch_by_ref(
-                reference,
-                &FetchOptions {
-                    media_type: Some(kind),
-                    append_to_response: Some(default_append_to_response(kind)),
-                    ..FetchOptions::default()
-                },
-            )
-            .await
-            .map_err(|e| PluginError::invalid_request(format!("media-add: {e}")))?;
-        let year = meta.year.or_else(|| {
-            [meta.release_date.as_deref(), meta.first_air_date.as_deref()]
-                .into_iter()
-                .flatten()
-                .find_map(|date| date.get(..4)?.parse::<i32>().ok())
-        });
-        let imdb_id = meta
+        let library = self.library();
+        let metadata = self.metadata();
+        let lookup = MetadataLookupImpl::new(metadata, library.clone());
+        let resolved = resolve_attrs(
+            &lookup,
+            &library,
+            Some(reference),
+            kind,
+            &ResolveOptions {
+                library_path_id: None,
+                fetch_episodes: false,
+                lookup_franchise: true,
+            },
+        )
+        .await
+        .map_err(|e| PluginError::invalid_request(format!("media-add: {e}")))?;
+        let title = if resolved.metadata.title.trim().is_empty() {
+            resolved.metadata.original_title.clone().unwrap_or_default()
+        } else {
+            resolved.metadata.title.clone()
+        };
+        let imdb_id = resolved
+            .metadata
             .imdb_id
             .clone()
-            .or_else(|| meta.external_ids.as_ref().and_then(|ids| ids.imdb.clone()))
             .filter(|id| !id.is_empty());
-        let xref_tmdb = meta
-            .external_ids
-            .as_ref()
-            .and_then(|ids| ids.tmdb)
-            .and_then(|id| i32::try_from(id).ok())
-            .filter(|id| *id > 0);
-        let xref_tvdb = meta
-            .external_ids
-            .as_ref()
-            .and_then(|ids| ids.tvdb)
-            .and_then(|id| i32::try_from(id).ok())
-            .filter(|id| *id > 0);
-        let (tmdb_id, tvdb_id, metadata_source) = match kind {
-            MediaKind::Movie => (Some(reference.id as i32), None, None),
-            MediaKind::TvShow if reference.provider == Provider::Tvdb => (
-                xref_tmdb,
-                Some(reference.id as i32),
-                Some("tvdb".to_owned()),
-            ),
-            MediaKind::TvShow => (
-                Some(reference.id as i32),
-                tvdb_id.or(xref_tvdb),
-                Some("tmdb".to_owned()),
-            ),
-        };
-        let library = self.library();
         // `AddDefaults.resolve/3`'s franchise layer: the library most of a
         // movie's TMDB collection already lives in (`FranchiseLibrary`).
-        let franchise_library_id = if kind == MediaKind::Movie
-            && let (Some(collection_id), Some(movie_tmdb_id)) = (meta.collection_id, tmdb_id)
-        {
-            let metadata = self.metadata();
-            let lookup = async {
-                let (part_ids, name) = match metadata.fetch_collection(collection_id, None).await {
-                    Ok(collection) => {
-                        let ids = collection
-                            .parts
-                            .iter()
-                            .filter_map(|part| part.provider_id.parse::<i32>().ok())
-                            .filter(|id| *id != movie_tmdb_id)
-                            .collect();
-                        (ids, collection.name)
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            collection_id,
-                            %error,
-                            "Franchise library lookup failed for collection"
-                        );
-                        (Vec::new(), meta.collection_name.clone())
-                    }
-                };
-                match library
-                    .franchise_library(movie_tmdb_id, collection_id, name.as_deref(), &part_ids)
-                    .await
-                {
-                    Ok(id) => id,
-                    Err(error) => {
-                        tracing::warn!(collection_id, %error, "Franchise library vote failed");
-                        None
-                    }
-                }
-            };
-            if let Ok(Some(id)) =
-                tokio::time::timeout(std::time::Duration::from_secs(3), lookup).await
-            {
-                Some(id.to_string())
-            } else {
-                None
-            }
+        let franchise_library_id = if kind == MediaKind::Movie {
+            resolved.library_path_id.map(|id| id.to_string())
         } else {
             None
         };
@@ -2074,19 +2008,15 @@ impl PlatformHooks for DefaultHooks {
             .await;
         Ok(PreparedAdd {
             media_type: media_type.to_owned(),
-            title: meta
-                .title
-                .clone()
-                .or_else(|| meta.original_title.clone())
-                .unwrap_or_default(),
-            original_title: meta.original_title.clone(),
-            year,
-            poster_path: meta.poster_path.clone(),
-            tmdb_id,
-            tvdb_id,
+            title,
+            original_title: resolved.metadata.original_title.clone(),
+            year: resolved.metadata.year,
+            poster_path: resolved.poster_path(),
+            tmdb_id: resolved.tmdb_id,
+            tvdb_id: resolved.tvdb_id,
             imdb_id,
-            metadata_json: serde_json::to_string(&meta).ok(),
-            metadata_source,
+            metadata_json: resolved.metadata_json().map(str::to_owned),
+            metadata_source: resolved.metadata_source,
             defaults,
         })
     }

@@ -17,10 +17,12 @@ use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_library::add_defaults::AddDefaultsOptions;
 use mydia_library::entities::media_items;
-use mydia_library::hooks::{LibraryPathDirectory, MetadataLookup, ProviderMetadata};
+use mydia_library::hooks::{LibraryPathDirectory, MetadataLookup};
 use mydia_library::maintenance::reclassify::classify;
 use mydia_library::{Library, scope};
+use mydia_metadata::add::{ResolveOptions, resolve_attrs};
 use mydia_metadata::image_url::image_url;
+use mydia_metadata::{MediaKind, Ref};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait as _, EntityTrait as _,
@@ -35,7 +37,6 @@ use uuid::Uuid;
 
 use crate::entities::media_requests;
 use crate::error::RequestsError;
-use crate::fulfillment::derive_tv_metadata_source;
 
 const USER_CHUNK: usize = 500;
 const AUTO_APPROVE_NOTES: &str = "Automatically approved: title added to library";
@@ -395,6 +396,13 @@ impl RequestsService {
 
     fn library(&self) -> Library {
         Library::new(self.db.clone(), self.clock.clone(), self.events.clone())
+    }
+
+    fn library_with_paths(&self, paths: Option<Arc<dyn LibraryPathDirectory>>) -> Library {
+        match paths {
+            Some(paths) => self.library().with_library_paths(paths),
+            None => self.library(),
+        }
     }
 
     /// Whether a user other than `user_id` has a request linked to
@@ -1250,17 +1258,18 @@ impl RequestsService {
         metadata: Arc<dyn MetadataLookup>,
         pending: &[(Uuid, RequestMediaType, Option<i32>, Option<i32>)],
     ) {
+        let library = self.library_with_paths(self.library_paths.clone());
         for chunk in pending.chunks(POSTER_BACKFILL_CONCURRENCY) {
             let mut tasks = JoinSet::new();
             for &(id, media_type, tmdb_id, tvdb_id) in chunk {
                 let metadata = metadata.clone();
-                let paths = self.library_paths.clone();
+                let library = library.clone();
                 tasks.spawn(async move {
                     let poster = tokio::time::timeout(
                         POSTER_BACKFILL_TIMEOUT,
                         fetch_request_poster(
                             metadata.as_ref(),
-                            paths.as_deref(),
+                            &library,
                             media_type,
                             tmdb_id,
                             tvdb_id,
@@ -1528,57 +1537,41 @@ impl RequestsService {
     }
 }
 
-fn poster_path_from(meta: &ProviderMetadata) -> Option<String> {
-    let value: Value = serde_json::from_str(meta.metadata_json.as_deref()?).ok()?;
-    value
-        .get("poster_path")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-}
-
 /// `MediaRequestHelpers.fetch_request_metadata/1` for a poster: the request's
-/// provider ref (TMDB wins, else TVDB), resolved to the provider whose poster
-/// the instance's TV source prefers. `None` for an IMDb-only ref or a failed
-/// fetch.
-// SIMPLIFIED(table:media_requests): a TMDB TV show without a cross-referenced
-// TVDB id keeps its TMDB poster instead of resolving TVDB by title search.
+/// provider ref (TMDB wins, else TVDB), resolved through the shared add
+/// resolution (so a TVDB-primary show gets TVDB's poster). `None` for an
+/// IMDb-only ref or a failed fetch.
 #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
 async fn fetch_request_poster(
     metadata: &dyn MetadataLookup,
-    paths: Option<&dyn LibraryPathDirectory>,
+    library: &Library,
     media_type: RequestMediaType,
     tmdb_id: Option<i32>,
     tvdb_id: Option<i32>,
 ) -> Option<String> {
-    let fetched = match (media_type, tmdb_id, tvdb_id) {
-        (RequestMediaType::Movie, Some(tmdb), _) => metadata
-            .fetch_by_ref("tmdb", i64::from(tmdb), "movie", false, None)
-            .await
-            .ok()?,
-        (RequestMediaType::TvShow, Some(tmdb), _) => {
-            let tmdb_meta = metadata
-                .fetch_by_ref("tmdb", i64::from(tmdb), "tv_show", false, None)
-                .await
-                .ok()?;
-            let derived = derive_tv_metadata_source(paths).await;
-            if derived.as_deref() != Some("tmdb")
-                && let Some(tvdb) = tmdb_meta.tvdb_id
-                && let Ok(tvdb_meta) = metadata
-                    .fetch_by_ref("tvdb", i64::from(tvdb), "tv_show", false, None)
-                    .await
-            {
-                tvdb_meta
-            } else {
-                tmdb_meta
-            }
-        }
-        (RequestMediaType::TvShow, None, Some(tvdb)) => metadata
-            .fetch_by_ref("tvdb", i64::from(tvdb), "tv_show", false, None)
-            .await
-            .ok()?,
-        (RequestMediaType::Movie, None, _) | (RequestMediaType::TvShow, None, None) => return None,
+    let reference = match (tmdb_id, tvdb_id, media_type) {
+        (Some(tmdb), _, _) => Ref::tmdb(i64::from(tmdb)),
+        (None, Some(tvdb), RequestMediaType::TvShow) => Ref::tvdb(i64::from(tvdb)),
+        _ => return None,
     };
-    poster_path_from(&fetched)
+    let kind = match media_type {
+        RequestMediaType::Movie => MediaKind::Movie,
+        RequestMediaType::TvShow => MediaKind::TvShow,
+    };
+    let resolved = resolve_attrs(
+        metadata,
+        library,
+        Some(reference),
+        kind,
+        &ResolveOptions {
+            library_path_id: None,
+            fetch_episodes: false,
+            lookup_franchise: false,
+        },
+    )
+    .await
+    .ok()?;
+    resolved.poster_path()
 }
 
 #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]

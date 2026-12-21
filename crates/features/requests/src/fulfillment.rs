@@ -19,39 +19,15 @@ use mydia_library::add::{AddMediaError, AddMediaInput, AddMediaOutcome};
 use mydia_library::hooks::{
     LibraryPathDirectory, MetadataLookup, ProviderEpisode, ProviderMetadata,
 };
+use mydia_metadata::add::{ResolveOptions, ResolvedAttrs, resolve_attrs};
 use mydia_metadata::content_rating::min_age;
+use mydia_metadata::{MediaKind, Ref};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::service::{
     FulfillmentContext, FulfillmentOutcome, RequestFulfillmentHook, RequestMediaType,
 };
-
-/// `Settings.derive_tv_metadata_source/0`: series/mixed libraries'
-/// `tv_metadata_source` values, unique; none means `tvdb`, one value wins,
-/// conflicting values mean `None`.
-pub(crate) async fn derive_tv_metadata_source(
-    paths: Option<&dyn LibraryPathDirectory>,
-) -> Option<String> {
-    let Some(paths) = paths else {
-        return Some("tvdb".to_owned());
-    };
-    let Ok(list) = paths.list().await else {
-        return Some("tvdb".to_owned());
-    };
-    let mut sources: Vec<String> = list
-        .into_iter()
-        .filter(|p| matches!(p.r#type.as_str(), "series" | "mixed"))
-        .filter_map(|p| p.tv_metadata_source)
-        .collect();
-    sources.sort();
-    sources.dedup();
-    match sources.len() {
-        0 => Some("tvdb".to_owned()),
-        1 => sources.into_iter().next(),
-        _ => None,
-    }
-}
 
 /// `Add.build_media_item_attrs/3`'s season-monitoring mapping: `first` and
 /// `none` mean new seasons arrive unmonitored.
@@ -104,28 +80,26 @@ struct ResolvedMetadata {
     metadata_source: Option<String>,
     episodes: Vec<ProviderEpisode>,
     inline_episodes: bool,
+    library_path_id: Option<Uuid>,
 }
 
 impl ResolvedMetadata {
-    #[allow(
-        clippy::similar_names,
-        clippy::too_many_arguments,
-        reason = "one field per resolved metadata slot; TMDB and TVDB ids"
-    )]
-    fn from_meta(
-        meta: ProviderMetadata,
+    fn from_resolved(
+        resolved: ResolvedAttrs,
         media_type: RequestMediaType,
         title_fallback: &str,
-        tmdb_id: Option<i32>,
-        tvdb_id: Option<i32>,
-        metadata_source: Option<String>,
-        episodes: Vec<ProviderEpisode>,
         inline_episodes: bool,
     ) -> Self {
+        let meta = resolved.metadata;
         let title = if meta.title.trim().is_empty() {
             title_fallback.to_owned()
         } else {
             meta.title.clone()
+        };
+        let episodes = if inline_episodes {
+            meta.episodes.clone()
+        } else {
+            Vec::new()
         };
         Self {
             provider_type: meta.provider_type,
@@ -135,12 +109,13 @@ impl ResolvedMetadata {
             original_title: meta.original_title,
             year: meta.year,
             imdb_id: meta.imdb_id,
-            tmdb_id,
-            tvdb_id,
+            tmdb_id: resolved.tmdb_id,
+            tvdb_id: resolved.tvdb_id,
             metadata_json: meta.metadata_json,
-            metadata_source,
+            metadata_source: resolved.metadata_source,
             episodes,
             inline_episodes,
+            library_path_id: resolved.library_path_id,
         }
     }
 
@@ -163,7 +138,7 @@ impl ResolvedMetadata {
             metadata_source: self.metadata_source,
             monitored: ctx.monitored,
             quality_profile_id: ctx.quality_profile_id,
-            library_path_id: ctx.library_path_id,
+            library_path_id: self.library_path_id.or(ctx.library_path_id),
             monitor_new_seasons,
             episodes: self.episodes,
             actor_type: "user".to_owned(),
@@ -191,206 +166,44 @@ async fn fetch_metadata(
         .map_err(metadata_error)
 }
 
-async fn tmdb_show_with_episodes(
-    metadata: &dyn MetadataLookup,
-    tmdb_id: i32,
-    inline_episodes: bool,
-    episodes_already_fetched: bool,
-    cached: ProviderMetadata,
-) -> ProviderMetadata {
-    if inline_episodes && !episodes_already_fetched {
-        match fetch_metadata(
-            metadata,
-            "tmdb",
-            i64::from(tmdb_id),
-            RequestMediaType::TvShow,
-            true,
-        )
-        .await
-        {
-            Ok(meta) => meta,
-            Err(error) => {
-                tracing::warn!(
-                    tmdb_id,
-                    %error,
-                    "Could not fetch inline TV episodes for approved request; keeping TMDB details"
-                );
-                cached
-            }
-        }
-    } else {
-        cached
-    }
-}
-
-// SIMPLIFIED(table:media_requests): approval resolves metadata through the
-// metadata slice's `MetadataLookup` hook (its cached `fetch_by_ref`) instead of
-// `Add.resolve_attrs/4`'s uncached fetch; a TMDB TV show without a
-// cross-referenced TVDB id keeps TMDB metadata (no TVDB title-search
-// fallback), and a movie with no library path gets no franchise-library pick.
-#[allow(
-    clippy::similar_names,
-    clippy::too_many_lines,
-    reason = "TMDB and TVDB ids; provider resolution mirrors Add.resolve_attrs/4"
-)]
+// `Media.Add.resolve_attrs/4` through the metadata slice's shared add
+// resolution.
+#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
 async fn resolve_metadata(
     metadata: &dyn MetadataLookup,
+    library: &Library,
     ctx: &FulfillmentContext,
 ) -> Result<ResolvedMetadata, String> {
     let request = &ctx.request;
-    let tmdb_id = request.tmdb_id;
-    let tvdb_id = request.tvdb_id;
-    if tmdb_id.is_none() && tvdb_id.is_none() {
-        return Err(metadata_error("no_provider_id"));
-    }
-
-    match request.media_type {
-        RequestMediaType::Movie => {
-            let Some(tmdb_id) = tmdb_id else {
-                return Err(metadata_error("tvdb_ref_for_movie"));
-            };
-            let meta = fetch_metadata(
-                metadata,
-                "tmdb",
-                i64::from(tmdb_id),
-                RequestMediaType::Movie,
-                false,
-            )
-            .await?;
-            Ok(ResolvedMetadata::from_meta(
-                meta,
-                RequestMediaType::Movie,
-                &request.title,
-                Some(tmdb_id),
-                None,
-                None,
-                Vec::new(),
-                false,
-            ))
-        }
-        RequestMediaType::TvShow => {
-            let inline_episodes = ctx.jobs.is_none();
-            if tmdb_id.is_none() {
-                let Some(tvdb_id) = tvdb_id else {
-                    return Err(metadata_error("no_provider_id"));
-                };
-                let meta = fetch_metadata(
-                    metadata,
-                    "tvdb",
-                    i64::from(tvdb_id),
-                    RequestMediaType::TvShow,
-                    inline_episodes,
-                )
-                .await?;
-                let episodes = if inline_episodes {
-                    meta.episodes.clone()
-                } else {
-                    Vec::new()
-                };
-                return Ok(ResolvedMetadata::from_meta(
-                    meta,
-                    RequestMediaType::TvShow,
-                    &request.title,
-                    None,
-                    Some(tvdb_id),
-                    Some("tvdb".to_owned()),
-                    episodes,
-                    inline_episodes,
-                ));
-            }
-            let tmdb_id = tmdb_id.unwrap_or_default();
-            let derived = derive_tv_metadata_source(ctx.library_paths.as_deref()).await;
-            let primary = derived.as_deref().unwrap_or("tvdb");
-            let tmdb_is_primary = primary == "tmdb";
-            let episodes_fetched = inline_episodes && tmdb_is_primary;
-            let tmdb_meta = fetch_metadata(
-                metadata,
-                "tmdb",
-                i64::from(tmdb_id),
-                RequestMediaType::TvShow,
-                episodes_fetched,
-            )
-            .await?;
-
-            let fallback_source = derived.clone();
-            let tmdb_content = |meta: ProviderMetadata| {
-                let episodes = if inline_episodes {
-                    meta.episodes.clone()
-                } else {
-                    Vec::new()
-                };
-                let meta_tvdb_id = meta.tvdb_id;
-                ResolvedMetadata::from_meta(
-                    meta,
-                    RequestMediaType::TvShow,
-                    &request.title,
-                    Some(tmdb_id),
-                    meta_tvdb_id,
-                    fallback_source.clone(),
-                    episodes,
-                    inline_episodes,
-                )
-            };
-
-            if tmdb_is_primary {
-                return Ok(tmdb_content(tmdb_meta));
-            }
-            let Some(tvdb_id) = tmdb_meta.tvdb_id else {
-                let meta = tmdb_show_with_episodes(
-                    metadata,
-                    tmdb_id,
-                    inline_episodes,
-                    episodes_fetched,
-                    tmdb_meta,
-                )
-                .await;
-                return Ok(tmdb_content(meta));
-            };
-            match fetch_metadata(
-                metadata,
-                "tvdb",
-                i64::from(tvdb_id),
-                RequestMediaType::TvShow,
-                inline_episodes,
-            )
-            .await
-            {
-                Ok(meta) => {
-                    let episodes = if inline_episodes {
-                        meta.episodes.clone()
-                    } else {
-                        Vec::new()
-                    };
-                    Ok(ResolvedMetadata::from_meta(
-                        meta,
-                        RequestMediaType::TvShow,
-                        &request.title,
-                        Some(tmdb_id),
-                        Some(tvdb_id),
-                        derived,
-                        episodes,
-                        inline_episodes,
-                    ))
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        tvdb_id,
-                        %error,
-                        "Could not fetch TVDB metadata for approved request; using TMDB details"
-                    );
-                    let meta = tmdb_show_with_episodes(
-                        metadata,
-                        tmdb_id,
-                        inline_episodes,
-                        episodes_fetched,
-                        tmdb_meta,
-                    )
-                    .await;
-                    Ok(tmdb_content(meta))
-                }
-            }
-        }
-    }
+    let reference = match (request.tmdb_id, request.tvdb_id) {
+        (Some(tmdb), _) => Some(Ref::tmdb(i64::from(tmdb))),
+        (None, Some(tvdb)) => Some(Ref::tvdb(i64::from(tvdb))),
+        (None, None) => None,
+    };
+    let kind = match request.media_type {
+        RequestMediaType::Movie => MediaKind::Movie,
+        RequestMediaType::TvShow => MediaKind::TvShow,
+    };
+    let inline_episodes = request.media_type == RequestMediaType::TvShow && ctx.jobs.is_none();
+    let resolved = resolve_attrs(
+        metadata,
+        library,
+        reference,
+        kind,
+        &ResolveOptions {
+            library_path_id: ctx.library_path_id,
+            fetch_episodes: inline_episodes,
+            lookup_franchise: true,
+        },
+    )
+    .await
+    .map_err(metadata_error)?;
+    Ok(ResolvedMetadata::from_resolved(
+        resolved,
+        request.media_type,
+        &request.title,
+        inline_episodes,
+    ))
 }
 
 /// The fulfillment hook the `requests` slice registers in `Services`.
@@ -520,7 +333,8 @@ impl RequestFulfillmentHook for LibraryRequestFulfillment {
         let Some(metadata) = ctx.metadata.as_deref() else {
             return Err(metadata_error("metadata lookup unavailable"));
         };
-        let resolved = resolve_metadata(metadata, ctx).await?;
+        let library = self.library(ctx.library_paths.clone());
+        let resolved = resolve_metadata(metadata, &library, ctx).await?;
         let provider_type = resolved.provider_type.clone();
         let provider_id = resolved.provider_id;
         let rating = content_rating(resolved.metadata_json.as_deref());
@@ -528,7 +342,6 @@ impl RequestFulfillmentHook for LibraryRequestFulfillment {
         let inline_episodes_present = !resolved.episodes.is_empty();
         let media_type = resolved.media_type;
         let input = resolved.into_input(ctx);
-        let library = self.library(ctx.library_paths.clone());
         let outcome = if ctx.library_paths.is_some() {
             library.add_media(input).await
         } else {

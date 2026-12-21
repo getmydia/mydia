@@ -4077,6 +4077,7 @@ dependencies = [
  "mydia-metadata",
  "mydia-net",
  "mydia-quality",
+ "mydia-settings",
  "regex",
  "sea-orm",
  "serde",

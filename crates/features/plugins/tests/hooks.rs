@@ -99,6 +99,35 @@ fn movie_detail(id: i32, title: &str, rating: &str, anime: bool) -> Value {
     })
 }
 
+fn tv_detail(id: i32, title: &str) -> Value {
+    json!({
+        "id": id,
+        "name": title,
+        "original_name": title,
+        "first_air_date": "2020-01-01",
+        "overview": format!("{title} overview"),
+        "poster_path": format!("/tmdb{id}.jpg"),
+        "genres": [{"id": 18, "name": "Drama"}],
+        "content_ratings": {"results": []},
+        "external_ids": {"imdb_id": format!("tt{id}")},
+        "credits": {"cast": [], "crew": []},
+        "seasons": []
+    })
+}
+
+fn tvdb_series(id: i32, title: &str) -> Value {
+    json!({
+        "status": "success",
+        "data": {
+            "id": id,
+            "name": title,
+            "firstAired": "2020-01-01",
+            "image": format!("https://artworks.example/{id}.jpg"),
+            "seasons": []
+        }
+    })
+}
+
 async fn relay_handler(State(state): State<RelayState>, request: Request) -> Response {
     let path = request.uri().path().to_owned();
     let query = request.uri().query().unwrap_or("").to_owned();
@@ -137,6 +166,23 @@ async fn relay_handler(State(state): State<RelayState>, request: Request) -> Res
         "/tmdb/movies/3" => Json(movie_detail(3, "Anime Movie", "PG", true)).into_response(),
         "/tmdb/movies/55" => Json(movie_detail(55, "Add Movie", "PG", false)).into_response(),
         "/tmdb/movies/56" => Json(movie_detail(56, "Add Movie 2", "PG", false)).into_response(),
+        "/tmdb/movies/60" => {
+            let mut movie = movie_detail(60, "Franchise Movie", "PG", false);
+            movie["belongs_to_collection"] = json!({"id": 700, "name": "Franchise"});
+            Json(movie).into_response()
+        }
+        "/tmdb/collections/700" => {
+            Json(json!({"id": 700, "name": "Franchise", "parts": []})).into_response()
+        }
+        "/tmdb/tv/shows/101" => Json(tv_detail(101, "No Xref Show")).into_response(),
+        "/tvdb/search" => Json(json!({
+            "status": "success",
+            "data": [{"id": 9001, "name": "TVDB Enriched Show", "first_air_time": "2020-01-01"}]
+        }))
+        .into_response(),
+        "/tvdb/series/9001/extended" => {
+            Json(tvdb_series(9001, "TVDB Enriched Show")).into_response()
+        }
         _ => (
             StatusCode::NOT_FOUND,
             Json(json!({"status_message": "not found"})),
@@ -1984,6 +2030,75 @@ async fn default_hooks_media_add_uses_instance_and_user_add_defaults() {
                 .unwrap(),
             1,
             "search_on_add true queues MovieSearch"
+        );
+    }
+}
+
+/// A TMDB-keyed show with no TVDB cross-reference resolves TVDB's metadata
+/// through the TVDB title/year search before the add is prepared.
+#[tokio::test]
+async fn default_hooks_media_add_resolves_tvdb_by_title_search_for_a_tmdb_show() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let user_id = f.user(Role::User).await;
+        let user = principal(user_id, Role::User, Restrictions::default());
+        let prepared = f
+            .hooks
+            .prepare_media_add(&user, "tv_show", Some(101), None)
+            .await
+            .unwrap();
+        assert_eq!(prepared.title, "TVDB Enriched Show");
+        assert_eq!(prepared.tmdb_id, Some(101));
+        assert_eq!(prepared.tvdb_id, Some(9001));
+        assert_eq!(prepared.metadata_source.as_deref(), Some("tvdb"));
+        assert_eq!(
+            prepared.poster_path.as_deref(),
+            Some("https://artworks.example/9001.jpg")
+        );
+    }
+}
+
+/// A movie prepared with no explicit library picks the library most of its
+/// TMDB franchise already lives in.
+#[tokio::test]
+async fn default_hooks_media_add_picks_franchise_library_for_a_movie() {
+    for backend in backends() {
+        let f = fixture(backend).await;
+        let lp = Uuid::from_u128(0x720);
+        let sibling = Uuid::from_u128(0x721);
+        let ts = "2020-01-01T00:00:00Z";
+        let rows = [
+            format!(
+                "INSERT INTO library_paths (id, path, type, monitored, inserted_at, \
+                 updated_at, from_env, disabled, write_nfo, tv_metadata_source) \
+                 VALUES ('{lp}', '/movies/franchise', 'movies', TRUE, '{ts}', '{ts}', \
+                 FALSE, FALSE, FALSE, 'tvdb')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata, \
+                 monitored, library_path_id, category_override, metadata_source_pinned, \
+                 inserted_at, updated_at) \
+                 VALUES ('{sibling}', 'movie', 'Franchise Sibling', 2020, 70001, \
+                 '{{\"collection_id\":700}}', TRUE, '{lp}', FALSE, FALSE, '{ts}', '{ts}')"
+            ),
+        ];
+        execute_all(
+            f.db_conn(),
+            &rows.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+        .await;
+        let user_id = f.user(Role::User).await;
+        let user = principal(user_id, Role::User, Restrictions::default());
+        let prepared = f
+            .hooks
+            .prepare_media_add(&user, "movie", Some(60), None)
+            .await
+            .unwrap();
+        assert_eq!(prepared.title, "Franchise Movie");
+        assert_eq!(
+            prepared.defaults.library_path_id,
+            Some(lp.to_string()),
+            "{backend:?}"
         );
     }
 }
