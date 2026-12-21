@@ -134,6 +134,61 @@ fn engine_again(e: &common::Env, worker: Arc<TestWorker>) -> Engine {
 }
 
 #[tokio::test]
+async fn elixir_terms_and_exceptions_are_recorded_as_oban_stores_them() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let term = WorkerDef::new("Mydia.Jobs.FixtureTermFail");
+        let raised = WorkerDef::new("Mydia.Jobs.FixtureExceptionFail");
+        let engine = Engine::builder(e.jobs.clone())
+            .workers([
+                TestWorker::new(term, |_| Outcome::ErrorTerm(":file_not_found".into()))
+                    as Arc<dyn Worker>,
+                TestWorker::new(raised, |_| Outcome::Exception {
+                    kind: "FunctionClauseError",
+                    message:
+                        "no function clause matching in Mydia.Jobs.FixtureExceptionFail.perform/1"
+                            .into(),
+                }) as Arc<dyn Worker>,
+            ])
+            .manual()
+            .build()
+            .unwrap();
+        let term_id = e
+            .jobs
+            .insert(term.new_job(json!({"x": 1})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        let raised_id = e
+            .jobs
+            .insert(raised.new_job(json!({"x": 2})))
+            .await
+            .unwrap()
+            .job
+            .id;
+        assert_eq!(
+            engine.drain("default").await.unwrap(),
+            [
+                (term_id, JobState::Retryable),
+                (raised_id, JobState::Retryable)
+            ],
+            "{backend:?}"
+        );
+        let term_row = e.jobs.get(term_id).await.unwrap().unwrap();
+        assert_eq!(
+            term_row.error_entries()[0].error,
+            "** (Oban.PerformError) Mydia.Jobs.FixtureTermFail failed with {:error, :file_not_found}"
+        );
+        let raised_row = e.jobs.get(raised_id).await.unwrap().unwrap();
+        assert_eq!(
+            raised_row.error_entries()[0].error,
+            "** (FunctionClauseError) no function clause matching in Mydia.Jobs.FixtureExceptionFail.perform/1"
+        );
+    }
+}
+
+#[tokio::test]
 async fn default_backoff_is_obans() {
     for backend in backends() {
         let e = env(backend).await;

@@ -485,7 +485,11 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     };
     let now = inner.jobs.now();
     let backend = inner.jobs.db().backend();
-    let failed_attempt = matches!(&ran, Ran::Outcome(Outcome::Error(_)) | Ran::Crashed(_));
+    let failed_attempt = matches!(
+        &ran,
+        Ran::Outcome(Outcome::Error(_) | Outcome::ErrorTerm(_) | Outcome::Exception { .. })
+            | Ran::Crashed(_)
+    );
     let tracked = failed_attempt.then(|| tracker_report(&job, &ran));
     let (ack, error) = decide(&job, &*worker, ran, backend, now)?;
     if let Some(text) = &error {
@@ -584,6 +588,11 @@ fn tracker_report(job: &Job, ran: &Ran) -> ErrorReport {
             "Oban.PerformError",
             format!("{} failed with {{:error, {}}}", job.worker, inspect(reason)),
         ),
+        Ran::Outcome(Outcome::ErrorTerm(term)) => (
+            "Oban.PerformError",
+            format!("{} failed with {{:error, {term}}}", job.worker),
+        ),
+        Ran::Outcome(Outcome::Exception { kind, message }) => (*kind, message.clone()),
         Ran::Crashed(message) => (PANIC_KIND, message.clone()),
         _ => ("Oban.PerformError", job.worker.clone()),
     };
@@ -618,6 +627,12 @@ fn decide(
             inspect(reason)
         )
     };
+    let term_error = |tag: &str, term: &str| {
+        format!(
+            "** (Oban.PerformError) {} failed with {{:{tag}, {term}}}",
+            job.worker
+        )
+    };
     Some(match ran {
         Ran::Aborted => return None,
         Ran::Outcome(Outcome::Ok) => (Ack::Complete, None),
@@ -650,6 +665,14 @@ fn decide(
         }
         Ran::Outcome(Outcome::Error(reason)) => {
             let text = perform_error("error", &reason);
+            failure(job, worker, &with_error(&text), now, text)
+        }
+        Ran::Outcome(Outcome::ErrorTerm(term)) => {
+            let text = term_error("error", &term);
+            failure(job, worker, &with_error(&text), now, text)
+        }
+        Ran::Outcome(Outcome::Exception { kind, message }) => {
+            let text = format!("** ({kind}) {message}");
             failure(job, worker, &with_error(&text), now, text)
         }
         Ran::Crashed(message) => {

@@ -102,8 +102,16 @@ pub enum Outcome {
     /// `:ok` / `{:ok, _}`: `completed`.
     Ok,
     /// `{:error, reason}`: `retryable` with the worker's backoff, or
-    /// `discarded` when no attempt is left. The reason is recorded.
+    /// `discarded` when no attempt is left. The reason is recorded as
+    /// Elixir's `inspect/1` of a string.
     Error(String),
+    /// `{:error, term}` where `term` is already Elixir's `inspect/1` text
+    /// (`:file_not_found`, `{:ffmpeg_error, 1, "..."}`), recorded verbatim
+    /// instead of as an inspected string. Retries as [`Outcome::Error`].
+    ErrorTerm(String),
+    /// An exception the attempt raised, stored as `** (kind) message` (the
+    /// kernel keeps no stack trace). Retries as [`Outcome::Error`].
+    Exception { kind: &'static str, message: String },
     /// `{:snooze, seconds}`: `scheduled` that far ahead; the attempt is not
     /// counted (`attempt - 1`) and `meta.snoozed` is incremented.
     Snooze(u64),

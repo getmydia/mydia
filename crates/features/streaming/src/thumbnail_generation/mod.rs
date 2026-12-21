@@ -19,7 +19,7 @@ pub mod tools;
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
 use mydia_jobs::{Inserted, Job, JobState, Jobs, JobsError, Outcome, Worker, WorkerDef};
-use mydia_library::storage::redact_text;
+use mydia_library::storage::{StorageErrorKind, redact_text};
 use mydia_library::{GeneratedMediaUpdate, Library, LibraryError, PlayableFile};
 use mydia_media::Tools;
 use serde::Serialize;
@@ -258,14 +258,15 @@ impl Worker for ThumbnailGeneration {
     }
 
     async fn perform(&self, job: &Job) -> Outcome {
-        // Elixir has no clause for other arguments: the attempt crashes.
-        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): failures are recorded
-        // as `{:error, "<text>"}` (`"file_not_found"`, this message), where
-        // Elixir records inspected terms (`{:error, :file_not_found}`, a
-        // FunctionClauseError). A full port needs the job's error text to
-        // carry a raw Elixir term.
+        // `perform/1` has no clause for other arguments: Elixir raises a
+        // `FunctionClauseError`, which Oban records (without a stack trace
+        // here).
         let Some((mode, extras)) = parse(&job.args) else {
-            return Outcome::Error(format!("no function clause matching args {}", job.args));
+            return Outcome::Exception {
+                kind: "FunctionClauseError",
+                message: "no function clause matching in Mydia.Jobs.ThumbnailGeneration.perform/1"
+                    .to_owned(),
+            };
         };
         let generator = Generator {
             library: Library::from_state(&self.state),
@@ -294,7 +295,7 @@ impl Worker for ThumbnailGeneration {
                             completed: 0,
                             failed: 1,
                         });
-                        Outcome::Error(err.to_string())
+                        Outcome::ErrorTerm(err.elixir())
                     }
                 }
             }
@@ -494,16 +495,33 @@ impl Generator {
             {
                 GenError::NoLocation
             } else {
-                GenError::Storage(redact_text(&error.to_string()))
+                GenError::Storage {
+                    kind: storage_kind(error.kind),
+                    message: redact_text(&error.message),
+                }
             }
         })?;
         source.input().await.map_err(|error| {
             if error.is_not_found() {
                 GenError::FileNotFound
             } else {
-                GenError::Storage(redact_text(&error.to_string()))
+                GenError::Storage {
+                    kind: storage_kind(error.kind),
+                    message: redact_text(&error.message),
+                }
             }
         })
+    }
+}
+
+fn storage_kind(kind: StorageErrorKind) -> &'static str {
+    match kind {
+        StorageErrorKind::NotFound => "not_found",
+        StorageErrorKind::Forbidden => "forbidden",
+        StorageErrorKind::Unreachable => "unreachable",
+        StorageErrorKind::Provider => "provider",
+        StorageErrorKind::Misconfigured => "misconfigured",
+        StorageErrorKind::Exists => "exists",
     }
 }
 

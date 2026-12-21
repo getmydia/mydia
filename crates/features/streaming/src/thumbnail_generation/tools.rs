@@ -15,56 +15,130 @@ pub(crate) const FFMPEG_TIMEOUT: Duration = Duration::from_mins(10);
 /// Budget for one ffprobe run.
 pub(crate) const FFPROBE_TIMEOUT: Duration = Duration::from_mins(1);
 
-/// Why generating a file failed. The texts are Elixir's error atoms.
-#[derive(Debug, thiserror::Error)]
+/// Why generating a file failed. [`GenError::elixir`] is Elixir's `inspect/1`
+/// of the reason the generators return (`{:error, reason}`), which the job
+/// records in `oban_jobs.errors` and logs (`Storage.redact_text/1` inspects a
+/// non-binary term).
+#[derive(Debug)]
 pub enum GenError {
     /// The media file row is gone, or its file is not on disk.
-    #[error("file_not_found")]
     FileNotFound,
     /// The media file has no resolvable location (no library or relative
     /// path).
-    #[error("library_path_not_preloaded")]
     NoLocation,
-    #[error("ffmpeg_not_found")]
     FfmpegNotFound,
-    #[error("no_video_stream")]
+    FfprobeNotFound,
     NoVideoStream,
-    #[error("corrupted_video")]
     CorruptedVideo,
-    #[error("invalid_duration")]
     InvalidDuration,
-    #[error("video_too_short")]
     VideoTooShort,
-    #[error("no_frames_to_extract")]
     NoFramesToExtract,
-    #[error("no_segments_possible")]
     NoSegmentsPossible,
-    #[error("output_not_created")]
     OutputNotCreated,
-    /// ffmpeg or ffprobe exited unsuccessfully or ran out of time; carries
-    /// the last stderr lines.
-    #[error("ffmpeg_error: {0}")]
-    Tool(String),
-    #[error("{0}")]
-    Io(#[from] std::io::Error),
-    #[error("{0}")]
+    /// A tool exceeded its budget (Elixir has none).
+    Timeout,
+    /// ffmpeg or ffprobe exited unsuccessfully; carries the exit code and
+    /// the last stderr lines (`{:ffmpeg_error, code, output}` or
+    /// `{:ffprobe_error, code, output}`).
+    Tool {
+        tag: &'static str,
+        code: i32,
+        output: String,
+    },
+    /// A storage failure (`%Mydia.Storage.Error{kind, message}`).
+    Storage {
+        kind: &'static str,
+        message: String,
+    },
+    Io(std::io::Error),
     Library(String),
-    /// A storage read or presign failed (Elixir's `%Storage.Error{}`).
-    #[error("{0}")]
-    Storage(String),
 }
 
-impl From<MediaError> for GenError {
-    fn from(err: MediaError) -> Self {
-        match err {
-            MediaError::ToolMissing(_) => GenError::FfmpegNotFound,
-            MediaError::Io(err) => GenError::Io(err),
-            MediaError::Failed { stderr_tail, .. } => {
-                GenError::Tool(redact_text(&stderr_tail.join("\n")))
+impl GenError {
+    /// Elixir's `inspect/1` of the reason (`{:error, reason}`).
+    #[must_use]
+    pub fn elixir(&self) -> String {
+        match self {
+            Self::FileNotFound => ":file_not_found".to_owned(),
+            Self::NoLocation => ":library_path_not_preloaded".to_owned(),
+            Self::FfmpegNotFound => ":ffmpeg_not_found".to_owned(),
+            Self::FfprobeNotFound => ":ffprobe_not_found".to_owned(),
+            Self::NoVideoStream => ":no_video_stream".to_owned(),
+            Self::CorruptedVideo => ":corrupted_video".to_owned(),
+            Self::InvalidDuration => ":invalid_duration".to_owned(),
+            Self::VideoTooShort => ":video_too_short".to_owned(),
+            Self::NoFramesToExtract => ":no_frames_to_extract".to_owned(),
+            Self::NoSegmentsPossible => ":no_segments_possible".to_owned(),
+            Self::OutputNotCreated => ":output_not_created".to_owned(),
+            Self::Timeout => ":timeout".to_owned(),
+            Self::Tool { tag, code, output } => {
+                format!("{{:{tag}, {code}, {}}}", inspect_string(output))
             }
-            other => GenError::Tool(redact_text(&other.to_string())),
+            Self::Storage { kind, message } => {
+                format!(
+                    "%Mydia.Storage.Error{{kind: :{kind}, message: {}}}",
+                    inspect_string(message)
+                )
+            }
+            Self::Io(err) => inspect_string(&err.to_string()),
+            Self::Library(message) => inspect_string(message),
         }
     }
+
+    fn from_media(tool: Tool, err: MediaError) -> Self {
+        match err {
+            MediaError::ToolMissing(_) => match tool {
+                Tool::Ffmpeg => GenError::FfmpegNotFound,
+                Tool::Ffprobe => GenError::FfprobeNotFound,
+            },
+            MediaError::Io(err) => GenError::Io(err),
+            MediaError::Timeout => GenError::Timeout,
+            MediaError::Failed {
+                exit_code,
+                stderr_tail,
+            } => GenError::Tool {
+                tag: match tool {
+                    Tool::Ffmpeg => "ffmpeg_error",
+                    Tool::Ffprobe => "ffprobe_error",
+                },
+                code: exit_code,
+                output: redact_text(&stderr_tail.join("\n")),
+            },
+            MediaError::Probe(message) => GenError::Library(redact_text(&message)),
+        }
+    }
+}
+
+impl From<std::io::Error> for GenError {
+    fn from(err: std::io::Error) -> Self {
+        GenError::Io(err)
+    }
+}
+
+impl std::fmt::Display for GenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.elixir())
+    }
+}
+
+impl std::error::Error for GenError {}
+
+/// Elixir's `inspect/1` of a binary.
+fn inspect_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Arguments as `OsString`s; paths keep their bytes.
@@ -96,7 +170,10 @@ impl Args {
 
 /// Runs ffmpeg to completion (`Ffmpeg.run/1`).
 pub(crate) async fn ffmpeg(tools: &Tools, args: Args) -> Result<(), GenError> {
-    tools.run(Tool::Ffmpeg, &args.0, FFMPEG_TIMEOUT).await?;
+    tools
+        .run(Tool::Ffmpeg, &args.0, FFMPEG_TIMEOUT)
+        .await
+        .map_err(|err| GenError::from_media(Tool::Ffmpeg, err))?;
     Ok(())
 }
 
@@ -112,7 +189,10 @@ pub(crate) async fn ffmpeg_to(tools: &Tools, args: Args, output: &Path) -> Resul
 
 /// Runs ffprobe and returns its standard output.
 pub(crate) async fn ffprobe(tools: &Tools, args: Args) -> Result<String, GenError> {
-    let out = tools.run(Tool::Ffprobe, &args.0, FFPROBE_TIMEOUT).await?;
+    let out = tools
+        .run(Tool::Ffprobe, &args.0, FFPROBE_TIMEOUT)
+        .await
+        .map_err(|err| GenError::from_media(Tool::Ffprobe, err))?;
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
@@ -133,7 +213,8 @@ pub(crate) async fn duration(tools: &Tools, input: &str) -> Result<f64, GenError
         .arg(input);
     let out = tools
         .run_merged(Tool::Ffprobe, &args.0, FFPROBE_TIMEOUT)
-        .await?;
+        .await
+        .map_err(|err| GenError::from_media(Tool::Ffprobe, err))?;
     parse_float_prefix(String::from_utf8_lossy(&out).trim()).ok_or(GenError::InvalidDuration)
 }
 
@@ -225,18 +306,73 @@ mod tests {
     }
 
     #[test]
+    fn errors_render_as_elixir_terms() {
+        assert_eq!(GenError::FileNotFound.elixir(), ":file_not_found");
+        assert_eq!(GenError::NoLocation.elixir(), ":library_path_not_preloaded");
+        assert_eq!(GenError::FfmpegNotFound.elixir(), ":ffmpeg_not_found");
+        assert_eq!(GenError::FfprobeNotFound.elixir(), ":ffprobe_not_found");
+        assert_eq!(GenError::NoVideoStream.elixir(), ":no_video_stream");
+        assert_eq!(GenError::CorruptedVideo.elixir(), ":corrupted_video");
+        assert_eq!(GenError::InvalidDuration.elixir(), ":invalid_duration");
+        assert_eq!(GenError::VideoTooShort.elixir(), ":video_too_short");
+        assert_eq!(
+            GenError::NoFramesToExtract.elixir(),
+            ":no_frames_to_extract"
+        );
+        assert_eq!(
+            GenError::NoSegmentsPossible.elixir(),
+            ":no_segments_possible"
+        );
+        assert_eq!(GenError::OutputNotCreated.elixir(), ":output_not_created");
+        assert_eq!(GenError::Timeout.elixir(), ":timeout");
+        let tool = GenError::Tool {
+            tag: "fpcalc_error",
+            code: 2,
+            output: "bad \"file\"\n".into(),
+        };
+        assert_eq!(tool.elixir(), r#"{:fpcalc_error, 2, "bad \"file\"\n"}"#);
+        let storage = GenError::Storage {
+            kind: "provider",
+            message: "boom".into(),
+        };
+        assert_eq!(
+            storage.elixir(),
+            r#"%Mydia.Storage.Error{kind: :provider, message: "boom"}"#
+        );
+    }
+
+    #[test]
     fn tool_errors_redact_presigned_urls() {
-        let error = GenError::from(MediaError::Failed {
-            exit_code: 1,
-            stderr_tail: vec![
-                "Error opening input file http://s3.local/media/film.mkv?X-Amz-Signature=SECRET."
-                    .to_owned(),
-            ],
-        });
+        let error = GenError::from_media(
+            Tool::Ffmpeg,
+            MediaError::Failed {
+                exit_code: 7,
+                stderr_tail: vec![
+                    "Error opening input file http://s3.local/media/film.mkv?X-Amz-Signature=SECRET."
+                        .to_owned(),
+                ],
+            },
+        );
+        assert_eq!(
+            error.elixir(),
+            r#"{:ffmpeg_error, 7, "Error opening input file http://s3.local/media/film.mkv"}"#
+        );
         let text = error.to_string();
         assert!(text.contains("http://s3.local/media/film.mkv"), "{text}");
         assert!(!text.contains("X-Amz-Signature"), "{text}");
         assert!(!text.contains("SECRET"), "{text}");
+        let probe = GenError::from_media(
+            Tool::Ffprobe,
+            MediaError::Failed {
+                exit_code: 1,
+                stderr_tail: vec!["probe failed".to_owned()],
+            },
+        );
+        assert_eq!(probe.elixir(), r#"{:ffprobe_error, 1, "probe failed"}"#);
+        assert_eq!(
+            GenError::from_media(Tool::Ffprobe, MediaError::ToolMissing("ffprobe")).elixir(),
+            ":ffprobe_not_found"
+        );
     }
 
     #[test]

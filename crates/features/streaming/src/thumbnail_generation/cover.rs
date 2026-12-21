@@ -85,10 +85,12 @@ async fn validate_video_stream(tools: &Tools, input: &str) -> Result<(), GenErro
 /// The ffmpeg error texts Elixir turns into its own reasons.
 fn classify(err: GenError) -> GenError {
     match err {
-        GenError::Tool(output) if output.contains("Cannot determine format of input stream") => {
+        GenError::Tool { output, .. }
+            if output.contains("Cannot determine format of input stream") =>
+        {
             GenError::CorruptedVideo
         }
-        GenError::Tool(output) if output.contains("does not contain any stream") => {
+        GenError::Tool { output, .. } if output.contains("does not contain any stream") => {
             GenError::NoVideoStream
         }
         other => other,

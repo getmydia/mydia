@@ -623,7 +623,12 @@ async fn s3_thumbnail_errors_and_logs_redact_presigned_urls() {
         let row = env.jobs.get(job.id).await.unwrap().unwrap();
         let errors = row.error_entries();
         let error = errors.last().unwrap().error.as_str();
-        assert!(error.contains("ffmpeg_error"), "{error}");
+        assert!(
+            error.starts_with(
+                "** (Oban.PerformError) Mydia.Jobs.ThumbnailGeneration failed with {:error, {:ffmpeg_error, "
+            ),
+            "{error}"
+        );
         assert!(!error.contains("X-Amz-Signature"), "{error}");
         assert!(!error.contains("X-Amz-Credential"), "{error}");
         assert!(!error.contains("?X-Amz"), "{error}");
@@ -631,6 +636,46 @@ async fn s3_thumbnail_errors_and_logs_redact_presigned_urls() {
         assert!(!logs.contains("X-Amz-Signature"), "{logs}");
         assert!(!logs.contains("X-Amz-Credential"), "{logs}");
         assert!(!logs.contains("?X-Amz"), "{logs}");
+    }
+}
+
+#[tokio::test]
+async fn stored_errors_read_as_elixirs_terms() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let missing = enqueue_file(&env.jobs, Uuid::new_v4(), Extras::default())
+            .await
+            .unwrap()
+            .job;
+        let bad_args = env
+            .jobs
+            .insert(THUMBNAIL_GENERATION.new_job(json!({"mode": "bogus"})))
+            .await
+            .unwrap()
+            .job;
+        let mut ran = env.engine.drain("media").await.unwrap();
+        ran.sort_unstable();
+        assert_eq!(
+            ran,
+            [
+                (missing.id, JobState::Retryable),
+                (bad_args.id, JobState::Retryable)
+            ],
+            "{backend:?}"
+        );
+
+        let missing_row = env.jobs.get(missing.id).await.unwrap().unwrap();
+        assert_eq!(
+            missing_row.error_entries().last().unwrap().error,
+            "** (Oban.PerformError) Mydia.Jobs.ThumbnailGeneration failed with {:error, :file_not_found}",
+            "{backend:?}"
+        );
+        let bad_row = env.jobs.get(bad_args.id).await.unwrap().unwrap();
+        assert_eq!(
+            bad_row.error_entries().last().unwrap().error,
+            "** (FunctionClauseError) no function clause matching in Mydia.Jobs.ThumbnailGeneration.perform/1",
+            "{backend:?}"
+        );
     }
 }
 
@@ -649,10 +694,10 @@ async fn single_file_failures_retry_on_elixirs_schedule() {
             let row = env.jobs.get(job.id).await.unwrap().unwrap();
             assert_eq!(row.attempt, attempt);
             let errors = row.error_entries();
-            assert!(
-                errors.last().unwrap().error.contains("file_not_found"),
-                "{:?}",
-                errors.last()
+            assert_eq!(
+                errors.last().unwrap().error,
+                "** (Oban.PerformError) Mydia.Jobs.ThumbnailGeneration failed with {:error, :file_not_found}",
+                "{backend:?}"
             );
             if attempt == 5 {
                 assert_eq!(ran, [(job.id, JobState::Discarded)]);
