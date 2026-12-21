@@ -677,6 +677,116 @@ async fn preferences_reject_invalid_values_for_every_validated_key() {
 }
 
 #[tokio::test]
+async fn add_library_path_preferences_require_a_matching_path_type() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let user = accounts
+            .create_user(new_user("alice", Role::User, None))
+            .await
+            .unwrap();
+        let movies = Uuid::new_v4();
+        let series = Uuid::new_v4();
+        let mixed = Uuid::new_v4();
+        let disabled = Uuid::new_v4();
+        let rows = [
+            format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{movies}', '/media/movies', 'movies', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{series}', '/media/series', 'series', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{mixed}', '/media/mixed', 'mixed', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+            format!(
+                "INSERT INTO library_paths (id, path, type, disabled, inserted_at, updated_at) \
+                 VALUES ('{disabled}', '/media/disabled', 'movies', TRUE, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            ),
+        ];
+        execute_all(
+            test_db.db(),
+            &rows.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+        .await;
+
+        // A movie preference rejects a series-only path and vice versa.
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"add_movie_library_path_id": series.to_string()})),
+                )
+                .await,
+            "preferences",
+            &format!("unknown add_movie_library_path_id: {series}"),
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"add_series_library_path_id": movies.to_string()})),
+                )
+                .await,
+            "preferences",
+            &format!("unknown add_series_library_path_id: {movies}"),
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(
+                    user.id,
+                    map(json!({"add_movie_library_path_id": disabled.to_string()})),
+                )
+                .await,
+            "preferences",
+            &format!("unknown add_movie_library_path_id: {disabled}"),
+        );
+
+        // Matching types and a mixed library are accepted.
+        let merged = accounts
+            .update_preferences(
+                user.id,
+                map(json!({
+                    "add_movie_library_path_id": movies.to_string(),
+                    "add_series_library_path_id": series.to_string(),
+                })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(merged["add_movie_library_path_id"], movies.to_string());
+        assert_eq!(merged["add_series_library_path_id"], series.to_string());
+        let merged = accounts
+            .update_preferences(
+                user.id,
+                map(json!({
+                    "add_movie_library_path_id": mixed.to_string(),
+                    "add_series_library_path_id": mixed.to_string(),
+                })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(merged["add_movie_library_path_id"], mixed.to_string());
+        assert_eq!(merged["add_series_library_path_id"], mixed.to_string());
+
+        // Values already stored are not re-checked by an unrelated save.
+        execute_all(
+            test_db.db(),
+            &[&format!("DELETE FROM library_paths WHERE id = '{mixed}'")],
+        )
+        .await;
+        let merged = accounts
+            .update_preferences(user.id, map(json!({"theme": "dark"})))
+            .await
+            .unwrap();
+        assert_eq!(merged["theme"], "dark");
+        assert_eq!(merged["add_movie_library_path_id"], mixed.to_string());
+    }
+}
+
+#[tokio::test]
 async fn restrictions_rejected_for_admin_and_bad_age() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
