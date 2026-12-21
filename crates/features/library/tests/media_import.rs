@@ -27,6 +27,7 @@ use mydia_library::hooks::{
     DownloadRecord, DownloadSourceFile, EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads,
 };
 use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH, MediaImportWorker};
+use mydia_media::synth::{self, Synth};
 use sea_orm::{ConnectionTrait as _, Statement};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -679,6 +680,7 @@ async fn failures_classify_terminal_and_record_reason() {
             snapshot["import_candidates"][0]["skip_reason"],
             "not_video_extension"
         );
+        assert!(snapshot["import_candidates"][0].get("probe").is_none());
         drop(state);
 
         // path_not_found retries until attempt 3, then cancels.
@@ -761,6 +763,63 @@ async fn failures_classify_terminal_and_record_reason() {
         );
         assert!(!failure.terminal);
         assert!(failure.message.contains("not yet complete"));
+    }
+}
+
+#[tokio::test]
+async fn extension_rejected_video_file_records_content_probe_verdict() {
+    let Some(_tools) = synth::require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+
+        let generated = synth::video(
+            &e.download_dir,
+            "payload",
+            &Synth {
+                container: "mp4",
+                ..Synth::default()
+            },
+        );
+        let rejected = e.download_dir.join("Obfuscated.Release.bin");
+        std::fs::rename(&generated, &rejected).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&rejected)
+            .unwrap()
+            .set_len(10_485_761)
+            .unwrap();
+        let size = i64::try_from(std::fs::metadata(&rejected).unwrap().len()).unwrap();
+        e.importer.set_files(vec![DownloadSourceFile {
+            path: rejected.display().to_string(),
+            size: Some(size),
+        }]);
+
+        let outcome = e
+            .perform(json!({"download_id": download_id}), 1, 1000)
+            .await;
+        assert_eq!(
+            outcome,
+            Outcome::Cancel(":no_importable_files".into()),
+            "{backend:?}"
+        );
+        let state = e.importer.state.lock().unwrap();
+        let snapshot = &state.metadata_updates.last().unwrap().1;
+        let candidate = &snapshot["import_candidates"][0];
+        assert_eq!(
+            candidate["skip_reason"], "not_video_extension",
+            "{backend:?}"
+        );
+        assert_eq!(candidate["probe"]["status"], "media", "{backend:?}");
+        assert_eq!(
+            candidate["probe"]["detail"], "mov,mp4,m4a,3gp,3g2,mj2, 0:02, h264",
+            "{backend:?}"
+        );
     }
 }
 

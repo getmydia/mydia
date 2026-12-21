@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::ImportArgs;
+use super::content_probe;
 use super::failure::ImportError;
 use super::paths;
 use crate::entities::{episodes, media_file_episodes, media_files};
@@ -283,14 +284,11 @@ fn filter_extras_and_samples(files: &[SourceFile]) -> Vec<SourceFile> {
         .collect()
 }
 
-/// `ImportCandidates.build/3` (without ffprobe content probing). The
-/// failure-time snapshot path has no download target context in scope, so
-/// names parse untargeted, matching Elixir's fallback when a download has no
-/// bound media item.
-// SIMPLIFIED(job:Mydia.Jobs.MediaImport): the failure-time candidate snapshot
-// omits `ContentProbe` ffprobe verdicts for extension-rejected files.
-pub(crate) fn build_candidates(files: &[SourceFile], library_type: &str) -> Value {
-    let mut out = Vec::with_capacity(files.len());
+/// `ImportCandidates.build/3`. The failure-time snapshot path has no download
+/// target context in scope, so names parse untargeted, matching Elixir's
+/// fallback when a download has no bound media item.
+pub(crate) async fn build_candidates(files: &[SourceFile], library_type: &str) -> Value {
+    let mut candidates: Vec<(String, bool, Value)> = Vec::with_capacity(files.len());
     for file in files {
         let parsed = mydia_release_parser::parse(&file.name);
         let skip_reason = if !importable(file, library_type) {
@@ -300,14 +298,37 @@ pub(crate) fn build_candidates(files: &[SourceFile], library_type: &str) -> Valu
         } else {
             detect(&file.path).reason()
         };
-        out.push(json!({
-            "path": file.path,
-            "name": file.name,
-            "size": file.size,
-            "skip_reason": skip_reason,
-            "parsed_season": parsed.season,
-            "parsed_episode": parsed.primary_episode(),
-        }));
+        // Elixir compares `candidate["size"] >= @probe_size_floor`, where a
+        // nil size (an atom) sorts above numbers: an unknown size is probed.
+        let probe = skip_reason.as_deref() == Some("not_video_extension")
+            && file
+                .size
+                .is_none_or(|size| size >= content_probe::PROBE_SIZE_FLOOR);
+        candidates.push((
+            file.path.clone(),
+            probe,
+            json!({
+                "path": file.path,
+                "name": file.name,
+                "size": file.size,
+                "skip_reason": skip_reason,
+                "parsed_season": parsed.season,
+                "parsed_episode": parsed.primary_episode(),
+            }),
+        ));
+    }
+    let probed: HashSet<String> = candidates
+        .iter()
+        .filter(|(_, probe, _)| *probe)
+        .take(content_probe::PROBE_CAP)
+        .map(|(path, _, _)| path.clone())
+        .collect();
+    let mut out = Vec::with_capacity(candidates.len());
+    for (path, _probe, mut candidate) in candidates {
+        if probed.contains(&path) {
+            candidate["probe"] = content_probe::probe(&path).await;
+        }
+        out.push(candidate);
     }
     Value::Array(out)
 }
