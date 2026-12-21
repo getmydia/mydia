@@ -521,6 +521,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     }
     let event_error = if failed_attempt { error.clone() } else { None };
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    record_job_metric(inner, &job, failed_attempt, duration_ms);
     inner.publish(JobFinished {
         id: job.id,
         worker: job.worker.clone(),
@@ -555,6 +556,22 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
         });
     }
     Some(state)
+}
+
+/// Records the attempt in the in-process metrics: a failed attempt
+/// (`[:oban, :job, :exception]`, raised or returned an error) counts in the
+/// failure counter, and every other outcome (`[:oban, :job, :stop]`:
+/// completed, snoozed, cancelled or discarded) in the duration histogram.
+fn record_job_metric(inner: &Inner, job: &Job, failed_attempt: bool, duration_ms: u64) {
+    let labels = (Some(job.queue.as_str()), Some(job.worker.as_str()));
+    if failed_attempt {
+        inner.jobs.metrics().record_failure(labels.0, labels.1);
+    } else {
+        inner
+            .jobs
+            .metrics()
+            .record_duration(labels.0, labels.1, duration_ms);
+    }
 }
 
 /// What `ErrorTracker.Integrations.Oban` reports for a failed attempt: an

@@ -10,6 +10,7 @@ use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr};
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use crate::metrics::{JobMetrics, JobMetricsSnapshot};
 use crate::{Job, JobsError, NewJob, sql};
 
 /// The result of [`Jobs::insert`].
@@ -27,6 +28,7 @@ pub struct Inserted {
 pub(crate) struct Shared {
     wake: Mutex<HashMap<String, Arc<Notify>>>,
     running: Mutex<HashMap<i64, AbortHandle>>,
+    metrics: JobMetrics,
 }
 
 impl Shared {
@@ -196,6 +198,17 @@ impl Jobs {
     /// One job by id.
     pub async fn get(&self, id: i64) -> Result<Option<Job>, JobsError> {
         Ok(sql::get(self.db.conn(), id).await?)
+    }
+
+    /// The Oban job metrics the running engine recorded
+    /// (`mydia_oban_job_duration_milliseconds` and
+    /// `mydia_oban_job_failures_total`).
+    pub fn job_metrics(&self) -> JobMetricsSnapshot {
+        self.shared.metrics.snapshot()
+    }
+
+    pub(crate) fn metrics(&self) -> &JobMetrics {
+        &self.shared.metrics
     }
 }
 
