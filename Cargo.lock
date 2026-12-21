@@ -4504,6 +4504,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "futures",
  "iroh",
  "mydia-accounts",
  "mydia-config",

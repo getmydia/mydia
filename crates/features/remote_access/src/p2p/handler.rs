@@ -4,7 +4,9 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use futures::StreamExt as _;
 use mydia_http::AppState;
+use mydia_library::storage::Source;
 use mydia_p2p_core::{
     HLS_PEER_STOPPED, HlsRequest, HlsResponder, HlsResponseHeader, MydiaRequest, MydiaResponse,
 };
@@ -33,7 +35,7 @@ pub struct HlsReply {
 }
 
 /// The bytes after an [`HlsReply`]'s header.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum HlsBody {
     /// Sent as one chunk (an error message).
     Bytes(Vec<u8>),
@@ -44,6 +46,46 @@ pub enum HlsBody {
         offset: u64,
         length: u64,
     },
+    /// `length` bytes of a storage `source` from `offset`, read through the
+    /// storage backend and pushed in chunks (`StorageStream.stream/4`).
+    Storage {
+        source: Source,
+        offset: u64,
+        length: u64,
+    },
+}
+
+impl PartialEq for HlsBody {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Bytes(a), Self::Bytes(b)) => a == b,
+            (
+                Self::File {
+                    path: a_path,
+                    offset: a_offset,
+                    length: a_length,
+                },
+                Self::File {
+                    path: b_path,
+                    offset: b_offset,
+                    length: b_length,
+                },
+            ) => a_path == b_path && a_offset == b_offset && a_length == b_length,
+            (
+                Self::Storage {
+                    source: a_source,
+                    offset: a_offset,
+                    length: a_length,
+                },
+                Self::Storage {
+                    source: b_source,
+                    offset: b_offset,
+                    length: b_length,
+                },
+            ) => a_source.path == b_source.path && a_offset == b_offset && a_length == b_length,
+            _ => false,
+        }
+    }
 }
 
 /// Answers peer requests for the running server. Installed on the host by
@@ -161,6 +203,25 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
                 )
                 .await
         }
+        HlsBody::Storage {
+            source,
+            offset,
+            length,
+        } => {
+            if let Err(reason) =
+                stream_storage(responder, stream_id.clone(), &source, offset, length).await
+            {
+                if let Err(error) = responder.abort(stream_id).await {
+                    tracing::debug!("Failed to abort HLS stream: {error}");
+                }
+                if reason.starts_with(HLS_PEER_STOPPED) {
+                    tracing::debug!("Player stopped reading the storage: {reason}");
+                } else {
+                    tracing::error!("Failed to stream storage: {reason}");
+                }
+            }
+            return;
+        }
     };
     match result {
         Ok(()) => {}
@@ -169,4 +230,28 @@ async fn write(responder: &HlsResponder, stream_id: String, reply: HlsReply) {
         }
         Err(reason) => tracing::error!("Failed to stream: {reason}"),
     }
+}
+
+/// Pushes a storage object's byte range in chunks, then finishes the
+/// stream. An empty range sends the body and finishes without reading.
+async fn stream_storage(
+    responder: &HlsResponder,
+    stream_id: String,
+    source: &Source,
+    offset: u64,
+    length: u64,
+) -> Result<(), String> {
+    if length > 0 {
+        let mut stream = source
+            .stream_range(offset, length)
+            .await
+            .map_err(|error| error.message)?;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|error| error.message)?;
+            responder
+                .send_chunk(stream_id.clone(), chunk.to_vec())
+                .await?;
+        }
+    }
+    responder.finish(stream_id).await
 }
