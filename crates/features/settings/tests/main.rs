@@ -14,5 +14,8 @@ mod entities;
 #[path = "library_paths.rs"]
 mod library_paths;
 
+#[path = "quality_hooks.rs"]
+mod quality_hooks;
+
 #[path = "system_hooks.rs"]
 mod system_hooks;

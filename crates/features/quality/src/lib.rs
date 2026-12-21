@@ -6,6 +6,7 @@ pub mod comparator;
 pub mod custom_formats;
 pub mod entities;
 mod error;
+pub mod hooks;
 pub mod languages;
 pub mod parser;
 #[allow(
@@ -44,7 +45,7 @@ pub use languages::{
 pub use parser::{
     ASSUMED_RESOLUTION, ParsedQuality, effective_resolution, parse_release_quality, quality_score,
 };
-pub use presets::{DefaultProfileSpec, default_profiles};
+pub use presets::{DefaultProfileSpec, SEEDED_DEFAULT_PROFILE_NAME, default_profiles};
 pub use service::{
     CustomFormatInput, CustomFormatPatch, CustomFormatView, CustomFormatsChanged,
     ParsedQualitySummary, ProfileFormatScore, QualityDirectory, QualityProfileInput,
@@ -64,6 +65,8 @@ use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
+
+use crate::hooks::DefaultProfileSetting;
 
 /// The `quality` slice, mounted at `/api/v1/quality`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -100,9 +103,28 @@ impl Feature for QualityFeature {
 
     fn after_start(&self, state: &AppState) -> BoxedFuture {
         let svc = QualityService::from_state(state);
+        let state = state.clone();
         Box::pin(async move {
             if let Err(error) = svc.ensure_default_profiles().await {
                 tracing::error!(%error, "Failed to seed default quality profiles");
+                return;
+            }
+            let Some(hook) = state.services.get::<dyn DefaultProfileSetting>() else {
+                return;
+            };
+            match svc.seeded_default_profile_id().await {
+                Ok(Some(profile_id)) => {
+                    if let Err(error) = hook.seed_default_profile_if_absent(profile_id).await {
+                        tracing::warn!(
+                            %error,
+                            "Failed to seed the default quality profile \"Any\""
+                        );
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "Failed to find the seeded default quality profile");
+                }
             }
         })
     }
