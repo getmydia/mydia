@@ -10,11 +10,20 @@
 
 use crate::common;
 
-use chrono::{TimeZone as _, Utc};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, Duration, TimeZone as _, Utc};
+use mydia_config::SettingsRegistry;
+use mydia_core::clock::FixedClock;
 use mydia_db::harness::backends;
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput};
+use mydia_indexers::hooks::TrackerGrabRecency;
 use mydia_indexers::model::{SearchResult, TrackerTerms};
-use mydia_indexers::{backoff, sightings};
+use mydia_indexers::{IndexersFeature, IndexersService, backoff, sightings};
 
 fn indexer_input(name: &str, base_url: &str) -> IndexerConfigInput {
     IndexerConfigInput {
@@ -350,7 +359,7 @@ async fn tracker_rules_validation_effective_terms_and_sightings() {
         sightings::record_sightings(env.db.db(), &store, &[result], now)
             .await
             .unwrap();
-        let rows = sightings::list_trackers(env.db.db(), &store, now)
+        let rows = sightings::list_trackers(env.db.db(), &store, now, &HashMap::new())
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
@@ -368,20 +377,138 @@ async fn tracker_rules_validation_effective_terms_and_sightings() {
         // in ConfigStore) is recent only if its inserted_at is within 30 days
         // of the queried now; query with the real clock + 31 days makes it
         // stale while the sighting is old.
-        let later = Utc::now() + chrono::Duration::days(31);
-        let rows = sightings::list_trackers(env.db.db(), &store, later)
+        let later = Utc::now() + Duration::days(31);
+        let rows = sightings::list_trackers(env.db.db(), &store, later, &HashMap::new())
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].stale);
 
         store.delete_tracker_rule(&created.id).await.unwrap();
-        let rows = sightings::list_trackers(env.db.db(), &store, now)
+        let rows = sightings::list_trackers(env.db.db(), &store, now, &HashMap::new())
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].rule.is_none());
         assert_eq!(rows[0].effective.as_ref().unwrap().minimum_ratio, Some(0.5));
+    }
+}
+
+struct FixedRecency {
+    grabs: Mutex<HashMap<String, DateTime<Utc>>>,
+    cutoff: Mutex<Option<DateTime<Utc>>>,
+}
+
+#[async_trait::async_trait]
+impl TrackerGrabRecency for FixedRecency {
+    async fn last_grabs_since(
+        &self,
+        cutoff: DateTime<Utc>,
+    ) -> Result<HashMap<String, DateTime<Utc>>, String> {
+        *self.cutoff.lock().unwrap() = Some(cutoff);
+        Ok(self
+            .grabs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, at)| **at >= cutoff)
+            .map(|(key, at)| (key.clone(), *at))
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn tracker_stale_check_uses_grab_recency() {
+    for backend in backends() {
+        let env = common::test_env(backend, &[], "").await;
+        let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+        store
+            .create_tracker_rule(TrackerRuleInput {
+                tracker: Some("Copper Reel".to_owned()),
+                seed_ratio: Some(1.0),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        // Query past the rule's 30-day insertion window so only sightings and
+        // grabs can keep it fresh.
+        let now = Utc::now() + Duration::days(31);
+        let clock = Arc::new(FixedClock::new(now));
+        let recency = Arc::new(FixedRecency {
+            grabs: Mutex::new(HashMap::new()),
+            cutoff: Mutex::new(None),
+        });
+        let mut services = ServicesBuilder::default();
+        let provide_ctx = ProvideCtx {
+            db: env.db.db().clone(),
+            events: EventBus::new(16),
+            clock: clock.clone(),
+            config: env.config.clone(),
+        };
+        IndexersFeature
+            .provide(&provide_ctx, &mut services)
+            .unwrap();
+        services
+            .insert::<dyn TrackerGrabRecency>(recency.clone())
+            .unwrap();
+        let state = AppState {
+            db: provide_ctx.db,
+            events: provide_ctx.events,
+            config: provide_ctx.config,
+            clock: provide_ctx.clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        let service = IndexersService::from_state(&state);
+
+        // Never seen and never grabbed: stale, using the 30-day window.
+        let rows = service.list_trackers().await.unwrap();
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert!(rows[0].stale, "{backend:?}");
+        assert_eq!(
+            *recency.cutoff.lock().unwrap(),
+            Some(now - Duration::days(30)),
+            "{backend:?}"
+        );
+
+        // A recent grab with no sighting keeps the rule fresh.
+        recency
+            .grabs
+            .lock()
+            .unwrap()
+            .insert("copper reel".to_owned(), now - Duration::days(5));
+        let rows = service.list_trackers().await.unwrap();
+        assert!(!rows[0].stale, "{backend:?}");
+
+        // A grab older than the window does not.
+        *recency.grabs.lock().unwrap() =
+            HashMap::from([("copper reel".to_owned(), now - Duration::days(31))]);
+        let rows = service.list_trackers().await.unwrap();
+        assert!(rows[0].stale, "{backend:?}");
+
+        // An old sighting does not either, while a recent one keeps it fresh.
+        let result = SearchResult::new("Release", 100, Some(5), Some(1), "magnet:x", "Copper Reel");
+        sightings::record_sightings(
+            env.db.db(),
+            &store,
+            std::slice::from_ref(&result),
+            now - Duration::days(31),
+        )
+        .await
+        .unwrap();
+        let rows = service.list_trackers().await.unwrap();
+        assert!(rows[0].stale, "{backend:?}");
+        sightings::record_sightings(
+            env.db.db(),
+            &store,
+            std::slice::from_ref(&result),
+            now - Duration::days(5),
+        )
+        .await
+        .unwrap();
+        let rows = service.list_trackers().await.unwrap();
+        assert!(!rows[0].stale, "{backend:?}");
     }
 }
 
@@ -401,12 +528,12 @@ async fn search_backoff_schedule() {
         assert_eq!(first.failure_count, 1);
         assert_eq!(
             first.next_eligible_at.unwrap().get(),
-            now + chrono::Duration::seconds(900)
+            now + Duration::seconds(900)
         );
         assert!(!store.eligible("movie", id, None, now).await.unwrap());
         assert!(
             store
-                .eligible("movie", id, None, now + chrono::Duration::seconds(900))
+                .eligible("movie", id, None, now + Duration::seconds(900))
                 .await
                 .unwrap()
         );
@@ -418,7 +545,7 @@ async fn search_backoff_schedule() {
         assert_eq!(second.failure_count, 2);
         assert_eq!(
             second.next_eligible_at.unwrap().get(),
-            now + chrono::Duration::seconds(1800)
+            now + Duration::seconds(1800)
         );
         // Season rows are separate from the no-season row.
         store

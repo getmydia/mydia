@@ -27,7 +27,7 @@ use crate::definitions::{
 };
 use crate::error::{IndexerError, RateLimitSource};
 use crate::health::{HealthResult, RateLimitStats, RuntimeState, health_details};
-use crate::hooks::TrackerGrabCounts;
+use crate::hooks::{TrackerGrabCounts, TrackerGrabRecency};
 use crate::model::{
     IndexerSearchError, PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest, ProwlarrIndexer,
     SearchResult,
@@ -511,7 +511,31 @@ impl IndexersService {
     }
 
     pub async fn list_trackers(&self) -> Result<Vec<TrackerRow>, IndexerError> {
-        crate::sightings::list_trackers(&self.db, &self.configs(), self.now()).await
+        let now = self.now();
+        let cutoff = crate::sightings::window_cutoff(now);
+        let grabbed = self.recent_grabs(cutoff).await;
+        crate::sightings::list_trackers(&self.db, &self.configs(), now, &grabbed).await
+    }
+
+    /// `TrackerSightings.recently_grabbed_keys/1` through the
+    /// `TrackerGrabRecency` hook `downloads` registers. A missing hook or a
+    /// failed lookup treats no tracker as recently grabbed.
+    async fn recent_grabs(&self, cutoff: DateTime<Utc>) -> HashMap<String, DateTime<Utc>> {
+        let Some(hook) = self
+            .services
+            .as_ref()
+            .and_then(|services| services.get::<dyn TrackerGrabRecency>())
+        else {
+            tracing::debug!("TrackerGrabRecency hook is not registered; grab recency ignored");
+            return HashMap::new();
+        };
+        match hook.last_grabs_since(cutoff).await {
+            Ok(grabs) => grabs,
+            Err(error) => {
+                tracing::warn!(%error, "TrackerGrabRecency lookup failed; grab recency ignored");
+                HashMap::new()
+            }
+        }
     }
 
     pub async fn search_stats_summary(

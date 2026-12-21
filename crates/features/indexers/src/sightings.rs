@@ -1,12 +1,8 @@
 //! Tracker term overrides, sightings and daily query caps
 //! (`Mydia.Indexers.TrackerRules`, `TrackerSightings`, `TrackerLimits`).
 //!
-//! SIMPLIFIED(table:tracker_sightings): Elixir's stale check also treats a
-//! tracker recently seen in `downloads.indexer` grabs as fresh. The
-//! `downloads` table belongs to another slice (spec §3.2 rule 2) and its
-//! public API only exposes grab counts (`TrackerGrabCounts`, used for the
-//! search `grab_limit` caps), not grab recency, so stale detection uses
-//! sightings and rule age only; query limits and sightings are.
+//! Stale detection treats a tracker with a sighting or a grab inside the
+//! 30-day window as fresh, as `TrackerSightings` does.
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,6 +21,12 @@ use crate::model::{SearchResult, TrackerTerms};
 
 pub const WINDOW_DAYS: i64 = 30;
 const WINDOW_SECONDS: i64 = WINDOW_DAYS * 86_400;
+
+/// The staleness window's cutoff (`now - window_seconds`).
+#[must_use]
+pub fn window_cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
+    now - Duration::seconds(WINDOW_SECONDS)
+}
 
 /// Reported and effective tracker terms with the matching override.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -156,12 +158,17 @@ pub async fn record_sightings(
 }
 
 /// `TrackerSightings.list_trackers/1`.
-pub async fn list_trackers(
+///
+/// `grabbed` holds the latest grab time per tracker key inside the window,
+/// resolved through the `TrackerGrabRecency` hook; a tracker grabbed recently
+/// keeps its override fresh without a sighting.
+pub async fn list_trackers<S: std::hash::BuildHasher>(
     db: &Db,
     config: &ConfigStore,
     now: DateTime<Utc>,
+    grabbed: &HashMap<String, DateTime<Utc>, S>,
 ) -> Result<Vec<TrackerRow>, IndexerError> {
-    let cutoff = now - Duration::seconds(WINDOW_SECONDS);
+    let cutoff = window_cutoff(now);
     let rules = config.list_tracker_rules().await?;
     let rule_keys: HashSet<String> = rules
         .iter()
@@ -210,8 +217,9 @@ pub async fn list_trackers(
             None => false,
             Some(rule) => {
                 let seen_recently = sighting.is_some_and(|s| s.last_seen_at.get() >= cutoff);
+                let grabbed_recently = grabbed.get(&key).is_some_and(|at| *at >= cutoff);
                 let new_rule = !rule.runtime && rule.inserted_at.is_some_and(|at| at >= cutoff);
-                !seen_recently && !new_rule
+                !seen_recently && !grabbed_recently && !new_rule
             }
         };
         out.push(TrackerRow {

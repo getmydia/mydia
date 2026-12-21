@@ -152,7 +152,7 @@ evidence = [
     "mydia-downloads::integration::grab_counts::search_all_enforces_grab_caps_through_registered_downloads_hook",
     "mydia-downloads::integration::grab_counts::search_all_does_not_count_grabs_older_than_24h",
 ]
-notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`, counting `downloads` rows from the last 24h with an indexer, keyed by tracker key). Manual search keeps capped rows and reports `limit_reason` (`daily grab limit reached (count/limit)`); a manual grab is not refused. Tracker grab recency for `tracker_sightings` stale detection is still not consulted (tracked under table:tracker_sightings)."
+notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`, counting `downloads` rows from the last 24h with an indexer, keyed by tracker key). Manual search keeps capped rows and reports `limit_reason` (`daily grab limit reached (count/limit)`); a manual grab is not refused. Tracker grab recency for `tracker_sightings` stale detection comes from the `TrackerGrabRecency` hook that `downloads` registers (`DownloadsTrackerGrabRecency`, latest `downloads` grab per tracker key in the 30-day window)."
 
 [[entry]]
 id = "config:tracker_rules.private"
@@ -539,5 +539,6 @@ status = "ported"
 evidence = [
     "mydia-indexers::integration::entities::entities_load_from_baseline",
     "mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::integration::configs::tracker_stale_check_uses_grab_recency",
+    "mydia-downloads::integration::grab_recency::list_trackers_treats_a_recent_grab_as_fresh_without_a_sighting",
 ]
-notes = "SIMPLIFIED: recorded synchronously from merged search results; stale detection uses sightings + rule age only (does not treat a tracker recently grabbed in `downloads` as fresh; search grab caps are enforced separately through the downloads `TrackerGrabCounts` hook)."

@@ -26,6 +26,7 @@ pub mod external_torrents;
 pub mod file_selection;
 pub mod grab;
 mod grab_counts;
+mod grab_recency;
 pub mod health;
 pub mod history;
 pub mod importer;
@@ -60,6 +61,7 @@ pub use events::{
 };
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;
+pub use grab_recency::DownloadsTrackerGrabRecency;
 pub use importer::DownloadsImporter;
 pub use manual_search::DownloadsManualSearch;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
@@ -138,6 +140,9 @@ impl Feature for DownloadsFeature {
             DownloadsTrackerGrabCounts::new(ctx.db.clone(), ctx.clock.clone()),
         );
         services.insert(grab_counts)?;
+        let grab_recency: Arc<dyn mydia_indexers::hooks::TrackerGrabRecency> =
+            Arc::new(DownloadsTrackerGrabRecency::new(ctx.db.clone()));
+        services.insert(grab_recency)?;
         let manual_search: Arc<dyn mydia_indexers::hooks::ManualSearchDownloads> =
             Arc::new(DownloadsManualSearch::new((*downloads).clone()));
         services.insert(manual_search)?;

@@ -708,10 +708,14 @@ async fn movie_and_tv_search_jobs_search_and_use_the_grab_hook() {
             .await
             .unwrap();
         assert!(!events.is_empty());
-        let sightings =
-            mydia_indexers::sightings::list_trackers(env.db.db(), &store, env.clock.now())
-                .await
-                .unwrap();
+        let sightings = mydia_indexers::sightings::list_trackers(
+            env.db.db(),
+            &store,
+            env.clock.now(),
+            &HashMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(!sightings.is_empty());
 
         // With a hook registered the result is passed to it.
