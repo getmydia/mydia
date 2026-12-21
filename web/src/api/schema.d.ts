@@ -4223,7 +4223,7 @@ export interface paths {
         };
         /**
          * Full metadata of a title (`tmdb:603`, `tvdb:81189`): cast, crew,
-         *     videos, seasons. Restricted callers get 404.
+         *     videos, seasons. A title outside the caller's restrictions is 404.
          */
         get: operations["metadata_get_details"];
         put?: never;
@@ -7353,7 +7353,7 @@ export interface components {
             media_type: components["schemas"]["MediaKind"];
             /** Format: int32 */
             page: number;
-            /** @description The caller has content restrictions, so remote titles are withheld. */
+            /** @description The caller has content restrictions, so results are filtered by them. */
             restricted: boolean;
             results: components["schemas"]["DiscoverItem"][];
             /**
@@ -7859,7 +7859,10 @@ export interface components {
             id?: number | null;
             name?: string | null;
         };
-        /** @description The download a manual grab created, without live client polling. */
+        /**
+         * @description The optimistic download a manual grab created, without live client polling
+         *     or its background task's client assignment.
+         */
         GrabDownload: {
             download_client?: string | null;
             download_client_id?: string | null;
