@@ -434,7 +434,11 @@ test("readonly_keeps_the_due_badge_but_hides_editor_and_keep_buttons", async () 
   expect(await screen.findByText("Cleans up in 2 days")).toBeInTheDocument();
   expect(document.getElementById("season-1-smart-space-due")).not.toBeNull();
   expect(document.getElementById("season-1-keep")).toBeNull();
-  expect(document.getElementById("episode-monitoring-menu")).toBeNull();
+  // Elixir still lists the rule in the monitoring menu, disabled.
+  fireEvent.click(document.getElementById("episode-monitoring-menu")!);
+  expect(
+    await screen.findByRole("menuitem", { name: "Smart Space: Inherit (season, 7 days)" }),
+  ).toBeDisabled();
 });
 
 test("movie_page_has_no_smart_space_controls", async () => {

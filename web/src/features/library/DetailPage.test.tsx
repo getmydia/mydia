@@ -220,11 +220,39 @@ test("edit_controls_hidden_for_readonly", async () => {
   expect(screen.queryByRole("button", { name: "Auto search" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Click to change category" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "New seasons" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /All Episodes/ })).toBeNull();
+  expect(document.getElementById("episode-monitoring-menu-preset-all")).toBeNull();
   expect(document.getElementById("season-2-subtitles")).toBeNull();
   // The category is still shown.
   const main = await screen.findByRole("main");
   expect(within(main).getByText("TV")).toBeInTheDocument();
+});
+
+test("readonly_sees_monitoring_menu_with_disabled_smart_space_entry", async () => {
+  stubApi(
+    routes("readonly", detail(), {
+      [`GET /api/v1/collections/smart-space/shows/${SHOW}`]: {
+        body: { rule: { unit: "season", grace_days: 7 }, override: null, due: [], keeps: [] },
+      },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  // As Elixir, the trigger renders for every role and reads the rows back.
+  const trigger = document.getElementById("episode-monitoring-menu");
+  expect(trigger).not.toBeNull();
+  expect(trigger).toHaveTextContent("All Episodes");
+  fireEvent.click(trigger!);
+  const entry = await screen.findByRole("menuitem", {
+    name: "Smart Space: Inherit (season, 7 days)",
+  });
+  expect(entry).toHaveAttribute("id", "smart-space-menu");
+  expect(entry).toBeDisabled();
+  // The preset actions and the standing rule stay hidden.
+  expect(screen.getAllByRole("menuitem")).toEqual([entry]);
+  expect(document.getElementById("episode-monitoring-menu-preset-all")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "New seasons" })).toBeNull();
+  fireEvent.click(entry);
+  expect(screen.queryByRole("dialog", { name: "Smart Space" })).toBeNull();
 });
 
 test("missing_item_renders_not_found", async () => {

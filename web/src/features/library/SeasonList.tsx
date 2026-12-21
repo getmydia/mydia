@@ -165,11 +165,14 @@ export function EpisodeMonitoringMenu({
   episodes,
   onApply,
   today: todayOverride,
+  canEdit = true,
   smartSpace,
 }: {
   episodes: Episode[];
   onApply: (p: Preset) => void;
   today?: string;
+  /** Readonly users get the trigger and the disabled Smart Space line, not the presets. */
+  canEdit?: boolean;
   smartSpace?: { label: string; disabled: boolean; onOpen: () => void };
 }) {
   const t = useT();
@@ -195,7 +198,7 @@ export function EpisodeMonitoringMenu({
           aria-label={t("Episode monitoring preset")}
           className="menu absolute right-0 z-20 mt-1 w-60 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
         >
-          {PRESETS.map((p) => {
+          {(canEdit ? PRESETS : []).map((p) => {
             const n = count(p, episodes, now);
             const disabled = p !== "none" && n === 0;
             return (

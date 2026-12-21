@@ -265,6 +265,44 @@ test("show_page_smart_space_override_and_season_keep", async ({ page }) => {
   }
 });
 
+test("readonly_show_page_lists_disabled_smart_space_entry", async ({ page, browser, baseURL }) => {
+  const headers = { "x-mydia-csrf": "1" };
+  // A rerun against the same database finds the account already there and
+  // gets a validation error here; the sign-in below is the real check.
+  await page.request.post("/api/v1/accounts/users", {
+    headers,
+    data: {
+      username: "show_reader",
+      email: "show_reader@example.com",
+      role: "readonly",
+      password_mode: "manual",
+      password: "show-reader-password",
+      password_confirmation: "show-reader-password",
+    },
+  });
+
+  const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  try {
+    const viewer = await context.newPage();
+    await viewer.goto("/auth/login");
+    await viewer.getByLabel("Username").fill("show_reader");
+    await viewer.getByLabel("Password").fill("show-reader-password");
+    await viewer.getByRole("button", { name: "Log In" }).click();
+    await expect(viewer).toHaveURL(/\/$/);
+
+    await viewer.goto(`/tv/${BREAKING_BAD}`);
+    await expect(viewer.getByRole("heading", { level: 1, name: "Breaking Bad" })).toBeVisible();
+    await viewer.locator("#episode-monitoring-menu").click();
+    const entry = viewer.locator("#smart-space-menu");
+    await expect(entry).toContainText("Smart Space: Inherit");
+    await expect(entry).toBeDisabled();
+    await expect(viewer.locator("#episode-monitoring-menu-preset-all")).toHaveCount(0);
+    await expect(viewer.locator("#monitor-new-seasons-toggle")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 const SEVERANCE = "00000000-0000-4000-8000-00000000e202";
 
 test("calendar_shows_upcoming_episode", async ({ page }) => {

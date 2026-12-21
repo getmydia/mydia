@@ -1050,40 +1050,42 @@ function Detail({ item }: { item: Detail }) {
                       {formatFileSize(totalSize)}
                     </span>
                     {canEdit && (
-                      <>
-                        <label
-                          className="flex cursor-pointer items-center gap-1.5 text-base-content/70"
-                          title={t(
-                            "Whether a season added later arrives monitored. Episodes added to a season you already have follow that season instead.",
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            id="monitor-new-seasons-toggle"
-                            className="checkbox checkbox-xs"
-                            checked={item.monitor_new_seasons === "all"}
-                            onChange={(e) =>
-                              edits.newSeasons.mutate(e.target.checked ? "all" : "none")
-                            }
-                          />
-                          <span>{t("New seasons")}</span>
-                        </label>
-                        <EpisodeMonitoringMenu
-                          episodes={episodes}
-                          today={today}
-                          onApply={(p) => edits.preset.mutate(p)}
-                          smartSpace={
-                            smartSpace.data
-                              ? {
-                                  label: smartSpaceMenuLabel(t, smartSpace.data),
-                                  disabled: !canEdit,
-                                  onOpen: () => setSmartSpaceOpen(true),
-                                }
-                              : undefined
+                      <label
+                        className="flex cursor-pointer items-center gap-1.5 text-base-content/70"
+                        title={t(
+                          "Whether a season added later arrives monitored. Episodes added to a season you already have follow that season instead.",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          id="monitor-new-seasons-toggle"
+                          className="checkbox checkbox-xs"
+                          checked={item.monitor_new_seasons === "all"}
+                          onChange={(e) =>
+                            edits.newSeasons.mutate(e.target.checked ? "all" : "none")
                           }
                         />
-                      </>
+                        <span>{t("New seasons")}</span>
+                      </label>
                     )}
+                    {/* Elixir renders the menu for every role; a readonly user
+                        sees the current preset and the disabled Smart Space
+                        line, without the preset actions. */}
+                    <EpisodeMonitoringMenu
+                      episodes={episodes}
+                      today={today}
+                      canEdit={canEdit}
+                      onApply={(p) => edits.preset.mutate(p)}
+                      smartSpace={
+                        smartSpace.data
+                          ? {
+                              label: smartSpaceMenuLabel(t, smartSpace.data),
+                              disabled: !canEdit,
+                              onOpen: () => setSmartSpaceOpen(true),
+                            }
+                          : undefined
+                      }
+                    />
                   </div>
                 </div>
               </div>
