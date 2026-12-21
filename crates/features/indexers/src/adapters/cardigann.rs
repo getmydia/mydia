@@ -250,7 +250,7 @@ static CARDIGANN_THROTTLE: LazyLock<Mutex<HashMap<String, tokio::time::Instant>>
 /// definition by its `requestDelay`. Slots are reserved atomically so
 /// concurrent callers queue `delay` apart instead of all sleeping the same
 /// interval; the first call returns immediately.
-async fn throttle_definition(definition_id: &str, delay_ms: Option<u64>) {
+pub(crate) async fn throttle_definition(definition_id: &str, delay_ms: Option<u64>) {
     let Some(delay) = delay_ms.filter(|delay| *delay > 0) else {
         return;
     };

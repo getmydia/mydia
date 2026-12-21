@@ -130,6 +130,75 @@ pub(crate) fn apply_filters(
     value
 }
 
+/// What extracting one standalone selector (a Cardigann `download:` block
+/// field) from a response body produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StandaloneValue {
+    Found(String),
+    NotFound(String),
+    InvalidSelector(String),
+}
+
+/// Extract one standalone selector field with the compiled selector and
+/// JSONPath layer search results use (`CardigannDownload.match_selector/5`).
+/// An absent, empty or `:root` selector reads the whole body. Only the
+/// selector and `attribute` apply, as in Elixir's download resolver.
+pub(crate) fn extract_standalone_selector(
+    field: &FieldSpec,
+    body: &str,
+    ctx: &TemplateContext,
+) -> StandaloneValue {
+    let selector = field
+        .selector
+        .as_deref()
+        .map(|selector| render(selector, ctx))
+        .unwrap_or_default();
+    if selector.is_empty() || selector == ":root" {
+        return StandaloneValue::Found(body.to_owned());
+    }
+    let trimmed_body = body.trim();
+    let is_json = (trimmed_body.starts_with('{') || trimmed_body.starts_with('['))
+        && serde_json::from_str::<Value>(trimmed_body).is_ok();
+    if is_json {
+        let Ok(document) = serde_json::from_str::<Value>(body) else {
+            return StandaloneValue::NotFound(selector);
+        };
+        let path = selector.strip_prefix("..").unwrap_or(&selector);
+        return match json_navigate(&document, path)
+            .ok()
+            .and_then(|value| json_value_string(&value))
+        {
+            Some(value) => StandaloneValue::Found(value),
+            None => StandaloneValue::NotFound(selector),
+        };
+    }
+    let document = HtmlDocument::parse(body, std::slice::from_ref(&selector));
+    let elements = match document.find(None, &selector) {
+        Ok(elements) => elements,
+        Err(error) => return StandaloneValue::InvalidSelector(error),
+    };
+    if elements.is_empty() {
+        return StandaloneValue::NotFound(selector);
+    }
+    if let Some(attribute) = field.attribute.as_deref() {
+        return StandaloneValue::Found(
+            elements[0]
+                .value()
+                .attr(attribute)
+                .map(str::to_owned)
+                .unwrap_or_default(),
+        );
+    }
+    let mut text = String::new();
+    for element in elements {
+        match document.text_without(element, &[]) {
+            Ok(part) => text.push_str(&part),
+            Err(error) => return StandaloneValue::InvalidSelector(error),
+        }
+    }
+    StandaloneValue::Found(text)
+}
+
 // ---- Plan / Fields --------------------------------------------------------
 
 #[derive(Debug, Clone)]
