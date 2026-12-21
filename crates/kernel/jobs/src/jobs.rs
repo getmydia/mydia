@@ -11,7 +11,7 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use crate::metrics::{JobMetrics, JobMetricsSnapshot};
-use crate::{Job, JobsError, NewJob, sql};
+use crate::{Job, JobState, JobsError, NewJob, sql};
 
 /// The result of [`Jobs::insert`].
 #[derive(Debug, Clone, PartialEq)]
@@ -193,6 +193,18 @@ impl Jobs {
             self.shared.abort(id);
         }
         Ok(cancelled)
+    }
+
+    /// Cancels every job of `worker` in one of `states`, recording
+    /// `cancelled_at`, and returns how many rows were updated. Unlike
+    /// [`Jobs::cancel`], a task running in this process is not stopped and
+    /// the caller picks the states.
+    pub async fn cancel_matching(
+        &self,
+        worker: &str,
+        states: &[JobState],
+    ) -> Result<u64, JobsError> {
+        Ok(sql::cancel_matching(self.db.conn(), worker, states, self.now()).await?)
     }
 
     /// One job by id.

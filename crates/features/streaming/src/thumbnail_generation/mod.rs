@@ -6,14 +6,9 @@
 //! and cue files.
 //!
 //! Nothing in Elixir enqueues it but its own `enqueue_*` functions (called
-//! from tests only); the same helpers are here. Elixir's `PubSub` progress
-//! broadcasts (`thumbnail_generation` topic) have no subscriber and are not
-//! ported, nor is `cancel_all/0` (no caller).
-
-// SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): no `thumbnail_generation`
-// progress broadcasts and no `cancel_all/0`; Elixir has neither subscriber nor
-// caller. A full port publishes the progress events and adds `cancel_all` (an
-// `oban_jobs` update to `cancelled`) once something consumes them.
+//! from tests only); the same helpers are here. Progress is published on the
+//! event bus (`streaming.thumbnail_generation_*`, internal: no Elixir
+//! subscriber today), and [`cancel_all`] cancels its pending jobs.
 
 pub mod cover;
 pub mod preview;
@@ -21,11 +16,13 @@ pub mod sprite;
 pub mod store;
 pub mod tools;
 
+use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
-use mydia_jobs::{Inserted, Job, Jobs, JobsError, Outcome, Worker, WorkerDef};
+use mydia_jobs::{Inserted, Job, JobState, Jobs, JobsError, Outcome, Worker, WorkerDef};
 use mydia_library::storage::redact_text;
 use mydia_library::{GeneratedMediaUpdate, Library, LibraryError, PlayableFile};
 use mydia_media::Tools;
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -40,6 +37,76 @@ pub const THUMBNAIL_GENERATION: WorkerDef = WorkerDef::new("Mydia.Jobs.Thumbnail
 
 /// Seconds before retry `n` (`@backoff_schedule`, last value repeated).
 const BACKOFF: [u64; 5] = [30, 120, 300, 900, 1800];
+
+/// Files generated per batch in `library` and `missing` modes
+/// (`@default_batch_size`).
+const BATCH_SIZE: usize = 10;
+
+/// A job started (`{:thumbnail_generation, %{event: :started, total: total,
+/// completed: completed}}`). Internal: no Elixir subscriber today.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThumbnailGenerationStarted {
+    pub total: u64,
+    pub completed: u64,
+}
+
+impl Event for ThumbnailGenerationStarted {
+    const TOPIC: &'static str = "streaming.thumbnail_generation_started";
+
+    fn audience(&self) -> Audience {
+        Audience::Nobody
+    }
+}
+
+/// One file of a batch finished (`{:thumbnail_generation, %{event: :progress,
+/// total: total, completed: completed, current: index}}`); `current` is the
+/// file's 1-based position.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThumbnailGenerationProgress {
+    pub total: u64,
+    pub completed: u64,
+    pub current: u64,
+}
+
+impl Event for ThumbnailGenerationProgress {
+    const TOPIC: &'static str = "streaming.thumbnail_generation_progress";
+
+    fn audience(&self) -> Audience {
+        Audience::Nobody
+    }
+}
+
+/// A job completed (`{:thumbnail_generation, %{event: :completed, total:
+/// total, completed: completed, failed: failed}}`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThumbnailGenerationCompleted {
+    pub total: u64,
+    pub completed: u64,
+    pub failed: u64,
+}
+
+impl Event for ThumbnailGenerationCompleted {
+    const TOPIC: &'static str = "streaming.thumbnail_generation_completed";
+
+    fn audience(&self) -> Audience {
+        Audience::Nobody
+    }
+}
+
+/// [`cancel_all`] cancelled jobs (`{:thumbnail_generation, %{event:
+/// :cancelled, count: count}}`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThumbnailGenerationCancelled {
+    pub count: u64,
+}
+
+impl Event for ThumbnailGenerationCancelled {
+    const TOPIC: &'static str = "streaming.thumbnail_generation_cancelled";
+
+    fn audience(&self) -> Audience {
+        Audience::Nobody
+    }
+}
 
 /// What to generate besides the cover.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -109,6 +176,25 @@ pub async fn enqueue_missing(
         map.insert("library_type".to_owned(), Value::from(t));
     }
     jobs.insert(THUMBNAIL_GENERATION.new_job(args)).await
+}
+
+/// Cancels every pending thumbnail generation job (`cancel_all/0`): jobs of
+/// this worker in `available`, `scheduled` or `retryable` become `cancelled`,
+/// `cancelled_at` is stamped, the count is broadcast and returned. Running
+/// (`executing`) jobs are left alone, as in Elixir.
+pub async fn cancel_all(jobs: &Jobs, events: &EventBus) -> Result<u64, JobsError> {
+    let count = jobs
+        .cancel_matching(
+            THUMBNAIL_GENERATION.name,
+            &[
+                JobState::Available,
+                JobState::Scheduled,
+                JobState::Retryable,
+            ],
+        )
+        .await?;
+    events.publish(ThumbnailGenerationCancelled { count });
+    Ok(count)
 }
 
 /// The parsed job arguments (`ThumbnailGeneration.Args.parse/1`).
@@ -185,14 +271,35 @@ impl Worker for ThumbnailGeneration {
             library: Library::from_state(&self.state),
             tools: Tools::from_env().ok(),
             extras,
+            events: self.state.events.clone(),
         };
         match mode {
-            Mode::Single(id) => match generator.file(&id).await {
-                Ok(()) => Outcome::Ok,
-                Err(err) => Outcome::Error(err.to_string()),
-            },
+            Mode::Single(id) => {
+                generator.events.publish(ThumbnailGenerationStarted {
+                    total: 1,
+                    completed: 0,
+                });
+                match generator.file(&id).await {
+                    Ok(()) => {
+                        generator.events.publish(ThumbnailGenerationCompleted {
+                            total: 1,
+                            completed: 1,
+                            failed: 0,
+                        });
+                        Outcome::Ok
+                    }
+                    Err(err) => {
+                        generator.events.publish(ThumbnailGenerationCompleted {
+                            total: 1,
+                            completed: 0,
+                            failed: 1,
+                        });
+                        Outcome::Error(err.to_string())
+                    }
+                }
+            }
             Mode::Batch(ids) => {
-                generator.files(&ids).await;
+                generator.batch(&ids).await;
                 Outcome::Ok
             }
             Mode::Library {
@@ -210,7 +317,7 @@ impl Worker for ThumbnailGeneration {
                 {
                     Ok(ids) => {
                         let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
-                        generator.files(&ids).await;
+                        generator.library_files(&ids).await;
                         Outcome::Ok
                     }
                     Err(err) => Outcome::Error(err.to_string()),
@@ -224,7 +331,7 @@ impl Worker for ThumbnailGeneration {
                 {
                     Ok(ids) => {
                         let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
-                        generator.files(&ids).await;
+                        generator.library_files(&ids).await;
                         Outcome::Ok
                     }
                     Err(err) => Outcome::Error(err.to_string()),
@@ -245,20 +352,92 @@ struct Generator {
     library: Library,
     tools: Option<Tools>,
     extras: Extras,
+    events: EventBus,
 }
 
 impl Generator {
-    /// Generates for each file in turn; a failure is logged and the next
-    /// file runs (`process_batch/2`, `process_in_batches/2`).
-    async fn files(&self, ids: &[String]) {
-        for id in ids {
-            if let Err(err) = self.file(id).await {
-                tracing::warn!(
-                    "Failed to generate thumbnail for {id}: {}",
-                    redact_text(&err.to_string())
-                );
+    /// `process_batch/2`: the whole list in one pass, publishing a progress
+    /// event for each success and a completed event at the end.
+    async fn batch(&self, ids: &[String]) {
+        let total = u64::try_from(ids.len()).unwrap_or(u64::MAX);
+        self.events.publish(ThumbnailGenerationStarted {
+            total,
+            completed: 0,
+        });
+        let mut completed = 0;
+        let mut failed = 0;
+        for (index, id) in ids.iter().enumerate() {
+            match self.file(id).await {
+                Ok(()) => {
+                    completed += 1;
+                    self.events.publish(ThumbnailGenerationProgress {
+                        total,
+                        completed,
+                        current: u64::try_from(index + 1).unwrap_or(u64::MAX),
+                    });
+                }
+                Err(err) => {
+                    Self::log_failure(id, &err);
+                    failed += 1;
+                }
             }
         }
+        self.events.publish(ThumbnailGenerationCompleted {
+            total,
+            completed,
+            failed,
+        });
+    }
+
+    /// `process_library/3` / `process_missing/2`: no files is a bare
+    /// completion with zero counts; otherwise `process_in_batches/2`.
+    async fn library_files(&self, ids: &[String]) {
+        if ids.is_empty() {
+            self.events.publish(ThumbnailGenerationCompleted {
+                total: 0,
+                completed: 0,
+                failed: 0,
+            });
+            return;
+        }
+        let total = u64::try_from(ids.len()).unwrap_or(u64::MAX);
+        self.events.publish(ThumbnailGenerationStarted {
+            total,
+            completed: 0,
+        });
+        let mut completed: u64 = 0;
+        let mut failed: u64 = 0;
+        for (batch_index, batch) in ids.chunks(BATCH_SIZE).enumerate() {
+            let batch_start = batch_index * BATCH_SIZE;
+            for (offset, id) in batch.iter().enumerate() {
+                match self.file(id).await {
+                    Ok(()) => {
+                        completed += 1;
+                        self.events.publish(ThumbnailGenerationProgress {
+                            total,
+                            completed,
+                            current: u64::try_from(batch_start + offset + 1).unwrap_or(u64::MAX),
+                        });
+                    }
+                    Err(err) => {
+                        Self::log_failure(id, &err);
+                        failed += 1;
+                    }
+                }
+            }
+        }
+        self.events.publish(ThumbnailGenerationCompleted {
+            total,
+            completed,
+            failed,
+        });
+    }
+
+    fn log_failure(id: &str, err: &GenError) {
+        tracing::warn!(
+            "Failed to generate thumbnail for {id}: {}",
+            redact_text(&err.to_string())
+        );
     }
 
     /// `generate_for_file/2`: the cover (a failure fails the file), then the
