@@ -2645,13 +2645,14 @@ id = "job:Mydia.Jobs.FileAnalysis"
 status = "ported"
 evidence = [
     "mydia-library::integration::analysis_jobs::file_analysis_worker_fills_tech_metadata_from_ffprobe",
+    "mydia-library::integration::analysis_jobs::analyzer_decodes_non_utf8_tag_values_as_latin1",
     "mydia-library::integration::analysis_jobs::file_analysis_records_hdr10_as_the_stored_base",
     "mydia-library::integration::analysis_jobs::apply_analysis_writes_once_and_never_charges_an_analyzed_row",
     "mydia-library::integration::analysis_jobs::ensure_codec_info_analyzes_a_never_analyzed_file_on_play",
     "mydia-library::integration::analysis_jobs::ensure_codec_info_does_not_charge_an_attempt_for_a_missing_file",
     "mydia-library::integration::upgrades::apply_analysis_enqueues_upgrade_finalize_only_for_superseding_files",
 ]
-notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported; a successful analysis of a file with a non-null supersedes_media_file_id enqueues Mydia.Jobs.UpgradeFinalize. Files on s3:// roots are analyzed through the storage backend's presigned URL (`Storage.input/1`). The on-play fallback checks `Storage.exists?` before analyzing a never-analyzed file, so a missing file or unreachable backend never charges an attempt. SIMPLIFIED: non-UTF-8 ffprobe output is decoded lossily where Elixir reinterprets it as latin1. SIMPLIFIED: the on-play fallback (`Library::ensure_codec_info`) runs from streaming's candidates only, not also from the raw stream route as in Elixir."
+notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported; a successful analysis of a file with a non-null supersedes_media_file_id enqueues Mydia.Jobs.UpgradeFinalize. Files on s3:// roots are analyzed through the storage backend's presigned URL (`Storage.input/1`). The on-play fallback checks `Storage.exists?` before analyzing a never-analyzed file, so a missing file or unreachable backend never charges an attempt. SIMPLIFIED: the on-play fallback (`Library::ensure_codec_info`) runs from streaming's candidates only, not also from the raw stream route as in Elixir."
 
 [[entry]]
 id = "job:Mydia.Jobs.HdrBackfill"

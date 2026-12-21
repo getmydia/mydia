@@ -153,13 +153,146 @@ async fn run_ffprobe(tools: &Tools, args: &[&str], input: &str) -> Result<Value,
             MediaError::Failed { .. } => AnalysisError::FfprobeFailed,
             MediaError::Probe(_) | MediaError::Io(_) => AnalysisError::UnexpectedError,
         })?;
-    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): non-UTF-8 ffprobe output is
-    // decoded lossily (U+FFFD) where Elixir reinterprets each invalid tag value
-    // as latin1 (`StreamInfo.scrub_utf8/1`); a full port decodes per value.
-    // Container tags may carry bytes that are not UTF-8 (Elixir scrubs
-    // them per value); a lossy decode keeps the rest of the answer.
-    let text = String::from_utf8_lossy(&out);
-    serde_json::from_str(&text).map_err(|_| AnalysisError::InvalidJson)
+    parse_probe_output(&out)
+}
+
+fn parse_probe_output(out: &[u8]) -> Result<Value, AnalysisError> {
+    let scrubbed = scrub_json_strings(out);
+    serde_json::from_slice(&scrubbed).map_err(|_| AnalysisError::InvalidJson)
+}
+
+/// `StreamInfo.scrub_utf8/1` over a whole ffprobe answer: each JSON string
+/// whose bytes are not valid UTF-8 is reinterpreted as latin1 (every byte
+/// becomes its own code point), while valid UTF-8 strings stay as they are.
+fn scrub_json_strings(out: &[u8]) -> Vec<u8> {
+    let mut scrubbed = Vec::with_capacity(out.len());
+    let mut i = 0;
+    while i < out.len() {
+        if out[i] != b'"' {
+            scrubbed.push(out[i]);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        i += 1;
+        let mut closed = false;
+        while i < out.len() {
+            match out[i] {
+                b'\\' => i = (i + 2).min(out.len()),
+                b'"' => {
+                    i += 1;
+                    closed = true;
+                    break;
+                }
+                _ => i += 1,
+            }
+        }
+        let token = &out[start..i];
+        if !closed {
+            scrubbed.extend_from_slice(token);
+            continue;
+        }
+        let content = &out[start + 1..i - 1];
+        match decode_json_string(content) {
+            Some(decoded) if std::str::from_utf8(&decoded).is_err() => {
+                let latin1: String = decoded.iter().map(|&b| char::from(b)).collect();
+                push_json_string(&mut scrubbed, &latin1);
+            }
+            _ => scrubbed.extend_from_slice(token),
+        }
+    }
+    scrubbed
+}
+
+fn decode_json_string(content: &[u8]) -> Option<Vec<u8>> {
+    let mut decoded = Vec::with_capacity(content.len());
+    let mut i = 0;
+    while i < content.len() {
+        let b = content[i];
+        if b != b'\\' {
+            decoded.push(b);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        let escape = *content.get(i)?;
+        i += 1;
+        match escape {
+            b'"' => decoded.push(b'"'),
+            b'\\' => decoded.push(b'\\'),
+            b'/' => decoded.push(b'/'),
+            b'b' => decoded.push(0x08),
+            b'f' => decoded.push(0x0C),
+            b'n' => decoded.push(b'\n'),
+            b'r' => decoded.push(b'\r'),
+            b't' => decoded.push(b'\t'),
+            b'u' => {
+                let first = hex4(content.get(i..i + 4)?)?;
+                i += 4;
+                let scalar = if (0xD800..=0xDBFF).contains(&first) {
+                    if content.get(i..i + 2)? != b"\\u" {
+                        return None;
+                    }
+                    i += 2;
+                    let second = hex4(content.get(i..i + 4)?)?;
+                    i += 4;
+                    if !(0xDC00..=0xDFFF).contains(&second) {
+                        return None;
+                    }
+                    0x10000 + (((u32::from(first) - 0xD800) << 10) | (u32::from(second) - 0xDC00))
+                } else if (0xDC00..=0xDFFF).contains(&first) {
+                    return None;
+                } else {
+                    u32::from(first)
+                };
+                let ch = char::from_u32(scalar)?;
+                let mut buf = [0u8; 4];
+                decoded.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+            }
+            _ => return None,
+        }
+    }
+    Some(decoded)
+}
+
+fn hex4(bytes: &[u8]) -> Option<u16> {
+    if bytes.len() != 4 {
+        return None;
+    }
+    let mut value: u16 = 0;
+    for &b in bytes {
+        let digit = match b {
+            b'0'..=b'9' => u16::from(b - b'0'),
+            b'a'..=b'f' => u16::from(b - b'a' + 10),
+            b'A'..=b'F' => u16::from(b - b'A' + 10),
+            _ => return None,
+        };
+        value = value * 16 + digit;
+    }
+    Some(value)
+}
+
+fn push_json_string(out: &mut Vec<u8>, value: &str) {
+    out.push(b'"');
+    for ch in value.chars() {
+        match ch {
+            '"' => out.extend_from_slice(b"\\\""),
+            '\\' => out.extend_from_slice(b"\\\\"),
+            '\u{08}' => out.extend_from_slice(b"\\b"),
+            '\u{0C}' => out.extend_from_slice(b"\\f"),
+            '\n' => out.extend_from_slice(b"\\n"),
+            '\r' => out.extend_from_slice(b"\\r"),
+            '\t' => out.extend_from_slice(b"\\t"),
+            c if (c as u32) < 0x20 => {
+                out.extend_from_slice(format!("\\u{:04x}", c as u32).as_bytes());
+            }
+            c => {
+                let mut buf = [0u8; 4];
+                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+        }
+    }
+    out.push(b'"');
 }
 
 /// `FileAnalyzer.parse_probe/1`: ffprobe's JSON to a result (size unset).
@@ -315,6 +448,40 @@ mod tests {
         let r = parse_probe(&json!({"format": {"format_name": "mov,mp4,m4a", "duration": "N/A"}}));
         assert_eq!(r.container.as_deref(), Some("mp4"));
         assert_eq!(r.duration, None);
+    }
+
+    #[test]
+    fn non_utf8_tag_values_decode_as_latin1_while_valid_utf8_stays() {
+        let mut raw = b"{\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"hevc\",\
+            \"tags\":{\"title\":\"caf"
+            .to_vec();
+        raw.push(0xE9);
+        raw.extend_from_slice(b"\",\"language\":\"");
+        raw.extend_from_slice("日本語".as_bytes());
+        raw.extend_from_slice(
+            b"\"}}],\"format\":{\"format_name\":\"matroska\",\"tags\":{\"title\":\"Caf",
+        );
+        raw.push(0xE9);
+        raw.extend_from_slice(b"\"}}}");
+
+        let data = parse_probe_output(&raw).unwrap();
+        assert_eq!(data["streams"][0]["tags"]["title"], json!("café"));
+        assert_eq!(data["streams"][0]["tags"]["language"], json!("日本語"));
+        assert_eq!(data["format"]["tags"]["title"], json!("Café"));
+
+        let r = parse_probe(&data);
+        assert_eq!(r.container.as_deref(), Some("mkv"));
+        assert_eq!(r.streams[0]["title"], json!("café"));
+        assert_eq!(r.streams[0]["language"], json!("日本語"));
+    }
+
+    #[test]
+    fn json_string_escapes_decode_before_scrubbing() {
+        let mut raw = b"{\"tags\":{\"title\":\"caf\\u00e9\\n".to_vec();
+        raw.extend_from_slice(&[0xE9]);
+        raw.extend_from_slice(b"\"}}");
+        let data = parse_probe_output(&raw).unwrap();
+        assert_eq!(data["tags"]["title"], json!("caf\u{c3}\u{a9}\n\u{e9}"));
     }
 
     #[test]

@@ -122,10 +122,10 @@ Port of `Mydia.Jobs.LibraryScanner`, `LibraryScanScheduler`, `Mydia.Library.Scan
 
 ## File analysis (`src/analysis/`)
 
-- `analyzer::analyze` is Elixir's FileAnalyzer: ffprobe through `Tools::run`, with the HDR10+ frame probe and Dolby Vision. `Library::apply_analysis` writes a success only while `analyzed_at IS NULL` and `updated_at` is unchanged, retrying up to 4 times. A failure adds an attempt only while the row is un-analyzed and stores Elixir's inspect text, such as `:file_not_found`. `hdr_format` stores the base: `hdr10`, `hdr10_plus` or `hlg`.
+- `analyzer::analyze` is Elixir's FileAnalyzer: ffprobe through `Tools::run`, with the HDR10+ frame probe and Dolby Vision. Non-UTF-8 ffprobe string values are decoded per value as latin1 while valid UTF-8 stays (`StreamInfo.scrub_utf8/1`). `Library::apply_analysis` writes a success only while `analyzed_at IS NULL` and `updated_at` is unchanged, retrying up to 4 times. A failure adds an attempt only while the row is un-analyzed and stores Elixir's inspect text, such as `:file_not_found`. `hdr_format` stores the base: `hdr10`, `hdr10_plus` or `hlg`.
 - Workers: `FileAnalysis` (queue `analysis`, cron `* * * * *`, batch of 50, at most 3 attempts, plus a repair lane for analyzed rows missing width, height or streams); `HdrBackfill` (reschedules itself every 5 s while it still stamps rows; `enqueue_hdr_backfill(state)` runs from the feature's `after_start`); `ExtraClassification` (cron `*/5 * * * *`, `ExtraClassifier`, `sample_by_duration`).
 - `Library::ensure_codec_info` is the on-play fallback for a never-analyzed file; streaming's `candidates::resolve_file` calls it.
-- `SIMPLIFIED` markers: lossy UTF-8 decode of ffprobe output, the on-play fallback only on streaming candidates. Files on `s3://` roots are analyzed through a presigned URL. A successful analysis of a file with `supersedes_media_file_id` enqueues `Mydia.Jobs.UpgradeFinalize` through the `UpgradeJobFactory` hook and kernel `Jobs`; tests: `tests/analysis_jobs.rs`, `tests/upgrades.rs`.
+- `SIMPLIFIED` markers: the on-play fallback only on streaming candidates. Files on `s3://` roots are analyzed through a presigned URL. A successful analysis of a file with `supersedes_media_file_id` enqueues `Mydia.Jobs.UpgradeFinalize` through the `UpgradeJobFactory` hook and kernel `Jobs`; tests: `tests/analysis_jobs.rs`, `tests/upgrades.rs`.
 
 ## Upgrades (`src/upgrades/`, port of `Mydia.Upgrades`)
 

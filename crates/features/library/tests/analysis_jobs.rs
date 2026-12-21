@@ -410,6 +410,38 @@ async fn file_analysis_worker_fills_tech_metadata_from_ffprobe() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn analyzer_decodes_non_utf8_tag_values_as_latin1() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use mydia_library::analysis::analyzer;
+    use mydia_media::Tools;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("movie.mkv");
+    std::fs::write(&file, b"x").unwrap();
+    let script = dir.path().join("ffprobe");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nprintf '%b' '{\"streams\":[{\"index\":0,\"codec_type\":\"video\",\
+         \"codec_name\":\"hevc\",\"width\":1920,\"height\":1080,\
+         \"tags\":{\"title\":\"caf\\351\",\"language\":\"jpn\"}},\
+         {\"index\":1,\"codec_type\":\"audio\",\"codec_name\":\"aac\",\"channels\":2,\
+         \"tags\":{\"title\":\"日本語\"}}],\
+         \"format\":{\"format_name\":\"matroska\",\"tags\":{\"title\":\"Caf\\351\"}}}'\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let tools = Tools::new(script.clone(), script);
+    let result = analyzer::analyze(Some(&tools), &file).await.unwrap();
+    assert_eq!(result.container.as_deref(), Some("mkv"));
+    assert_eq!(result.streams.len(), 2);
+    assert_eq!(result.streams[0]["title"], json!("café"));
+    assert_eq!(result.streams[0]["language"], json!("jpn"));
+    assert_eq!(result.streams[1]["title"], json!("日本語"));
+}
+
 #[tokio::test]
 async fn file_analysis_records_hdr10_as_the_stored_base() {
     let Some(_tools) = synth::require_ffmpeg() else {
