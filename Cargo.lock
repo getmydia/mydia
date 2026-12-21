@@ -4746,6 +4746,7 @@ dependencies = [
  "mydia-media",
  "mydia-net",
  "rand 0.9.5",
+ "regex",
  "sea-orm",
  "serde",
  "serde_json",

@@ -2,6 +2,7 @@
 //! and `error_tracker_occurrences`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use mydia_core::error_report::{ErrorReport, ErrorReporter};
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
+use crate::crash_reporter::CrashReporter;
 use crate::entities::{error_tracker_errors, error_tracker_occurrences};
 use crate::{System, SystemError};
 
@@ -192,21 +194,35 @@ impl NewErrorOccurrence {
 }
 
 /// The system slice's [`ErrorReporter`]: stores each report through
-/// [`System::record_error`] on a background task.
+/// [`System::record_error`] on a background task, and forwards it to the
+/// crash reporter (which gates and queues relay reports when enabled).
 #[derive(Clone)]
 pub struct SystemErrorReporter {
     system: System,
+    crash_reporter: Option<Arc<CrashReporter>>,
 }
 
 impl SystemErrorReporter {
     #[must_use]
     pub fn new(system: System) -> Self {
-        Self { system }
+        Self {
+            system,
+            crash_reporter: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_crash_reporter(mut self, crash_reporter: Arc<CrashReporter>) -> Self {
+        self.crash_reporter = Some(crash_reporter);
+        self
     }
 }
 
 impl ErrorReporter for SystemErrorReporter {
     fn report(&self, report: ErrorReport) {
+        if let Some(crash_reporter) = &self.crash_reporter {
+            crash_reporter.report_event(&report);
+        }
         let occurrence = NewErrorOccurrence::from_report(report);
         let system = self.system.clone();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {

@@ -5,6 +5,7 @@ mod api;
 mod browser;
 pub mod changelog;
 pub mod compat;
+pub mod crash_reporter;
 pub mod entities;
 pub mod errors;
 pub mod event_feed;
@@ -26,6 +27,7 @@ pub mod visibility;
 pub use activity::{
     ActivityCategory, ActivityCreated, ActivityPage, ActivityQuery, ActivityView, DatePreset,
 };
+pub use crash_reporter::{CrashReport, CrashReporter, CrashStats};
 pub use health::{HealthAlert, HealthAlerts, HealthAlertsChanged};
 pub use service::{System, SystemError};
 pub use tools::{
@@ -74,9 +76,17 @@ impl Feature for SystemFeature {
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         services.insert(Arc::new(RecorderSlot::default()))?;
         services.insert(Arc::new(update_check::UpdateCheckSlot::default()))?;
-        // `ErrorTracker.report/3` for every crate (jobs, workers, HTTP).
+        let crash_reporter = Arc::new(CrashReporter::new(
+            ctx.config.clone(),
+            ctx.db.clone(),
+            ctx.clock.clone(),
+        ));
+        services.insert(Arc::clone(&crash_reporter))?;
+        // `ErrorTracker.report/3` for every crate (jobs, workers, HTTP),
+        // forwarding sanitized crashes to the metadata relay when opted in.
         services.insert::<dyn mydia_core::error_report::ErrorReporter>(Arc::new(
-            errors::SystemErrorReporter::new(System::new(ctx.db.clone(), ctx.clock.clone())),
+            errors::SystemErrorReporter::new(System::new(ctx.db.clone(), ctx.clock.clone()))
+                .with_crash_reporter(crash_reporter),
         ))?;
         services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))?;
         // Downloads the pinned media tools when they are missing at boot.
@@ -98,6 +108,9 @@ impl Feature for SystemFeature {
             alerts.configure(state.services.clone());
             alerts.publish_on(state.events.clone());
             alerts.spawn_scheduler();
+        }
+        if let Some(crash) = state.services.get::<CrashReporter>() {
+            crash.start_queue();
         }
     }
 
@@ -123,6 +136,9 @@ impl Feature for SystemFeature {
     fn stop(&self, state: &AppState) -> BoxedFuture {
         if let Some(alerts) = state.services.get::<HealthAlerts>() {
             alerts.stop_scheduler();
+        }
+        if let Some(crash) = state.services.get::<CrashReporter>() {
+            crash.stop_queue();
         }
         let recorder = state
             .services

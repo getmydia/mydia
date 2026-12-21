@@ -17,6 +17,9 @@ mod browser;
 #[path = "changelog.rs"]
 mod changelog;
 
+#[path = "crash_reporter.rs"]
+mod crash_reporter;
+
 #[path = "entities.rs"]
 mod entities;
 
