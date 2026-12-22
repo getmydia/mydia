@@ -49,6 +49,10 @@ then points `:master` at the digest `Docker` already published.
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
+- **Pull requests build neither profile.** `release-build` and the Docker server
+  stage use the `pr` profile there: release without optimization, which still
+  catches what only a release build compiles, embeds or links. A failure specific
+  to LTO or optimization shows up in the push to `master`.
 - **A newer push cancels the runs before it, except the oldest that can still
   publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
   where it is for as long as pushes arrive faster than a run finishes. A run that
