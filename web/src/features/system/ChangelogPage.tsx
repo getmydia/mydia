@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
+import { changelogNoticeQuery } from "../../app/changelogNotice";
 import { useT } from "../../i18n";
 import { Icon } from "./icons";
 
@@ -39,6 +40,15 @@ export function ChangelogPage() {
   useEffect(() => {
     document.title = `${t("What's new")} · Mydia`;
   }, [t]);
+
+  // Reading the notes marked them seen, so the shell's notice goes too.
+  const queryClient = useQueryClient();
+  const loaded = changelog.isSuccess;
+  useEffect(() => {
+    if (loaded) {
+      queryClient.setQueryData(changelogNoticeQuery.queryKey, null);
+    }
+  }, [loaded, queryClient]);
 
   const entries = changelog.data?.entries ?? [];
   // Elixir opens unseen releases on the first render only; afterwards the

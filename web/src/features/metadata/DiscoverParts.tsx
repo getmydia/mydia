@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
 import { ShowStatusBadge } from "../library/PosterCard";
+import { RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
 import { CastPerson } from "./CastPerson";
@@ -393,6 +394,7 @@ export function MediaRail({
   onSelect,
   linkOwned,
   isCurrent,
+  fluid = false,
 }: {
   id: string;
   items: Item[];
@@ -405,6 +407,8 @@ export function MediaRail({
   onSelect?: (item: Item) => void;
   linkOwned?: boolean;
   isCurrent?: (item: Item) => boolean;
+  /** Cards grow with the rail's width. */
+  fluid?: boolean;
 }) {
   if (items.length === 0) {
     return null;
@@ -418,7 +422,7 @@ export function MediaRail({
             <div
               key={`${item.media_type}:${refOf(item)}`}
               id={`${id}-item-${item.provider_id}${item.media_type === "movie" ? "" : `-${item.media_type}`}`}
-              className="w-36 flex-shrink-0 snap-start"
+              className={`flex-shrink-0 snap-start ${fluid ? RAIL_CARD_FLUID : "w-36"}`}
             >
               <TitleCard
                 item={item}

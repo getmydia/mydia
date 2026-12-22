@@ -1168,6 +1168,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is downloading now, from the clients' last cached answers. */
+        get: operations["downloads_get_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/built-in": {
         parameters: {
             query?: never;
@@ -2279,6 +2296,23 @@ export interface paths {
         };
         /** The Cardigann engine picker's status. */
         get: operations["indexers_cardigann_engine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The library trackers for the health tile, or null while Cardigann is off. */
+        get: operations["indexers_cardigann_health"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4774,6 +4808,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/regional/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest titles of a country source, movies and shows together, for the
+         *     Home rail.
+         */
+        get: operations["metadata_list_regional_titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -6489,6 +6543,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/changelog/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The unread release notes the layout announces, or `null`. A user who was
+         *     never shown any adopts the newest release silently, so nobody is greeted by
+         *     the whole project history.
+         */
+        get: operations["system_get_changelog_notice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/changelog/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks every bundled release as read, as dismissing the notice does. */
+        post: operations["system_mark_changelog_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/errors": {
         parameters: {
             query?: never;
@@ -6621,6 +6713,26 @@ export interface paths {
         };
         /** Lists background jobs with queue counts, executing jobs, and worker stats. */
         get: operations["system_list_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/executing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The running jobs alone, for the sidebar. The full list counts the whole
+         *     job history, too much to ask on every job event.
+         */
+        get: operations["system_list_executing_jobs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7315,6 +7427,19 @@ export interface components {
             /** @description `CARDIGANN_ENGINE` pins the engine. */
             locked: boolean;
         };
+        /**
+         * @description `CardigannSummary`: the engine serving searches, the library trackers and
+         *     the health of the enabled ones.
+         */
+        CardigannHealth: {
+            /** Format: int64 */
+            enabled: number;
+            engine: string;
+            /** Format: int64 */
+            installed: number;
+            /** @description `healthy`, `unhealthy` or `unknown`, one per enabled tracker. */
+            trackers: string[];
+        };
         /** @description A cast member (`CastMember`). */
         CastMember: {
             character?: string | null;
@@ -7330,6 +7455,14 @@ export interface components {
             html: string;
             markdown: string;
             unseen: boolean;
+            version: string;
+        };
+        /**
+         * @description The unread releases the layout announces: the newest one and how many older
+         *     ones came with it.
+         */
+        ChangelogNotice: {
+            older_count: number;
             version: string;
         };
         /** @description Response for `GET /api/v1/system/changelog`. */
@@ -7875,6 +8008,21 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "through_vpn_off";
+        };
+        /** @description The active downloads together. */
+        DownloadActivitySummary: {
+            /** Format: int64 */
+            active: number;
+            /**
+             * Format: double
+             * @description `0.0..=1.0`, weighted by size; null when no size is known.
+             */
+            progress?: number | null;
+            /**
+             * Format: int64
+             * @description Bytes per second; null when no active download has a fresh answer.
+             */
+            speed?: number | null;
         };
         DownloadListParams: {
             episode_id?: string | null;
@@ -11284,7 +11432,16 @@ export interface components {
             last_error?: string | null;
         };
         PluginShelfItem: {
+            /** @description The user added this title from the shelf. */
+            added: boolean;
             id: string;
+            /**
+             * Format: uuid
+             * @description The library item with this provider id and type, if any.
+             */
+            library_item_id?: string | null;
+            /** @description Whether that library item is monitored. */
+            library_monitored?: boolean | null;
             media_type: string;
             /** Format: int32 */
             position: number;
@@ -11294,6 +11451,27 @@ export interface components {
             provider_id: number;
             reason?: string | null;
             title: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        PluginShelfItemSnapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            media_type: string;
+            /** Format: int32 */
+            position: number;
+            poster_path?: string | null;
+            provider: string;
+            /** Format: int32 */
+            provider_id: number;
+            reason?: string | null;
+            /** Format: uuid */
+            shelf_id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
             /** Format: int32 */
             year?: number | null;
         };
@@ -15873,6 +16051,33 @@ export interface operations {
             };
         };
     };
+    downloads_get_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active downloads, speed and progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadActivitySummary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_get_built_in: {
         parameters: {
             query?: never;
@@ -18615,6 +18820,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardigannEngineStatus"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_cardigann_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library trackers and their health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["CardigannHealth"];
                 };
             };
             /** @description Not an admin */
@@ -24852,6 +25084,52 @@ export interface operations {
             };
         };
     };
+    metadata_list_regional_titles: {
+        parameters: {
+            query?: {
+                /** @description Home country (ISO 3166-1 alpha-2), one of the listed ones. */
+                country?: string;
+                /** @description `in_cinemas`, `coming_soon` or `service-<id>`. */
+                source?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Titles, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverItem"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No listed country or no such source */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     http_openapi_doc: {
         parameters: {
             query?: never;
@@ -25398,13 +25676,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Rated item */
+            /** @description The rated item, as undo takes it back */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PluginShelfItem"];
+                    "application/json": components["schemas"]["PluginShelfItemSnapshot"];
                 };
             };
         };
@@ -25421,7 +25699,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": unknown;
+                "application/json": components["schemas"]["PluginShelfItemSnapshot"];
             };
         };
         responses: {
@@ -29155,6 +29433,58 @@ export interface operations {
             };
         };
     };
+    system_get_changelog_notice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unread release notes, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["ChangelogNotice"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_mark_changelog_seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked as read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     system_list_errors: {
         parameters: {
             query?: {
@@ -29553,6 +29883,40 @@ export interface operations {
             };
             /** @description Invalid filter */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_executing_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running jobs, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutingJobView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

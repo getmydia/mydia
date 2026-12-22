@@ -101,8 +101,14 @@ const without = (key: string) => (keys: Set<string>) => {
 export function useTitles({
   ignore,
   inherit,
+  onTaken,
+  recommend = true,
 }: {
   ignore?: IgnoreControls;
+  /** Called with a title that was just added or requested. */
+  onTaken?: (item: Item) => void;
+  /** Whether the title popup shows what TMDB recommends for it. */
+  recommend?: boolean;
   /**
    * What a one-click add takes from the title being viewed, when both are of the same type. Such an
    * add does not search for a release.
@@ -159,31 +165,12 @@ export function useTitles({
   }, [myRequests.data, requested]);
 
   const details = useQuery({
-    queryKey: [
-      "metadata",
-      "details",
-      selected?.provider ?? "",
-      selected?.provider_id ?? "",
-      selected?.media_type ?? "",
-    ],
+    ...detailsQuery(selected ?? NOTHING),
     enabled: !!selected,
-    retry: false,
-    queryFn: async () => {
-      if (!selected) {
-        return null;
-      }
-      const { data, error } = await api.GET("/api/v1/metadata/details/{ref}", {
-        params: { path: { ref: refOf(selected) }, query: { type: selected.media_type } },
-      });
-      if (error || !data) {
-        throw new Error("details failed", { cause: error });
-      }
-      return data;
-    },
   });
   const recommendations = useQuery({
     ...recommendationsQuery(selected ? refOf(selected) : "", selected?.media_type ?? "movie"),
-    enabled: !!selected,
+    enabled: !!selected && recommend,
   });
 
   const add = useMutation({
@@ -202,6 +189,9 @@ export function useTitles({
           ...all,
           [itemKey(item)]: { id: media.id, monitored: media.monitored ?? true },
         }));
+      }
+      if (result.kind !== "already") {
+        onTaken?.(item);
       }
       if (result.kind === "already") {
         flash("info", t("%{title} is already in your library", { title }));
@@ -229,6 +219,7 @@ export function useTitles({
         return;
       }
       setRequested((keys) => new Set(keys).add(itemKey(item)));
+      onTaken?.(item);
       flash(
         "info",
         t("%{title} requested. An admin will review it soon.", {
@@ -316,6 +307,26 @@ export function useTitles({
     ),
   };
 }
+
+const NOTHING = { provider: "tmdb", provider_id: "", media_type: "movie" } as const;
+
+/** A title's full metadata, for its popup. */
+export const detailsQuery = (item: Pick<Item, "provider" | "provider_id" | "media_type">) => ({
+  queryKey: ["metadata", "details", item.provider, item.provider_id, item.media_type],
+  retry: false,
+  queryFn: async () => {
+    const { data, error } = await api.GET("/api/v1/metadata/details/{ref}", {
+      params: {
+        path: { ref: `${item.provider}:${item.provider_id}` },
+        query: { type: item.media_type },
+      },
+    });
+    if (error || !data) {
+      throw new Error("details failed", { cause: error });
+    }
+    return data;
+  },
+});
 
 /** What TMDB recommends for a title. The rail it fills is left out when the lookup fails. */
 export const recommendationsQuery = (ref: string, type: DiscoverMediaType) => ({

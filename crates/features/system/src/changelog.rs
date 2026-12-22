@@ -27,6 +27,34 @@ pub struct ChangelogResponse {
     pub entries: Vec<ChangelogEntry>,
 }
 
+/// The unread releases the layout announces: the newest one and how many older
+/// ones came with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ChangelogNotice {
+    pub version: String,
+    pub older_count: usize,
+}
+
+/// The newest bundled release's version.
+pub fn latest() -> Option<&'static str> {
+    bundled::BUNDLED.first().map(|&(version, _)| version)
+}
+
+/// The releases newer than `last_seen` (`Mydia.Changelog.unseen/1`), or `None`
+/// when there are none or the version does not parse.
+pub fn notice(last_seen: &str) -> Option<ChangelogNotice> {
+    let last_seen = parse_semver(last_seen.trim())?;
+    let mut unseen = bundled::BUNDLED.iter().filter(|(version, _)| {
+        parse_semver(version)
+            .is_some_and(|v| compare_parsed_semver(&v, &last_seen) == Ordering::Greater)
+    });
+    let &(version, _) = unseen.next()?;
+    Some(ChangelogNotice {
+        version: version.to_owned(),
+        older_count: unseen.count(),
+    })
+}
+
 /// Every bundled release note, newest first, marking entries newer than `since`
 /// as `unseen`. The API passes the caller's stored last-seen version (or an
 /// explicit `?since=` override) and advances it after a read; the Markdown is

@@ -94,13 +94,11 @@ const pendingRequestsQuery = queryOptions({
 const executingJobsQuery = queryOptions({
   queryKey: ["nav", "jobs-executing"],
   queryFn: async (): Promise<ExecutingJob[]> => {
-    const { data, error } = await api.GET("/api/v1/system/jobs", {
-      params: { query: { limit: 1 } },
-    });
+    const { data, error } = await api.GET("/api/v1/system/jobs/executing");
     if (error || !data) {
       throw new Error("could not load jobs", { cause: error });
     }
-    return data.executing;
+    return data;
   },
 });
 

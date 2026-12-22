@@ -24,9 +24,9 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 ## Remaining cross-screen work
 
 - **Shared shell/mobile:** desktop navigation now matches the Elixir hubs and counts; the remaining shell-owned differences are mostly phone chrome (bottom dock, header theme controls, main height) and sub-pixel font/focus rendering. Several feature-local copies of hub chrome/components still need deduplicating with `web/src/components/AdminPage.tsx`.
-- **Library detail pages:** `/media/:id`, `/movies/:id` and `/tv/:id` still use the SPA's three-column layout; Elixir's hero actions, Auto/Manual search, favorites/collections, Media Files and History columns, and the manual-search modal are not ported, so the manual-search states time out on the SPA.
+- **Library detail pages:** `/media/:id`, `/movies/:id` and `/tv/:id` have Elixir's layout, actions and popups (the register below predates that). Still missing: the poster picker, finding a file on disk, the download and grab banners, episode downloads and the pre-transcode items.
 - **Environment-dependent pages:** status, jobs, changelog and settings show runtime/host/ffmpeg data that cannot zero out across the two runtimes (debug `dev` badge, Rust vs Elixir version, live job timings, temp DB path, `PHX_HOST` vs localhost).
-- **Content residuals named by the fix agents:** indexers engine/FlareSolverr sublines and disabled quality presets/import; library home plugin shelves/regional rail/hero rotation and Downloads count; downloads External torrent scan/manual matching; small-admin timezone and reduced approve modal; accounts profile avatar upload and a few older modals; shell health-alert banner, changelog new badge, Install/Send feedback menu items.
+- **Content residuals named by the fix agents:** disabled quality presets/import; downloads External torrent scan/manual matching; small-admin timezone and reduced approve modal; accounts profile avatar upload and a few older modals; shell Install/Send feedback menu items.
 - **Accepted exclusions:** plugin guest frames (`/plugins/:slug[/activity]`) still need a shared wasm fixture; third-party Elixir ErrorTracker pages and the separate Flutter `/player` app are not parity targets.
 
 ## Gap register

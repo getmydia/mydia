@@ -198,6 +198,9 @@ impl Library {
         let folder = vote(folders, &paths).await?;
 
         let root = to_native(&folder);
+        // SIMPLIFIED(page:/media/:id): Elixir also reports how many files the walk
+        // could not read ("%{count} files could not be read"); the walk only logs
+        // them, so a full port needs it to return them.
         let found = tokio::task::spawn_blocking(move || {
             if is_show {
                 walk::scan(&root)

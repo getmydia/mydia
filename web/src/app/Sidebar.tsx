@@ -214,11 +214,18 @@ function displayName(user: User): string {
  * personal pages, the theme switcher, What's new and Log out.
  *
  * SIMPLIFIED(shell): Elixir also shows "Install app" (PWA, hidden until the
- * browser offers it), "Send feedback" while `Mydia.Feedback` is enabled, and a
- * "New" badge on What's new while release notes are unread; the SPA has no
- * PWA, no feedback slice, and reading the changelog marks it seen.
+ * browser offers it) and "Send feedback" while `Mydia.Feedback` is enabled;
+ * the SPA has no PWA and no feedback slice.
  */
-function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
+function AccountMenu({
+  me,
+  flags,
+  unreadNotes,
+}: {
+  me: User;
+  flags: ShellFlags;
+  unreadNotes: boolean;
+}) {
   const t = useT();
   const current = useCurrentPath();
   const name = displayName(me);
@@ -303,7 +310,8 @@ function AccountMenu({ me, flags }: { me: User; flags: ShellFlags }) {
           <ul className="menu w-full p-0">
             <li>
               <AppLink id="user-menu-changelog" to="/changelog">
-                <HeroIcon name="hero-sparkles" className="w-4 h-4" /> {t("What's new")}
+                <HeroIcon name="hero-sparkles" className="w-4 h-4" /> {t("What's new")}{" "}
+                {unreadNotes && <span className="badge badge-primary badge-xs">{t("New")}</span>}
               </AppLink>
             </li>
           </ul>
@@ -337,11 +345,13 @@ export function Sidebar({
   counts,
   flags,
   pluginPages = [],
+  unreadNotes = false,
 }: {
   me: User;
   counts: NavCounts;
   flags: ShellFlags;
   pluginPages?: PluginPageLink[];
+  unreadNotes?: boolean;
 }) {
   const t = useT();
   const admin = atLeast(me.role, "admin");
@@ -479,7 +489,7 @@ export function Sidebar({
 
       {admin && <RunningJobs jobs={counts.jobs} />}
 
-      <AccountMenu me={me} flags={flags} />
+      <AccountMenu me={me} flags={flags} unreadNotes={unreadNotes} />
     </aside>
   );
 }

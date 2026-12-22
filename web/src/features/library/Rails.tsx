@@ -13,11 +13,13 @@ export function PosterRail({
   children,
   role,
   label,
+  className = "",
 }: {
   id: string;
   children: ReactNode;
   role?: string;
   label?: string;
+  className?: string;
 }) {
   return (
     <div className="@container">
@@ -27,7 +29,7 @@ export function PosterRail({
         data-scroll-rail
         role={role}
         aria-label={label}
-        className="-mx-3 -mt-3 -mb-1 flex snap-x scroll-px-3 gap-3 overflow-x-auto scroll-smooth p-3"
+        className={`-mx-3 -mt-3 -mb-1 flex snap-x scroll-px-3 gap-3 overflow-x-auto scroll-smooth p-3 ${className}`}
       >
         {children}
       </div>

@@ -64,10 +64,11 @@ async fn insert_definition(
     env: &common::Env,
     base: &str,
     now: DateTime<Utc>,
+    slug: &str,
 ) -> cardigann_definitions::Model {
     cardigann_definitions::ActiveModel {
         id: Set(DbUuid(Uuid::new_v4())),
-        indexer_id: Set("fakehealth".to_owned()),
+        indexer_id: Set(slug.to_owned()),
         name: Set("FakeHealth".to_owned()),
         description: Set(None),
         language: Set(Some("en-US".to_owned())),
@@ -104,7 +105,7 @@ async fn health_check_keeps_a_definition_parked_as_needs_login_during_the_probe(
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let base = format!("http://{addr}");
-        let model = insert_definition(&env, &base, env.clock.now()).await;
+        let model = insert_definition(&env, &base, env.clock.now(), "fakehealth").await;
         let park_now = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
         {
             let db = env.db.db().clone();
@@ -213,7 +214,7 @@ async fn health_sweep_skips_a_cooling_definition_and_keeps_its_status() {
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let checked_at = Utc.with_ymd_and_hms(2026, 1, 1, 11, 0, 0).unwrap();
         set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
@@ -252,7 +253,7 @@ async fn health_sweep_trusts_a_recent_successful_search_without_contacting_the_t
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let checked_at = env.clock.now() - Duration::seconds(1_800);
         set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
@@ -296,7 +297,7 @@ async fn health_sweep_trusting_a_recent_success_leaves_a_needs_login_row_parked(
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         set_health(&env, model.id, "needs_login", None, 0).await;
 
@@ -331,7 +332,7 @@ async fn health_sweep_skips_a_definition_at_its_per_minute_slot_limit() {
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let checked_at = env.clock.now() - Duration::seconds(1_800);
         set_health(&env, model.id, "degraded", Some(checked_at), 2).await;
@@ -379,7 +380,7 @@ async fn health_sweep_probe_takes_a_slot_and_records_success() {
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let runtime = RuntimeState::new(env.clock.clone());
         let definitions = Definitions::new(env.db.db().clone());
@@ -427,7 +428,7 @@ async fn health_sweep_probe_429_sets_cooldown_and_rate_limited_result() {
         }))
         .await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let checked_at = env.clock.now() - Duration::seconds(1_800);
         set_health(&env, model.id, "healthy", Some(checked_at), 1).await;
@@ -498,7 +499,7 @@ async fn manual_health_check_probes_during_cooldown_and_records_success() {
     for backend in backends() {
         let server = healthy_server().await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let id = model.id.0.to_string();
         let runtime = RuntimeState::new(env.clock.clone());
         runtime.record_rate_limited(&id, None);
@@ -544,7 +545,7 @@ async fn health_check_slow_success_is_degraded_and_still_a_success() {
         )
         .await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         set_health(&env, model.id, "unknown", None, 2).await;
         let id = model.id.0.to_string();
         let definitions = Definitions::new(env.db.db().clone());
@@ -594,7 +595,7 @@ async fn health_check_failures_escalate_to_unhealthy_after_three_consecutive_fai
         }))
         .await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         set_health(&env, model.id, "unknown", None, 0).await;
         let id = model.id.0.to_string();
         let definitions = Definitions::new(env.db.db().clone());
@@ -665,7 +666,7 @@ async fn health_check_429_is_rate_limited_without_adding_a_failure() {
         }))
         .await;
         let env = common::test_env(backend, &[], "").await;
-        let model = insert_definition(&env, &server.base, env.clock.now()).await;
+        let model = insert_definition(&env, &server.base, env.clock.now(), "fakehealth").await;
         let checked_at = env.clock.now() - Duration::seconds(1_800);
         set_health(&env, model.id, "unhealthy", Some(checked_at), 3).await;
         let id = model.id.0.to_string();
@@ -703,5 +704,32 @@ async fn health_check_429_is_rate_limited_without_adding_a_failure() {
             Some(UtcSeconds::new(env.clock.now())),
             "{backend:?}"
         );
+    }
+}
+
+#[tokio::test]
+async fn health_summary_counts_library_trackers_and_rolls_up_the_enabled_ones() {
+    for backend in backends() {
+        let env = common::test_env(backend, &[], "").await;
+        let definitions = Definitions::new(env.db.db().clone());
+        for (slug, health, enabled, in_library) in [
+            ("slow", "degraded", true, true),
+            ("parked", "needs_login", true, true),
+            ("fresh", "unknown", true, true),
+            ("off", "healthy", false, true),
+            ("gone", "healthy", false, false),
+        ] {
+            let row = insert_definition(&env, "http://127.0.0.1", env.clock.now(), slug).await;
+            let mut active: cardigann_definitions::ActiveModel = row.into();
+            active.health_status = Set(Some(health.to_owned()));
+            active.enabled = Set(enabled);
+            active.in_library = Set(in_library);
+            active.update(env.db.db().conn()).await.unwrap();
+        }
+        let health = definitions.health().await.unwrap();
+        assert_eq!((health.enabled, health.installed), (3, 4), "{backend:?}");
+        let mut trackers = health.trackers;
+        trackers.sort();
+        assert_eq!(trackers, ["healthy", "unhealthy", "unknown"]);
     }
 }

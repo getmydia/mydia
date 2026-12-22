@@ -601,6 +601,17 @@ impl IndexersService {
         self.definitions().count().await
     }
 
+    /// The library trackers for the health tile; `None` while Cardigann is
+    /// off (`CardigannSummary.build/0` and `status_map/0`).
+    pub async fn cardigann_health(
+        &self,
+    ) -> Result<Option<crate::admin::CardigannHealth>, IndexerError> {
+        if !self.cardigann_enabled() {
+            return Ok(None);
+        }
+        self.definitions().health().await.map(Some)
+    }
+
     pub fn cardigann_enabled(&self) -> bool {
         cardigann_enabled(&self.config)
     }

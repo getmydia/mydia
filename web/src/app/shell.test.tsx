@@ -283,3 +283,26 @@ test("running_jobs_follow_the_status_tracker_rules", async () => {
   ];
   expect(visibleJobs(jobs, now).map((j) => j.id)).toEqual([2]);
 });
+
+test("unread_release_notes_show_a_banner_until_dismissed", async () => {
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/system/changelog/notice": { body: { version: "9.1.0", older_count: 2 } },
+    "POST /api/v1/system/changelog/seen": { status: 204 },
+  });
+  renderApp("/");
+  expect(await screen.findByText(/New in Mydia v9\.1\.0/)).toHaveTextContent(
+    "New in Mydia v9.1.0 and 2 earlier releases",
+  );
+  expect(screen.getByRole("link", { name: "See what's new" })).toHaveAttribute(
+    "href",
+    "/changelog",
+  );
+  expect(document.getElementById("user-menu-changelog")).toHaveTextContent("What's new New");
+  fireEvent.click(document.getElementById("changelog-dismiss") as HTMLElement);
+  await waitFor(() => expect(document.getElementById("changelog-banner")).toBeNull());
+  expect(document.getElementById("user-menu-changelog")).not.toHaveTextContent("New");
+  expect(calls.some((c) => c.path === "/api/v1/system/changelog/seen")).toBe(true);
+});

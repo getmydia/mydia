@@ -3,11 +3,18 @@ import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { atLeast, useMe } from "../../app/auth";
-import { backdropUrl, posterUrl } from "../../app/media";
+import { posterUrl } from "../../app/media";
+import { useShellFlags } from "../../app/navData";
 import { useT } from "../../i18n";
+import { type Titles, useTitles } from "../metadata/titles";
 import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
 import { episodeCode, shortDate } from "./dateNames";
 import { HeroIcon } from "./HeroIcon";
+import { Hero } from "./home/Hero";
+import { Regional } from "./home/Regional";
+import { Shelves, useShelfFeedback } from "./home/Shelves";
+import { TrendingRail } from "./home/TrendingRail";
+import { useHeroIds } from "./home/trending";
 import {
   cells,
   defaultKeys,
@@ -18,14 +25,7 @@ import {
 } from "./homeLayout";
 import { Icon } from "./icons";
 import { DetailLink } from "./PosterCard";
-import {
-  BACKDROP_CARD_FLUID,
-  PosterCardBody,
-  PosterCardRailSkeleton,
-  PosterFigure,
-  PosterRail,
-  RAIL_CARD_FLUID,
-} from "./Rails";
+import { PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
 import { usePageTitle } from "./usePageTitle";
 
 /**
@@ -39,7 +39,6 @@ type Home = components["schemas"]["LibraryHome"];
 type Added = components["schemas"]["LibraryRecentlyAdded"];
 type Entry = components["schemas"]["LibraryCalendarEntry"];
 type Storage = components["schemas"]["LibraryStorage"];
-type Item = components["schemas"]["DiscoverItem"];
 type T = ReturnType<typeof useT>;
 
 export { resolve as resolveWidgets };
@@ -135,41 +134,23 @@ function StatTile({
   );
 }
 
-type Activity = { active: number; speed: number | null; progress: number | null };
+type Activity = { active: number; speed?: number | null; progress?: number | null };
 
-// SIMPLIFIED(page:/): Elixir's `ActivitySummary` counts on the stored `error_message`; the list
-// view only carries the live-enriched one (a download whose client is gone reads as failed), so the
-// count here is lower than Elixir's whenever a client is missing. A full port needs the downloads
-// slice to expose the summary.
-/** `Downloads.activity_summary/0`, from the downloads list: what is neither done, failed nor on its way out. */
+/** `Downloads.activity_summary/0`: the active downloads, from the clients' cached answers. */
 function useDownloadActivity(): Activity {
-  const query = useQuery({
+  const { data } = useQuery({
     queryKey: ["library", "home", "downloads"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/downloads/", { fetch: withoutTrailingSlash });
-      if (error || !data) {
+      const { data: activity, error } = await api.GET("/api/v1/downloads/activity");
+      if (error || !activity) {
         throw new Error("could not load downloads", { cause: error });
       }
-      return data.data;
+      return activity;
     },
-    refetchInterval: (q) => ((q.state.data ?? []).some(isActive) ? 5000 : false),
+    refetchInterval: (q) => ((q.state.data?.active ?? 0) > 0 ? 5000 : false),
     retry: false,
   });
-  const active = (query.data ?? []).filter(isActive);
-  const live = active.filter((d) => d.in_client);
-  const speed = live.length > 0 ? live.reduce((a, d) => a + (d.download_speed ?? 0), 0) : null;
-  const sized = live.filter((d) => d.size > 0);
-  const total = sized.reduce((a, d) => a + d.size, 0);
-  const done = sized.reduce(
-    (a, d) => a + (d.size * Math.min(Math.max(d.progress ?? 0, 0), 100)) / 100,
-    0,
-  );
-  return { active: active.length, speed, progress: total > 0 ? done / total : null };
-}
-
-function isActive(d: components["schemas"]["DownloadView"]): boolean {
-  // The stored columns, not the live-enriched view of them (`completed_at` follows the client).
-  return !d.db_completed_at && !d.import_failed_at && !d.removal_requested_at && !d.error_message;
+  return { active: 0, speed: null, progress: null, ...data };
 }
 
 function downloadsCaption(t: T, a: Activity): string {
@@ -177,9 +158,7 @@ function downloadsCaption(t: T, a: Activity): string {
     return t("Nothing downloading");
   }
   const count = t.nt("%{count} downloading", "%{count} downloading", a.active, { count: a.active });
-  return a.speed === null
-    ? count
-    : `${count} · ${t("%{speed}/s", { speed: formatBytes(a.speed) })}`;
+  return a.speed == null ? count : `${count} · ${t("%{speed}/s", { speed: formatBytes(a.speed) })}`;
 }
 
 type Segment = { key: string; label: string; cls: string; percent: number };
@@ -290,7 +269,7 @@ function LibraryStats({ stats, admin }: { stats: Home["stats"]; admin: boolean }
         caption={downloadsCaption(t, downloads)}
         href="/downloads"
         detail={
-          downloads.progress !== null && (
+          downloads.progress != null && (
             <progress
               id="downloads-progress"
               className="progress progress-primary mt-3 w-full"
@@ -395,9 +374,33 @@ function HealthTile({
   );
 }
 
-// SIMPLIFIED(page:/): the Indexers tile counts configured indexers only; Elixir also merges the
-// enabled Cardigann library trackers (`CardigannSummary.status_map/0`) and shows the Cardigann and
-// FlareSolverr sublines. The fatal health alerts card above the widgets is not ported either.
+/** `StatusLabels.cardigann/1`; the built-in engine is the only one here. */
+function cardigannLabel(t: T, c: components["schemas"]["CardigannHealth"]): string {
+  return t("Cardigann: %{engine} · %{enabled}/%{installed}", {
+    engine: t("Built-in"),
+    enabled: c.enabled,
+    installed: c.installed,
+  });
+}
+
+function flaresolverrLabel(t: T, status: string | undefined): string {
+  switch (status) {
+    case undefined:
+      return t("FlareSolverr: checking…");
+    case "healthy":
+      return t("FlareSolverr: ok");
+    case "unhealthy":
+      return t("FlareSolverr: down");
+    case "disabled":
+      return t("FlareSolverr: disabled");
+    default:
+      return t("FlareSolverr: unknown");
+  }
+}
+
+/** `SystemHealth`'s timer. */
+const HEALTH_REFRESH_MS = 60_000;
+
 function SystemHealth({ compact }: { compact: boolean }) {
   const t = useT();
   const clients = useQuery({
@@ -409,6 +412,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
       }
       return data.data;
     },
+    refetchInterval: HEALTH_REFRESH_MS,
     retry: false,
   });
   const indexers = useQuery({
@@ -420,6 +424,31 @@ function SystemHealth({ compact }: { compact: boolean }) {
       }
       return data.data;
     },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+  const trackers = useQuery({
+    queryKey: ["library", "home", "cardigann"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/indexers/cardigann/health");
+      if (error) {
+        throw new Error("could not load the library trackers", { cause: error });
+      }
+      return data ?? null;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+  const flaresolverr = useQuery({
+    queryKey: ["library", "home", "flaresolverr"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/indexers/flaresolverr");
+      if (error || !data) {
+        throw new Error("could not check FlareSolverr", { cause: error });
+      }
+      return data;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
     retry: false,
   });
   const servers = useQuery({
@@ -431,6 +460,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
       }
       return data;
     },
+    refetchInterval: HEALTH_REFRESH_MS,
     retry: false,
   });
   const trash = useQuery({
@@ -442,6 +472,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
       }
       return data.summary;
     },
+    refetchInterval: HEALTH_REFRESH_MS,
     retry: false,
   });
   const duplicates = useQuery({
@@ -455,6 +486,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
       }
       return data.decisions.length;
     },
+    refetchInterval: HEALTH_REFRESH_MS,
     retry: false,
   });
 
@@ -462,9 +494,13 @@ function SystemHealth({ compact }: { compact: boolean }) {
     (clients.data ?? []).filter((c) => c.enabled).map((c) => c.health.status),
   );
   // While a list is loading (an indexer check can take a moment) its tile counts as checking.
-  const indexersRollup = indexers.isPending
-    ? rollupOf(["unknown"])
-    : rollupOf((indexers.data ?? []).filter((i) => i.enabled).map((i) => i.health.status));
+  const indexersRollup =
+    indexers.isPending || trackers.isPending
+      ? rollupOf(["unknown"])
+      : rollupOf([
+          ...(indexers.data ?? []).filter((i) => i.enabled).map((i) => i.health.status),
+          ...(trackers.data?.trackers ?? []),
+        ]);
   const serversRollup = rollupOf(Object.values(servers.data ?? {}).map((h) => h.status));
   const summary = trash.data ?? { count: 0, bytes: 0 };
 
@@ -475,6 +511,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
     label: string,
     r: Rollup,
     empty?: string,
+    detail?: ReactNode,
   ) => (
     <HealthTile id={id} href={href} icon={icon} label={label}>
       <div className="flex items-center gap-2">
@@ -482,6 +519,7 @@ function SystemHealth({ compact }: { compact: boolean }) {
           {r.state === "none" ? empty : rollupLabel(t, r)}
         </span>
       </div>
+      {detail}
     </HealthTile>
   );
 
@@ -508,6 +546,25 @@ function SystemHealth({ compact }: { compact: boolean }) {
           t("Indexers"),
           indexersRollup,
           t("Not set up"),
+          <>
+            {trackers.data && trackers.data.installed > 0 && (
+              <div
+                id="cardigann-engine-subline"
+                title={cardigannLabel(t, trackers.data)}
+                className="mt-1.5 truncate text-xs text-base-content/60"
+              >
+                {cardigannLabel(t, trackers.data)}
+              </div>
+            )}
+            {flaresolverr.data?.enabled && (
+              <div
+                id="flaresolverr-subline"
+                className="mt-1.5 truncate text-xs text-base-content/60"
+              >
+                {flaresolverrLabel(t, flaresolverr.data.status)}
+              </div>
+            )}
+          </>,
         )}
         {serversRollup.state !== "none" &&
           rollupTile(
@@ -772,247 +829,6 @@ function RecentlyAddedRail({
   );
 }
 
-function trendingQuery(type: "movie" | "tv_show") {
-  return {
-    queryKey: ["library", "home", "trending", type],
-    queryFn: async (): Promise<Item[]> => {
-      const { data, error } = await api.GET("/api/v1/metadata/discover", {
-        params: { query: { type, category: "trending", page: "1" } },
-      });
-      if (error || !data) {
-        throw new Error("could not load trending", { cause: error });
-      }
-      return data.results;
-    },
-    // A failed lookup is retried with backoff, as a slow relay is; the rail shows its skeleton meanwhile.
-    retry: 3,
-  };
-}
-
-const titleOf = (item: Item) =>
-  item.title ?? item.name ?? item.original_title ?? item.original_name ?? "";
-const RAIL_LIMIT = 20;
-const SLIDE_LIMIT = 5;
-
-// SIMPLIFIED(page:/): the trending rails and the hero list the titles and link to Discover; Elixir's
-// cards add the Add/Request buttons, the details and person modals and the hero's rotation and trailers.
-function TrendingRail({ type, hero }: { type: "movie" | "tv_show"; hero: Set<string> }) {
-  const t = useT();
-  const q = useQuery(trendingQuery(type));
-  const movie = type === "movie";
-  const id = movie ? "trending-movies" : "trending-tv";
-  const title = movie ? t("Trending Movies") : t("Trending TV Shows");
-  const heading = (
-    <div className="mb-3 flex items-center justify-between">
-      <h2 className="truncate text-lg font-semibold md:text-xl">{title}</h2>
-    </div>
-  );
-  const items = (q.data ?? []).slice(0, RAIL_LIMIT).filter((i) => !hero.has(i.provider_id));
-  return (
-    <div id={`${id}-widget`} className="mb-6 md:mb-8">
-      {q.isPending || (q.isFetching && q.isError) ? (
-        <>
-          {heading}
-          <PosterCardRailSkeleton id={`${id}-skeleton`} count={RAIL_LIMIT} variant="backdrop" />
-        </>
-      ) : items.length === 0 ? (
-        <>
-          {heading}
-          <div className="alert alert-info">
-            <HeroIcon name="hero-information-circle" className="h-5 w-5" />
-            <span>
-              {movie
-                ? t("No trending movies available at the moment.")
-                : t("No trending TV shows available at the moment.")}
-            </span>
-          </div>
-        </>
-      ) : (
-        <div id={`${id}-rail`}>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="truncate text-lg font-semibold md:text-xl">{title}</h2>
-            <div className="flex-shrink-0">
-              <DetailLink href={`/discover?type=${type}`} className="btn btn-ghost btn-sm">
-                {t("View All")} <HeroIcon name="hero-arrow-right" className="ml-1 h-4 w-4" />
-              </DetailLink>
-            </div>
-          </div>
-          <PosterRail id={`${id}-rail-items`}>
-            {items.map((item) => (
-              <div
-                key={item.provider_id}
-                className={`flex-shrink-0 snap-start ${BACKDROP_CARD_FLUID}`}
-              >
-                <DetailLink
-                  href={
-                    item.library_item_id
-                      ? `/media/${item.library_item_id}`
-                      : `/discover?type=${type}`
-                  }
-                >
-                  <div className="card h-full bg-base-100 shadow-lg">
-                    <figure className="relative aspect-video overflow-hidden rounded-t-box bg-base-300">
-                      {item.backdrop_path && (
-                        <img
-                          src={backdropUrl(item.backdrop_path, "w780") ?? ""}
-                          alt={titleOf(item)}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </figure>
-                    <div className="card-body p-3">
-                      <h3 className="line-clamp-2 text-sm font-semibold" title={titleOf(item)}>
-                        {titleOf(item)}
-                      </h3>
-                    </div>
-                  </div>
-                </DetailLink>
-              </div>
-            ))}
-          </PosterRail>
-        </div>
-      )}
-    </div>
-  );
-}
-
-const slidesOf = (items: Item[] | undefined) =>
-  (items ?? [])
-    .filter((i) => typeof i.backdrop_path === "string" && i.backdrop_path !== "")
-    .slice(0, SLIDE_LIMIT);
-
-function HeroSide({
-  type,
-  full,
-  label,
-  loading,
-  slides,
-}: {
-  type: "movie" | "tv_show";
-  full: boolean;
-  label: string;
-  loading: boolean;
-  slides: Item[];
-}) {
-  const t = useT();
-  const side = type === "movie" ? "movie" : "tv";
-  const aspect = full ? "aspect-video lg:aspect-[21/9]" : "aspect-video min-[1920px]:aspect-[21/9]";
-  if (loading) {
-    return (
-      <div
-        id={`hero-${side}-skeleton`}
-        className={`skeleton rounded-box ${aspect} ${full ? "lg:col-span-2" : ""}`}
-      />
-    );
-  }
-  const item = slides[0] as Item;
-  const rating =
-    typeof item.vote_average === "number" && item.vote_average > 0
-      ? item.vote_average.toFixed(1)
-      : null;
-  return (
-    <section
-      id={`hero-${side}`}
-      aria-roledescription="carousel"
-      aria-live="off"
-      aria-label={label}
-      className={`relative overflow-hidden rounded-box bg-base-300 ${aspect} ${full ? "lg:col-span-2" : ""}`}
-    >
-      <article
-        id={`hero-${side}-slide-${item.provider_id}`}
-        aria-roledescription="slide"
-        aria-label={titleOf(item)}
-        className="absolute inset-0"
-      >
-        <img
-          src={backdropUrl(item.backdrop_path) ?? ""}
-          alt=""
-          loading="eager"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-base-300 via-base-300/60 to-transparent" />
-        {rating && (
-          <span
-            data-role="hero-rating"
-            className="badge badge-warning badge-sm absolute top-3 right-3 gap-1 font-semibold"
-          >
-            <HeroIcon name="hero-star-solid" className="h-3 w-3" />
-            {rating}
-          </span>
-        )}
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-4 md:p-6">
-          <span className="badge badge-primary badge-sm font-semibold tracking-wider uppercase">
-            {label}
-          </span>
-          <h3 className="line-clamp-2 text-2xl leading-tight font-bold xl:text-3xl">
-            {titleOf(item)}
-          </h3>
-          {item.year != null && (
-            <p data-role="hero-meta" className="text-sm text-base-content/70">
-              {item.year}
-            </p>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <DetailLink
-              href={
-                item.library_item_id ? `/media/${item.library_item_id}` : `/discover?type=${type}`
-              }
-              className="btn btn-sm btn-ghost bg-base-100/30 backdrop-blur"
-            >
-              <HeroIcon name="hero-information-circle" className="h-4 w-4" /> {t("Details")}
-            </DetailLink>
-          </div>
-        </div>
-      </article>
-    </section>
-  );
-}
-
-function Hero() {
-  const t = useT();
-  const movies = useQuery(trendingQuery("movie"));
-  const tv = useQuery(trendingQuery("tv_show"));
-  const moviesLoading = movies.isPending;
-  const tvLoading = tv.isPending;
-  const movieSlides = moviesLoading ? [] : slidesOf(movies.data);
-  const tvSlides = tvLoading ? [] : slidesOf(tv.data);
-  const movieSide = moviesLoading || movieSlides.length > 0;
-  const tvSide = tvLoading || tvSlides.length > 0;
-  if (!movieSide && !tvSide) {
-    return null;
-  }
-  const single = !(movieSide && tvSide);
-  return (
-    <div id="hero-widget" className="mb-6 grid grid-cols-1 gap-3 md:mb-8 md:gap-4 lg:grid-cols-2">
-      {movieSide && (
-        <HeroSide
-          type="movie"
-          full={single}
-          label={t("Trending movies")}
-          loading={moviesLoading}
-          slides={movieSlides}
-        />
-      )}
-      {tvSide && (
-        <HeroSide
-          type="tv_show"
-          full={single}
-          label={t("Trending TV shows")}
-          loading={tvLoading}
-          slides={tvSlides}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Provider ids of the titles the hero shows, so the rails skip them (`Hero.rail_items/2`). */
-function useHeroIds(widgets: WidgetKey[], type: "movie" | "tv_show"): Set<string> {
-  const q = useQuery({ ...trendingQuery(type), enabled: widgets.includes("hero") });
-  return widgets.includes("hero") ? new Set(slidesOf(q.data).map((i) => i.provider_id)) : new Set();
-}
-
 /**
  * `ActivityComponents.activity_card/1`. The list scrolls past about four rows, so a full
  * season airing on one day does not stretch both tiles.
@@ -1270,13 +1086,14 @@ function renderWidget(
     compact: boolean;
     heroMovies: Set<string>;
     heroTv: Set<string>;
+    titles: Titles;
     t: T;
   },
 ) {
-  const { home, role, compact, t } = ctx;
+  const { home, role, compact, t, titles } = ctx;
   switch (key) {
     case "hero":
-      return <Hero />;
+      return <Hero titles={titles} />;
     case "library_stats":
       return <LibraryStats stats={home.stats} admin={role === "admin"} />;
     case "system_health":
@@ -1308,16 +1125,15 @@ function renderWidget(
         />
       );
     case "trending_movies":
-      return <TrendingRail type="movie" hero={ctx.heroMovies} />;
+      return <TrendingRail type="movie" hero={ctx.heroMovies} titles={titles} />;
     case "trending_tv":
-      return <TrendingRail type="tv_show" hero={ctx.heroTv} />;
+      return <TrendingRail type="tv_show" hero={ctx.heroTv} titles={titles} />;
     case "episodes":
       return <Episodes home={home} />;
-    // SIMPLIFIED(page:/): plugin shelves (`Plugins.Shelves`) and the regional rail
-    // (`RegionalSources`) are not ported; the widgets stay in the catalog and render nothing.
     case "shelves":
+      return <Shelves titles={titles} />;
     case "regional":
-      return null;
+      return <Regional titles={titles} />;
   }
 }
 
@@ -1337,6 +1153,9 @@ export function HomePage() {
   const heroMovies = useHeroIds(widgets, "movie");
   const heroTv = useHeroIds(widgets, "tv_show");
   const data = home.data;
+  const flags = useShellFlags();
+  const onTaken = useShelfFeedback();
+  const titles = useTitles({ onTaken, recommend: false });
 
   const save = useMutation({
     mutationFn: async (keys: WidgetKey[]) => {
@@ -1356,8 +1175,6 @@ export function HomePage() {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
   });
 
-  // SIMPLIFIED(page:/): the banner follows the user's preferences only; Elixir also hides it when the
-  // server's ENABLE_PLAYER switch is off, which the SPA cannot read yet.
   const dismiss = useMutation({
     mutationFn: async () => {
       const { error } = await api.PATCH("/api/v1/accounts/me/preferences", {
@@ -1389,7 +1206,7 @@ export function HomePage() {
 
       <FatalAlertsCard alerts={health.alerts} now={health.now} />
 
-      {!prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
+      {flags.player_enabled && !prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
         <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
           <div className="card-body flex-col gap-4 sm:flex-row sm:items-center">
             <a
@@ -1436,6 +1253,7 @@ export function HomePage() {
                 compact: span === "half",
                 heroMovies,
                 heroTv,
+                titles,
                 t,
               })}
             </div>
@@ -1474,6 +1292,8 @@ export function HomePage() {
           </div>
         </div>
       )}
+
+      {titles.dialogs}
 
       {editing && (
         <EditHomeModal

@@ -122,6 +122,27 @@ pub struct CardigannEngineStatus {
     pub cache_bytes: u64,
 }
 
+/// `CardigannSummary`: the engine serving searches, the library trackers and
+/// the health of the enabled ones.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CardigannHealth {
+    pub engine: String,
+    pub enabled: u64,
+    pub installed: u64,
+    /// `healthy`, `unhealthy` or `unknown`, one per enabled tracker.
+    pub trackers: Vec<String>,
+}
+
+/// `CardigannSummary.rollup_status/1`: a degraded tracker answered, only
+/// slowly; one that needs a fresh login cannot search.
+pub(crate) fn tracker_rollup(health: Option<&str>) -> &'static str {
+    match health {
+        Some("healthy" | "degraded") => "healthy",
+        Some("unhealthy" | "needs_login") => "unhealthy",
+        _ => "unknown",
+    }
+}
+
 #[must_use]
 pub fn cardigann_engine_status(config: &Config, enabled: bool) -> CardigannEngineStatus {
     CardigannEngineStatus {

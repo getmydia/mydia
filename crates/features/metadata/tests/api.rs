@@ -1587,3 +1587,59 @@ async fn a_person_comes_with_the_titles_the_caller_may_see() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn regional_titles_mix_movies_and_shows_newest_first() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let hit = |id: i64, title: &str, key: &str, date: &str| json!({"id": id, "title": title, "name": title, key: date});
+    env.relay.answer(
+        "/tmdb/movies/discover",
+        json!({"page": 1, "total_pages": 1, "results": [
+            hit(11, "Harbour Lights", "release_date", "2026-12-01"),
+            hit(12, "Paper Moons", "release_date", "2026-10-01"),
+        ]}),
+    );
+    env.relay.answer(
+        "/tmdb/tv/discover",
+        json!({"page": 1, "total_pages": 1, "results": [
+            hit(11, "Lantern Row", "first_air_date", "2026-11-01"),
+        ]}),
+    );
+
+    // The movie and the show share a TMDB id and stay two titles.
+    let titles = env
+        .get(
+            "/api/v1/metadata/regional/titles?country=ca&source=service-8",
+            &who,
+        )
+        .await;
+    let names: Vec<(&str, &str)> = titles
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["title"].as_str().or(t["name"].as_str()).unwrap(),
+                t["media_type"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            ("Harbour Lights", "movie"),
+            ("Lantern Row", "tv_show"),
+            ("Paper Moons", "movie"),
+        ]
+    );
+
+    for uri in [
+        "/api/v1/metadata/regional/titles?country=ca",
+        "/api/v1/metadata/regional/titles?source=in_cinemas",
+        "/api/v1/metadata/regional/titles?country=xx&source=in_cinemas",
+    ] {
+        let (status, _) = env.call(Method::GET, uri, Some(&who), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+    }
+}

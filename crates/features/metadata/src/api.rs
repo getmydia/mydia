@@ -44,6 +44,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/genres", get(genres))
         .route("/people", get(people))
         .route("/regional/services", get(regional_services))
+        .route("/regional/titles", get(regional_titles))
         .route("/details/{ref}", get(details))
         .route("/ignores", get(list_ignores).post(add_ignore))
         .route("/ignores/{media_type}/{ref}", delete(remove_ignore))
@@ -56,6 +57,7 @@ pub(crate) fn routes() -> Router<AppState> {
         genres,
         people,
         regional_services,
+        regional_titles,
         details,
         list_ignores,
         add_ignore,
@@ -566,6 +568,67 @@ pub(crate) async fn regional_services(
     Ok(Json(
         regional_sources::available_services(&metadata, &country).await?,
     ))
+}
+
+/// Country and source query parameters.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct RegionalParams {
+    /// Home country (ISO 3166-1 alpha-2), one of the listed ones.
+    country: Option<String>,
+    /// `in_cinemas`, `coming_soon` or `service-<id>`.
+    source: Option<String>,
+}
+
+/// How many titles the Home rail of a country source takes.
+const REGIONAL_LIMIT: usize = 40;
+
+/// The newest titles of a country source, movies and shows together, for the
+/// Home rail.
+#[utoipa::path(
+    get,
+    path = "/regional/titles",
+    operation_id = "metadata_list_regional_titles",
+    tag = "metadata",
+    params(RegionalParams),
+    responses(
+        (status = 200, description = "Titles, newest first", body = Vec<DiscoverItem>),
+        (status = 401, description = "Not signed in"),
+        (status = 422, description = "No listed country or no such source"),
+        (status = 503, description = "The metadata relay failed")
+    )
+)]
+pub(crate) async fn regional_titles(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Query(params): Query<RegionalParams>,
+) -> Result<Json<Vec<DiscoverItem>>, ApiError> {
+    let (source, country) = regional_param(&DiscoverParams {
+        country: params.country,
+        source: params.source,
+        ..DiscoverParams::default()
+    })
+    .ok_or_else(|| invalid("`country` and `source` must name a country source".to_owned()))?;
+    let metadata = Metadata::from_state(&state);
+    let today = state.clock.now().date_naive();
+    let found = regional_sources::fetch_mixed(&metadata, &source, &country, None, today).await?;
+    let mut titles = Vec::new();
+    for kind in [MediaKind::Movie, MediaKind::TvShow] {
+        let of_kind = found.iter().filter(|r| r.media_type == kind).cloned();
+        titles.extend(enrich(&state, &metadata, &p, kind, of_kind.collect()).await?);
+    }
+    let position: HashMap<(MediaKind, &str), usize> = found
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, r)| ((r.media_type, r.provider_id.as_str()), i))
+        .collect();
+    titles.sort_by_key(|item| {
+        let key = (item.result.media_type, item.result.provider_id.as_str());
+        position.get(&key).copied()
+    });
+    titles.truncate(REGIONAL_LIMIT);
+    Ok(Json(titles))
 }
 
 fn invalid(message: String) -> ApiError {

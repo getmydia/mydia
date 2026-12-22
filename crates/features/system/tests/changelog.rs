@@ -356,3 +356,66 @@ async fn changelog_reads_and_updates_last_seen_version_through_hook() {
     );
     assert_eq!(hook.marked.lock().unwrap().len(), 1);
 }
+
+async fn notice_of(router: &Router) -> Value {
+    let res = router
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/system/changelog/notice")
+                .header(header::AUTHORIZATION, "Bearer user-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn changelog_notice_stays_until_the_notes_are_marked_seen() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let hook = Arc::new(FakeSeen {
+        seen: Mutex::new(Some("0.19.0".to_owned())),
+        marked: Mutex::new(Vec::new()),
+    });
+    let router = make_app_with_hook(&test_db, Some(hook.clone())).await;
+
+    // Reading the notice does not dismiss it.
+    for _ in 0..2 {
+        assert_eq!(
+            notice_of(&router).await,
+            serde_json::json!({"version": "0.20.0", "older_count": 1})
+        );
+    }
+    assert!(hook.marked.lock().unwrap().is_empty());
+
+    let res = router
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/system/changelog/seen")
+                .header(header::AUTHORIZATION, "Bearer user-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert_eq!(notice_of(&router).await, Value::Null);
+}
+
+#[tokio::test]
+async fn a_user_without_a_last_seen_version_adopts_the_newest_silently() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let hook = Arc::new(FakeSeen {
+        seen: Mutex::new(None),
+        marked: Mutex::new(Vec::new()),
+    });
+    let router = make_app_with_hook(&test_db, Some(hook.clone())).await;
+
+    assert_eq!(notice_of(&router).await, Value::Null);
+    assert_eq!(*hook.marked.lock().unwrap(), vec!["0.20.0".to_owned()]);
+}

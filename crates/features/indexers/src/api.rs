@@ -72,6 +72,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/flaresolverr/test", post(flaresolverr_test))
         .route("/cardigann/engine", get(cardigann_engine))
         .route("/cardigann/summary", get(definitions_summary))
+        .route("/cardigann/health", get(cardigann_health))
         .route("/cardigann/sync", post(sync_definitions))
         .route("/cardigann/definitions", get(list_definitions))
         .route("/cardigann/definitions/{id}", get(get_definition))
@@ -131,6 +132,7 @@ pub(crate) fn routes() -> Router<AppState> {
         flaresolverr_test,
         cardigann_engine,
         definitions_summary,
+        cardigann_health,
         sync_definitions,
         list_definitions,
         get_definition,
@@ -192,6 +194,7 @@ pub(crate) fn routes() -> Router<AppState> {
         crate::admin::FlareSolverrTestRequest,
         crate::admin::FlareSolverrTestResult,
         crate::admin::CardigannEngineStatus,
+        crate::admin::CardigannHealth,
         IndexerErrorBody
     )),
     tags((name = "indexers", description = "Indexer configuration, Cardigann definitions, tracker rules and search"))
@@ -1020,6 +1023,24 @@ pub(crate) async fn definitions_summary(
     _admin: AdminUser,
 ) -> Result<Json<Value>, ApiError> {
     Ok(Json(service(&state).definition_counts().await?))
+}
+
+/// The library trackers for the health tile, or null while Cardigann is off.
+#[utoipa::path(
+    get,
+    path = "/cardigann/health",
+    operation_id = "indexers_cardigann_health",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Library trackers and their health", body = Option<crate::admin::CardigannHealth>),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn cardigann_health(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Option<crate::admin::CardigannHealth>>, ApiError> {
+    Ok(Json(service(&state).cardigann_health().await?))
 }
 
 /// Synchronizes Cardigann definitions from GitHub.

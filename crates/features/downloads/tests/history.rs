@@ -128,6 +128,11 @@ async fn bounded_poll_falls_back_to_cached_status_and_dates_it() {
             .await
             .unwrap();
 
+        // Nothing is cached yet: the download counts, without speed or progress.
+        let summary = ctx.service.activity_summary().await.unwrap();
+        assert_eq!((summary.active, summary.speed), (1, None), "{backend:?}");
+        assert_eq!(summary.progress, None);
+
         // An unbounded read waits for the answer and caches it.
         let live = ctx
             .service
@@ -167,6 +172,14 @@ async fn bounded_poll_falls_back_to_cached_status_and_dates_it() {
             elapsed < Duration::from_millis(500),
             "{backend:?}: bounded read took {elapsed:?}"
         );
+
+        // The Home tile reads the cached answer until it is five minutes old.
+        let summary = ctx.service.activity_summary().await.unwrap();
+        assert_eq!((summary.active, summary.speed), (1, Some(0)), "{backend:?}");
+        assert!((summary.progress.unwrap() - 0.25).abs() < 0.001);
+        ctx.clock.advance(chrono::TimeDelta::seconds(301));
+        let summary = ctx.service.activity_summary().await.unwrap();
+        assert_eq!((summary.active, summary.speed), (1, None), "{backend:?}");
     }
 }
 

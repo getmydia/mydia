@@ -77,7 +77,8 @@ impl ShelfRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[schema(as = PluginShelfItemSnapshot)]
 pub struct ShelfItemRecord {
     pub id: Uuid,
     pub shelf_id: Uuid,

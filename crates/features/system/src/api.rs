@@ -19,7 +19,7 @@ use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
-use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
+use crate::changelog::{self, ChangelogEntry, ChangelogNotice, ChangelogResponse};
 use crate::errors::{
     ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
@@ -49,6 +49,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/errors/{id}/mute", post(mute_error))
         .route("/errors/{id}/unmute", post(unmute_error))
         .route("/jobs", get(list_jobs))
+        .route("/jobs/executing", get(list_executing_jobs))
         .route("/jobs/schedule", get(scheduled_jobs))
         .route("/jobs/trigger", post(trigger_job))
         .route("/jobs/{id}", get(get_job))
@@ -56,6 +57,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/jobs/{id}/cancel", post(cancel_job))
         .route("/jobs/{id}/discard", post(discard_job))
         .route("/changelog", get(list_changelog))
+        .route("/changelog/notice", get(get_changelog_notice))
+        .route("/changelog/seen", post(mark_changelog_seen))
         .route("/tools", get(tools_status))
         .route("/tools/retry", post(retry_tools))
 }
@@ -75,6 +78,7 @@ pub(crate) fn routes() -> Router<AppState> {
         unmute_error,
         delete_error,
         list_jobs,
+        list_executing_jobs,
         scheduled_jobs,
         trigger_job,
         get_job,
@@ -82,6 +86,8 @@ pub(crate) fn routes() -> Router<AppState> {
         cancel_job,
         discard_job,
         list_changelog,
+        get_changelog_notice,
+        mark_changelog_seen,
         tools_status,
         retry_tools
     ),
@@ -117,6 +123,7 @@ pub(crate) fn routes() -> Router<AppState> {
         ScheduledJobStats,
         TriggerJobRequest,
         ChangelogEntry,
+        ChangelogNotice,
         ChangelogResponse,
         ToolsStatus,
         ToolStatus
@@ -537,6 +544,28 @@ pub(crate) async fn list_jobs(
     Ok(Json(system.list_jobs(jobs.as_deref(), &filter).await?))
 }
 
+/// The running jobs alone, for the sidebar. The full list counts the whole
+/// job history, too much to ask on every job event.
+#[utoipa::path(
+    get,
+    path = "/jobs/executing",
+    operation_id = "system_list_executing_jobs",
+    tag = "system",
+    responses(
+        (status = 200, description = "Running jobs, oldest first", body = Vec<ExecutingJobView>),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_executing_jobs(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<Vec<ExecutingJobView>>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.executing_jobs(jobs.as_deref()).await?))
+}
+
 /// Returns a single background job by ID.
 #[utoipa::path(
     get,
@@ -744,6 +773,71 @@ pub(crate) async fn list_changelog(
         return Json(response);
     }
     Json(changelog::entries(params.since.as_deref()))
+}
+
+/// The unread release notes the layout announces, or `null`. A user who was
+/// never shown any adopts the newest release silently, so nobody is greeted by
+/// the whole project history.
+#[utoipa::path(
+    get,
+    path = "/changelog/notice",
+    operation_id = "system_get_changelog_notice",
+    tag = "system",
+    responses(
+        (status = 200, description = "Unread release notes, or null", body = Option<ChangelogNotice>),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn get_changelog_notice(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+) -> Json<Option<ChangelogNotice>> {
+    let Some(seen) = state.services.get::<dyn ChangelogSeen>() else {
+        return Json(None);
+    };
+    let last_seen = match seen.last_seen(principal.user_id).await {
+        Ok(version) => version,
+        Err(error) => {
+            tracing::warn!(%error, "Changelog: could not read last-seen version");
+            return Json(None);
+        }
+    };
+    if let Some(version) = last_seen {
+        return Json(changelog::notice(&version));
+    }
+    if let Some(latest) = changelog::latest()
+        && let Err(error) = seen.mark_seen(principal.user_id, latest).await
+    {
+        tracing::warn!(%error, "Changelog: could not store last-seen version");
+    }
+    Json(None)
+}
+
+/// Marks every bundled release as read, as dismissing the notice does.
+#[utoipa::path(
+    post,
+    path = "/changelog/seen",
+    operation_id = "system_mark_changelog_seen",
+    tag = "system",
+    responses(
+        (status = 204, description = "Marked as read"),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn mark_changelog_seen(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    if let Some(latest) = changelog::latest()
+        && let Some(seen) = state.services.get::<dyn ChangelogSeen>()
+    {
+        seen.mark_seen(principal.user_id, latest)
+            .await
+            .map_err(|error| {
+                ApiError::new(mydia_core::error::ErrorKind::Internal, "internal", error)
+            })?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The media tools' provisioning status (`ffmpeg`, `ffprobe`, `fpcalc`).

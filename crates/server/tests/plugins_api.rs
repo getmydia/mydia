@@ -24,7 +24,7 @@ use mydia_accounts::{Accounts, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
@@ -803,5 +803,88 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
             )
             .await;
         assert_eq!(res.status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
+async fn shelf_titles_carry_their_library_item_and_a_rating_can_be_undone() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("shelf-admin", Role::Admin).await;
+        let manifest = json!({
+            "slug": "shelf-plugin",
+            "name": "Shelf Plugin",
+            "version": "1.0.0",
+            "description": "A plugin with a shelf",
+            "author": "Mydia",
+            "capabilities": {
+                "events:subscribe": ["media_item.added"],
+                "surfaces:shelf": true,
+                "data:read": ["media_item"]
+            },
+            "shelves": [{
+                "key": "picks",
+                "title": "Picked for you",
+                "placement": "home",
+                "scope": "user",
+                "ttl_seconds": 7200,
+                "refresh_on": ["media_item.added"]
+            }]
+        });
+        let input = json!({"manifest": manifest, "wasm_base64": wasm_b64(), "approve": true});
+        let res = app
+            .call("POST", "/api/v1/plugins/sideload", Some(input), &admin)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        // The first read creates the caller's shelf; two titles are dealt to it.
+        let shelves = "/api/v1/plugins/shelves?placement=home";
+        let res = app.call("GET", shelves, None, &admin).await;
+        assert_eq!(res.body[0]["title"], json!("Picked for you"));
+        let at = "2026-01-01T00:00:00.000000Z";
+        let owned = Uuid::new_v4();
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        let item = |id: Uuid, position: i32, kind: &str, provider: &str| {
+            format!(
+                "INSERT INTO plugin_shelf_items (id, shelf_id, position, media_type, provider, \
+                 provider_id, title, inserted_at, updated_at) \
+                 SELECT '{id}', id, {position}, '{kind}', '{provider}', 77, 'Copper Tide', '{at}', '{at}' \
+                 FROM plugin_shelves"
+            )
+        };
+        execute_all(
+            &app.state.db,
+            &[
+                &format!("UPDATE plugin_shelves SET filled_at = '{at}'"),
+                &item(first, 0, "tv_show", "tvdb"),
+                &item(second, 1, "movie", "tmdb"),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, tvdb_id, tmdb_id, monitored, inserted_at, updated_at) \
+                     VALUES ('{owned}', 'tv_show', 'Copper Tide', 77, NULL, true, '{at}', '{at}')"
+                ),
+            ],
+        )
+        .await;
+        let res = app.call("GET", shelves, None, &admin).await;
+        let items = &res.body[0]["items"];
+        assert_eq!(items[0]["library_item_id"], json!(owned), "{backend:?}");
+        assert_eq!(items[0]["library_monitored"], json!(true));
+        assert_eq!(items[1]["library_item_id"], Value::Null);
+        assert_eq!(items[1]["added"], json!(false));
+
+        // What the rating answers is what undo takes back.
+        let path = format!("/api/v1/plugins/shelves/items/{second}");
+        let rating = Some(json!({"rating": "down"}));
+        let rated = app
+            .call("POST", &format!("{path}/rate"), rating, &admin)
+            .await;
+        assert_eq!(rated.status, StatusCode::OK, "{}", rated.body);
+        let undo = Some(rated.body);
+        let res = app
+            .call("POST", &format!("{path}/undo-rating"), undo, &admin)
+            .await;
+        assert_eq!(res.body, json!({"restored": true}), "{backend:?}");
+        let res = app.call("GET", shelves, None, &admin).await;
+        assert_eq!(res.body[0]["items"].as_array().unwrap().len(), 2);
     }
 }

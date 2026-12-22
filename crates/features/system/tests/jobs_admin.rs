@@ -144,6 +144,7 @@ async fn jobs_routes_require_admin_auth() {
 
     for (method, path) in [
         ("GET", "/api/v1/system/jobs"),
+        ("GET", "/api/v1/system/jobs/executing"),
         ("GET", "/api/v1/system/jobs/1"),
         ("POST", "/api/v1/system/jobs/1/retry"),
         ("POST", "/api/v1/system/jobs/1/cancel"),
@@ -207,6 +208,30 @@ async fn jobs_list_filters_counts_and_actions_on_both_backends() {
                     && q["count"] == 1)
         );
         assert_eq!(list["workers"].as_array().unwrap().len(), 2);
+
+        // The sidebar's list holds the running jobs only.
+        let executing = "/api/v1/system/jobs/executing";
+        let (st, running) = call_json(&router, "GET", executing, Some("admin-token")).await;
+        assert_eq!((st, running), (StatusCode::OK, json!([])), "{backend:?}");
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "UPDATE oban_jobs SET state = 'executing' WHERE id = {}",
+                j1.id
+            )],
+        )
+        .await;
+        let (_, running) = call_json(&router, "GET", executing, Some("admin-token")).await;
+        assert_eq!(running.as_array().unwrap().len(), 1);
+        assert_eq!(running[0]["worker"], "Mydia.Jobs.EventCleanup");
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "UPDATE oban_jobs SET state = 'available' WHERE id = {}",
+                j1.id
+            )],
+        )
+        .await;
 
         // Filter by worker and state.
         let (st, filtered) = call_json(

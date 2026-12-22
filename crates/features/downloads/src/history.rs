@@ -832,7 +832,7 @@ impl Downloads {
         results
     }
 
-    fn cached_client_statuses(&self, client_name: &str) -> Option<CachedClientStatuses> {
+    pub(crate) fn cached_client_statuses(&self, client_name: &str) -> Option<CachedClientStatuses> {
         self.status_cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

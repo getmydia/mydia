@@ -11,6 +11,7 @@
 )]
 
 mod activity;
+mod activity_summary;
 mod api;
 pub mod blacklist;
 pub mod built_in;

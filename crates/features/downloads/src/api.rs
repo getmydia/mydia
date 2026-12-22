@@ -19,6 +19,7 @@ use serde_json::json;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::activity_summary::ActivitySummary;
 use crate::error::DownloadsError;
 use crate::history::ListDownloads;
 use crate::model::{
@@ -33,6 +34,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_downloads))
         .route("/history", get(list_history))
+        .route("/activity", get(activity_summary))
         .route("/clear-completed", post(clear_completed))
         .route("/removed-clients/clear", post(clear_removed_client))
         .route("/{id}", get(show_download).delete(dismiss_download))
@@ -105,6 +107,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         test_client,
         refresh_clients,
         list_downloads,
+        activity_summary,
         list_history,
         show_download,
         pause_download,
@@ -151,6 +154,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         ClientConfigInput,
         HealthResult,
         DownloadListResponse,
+        ActivitySummary,
         DownloadResponse,
         DownloadView,
         RemoveDownloadRequest,
@@ -834,6 +838,24 @@ pub(crate) async fn list_downloads(
     Query(params): Query<DownloadListParams>,
 ) -> Result<Json<DownloadListResponse>, ApiError> {
     list_views(&state, &principal, &download_params(&params)?).await
+}
+
+/// What is downloading now, from the clients' last cached answers.
+#[utoipa::path(
+    get,
+    path = "/activity",
+    operation_id = "downloads_get_activity",
+    tag = "downloads",
+    responses(
+        (status = 200, description = "Active downloads, speed and progress", body = ActivitySummary),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn activity_summary(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+) -> Result<Json<ActivitySummary>, ApiError> {
+    Ok(Json(service(&state).activity_summary().await?))
 }
 
 /// Lists download history (the same rows, filter defaults to all).

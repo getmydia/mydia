@@ -50,6 +50,38 @@ function payloadOf(e: Event): unknown {
   }
 }
 
+/** The least time between two refetches the events of one topic cause. */
+const COALESCE_MS = 1000;
+
+/**
+ * Refetches a topic's queries at once, then at most once per `COALESCE_MS` while its events keep
+ * coming: a scan or a job queue publishes many a second, and a refetch per event would pile up.
+ */
+function coalesced(refetch: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let again = false;
+  const run = () => {
+    refetch();
+    again = false;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (again) {
+        run();
+      }
+    }, COALESCE_MS);
+  };
+  return {
+    trigger: () => {
+      if (timer === undefined) {
+        run();
+      } else {
+        again = true;
+      }
+    },
+    stop: () => clearTimeout(timer),
+  };
+}
+
 /** Opens the stream; returns a function that closes it. */
 export function startLiveEvents(queryClient: QueryClient): () => void {
   if (typeof EventSource === "undefined") {
@@ -57,15 +89,20 @@ export function startLiveEvents(queryClient: QueryClient): () => void {
   }
   const source = new EventSource("/api/v1/events");
   const attached = new Set<string>();
+  const stops: (() => void)[] = [];
   const attach = (topic: string) => {
     if (attached.has(topic)) {
       return;
     }
     attached.add(topic);
-    source.addEventListener(topic, (e) => {
+    const { trigger, stop } = coalesced(() => {
       for (const queryKey of registry.get(topic) ?? []) {
         void queryClient.invalidateQueries({ queryKey });
       }
+    });
+    stops.push(stop);
+    source.addEventListener(topic, (e) => {
+      trigger();
       const fns = subscribers.get(topic);
       if (fns?.size) {
         const payload = payloadOf(e);
@@ -87,6 +124,9 @@ export function startLiveEvents(queryClient: QueryClient): () => void {
   source.addEventListener("resync", () => void queryClient.invalidateQueries());
   return () => {
     onRegister.delete(attach);
+    for (const stop of stops) {
+      stop();
+    }
     source.close();
   };
 }

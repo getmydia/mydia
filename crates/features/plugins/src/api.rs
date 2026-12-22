@@ -11,14 +11,18 @@
     reason = "the `utoipa::path` expansion qualifies query/path types"
 )]
 
+use std::collections::HashSet;
+
 use axum::extract::{Path, Query, State};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use mydia_accounts::Accounts;
+use mydia_core::auth::Principal;
 use mydia_http::auth::{AdminUser, CurrentUser};
 use mydia_http::{ApiError, AppState};
 use mydia_jobs::Jobs;
+use mydia_library::Library;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::{OpenApi, ToSchema};
@@ -30,6 +34,7 @@ use crate::connections;
 use crate::device_flow::{self, Codes, DeviceFlowOptions, PollResult};
 use crate::error::PluginError;
 use crate::frame_token;
+use crate::hooks::ProviderKey;
 use crate::index;
 use crate::instances::{self, InstanceChanges, InstanceRecord, RemoteAccount};
 use crate::journal;
@@ -479,10 +484,16 @@ pub struct PluginShelfItemView {
     pub title: String,
     pub year: Option<i32>,
     pub poster_path: Option<String>,
+    /// The user added this title from the shelf.
+    pub added: bool,
+    /// The library item with this provider id and type, if any.
+    pub library_item_id: Option<Uuid>,
+    /// Whether that library item is monitored.
+    pub library_monitored: Option<bool>,
 }
 
-impl From<&ShelfItemRecord> for PluginShelfItemView {
-    fn from(item: &ShelfItemRecord) -> Self {
+impl PluginShelfItemView {
+    fn new(item: &ShelfItemRecord, added: &HashSet<ProviderKey>) -> Self {
         Self {
             id: item.id.to_string(),
             position: item.position,
@@ -493,6 +504,9 @@ impl From<&ShelfItemRecord> for PluginShelfItemView {
             title: item.title.clone(),
             year: item.year,
             poster_path: item.poster_path.clone(),
+            added: added.contains(&item.provider_key()),
+            library_item_id: None,
+            library_monitored: None,
         }
     }
 }
@@ -525,7 +539,11 @@ impl From<ShelfView> for PluginShelfView {
             stale: view.stale,
             filled_at: view.shelf.filled_at,
             stale_at: view.shelf.stale_at,
-            items: view.items.iter().map(PluginShelfItemView::from).collect(),
+            items: view
+                .items
+                .iter()
+                .map(|item| PluginShelfItemView::new(item, &view.added))
+                .collect(),
             added: view
                 .added
                 .into_iter()
@@ -1869,7 +1887,45 @@ async fn list_shelves(
             let _ = shelves::request_fill(&jobs, view.shelf.id).await;
         }
     }
-    Ok(Json(views.into_iter().map(PluginShelfView::from).collect()))
+    let mut views: Vec<PluginShelfView> = views.into_iter().map(PluginShelfView::from).collect();
+    mark_owned(&state, &user, &mut views).await?;
+    Ok(Json(views))
+}
+
+/// Links each shelf title the caller has in the library to its item.
+async fn mark_owned(
+    state: &AppState,
+    user: &Principal,
+    views: &mut [PluginShelfView],
+) -> Result<(), ApiError> {
+    let library = Library::from_state(state);
+    for kind in ["movie", "tv_show"] {
+        let ids = |provider: &str| -> Vec<i64> {
+            views
+                .iter()
+                .flat_map(|view| &view.items)
+                .filter(|item| item.media_type == kind && item.provider == provider)
+                .map(|item| i64::from(item.provider_id))
+                .collect()
+        };
+        let owned = library
+            .library_status(user, kind, &ids("tmdb"), &ids("tvdb"))
+            .await?;
+        for item in views.iter_mut().flat_map(|view| &mut view.items) {
+            if item.media_type != kind {
+                continue;
+            }
+            let id = Some(i64::from(item.provider_id));
+            let held = owned.iter().find(|o| match item.provider.as_str() {
+                "tmdb" => o.tmdb_id == id,
+                "tvdb" => o.tvdb_id == id,
+                _ => false,
+            });
+            item.library_item_id = held.map(|o| o.id);
+            item.library_monitored = held.map(|o| o.monitored);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1885,14 +1941,14 @@ struct ShelfRateInput {
     tag = "plugins",
     params(("id" = String, Path, description = "Shelf item id")),
     request_body = ShelfRateInput,
-    responses((status = 200, description = "Rated item", body = PluginShelfItemView))
+    responses((status = 200, description = "The rated item, as undo takes it back", body = ShelfItemRecord))
 )]
 async fn rate_shelf_item(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(input): Json<ShelfRateInput>,
-) -> Result<Json<PluginShelfItemView>, ApiError> {
+) -> Result<Json<ShelfItemRecord>, ApiError> {
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("shelf item not found"))?;
     let item = shelves::rate_item(
         &state.db,
@@ -1902,7 +1958,7 @@ async fn rate_shelf_item(
         &input.rating,
     )
     .await?;
-    Ok(Json(PluginShelfItemView::from(&item)))
+    Ok(Json(item))
 }
 
 #[utoipa::path(
@@ -1931,7 +1987,7 @@ async fn record_shelf_added(
     operation_id = "plugins_undo_shelf_rating",
     tag = "plugins",
     params(("id" = String, Path, description = "Shelf item id")),
-    request_body = Value,
+    request_body = ShelfItemRecord,
     responses((status = 200, description = "Restored", body = Value))
 )]
 async fn undo_shelf_rating(

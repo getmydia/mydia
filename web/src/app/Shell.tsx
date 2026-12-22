@@ -7,6 +7,7 @@ import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
+import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
 import { useLiveEvents } from "./events";
 import { LoadError } from "./LoadError";
 import { useNavCounts, useShellFlags } from "./navData";
@@ -135,10 +136,6 @@ function MobileDock({ me, current }: { me: User; current: string }) {
  * The authenticated layout (Elixir `Layouts.app/1`): sidebar (a drawer below
  * `lg`), mobile header and dock, page outlet, flash toasts and the
  * live-update stream. Rendered only under `requireAuth`.
- *
- * SIMPLIFIED(shell): Elixir shows a "New in Mydia v…" banner above the page
- * while release notes are unread; reading the changelog API marks them seen,
- * so the SPA shell cannot ask without dismissing them.
  */
 export function Shell() {
   const t = useT();
@@ -150,6 +147,7 @@ export function Shell() {
   const queryClient = useQueryClient();
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const changelogNotice = useChangelogNotice(pathname);
   useLiveEvents();
 
   // Each LiveView mount reloads the navigation counts; so does each
@@ -211,6 +209,7 @@ export function Shell() {
           </header>
 
           <main className="flex-1 px-3 pt-3 sm:px-4 sm:pt-4 md:px-6 md:pt-6 lg:p-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
+            <ChangelogBanner notice={changelogNotice} />
             <Outlet />
           </main>
           <MobileDock me={me.data} current={pathname} />
@@ -222,7 +221,13 @@ export function Shell() {
             aria-label={t("Close sidebar")}
             className="drawer-overlay"
           ></label>
-          <Sidebar me={me.data} counts={counts} flags={flags} pluginPages={pluginPages} />
+          <Sidebar
+            me={me.data}
+            counts={counts}
+            flags={flags}
+            pluginPages={pluginPages}
+            unreadNotes={changelogNotice !== null}
+          />
         </div>
       </div>
 

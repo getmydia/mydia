@@ -12,14 +12,15 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_net::{Client, RawRequest};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    Set,
+    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _,
+    QueryOrder as _, QuerySelect as _, Set,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::admin::{CardigannHealth, tracker_rollup};
 use crate::cardigann;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
@@ -268,6 +269,36 @@ impl Definitions {
             "enabled": enabled,
             "disabled": total - enabled,
         }))
+    }
+
+    /// The library trackers and the health of the enabled ones.
+    pub async fn health(&self) -> Result<CardigannHealth, IndexerError> {
+        let rows: Vec<(bool, bool, Option<String>)> = cardigann_definitions::Entity::find()
+            .select_only()
+            .columns([
+                cardigann_definitions::Column::InLibrary,
+                cardigann_definitions::Column::Enabled,
+                cardigann_definitions::Column::HealthStatus,
+            ])
+            .filter(
+                Condition::any()
+                    .add(cardigann_definitions::Column::InLibrary.eq(true))
+                    .add(cardigann_definitions::Column::Enabled.eq(true)),
+            )
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        let library = || rows.iter().filter(|(in_library, ..)| *in_library);
+        Ok(CardigannHealth {
+            engine: "builtin".to_owned(),
+            enabled: library().filter(|(_, enabled, _)| *enabled).count() as u64,
+            installed: library().count() as u64,
+            trackers: rows
+                .iter()
+                .filter(|(_, enabled, _)| *enabled)
+                .map(|(_, _, health)| tracker_rollup(health.as_deref()).to_owned())
+                .collect(),
+        })
     }
 
     pub async fn add(&self, id: &str, now: DateTime<Utc>) -> Result<DefinitionView, IndexerError> {

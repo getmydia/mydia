@@ -334,6 +334,19 @@ impl System {
         })
     }
 
+    /// The running jobs, oldest attempt first.
+    pub async fn executing_jobs(
+        &self,
+        provided_jobs: Option<&Jobs>,
+    ) -> Result<Vec<ExecutingJobView>, SystemError> {
+        let rows = self
+            .jobs_handle(provided_jobs)
+            .executing()
+            .await
+            .map_err(map_jobs_err)?;
+        Ok(rows.into_iter().map(ExecutingJobView::from).collect())
+    }
+
     /// Every crontab entry with its latest run and stats.
     #[allow(
         clippy::cast_precision_loss,
