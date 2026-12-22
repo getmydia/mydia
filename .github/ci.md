@@ -740,7 +740,7 @@ fetch on each run. The steps are `flutter pub get --enforce-lockfile`,
 
 ### ci-player.yml: what Nix does not cover
 
-`ci-player.yml` keeps the Windows and macOS build legs and the Flatpak jobs
+`ci-player.yml` keeps the Windows build and the Flatpak jobs
 (`Flatpak / Validate metadata`, `Flatpak / Build`). None of them is a
 required context, so it carries a workflow-level `paths:` filter on push and
 pull_request (player/, native/, the GraphQL schema, `rust-toolchain.toml`
@@ -754,9 +754,15 @@ the account has few macOS slots, three Mac jobs of 15 to 25 minutes each
 went out per player push, and they held account-wide slots the required
 checks needed. A new long job does not go on every push.
 
+No macOS runner starts on a push or a pull request. `Build / macOS` was the
+last one, and it was removed because GitHub is short on them. The macOS app
+builds in the release (`player-macos.yml`) and, for a branch, through
+`player-ondemand.yml` with `build_macos`. A change that breaks only the macOS
+build surfaces there, so dispatch one before merging a risky native change.
+
 `Test / macOS native` (`test-macos-native`) runs `macos/RunnerTests` through
-`xcodebuild test` on the Debug app, on the same `xcode-27` image as the macOS
-build leg. It covers the window plugin's native tests (media_kit_hdr's surface
+`xcodebuild test` on the Debug app, on the same `xcode-27` image as the
+release build. It covers the window plugin's native tests (media_kit_hdr's surface
 plugin is tested in its own repository). It does not
 play video: the hosted runner's only GPU is Apple's paravirtual one, where
 gpu-next segfaults in MoltenVK and the texture path traps in media_kit_video's
@@ -853,7 +859,7 @@ and cold about 20, so the cure was to get the big entries out of the budget:
   `cache: true`; the release builds set it up once, in
   `.github/actions/player-flutter-prep`). Once the Docker blobs were gone, `ci-player.yml` took their
   place: about 2 GB per platform per player PR. The SDK download costs about a
-  minute. Pub caches are small and stay on the Windows and macOS legs; the
+  minute. Pub caches are small and stay on the Windows and macOS jobs; the
   Linux, web and Android player builds keep none (the Nix checks read pub
   packages from the `player-pub-cache` derivation, and `Build / Android`
   fetches on each run).
