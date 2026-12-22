@@ -406,7 +406,7 @@ approve the plugin in the admin UI (or with `mydia-cli plugin install`) first;
 these variables only fill in its settings.
 
 ```bash
-PLUGIN_0_SLUG=assistant-openai
+PLUGIN_0_SLUG=assistant
 PLUGIN_0_SETTINGS='{"base_url":"http://ollama.lan:11434/v1","model":"llama3.1"}'
 ```
 

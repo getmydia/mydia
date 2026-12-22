@@ -140,7 +140,7 @@ updates:
       - /plugins/plex
       - /plugins/simkl_sync
       - /plugins/webhook_notifier
-      - /plugins-extra/assistant_openai
+      - /plugins-extra/assistant
     multi-ecosystem-group: rust
     patterns: ["*"]
     ignore:

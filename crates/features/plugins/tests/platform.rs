@@ -28,7 +28,7 @@ use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::{Clock as _, FixedClock};
 use mydia_db::Db;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::DbUuid;
 use mydia_events::{Audience, Event, EventBus};
 use mydia_plugins::Activation;
@@ -2422,6 +2422,65 @@ async fn account_links_and_connections_store_encrypted_credentials() {
                 .map(|(k, _)| k.as_str())
                 .collect::<Vec<_>>(),
             vec!["other"]
+        );
+    }
+}
+
+#[tokio::test]
+async fn settings_declared_for_a_renamed_plugin_never_reach_another_one() {
+    for backend in backends() {
+        let settings = json!({"url": "https://declared.example.net"}).to_string();
+        let f = fixture_env(
+            backend,
+            None,
+            &[
+                ("PLUGIN_0_SLUG", "assistant-openai"),
+                ("PLUGIN_0_SETTINGS", settings.as_str()),
+            ],
+        )
+        .await;
+        let manifest = basic_manifest(
+            "assistant",
+            json!({
+                "capabilities": {
+                    "events:subscribe": ["media_item.added"],
+                    "net:http": ["api.example.com"]
+                },
+                "settings_schema": [
+                    {"key": "url", "type": "url", "label": "URL", "grants_host": true}
+                ]
+            }),
+        );
+        let declared = json!("https://declared.example.net");
+
+        // The renamed plugin still gets settings declared for its old slug.
+        f.service
+            .install_sideload(manifest.clone(), b"fake-wasm".to_vec(), false, None)
+            .await
+            .unwrap();
+        let renamed = f.service.fetch_config("assistant").await.unwrap();
+        assert_eq!(renamed.settings.get("url"), Some(&declared));
+
+        // Left under the old slug, it keeps them, and its identity, when
+        // another plugin is installed as `assistant`.
+        execute_all(
+            f.db.db(),
+            &["UPDATE plugin_configs SET slug = 'assistant-openai' WHERE slug = 'assistant'"],
+        )
+        .await;
+        f.service
+            .install_sideload(manifest, b"fake-wasm".to_vec(), false, None)
+            .await
+            .unwrap();
+        f.service.sync_declarations().await.unwrap();
+        let other = f.service.fetch_config("assistant").await.unwrap();
+        assert_eq!(other.settings.get("url"), None);
+        assert!(f.service.declared_setting_keys(&other).await.is_empty());
+        let kept = f.service.fetch_config("assistant-openai").await.unwrap();
+        assert_eq!(kept.settings.get("url"), Some(&declared));
+        assert_eq!(
+            f.service.descriptor_from_config(&kept).unwrap().slug,
+            "assistant-openai"
         );
     }
 }
