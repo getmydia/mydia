@@ -18,6 +18,7 @@ cleanup() {
     docker logs "$name" 2>&1 | tail -n 80 >&2 || true
   fi
   docker rm -f -v "$name" >/dev/null 2>&1 || true
+  rm -f "${jar:-}"
   exit "$status"
 }
 trap cleanup EXIT
@@ -48,7 +49,15 @@ check() {
   shift
   if "$@"; then echo "ok   $label"; else echo "FAIL $label" >&2; return 1; fi
 }
-page_has() { curl -sfkL "$1" | grep -q "$2"; }
+jar="$(mktemp)"
+# Ask as a browser does: the server sends its pages only to a client that
+# accepts HTML.
+page_has() { curl -sfkL -b "$jar" -H 'Accept: text/html' "$1" | grep -q "$2"; }
+sign_in() {
+  curl -sf -o /dev/null -c "$jar" -H "Origin: $http" \
+    -d "user[username]=smoke" -d "user[password]=smoke-password-123" "$http/auth/local/login" &&
+    grep -q mydia_session "$jar"
+}
 in_container() { docker exec "$name" "$@" >/dev/null; }
 
 docker start "$name" >/dev/null
@@ -59,10 +68,11 @@ if curl -sf "$http/assets/placeholder.js" -o /dev/null; then
   echo "FAIL the image embeds the placeholder SPA" >&2
   exit 1
 fi
-check "the web player is served" page_has "$http/player/" 'flutter_bootstrap.js'
 check "the CLI creates a user" in_container mydia-cli user add smoke@test.local smoke --password=smoke-password-123 --role=admin
-for tool in ffmpeg ffprobe; do check "$tool runs" in_container su-exec mydia "$tool" -version; done
-for tool in rqbit fpcalc sqlite3; do check "$tool runs" in_container su-exec mydia "$tool" --version; done
+check "that user can sign in" sign_in
+check "the web player is served" page_has "$http/player/" 'flutter_bootstrap.js'
+for tool in ffmpeg ffprobe fpcalc; do check "$tool runs" in_container su-exec mydia "$tool" -version; done
+for tool in rqbit sqlite3; do check "$tool runs" in_container su-exec mydia "$tool" --version; done
 check "the server runs as PUID" test "$(docker exec "$name" sh -c 'stat -c %u /proc/$(pgrep -o -f "bin/mydia serve")')" = 1234
 
 docker restart "$name" >/dev/null
@@ -71,7 +81,7 @@ echo "ok   restarts on its volumes"
 
 # Whatever the server wrote must be on a volume, or an image update loses it.
 stray="$(docker diff "$name" | grep '^A' |
-  grep -vE '^A /(tmp|run|proc|dev|sys)(/|$)|^A /etc/(timezone|passwd-|group-|shadow-|\.pwd\.lock|subuid|subgid)|^A /(config|data|media)$' || true)"
+  grep -vE '^A /(tmp|run|proc|dev|sys)(/|$)|^A /etc/(timezone|localtime|passwd-|group-|shadow-|\.pwd\.lock|subuid|subgid)|^A /home/mydia(/\.cache(/mesa_shader_cache.*)?)?$|^A /(config|data|media)$' || true)"
 if [ -n "$stray" ]; then
   echo "FAIL files written outside the volumes:" >&2
   echo "$stray" >&2
