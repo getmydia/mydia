@@ -119,7 +119,7 @@ evidence = [
     "mydia-settings::integration::library_paths::delete_cascades_files_and_nulls_items",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "SPA page over `/api/v1/settings/library-paths` and `/api/v1/library` maintenance triggers: library CRUD/test/default flags, env read-only handling, the maintenance menu (reorganize, reclassify, bulk rename, sidecar cleanup) and Export (JSON/CSV/files CSV through `GET /api/v1/library/export`); component tests in web/src/features/settings/LibraryPathsPage.test.tsx. SIMPLIFIED: the maintenance menu enqueues each action immediately without Elixir's preview/progress modal and job spinner (the API only enqueues); S3 path reachability is not checked and `s3://` path changes are not file-sampled (local validation samples 10 files). An env-controlled change is refused with the generic \"Invalid setting value\", as in Elixir."
+notes = "SPA page over `/api/v1/settings/library-paths` and `/api/v1/library` maintenance triggers: library CRUD/test/default flags, env read-only handling, the maintenance menu (reorganize, reclassify, bulk rename, sidecar cleanup) and Export (JSON/CSV/files CSV through `GET /api/v1/library/export`); component tests in web/src/features/settings/LibraryPathsPage.test.tsx. Reorganize and reclassify confirm first, rename and sidecar cleanup open their preview (the `/paths/{id}/*/preview` routes), and the menu shows a spinner, progress and the completion message from the `library.*` events. S3 path reachability is not checked and `s3://` path changes are not file-sampled (local validation samples 10 files). An env-controlled change is refused with the generic \"Invalid setting value\", as in Elixir."
 
 [[entry]]
 id = "page:/admin/settings"

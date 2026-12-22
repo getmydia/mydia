@@ -13,7 +13,7 @@
     reason = "the `utoipa::path` expansion qualifies the `params` type"
 )]
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -48,6 +48,9 @@ use crate::listing::{
     Quality, ShowStatus, SortKey, Status,
 };
 use crate::maintenance::ReclassifySummary;
+use crate::maintenance::organizer::OrganizeOpts;
+use crate::maintenance::renamer::{self, ConflictReason, RenameError, RenamePreview};
+use crate::maintenance::sidecars::{self, SidecarError};
 use crate::{Library, LibraryError};
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -78,8 +81,18 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/upgrades/health", get(upgrade_health))
         .route("/scan", post(trigger_scan))
         .route("/paths/{id}/reorganize", post(reorganize_path))
+        .route("/paths/{id}/reorganize/preview", get(preview_reorganize))
         .route("/paths/{id}/rename", post(rename_path))
-        .route("/paths/{id}/sidecar-cleanup", post(sidecar_cleanup_path))
+        .route("/paths/{id}/rename/preview", get(preview_rename))
+        .route(
+            "/paths/{id}/sidecar-cleanup",
+            // The confirmed preview comes back as a list of paths.
+            post(sidecar_cleanup_path).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
+        .route(
+            "/paths/{id}/sidecar-cleanup/preview",
+            get(preview_sidecar_cleanup),
+        )
         .route("/paths/{id}/reclassify", post(reclassify_path))
         .merge(crate::duplicates::api::routes())
 }
@@ -124,8 +137,11 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         upgrade_health,
         trigger_scan,
         reorganize_path,
+        preview_reorganize,
         rename_path,
+        preview_rename,
         sidecar_cleanup_path,
+        preview_sidecar_cleanup,
         reclassify_path
     ),
     components(schemas(
@@ -1108,6 +1124,206 @@ pub(crate) async fn trigger_scan(
     ))
 }
 
+/// What `reorganize` would do (`FileOrganizer.reorganize_library/2` with
+/// `dry_run: true`).
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryReorganizePreview)]
+pub(crate) struct ReorganizePreview {
+    total: usize,
+    moved: usize,
+    skipped: usize,
+    errors: usize,
+}
+
+/// What `rename` would do (`BulkRename.preview/1`).
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryRenamePreview)]
+pub(crate) struct BulkRenamePreview {
+    total: usize,
+    /// Files whose name differs from the template, conflicts included.
+    changed: usize,
+    unchanged: usize,
+    conflicts: Vec<RenameConflict>,
+    /// The first files that would be renamed.
+    sample: Vec<RenameSample>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryRenameConflict)]
+pub(crate) struct RenameConflict {
+    file_id: Uuid,
+    current_filename: String,
+    /// `target_exists` or `duplicate_target`.
+    reason: &'static str,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryRenameSample)]
+pub(crate) struct RenameSample {
+    file_id: Uuid,
+    current_filename: String,
+    proposed_filename: String,
+}
+
+/// The orphaned sidecars of a library (`SidecarCleanup.preview/1`).
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibrarySidecarPreview)]
+pub(crate) struct SidecarPreview {
+    count: usize,
+    bytes: u64,
+    /// The trash directory the files would move to.
+    destination: String,
+    folders: Vec<SidecarFolder>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibrarySidecarFolder)]
+pub(crate) struct SidecarFolder {
+    path: String,
+    /// Absolute paths, to send back to `sidecar-cleanup`.
+    files: Vec<String>,
+}
+
+/// The preview errors the page has its own text for.
+fn preview_failure(reason: &dyn std::fmt::Display) -> ApiError {
+    match reason.to_string().as_str() {
+        "library_unavailable" => ApiError::new(
+            ErrorKind::Invalid,
+            "library_unavailable",
+            "The library is unavailable. Check that its storage is reachable.",
+        ),
+        "s3_unsupported" => ApiError::new(
+            ErrorKind::Invalid,
+            "s3_unsupported",
+            "Cleaning up sidecars is not supported for S3 libraries.",
+        ),
+        other => ApiError::new(ErrorKind::Internal, "internal_error", other),
+    }
+}
+
+/// Counts what a reorganization would move, touching nothing. Admin only.
+#[utoipa::path(
+    get,
+    path = "/paths/{id}/reorganize/preview",
+    operation_id = "library_preview_path_reorganize",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 200, body = ReorganizePreview),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found")
+    )
+)]
+pub(crate) async fn preview_reorganize(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<ReorganizePreview>, ApiError> {
+    let lib = library(&state);
+    let lp = require_library_path(&lib, &id).await?;
+    let opts = OrganizeOpts {
+        dry_run: true,
+        ..OrganizeOpts::default()
+    };
+    let summary = lib.reorganize_library(&lp, opts).await?;
+    Ok(Json(ReorganizePreview {
+        total: summary.total,
+        moved: summary.moved,
+        skipped: summary.skipped,
+        errors: summary.errors,
+    }))
+}
+
+/// Lists what renaming the whole library would do. Admin only.
+#[utoipa::path(
+    get,
+    path = "/paths/{id}/rename/preview",
+    operation_id = "library_preview_path_rename",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 200, body = BulkRenamePreview),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found"),
+        (status = 422, description = "The library is unavailable")
+    )
+)]
+pub(crate) async fn preview_rename(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<BulkRenamePreview>, ApiError> {
+    let lib = library(&state);
+    let lp = require_library_path(&lib, &id).await?;
+    let preview = renamer::preview_bulk_rename(&lib, &lp)
+        .await
+        .map_err(|e: RenameError| preview_failure(&e))?;
+    let conflicts = preview
+        .conflicts
+        .into_iter()
+        .map(|(p, reason)| RenameConflict {
+            file_id: p.file_id,
+            current_filename: p.current_filename,
+            reason: match reason {
+                ConflictReason::TargetExists => "target_exists",
+                ConflictReason::DuplicateTarget => "duplicate_target",
+            },
+        })
+        .collect();
+    let sample = preview
+        .sample
+        .into_iter()
+        .map(|p: RenamePreview| RenameSample {
+            file_id: p.file_id,
+            current_filename: p.current_filename,
+            proposed_filename: p.proposed_filename,
+        })
+        .collect();
+    Ok(Json(BulkRenamePreview {
+        total: preview.total,
+        changed: preview.changed,
+        unchanged: preview.unchanged,
+        conflicts,
+        sample,
+    }))
+}
+
+/// Lists the sidecars whose video is gone. Admin only.
+#[utoipa::path(
+    get,
+    path = "/paths/{id}/sidecar-cleanup/preview",
+    operation_id = "library_preview_path_sidecars",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 200, body = SidecarPreview),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found"),
+        (status = 422, description = "S3 or unavailable library")
+    )
+)]
+pub(crate) async fn preview_sidecar_cleanup(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<SidecarPreview>, ApiError> {
+    let lib = library(&state);
+    let lp = require_library_path(&lib, &id).await?;
+    let preview = sidecars::preview_orphans(&lib, &lp)
+        .await
+        .map_err(|e: SidecarError| preview_failure(&e))?;
+    Ok(Json(SidecarPreview {
+        count: preview.count,
+        bytes: preview.bytes,
+        destination: preview.destination,
+        folders: preview
+            .folders
+            .into_iter()
+            .map(|(path, files)| SidecarFolder { path, files })
+            .collect(),
+    }))
+}
+
 /// Enqueues `Mydia.Jobs.LibraryReorganize` for one library path. Admin only.
 #[utoipa::path(
     post,
@@ -1203,9 +1419,9 @@ pub(crate) async fn sidecar_cleanup_path(
     let paths = if let Some(paths) = body.and_then(|Json(b)| b.paths) {
         paths
     } else {
-        let preview = crate::maintenance::sidecars::preview_orphans(&lib, &lp)
+        let preview = sidecars::preview_orphans(&lib, &lp)
             .await
-            .map_err(|e| LibraryError::Invalid(e.to_string()))?;
+            .map_err(|e| preview_failure(&e))?;
         preview.folders.into_iter().flat_map(|(_, ps)| ps).collect()
     };
     let inserted = jobs

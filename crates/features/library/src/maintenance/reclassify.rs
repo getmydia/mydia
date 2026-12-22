@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::duplicates::by_chunks;
 use crate::edits::ItemUpdated;
 use crate::entities::{media_files, media_items};
 use crate::{Library, LibraryError};
@@ -42,6 +43,9 @@ pub struct MediaReclassifyCompleted {
     pub updated: usize,
     pub skipped: usize,
     pub unchanged: usize,
+    /// Why the run failed, so a page waiting for it can stop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 impl Event for MediaReclassifyCompleted {
@@ -139,11 +143,13 @@ pub async fn reclassify_media_items(
     if ids.is_empty() {
         return Ok(ReclassifySummary::default());
     }
-    let db_ids: Vec<DbUuid> = ids.iter().copied().map(DbUuid).collect();
-    let items = media_items::Entity::find()
-        .filter(media_items::Column::Id.is_in(db_ids))
-        .all(lib.db.conn())
-        .await?;
+    let conn = lib.db.conn();
+    let items = by_chunks(ids, |chunk| {
+        media_items::Entity::find()
+            .filter(media_items::Column::Id.is_in(chunk))
+            .all(conn)
+    })
+    .await?;
 
     let mut summary = ReclassifySummary {
         total: items.len(),
@@ -253,34 +259,36 @@ impl Worker for MediaReclassifyWorker {
         self.events.publish(MediaReclassifyStarted {
             library_path_id: args.library_path_id.clone(),
         });
-        let lp_exists = match &self.lib.paths {
-            Some(dir) => dir
-                .get(&args.library_path_id)
-                .await
-                .ok()
-                .flatten()
-                .is_some(),
-            None => false,
+        let (summary, error) = match self.execute(&args.library_path_id, lp_uuid).await {
+            Ok(summary) => (summary, None),
+            Err(reason) => (ReclassifySummary::default(), Some(reason)),
         };
-        if !lp_exists {
-            return Outcome::Error("library_path_not_found".to_owned());
-        }
-        let media_ids = match list_media_ids_in_library_path(&self.lib, lp_uuid).await {
-            Ok(ids) => ids,
-            Err(e) => return Outcome::Error(e.to_string()),
+        self.events.publish(MediaReclassifyCompleted {
+            library_path_id: args.library_path_id,
+            total: summary.total,
+            updated: summary.updated,
+            skipped: summary.skipped,
+            unchanged: summary.unchanged,
+            error: error.clone(),
+        });
+        error.map_or(Outcome::Ok, Outcome::Error)
+    }
+}
+
+impl MediaReclassifyWorker {
+    async fn execute(&self, id: &str, lp_id: Uuid) -> Result<ReclassifySummary, String> {
+        let lp = match &self.lib.paths {
+            Some(dir) => dir.get(id).await.ok().flatten(),
+            None => None,
         };
-        match reclassify_media_items(&self.lib, &media_ids, false).await {
-            Ok(summary) => {
-                self.events.publish(MediaReclassifyCompleted {
-                    library_path_id: args.library_path_id,
-                    total: summary.total,
-                    updated: summary.updated,
-                    skipped: summary.skipped,
-                    unchanged: summary.unchanged,
-                });
-                Outcome::Ok
-            }
-            Err(e) => Outcome::Error(e.to_string()),
+        if lp.is_none() {
+            return Err("library_path_not_found".to_owned());
         }
+        let media_ids = list_media_ids_in_library_path(&self.lib, lp_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        reclassify_media_items(&self.lib, &media_ids, false)
+            .await
+            .map_err(|e| e.to_string())
     }
 }

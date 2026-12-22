@@ -88,20 +88,6 @@ pub async fn generate_rename_preview(
     mf: &media_files::Model,
     root: &str,
 ) -> Result<RenamePreview, RenameError> {
-    let rel = mf
-        .relative_path
-        .as_deref()
-        .ok_or(RenameError::FileNotFound)?;
-    let current_path = dirs::join_storage(root, rel);
-    let directory = Path::new(&current_path)
-        .parent()
-        .map_or_else(String::new, |p| p.to_string_lossy().into_owned());
-    let current_filename = Path::new(&current_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(rel)
-        .to_owned();
-
     let ep = match mf.episode_id {
         Some(eid) => episodes::Entity::find_by_id(eid)
             .one(lib.db.conn())
@@ -119,8 +105,31 @@ pub async fn generate_rename_preview(
             .map_err(|e| RenameError::Db(e.to_string()))?,
         None => None,
     };
+    preview_for(mf, root, ep.as_ref(), item.as_ref())
+}
 
-    let proposed_filename = match (ep.as_ref(), item.as_ref()) {
+/// The preview of `mf` once its episode and item are loaded.
+fn preview_for(
+    mf: &media_files::Model,
+    root: &str,
+    episode: Option<&episodes::Model>,
+    item: Option<&media_items::Model>,
+) -> Result<RenamePreview, RenameError> {
+    let rel = mf
+        .relative_path
+        .as_deref()
+        .ok_or(RenameError::FileNotFound)?;
+    let current_path = dirs::join_storage(root, rel);
+    let directory = Path::new(&current_path)
+        .parent()
+        .map_or_else(String::new, |p| p.to_string_lossy().into_owned());
+    let current_filename = Path::new(&current_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(rel)
+        .to_owned();
+
+    let proposed_filename = match (episode, item) {
         (Some(ep), Some(show)) => namer::generate_episode_filename(
             &show.title,
             show.year,
@@ -351,37 +360,26 @@ async fn plan_bulk(
         .await
         .map_err(|e| RenameError::Db(e.to_string()))?;
 
-    let ep_ids: Vec<DbUuid> = files.iter().filter_map(|f| f.episode_id).collect();
-    let mut ep_owners: HashMap<Uuid, Uuid> = HashMap::new();
-    if !ep_ids.is_empty() {
-        for ep in episodes::Entity::find()
-            .filter(episodes::Column::Id.is_in(ep_ids))
-            .all(lib.db.conn())
-            .await
-            .map_err(|e| RenameError::Db(e.to_string()))?
-        {
-            ep_owners.insert(ep.id.0, ep.media_item_id.0);
-        }
-    }
-
+    let (items, episodes) = lib
+        .load_file_owners(&files)
+        .await
+        .map_err(|e| RenameError::Db(e.to_string()))?;
     let mut by_group: BTreeMap<String, Vec<(media_files::Model, RenamePreview)>> = BTreeMap::new();
-    let mut all_previews = Vec::with_capacity(files.len());
     for file in files {
-        let key = file
+        let episode = file.episode_id.and_then(|id| episodes.get(&id.0));
+        let owner = file
             .media_item_id
-            .map(|id| id.0.to_string())
-            .or_else(|| {
-                file.episode_id
-                    .and_then(|eid| ep_owners.get(&eid.0))
-                    .map(ToString::to_string)
-            })
-            .unwrap_or_else(|| "unowned".to_owned());
-        let preview = generate_rename_preview(lib, &file, &lp.path).await?;
-        all_previews.push(preview.clone());
+            .or_else(|| episode.map(|e| e.media_item_id));
+        let item = owner.and_then(|id| items.get(&id.0));
+        let preview = preview_for(&file, &lp.path, episode, item)?;
+        let key = owner.map_or_else(|| "unowned".to_owned(), |id| id.0.to_string());
         by_group.entry(key).or_default().push((file, preview));
     }
 
     let groups: PlannedGroups = by_group.into_values().collect();
+    // Elixir lists previews and conflicts by group, then by path.
+    let all_previews: Vec<RenamePreview> =
+        groups.iter().flatten().map(|(_, p)| p.clone()).collect();
     let conflicts = find_conflicts(lib, &all_previews).await;
     Ok((groups, all_previews, conflicts))
 }
@@ -402,15 +400,10 @@ async fn find_conflicts(
             conflicts.push((p.clone(), ConflictReason::DuplicateTarget));
         } else if p.proposed_path != p.current_path {
             let exists = if is_s3_path(&p.proposed_path) {
-                storage
-                    .at(&p.proposed_path)
-                    .await
-                    .ok()
-                    .is_some_and(|_| false)
-                    || match storage.at(&p.proposed_path).await {
-                        Ok(s) => s.stat().await.is_ok(),
-                        Err(_) => false,
-                    }
+                match storage.at(&p.proposed_path).await {
+                    Ok(s) => s.stat().await.is_ok(),
+                    Err(_) => false,
+                }
             } else {
                 tokio::fs::try_exists(&p.proposed_path)
                     .await

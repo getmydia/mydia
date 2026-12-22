@@ -15,6 +15,12 @@ import {
   RowAction,
   RowActions,
 } from "../accounts/kit";
+import {
+  type MaintenanceAction,
+  MaintenanceMenu,
+  type Running,
+  useLibraryMaintenance,
+} from "./LibraryMaintenance";
 
 type Translate = ReturnType<typeof useT>;
 type LibraryPath = components["schemas"]["LibraryPath"];
@@ -155,50 +161,7 @@ export function LibraryPathsPage() {
     },
   });
 
-  const maintain = useMutation({
-    mutationFn: async ({
-      lp,
-      action,
-    }: {
-      lp: LibraryPath;
-      action: "reclassify" | "reorganize" | "rename" | "sidecars";
-    }) => {
-      const params = idParam(lp.id);
-      const result =
-        action === "reclassify"
-          ? await api.POST("/api/v1/library/paths/{id}/reclassify", params)
-          : action === "reorganize"
-            ? await api.POST("/api/v1/library/paths/{id}/reorganize", params)
-            : action === "rename"
-              ? await api.POST("/api/v1/library/paths/{id}/rename", params)
-              : await api.POST("/api/v1/library/paths/{id}/sidecar-cleanup", params);
-      check(result.response.ok, result.error);
-    },
-    onSuccess: (_, { action }) =>
-      setFlash({
-        kind: "info",
-        text:
-          action === "reclassify"
-            ? t("Media reclassification started...")
-            : action === "reorganize"
-              ? t("Library reorganization started...")
-              : action === "rename"
-                ? t("Library rename started...")
-                : t("Sidecar cleanup started..."),
-      }),
-    onError: (_, { action }) =>
-      setFlash({
-        kind: "error",
-        text:
-          action === "reclassify"
-            ? t("Failed to start reclassification")
-            : action === "rename"
-              ? t("Failed to start rename")
-              : action === "sidecars"
-                ? t("Failed to start cleanup")
-                : t("An error occurred"),
-      }),
-  });
+  const maintenance = useLibraryMaintenance(setFlash);
 
   return (
     <AdminPage
@@ -271,7 +234,8 @@ export function LibraryPathsPage() {
               lp={lp}
               onEdit={() => setEditing(lp)}
               onDelete={() => setDeleting(lp)}
-              onMaintain={(action) => maintain.mutate({ lp, action })}
+              running={maintenance.running[lp.id]}
+              onRun={(action) => maintenance.run(lp, action)}
             />
           ))}
         </AdminList>
@@ -288,6 +252,7 @@ export function LibraryPathsPage() {
           }}
         />
       )}
+      {maintenance.modal}
       {deleting && (
         <Modal
           id="library-path-delete"
@@ -328,12 +293,14 @@ function LibraryPathRow({
   lp,
   onEdit,
   onDelete,
-  onMaintain,
+  running,
+  onRun,
 }: {
   lp: LibraryPath;
   onEdit: () => void;
   onDelete: () => void;
-  onMaintain: (action: "reclassify" | "reorganize" | "rename" | "sidecars") => void;
+  running: Running | undefined;
+  onRun: (action: MaintenanceAction) => void;
 }) {
   const t = useT();
   const prefs = useTimePrefs();
@@ -373,7 +340,7 @@ function LibraryPathRow({
       }
       actions={
         <div className="flex items-center gap-2 ml-auto sm:ml-2">
-          <MaintenanceMenu lp={lp} onMaintain={onMaintain} />
+          <MaintenanceMenu lp={lp} running={running} onRun={onRun} />
           <RowActions>
             <RowAction
               id={`edit-library-path-${lp.id}`}
@@ -400,83 +367,6 @@ function LibraryPathRow({
         </div>
       }
     />
-  );
-}
-
-// SIMPLIFIED(settings): Elixir previews a reorganize or rename in a modal before it runs and shows a
-// spinner while the job runs (`MaintenanceModals`, PubSub progress). The API only enqueues, so each
-// action here enqueues straight away and the row shows no progress. A full port needs preview
-// endpoints for reorganize, bulk rename and sidecar cleanup plus job progress events.
-function MaintenanceMenu({
-  lp,
-  onMaintain,
-}: {
-  lp: LibraryPath;
-  onMaintain: (action: "reclassify" | "reorganize" | "rename" | "sidecars") => void;
-}) {
-  const t = useT();
-  const run = (action: "reclassify" | "reorganize" | "rename" | "sidecars") => () => {
-    (document.activeElement as HTMLElement | null)?.blur();
-    onMaintain(action);
-  };
-  return (
-    <div className="dropdown dropdown-end">
-      {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
-      <div tabIndex={0} role="button" className="btn btn-sm btn-ghost gap-1">
-        <HeroIcon name="cog-6-tooth" className="w-4 h-4" />
-        <span className="hidden sm:inline">{t("Actions")}</span>
-        <HeroIcon name="chevron-down" className="w-3 h-3" />
-      </div>
-      <ul
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: mirrors Elixir markup (UI parity)
-        tabIndex={0}
-        className="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-56"
-      >
-        <li>
-          <button type="button" onClick={run("reclassify")}>
-            <HeroIcon name="tag" className="w-4 h-4" /> {t("Re-classify All")}
-          </button>
-        </li>
-        {lp.auto_organize ? (
-          <>
-            <li className="menu-title pt-2">
-              <span>{t("File Organization")}</span>
-            </li>
-            <li>
-              <button type="button" onClick={run("reorganize")}>
-                <HeroIcon name="folder-arrow-down" className="w-4 h-4" /> {t("Reorganize Files")}
-              </button>
-            </li>
-          </>
-        ) : (
-          <>
-            <li className="menu-title pt-2">
-              <span className="text-base-content/50">{t("File Organization")}</span>
-            </li>
-            <li className="disabled">
-              <span className="text-base-content/40 text-xs">
-                {t("Enable auto-organize to move files")}
-              </span>
-            </li>
-          </>
-        )}
-        <li className="menu-title pt-2">
-          <span>{t("Maintenance")}</span>
-        </li>
-        <li>
-          <button type="button" id={`rename-files-${lp.id}`} onClick={run("rename")}>
-            <HeroIcon name="pencil-square" className="w-4 h-4" /> {t("Rename files")}
-          </button>
-        </li>
-        {!lp.path.startsWith("s3://") && (
-          <li>
-            <button type="button" id={`cleanup-sidecars-${lp.id}`} onClick={run("sidecars")}>
-              <HeroIcon name="trash" className="w-4 h-4" /> {t("Clean up orphaned sidecars")}
-            </button>
-          </li>
-        )}
-      </ul>
-    </div>
   );
 }
 

@@ -76,9 +76,10 @@ pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use items::poster_url;
 pub use library_path_sync::RelativePathStats;
 pub use library_status::LibraryStatus;
+pub use mydia_config::GeneratedMediaBase;
 pub use nfo::{NfoEpisode, NfoFile, NfoLibraryPath, NfoMediaItem};
 pub use pages::{LibraryItemPageRow, MediaItemPageRow};
-pub use service::{GeneratedMediaBase, Library, LibraryError};
+pub use service::{Library, LibraryError};
 pub use trending::TrendingError;
 pub use trickplay::{FileTitle, GeneratedMediaUpdate, Trickplay};
 

@@ -2715,16 +2715,18 @@ evidence = [
     "mydia-library::integration::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
     "mydia-subtitles::integration::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. Sidecars use the same longest-prefix ownership rule as `LibraryMove`, and their `subtitles.file_path` rows are repointed through `SubtitleTracks::repoint_paths`."
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename` and planned by `GET .../rename/preview`. Sidecars use the same longest-prefix ownership rule as `LibraryMove`, and their `subtitles.file_path` rows are repointed through `SubtitleTracks::repoint_paths`."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryReorganize"
 status = "ported"
 evidence = [
     "mydia-library::integration::maintenance::library_reorganize_moves_category_paths_and_prunes_empty_dirs",
+    "mydia-library::integration::maintenance::library_reorganize_never_replaces_another_file",
+    "mydia-library::integration::maintenance::failed_reorganize_and_reclassify_report_completion",
     "mydia-library::integration::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
 ]
-notes = "Queue media, max_attempts 1; reorganizes files by category paths (stored `library_paths.category_paths` through `LibraryPathDirectory::category_paths`), prunes empty dirs, emits `library.reorganize_*`, triggered by `POST /api/v1/library/paths/{id}/reorganize`."
+notes = "Queue media, max_attempts 1; reorganizes files by category paths (stored `library_paths.category_paths` through `LibraryPathDirectory::category_paths`), prunes empty dirs, emits `library.reorganize_*`, triggered by `POST /api/v1/library/paths/{id}/reorganize` and planned by `GET .../reorganize/preview`. Deviations: a destination another file already occupies, on disk or earlier in the same run, is refused and counted as an error (Elixir replaces that file), and trashed rows are left out."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryScanScheduler"
@@ -2833,7 +2835,7 @@ evidence = [
     "mydia-subtitles::integration::sidecars::sidecar_cleanup_excludes_tracked_subtitles",
     "mydia-subtitles::integration::sidecars::hooks_track_and_repoint_rows_and_sidecar_moves_repoint_them",
 ]
-notes = "Queue media, max_attempts 1, unique on `library_path_id`; previews/moves orphaned sidecars to timestamped trash containers with denylist/symlink/busy guards, triggered by `POST /api/v1/library/paths/{id}/sidecar-cleanup`. Tracked subtitle rows are excluded through `SubtitleTracks::tracked_paths`."
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; previews/moves orphaned sidecars to timestamped trash containers with denylist/symlink/busy guards, triggered by `POST /api/v1/library/paths/{id}/sidecar-cleanup` and planned by `GET .../sidecar-cleanup/preview`. Tracked subtitle rows are excluded through `SubtitleTracks::tracked_paths`."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashAction"

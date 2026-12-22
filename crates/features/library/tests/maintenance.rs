@@ -39,8 +39,8 @@ use mydia_library::maintenance::move_item;
 use mydia_library::maintenance::sidecars;
 use mydia_library::maintenance::{
     LIBRARY_MOVE, LIBRARY_RENAME, LIBRARY_REORGANIZE, LibraryRenameCompleted, LibraryRenameStarted,
-    LibraryReorganizeCompleted, LibraryReorganizeStarted, SIDECAR_CLEANUP, SidecarCleanupCompleted,
-    SidecarCleanupStarted,
+    LibraryReorganizeCompleted, LibraryReorganizeStarted, MEDIA_RECLASSIFY,
+    MediaReclassifyCompleted, SIDECAR_CLEANUP, SidecarCleanupCompleted, SidecarCleanupStarted,
 };
 use mydia_library::{Library, LibraryFeature};
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, IntoActiveModel as _, Set};
@@ -534,6 +534,15 @@ async fn library_reorganize_moves_category_paths_and_prunes_empty_dirs() {
         let mut started_rx = state.events.subscribe::<LibraryReorganizeStarted>();
         let mut completed_rx = state.events.subscribe::<LibraryReorganizeCompleted>();
 
+        let app = LibraryFeature.routes().with_state(state);
+        let (status, plan) = get_json(&app, &format!("/paths/{lp_id}/reorganize/preview")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            plan,
+            json!({ "total": 1, "moved": 1, "skipped": 0, "errors": 0 })
+        );
+        assert!(root.join(old_rel).exists(), "a preview moves nothing");
+
         jobs.insert(LIBRARY_REORGANIZE.new_job(json!({ "library_path_id": lp_id.to_string() })))
             .await
             .unwrap();
@@ -558,6 +567,195 @@ async fn library_reorganize_moves_category_paths_and_prunes_empty_dirs() {
         let completed = drain_rx(&mut completed_rx);
         assert_eq!(completed.len(), 1);
         assert_eq!(completed[0].moved, 1);
+    }
+}
+
+async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .uri(uri)
+        .header(header::AUTHORIZATION, "Bearer admin")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(request).await.unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+/// Two files with one destination, and a stranger already there: nothing is
+/// overwritten, in the plan or in the run.
+#[tokio::test]
+async fn library_reorganize_never_replaces_another_file() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("library");
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        for (title, rels) in [
+            ("Quiet Harbor", vec!["a/q.mkv", "b/q.mkv"]),
+            ("Tin Lantern", vec!["c/t.mkv"]),
+        ] {
+            let item_id = Uuid::new_v4();
+            Fixture::new(tdb.db())
+                .insert_movie(Item::new(title).id(item_id).year(2001).library(lp_id))
+                .await;
+            for rel in rels {
+                std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+                std::fs::write(root.join(rel), rel).unwrap();
+                insert_movie_file_with_rel(tdb.db(), item_id, lp_id, rel, None, None, None).await;
+            }
+        }
+        let stranger = root.join("Tin Lantern (2001)/t.mkv");
+        std::fs::create_dir_all(stranger.parent().unwrap()).unwrap();
+        std::fs::write(&stranger, "stranger").unwrap();
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![TestPaths::lp(
+            lp_id,
+            root.to_str().unwrap(),
+            false,
+            true,
+        )]));
+        let (state, jobs, engine) = make_state(&tdb, None, paths).await;
+        let mut completed_rx = state.events.subscribe::<LibraryReorganizeCompleted>();
+        let app = LibraryFeature.routes().with_state(state);
+        let (_, plan) = get_json(&app, &format!("/paths/{lp_id}/reorganize/preview")).await;
+        assert_eq!(
+            plan,
+            json!({ "total": 3, "moved": 1, "skipped": 0, "errors": 2 })
+        );
+
+        jobs.insert(LIBRARY_REORGANIZE.new_job(json!({ "library_path_id": lp_id.to_string() })))
+            .await
+            .unwrap();
+        engine.drain("media").await.unwrap();
+        let completed = drain_rx(&mut completed_rx);
+        assert_eq!((completed[0].moved, completed[0].errors), (1, 2));
+        assert_eq!(std::fs::read_to_string(&stranger).unwrap(), "stranger");
+        assert_eq!(
+            std::fs::read_to_string(root.join("c/t.mkv")).unwrap(),
+            "c/t.mkv"
+        );
+        let left = ["a/q.mkv", "b/q.mkv"]
+            .iter()
+            .filter(|rel| root.join(rel).exists())
+            .count();
+        assert_eq!(left, 1, "one file moved, the other stayed");
+    }
+}
+
+/// A run that cannot start still ends, so the page's spinner does too.
+#[tokio::test]
+async fn failed_reorganize_and_reclassify_report_completion() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(Vec::new()));
+        let (state, jobs, engine) = make_state(&tdb, None, paths).await;
+        let mut reorganized = state.events.subscribe::<LibraryReorganizeCompleted>();
+        let mut reclassified = state.events.subscribe::<MediaReclassifyCompleted>();
+        let args = json!({ "library_path_id": Uuid::new_v4().to_string() });
+        jobs.insert(LIBRARY_REORGANIZE.new_job(args.clone()))
+            .await
+            .unwrap();
+        jobs.insert(MEDIA_RECLASSIFY.new_job(args)).await.unwrap();
+        engine.drain("media").await.unwrap();
+        assert_eq!(
+            drain_rx(&mut reorganized)[0].error.as_deref(),
+            Some("library_unavailable")
+        );
+        assert_eq!(
+            drain_rx(&mut reclassified)[0].error.as_deref(),
+            Some("library_path_not_found")
+        );
+    }
+}
+
+/// `BulkRename.preview/1` and `SidecarCleanup.preview/1` over the API.
+#[tokio::test]
+async fn rename_and_sidecar_previews_list_the_work_and_change_nothing() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("library");
+        let trash = tmp.path().join("trash");
+        let lp_id = Uuid::new_v4();
+        let gone = Uuid::new_v4();
+        let s3 = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(
+                Item::new("Quiet Harbor")
+                    .id(item_id)
+                    .year(2001)
+                    .library(lp_id),
+            )
+            .await;
+        for rel in ["one/raw.mkv", "two/x.mkv", "two/y.mkv"] {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(root.join(rel), b"v").unwrap();
+            insert_movie_file_with_rel(tdb.db(), item_id, lp_id, rel, None, None, None).await;
+        }
+        std::fs::create_dir_all(root.join("one")).unwrap();
+        std::fs::write(root.join("one/lost.nfo"), b"12345").unwrap();
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![
+            TestPaths::lp(lp_id, root.to_str().unwrap(), true, true),
+            TestPaths::lp(gone, tmp.path().join("gone").to_str().unwrap(), true, true),
+            TestPaths::lp(s3, "s3://bucket/media", true, true),
+        ]));
+        let (state, _, _) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+        let app = LibraryFeature.routes().with_state(state);
+
+        let (status, plan) = get_json(&app, &format!("/paths/{lp_id}/rename/preview")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (plan["total"].as_u64(), plan["changed"].as_u64()),
+            (Some(3), Some(3))
+        );
+        let conflicts: Vec<_> = plan["conflicts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| (c["current_filename"].as_str(), c["reason"].as_str()))
+            .collect();
+        assert_eq!(
+            conflicts,
+            [
+                (Some("x.mkv"), Some("duplicate_target")),
+                (Some("y.mkv"), Some("duplicate_target"))
+            ]
+        );
+        assert_eq!(plan["sample"].as_array().unwrap().len(), 1);
+        assert_eq!(plan["sample"][0]["current_filename"], "raw.mkv");
+        assert!(root.join("one/raw.mkv").exists());
+
+        let (status, plan) =
+            get_json(&app, &format!("/paths/{lp_id}/sidecar-cleanup/preview")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (plan["count"].as_u64(), plan["bytes"].as_u64()),
+            (Some(1), Some(5))
+        );
+        let folder = &plan["folders"][0];
+        assert!(folder["path"].as_str().unwrap().ends_with("/one"));
+        assert!(
+            folder["files"][0]
+                .as_str()
+                .unwrap()
+                .ends_with("/one/lost.nfo")
+        );
+        assert!(root.join("one/lost.nfo").exists());
+
+        for (id, action, code) in [
+            (gone, "rename", "library_unavailable"),
+            (gone, "sidecar-cleanup", "library_unavailable"),
+            (s3, "sidecar-cleanup", "s3_unsupported"),
+        ] {
+            let (status, body) = get_json(&app, &format!("/paths/{id}/{action}/preview")).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            assert!(body.to_string().contains(code), "{body}");
+        }
     }
 }
 

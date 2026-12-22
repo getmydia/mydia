@@ -301,17 +301,6 @@ static POSTER_NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\A[0-9a-f-]+-[0-9a-f]{8}\.(jpg|png|webp)\z").expect("static pattern")
 });
 
-/// The generated-media base (`GeneratedMedia.base_path/0`): release builds
-/// use Elixir's production value, `/data/generated`; debug builds Elixir's
-/// development default, `priv/generated`.
-pub fn generated_media_base() -> PathBuf {
-    if cfg!(debug_assertions) {
-        PathBuf::from("priv/generated")
-    } else {
-        PathBuf::from("/data/generated")
-    }
-}
-
 impl Library {
     /// The file `r` names, as `p` may play it: a file by id (not in the
     /// trash), or the best version file of a movie or an episode

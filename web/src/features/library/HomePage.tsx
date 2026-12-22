@@ -478,13 +478,11 @@ function SystemHealth({ compact }: { compact: boolean }) {
   const duplicates = useQuery({
     queryKey: ["library", "home", "duplicates"],
     queryFn: async () => {
-      const { data, error, response } = await api.POST("/api/v1/library/duplicates/plan", {
-        body: { keepers: {} },
-      });
-      if (!response.ok || error || !data) {
-        throw new Error("could not plan duplicates", { cause: error });
+      const { data, error } = await api.GET("/api/v1/library/duplicates/count");
+      if (error || !data) {
+        throw new Error("could not count duplicates", { cause: error });
       }
-      return data.decisions.length;
+      return data.count;
     },
     refetchInterval: HEALTH_REFRESH_MS,
     retry: false,

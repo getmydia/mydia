@@ -19,7 +19,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::move_item::{self, SourceRecord, StepOutcome};
-use super::organizer::OrganizeOpts;
+use super::organizer::{OrganizeAction, OrganizeOpts, ReorganizeSummary};
 use super::renamer::{self, RenameError};
 use super::sidecars::{self, SidecarError};
 use crate::Library;
@@ -139,6 +139,9 @@ pub struct LibraryReorganizeCompleted {
     pub moved: usize,
     pub skipped: usize,
     pub errors: usize,
+    /// Why the run failed, so a page waiting for it can stop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 impl Event for LibraryReorganizeCompleted {
@@ -526,32 +529,45 @@ impl Worker for LibraryReorganizeWorker {
             library_path_id: lp_id.clone(),
         });
 
-        let lp = match &self.lib.paths {
-            Some(paths) => match paths.get(&lp_id).await {
-                Ok(Some(lp)) => lp,
-                Ok(None) => return Outcome::Error("library_unavailable".to_owned()),
-                Err(e) => return Outcome::Error(e),
-            },
-            None => return Outcome::Error("library_unavailable".to_owned()),
+        let (summary, error) = match self.execute(&lp_id).await {
+            Ok(summary) => (summary, None),
+            Err(reason) => (ReorganizeSummary::default(), Some(reason)),
         };
+        self.events.publish(LibraryReorganizeCompleted {
+            library_path_id: lp_id,
+            total: summary.total,
+            moved: summary.moved,
+            skipped: summary.skipped,
+            errors: summary.errors,
+            error: error.clone(),
+        });
+        error.map_or(Outcome::Ok, Outcome::Error)
+    }
+}
 
-        match self
+impl LibraryReorganizeWorker {
+    async fn execute(&self, lp_id: &str) -> Result<ReorganizeSummary, String> {
+        let lp = match &self.lib.paths {
+            Some(paths) => paths.get(lp_id).await?,
+            None => None,
+        }
+        .ok_or_else(|| "library_unavailable".to_owned())?;
+        let summary = self
             .lib
             .reorganize_library(&lp, OrganizeOpts::default())
             .await
-        {
-            Ok(summary) => {
-                self.events.publish(LibraryReorganizeCompleted {
-                    library_path_id: lp_id,
-                    total: summary.total,
-                    moved: summary.moved,
-                    skipped: summary.skipped,
-                    errors: summary.errors,
-                });
-                Outcome::Ok
+            .map_err(|e| e.to_string())?;
+        for detail in &summary.details {
+            if detail.action == OrganizeAction::Error {
+                tracing::warn!(
+                    source = detail.source,
+                    destination = detail.destination,
+                    reason = detail.reason,
+                    "Reorganize left a file in place"
+                );
             }
-            Err(e) => Outcome::Error(e.to_string()),
         }
+        Ok(summary)
     }
 }
 

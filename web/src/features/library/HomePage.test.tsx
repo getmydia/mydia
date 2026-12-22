@@ -199,3 +199,15 @@ test("home_guest_quick_actions_route_to_discover_and_my_requests", async () => {
   );
   expect(document.getElementById("qa-my-requests")).toHaveAttribute("href", "/requests");
 });
+
+test("home_duplicates_tile_reads_the_count_and_never_the_plan", async () => {
+  const calls = stubApi({
+    ...home({ home_widgets: ["system_health"] }),
+    "GET /api/v1/library/duplicates/count": { body: { count: 3 } },
+  });
+  renderApp("/");
+  await waitFor(() =>
+    expect(document.getElementById("health-tile-duplicates")).toHaveTextContent("3 to review"),
+  );
+  expect(calls.some((c) => c.path.includes("/duplicates/plan"))).toBe(false);
+});

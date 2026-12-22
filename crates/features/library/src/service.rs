@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use mydia_config::{Config, ConfigHandle};
+use mydia_config::{Config, ConfigHandle, GeneratedMediaBase, generated_media_base};
 use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::DbUuid;
@@ -15,7 +15,7 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect 
 use uuid::Uuid;
 
 use crate::entities::media_files;
-use crate::files::{PlayableFile, generated_media_base};
+use crate::files::PlayableFile;
 use crate::hooks::{
     AddPreferences, DownloadActivity, DownloadImporter, EpisodeKeeps, FavoriteState,
     LibraryPathDirectory, MediaNfoWriter, MediaServerNotifier, MetadataLookup, RequestAutoApprover,
@@ -103,12 +103,6 @@ impl Classify for LibraryError {
         }
     }
 }
-
-/// A generated-media base registered in `Services`, which
-/// [`Library::from_state`] uses instead of [`generated_media_base`] (tests
-/// point it at a temporary directory).
-#[derive(Debug, Clone)]
-pub struct GeneratedMediaBase(pub PathBuf);
 
 /// The library service. Cheap to clone; handlers build it per request.
 #[derive(Clone)]

@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use axum::extract::State;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use mydia_http::auth::{AdminUser, AtLeast};
 use mydia_http::{ApiError, AppState};
@@ -24,6 +24,7 @@ use crate::trash::retention_days;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/duplicates/count", get(count))
         .route("/duplicates/plan", post(plan))
         .route("/duplicates/execute", post(execute))
         .route("/duplicates/undo", post(undo))
@@ -38,6 +39,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        count,
         plan,
         execute,
         undo,
@@ -46,6 +48,7 @@ pub(crate) fn routes() -> Router<AppState> {
         send_misfiled_to_review
     ),
     components(schemas(
+        DuplicatesCount,
         PlanRequest,
         DuplicatesPlan,
         DuplicateDecision,
@@ -226,6 +229,32 @@ fn refusal_view(g: &Group, r: &Refusal, suspects: Vec<Uuid>) -> DuplicateRefusal
         files: g.files.iter().map(Into::into).collect(),
         suspects,
     }
+}
+
+/// How many items the plan would offer for pruning.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct DuplicatesCount {
+    count: usize,
+}
+
+/// The number of eligible groups, without building the whole plan.
+#[utoipa::path(
+    get,
+    path = "/duplicates/count",
+    operation_id = "library_count_duplicates",
+    tag = "library",
+    responses(
+        (status = 200, description = "The count", body = DuplicatesCount),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn count(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<DuplicatesCount>, ApiError> {
+    let count = Duplicates::from_state(&state).count().await?;
+    Ok(Json(DuplicatesCount { count }))
 }
 
 /// The plan: eligible groups with their keeper and losers, refused groups

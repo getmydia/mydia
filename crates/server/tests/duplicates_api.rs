@@ -123,6 +123,13 @@ impl App {
         (status, body, cookie)
     }
 
+    /// The home tile's count, without a plan.
+    async fn count(&self, cookie: &str) -> (StatusCode, Value) {
+        let path = "/api/v1/library/duplicates/count";
+        let (status, body, _) = self.call("GET", path, None, cookie).await;
+        (status, body)
+    }
+
     async fn session(&self, username: &str, role: Role) -> String {
         let accounts = Accounts::new(
             self.state.db.clone(),
@@ -221,6 +228,8 @@ async fn duplicates_api_is_admin_only() {
             )
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{backend:?}");
+        assert_eq!(app.count("").await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(app.count(&editor).await.0, StatusCode::FORBIDDEN);
         let (status, _, _) = app
             .call(
                 "POST",
@@ -281,6 +290,11 @@ async fn duplicates_api_plans_trashes_and_undoes() {
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{backend:?} {plan}");
+        assert_eq!(plan["decisions"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            app.count(&admin).await,
+            (StatusCode::OK, json!({"count": 1}))
+        );
         assert_eq!(plan["refusals"], json!([]), "{plan}");
         assert_eq!(plan["retention_days"], 30);
         let decision = &plan["decisions"][0];
@@ -327,6 +341,7 @@ async fn duplicates_api_plans_trashes_and_undoes() {
             )
             .await;
         assert_eq!(plan["decisions"], json!([]), "one file left: {plan}");
+        assert_eq!(app.count(&admin).await.1, json!({"count": 0}));
 
         let (status, out, _) = app
             .call(

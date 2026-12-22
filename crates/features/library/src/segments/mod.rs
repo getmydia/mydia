@@ -35,7 +35,7 @@ use self::cache::Cache;
 use self::fingerprint::{Fingerprinter, FpResult, Fpcalc};
 use crate::Library;
 use crate::entities::{episodes, media_files, media_segments};
-use crate::files::{FileMeta, absolute_path, generated_media_base};
+use crate::files::{FileMeta, absolute_path};
 use crate::hooks::LibraryPathDirectory;
 use crate::storage::{is_s3_path, redact_text};
 
@@ -357,7 +357,7 @@ impl SegmentDetector {
         Self {
             cache: Cache {
                 db: db.clone(),
-                base: generated_media_base(),
+                base: mydia_config::generated_media_base(),
             },
             db,
             clock,

@@ -1,7 +1,7 @@
 //! Category-based file organization and shared file placement
 //! (`Mydia.Library.FileOrganizer`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -14,6 +14,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use super::dirs;
+use crate::duplicates::by_chunks;
 use crate::entities::{episodes, media_files, media_items};
 use crate::hooks::LibraryPathData;
 use crate::storage::{self, Storage, StorageErrorKind, is_s3_path};
@@ -382,6 +383,11 @@ async fn same_filesystem(source: &str, dest: &str) -> bool {
         .unwrap_or(false)
 }
 
+type FileOwners = (
+    HashMap<Uuid, media_items::Model>,
+    HashMap<Uuid, episodes::Model>,
+);
+
 impl Library {
     /// Reorganizes every file in `lp` according to category paths
     /// (`FileOrganizer.reorganize_library/2`).
@@ -407,8 +413,8 @@ impl Library {
             .await?;
 
         let (items_map, eps_map) = self.load_file_owners(&files).await?;
-        let storage = self.storage();
         let mut summary = ReorganizeSummary::default();
+        let mut taken = HashSet::new();
 
         for mf in files {
             let item = mf
@@ -417,10 +423,10 @@ impl Library {
                 .or_else(|| {
                     mf.episode_id
                         .and_then(|eid| eps_map.get(&eid.0))
-                        .and_then(|item_id| items_map.get(item_id))
+                        .and_then(|ep| items_map.get(&ep.media_item_id.0))
                 });
             let detail = self
-                .organize_one(&storage, &mf, item, lp, &category_paths, &opts)
+                .organize_one(&mf, item, lp, &category_paths, &opts, &mut taken)
                 .await;
             summary.total += 1;
             match detail.action {
@@ -436,44 +442,51 @@ impl Library {
         Ok(summary)
     }
 
-    async fn load_file_owners(
+    /// The items and episodes `files` belong to, by id.
+    pub(super) async fn load_file_owners(
         &self,
         files: &[media_files::Model],
-    ) -> Result<(HashMap<Uuid, media_items::Model>, HashMap<Uuid, Uuid>), LibraryError> {
-        let ep_ids: Vec<DbUuid> = files.iter().filter_map(|f| f.episode_id).collect();
-        let mut eps_map: HashMap<Uuid, Uuid> = HashMap::new();
-        if !ep_ids.is_empty() {
-            for ep in episodes::Entity::find()
-                .filter(episodes::Column::Id.is_in(ep_ids))
-                .all(self.db.conn())
-                .await?
-            {
-                eps_map.insert(ep.id.0, ep.media_item_id.0);
-            }
-        }
-        let mut item_ids: Vec<DbUuid> = files.iter().filter_map(|f| f.media_item_id).collect();
-        item_ids.extend(eps_map.values().copied().map(DbUuid));
-        let mut items_map: HashMap<Uuid, media_items::Model> = HashMap::new();
-        if !item_ids.is_empty() {
-            for item in media_items::Entity::find()
-                .filter(media_items::Column::Id.is_in(item_ids))
-                .all(self.db.conn())
-                .await?
-            {
-                items_map.insert(item.id.0, item);
-            }
-        }
-        Ok((items_map, eps_map))
+    ) -> Result<FileOwners, LibraryError> {
+        let conn = self.db.conn();
+        let episode_ids: BTreeSet<Uuid> = files
+            .iter()
+            .filter_map(|f| f.episode_id.map(|id| id.0))
+            .collect();
+        let episodes: HashMap<Uuid, episodes::Model> =
+            by_chunks(&episode_ids.into_iter().collect::<Vec<_>>(), |chunk| {
+                episodes::Entity::find()
+                    .filter(episodes::Column::Id.is_in(chunk))
+                    .all(conn)
+            })
+            .await?
+            .into_iter()
+            .map(|e| (e.id.0, e))
+            .collect();
+        let item_ids: BTreeSet<Uuid> = files
+            .iter()
+            .filter_map(|f| f.media_item_id.map(|id| id.0))
+            .chain(episodes.values().map(|e| e.media_item_id.0))
+            .collect();
+        let items = by_chunks(&item_ids.into_iter().collect::<Vec<_>>(), |chunk| {
+            media_items::Entity::find()
+                .filter(media_items::Column::Id.is_in(chunk))
+                .all(conn)
+        })
+        .await?
+        .into_iter()
+        .map(|i| (i.id.0, i))
+        .collect();
+        Ok((items, episodes))
     }
 
     async fn organize_one(
         &self,
-        storage: &Storage,
         mf: &media_files::Model,
         item: Option<&media_items::Model>,
         lp: &LibraryPathData,
         category_paths: &BTreeMap<String, String>,
         opts: &OrganizeOpts,
+        taken: &mut HashSet<String>,
     ) -> OrganizeDetail {
         let Some(item) = item else {
             return error_detail(None, None, "no_media_item");
@@ -497,6 +510,11 @@ impl Library {
                 reason: Some("already in correct location".to_owned()),
             };
         }
+        // Elixir's move silently replaces another file already at the
+        // destination; that file is somebody's media, so it is refused here.
+        if !taken.insert(dest_path.clone()) || occupied(&source_path, &dest_path).await {
+            return error_detail(Some(source_path), Some(dest_path), "destination exists");
+        }
         if opts.dry_run {
             return OrganizeDetail {
                 source: Some(source_path),
@@ -505,6 +523,7 @@ impl Library {
                 reason: None,
             };
         }
+        let storage = self.storage();
         let place_opts = PlaceOpts {
             use_hardlinks: opts.use_hardlinks,
             fallback: if opts.force_move {
@@ -516,7 +535,7 @@ impl Library {
             confine_to: Some(&lp.path),
             expected_size: None,
         };
-        let placed = match place_file(storage, &source_path, &dest_path, place_opts).await {
+        let placed = match place_file(&storage, &source_path, &dest_path, place_opts).await {
             Ok(p) => p,
             Err(e) => {
                 return error_detail(
@@ -557,6 +576,16 @@ impl Library {
             reason: None,
         }
     }
+}
+
+/// Whether another local file already sits at `dest`. S3 destinations are
+/// refused by [`place_file`] itself.
+async fn occupied(source: &str, dest: &str) -> bool {
+    !is_s3_path(dest)
+        && tokio::fs::symlink_metadata(mydia_core::paths::to_native(dest))
+            .await
+            .is_ok()
+        && !same_file(source, dest).await
 }
 
 fn error_detail(

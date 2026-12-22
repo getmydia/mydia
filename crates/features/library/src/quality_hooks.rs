@@ -17,7 +17,7 @@ use crate::duplicates::{ProfileScorer, ScoredFile};
 use crate::entities::media_items;
 
 /// `Upgrades.Comparator.score_file/3` through the quality slice's
-/// [`QualityDirectory::score_file`].
+/// comparator.
 pub(crate) struct QualityProfileScorer {
     pub(crate) directory: Arc<dyn QualityDirectory>,
 }
@@ -64,21 +64,19 @@ impl ProfileScorer for QualityProfileScorer {
             "episode" => MediaType::Episode,
             _ => MediaType::Movie,
         };
-        let mut out = Vec::with_capacity(files.len());
-        for file in files {
-            match self
-                .directory
-                .score_file(profile_id, &file_input(file), media_type)
-                .await
-            {
-                Ok(Some(result)) => out.push(Some(result.score)),
-                // `QualityDirectory::score_file` treats a missing profile row
-                // as an error; Elixir's ranker simply sees no scorable profile.
-                Ok(None) | Err(mydia_quality::QualityError::ProfileNotFound) => out.push(None),
-                Err(error) => return Err(error.to_string()),
+        // One profile read for the group; a deleted profile scores nothing.
+        let profile = match self.directory.get_profile(profile_id).await {
+            Ok(Some(profile)) => profile,
+            Ok(None) | Err(mydia_quality::QualityError::ProfileNotFound) => {
+                return Ok(vec![None; files.len()]);
             }
-        }
-        Ok(out)
+            Err(error) => return Err(error.to_string()),
+        };
+        let comparator = profile.as_comparator();
+        Ok(files
+            .iter()
+            .map(|file| mydia_quality::score_file(&file_input(file), &comparator, media_type))
+            .collect())
     }
 }
 

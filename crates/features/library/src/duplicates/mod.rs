@@ -98,7 +98,8 @@ pub struct Group {
     pub subject_type: SubjectType,
     pub subject_id: Uuid,
     pub episode: Option<episodes::Model>,
-    pub media_item: media_items::Model,
+    /// Shared by the groups of one show, so its metadata is held once.
+    pub media_item: Arc<media_items::Model>,
     pub files: Vec<GroupFile>,
 }
 
@@ -229,48 +230,28 @@ impl Duplicates {
         let mut item_ids: HashSet<Uuid> = episodes.iter().map(|e| e.media_item_id.0).collect();
         item_ids.extend(movie_ids.iter().copied());
         let item_ids: Vec<Uuid> = item_ids.into_iter().collect();
-        let items: HashMap<Uuid, media_items::Model> = by_chunks(&item_ids, |chunk| {
+        let items: HashMap<Uuid, Arc<media_items::Model>> = by_chunks(&item_ids, |chunk| {
             media_items::Entity::find()
                 .filter(media_items::Column::Id.is_in(chunk))
                 .all(conn)
         })
         .await?
         .into_iter()
-        .map(|i| (i.id.0, i))
+        .map(|i| (i.id.0, Arc::new(i)))
         .collect();
-        let mut files = by_chunks(&episode_ids, |chunk| {
-            media_files::Entity::find()
-                .filter(media_files::Column::TrashedAt.is_null())
-                .filter(media_files::Column::EpisodeId.is_in(chunk))
-                .all(conn)
-        })
-        .await?;
-        files.extend(
-            by_chunks(&movie_ids, |chunk| {
-                media_files::Entity::find()
-                    .filter(media_files::Column::TrashedAt.is_null())
-                    .filter(media_files::Column::MediaItemId.is_in(chunk))
-                    .all(conn)
-            })
-            .await?,
-        );
-        files.sort_by_key(|f| (f.inserted_at, f.id.0));
-        let roots = self.roots(&files).await?;
-        let with_root = |f: &media_files::Model| GroupFile {
-            model: f.clone(),
-            root: f.library_path_id.and_then(|l| roots.get(&l.0).cloned()),
-        };
+        let mut episode_files = self
+            .files_by(media_files::Column::EpisodeId, &episode_ids)
+            .await?;
+        let mut movie_files = self
+            .files_by(media_files::Column::MediaItemId, &movie_ids)
+            .await?;
 
         let mut episode_groups: Vec<Group> = episodes
             .into_iter()
             .filter_map(|ep| {
                 let item = items.get(&ep.media_item_id.0)?.clone();
-                let group_files: Vec<GroupFile> = files
-                    .iter()
-                    .filter(|f| f.episode_id == Some(ep.id))
-                    .map(with_root)
-                    .collect();
-                (!group_files.is_empty()).then_some(Group {
+                let group_files = episode_files.remove(&ep.id.0)?;
+                Some(Group {
                     subject_type: SubjectType::Episode,
                     subject_id: ep.id.0,
                     episode: Some(ep),
@@ -293,12 +274,8 @@ impl Duplicates {
             .iter()
             .filter_map(|id| {
                 let item = items.get(id)?.clone();
-                let group_files: Vec<GroupFile> = files
-                    .iter()
-                    .filter(|f| f.media_item_id.is_some_and(|m| m.0 == *id))
-                    .map(with_root)
-                    .collect();
-                (!group_files.is_empty()).then_some(Group {
+                let group_files = movie_files.remove(id)?;
+                Some(Group {
                     subject_type: SubjectType::Movie,
                     subject_id: *id,
                     episode: None,
@@ -328,6 +305,38 @@ impl Duplicates {
         Ok(ids.into_iter().flatten().map(|i| i.0).collect())
     }
 
+    /// `Grouping.files_for/2`: the active files of each subject, by insertion.
+    async fn files_by(
+        &self,
+        column: media_files::Column,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<GroupFile>>, LibraryError> {
+        let conn = self.lib.db.conn();
+        let mut files = by_chunks(ids, |chunk| {
+            media_files::Entity::find()
+                .filter(media_files::Column::TrashedAt.is_null())
+                .filter(column.is_in(chunk))
+                .all(conn)
+        })
+        .await?;
+        files.sort_by_key(|f| (f.inserted_at, f.id.0));
+        let roots = self.roots(&files).await?;
+        let mut by_subject: HashMap<Uuid, Vec<GroupFile>> = HashMap::new();
+        for model in files {
+            let subject = match column {
+                media_files::Column::EpisodeId => model.episode_id,
+                _ => model.media_item_id,
+            };
+            let Some(subject) = subject else { continue };
+            let root = model.library_path_id.and_then(|l| roots.get(&l.0).cloned());
+            by_subject
+                .entry(subject.0)
+                .or_default()
+                .push(GroupFile { model, root });
+        }
+        Ok(by_subject)
+    }
+
     async fn roots(
         &self,
         files: &[media_files::Model],
@@ -342,6 +351,21 @@ impl Duplicates {
             (Some(paths), false) => paths.roots(&ids).await.map_err(LibraryError::LibraryPaths),
             _ => Ok(HashMap::new()),
         }
+    }
+
+    /// How many groups [`Self::plan`] would offer for pruning (the home
+    /// page's tile), without ranking them or looking for suspects.
+    pub async fn count(&self) -> Result<usize, LibraryError> {
+        let groups = self.groups().await?;
+        // Parsing every name is CPU work: keep it off the async workers.
+        tokio::task::spawn_blocking(move || {
+            groups
+                .iter()
+                .filter(|g| eligibility::check(g).is_ok())
+                .count()
+        })
+        .await
+        .map_err(|e| LibraryError::Invalid(e.to_string()))
     }
 
     /// `Prune.plan/1`. `keepers` maps a group's subject id to the file the
