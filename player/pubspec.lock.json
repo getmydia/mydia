@@ -274,11 +274,11 @@
       "dependency": "transitive",
       "description": {
         "name": "cnativeapi",
-        "sha256": "49662734cdf3dd1707b1ee35102ac1754e0ab3d450a2d30b066730f219dacc86",
+        "sha256": "7b613385dc74dac10025854848317b8eff61b933e407d2f2dd9cad9e0a43e879",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.6.2"
+      "version": "0.6.3"
     },
     "code_assets": {
       "dependency": "transitive",
@@ -384,11 +384,11 @@
       "dependency": "direct main",
       "description": {
         "name": "cupertino_ui",
-        "sha256": "c3eaf7f5bdfee36deb0b14a4cbf7602f1b6b8d8b8576b81f38fc08c25881c94c",
+        "sha256": "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     "dart_cast": {
       "dependency": "direct main",
@@ -610,11 +610,11 @@
       "dependency": "direct main",
       "description": {
         "name": "flutter_cache_manager",
-        "sha256": "a42024cf8bbb7e1f4d2875301660f62543601a4c3b20119ea9a683e4d191d0f4",
+        "sha256": "d2be040b4d61122ad05b9d27c3f916d1e8cc9b22d04be9fcc58c52c4b80a3677",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "3.5.0"
+      "version": "3.6.0"
     },
     "flutter_driver": {
       "dependency": "transitive",
@@ -800,11 +800,11 @@
       "dependency": "direct main",
       "description": {
         "name": "go_router",
-        "sha256": "d4105f50c438c37d0d1372b1fbf1617fe9be398b559fa29d2067756ebbd42b69",
+        "sha256": "e6a22be350fee0b36b17cbb9f786fec804d314b9187149353877a575ef25ef2c",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "18.1.4"
+      "version": "18.2.1"
     },
     "google_identity_services_web": {
       "dependency": "transitive",
@@ -950,11 +950,11 @@
       "dependency": "direct main",
       "description": {
         "name": "hive_ce_flutter",
-        "sha256": "13f027a0c595ba4d1e705ae211a2d4b714ea00602227c2e6e27139b2510823e2",
+        "sha256": "4b7fa78d7895fc7e2bb6cd367230e3381defc3c14dcc3751351207a67bc74b18",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "2.6.0"
+      "version": "2.6.2"
     },
     "hive_ce_generator": {
       "dependency": "direct dev",
@@ -980,11 +980,11 @@
       "dependency": "direct main",
       "description": {
         "name": "http",
-        "sha256": "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412",
+        "sha256": "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     "http_multi_server": {
       "dependency": "transitive",
@@ -1236,11 +1236,11 @@
       "dependency": "direct main",
       "description": {
         "name": "material_ui",
-        "sha256": "222670e8b0340f8dd873b21e7a5fcc7fd1872402faa3b21848cd6d96366a3c88",
+        "sha256": "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "1.12.0"
+      "version": "1.14.0"
     },
     "media_kit": {
       "dependency": "direct main",
@@ -1347,11 +1347,11 @@
       "dependency": "direct main",
       "description": {
         "name": "mobile_scanner",
-        "sha256": "175c62fc813c2bd762757359a2088f8cbdb72020cf85d4cd27fc4d3fe59be058",
+        "sha256": "6bd92deb23694c548139892cd061c5099898dbadfc95a507f69860317a71a6c6",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "7.5.0"
+      "version": "7.5.1"
     },
     "mockito": {
       "dependency": "direct dev",
@@ -1396,21 +1396,21 @@
       "dependency": "transitive",
       "description": {
         "name": "nativeapi",
-        "sha256": "339b7a91a27ce5c33659cab92cf8e76736142985433652f91a63cc5348135bfb",
+        "sha256": "0b27c3f31b3e41ba4e2d5484df5e7c5fc53f5e4836698d2643a3e41edd851b04",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.6.2"
+      "version": "0.6.3"
     },
     "nativeapi_flutter": {
       "dependency": "transitive",
       "description": {
         "name": "nativeapi_flutter",
-        "sha256": "b0507253748ba9690a295bc162208a91d348809185409e5aee7b09e77ab5d8a3",
+        "sha256": "6d2ffc61d0ccd02dd8f569954e1558ecd3287296baa39eb599fdb287e898fa34",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.6.2"
+      "version": "0.6.3"
     },
     "nm": {
       "dependency": "transitive",
@@ -1546,11 +1546,11 @@
       "dependency": "transitive",
       "description": {
         "name": "petitparser",
-        "sha256": "2f1564aadb14215e478563b5406cb80729d022158c01dc50c96013c2f7eb4790",
+        "sha256": "e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "7.1.0"
+      "version": "7.3.0"
     },
     "platform": {
       "dependency": "transitive",
@@ -1746,11 +1746,11 @@
       "dependency": "direct main",
       "description": {
         "name": "screen_retriever",
-        "sha256": "2d6996727c1b8486cb180d6387eb314fa663530724e307746c2d6b485e75fd8a",
+        "sha256": "b95e735dfa80a8f06d0143452618acdce1204fb8629da3a88b8d3bbd74790da3",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.4.1"
+      "version": "0.4.2"
     },
     "shared_preferences": {
       "dependency": "transitive",
@@ -2132,11 +2132,11 @@
       "dependency": "direct main",
       "description": {
         "name": "uuid",
-        "sha256": "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd",
+        "sha256": "83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "4.6.0"
+      "version": "4.7.0"
     },
     "vector_math": {
       "dependency": "transitive",
@@ -2252,11 +2252,11 @@
       "dependency": "direct main",
       "description": {
         "name": "window_manager",
-        "sha256": "9504ae37e618d31524e337ad3cf9600d252acf11fffa3ddb9b0b5ced634542d9",
+        "sha256": "e4e36bbe1b57afe04220c9cfe2c92d85004a47763ae0b6695b7a93ddb055f9b6",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.7.1"
+      "version": "0.7.2"
     },
     "xdg_directories": {
       "dependency": "transitive",
@@ -2272,11 +2272,11 @@
       "dependency": "direct main",
       "description": {
         "name": "xml",
-        "sha256": "0fe8cc98946def31cbcbc8734aa4067031e6f65ea3a78a508060bfed2200bfeb",
+        "sha256": "e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "7.1.0"
+      "version": "7.2.0"
     },
     "yaml": {
       "dependency": "direct dev",
