@@ -19,6 +19,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
+use crate::item_settings::{SearchStart, TargetLibrary};
 use crate::listing::status::{self, EpisodeCounts};
 use crate::listing::{Availability, MediaKind, Status};
 use crate::{Library, LibraryError, scope};
@@ -31,8 +32,10 @@ const CREW_JOBS: &[&str] = &[
     "Executive Producer",
     "Producer",
 ];
-/// Cast and crew entries shown.
-const PEOPLE: usize = 6;
+/// Crew entries shown.
+const CREW: usize = 6;
+/// `Helpers.get_cast/2` as the page calls it.
+const CAST: usize = 8;
 
 /// A media item with what its detail page shows. Image fields are paths
 /// (TMDB paths or full URLs); the client builds the URLs.
@@ -53,8 +56,30 @@ pub struct MediaDetail {
     /// Whether the category was set by hand (automatic reclassification
     /// leaves it alone).
     pub category_override: bool,
+    /// The library chosen for future downloads; `null` picks one
+    /// automatically.
     pub library_path_id: Option<Uuid>,
+    /// Where the next download lands; `null` without a compatible library.
+    pub target_library: Option<TargetLibrary>,
     pub quality_profile_id: Option<Uuid>,
+    pub quality_profile_name: Option<String>,
+    /// The movie's own search start; `null` follows the server.
+    pub minimum_availability: Option<String>,
+    /// Movies: when automatic search may start.
+    pub search_start: Option<SearchStart>,
+    /// The audio search prefers: `original` or a language code; `null`
+    /// follows the server.
+    pub download_audio_language: Option<String>,
+    /// The server's choice, in the same form.
+    pub default_download_audio_language: String,
+    /// The original language's code, when the metadata names one.
+    pub original_language: Option<String>,
+    /// The metadata provider (`tmdb`, `tvdb`), and whether the item is kept
+    /// on it.
+    pub metadata_source: Option<String>,
+    pub metadata_source_pinned: bool,
+    /// The folder holding the item's files.
+    pub path: Option<String>,
     pub tmdb_id: Option<i32>,
     pub tvdb_id: Option<i32>,
     /// The item's `imdb_id`, else `metadata.imdb_id`.
@@ -73,7 +98,7 @@ pub struct MediaDetail {
     /// The effective poster: `poster_override`, else `metadata.poster_path`.
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
-    /// The first six cast members.
+    /// The first eight cast members.
     pub cast: Vec<CastMember>,
     /// Up to six directors, writers and producers, without duplicates.
     pub crew: Vec<CrewMember>,
@@ -128,8 +153,72 @@ pub struct MediaFileView {
     pub codec: Option<String>,
     pub hdr_format: Option<String>,
     pub audio_codec: Option<String>,
+    /// The stored audio tracks, the default first and commentary last; empty
+    /// for a file analyzed before streams were stored.
+    pub audio_tracks: Vec<AudioTrack>,
     /// Set on extras (trailers, featurettes); `null` on versions.
     pub extra_kind: Option<String>,
+    /// What marked the file as an extra (`filename`, `duration`, `manual`).
+    pub extra_source: Option<String>,
+}
+
+/// One audio stream of a file (`AudioTrackComponents.audio_tracks/1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryAudioTrack)]
+pub struct AudioTrack {
+    /// `TrueHD Atmos 7.1`; `null` when neither codec nor channels are known.
+    pub label: Option<String>,
+    pub language: Option<String>,
+    /// Codec, layout, language and title, for a tooltip.
+    pub title: String,
+    pub commentary: bool,
+}
+
+fn is_commentary(stream: &Map<String, Value>) -> bool {
+    stream.get("is_commentary").and_then(Value::as_bool) == Some(true)
+        || stream
+            .get("title")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.to_lowercase().contains("commentary"))
+}
+
+/// `AudioTrackComponents.audio_track_streams/1` over a file's metadata.
+fn audio_tracks(metadata: Option<&str>) -> Vec<AudioTrack> {
+    let meta = Meta::parse(metadata);
+    let mut streams: Vec<&Map<String, Value>> = meta
+        .list("streams")
+        .iter()
+        .filter_map(Value::as_object)
+        .filter(|s| s.get("type").and_then(Value::as_str) == Some("audio"))
+        .collect();
+    streams.sort_by_key(|s| {
+        if is_commentary(s) {
+            2
+        } else {
+            u8::from(s.get("is_default").and_then(Value::as_bool) != Some(true))
+        }
+    });
+    streams
+        .into_iter()
+        .map(|s| {
+            let text = |key: &str| string(s.get(key)).filter(|v| !v.is_empty());
+            AudioTrack {
+                label: crate::analysis::stream_info::audio_label(s),
+                language: text("language"),
+                title: [
+                    text("codec_long").or_else(|| text("codec")),
+                    text("channel_layout"),
+                    text("language"),
+                    text("title"),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · "),
+                commentary: is_commentary(s),
+            }
+        })
+        .collect()
 }
 
 /// One season of a show.
@@ -173,7 +262,9 @@ impl From<media_files::Model> for MediaFileView {
             codec: f.codec,
             hdr_format: f.hdr_format,
             audio_codec: f.audio_codec,
+            audio_tracks: audio_tracks(f.metadata.as_deref()),
             extra_kind: f.extra_kind,
+            extra_source: f.extra_source,
         }
     }
 }
@@ -246,7 +337,7 @@ fn cast(meta: &Meta) -> Vec<CastMember> {
     meta.list("cast")
         .iter()
         .filter_map(Value::as_object)
-        .take(PEOPLE)
+        .take(CAST)
         .map(|m| CastMember {
             name: string(m.get("name")).unwrap_or_default(),
             character: string(m.get("character")),
@@ -264,7 +355,7 @@ fn crew(meta: &Meta) -> Vec<CrewMember> {
         .filter_map(|m| Some((string(m.get("name"))?, string(m.get("job"))?)))
         .filter(|(_, job)| CREW_JOBS.contains(&job.as_str()))
         .filter(|member| seen.insert(member.clone()))
-        .take(PEOPLE)
+        .take(CREW)
         .map(|(name, job)| CrewMember { name, job })
         .collect()
 }
@@ -302,6 +393,16 @@ fn episode_status(
         Some(_) if in_flight => Status::Downloading,
         Some(_) => Status::Missing,
     }
+}
+
+/// A file's library and path in it.
+type FileAt = (Option<DbUuid>, Option<String>);
+
+/// The folder of a stored relative path; empty at the root.
+fn parent(path: &str) -> &str {
+    path.trim_matches('/')
+        .rsplit_once('/')
+        .map_or("", |(dir, _)| dir)
 }
 
 fn count(n: usize) -> i64 {
@@ -400,8 +501,12 @@ impl Library {
             .await?;
         let active = self.active_downloads(&[id]).await?;
 
+        let mut first_file = own
+            .first()
+            .map(|f| (f.library_path_id, f.relative_path.clone()));
         let (availability, seasons) = if is_show {
-            let (all, mon, seasons) = self.seasons(id, today, &active.episodes).await?;
+            let (all, mon, seasons, first) = self.seasons(id, today, &active.episodes).await?;
+            first_file = first_file.or(first);
             (status::for_series(all, mon, monitored).0, seasons)
         } else {
             let versions = count(own.iter().filter(|f| f.extra_kind.is_none()).count());
@@ -415,8 +520,27 @@ impl Library {
             (availability, Vec::new())
         };
 
+        let path = match first_file {
+            Some((library, Some(relative))) => {
+                self.media_folder(library, &relative, is_show).await?
+            }
+            _ => None,
+        };
+
         Ok(MediaDetail {
             id,
+            target_library: self.target_library(&item).await?,
+            quality_profile_name: self.quality_profile_name(&item).await?,
+            minimum_availability: item.minimum_availability.clone(),
+            search_start: self.search_start(&item, today),
+            download_audio_language: item.download_audio_language.clone(),
+            default_download_audio_language: self.server_language(),
+            original_language: mydia_quality::languages::canonical(
+                meta.str("original_language").as_deref(),
+            ),
+            metadata_source: item.metadata_source.clone(),
+            metadata_source_pinned: item.metadata_source_pinned,
+            path,
             kind: if is_show {
                 MediaKind::TvShow
             } else {
@@ -463,7 +587,7 @@ impl Library {
         id: Uuid,
         today: NaiveDate,
         downloading: &HashSet<Uuid>,
-    ) -> Result<(EpisodeCounts, EpisodeCounts, Vec<Season>), LibraryError> {
+    ) -> Result<(EpisodeCounts, EpisodeCounts, Vec<Season>, Option<FileAt>), LibraryError> {
         let eps = episodes::Entity::find()
             .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
             .all(self.db.conn())
@@ -482,8 +606,15 @@ impl Library {
         let mut mon = EpisodeCounts::default();
         let mut by_season: BTreeMap<i32, Vec<EpisodeDetail>> = BTreeMap::new();
         let mut sizes: BTreeMap<i32, (HashSet<Uuid>, i64)> = BTreeMap::new();
+        let mut first: Option<((i32, i32), FileAt)> = None;
         for e in eps {
             let ep_files = files.remove(&e.id.0).unwrap_or_default();
+            let at = (e.season_number, e.episode_number);
+            if let Some(f) = ep_files.first()
+                && first.as_ref().is_none_or(|(seen, _)| at < *seen)
+            {
+                first = Some((at, (f.library_path_id, f.relative_path.clone())));
+            }
             let air_date = e.air_date.map(|d| d.0);
             let has_version = ep_files.iter().any(|f| f.extra_kind.is_none());
             let expected = air_date.is_some_and(|d| d <= today) || has_version;
@@ -546,7 +677,34 @@ impl Library {
                 }
             })
             .collect();
-        Ok((all, mon, seasons))
+        Ok((all, mon, seasons, first.map(|(_, file)| file)))
+    }
+
+    /// `Helpers.get_media_path/1`: the folder of the item's first file, or
+    /// for a show the folder above its season folder.
+    async fn media_folder(
+        &self,
+        library: Option<DbUuid>,
+        relative: &str,
+        is_show: bool,
+    ) -> Result<Option<String>, LibraryError> {
+        let mut folder = parent(relative);
+        if is_show {
+            folder = parent(folder);
+        }
+        let root = match (library, &self.paths) {
+            (Some(id), Some(hook)) => hook
+                .roots(&[id.0])
+                .await
+                .map_err(LibraryError::LibraryPaths)?
+                .remove(&id.0),
+            _ => None,
+        };
+        Ok(match root {
+            Some(root) if folder.is_empty() => Some(root),
+            Some(root) => Some(format!("{}/{folder}", root.trim_end_matches('/'))),
+            None => Some(folder.to_owned()).filter(|f| !f.is_empty()),
+        })
     }
 
     async fn in_flight_episodes(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, LibraryError> {

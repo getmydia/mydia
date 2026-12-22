@@ -282,7 +282,7 @@ impl Library {
     }
 
     /// The server's `downloads.audio_language` choice (`AudioLanguagePolicy.server_language/0`).
-    fn server_language(&self) -> String {
+    pub(crate) fn server_language(&self) -> String {
         let Some(config) = self.config() else {
             return "original".to_owned();
         };

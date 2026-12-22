@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::ImportContext;
 use crate::entities::{episodes, media_files, media_items};
 use crate::hooks::LibraryPathData;
+use crate::item_settings::TargetReason;
 use crate::maintenance::namer::QualityInfo;
 use crate::{Library, LibraryError};
 
@@ -367,7 +368,7 @@ impl Library {
         }
     }
 
-    async fn path_list(&self) -> Result<Vec<LibraryPathData>, LibraryError> {
+    pub(crate) async fn path_list(&self) -> Result<Vec<LibraryPathData>, LibraryError> {
         match &self.paths {
             Some(paths) => paths.list().await.map_err(LibraryError::LibraryPaths),
             None => Ok(Vec::new()),
@@ -484,6 +485,15 @@ impl Library {
         &self,
         item: &media_items::Model,
     ) -> Result<Option<LibraryPathData>, LibraryError> {
+        Ok(self.resolve_item_library(item).await?.map(|(path, _)| path))
+    }
+
+    /// [`Library::resolve_target_library_path`] with the step that chose the
+    /// library.
+    pub(crate) async fn resolve_item_library(
+        &self,
+        item: &media_items::Model,
+    ) -> Result<Option<(LibraryPathData, TargetReason)>, LibraryError> {
         let list = self.path_list().await?;
         let (kind, allowed): (&str, &[&str]) = if item.r#type == "movie" {
             ("movies", &["movies", "mixed"])
@@ -500,22 +510,22 @@ impl Library {
             if let Some(candidate) = candidate
                 && self.acceptable_path(&candidate, allowed, true).await?
             {
-                return Ok(Some(candidate));
+                return Ok(Some((candidate, TargetReason::Explicit)));
             }
         }
         if let Some(candidate) = self.existing_files_folder(item).await?
             && self.acceptable_path(&candidate, allowed, false).await?
         {
-            return Ok(Some(candidate));
+            return Ok(Some((candidate, TargetReason::ExistingFiles)));
         }
         if let Some(candidate) = self.path_default(kind).await?
             && self.acceptable_path(&candidate, allowed, false).await?
         {
-            return Ok(Some(candidate));
+            return Ok(Some((candidate, TargetReason::TypeDefault)));
         }
         for candidate in list {
             if self.acceptable_path(&candidate, allowed, false).await? {
-                return Ok(Some(candidate));
+                return Ok(Some((candidate, TargetReason::FirstCompatible)));
             }
         }
         Ok(None)

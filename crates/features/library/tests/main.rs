@@ -71,6 +71,9 @@ mod home;
 #[path = "imports.rs"]
 mod imports;
 
+#[path = "item_settings.rs"]
+mod item_settings;
+
 #[path = "library.rs"]
 mod library;
 

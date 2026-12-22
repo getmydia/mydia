@@ -169,9 +169,9 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(toggle).toHaveText("Not Monitored");
     // Season 1 holds the next episode to play, so it is already open.
-    const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
-    await pilot.getByRole("button", { name: "Unmonitor" }).click();
-    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+    const pilot = page.locator("li[id^=episode-]").filter({ hasText: "Pilot" });
+    await pilot.getByRole("button", { name: "Stop monitoring" }).click();
+    await expect(pilot.getByRole("button", { name: "Start monitoring" })).toBeVisible();
     // The activity row is stored asynchronously: reload until the feed has it.
     await expect(async () => {
       await page.goto("/activity");
@@ -191,13 +191,13 @@ test("toggle_episode_monitoring_round_trip", async ({ page }) => {
   try {
     await page.goto(`/tv/${BREAKING_BAD}`);
     // Season 1 holds the next episode to play, so it is already open.
-    const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
-    await pilot.getByRole("button", { name: "Unmonitor" }).click();
-    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+    const pilot = page.locator("li[id^=episode-]").filter({ hasText: "Pilot" });
+    await pilot.getByRole("button", { name: "Stop monitoring" }).click();
+    await expect(pilot.getByRole("button", { name: "Start monitoring" })).toBeVisible();
     await page.reload();
-    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
-    await pilot.getByRole("button", { name: "Monitor" }).click();
-    await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();
+    await expect(pilot.getByRole("button", { name: "Start monitoring" })).toBeVisible();
+    await pilot.getByRole("button", { name: "Start monitoring" }).click();
+    await expect(pilot.getByRole("button", { name: "Stop monitoring" })).toBeVisible();
   } finally {
     await restoreBreakingBad(page.request);
   }

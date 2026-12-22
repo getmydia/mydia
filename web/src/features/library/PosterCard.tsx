@@ -146,11 +146,22 @@ export function statusLabel(t: T, s: Availability): string {
   return s.monitored ? state : t.pt("availability", "%{status} · Not monitored", { status: state });
 }
 
-export function StatusBadge({ status, size = "xs" }: { status: Availability; size?: "xs" | "sm" }) {
+export function StatusBadge({
+  status,
+  size = "xs",
+  tip,
+  className = "tooltip-right",
+}: {
+  status: Availability;
+  size?: "xs" | "sm";
+  /** The tooltip, when it says more than the label. */
+  tip?: string;
+  className?: string;
+}) {
   const t = useT();
   const label = statusLabel(t, status);
   return (
-    <span className="tooltip tooltip-right" data-tip={label}>
+    <span className={`tooltip ${className}`} data-tip={tip ?? label}>
       <span
         className={`badge badge-${size} ${statusColor(status)}`}
         role="img"

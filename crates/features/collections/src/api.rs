@@ -43,6 +43,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sections/{id}", get(section).patch(update_section))
         .route("/sections/{id}/items", get(section_items))
         .route("/for-item/{media_item_id}", get(for_item))
+        .route("/favorites/{media_item_id}/toggle", post(toggle_favorite))
         .route("/{id}", get(show).patch(update).delete(destroy))
         .route("/{id}/items", get(items).post(add_items))
         .route("/{id}/items/order", put(reorder))
@@ -80,7 +81,8 @@ pub(crate) fn routes() -> Router<AppState> {
         section,
         update_section,
         section_items,
-        for_item
+        for_item,
+        toggle_favorite
     ),
     components(schemas(
         CollectionBody,
@@ -918,6 +920,31 @@ pub(crate) async fn section_items(
             .section_listing(&p, parse_id(&id)?, q)
             .await?,
     ))
+}
+
+/// Whether an item is in the caller's favorites.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = CollectionsFavorite)]
+pub(crate) struct Favorite {
+    favorite: bool,
+}
+
+/// Adds the item to the caller's favorites, or removes it when it is there;
+/// answers the new state.
+#[utoipa::path(post, path = "/favorites/{media_item_id}/toggle", operation_id = "collections_toggle_favorite", tag = "collections",
+    params(("media_item_id" = String, Path)),
+    responses(
+        (status = 200, body = Favorite),
+        (status = 404, description = "No such item, or hidden from the caller")
+    ))]
+pub(crate) async fn toggle_favorite(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(media_item_id): Path<String>,
+) -> Result<Json<Favorite>, ApiError> {
+    let id = Uuid::parse_str(&media_item_id).map_err(|_| CollectionsError::ItemNotFound)?;
+    let favorite = service(&state).toggle_favorite(&p, id).await?;
+    Ok(Json(Favorite { favorite }))
 }
 
 /// The caller's own and shared manual collections holding the item.

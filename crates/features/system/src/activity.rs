@@ -411,6 +411,9 @@ fn local_midnight(tz: Tz, day: NaiveDate) -> DateTime<Utc> {
 pub struct ActivityQuery {
     pub category: ActivityCategory,
     pub date: DatePreset,
+    /// Only what happened to this media item (the detail page's history,
+    /// `Events.get_visible_resource_events/4`).
+    pub media_item: Option<Uuid>,
     /// Rows to skip.
     pub offset: u64,
 }
@@ -459,6 +462,11 @@ impl System {
                 find = find.filter(events::Column::Severity.eq("error"));
             }
             category => find = find.filter(events::Column::Category.eq(category.as_str())),
+        }
+        if let Some(id) = q.media_item {
+            find = find
+                .filter(events::Column::ResourceType.eq("media_item"))
+                .filter(events::Column::ResourceId.eq(DbUuid(id)));
         }
         let (since, until) = q.date.bounds(self.clock.now(), p.time_zone.as_deref());
         if let Some(since) = since {

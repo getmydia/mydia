@@ -101,7 +101,7 @@ async fn detail_groups_seasons_desc_and_episode_status() {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db();
         let fx = Fixture::new(db);
-        let cast: Vec<Value> = (0..8)
+        let cast: Vec<Value> = (0..10)
             .map(|i| json!({"name": format!("Actor {i}"), "character": "C", "profile_path": "/a.jpg", "order": i}))
             .collect();
         let show = fx
@@ -214,9 +214,9 @@ async fn detail_groups_seasons_desc_and_episode_status() {
         assert_eq!(detail.status.as_deref(), Some("Returning Series"));
         assert_eq!(detail.poster_path.as_deref(), Some("/override.jpg"));
         assert_eq!(detail.backdrop_path.as_deref(), Some("/backdrop.jpg"));
-        assert_eq!(detail.cast.len(), 6);
+        assert_eq!(detail.cast.len(), 8);
         assert_eq!(detail.cast[0].name, "Actor 0");
-        assert_eq!(detail.cast[5].name, "Actor 5");
+        assert_eq!(detail.cast[7].name, "Actor 7");
         let crew: Vec<(&str, &str)> = detail
             .crew
             .iter()

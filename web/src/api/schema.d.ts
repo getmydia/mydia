@@ -595,6 +595,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/favorites/{media_item_id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds the item to the caller's favorites, or removes it when it is there;
+         *     answers the new state.
+         */
+        post: operations["collections_toggle_favorite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/for-item/{media_item_id}": {
         parameters: {
             query?: never;
@@ -3525,7 +3545,10 @@ export interface paths {
         delete: operations["library_delete_item"];
         options?: never;
         head?: never;
-        /** Changes an item's monitoring or category in one write; returns the item. */
+        /**
+         * Changes an item's monitoring, category or download settings in one write;
+         *     returns the item.
+         */
         patch: operations["library_update_item"];
         trace?: never;
     };
@@ -3557,6 +3580,23 @@ export interface paths {
         put?: never;
         /** Rewrites every episode's monitoring from a preset (TV shows). */
         post: operations["library_apply_episode_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the detail page's pickers offer for an item. */
+        get: operations["library_get_item_options"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7215,6 +7255,10 @@ export interface components {
             /** @description `private` or `shared`. */
             visibility: string;
         };
+        /** @description Whether an item is in the caller's favorites. */
+        CollectionsFavorite: {
+            favorite: boolean;
+        };
         /** @description Per-dimension component scores returned by [`score_media_file`]. */
         ComponentScores: {
             /** Format: double */
@@ -8837,6 +8881,15 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description One audio stream of a file (`AudioTrackComponents.audio_tracks/1`). */
+        LibraryAudioTrack: {
+            commentary: boolean;
+            /** @description `TrueHD Atmos 7.1`; `null` when neither codec nor channels are known. */
+            label?: string | null;
+            language?: string | null;
+            /** @description Codec, layout, language and title, for a tooltip. */
+            title: string;
+        };
         /**
          * @description A row's availability. `monitored` is whether anything is chasing it,
          *     which for a show also needs a monitored episode (see [`for_series`]).
@@ -9064,6 +9117,12 @@ export interface components {
             profile_path?: string | null;
             /** Format: int64 */
             tmdb_person_id?: number | null;
+        };
+        /** @description An id and its label in a picker. */
+        LibraryChoice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         /** @description Movie and show counts a principal can see. */
         LibraryCounts: {
@@ -9357,6 +9416,17 @@ export interface components {
             /** Format: int64 */
             updated: number;
         };
+        /** @description What the detail page's pickers offer for an item. */
+        LibraryItemOptions: {
+            /** @description The server's `media.minimum_availability`. */
+            default_minimum_availability: string;
+            /** @description The profile an item without one follows. */
+            default_quality_profile?: string | null;
+            /** @description Monitored libraries of a fitting type. */
+            libraries: components["schemas"]["LibraryChoice"][];
+            /** @description By name. */
+            quality_profiles: components["schemas"]["LibraryChoice"][];
+        };
         /** @description Item fields to change; absent ones stay. */
         LibraryItemPatch: {
             /**
@@ -9366,8 +9436,22 @@ export interface components {
             category?: string | null;
             /** @description With `category`: lock it against automatic reclassification. Default `true`. */
             category_override?: boolean | null;
+            /** @description `original` or a language code; `null` follows the server. */
+            download_audio_language?: string | null;
+            /**
+             * Format: uuid
+             * @description The library for future downloads; `null` picks one automatically.
+             */
+            library_path_id?: string | null;
+            /** @description `announced`, `in_cinemas` or `released`; `null` follows the server. */
+            minimum_availability?: string | null;
             monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
             monitored?: boolean | null;
+            /**
+             * Format: uuid
+             * @description `null` follows the default profile.
+             */
+            quality_profile_id?: string | null;
         };
         LibraryJobEnqueued: {
             conflict: boolean;
@@ -9403,7 +9487,7 @@ export interface components {
             /** @description The listing's availability rules. */
             availability: components["schemas"]["LibraryAvailability"];
             backdrop_path?: string | null;
-            /** @description The first six cast members. */
+            /** @description The first eight cast members. */
             cast: components["schemas"]["LibraryCastMember"][];
             category?: string | null;
             /**
@@ -9414,6 +9498,13 @@ export interface components {
             content_rating?: string | null;
             /** @description Up to six directors, writers and producers, without duplicates. */
             crew: components["schemas"]["LibraryCrewMember"][];
+            /** @description The server's choice, in the same form. */
+            default_download_audio_language: string;
+            /**
+             * @description The audio search prefers: `original` or a language code; `null`
+             *     follows the server.
+             */
+            download_audio_language?: string | null;
             /** @description The item's own files (not its episodes'), trashed ones left out. */
             files: components["schemas"]["LibraryMediaFile"][];
             /** Format: date */
@@ -9426,20 +9517,37 @@ export interface components {
             imdb_id?: string | null;
             /** Format: date-time */
             inserted_at: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The library chosen for future downloads; `null` picks one
+             *     automatically.
+             */
             library_path_id?: string | null;
+            /**
+             * @description The metadata provider (`tmdb`, `tvdb`), and whether the item is kept
+             *     on it.
+             */
+            metadata_source?: string | null;
+            metadata_source_pinned: boolean;
+            /** @description The movie's own search start; `null` follows the server. */
+            minimum_availability?: string | null;
             /**
              * @description `all` or `none`: whether seasons that do not exist yet arrive
              *     monitored (TV shows).
              */
             monitor_new_seasons?: string | null;
             monitored: boolean;
+            /** @description The original language's code, when the metadata names one. */
+            original_language?: string | null;
             original_title?: string | null;
             overview?: string | null;
+            /** @description The folder holding the item's files. */
+            path?: string | null;
             /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
             poster_path?: string | null;
             /** Format: uuid */
             quality_profile_id?: string | null;
+            quality_profile_name?: string | null;
             /** Format: date */
             release_date?: string | null;
             /**
@@ -9447,10 +9555,12 @@ export interface components {
              * @description Minutes.
              */
             runtime?: number | null;
+            search_start?: null | components["schemas"]["LibrarySearchStart"];
             /** @description TV shows: seasons, newest first. Empty for movies. */
             seasons: components["schemas"]["LibrarySeason"][];
             /** @description The provider's status string (`Returning Series`, `Released`, ...). */
             status?: string | null;
+            target_library?: null | components["schemas"]["LibraryTarget"];
             title: string;
             /** Format: int32 */
             tmdb_id?: number | null;
@@ -9469,9 +9579,16 @@ export interface components {
         /** @description A media file that is not in the trash. */
         LibraryMediaFile: {
             audio_codec?: string | null;
+            /**
+             * @description The stored audio tracks, the default first and commentary last; empty
+             *     for a file analyzed before streams were stored.
+             */
+            audio_tracks: components["schemas"]["LibraryAudioTrack"][];
             codec?: string | null;
             /** @description Set on extras (trailers, featurettes); `null` on versions. */
             extra_kind?: string | null;
+            /** @description What marked the file as an extra (`filename`, `duration`, `manual`). */
+            extra_source?: string | null;
             hdr_format?: string | null;
             /** Format: uuid */
             id: string;
@@ -9741,6 +9858,21 @@ export interface components {
              */
             queued: boolean;
         };
+        /** @description When automatic search may look for a movie. */
+        LibrarySearchStart: {
+            /** @description Whether it may search today. */
+            available: boolean;
+            /**
+             * Format: date
+             * @description The day it starts; `null` when no known date decides it.
+             */
+            eligible_on?: string | null;
+            /**
+             * @description `announced`, `in_cinemas` or `released`: the movie's own choice, else
+             *     the server's.
+             */
+            level: string;
+        };
         /** @description One season of a show. */
         LibrarySeason: {
             /**
@@ -9814,6 +9946,17 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description Where an item's next download lands. */
+        LibraryTarget: {
+            name: string;
+            reason: components["schemas"]["LibraryTargetReason"];
+        };
+        /**
+         * @description Why a library was picked for an item's next download
+         *     (`TargetResolver.resolve/1`'s reason).
+         * @enum {string}
+         */
+        LibraryTargetReason: "explicit" | "existing_files" | "type_default" | "first_compatible";
         /** @description How many rows an edit wrote. */
         LibraryUpdated: {
             /** Format: int64 */
@@ -13903,6 +14046,34 @@ export interface operations {
             };
             /** @description Invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_toggle_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionsFavorite"];
+                };
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21038,7 +21209,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a valid category */
+            /** @description Not a valid category, profile, library, search start or language */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -21125,6 +21296,43 @@ export interface operations {
             };
             /** @description Not a TV show */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_item_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryItemOptions"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27636,6 +27844,8 @@ export interface operations {
                  *     the caller's time zone.
                  */
                 date?: components["schemas"]["ActivityDatePreset"];
+                /** @description Only what happened to this media item. */
+                media_item?: string;
                 /** @description Rows to skip (default 0). */
                 offset?: number;
             };

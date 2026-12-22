@@ -16,6 +16,7 @@ use mydia_http::{ApiError, AppState};
 use mydia_jobs::{Crontab, JobState, Jobs};
 use serde::Deserialize;
 use utoipa::{IntoParams, OpenApi, ToSchema};
+use uuid::Uuid;
 
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
 use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
@@ -135,6 +136,8 @@ pub(crate) struct ActivityParams {
     /// the caller's time zone.
     #[param(value_type = Option<DatePreset>)]
     date: Option<String>,
+    /// Only what happened to this media item.
+    media_item: Option<Uuid>,
     /// Rows to skip (default 0).
     offset: Option<u64>,
 }
@@ -167,6 +170,7 @@ pub(crate) async fn activity(
             .as_deref()
             .map(DatePreset::parse_or_default)
             .unwrap_or_default(),
+        media_item: params.media_item,
         // Postgres takes a signed 64-bit offset.
         offset: params.offset.unwrap_or(0).min(i64::MAX.unsigned_abs()),
     };

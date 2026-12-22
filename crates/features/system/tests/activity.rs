@@ -22,9 +22,10 @@ use mydia_system::entities::events;
 use mydia_system::{
     ActivityCategory, ActivityCreated, ActivityQuery, DatePreset, System, recorder,
 };
+use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ConnectionTrait as _, EntityTrait as _, PaginatorTrait as _, Set,
-    Statement,
+    ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait as _, EntityTrait as _,
+    PaginatorTrait as _, QueryFilter as _, Set, Statement,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -472,6 +473,43 @@ async fn activity_pagination_has_more() {
         assert!(!second.has_more);
         assert_eq!(second.items[0].id, ids[0]);
         assert_eq!(first.categories.len(), 9);
+    }
+}
+
+#[tokio::test]
+async fn activity_of_one_media_item() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db().clone();
+        let item = Uuid::new_v4();
+        let mut ids = vec![];
+        for (kind, resource) in [
+            ("media_item", item),
+            ("media_item", Uuid::new_v4()),
+            ("episode", item),
+        ] {
+            let id = Row::new("media_item.added", at(1, 0)).insert(&db).await;
+            events::Entity::update_many()
+                .col_expr(events::Column::ResourceType, Expr::value(kind))
+                .col_expr(events::Column::ResourceId, Expr::value(DbUuid(resource)))
+                .filter(events::Column::Id.eq(DbUuid(id)))
+                .exec(db.conn())
+                .await
+                .unwrap();
+            ids.push(id);
+        }
+        let page = System::new(db, Arc::new(FixedClock::new(at(9, 0))))
+            .activity(
+                &principal(Role::Admin, None),
+                ActivityQuery {
+                    media_item: Some(item),
+                    ..ActivityQuery::default()
+                },
+            )
+            .await
+            .unwrap();
+        let shown: Vec<Uuid> = page.items.iter().map(|e| e.id).collect();
+        assert_eq!(shown, vec![ids[0]], "{backend:?}");
     }
 }
 

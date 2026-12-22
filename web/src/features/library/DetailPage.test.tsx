@@ -64,11 +64,24 @@ const detail = (over: Record<string, unknown> = {}) => ({
   videos: [{ key: "abc", name: "Official Trailer", type: "Trailer", official: true }],
   files: [],
   availability: { state: "missing", monitored: true },
+  target_library: { name: "Shows", reason: "type_default" },
+  quality_profile_id: null,
+  quality_profile_name: null,
+  library_path_id: null,
+  download_audio_language: null,
+  default_download_audio_language: "original",
+  original_language: "en",
+  metadata_source: "tmdb",
+  metadata_source_pinned: false,
+  path: "/shows/Long Show",
   seasons: [season(2, 3), season(1, 120)],
   inserted_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
   ...over,
 });
+
+/** The badge under the title; the hero's Category row opens the same editor. */
+const changeCategory = () => screen.getByRole("button", { name: "Click to change category" });
 
 function routes(role: "admin" | "readonly" | "guest", item: unknown | unknown[], extra = {}) {
   return {
@@ -161,7 +174,7 @@ test("episode_toggle_and_preset_menu_call_api", async () => {
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   const row = screen.getByText("Episode 3").closest("li")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Unmonitor" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Stop monitoring" }));
   await waitFor(() =>
     expect(calls.some((c) => c.method === "PATCH" && c.path.endsWith(ep.id))).toBe(true),
   );
@@ -213,7 +226,7 @@ test("edit_controls_hidden_for_readonly", async () => {
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   expect(document.querySelector("#media-monitor-toggle")).toBeNull();
-  expect(screen.queryByRole("button", { name: /Unmonitor/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /[Mm]onitoring$|Unmonitor/ })).toBeNull();
   expect(document.getElementById("auto-search-button")).toBeNull();
   expect(document.getElementById("fix-match-button")).toBeNull();
   expect(document.getElementById("season-2-auto-search")).toBeNull();
@@ -224,7 +237,7 @@ test("edit_controls_hidden_for_readonly", async () => {
   expect(document.getElementById("season-2-subtitles")).toBeNull();
   // The category is still shown.
   const main = await screen.findByRole("main");
-  expect(within(main).getByText("TV")).toBeInTheDocument();
+  expect(within(main).getAllByText("TV")).toHaveLength(2);
 });
 
 test("readonly_sees_monitoring_menu_with_disabled_smart_space_entry", async () => {
@@ -281,7 +294,7 @@ test("category_editor_sets_and_resets", async () => {
   );
   renderApp(`/media/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   const dialog = await screen.findByRole("dialog", { name: "Change Category" });
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Select Category" }), {
     target: { value: "cartoon_series" },
@@ -292,7 +305,7 @@ test("category_editor_sets_and_resets", async () => {
     category: "cartoon_series",
     category_override: true,
   });
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   fireEvent.click(
     await within(await screen.findByRole("dialog")).findByRole("button", { name: "Reset to Auto" }),
   );
@@ -309,7 +322,7 @@ test("failed_edit_shows_elixir_message_and_can_be_dismissed", async () => {
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   fireEvent.click(document.querySelector("#media-monitor-toggle")!);
   expect(await screen.findByRole("alert")).toHaveTextContent("Failed to update monitoring");
-  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  fireEvent.click(screen.getByRole("alert"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -317,7 +330,7 @@ test("lock_category_checkbox_starts_from_the_current_override", async () => {
   stubApi(routes("admin", detail({ category_override: true })));
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   expect(screen.getByRole("checkbox", { name: /Lock category/ })).toBeChecked();
   expect((screen.getByLabelText("Select Category") as HTMLSelectElement).value).toBe("tv_show");
 });
@@ -335,7 +348,7 @@ test("category_edits_flash_success_and_failure_and_reset_reports_the_category", 
   );
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   fireEvent.click(screen.getByRole("checkbox", { name: /Lock category/ }));
   fireEvent.change(screen.getByLabelText("Select Category"), { target: { value: "anime_series" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Category" }));
@@ -347,7 +360,7 @@ test("category_edits_flash_success_and_failure_and_reset_reports_the_category", 
   );
   expect(await screen.findByText("Category updated successfully")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   fireEvent.click(screen.getByRole("button", { name: "Reset to Auto" }));
   expect(await screen.findByText("Category reset to auto-detected: TV Show")).toBeInTheDocument();
 });
@@ -363,7 +376,7 @@ test("category_save_failure_and_monitoring_flashes", async () => {
   );
   renderApp(`/tv/${SHOW}`);
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
-  fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
+  fireEvent.click(changeCategory());
   fireEvent.change(screen.getByLabelText("Select Category"), { target: { value: "tv_show" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Category" }));
   expect(await screen.findByText("Failed to update category")).toBeInTheDocument();
@@ -389,7 +402,9 @@ const mediaFile = (id: string, over: Record<string, unknown> = {}) => ({
   codec: "h264",
   hdr_format: null,
   audio_codec: "aac",
+  audio_tracks: [],
   extra_kind: null,
+  extra_source: null,
   ...over,
 });
 
@@ -1509,4 +1524,159 @@ test("fix_match_adopt_conflict_flashes_the_server_message", async () => {
     'Other Show is already in your library. Use "Not this show" on the files to move them there.',
   );
   expect(screen.queryByRole("dialog", { name: "Fix match" })).toBeNull();
+});
+
+const movieDetail = (over: Record<string, unknown> = {}) =>
+  detail({
+    type: "movie",
+    title: "Paper Harbor",
+    category: "movie",
+    seasons: [],
+    quality_profile_name: "Any",
+    quality_profile_id: "00000000-0000-4000-8000-00000000c001",
+    search_start: { level: "released", eligible_on: "2030-02-03", available: false },
+    files: [
+      mediaFile("harbor-1080", {
+        audio_tracks: [
+          { label: "AAC 5.1", language: "eng", title: "AAC", commentary: false },
+          { label: "AAC Stereo", language: "fra", title: "AAC", commentary: true },
+        ],
+      }),
+      mediaFile("harbor-extra", { extra_kind: "trailer", extra_source: "filename" }),
+    ],
+    ...over,
+  });
+
+const options = {
+  quality_profiles: [
+    { id: "00000000-0000-4000-8000-00000000c001", name: "Any" },
+    { id: "00000000-0000-4000-8000-00000000c002", name: "HD" },
+  ],
+  default_quality_profile: "HD",
+  libraries: [
+    { id: "00000000-0000-4000-8000-00000000c011", name: "Films" },
+    { id: "00000000-0000-4000-8000-00000000c012", name: "More Films" },
+  ],
+  default_minimum_availability: "announced",
+};
+
+test("hero_column_shows_the_download_settings_and_saves_a_choice", async () => {
+  const calls = stubApi(
+    routes("admin", movieDetail(), {
+      [`GET /api/v1/library/items/${SHOW}/options`]: { body: options },
+      [`PATCH /api/v1/library/items/${SHOW}`]: { body: movieDetail() },
+    }),
+  );
+  renderApp(`/movies/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Paper Harbor" });
+  const row = (id: string) => document.getElementById(id)!;
+  expect(row("quality-profile-row")).toHaveTextContent("Any");
+  expect(row("download-audio-row")).toHaveTextContent("Server default (Original)");
+  expect(row("availability-row")).toHaveTextContent("On Feb 03, 2030 · Released");
+  expect(row("target-library-row")).toHaveTextContent("Shows library default");
+
+  fireEvent.click(row("quality-profile-row"));
+  const quality = await screen.findByRole("dialog", { name: "Quality Profile" });
+  fireEvent.click(await within(quality).findByRole("button", { name: "Use default (HD)" }));
+  expect(await screen.findByText("Quality profile updated")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ quality_profile_id: null });
+  expect(screen.queryByRole("dialog", { name: "Quality Profile" })).toBeNull();
+
+  // The library is a choice once there are two to choose from.
+  await waitFor(() => expect(row("target-library-row").tagName).toBe("BUTTON"));
+  fireEvent.click(row("target-library-row"));
+  const library = await screen.findByRole("dialog", { name: "Download Library" });
+  fireEvent.click(within(library).getByRole("button", { name: "More Films" }));
+  expect(
+    await screen.findByText("Future downloads will go to the selected library"),
+  ).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "PATCH")[1]!.body).toEqual({
+    library_path_id: options.libraries[1]!.id,
+  });
+});
+
+test("favorite_and_collection_buttons_call_the_api", async () => {
+  const collection = (id: string, over: Record<string, unknown>) => ({
+    id,
+    name: "Rainy Days",
+    type: "manual",
+    is_system: false,
+    owned: true,
+    ...over,
+  });
+  const favorites = collection("00000000-0000-4000-8000-00000000c021", {
+    name: "Favorites",
+    is_system: true,
+  });
+  const rainy = collection("00000000-0000-4000-8000-00000000c022", {});
+  const calls = stubApi(
+    routes("readonly", movieDetail(), {
+      "GET /api/v1/collections": { body: [favorites, rainy] },
+      [`GET /api/v1/collections/for-item/${SHOW}`]: [{ body: [] }, { body: [favorites] }],
+      [`POST /api/v1/collections/favorites/${SHOW}/toggle`]: { body: { favorite: true } },
+      [`POST /api/v1/collections/${rainy.id}/items`]: { body: { added: 1 } },
+    }),
+  );
+  renderApp(`/movies/${SHOW}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Add to Favorites" }));
+  expect(await screen.findByText("Added to Favorites")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Remove from Favorites" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(document.getElementById("collection-button")!);
+  const dialog = await screen.findByRole("dialog", { name: "Add to Collection" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Rainy Days" }));
+  expect(await screen.findByText("Added to Rainy Days")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/items"))!.body).toEqual({ media_item_ids: [SHOW] });
+});
+
+test("history_rail_folds_after_five_events_and_media_files_fold_extras", async () => {
+  const event = (n: number, over: Record<string, unknown> = {}) => ({
+    id: `00000000-0000-4000-8000-0000000e${String(n).padStart(4, "0")}`,
+    category: "media",
+    type: "media_item.added",
+    actor_type: "system",
+    actor_id: null,
+    actor_label: "System",
+    resource_type: "media_item",
+    resource_id: SHOW,
+    severity: "info",
+    metadata: { title: `Event ${n}` },
+    inserted_at: "2026-01-01T00:00:00Z",
+    ...over,
+  });
+  stubApi(
+    routes("admin", movieDetail(), {
+      "GET /api/v1/system/activity": {
+        body: {
+          categories: ["all"],
+          has_more: false,
+          items: [
+            event(0, {
+              type: "media_item.updated",
+              metadata: { title: "Hidden", reason: "Metadata enriched" },
+            }),
+            ...Array.from({ length: 7 }, (_, i) => event(i + 1)),
+          ],
+        },
+      },
+    }),
+  );
+  renderApp(`/movies/${SHOW}`);
+  const rail = await waitFor(() => {
+    const node = document.getElementById("timeline-section");
+    expect(node).not.toBeNull();
+    return node!;
+  });
+  expect(within(rail).getByText("Event 5")).toBeInTheDocument();
+  expect(within(rail).queryByText("Event 6")).toBeNull();
+  expect(within(rail).queryByText(/Hidden/)).toBeNull();
+  fireEvent.click(within(rail).getByRole("button", { name: "Show 2 more" }));
+  expect(within(rail).getByText("Event 7")).toBeInTheDocument();
+
+  const files = document.getElementById("media-files-section")!;
+  expect(within(files).getByText("Extras (1)")).toBeInTheDocument();
+  expect(within(files).getByText("detected by filename")).toBeInTheDocument();
+  expect(within(files).getByText("commentary")).toBeInTheDocument();
 });

@@ -29,6 +29,7 @@ pub mod home;
 pub mod hooks;
 pub mod ics;
 pub mod imports;
+pub mod item_settings;
 mod items;
 mod jobs;
 mod legacy;

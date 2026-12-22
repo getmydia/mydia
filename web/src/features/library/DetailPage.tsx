@@ -5,19 +5,18 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
-import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
+import { backdropUrl } from "../../app/media";
 import { NotFound } from "../../app/NotFound";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { flashNext } from "../collections/flash";
 import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
-import { CopyStreamLink } from "../streaming/CopyStreamLink";
-import { nextUpQuery, progressQuery } from "../streaming/queries";
+import { nextUpQuery } from "../streaming/queries";
 import { episodeSearchMessage, itemSearchMessage, seasonSearchMessage } from "./autoSearch";
 import {
   type DeleteMode,
@@ -30,19 +29,17 @@ import {
   type SeasonFilePlan,
   seasonFilePlan,
 } from "./deleteUi";
+import { HeroColumn } from "./detail/HeroColumn";
+import { HistorySection, historyQuery } from "./detail/HistoryRail";
+import { MediaFilesSection } from "./detail/MediaFiles";
+import { bestFile, playerUrl } from "./detail/model";
+import { Overview } from "./detail/Overview";
 import { FixMatchModal } from "./FixMatchModal";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
-import {
-  CategoryBadge,
-  categoryLabel,
-  formatFileSize,
-  ProgressBar,
-  ShowStatusBadge,
-  StatusBadge,
-} from "./PosterCard";
-import { EpisodeMonitoringMenu, FileRow, formatDate, presetLabel, SeasonList } from "./SeasonList";
+import { CategoryBadge, categoryLabel, formatFileSize, ShowStatusBadge } from "./PosterCard";
+import { EpisodeMonitoringMenu, formatDate, presetLabel, SeasonList } from "./SeasonList";
 import { SmartSpaceOverrideModal, smartSpaceMenuLabel, useShowSmartSpace } from "./SmartSpaceCard";
 import { usePageTitle } from "./usePageTitle";
 
@@ -249,8 +246,6 @@ function refresh(queryClient: QueryClient) {
 function useEdits(id: string) {
   const queryClient = useQueryClient();
   const t = useT();
-  const [failure, setFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const path = { id };
   // One mutation per action; each failure names itself with Elixir's flash,
   // and each success shows Elixir's confirmation.
@@ -267,16 +262,12 @@ function useEdits(id: string) {
       }
       return data;
     },
-    onMutate: () => {
-      setFailure(null);
-      setNotice(null);
-    },
     onSuccess: (data, v) => {
       if (notice) {
-        setNotice(notice(data, v));
+        toastFlash("info", notice(data, v));
       }
     },
-    onError: () => setFailure(failureText),
+    onError: () => toastFlash("error", failureText),
     onSettled: () => {
       // Queueing a search does not change what the detail response holds.
       if (invalidate) {
@@ -433,12 +424,6 @@ function useEdits(id: string) {
     autoItem,
     autoSeason,
     autoEpisode,
-    failure,
-    notice,
-    dismiss: () => {
-      setFailure(null);
-      setNotice(null);
-    },
   };
 }
 
@@ -649,25 +634,6 @@ function useDeletes(item: Detail) {
   };
 }
 
-function Section({
-  title,
-  children,
-  id,
-}: {
-  title: string;
-  children: React.ReactNode;
-  id?: string;
-}) {
-  return (
-    <section id={id} className="card bg-base-200 shadow-lg">
-      <div className="card-body p-4">
-        <h2 className="card-title text-lg">{title}</h2>
-        {children}
-      </div>
-    </section>
-  );
-}
-
 type NextState = components["schemas"]["NextUpKind"];
 
 /** `Helpers.next_episode_button_text/1`. */
@@ -735,12 +701,15 @@ function Detail({ item }: { item: Detail }) {
   const episodes = item.seasons.flatMap((s) => s.episodes);
   const availableEpisodes = episodes.filter((e) => e.files.length > 0).length;
   const totalSize = item.seasons.reduce((n, s) => n + s.size, 0);
-  const playableFile = item.files.find((f) => !f.extra_kind);
-  const movieProgress = useQuery({
-    ...progressQuery("movie", item.id),
-    enabled: item.type === "movie" && !!playableFile,
-  }).data;
   const next = useNextEpisode(item);
+  const history = useQuery(historyQuery(item.id));
+  // The column is kept while the events load, so the page does not jump.
+  const showHistory = history.isPending || (history.data?.length ?? 0) > 0;
+  const nextFile = next && bestFile(next.episode.files);
+  const provider =
+    item.type === "tv_show" && item.metadata_source_pinned
+      ? { tmdb: "TMDB", tvdb: "TVDB" }[item.metadata_source ?? ""]
+      : undefined;
 
   return (
     <div className="relative mb-4">
@@ -751,429 +720,312 @@ function Detail({ item }: { item: Detail }) {
           aria-hidden="true"
         >
           <img src={backdrop} alt="" className="h-full w-full object-cover opacity-30" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-base-200/85 via-35% to-base-200 to-60%" />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent from-0% via-base-200/85 via-35% to-base-200 to-60%" />
         </div>
       )}
-      <div className="relative grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
-        <div>
-          <div className="relative overflow-hidden rounded-lg shadow-lg">
-            <img src={posterUrl(item.poster_path)} alt={item.title} className="w-full" />
-            <ProgressBar
-              progress={movieProgress && { ...movieProgress, watched: !!movieProgress.watched }}
-            />
-          </div>
-        </div>
-        <div className="min-w-0 space-y-4">
-          <div>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h1 className="text-2xl font-bold md:text-4xl">{item.title}</h1>
-              <div className="flex items-center gap-2">
-                {canEdit && (item.type === "movie" || item.type === "tv_show") && (
-                  <>
-                    <button
-                      type="button"
-                      id="fix-match-button"
-                      className="btn btn-ghost btn-sm btn-square"
-                      title={t("Fix match")}
-                      aria-label={t("Fix match: this is the wrong title")}
-                      onClick={() => setFixMatchOpen(true)}
-                    >
-                      <Icon name="magnifying-glass" className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      id="auto-search-button"
-                      className="btn btn-primary btn-sm gap-1"
-                      disabled={edits.autoItem.isPending}
-                      onClick={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
-                    >
-                      {edits.autoItem.isPending ? (
-                        <>
-                          <span className="loading loading-spinner loading-sm" />{" "}
-                          {t("Searching...")}
-                        </>
-                      ) : (
-                        <>
-                          <HeroIcon name="hero-bolt" className="h-4 w-4" /> {t("Auto")}
-                        </>
-                      )}
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  id="manual-search-button"
-                  className="btn btn-outline btn-sm gap-1"
-                  title={t("Manual Search")}
-                  onClick={() =>
-                    openManualSearch(
-                      item.type === "movie"
-                        ? {
-                            kind: "movie",
-                            mediaItemId: item.id,
-                            title: item.title,
-                            year: item.year,
-                          }
-                        : { kind: "show", mediaItemId: item.id, title: item.title },
-                    )
+      <div className="@container relative pt-5 pb-8 sm:pt-4 md:pt-10 lg:pt-8">
+        <div
+          id="page-grid"
+          className={`grid grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] @7xl:-mb-20 @7xl:h-[calc(100dvh-4rem)] @7xl:grid-rows-[minmax(0,1fr)] ${
+            showHistory
+              ? "@7xl:grid-cols-[20rem_minmax(0,1fr)_20rem]"
+              : "@7xl:grid-cols-[20rem_minmax(0,1fr)]"
+          }`}
+        >
+          <HeroColumn
+            item={item}
+            canEdit={canEdit}
+            play={
+              next && nextFile
+                ? {
+                    href: playerUrl("episode", next.episode.id, nextFile.id, next.episode.title),
+                    label: nextLabel(t, next.state),
                   }
-                >
-                  <Icon name="magnifying-glass" className="h-4 w-4" />
-                  {t("Manual")}
-                </button>
+                : null
+            }
+            autoSearching={edits.autoItem.isPending}
+            onAutoSearch={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
+            onManualSearch={() =>
+              openManualSearch(
+                item.type === "movie"
+                  ? { kind: "movie", mediaItemId: item.id, title: item.title, year: item.year }
+                  : { kind: "show", mediaItemId: item.id, title: item.title },
+              )
+            }
+            monitoringBusy={edits.monitoring.isPending}
+            onToggleMonitored={() => edits.monitoring.mutate(!item.monitored)}
+            onChangeCategory={() => setCategoryOpen(true)}
+          />
+
+          <div
+            id="main-column"
+            className="min-w-0 @7xl:overflow-x-hidden @7xl:overflow-y-auto @7xl:overscroll-contain @7xl:px-3 @7xl:pb-8 @7xl:[scrollbar-gutter:stable]"
+          >
+            <div className="mb-4 md:mb-6">
+              <div className="mb-2 flex items-start justify-between gap-2 md:gap-4">
+                <div className="min-w-0">
+                  <h1 className="text-2xl font-bold sm:text-3xl md:text-4xl">{item.title}</h1>
+                  {provider && (
+                    <div
+                      id="metadata-source-pinned-badge"
+                      className="tooltip tooltip-bottom mt-1"
+                      data-tip={t(
+                        "Refresh keeps this show on this provider. Use Fix match to move it.",
+                      )}
+                    >
+                      <span className="badge badge-outline badge-sm gap-1">
+                        <HeroIcon name="lock-closed" className="h-3 w-3" />
+                        {t("%{provider} (pinned)", { provider })}
+                      </span>
+                    </div>
+                  )}
+                </div>
                 {canEdit && (
-                  <>
-                    <button
-                      type="button"
-                      id="media-monitor-toggle"
-                      className={`btn btn-sm gap-1 ${item.monitored ? "btn-primary" : "btn-ghost"}`}
-                      aria-pressed={item.monitored}
-                      disabled={edits.monitoring.isPending}
-                      onClick={() => edits.monitoring.mutate(!item.monitored)}
-                    >
-                      <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
-                      {item.monitored
-                        ? t.pt("monitoring", "Monitored")
-                        : t.pt("monitoring", "Not Monitored")}
-                    </button>
-                    <button
-                      type="button"
-                      id="delete-media-button"
-                      className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-error"
-                      title={t("Delete")}
-                      aria-label={t("Delete")}
-                      onClick={() => {
-                        deletes.setItemDeleteFiles(true);
-                        deletes.setItemDeleteOpen(true);
-                      }}
-                    >
-                      <Icon name="trash" className="h-4 w-4" />
-                    </button>
-                  </>
+                  <div className="flex flex-shrink-0 items-center gap-0.5">
+                    <div className="tooltip tooltip-bottom" data-tip={t("Fix match")}>
+                      <button
+                        type="button"
+                        id="fix-match-button"
+                        className="btn btn-ghost btn-sm btn-square 2xl:btn-md"
+                        aria-label={t("Fix match: this is the wrong title")}
+                        onClick={() => setFixMatchOpen(true)}
+                      >
+                        <HeroIcon name="magnifying-glass" className="h-4 w-4 2xl:h-5 2xl:w-5" />
+                      </button>
+                    </div>
+                    <div className="tooltip tooltip-left" data-tip={t("Delete")}>
+                      <button
+                        type="button"
+                        id="delete-media-button"
+                        className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-error 2xl:btn-md"
+                        aria-label={t("Delete")}
+                        onClick={() => {
+                          deletes.setItemDeleteFiles(true);
+                          deletes.setItemDeleteOpen(true);
+                        }}
+                      >
+                        <HeroIcon name="trash" className="h-4 w-4 2xl:h-5 2xl:w-5" />
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
-            </div>
-            {original && (
-              <p className="mt-1 text-base text-base-content/70 md:text-lg">{original}</p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-sm text-base-content/70 md:gap-3 md:text-base">
-            {(release || item.year) && (
-              <span id="media-release-date" className="font-semibold">
-                {release ? formatDate(release, t) : item.year}
-              </span>
-            )}
-            {item.content_rating && (
-              <span id="media-content-rating" className="badge badge-outline badge-sm">
-                {item.content_rating}
-              </span>
-            )}
-            {item.vote_average != null && (
-              <span className="flex items-center gap-1">
-                <Icon name="star" solid className="h-4 w-4 text-warning" />
-                {item.vote_average.toFixed(1)}/10
-              </span>
-            )}
-            {runtime && <span>{runtime}</span>}
-            {showStatus && <ShowStatusBadge status={showStatus} />}
-            <StatusBadge status={item.availability} size="sm" />
-            {canEdit ? (
-              <button
-                type="button"
-                className="cursor-pointer rounded hover:ring-2 hover:ring-primary"
-                title={t("Click to change category")}
-                aria-label={t("Click to change category")}
-                onClick={() => setCategoryOpen(true)}
-              >
-                <CategoryBadgeOrFallback item={item} />
-              </button>
-            ) : (
-              <CategoryBadgeOrFallback item={item} />
-            )}
-          </div>
-
-          {item.type === "movie" && playableFile && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                id="play-movie"
-                to="/play/$type/$id"
-                params={{ type: "movie", id: item.id }}
-                className="btn btn-primary gap-1"
-              >
-                <Icon name="play-circle" solid className="h-5 w-5" /> {t("Play Movie")}
-              </Link>
-              <CopyStreamLink fileId={playableFile.id} />
-            </div>
-          )}
-          {next && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                id="play-next-episode"
-                to="/play/$type/$id"
-                params={{ type: "episode", id: next.episode.id }}
-                className="btn btn-primary gap-1"
-              >
-                <Icon name="play-circle" solid className="h-5 w-5" /> {nextLabel(t, next.state)}
-              </Link>
-            </div>
-          )}
-
-          {item.genres.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {item.genres.map((g) => (
-                <span key={g} className="badge badge-outline">
-                  {g}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {links.length > 0 && (
-            <div id="media-external-links" className="flex flex-wrap items-center gap-2">
-              {links.map((l) => (
-                <a
-                  key={l.key}
-                  id={`media-link-${l.key}`}
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-xs btn-outline"
-                >
-                  {l.label}
-                </a>
-              ))}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-start gap-4 text-sm">
-            <p className="min-w-[200px] flex-1 leading-relaxed text-base-content/70">
-              {item.overview || t("No overview available.")}
-            </p>
-            <div className="ml-auto flex items-center gap-2">
-              {item.videos.map((v) => (
-                <a
-                  key={v.key}
-                  className="btn btn-sm btn-soft btn-primary gap-1.5"
-                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(v.key)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={v.name ?? undefined}
-                >
-                  <Icon name="play-circle" className="h-4 w-4" />
-                  {t("Trailer")}
-                </a>
-              ))}
-            </div>
-          </div>
-
-          {item.crew.length > 0 && (
-            // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
-            <div
-              id="crew-list"
-              aria-label={t("Crew")}
-              role="list"
-              className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
-            >
-              {item.crew.map((c) => (
-                // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
-                <div key={`${c.name}|${c.job}`} role="listitem">
-                  <span className="font-medium">{c.name}</span>
-                  <span className="text-base-content/60"> · {c.job}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {item.cast.length > 0 && (
-            <ul
-              id="media-cast-row"
-              aria-label={t("Cast")}
-              className="flex gap-3 overflow-x-auto pb-2"
-            >
-              {item.cast.map((c) => {
-                const photo = profileUrl(c.profile_path);
-                return (
-                  <li
-                    key={`${c.name}|${c.character ?? ""}`}
-                    className="w-24 shrink-0 text-center text-xs"
+              {original && (
+                <p className="mb-2 text-base text-base-content/70 md:text-lg">{original}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-2 text-sm text-base-content/70 md:gap-3 md:text-base">
+                {(release || item.year) && (
+                  <span id="media-release-date" className="font-semibold">
+                    {release ? formatDate(release, t) : item.year}
+                  </span>
+                )}
+                {item.content_rating && (
+                  <span id="media-content-rating" className="badge badge-outline badge-sm">
+                    {item.content_rating}
+                  </span>
+                )}
+                {item.vote_average != null && (
+                  <span className="flex items-center gap-1">
+                    <Icon name="star" solid className="h-4 w-4 text-warning" />
+                    {item.vote_average.toFixed(1)}/10
+                  </span>
+                )}
+                {runtime && <span>{runtime}</span>}
+                {showStatus && <ShowStatusBadge status={showStatus} />}
+                {canEdit ? (
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-full transition-all hover:ring-2 hover:ring-primary max-sm:inline-flex max-sm:min-h-6 max-sm:items-center"
+                    title={t("Click to change category")}
+                    aria-label={t("Click to change category")}
+                    onClick={() => setCategoryOpen(true)}
                   >
-                    {photo ? (
-                      <img
-                        src={photo}
-                        alt=""
-                        className="mx-auto mb-1 h-24 w-24 rounded-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="mx-auto mb-1 h-24 w-24 rounded-full bg-base-300" />
-                    )}
-                    <div className="font-medium">{c.name}</div>
-                    {c.character && <div className="text-base-content/60">{c.character}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {(edits.notice || edits.failure) && (
-            <div
-              role={edits.failure ? "alert" : "status"}
-              className={`alert ${edits.failure ? "alert-error" : "alert-success"}`}
-            >
-              <span>{edits.notice ?? edits.failure}</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                aria-label={t("Dismiss")}
-                onClick={edits.dismiss}
-              >
-                <Icon name="x-mark" className="h-4 w-4" />
-              </button>
+                    <CategoryBadgeOrFallback item={item} />
+                  </button>
+                ) : (
+                  <CategoryBadgeOrFallback item={item} />
+                )}
+              </div>
+              {item.genres.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {item.genres.map((g) => (
+                    <span key={g} className="badge badge-outline">
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {links.length > 0 && (
+                <div id="media-external-links" className="mt-3 flex flex-wrap items-center gap-2">
+                  {links.map((l) => (
+                    <a
+                      key={l.key}
+                      id={`media-link-${l.key}`}
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-xs gap-1"
+                    >
+                      {l.label} <HeroIcon name="arrow-top-right-on-square" className="h-3 w-3" />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
 
-          {item.type === "tv_show" && episodes.length > 0 && (
-            <section id="seasons-episodes-section" className="card bg-base-200 shadow-lg">
-              <div className="card-body p-4 pb-0">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <h2 className="card-title text-lg">{t("Seasons & Episodes")}</h2>
-                  <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-4">
-                    <span className="text-base-content/60">
-                      {t.nt("%{count} season", "%{count} seasons", item.seasons.length)}
-                    </span>
-                    <span className="text-success">
-                      {t.nt("%{count} available", "%{count} available", availableEpisodes)}
-                    </span>
-                    <span>{t.nt("%{count} total", "%{count} total", episodes.length)}</span>
-                    <span id="show-total-size" className="font-mono text-base-content/70">
-                      {formatFileSize(totalSize)}
-                    </span>
-                    {canEdit && (
-                      <label
-                        className="flex cursor-pointer items-center gap-1.5 text-base-content/70"
-                        title={t(
-                          "Whether a season added later arrives monitored. Episodes added to a season you already have follow that season instead.",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          id="monitor-new-seasons-toggle"
-                          className="checkbox checkbox-xs"
-                          checked={item.monitor_new_seasons === "all"}
-                          onChange={(e) =>
-                            edits.newSeasons.mutate(e.target.checked ? "all" : "none")
-                          }
-                        />
-                        <span>{t("New seasons")}</span>
-                      </label>
-                    )}
-                    {/* Elixir renders the menu for every role; a readonly user
+            <Overview item={item} />
+
+            {item.type === "tv_show" && episodes.length > 0 && (
+              <section
+                id="seasons-episodes-section"
+                className="card mb-4 bg-base-200 shadow-lg md:mb-6"
+              >
+                <div className="card-body p-4 pb-0">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <h2 className="card-title text-lg">{t("Seasons & Episodes")}</h2>
+                    <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-4">
+                      <span className="text-base-content/60">
+                        {t.nt("%{count} season", "%{count} seasons", item.seasons.length)}
+                      </span>
+                      <span className="text-base-content/60">•</span>
+                      <span className="text-success">
+                        {t.nt("%{count} available", "%{count} available", availableEpisodes)}
+                      </span>
+                      <span className="text-base-content/60">/</span>
+                      <span>{t.nt("%{count} total", "%{count} total", episodes.length)}</span>
+                      <span className="text-base-content/60">•</span>
+                      <span id="show-total-size" className="font-mono text-base-content/70">
+                        {formatFileSize(totalSize)}
+                      </span>
+                      {canEdit && (
+                        <label
+                          className="flex cursor-pointer items-center gap-1.5 text-base-content/70"
+                          title={t(
+                            "Whether a season added later arrives monitored. Episodes added to a season you already have follow that season instead.",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            id="monitor-new-seasons-toggle"
+                            className="checkbox checkbox-xs"
+                            checked={item.monitor_new_seasons === "all"}
+                            onChange={(e) =>
+                              edits.newSeasons.mutate(e.target.checked ? "all" : "none")
+                            }
+                          />
+                          <span>{t("New seasons")}</span>
+                        </label>
+                      )}
+                      {/* Elixir renders the menu for every role; a readonly user
                         sees the current preset and the disabled Smart Space
                         line, without the preset actions. */}
-                    <EpisodeMonitoringMenu
-                      episodes={episodes}
-                      today={today}
-                      canEdit={canEdit}
-                      onApply={(p) => edits.preset.mutate(p)}
-                      smartSpace={
-                        smartSpace.data
-                          ? {
-                              label: smartSpaceMenuLabel(t, smartSpace.data),
-                              disabled: !canEdit,
-                              onOpen: () => setSmartSpaceOpen(true),
-                            }
-                          : undefined
-                      }
-                    />
+                      <EpisodeMonitoringMenu
+                        episodes={episodes}
+                        today={today}
+                        canEdit={canEdit}
+                        onApply={(p) => edits.preset.mutate(p)}
+                        smartSpace={
+                          smartSpace.data
+                            ? {
+                                label: smartSpaceMenuLabel(t, smartSpace.data),
+                                disabled: !canEdit,
+                                onOpen: () => setSmartSpaceOpen(true),
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-              <SeasonList
-                seasons={item.seasons}
-                defaultSeason={next?.episode.season_number}
-                canEdit={canEdit}
-                onToggleEpisode={(e) => edits.episode.mutate({ id: e.id, monitored: !e.monitored })}
-                onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}
-                onFetchSubtitles={
-                  canEdit ? (season) => edits.seasonSubtitles.mutate(season) : undefined
-                }
-                fetchingSeason={
-                  edits.seasonSubtitles.isPending ? (edits.seasonSubtitles.variables ?? null) : null
-                }
-                onDeleteSeasonFiles={canEdit ? deletes.openSeasonDelete : undefined}
-                onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
-                onAutoSearchSeason={
-                  canEdit ? (season) => edits.autoSeason.mutate(season) : undefined
-                }
-                autoSearchingSeason={
-                  canEdit && edits.autoSeason.isPending
-                    ? (edits.autoSeason.variables ?? null)
-                    : null
-                }
-                onAutoSearchEpisode={
-                  canEdit
-                    ? (episode) =>
-                        edits.autoEpisode.mutate({
-                          id: episode.id,
-                          season: episode.season_number,
-                          episode: episode.episode_number,
-                        })
-                    : undefined
-                }
-                autoSearchingEpisode={
-                  canEdit && edits.autoEpisode.isPending
-                    ? (edits.autoEpisode.variables?.id ?? null)
-                    : null
-                }
-                onManualSearchSeason={(season) =>
-                  openManualSearch({
-                    kind: "season",
-                    mediaItemId: item.id,
-                    title: item.title,
-                    seasonNumber: season,
-                  })
-                }
-                onManualSearchEpisode={(episode) =>
-                  openManualSearch({
-                    kind: "episode",
-                    mediaItemId: item.id,
-                    episodeId: episode.id,
-                    title: item.title,
-                    seasonNumber: episode.season_number,
-                    episodeNumber: episode.episode_number,
-                    episodeTitle: episode.title,
-                  })
-                }
-                smartSpace={
-                  smartSpace.data
-                    ? {
-                        data: smartSpace.data,
-                        canKeep: canEdit,
-                        busy: smartSpace.busy,
-                        onKeepSeason: smartSpace.onKeepSeason,
-                        onKeepEpisode: smartSpace.onKeepEpisode,
-                      }
-                    : undefined
-                }
-              />
-            </section>
-          )}
+                <SeasonList
+                  seasons={item.seasons}
+                  defaultSeason={next?.episode.season_number}
+                  canEdit={canEdit}
+                  onToggleEpisode={(e) =>
+                    edits.episode.mutate({ id: e.id, monitored: !e.monitored })
+                  }
+                  onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}
+                  onFetchSubtitles={
+                    canEdit ? (season) => edits.seasonSubtitles.mutate(season) : undefined
+                  }
+                  fetchingSeason={
+                    edits.seasonSubtitles.isPending
+                      ? (edits.seasonSubtitles.variables ?? null)
+                      : null
+                  }
+                  onDeleteSeasonFiles={canEdit ? deletes.openSeasonDelete : undefined}
+                  onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
+                  onAutoSearchSeason={
+                    canEdit ? (season) => edits.autoSeason.mutate(season) : undefined
+                  }
+                  autoSearchingSeason={
+                    canEdit && edits.autoSeason.isPending
+                      ? (edits.autoSeason.variables ?? null)
+                      : null
+                  }
+                  onAutoSearchEpisode={
+                    canEdit
+                      ? (episode) =>
+                          edits.autoEpisode.mutate({
+                            id: episode.id,
+                            season: episode.season_number,
+                            episode: episode.episode_number,
+                          })
+                      : undefined
+                  }
+                  autoSearchingEpisode={
+                    canEdit && edits.autoEpisode.isPending
+                      ? (edits.autoEpisode.variables?.id ?? null)
+                      : null
+                  }
+                  onManualSearchSeason={(season) =>
+                    openManualSearch({
+                      kind: "season",
+                      mediaItemId: item.id,
+                      title: item.title,
+                      seasonNumber: season,
+                    })
+                  }
+                  onManualSearchEpisode={(episode) =>
+                    openManualSearch({
+                      kind: "episode",
+                      mediaItemId: item.id,
+                      episodeId: episode.id,
+                      title: item.title,
+                      seasonNumber: episode.season_number,
+                      episodeNumber: episode.episode_number,
+                      episodeTitle: episode.title,
+                    })
+                  }
+                  smartSpace={
+                    smartSpace.data
+                      ? {
+                          data: smartSpace.data,
+                          canKeep: canEdit,
+                          busy: smartSpace.busy,
+                          onKeepSeason: smartSpace.onKeepSeason,
+                          onKeepEpisode: smartSpace.onKeepEpisode,
+                        }
+                      : undefined
+                  }
+                />
+              </section>
+            )}
 
-          {item.files.length > 0 && (
-            <Section id="media-files" title={t("Files")}>
-              <div className="divide-y divide-base-300">
-                {item.files.map((f) => (
-                  <FileRow
-                    key={f.id}
-                    file={f}
-                    canEdit={canEdit}
-                    subtitleButtonId={`subtitle-open-file-${f.id}`}
-                    onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
-                  />
-                ))}
-              </div>
-            </Section>
+            <MediaFilesSection
+              item={item}
+              canEdit={canEdit}
+              onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
+            />
+          </div>
+
+          {showHistory && (
+            <aside
+              id="history-rail"
+              className="md:col-span-2 @7xl:col-span-1 @7xl:col-start-3 @7xl:row-start-1 @7xl:overflow-y-auto @7xl:overscroll-contain @7xl:px-2 @7xl:pb-8 @7xl:[scrollbar-gutter:stable]"
+            >
+              {history.data && <HistorySection events={history.data} />}
+            </aside>
           )}
         </div>
       </div>

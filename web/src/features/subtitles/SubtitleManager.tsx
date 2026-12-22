@@ -180,37 +180,42 @@ function searchErrorMessage(t: T, error: unknown): string {
   }
 }
 
-/**
- * The per-file subtitle controls on the media detail page: language badges and
- * the "Manage subtitles" button that opens the manage modal.
- */
-export function SubtitleFileControls({
+/** `subtitle_badges/1` for a file: the languages of its subtitle tracks. */
+export function SubtitleTrackBadges({ fileId }: { fileId: string }) {
+  const tracks = useQuery(subtitleTracksQuery(fileId)).data ?? [];
+  return tracks.length > 0 ? <SubtitleBadges tracks={tracks} id={fileId} /> : null;
+}
+
+/** The button that opens a file's subtitle manager. */
+export function SubtitleButton({
   file,
   canEdit,
   buttonId,
+  className = "btn btn-ghost btn-sm btn-square",
+  iconClassName = "size-4",
 }: {
   file: SubtitleTrackFile;
   canEdit: boolean;
   buttonId: string;
+  className?: string;
+  iconClassName?: string;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const tracks = useQuery(subtitleTracksQuery(file.id)).data ?? [];
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {tracks.length > 0 && <SubtitleBadges tracks={tracks} id={file.id} />}
+    <>
       <button
         id={buttonId}
         type="button"
-        className="btn btn-ghost btn-sm btn-square"
+        className={className}
         aria-label={t("Manage subtitles")}
         title={t("Subtitles")}
         onClick={() => setOpen(true)}
       >
-        <HeroIcon name="hero-language" className="size-4" />
+        <HeroIcon name="hero-language" className={iconClassName} />
       </button>
       {open && <SubtitleManager file={file} canEdit={canEdit} onClose={() => setOpen(false)} />}
-    </div>
+    </>
   );
 }
 

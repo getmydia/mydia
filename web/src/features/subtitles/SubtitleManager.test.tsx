@@ -17,6 +17,7 @@ const file = {
   codec: "h264",
   hdr_format: null,
   audio_codec: "aac",
+  audio_tracks: [],
   extra_kind: null,
 };
 

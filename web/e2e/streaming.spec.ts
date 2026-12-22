@@ -8,8 +8,13 @@ const MATRIX_FILE = "00000000-0000-4000-8000-00000000e401";
 test("play_movie_direct_and_record_progress", async ({ page }) => {
   await page.goto(`/movies/${MATRIX}`);
   await expect(page.getByRole("heading", { level: 1, name: "The Matrix" })).toBeVisible();
-  await page.getByRole("link", { name: "Play Movie" }).click();
-  await expect(page).toHaveURL(new RegExp(`/play/movie/${MATRIX}$`));
+  // The page plays in the Flutter web player, which this build does not carry;
+  // the server's own player page is opened directly.
+  await expect(page.getByRole("link", { name: "Play Movie" })).toHaveAttribute(
+    "href",
+    `/player/#/player/movie/${MATRIX}?title=The+Matrix&fileId=${MATRIX_FILE}`,
+  );
+  await page.goto(`/play/movie/${MATRIX}`);
 
   // The file is H.264 and AAC in mp4, which this browser plays as is.
   const video = page.locator(`video#video-movie-${MATRIX}`);

@@ -1,15 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { components } from "../../api/schema";
-import { stillUrl } from "../../app/media";
+import { useShellFlags } from "../../app/navData";
 import { getLocale, useT } from "../../i18n";
-import { CopyStreamLink } from "../streaming/CopyStreamLink";
-import { progressQuery } from "../streaming/queries";
-import { SubtitleFileControls } from "../subtitles/SubtitleManager";
+import { SubtitleTrackBadges } from "../subtitles/SubtitleManager";
+import { AudioTracks, FileActions } from "./detail/MediaFiles";
+import {
+  bestFile,
+  episodeDetail,
+  episodeTooltip,
+  fileName,
+  playerUrl,
+  shortenCodec,
+} from "./detail/model";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
-import { formatFileSize, ProgressBar, StatusBadge } from "./PosterCard";
+import { formatFileSize, StatusBadge } from "./PosterCard";
 import {
   dueLabel,
   episodeDueAt,
@@ -190,6 +195,7 @@ export function EpisodeMonitoringMenu({
       >
         <Icon name="adjustments-horizontal" className="h-4 w-4" />
         <span>{presetLabel(t, derivedPreset(episodes, now))}</span>
+        <HeroIcon name="chevron-down" className="h-3 w-3 opacity-60" />
       </button>
       {open && (
         <ul
@@ -250,62 +256,70 @@ export function EpisodeMonitoringMenu({
   );
 }
 
-function bestResolution(files: File[]): string | null {
-  const h = (r: string) => Number(/(\d{3,4})p/i.exec(r)?.[1] ?? (/4k/i.test(r) ? 2160 : 0));
-  let best: string | null = null;
-  for (const f of files) {
-    if (f.resolution && (best === null || h(f.resolution) > h(best))) {
-      best = f.resolution;
-    }
-  }
-  return best;
-}
-
-const fileName = (f: File) => (f.relative_path ?? f.path ?? "").split("/").pop() ?? "";
-
-export function FileRow({
+/** One file of an expanded episode (`Components.episode_file_row/1`). */
+function EpisodeFile({
   file,
+  episode,
+  playerEnabled,
   canEdit,
-  subtitleButtonId = `subtitle-open-${file.id}`,
   onDeleteFile,
 }: {
   file: File;
-  canEdit?: boolean;
-  subtitleButtonId?: string;
+  episode: Episode;
+  playerEnabled: boolean;
+  canEdit: boolean;
   onDeleteFile?: (file: File) => void;
 }) {
   const t = useT();
-  const parts = [file.resolution, file.codec, file.audio_codec, file.hdr_format].filter(Boolean);
   return (
-    <div className="flex flex-wrap items-center gap-2 py-1 text-sm" id={`file-${file.id}`}>
-      <Icon name="film" className="h-4 w-4 shrink-0 text-base-content/50" />
-      <span className="min-w-0 flex-1 break-all font-mono" title={file.path ?? undefined}>
-        {fileName(file)}
-      </span>
-      {file.extra_kind && <span className="badge badge-ghost badge-sm">{file.extra_kind}</span>}
-      {parts.map((p) => (
-        <span key={p} className="badge badge-ghost badge-sm font-mono">
-          {p}
-        </span>
-      ))}
-      <span className="font-mono text-xs text-base-content/70">{formatFileSize(file.size)}</span>
-      <SubtitleFileControls file={file} canEdit={!!canEdit} buttonId={subtitleButtonId} />
-      {canEdit && onDeleteFile && (
-        <button
-          id={`file-delete-${file.id}`}
-          type="button"
-          className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-error"
-          title={t("Delete file")}
-          aria-label={t("Delete file")}
-          onClick={() => onDeleteFile(file)}
-        >
-          <Icon name="trash" className="h-4 w-4" />
-        </button>
-      )}
+    <div
+      id={`episode-file-row-${file.id}`}
+      className="flex flex-col gap-3 py-1 @md/eprow:flex-row @md/eprow:items-start @md/eprow:justify-between @md/eprow:gap-4"
+    >
+      <div className="flex min-w-0 flex-col gap-1 @md/eprow:flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <HeroIcon name="document" className="h-4 w-4 flex-shrink-0 text-base-content/50" />
+          <span
+            className="line-clamp-2 min-w-0 font-mono text-sm wrap-anywhere"
+            title={file.path ?? undefined}
+          >
+            {fileName(t, file)}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 pl-0 text-xs @md/eprow:pl-6">
+          <span className="badge badge-primary badge-xs">{file.resolution ?? "?"}</span>
+          {file.codec && (
+            <span className="text-base-content/60" title={file.codec}>
+              {shortenCodec(file.codec)}
+            </span>
+          )}
+          <AudioTracks file={file} className="text-base-content/60" />
+          <span className="text-base-content/60">{formatFileSize(file.size)}</span>
+        </div>
+        <SubtitleTrackBadges fileId={file.id} />
+      </div>
+      <FileActions
+        file={file}
+        container="eprow"
+        subtitleButtonId={`subtitle-open-${file.id}`}
+        playUrl={
+          playerEnabled ? playerUrl("episode", episode.id, file.id, episode.title) : undefined
+        }
+        canEdit={canEdit}
+        onDeleteFile={onDeleteFile}
+      />
     </div>
   );
 }
 
+const TOOL = "join-item btn btn-sm btn-square btn-ghost";
+const JOIN =
+  "join rounded-lg border border-base-300 [&>*:not(:first-child)]:border-l [&>*:not(:first-child)]:border-base-300";
+
+/**
+ * `SeasonComponents.episode_rows/1`'s row: two stacked lines, which become one
+ * grid with fixed columns once the row (not the window) is wide enough.
+ */
 function EpisodeRow({
   episode,
   canEdit,
@@ -326,135 +340,182 @@ function EpisodeRow({
   smartSpace?: SmartSpaceControls;
 }) {
   const t = useT();
+  const { player_enabled } = useShellFlags();
   const [open, setOpen] = useState(false);
-  const quality = bestResolution(episode.files);
-  const still = stillUrl(episode.still_path);
-  const monitorLabel = episode.monitored
-    ? t.pt("monitoring", "Unmonitor")
-    : t.pt("monitoring", "Monitor");
-  const playable = episode.files.find((f) => !f.extra_kind);
+  const best = bestFile(episode.files);
+  const quality = best?.resolution;
+  const monitorLabel = episode.monitored ? t("Stop monitoring") : t("Start monitoring");
   const dueAt = smartSpace ? episodeDueAt(smartSpace.data, episode.id) : null;
   const kept = smartSpace ? episodeKeep(smartSpace.data, episode.id) !== undefined : false;
   const keepLabel = kept ? t("Stop keeping") : t("Keep");
-  // Shares its cache entry with the detail page's next-episode lookup.
-  const progress = useQuery({ ...progressQuery("episode", episode.id), enabled: !!playable }).data;
+  const id = `episode-${episode.id}`;
+  const disclosure = {
+    type: "button" as const,
+    "aria-expanded": open,
+    "aria-controls": `${id}-detail`,
+    onClick: () => setOpen(!open),
+  };
   return (
     <li
-      id={`episode-${episode.id}-row`}
-      className={`relative px-3 py-2 ${episode.files.length > 0 ? "border-l-2 border-l-success" : ""}`}
+      id={`${id}-row`}
+      className={`@container/eprow px-3 py-2 ${best ? "border-l-2 border-l-success" : ""}`}
     >
-      <ProgressBar progress={progress && { ...progress, watched: !!progress.watched }} />
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-primary"
-          aria-expanded={open}
-          aria-controls={`episode-${episode.id}-detail`}
-          onClick={() => setOpen(!open)}
-        >
-          <Icon
-            name={open ? "chevron-down" : "chevron-right"}
-            className="h-3 w-3 text-base-content/40"
-          />
-          <span className="w-8 text-right font-mono text-sm tabular-nums text-base-content/70">
-            {episode.episode_number}
-          </span>
-          <span className="truncate text-sm font-medium">{episode.title || t("TBA")}</span>
-        </button>
-        {quality && <span className="badge badge-ghost badge-sm font-mono">{quality}</span>}
-        <span className="hidden text-xs tabular-nums text-base-content/50 sm:block">
-          {episode.air_date ? formatDate(episode.air_date, t) : ""}
-        </span>
-        <StatusBadge status={{ state: episode.status, monitored: episode.monitored }} />
-        {playable ? (
-          <Link
-            id={`episode-${episode.id}-play`}
-            to="/play/$type/$id"
-            params={{ type: "episode", id: episode.id }}
-            className="btn btn-ghost btn-sm btn-square"
-            title={t("Play")}
-            aria-label={t("Play")}
-          >
-            <Icon name="play" solid className="h-4 w-4" />
-          </Link>
-        ) : (
+      <div className="flex flex-col gap-1 @md/eprow:grid @md/eprow:grid-cols-[2.75rem_minmax(0,1fr)_3.5rem_5.5rem_1.5rem_auto] @md/eprow:items-center @md/eprow:gap-x-3 @md/eprow:gap-y-0">
+        <div className="flex min-w-0 flex-1 items-center gap-1 @md/eprow:contents">
           <button
-            id={`episode-${episode.id}-play`}
-            type="button"
-            className="btn btn-ghost btn-sm btn-square"
-            disabled
-            title={t("No file yet")}
-            aria-label={t("Play, no file yet")}
-          >
-            <Icon name="play" solid className="h-4 w-4" />
-          </button>
-        )}
-        {canEdit && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm btn-square"
-            title={monitorLabel}
-            aria-label={monitorLabel}
-            onClick={() => onToggle(episode)}
-          >
-            <Icon name="bookmark" solid={episode.monitored} className="h-4 w-4" />
-          </button>
-        )}
-        {onAutoSearch && (
-          <button
-            type="button"
-            id={`episode-${episode.id}-auto-search`}
-            className="btn btn-ghost btn-sm btn-square"
-            disabled={autoSearching}
-            title={t("Auto search")}
-            aria-label={t("Auto search")}
-            onClick={onAutoSearch}
-          >
-            {autoSearching ? (
-              <span className="loading loading-spinner loading-sm" />
-            ) : (
-              <HeroIcon name="hero-bolt" className="size-4 text-primary" />
-            )}
-          </button>
-        )}
-        {onManualSearch && (
-          <button
-            type="button"
-            id={`episode-${episode.id}-manual-search`}
-            className="btn btn-ghost btn-sm btn-square"
-            title={t("Manual search")}
-            aria-label={t("Manual search")}
-            onClick={onManualSearch}
-          >
-            <Icon name="magnifying-glass" className="h-4 w-4" />
-          </button>
-        )}
-        {smartSpace && smartSpace.data.rule?.unit === "episode" && smartSpace.canKeep && (
-          <button
-            type="button"
-            id={`episode-${episode.id}-keep`}
-            className="btn btn-ghost btn-sm btn-square"
-            aria-pressed={kept}
-            aria-label={keepLabel}
-            title={dueAt ? dueLabel(t, dueAt) : keepLabel}
-            disabled={smartSpace.busy}
-            onClick={() => smartSpace.onKeepEpisode(episode.id)}
+            {...disclosure}
+            className="flex flex-shrink-0 cursor-pointer items-center gap-1 hover:text-primary @md/eprow:w-full @max-md/eprow:min-h-6"
           >
             <HeroIcon
-              name={kept ? "hero-lock-closed-solid" : "hero-lock-open"}
-              className={kept ? "w-4 h-4" : "w-4 h-4 text-base-content/40"}
+              name={open ? "chevron-down" : "chevron-right"}
+              className="h-3 w-3 text-base-content/40"
             />
+            <span className="font-mono text-sm font-medium text-base-content/70 tabular-nums @md/eprow:ml-auto">
+              {episode.episode_number}
+            </span>
           </button>
-        )}
+          <button
+            {...disclosure}
+            className="min-w-0 flex-1 cursor-pointer text-left @max-md/eprow:min-h-6"
+          >
+            <span className="block truncate text-sm font-medium hover:text-primary">
+              {episode.title || t("TBA")}
+            </span>
+          </button>
+        </div>
+        <div className="flex items-center justify-between gap-2 @md/eprow:contents">
+          <div className="flex items-center gap-2 @md/eprow:contents">
+            <div className="flex items-center @md/eprow:justify-end">
+              {quality && (
+                <span className="badge badge-ghost badge-sm font-mono tabular-nums">{quality}</span>
+              )}
+            </div>
+            <div className="text-xs text-base-content/50 tabular-nums @md/eprow:text-right">
+              {episode.air_date ? formatDate(episode.air_date, t) : ""}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 @md/eprow:contents">
+            <StatusBadge
+              status={{ state: episode.status, monitored: episode.monitored }}
+              tip={episodeTooltip(t, episode)}
+              className="tooltip-left before:whitespace-pre-line @md/eprow:justify-self-end"
+            />
+            <div className="flex-shrink-0 @md/eprow:justify-self-end @md/eprow:border-l @md/eprow:border-base-300 @md/eprow:pl-3">
+              <div id={`${id}-actions`} className={JOIN}>
+                {player_enabled &&
+                  (best ? (
+                    <a
+                      id={`${id}-play`}
+                      href={playerUrl("episode", episode.id, best.id, episode.title)}
+                      className={TOOL}
+                      title={t("Play")}
+                      aria-label={t("Play")}
+                    >
+                      <HeroIcon name="play-solid" className="h-4 w-4" />
+                    </a>
+                  ) : (
+                    <button
+                      id={`${id}-play`}
+                      type="button"
+                      className={TOOL}
+                      disabled
+                      title={t("No file yet")}
+                      aria-label={t("Play, no file yet")}
+                    >
+                      <HeroIcon name="play-solid" className="h-4 w-4" />
+                    </button>
+                  ))}
+                {onAutoSearch && (
+                  <button
+                    type="button"
+                    id={`${id}-auto-search`}
+                    className={TOOL}
+                    disabled={autoSearching}
+                    title={t("Auto search")}
+                    aria-label={t("Auto search")}
+                    onClick={onAutoSearch}
+                  >
+                    {autoSearching ? (
+                      <span className="loading loading-spinner loading-sm" />
+                    ) : (
+                      <HeroIcon name="bolt" className="h-4 w-4 text-primary" />
+                    )}
+                  </button>
+                )}
+                {onManualSearch && (
+                  <button
+                    type="button"
+                    id={`${id}-manual-search`}
+                    className={TOOL}
+                    title={t("Manual search")}
+                    aria-label={t("Manual search")}
+                    onClick={onManualSearch}
+                  >
+                    <HeroIcon name="magnifying-glass" className="h-4 w-4" />
+                  </button>
+                )}
+                {smartSpace && smartSpace.data.rule?.unit === "episode" && smartSpace.canKeep && (
+                  <button
+                    type="button"
+                    id={`${id}-keep`}
+                    className={TOOL}
+                    aria-pressed={kept}
+                    aria-label={keepLabel}
+                    title={dueAt ? dueLabel(t, dueAt) : keepLabel}
+                    disabled={smartSpace.busy}
+                    onClick={() => smartSpace.onKeepEpisode(episode.id)}
+                  >
+                    <HeroIcon
+                      name={kept ? "lock-closed-solid" : "lock-open"}
+                      className={kept ? "h-4 w-4" : "h-4 w-4 text-base-content/40"}
+                    />
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    id={`${id}-monitor`}
+                    className={TOOL}
+                    title={monitorLabel}
+                    aria-label={monitorLabel}
+                    onClick={() => onToggle(episode)}
+                  >
+                    <HeroIcon
+                      name={episode.monitored ? "bookmark-solid" : "bookmark"}
+                      className={episode.monitored ? "h-4 w-4" : "h-4 w-4 text-base-content/40"}
+                    />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       {open && (
-        <div id={`episode-${episode.id}-detail`} className="mt-2 space-y-2 pl-14 text-sm">
-          {still && <img src={still} alt="" className="max-h-32 rounded" loading="lazy" />}
-          {episode.overview && <p className="text-base-content/70">{episode.overview}</p>}
+        <div id={`${id}-detail`} className="mt-2 ml-2 space-y-1 @md/eprow:ml-8">
           {episode.files.map((f) => (
-            <FileRow key={f.id} file={f} canEdit={canEdit} onDeleteFile={onDeleteFile} />
+            <div key={f.id} className="rounded bg-base-200/50 p-2">
+              <EpisodeFile
+                file={f}
+                episode={episode}
+                playerEnabled={player_enabled}
+                canEdit={canEdit}
+                onDeleteFile={onDeleteFile}
+              />
+            </div>
           ))}
-          {playable && <CopyStreamLink fileId={playable.id} />}
+          {!best && (
+            <div
+              id={`${id}-no-file`}
+              className="flex items-center gap-2 rounded bg-base-200/50 p-3"
+            >
+              <HeroIcon
+                name="information-circle"
+                className="h-4 w-4 shrink-0 text-base-content/50"
+              />
+              <span className="text-sm">{episodeDetail(t, episode)}</span>
+            </div>
+          )}
         </div>
       )}
     </li>
@@ -596,6 +657,21 @@ function seasonState(eps: Episode[]): SeasonState {
   return n === 0 ? "none" : n === eps.length ? "all" : "partial";
 }
 
+/** `SeasonComponents.monitoring_icon/1`: a half-filled bookmark for a partly monitored season. */
+function MonitoringIcon({ state }: { state: SeasonState }) {
+  if (state !== "partial") {
+    return <HeroIcon name={state === "all" ? "bookmark-solid" : "bookmark"} className="h-4 w-4" />;
+  }
+  return (
+    <span className="relative inline-flex">
+      <HeroIcon name="bookmark" className="h-4 w-4" />
+      <span className="absolute inset-0 overflow-hidden" style={{ clipPath: "inset(50% 0 0 0)" }}>
+        <HeroIcon name="bookmark-solid" className="h-4 w-4" />
+      </span>
+    </span>
+  );
+}
+
 function SeasonSection({
   season,
   expanded,
@@ -658,10 +734,11 @@ function SeasonSection({
           : null;
   return (
     <div id={`season-${season.season_number}`} className="p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="flex flex-1 flex-wrap items-center gap-2 text-left"
+          id={`season-${season.season_number}-toggle`}
+          className="flex cursor-pointer flex-wrap items-center gap-2 text-left"
           aria-expanded={expanded}
           aria-controls={`season-${season.season_number}-episodes`}
           onClick={onExpand}
@@ -682,11 +759,12 @@ function SeasonSection({
             max={season.total}
           />
           {downloading > 0 && (
-            <span className="badge badge-info badge-soft">
+            <span className="badge badge-info badge-soft gap-1">
+              <HeroIcon name="arrow-down-tray" className="size-3.5" />
               {t.nt("%{count} downloading", "%{count} downloading", downloading)}
             </span>
           )}
-          {chip && <span className={`badge badge-sm ${chip.cls}`}>{chip.text}</span>}
+          {chip && <span className={`badge ${chip.cls}`}>{chip.text}</span>}
           {season.size > 0 && (
             <span className="shrink-0 font-mono text-sm text-base-content/70">
               {formatFileSize(season.size)}
@@ -720,76 +798,79 @@ function SeasonSection({
             <span className="text-xs">{t("Keep")}</span>
           </button>
         )}
-        {canEdit && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm btn-square"
-            title={tooltip}
-            aria-label={tooltip}
-            onClick={() => onToggleSeason(season.season_number, state !== "all")}
-          >
-            <Icon name="bookmark" solid={state === "all"} className="h-4 w-4" />
-          </button>
-        )}
-        {onAutoSearchSeason && (
-          <button
-            type="button"
-            id={`season-${season.season_number}-auto-search`}
-            className="btn btn-ghost btn-sm gap-1"
-            disabled={autoSearchingSeason}
-            aria-label={t("Auto search season")}
-            title={t("Auto search season")}
-            onClick={() => onAutoSearchSeason(season.season_number)}
-          >
-            {autoSearchingSeason ? (
-              <span className="loading loading-spinner loading-sm" />
-            ) : (
-              <HeroIcon name="hero-bolt" className="size-4 text-primary" />
-            )}
-            {t("Auto")}
-          </button>
-        )}
-        {onManualSearchSeason && (
-          <button
-            type="button"
-            id={`season-${season.season_number}-manual-search`}
-            className="btn btn-ghost btn-sm btn-square"
-            aria-label={t("Manual search")}
-            title={t("Manual search")}
-            onClick={() => onManualSearchSeason(season.season_number)}
-          >
-            <Icon name="magnifying-glass" className="h-4 w-4" />
-          </button>
-        )}
-        {onFetchSubtitles && (
-          <button
-            type="button"
-            id={`season-${season.season_number}-subtitles`}
-            className="btn btn-ghost btn-sm btn-square"
-            aria-label={t("Get subtitles for this season")}
-            title={t("Get subtitles for this season")}
-            disabled={fetchingSubtitles}
-            onClick={() => onFetchSubtitles(season.season_number)}
-          >
-            {fetchingSubtitles ? (
-              <span className="loading loading-spinner loading-sm" />
-            ) : (
-              <HeroIcon name="hero-language" className="size-4" />
-            )}
-          </button>
-        )}
-        {canEdit && hasFiles && onDeleteSeasonFiles && (
-          <button
-            type="button"
-            id={`season-${season.season_number}-delete-files`}
-            className="btn btn-ghost btn-sm btn-square text-error"
-            aria-label={t("Delete season files")}
-            title={t("Delete season files")}
-            onClick={() => onDeleteSeasonFiles(season.season_number)}
-          >
-            <Icon name="trash" className="h-4 w-4" />
-          </button>
-        )}
+        <div className={JOIN}>
+          {onAutoSearchSeason && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-auto-search`}
+              className="join-item btn btn-sm btn-ghost gap-1"
+              disabled={autoSearchingSeason}
+              aria-label={t("Auto search season")}
+              title={t("Auto search season")}
+              onClick={() => onAutoSearchSeason(season.season_number)}
+            >
+              {autoSearchingSeason ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                <HeroIcon name="bolt" className="h-4 w-4 text-primary" />
+              )}
+              {t("Auto")}
+            </button>
+          )}
+          {onManualSearchSeason && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-manual-search`}
+              className={TOOL}
+              aria-label={t("Manual search")}
+              title={t("Manual search")}
+              onClick={() => onManualSearchSeason(season.season_number)}
+            >
+              <HeroIcon name="magnifying-glass" className="h-4 w-4" />
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-monitor-toggle`}
+              className={`${TOOL} ${state === "none" ? "text-base-content/40" : ""}`}
+              title={tooltip}
+              aria-label={tooltip}
+              onClick={() => onToggleSeason(season.season_number, state !== "all")}
+            >
+              <MonitoringIcon state={state} />
+            </button>
+          )}
+          {onFetchSubtitles && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-subtitles`}
+              className={TOOL}
+              aria-label={t("Get subtitles for this season")}
+              title={t("Get subtitles for this season")}
+              disabled={fetchingSubtitles}
+              onClick={() => onFetchSubtitles(season.season_number)}
+            >
+              {fetchingSubtitles ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                <HeroIcon name="language" className="h-4 w-4" />
+              )}
+            </button>
+          )}
+          {canEdit && hasFiles && onDeleteSeasonFiles && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-delete-files`}
+              className={`${TOOL} text-error`}
+              aria-label={t("Delete season files")}
+              title={t("Delete season files")}
+              onClick={() => onDeleteSeasonFiles(season.season_number)}
+            >
+              <HeroIcon name="trash" className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
       {expanded && (
         <div id={`season-${season.season_number}-episodes`}>

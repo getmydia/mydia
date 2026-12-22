@@ -1,3 +1,4 @@
+import type { useT } from "../../i18n";
 import type { IconName } from "./icons";
 
 /**
@@ -255,6 +256,15 @@ export function presentation(event: EventLike): Entry & { color: string } {
     };
   }
   return { ...entry, color: entry.color ?? severityColor(event.severity) };
+}
+
+/** `EventText.title/2`. */
+export function eventTitle(t: ReturnType<typeof useT>, event: EventLike): string {
+  const p = presentation(event);
+  if (p.untranslated) {
+    return p.title;
+  }
+  return p.context ? t.pt(p.context, p.title) : t(p.title);
 }
 
 // Elixir truthiness: only nil (null/undefined here) and false are falsy.

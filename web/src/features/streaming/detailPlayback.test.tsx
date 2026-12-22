@@ -14,6 +14,7 @@ const file = (id: string) => ({
   relative_path: `${id}.mp4`,
   size: 100,
   resolution: "1080p",
+  audio_tracks: [],
 });
 const episode = (season: number, n: number) => ({
   id: `00000000-0000-4000-8000-0000000d${season}${String(n).padStart(4, "0")}`,
@@ -42,6 +43,9 @@ const base = {
   monitored: true,
   monitor_new_seasons: "all",
   overview: "x",
+  target_library: null,
+  default_download_audio_language: "original",
+  metadata_source_pinned: false,
   genres: [],
   poster_path: null,
   backdrop_path: null,
@@ -100,15 +104,11 @@ test("movie_detail_has_play_progress_and_copies_a_stream_link", async () => {
   const calls = stubApi({
     ...shell,
     [`GET /api/v1/library/items/${MOVIE}`]: { body: movie },
-    [`GET /api/v1/playback/movie/${MOVIE}`]: {
-      body: progress({ position_seconds: 400, completion_percentage: 40 }),
-    },
     "POST /api/v1/streaming/stream-link": { body: { url: "/stream/tok/film.mp4" } },
   });
   renderApp(`/movies/${MOVIE}`);
   const play = await screen.findByRole("link", { name: /Play Movie/ });
-  expect(play).toHaveAttribute("href", `/play/movie/${MOVIE}`);
-  expect(await screen.findByTestId("progress-bar")).toBeInTheDocument();
+  expect(play).toHaveAttribute("href", `/player/#/player/movie/${MOVIE}?title=Film&fileId=${FILE}`);
 
   fireEvent.click(screen.getByRole("button", { name: /Copy stream link/ }));
   await waitFor(() =>
@@ -140,17 +140,16 @@ test("show_detail_plays_the_next_episode_and_opens_its_season", async () => {
   });
   renderApp(`/tv/${SHOW}`);
   const next = await screen.findByRole("link", { name: /Continue Watching/ });
-  expect(next).toHaveAttribute("href", `/play/episode/${s1[1]!.id}`);
+  const url = `/player/#/player/episode/${s1[1]!.id}?title=S1E2&fileId=${s1[1]!.files[0]!.id}`;
+  expect(next).toHaveAttribute("href", url);
   // Season 1 holds the episode to resume, so it starts open instead of the newest season.
   const headers = screen.getAllByRole("button", { name: /^S\d/ });
   await waitFor(() => expect(headers[1]).toHaveAttribute("aria-expanded", "true"));
   expect(headers[0]).toHaveAttribute("aria-expanded", "false");
   const row = screen.getByText("S1E2").closest("li")!;
-  expect(within(row).getByRole("link", { name: "Play" })).toHaveAttribute(
-    "href",
-    `/play/episode/${s1[1]!.id}`,
-  );
-  expect(await within(row).findByTestId("progress-bar")).toBeInTheDocument();
+  expect(within(row).getByRole("link", { name: "Play" })).toHaveAttribute("href", url);
+  // Rows do not ask for each episode's progress.
+  expect(calls.filter((c) => c.path.startsWith("/api/v1/playback/episode/"))).toHaveLength(0);
   expect(calls.filter((c) => c.path === `/api/v1/playback/show/${SHOW}/next`)).toHaveLength(1);
 });
 
@@ -168,7 +167,9 @@ test("show_detail_hides_the_play_button_when_nothing_is_next", async () => {
   });
   renderApp(`/tv/${SHOW}`);
   expect(await screen.findByRole("heading", { level: 1, name: "Serial" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getAllByRole("button", { name: /^S\d/ }).length).toBe(2));
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: /^S\d\D*\d+\/\d+/ }).length).toBe(2),
+  );
   expect(
     screen.queryByRole("link", { name: /Continue Watching|Play Next Episode|Start Watching/ }),
   ).toBeNull();

@@ -310,6 +310,23 @@ async fn collections_api_crud_items_and_preview() {
             .await;
         assert_eq!(titles(&body, "name"), ["Mine"]);
 
+        // The heart: on, then off; a hidden or unknown item is not found.
+        let heart = format!("/api/v1/collections/favorites/{arrival}/toggle");
+        for favorite in [true, false] {
+            let (status, body, _) = app.call("POST", &heart, None, &user).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"favorite": favorite}));
+        }
+        let (status, _, _) = app
+            .call(
+                "POST",
+                "/api/v1/collections/favorites/nope/toggle",
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
         // Smart: the editor's form, the preview and the listing.
         let rules = json!({
             "match_type": "all",

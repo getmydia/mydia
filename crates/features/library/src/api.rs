@@ -39,9 +39,10 @@ use crate::home::{Home, HomeStats, LatestEpisode, RecentlyAdded};
 use crate::storage_summary::{Storage, StorageBreakdown, StorageCapacity};
 
 use crate::detail::{
-    CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
+    AudioTrack, CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
 };
-use crate::edits::{ItemChanges, MonitoringPreset, NewSeasons};
+use crate::edits::{DownloadSettings, ItemChanges, MonitoringPreset, NewSeasons};
+use crate::item_settings::{Choice, ItemOptions, SearchStart, TargetLibrary, TargetReason};
 use crate::listing::{
     Availability, EpisodeCount, LibraryCounts, LibraryRow, ListingPage, ListingQuery, MediaKind,
     Quality, ShowStatus, SortKey, Status,
@@ -60,6 +61,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/items/{id}",
             get(item).patch(update_item).delete(delete_item),
         )
+        .route("/items/{id}/options", get(item_options))
         .route("/files/{id}", delete(delete_file))
         .route("/items/{id}/category/reset", post(reset_category))
         .route(
@@ -96,6 +98,7 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         items,
         counts,
         item,
+        item_options,
         update_item,
         delete_item,
         delete_file,
@@ -122,6 +125,12 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         CrewMember,
         Video,
         MediaFileView,
+        AudioTrack,
+        TargetLibrary,
+        TargetReason,
+        SearchStart,
+        ItemOptions,
+        Choice,
         Season,
         EpisodeDetail,
         NewSeasons,
@@ -273,6 +282,10 @@ fn parse_id(id: &str) -> Result<Uuid, LibraryError> {
 }
 
 /// Item fields to change; absent ones stay.
+#[allow(
+    clippy::option_option,
+    reason = "tri-state fields: omitted, null, value"
+)]
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = LibraryItemPatch)]
 pub(crate) struct ItemPatch {
@@ -283,6 +296,35 @@ pub(crate) struct ItemPatch {
     category: Option<String>,
     /// With `category`: lock it against automatic reclassification. Default `true`.
     category_override: Option<bool>,
+    /// `null` follows the default profile.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>)]
+    quality_profile_id: Option<Option<Uuid>>,
+    /// The library for future downloads; `null` picks one automatically.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>)]
+    library_path_id: Option<Option<Uuid>>,
+    /// `announced`, `in_cinemas` or `released`; `null` follows the server.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    minimum_availability: Option<Option<String>>,
+    /// `original` or a language code; `null` follows the server.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    download_audio_language: Option<Option<String>>,
+}
+
+/// A field that is present, `null` included, as `Some`.
+#[allow(
+    clippy::option_option,
+    reason = "tri-state field: omitted, null, value"
+)]
+fn present<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -346,7 +388,31 @@ pub(crate) async fn item(
     Ok(Json(library(&state).detail(&p, parse_id(&id)?).await?))
 }
 
-/// Changes an item's monitoring or category in one write; returns the item.
+/// What the detail page's pickers offer for an item.
+#[utoipa::path(
+    get,
+    path = "/items/{id}/options",
+    operation_id = "library_get_item_options",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    responses(
+        (status = 200, description = "The choices", body = ItemOptions),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn item_options(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+) -> Result<Json<ItemOptions>, ApiError> {
+    Ok(Json(
+        library(&state).item_options(&p, parse_id(&id)?).await?,
+    ))
+}
+
+/// Changes an item's monitoring, category or download settings in one write;
+/// returns the item.
 #[utoipa::path(
     patch,
     path = "/items/{id}",
@@ -359,7 +425,7 @@ pub(crate) async fn item(
         (status = 204, description = "Changed, and now hidden from the caller (a restricted editor moved it to a category they cannot see, as Elixir allows)"),
         (status = 403, description = "May not edit media"),
         (status = 404, description = "No such item, or hidden from the caller"),
-        (status = 422, description = "Not a valid category")
+        (status = 422, description = "Not a valid category, profile, library, search start or language")
     )
 )]
 pub(crate) async fn update_item(
@@ -378,6 +444,12 @@ pub(crate) async fn update_item(
             monitor_new_seasons: patch.monitor_new_seasons,
             category: patch.category,
             category_override: patch.category_override,
+            settings: DownloadSettings {
+                quality_profile_id: patch.quality_profile_id,
+                library_path_id: patch.library_path_id,
+                minimum_availability: patch.minimum_availability,
+                download_audio_language: patch.download_audio_language,
+            },
         },
     )
     .await?;

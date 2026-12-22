@@ -14,9 +14,11 @@ const COPIED_MS = 2_000;
 export function CopyStreamLink({
   fileId,
   className = "btn btn-ghost btn-sm gap-1",
+  labelClassName,
 }: {
   fileId: string;
   className?: string;
+  labelClassName?: string;
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -54,7 +56,7 @@ export function CopyStreamLink({
       onClick={() => link.mutate()}
     >
       <Icon name={copied ? "check" : "link"} className="h-4 w-4" />
-      <span aria-live="polite">
+      <span className={labelClassName} aria-live="polite">
         {copied ? t("Copied") : failed ? t("Could not copy the link") : t("Copy stream link")}
       </span>
     </button>

@@ -397,6 +397,46 @@ async fn library_detail_and_edit_routes() {
             .call("PATCH", &item, Some(json!({"category": "music"})), &editor)
             .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+
+        // Download settings: a value is stored, a null clears it, an unknown one is refused.
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &item,
+                Some(json!({"minimum_availability": "released", "download_audio_language": "ja"})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["minimum_availability"], "released");
+        assert_eq!(body["download_audio_language"], "ja");
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &item,
+                Some(json!({"minimum_availability": null})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["minimum_availability"], Value::Null);
+        assert_eq!(body["download_audio_language"], "ja");
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &item,
+                Some(json!({"minimum_availability": "someday"})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        let options = format!("{item}/options");
+        let (status, _, _) = app.call("GET", &options, None, &viewer).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, body, _) = app.call("GET", &options, None, &editor).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["quality_profiles"].is_array(), "{body}");
+        assert!(body["libraries"].is_array(), "{body}");
         let (status, body, _) = app
             .call("POST", &format!("{item}/category/reset"), None, &editor)
             .await;

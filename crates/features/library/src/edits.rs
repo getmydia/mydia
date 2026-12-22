@@ -28,6 +28,7 @@ use uuid::Uuid;
 
 use crate::detail::episode_files;
 use crate::entities::{episodes, media_items};
+use crate::item_settings::normalize_audio_choice;
 use crate::{Library, LibraryError, scope};
 
 /// `MediaCategory.all/0`.
@@ -116,6 +117,41 @@ pub struct ItemChanges {
     pub category: Option<String>,
     /// With `category`: whether to lock it against reclassification; `None` locks.
     pub category_override: Option<bool>,
+    pub settings: DownloadSettings,
+}
+
+/// What the item's next downloads follow; the outer `None` leaves a field
+/// unchanged and `Some(None)` returns it to the server default. Not among
+/// Elixir's audited fields, so a change records no history.
+#[allow(
+    clippy::option_option,
+    reason = "tri-state fields: omitted, null, value"
+)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadSettings {
+    pub quality_profile_id: Option<Option<Uuid>>,
+    pub library_path_id: Option<Option<Uuid>>,
+    /// One of `MINIMUM_AVAILABILITY_LEVELS`.
+    pub minimum_availability: Option<Option<String>>,
+    /// `original` or a language code.
+    pub download_audio_language: Option<Option<String>>,
+}
+
+impl DownloadSettings {
+    fn apply(&self, row: &mut media_items::Model) {
+        if let Some(id) = self.quality_profile_id {
+            row.quality_profile_id = id.map(DbUuid);
+        }
+        if let Some(id) = self.library_path_id {
+            row.library_path_id = id.map(DbUuid);
+        }
+        if let Some(level) = &self.minimum_availability {
+            row.minimum_availability.clone_from(level);
+        }
+        if let Some(language) = &self.download_audio_language {
+            row.download_audio_language.clone_from(language);
+        }
+    }
 }
 
 /// The audited fields this module writes, in Elixir's order.
@@ -242,9 +278,16 @@ async fn save(
     txn: &DatabaseTransaction,
     row: media_items::Model,
     new: &Audited,
+    settings: &DownloadSettings,
     now: UtcSeconds,
 ) -> Result<media_items::Model, DbError> {
+    let mut wanted = row.clone();
+    settings.apply(&mut wanted);
     let mut am = row.into_active_model();
+    am.quality_profile_id = Set(wanted.quality_profile_id);
+    am.library_path_id = Set(wanted.library_path_id);
+    am.minimum_availability = Set(wanted.minimum_availability);
+    am.download_audio_language = Set(wanted.download_audio_language);
     am.monitored = Set(new.monitored);
     am.monitor_new_seasons = Set(new.monitor_new_seasons.clone());
     am.category = Set(new.category.clone());
@@ -313,10 +356,25 @@ impl Library {
         &self,
         p: &Principal,
         id: Uuid,
-        edit: ItemEdit,
+        mut edit: ItemEdit,
         monitored_actor: Option<(&'static str, &'static str)>,
     ) -> Result<(), LibraryError> {
         require_editor(p)?;
+        if let ItemEdit::Changes(changes) = &mut edit {
+            let settings = &mut changes.settings;
+            if let Some(Some(choice)) = &settings.download_audio_language {
+                settings.download_audio_language = Some(normalize_audio_choice(choice)?);
+            }
+            self.check_download_settings(
+                settings.quality_profile_id.flatten(),
+                settings.library_path_id.flatten(),
+                settings
+                    .minimum_availability
+                    .as_ref()
+                    .and_then(Option::as_deref),
+            )
+            .await?;
+        }
         if let ItemEdit::Changes(ItemChanges {
             category: Some(cat),
             ..
@@ -353,15 +411,25 @@ impl Library {
                     let old = Audited::of(&row);
                     let mut new = old.clone();
                     applied.apply(&mut new, &row);
-                    if old == new && !always {
-                        return Ok(Some((row, old, new, false)));
+                    let settings = match &applied {
+                        ItemEdit::Changes(c) => c.settings.clone(),
+                        ItemEdit::ResetCategory => DownloadSettings::default(),
+                    };
+                    let mut wanted = row.clone();
+                    settings.apply(&mut wanted);
+                    if old == new && wanted == row && !always {
+                        return Ok(Some((row, old, new, false, false)));
                     }
-                    let saved = save(txn, row, &new, now).await?;
-                    Ok(Some((saved, old, new, true)))
+                    let audio = wanted.download_audio_language != row.download_audio_language;
+                    let saved = save(txn, row, &new, &settings, now).await?;
+                    Ok(Some((saved, old, new, true, audio)))
                 })
             })
             .await?;
-        let (item, old, new, wrote) = outcome.ok_or(LibraryError::NotFound)?;
+        let (item, old, new, wrote, audio_changed) = outcome.ok_or(LibraryError::NotFound)?;
+        if audio_changed {
+            self.audio_preference_changed(id).await?;
+        }
         self.audit_item_edit(p, &item, &edit, &old, &new, monitored_actor);
         if wrote {
             self.publish(ItemUpdated { id });

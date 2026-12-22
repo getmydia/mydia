@@ -22,6 +22,7 @@ import {
 import { Icon, type IconName } from "./icons";
 import {
   detail,
+  eventTitle,
   FEED_HIDDEN_TYPES,
   fieldLabel,
   presentation,
@@ -125,15 +126,6 @@ const severityBadge = (s: string) =>
 
 const actorIcon = (actor: string | null | undefined): IconName =>
   actor === "user" ? "user" : actor === "job" ? "cog-6-tooth" : "computer-desktop";
-
-/** `EventText.title/2`. */
-function eventTitle(t: T, event: ActivityView): string {
-  const p = presentation(event);
-  if (p.untranslated) {
-    return p.title;
-  }
-  return p.context ? t.pt(p.context, p.title) : t(p.title);
-}
 
 /** `event_summary/1`: `"title: detail"`, or the title alone. */
 function summary(t: T, event: ActivityView): string {

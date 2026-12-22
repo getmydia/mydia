@@ -92,7 +92,7 @@ impl Library {
             .is_ok_and(|profiles| profiles.iter().any(|profile| profile.id == id))
     }
 
-    async fn default_quality_profile_id(&self) -> Option<Uuid> {
+    pub(crate) async fn default_quality_profile_id(&self) -> Option<Uuid> {
         if let Some(quality) = &self.quality
             && let Ok(Some(profile)) = quality.get_default_profile().await
         {
