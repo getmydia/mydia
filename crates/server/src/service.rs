@@ -848,6 +848,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(windows, ignore = "macOS paths are not absolute on Windows")]
     fn launchd_plist_renders_the_agent() {
         let plist = launchd_plist(
             LAUNCHD_LABEL,

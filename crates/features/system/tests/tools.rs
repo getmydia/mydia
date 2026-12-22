@@ -296,6 +296,20 @@ async fn wait_for_dir(dir: &Path, expected: &[String]) {
     panic!("unexpected files in {}: {:?}", dir.display(), names_in(dir));
 }
 
+/// Asserts a found tool's path. Windows spells the extension as `PATHEXT`
+/// does (`.EXE`), so its case does not count there.
+fn assert_found_at(found: Option<&str>, expected: &Path) {
+    let expected = to_stored(expected);
+    let matches = found.is_some_and(|found| {
+        if cfg!(windows) {
+            found.eq_ignore_ascii_case(&expected)
+        } else {
+            found == expected
+        }
+    });
+    assert!(matches, "found {found:?}, expected {expected}");
+}
+
 #[tokio::test]
 async fn downloads_extracts_and_renames_into_the_tools_dir() {
     let fixture = Fixture::new().await;
@@ -329,10 +343,7 @@ async fn downloads_extracts_and_renames_into_the_tools_dir() {
     let ffmpeg = tool(&status, "ffmpeg");
     assert_eq!(tool(&status, "ffmpeg").version.as_deref(), Some("9.1"));
     assert_eq!(ffmpeg.source.as_deref(), Some("provisioned"));
-    assert_eq!(
-        ffmpeg.path.as_deref(),
-        Some(to_stored(&fixture.tools_dir().join(binary)).as_str())
-    );
+    assert_found_at(ffmpeg.path.as_deref(), &fixture.tools_dir().join(binary));
     assert!(ffmpeg.error.is_none());
     assert_eq!(hits[0].load(Ordering::SeqCst), 1);
 
@@ -352,10 +363,8 @@ async fn downloads_extracts_and_renames_into_the_tools_dir() {
     let lookup = lookup_from_config(&config.current());
     assert_eq!(lookup.tools_dir, fixture.tools_dir());
     let path = std::env::join_paths([&fixture.bin_dir]).unwrap();
-    assert_eq!(
-        find_tool_with("ffmpeg", Some(&lookup), &path, None),
-        Some(installed)
-    );
+    let found = find_tool_with("ffmpeg", Some(&lookup), &path, None);
+    assert_found_at(found.as_deref().map(to_stored).as_deref(), &installed);
 }
 
 #[tokio::test]
@@ -727,9 +736,9 @@ async fn status_reports_setting_and_path_sources() {
     let ffprobe = tool(&status, "ffprobe");
     assert_eq!(ffprobe.state, "ready");
     assert_eq!(ffprobe.source.as_deref(), Some("path"));
-    assert_eq!(
+    assert_found_at(
         ffprobe.path.as_deref(),
-        Some(to_stored(&fixture.bin_dir.join(ToolName::Ffprobe.binary_name())).as_str())
+        &fixture.bin_dir.join(ToolName::Ffprobe.binary_name()),
     );
     let fpcalc = tool(&status, "fpcalc");
     assert_eq!(fpcalc.state, "unsupported");

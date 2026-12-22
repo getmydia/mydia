@@ -1,5 +1,7 @@
 //! rqbit HTTP adapter (`Mydia.Downloads.Client.Rqbit`).
 
+use std::path::Path;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use mydia_net::{Method, RawRequest};
@@ -217,7 +219,7 @@ fn build_status(
                     let path = absolute_path(output_folder, file)?;
                     Some(FileProgress {
                         index: index as u32,
-                        path,
+                        path: mydia_core::paths::to_stored(Path::new(&path)),
                         length: file.get("length").and_then(Value::as_i64).unwrap_or(0),
                         have: bytes.as_i64().unwrap_or(0),
                     })

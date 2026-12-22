@@ -482,6 +482,10 @@ async fn plugin_install_reaches_a_running_server_without_a_restart() {
     let run_cli = |args: &[&str]| {
         let mut command = Command::cargo_bin("mydia").unwrap();
         command.current_dir(dir.path()).env_clear();
+        // Windows cannot open a socket without it.
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", root);
+        }
         for (key, value) in &env {
             command.env(key, value);
         }
