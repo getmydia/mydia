@@ -348,6 +348,31 @@ async fn restricted_user_calendar_and_feed_hide_items() {
     }
 }
 
+/// Generate in a tab opened before the feed was turned on elsewhere must not
+/// revoke the link in use (`CalendarFeeds.create/1`); only a POST does.
+#[tokio::test]
+async fn creating_a_feed_keeps_an_existing_link() {
+    const PATH: &str = "/api/v1/accounts/me/calendar-feed";
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("feeduser", Role::Admin, None).await;
+        let ip = [127, 0, 0, 1];
+
+        let first = app.request("PUT", PATH, &user, ip).await;
+        assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+        let url = first.json()["url"].as_str().unwrap().to_owned();
+        let feed = url.strip_prefix("https://media.example").unwrap();
+
+        let again = app.request("PUT", PATH, &user, ip).await;
+        assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.body);
+        assert_eq!(app.get(feed, "").await.status, StatusCode::OK);
+
+        let rotated = app.feed_path(&user).await;
+        assert_eq!(app.get(feed, "").await.status, StatusCode::NOT_FOUND);
+        assert_eq!(app.get(&rotated, "").await.status, StatusCode::OK);
+    }
+}
+
 #[tokio::test]
 async fn feed_bad_token_404_then_429() {
     for backend in backends() {

@@ -160,7 +160,7 @@ test("guest_user_never_sees_missing_search_controls", async () => {
 test("subscribe_shows_the_feed_url_once_in_component_state", async () => {
   const calls = stubApi(
     base("admin", {
-      "POST /api/v1/accounts/me/calendar-feed": {
+      "PUT /api/v1/accounts/me/calendar-feed": {
         body: { url: "https://placeholder.example/calendar/feed/tok123.ics" },
       },
       "DELETE /api/v1/accounts/me/calendar-feed": { status: 204 },
@@ -172,7 +172,7 @@ test("subscribe_shows_the_feed_url_once_in_component_state", async () => {
   const input = await screen.findByLabelText("Calendar feed URL");
   // The configured host is replaced by the browser's own origin.
   expect(input).toHaveValue(`${window.location.origin}/calendar/feed/tok123.ics`);
-  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   expect(
     JSON.stringify(
       queryClient
@@ -189,6 +189,24 @@ test("subscribe_shows_the_feed_url_once_in_component_state", async () => {
   expect(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Generate link" }),
   ).toBeInTheDocument();
+});
+
+test("generating_in_a_stale_tab_keeps_the_link_in_use", async () => {
+  const calls = stubApi(
+    base("admin", {
+      "PUT /api/v1/accounts/me/calendar-feed": {
+        status: 409,
+        body: { error: { code: "conflict", message: "The calendar feed already has a link" } },
+      },
+    }),
+  );
+  renderApp("/calendar");
+  fireEvent.click(await screen.findByRole("button", { name: "Subscribe" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Generate link" }));
+  expect(await screen.findByRole("button", { name: "Regenerate" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Calendar feed URL")).toBeNull();
+  expect(screen.queryByText("Something went wrong")).toBeNull();
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
 });
 
 test("feed_failures_are_shown_in_the_panel", async () => {

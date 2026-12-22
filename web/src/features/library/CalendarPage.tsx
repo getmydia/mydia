@@ -604,12 +604,31 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
   const enabled = status.data?.enabled ?? false;
   const setEnabled = (next: boolean) => queryClient.setQueryData(feedStatusKey, { enabled: next });
 
+  const show = (feedUrl: string) => {
+    setUrl(browserFeedUrl(feedUrl));
+    setCopied(false);
+    setEnabled(true);
+  };
+  // A tab opened before the feed was turned on elsewhere still offers
+  // Generate. The server then answers 409 and keeps the link in use; only
+  // Regenerate replaces it.
+  const generate = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await api.PUT("/api/v1/accounts/me/calendar-feed");
+      if (response.status === 409) {
+        setEnabled(true);
+        return;
+      }
+      show(checkData(response.ok, data, error).url);
+    },
+    gcTime: 0,
+    onMutate: () => setError(null),
+    onError: () => setError(t("Something went wrong")),
+  });
   const issue = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/v1/accounts/me/calendar-feed");
-      setUrl(browserFeedUrl(checkData(response.ok, data, error).url));
-      setCopied(false);
-      setEnabled(true);
+      show(checkData(response.ok, data, error).url);
     },
     gcTime: 0,
     onMutate: () => setError(null),
@@ -690,8 +709,8 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
             id="feed-generate"
             type="button"
             className="btn btn-sm btn-primary"
-            disabled={issue.isPending}
-            onClick={() => issue.mutate()}
+            disabled={generate.isPending}
+            onClick={() => generate.mutate()}
           >
             {t("Generate link")}
           </button>

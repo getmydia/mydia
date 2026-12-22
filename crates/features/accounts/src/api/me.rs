@@ -155,6 +155,30 @@ pub(crate) async fn feed_status(
     }))
 }
 
+/// Issues a calendar feed URL only if the user has none. A tab opened before
+/// the feed was turned on elsewhere still offers this, and must not revoke the
+/// link a calendar already uses.
+#[utoipa::path(
+    put,
+    path = "/me/calendar-feed",
+    operation_id = "accounts_feed_create",
+    tag = "accounts",
+    responses(
+        (status = 200, description = "The new feed URL", body = FeedUrl),
+        (status = 409, description = "A feed URL exists; it still works", body = ErrorBody)
+    )
+)]
+pub(crate) async fn feed_create(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Auth(auth): Auth,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Json<FeedUrl>, ApiError> {
+    let token = auth.accounts().create_calendar_feed(p.user_id).await?;
+    Ok(Json(feed_url(&state, &headers, &uri, &token)))
+}
+
 /// Issues a new calendar feed URL, revoking any previous one.
 #[utoipa::path(
     post,
@@ -171,16 +195,19 @@ pub(crate) async fn feed_rotate(
     uri: Uri,
 ) -> Result<Json<FeedUrl>, ApiError> {
     let token = auth.accounts().rotate_calendar_feed(p.user_id).await?;
+    Ok(Json(feed_url(&state, &headers, &uri, &token)))
+}
+
+fn feed_url(state: &AppState, headers: &HeaderMap, uri: &Uri, token: &str) -> FeedUrl {
     let server = state
         .config
         .current()
         .section::<ServerConfig>()
         .unwrap_or_default();
-    let origin =
-        mydia_http::request_origin(&uri, &headers).unwrap_or_else(|| public_origin(&server));
-    Ok(Json(FeedUrl {
+    let origin = mydia_http::request_origin(uri, headers).unwrap_or_else(|| public_origin(&server));
+    FeedUrl {
         url: format!("{origin}/calendar/feed/{token}.ics"),
-    }))
+    }
 }
 
 /// Revokes the signed-in user's calendar feed URL.

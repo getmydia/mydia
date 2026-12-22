@@ -99,6 +99,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/me/calendar-feed",
             get(me::feed_status)
+                .put(me::feed_create)
                 .post(me::feed_rotate)
                 .delete(me::feed_revoke),
         )
@@ -142,6 +143,7 @@ pub(crate) fn routes() -> Router<AppState> {
         two_factor::disable,
         two_factor::regenerate_recovery_codes,
         me::feed_status,
+        me::feed_create,
         me::feed_rotate,
         me::feed_revoke,
         admin::list,

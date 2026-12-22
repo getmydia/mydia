@@ -215,7 +215,12 @@ export interface paths {
         };
         /** Whether the signed-in user has a calendar feed URL. */
         get: operations["accounts_feed_status"];
-        put?: never;
+        /**
+         * Issues a calendar feed URL only if the user has none. A tab opened before
+         *     the feed was turned on elsewhere still offers this, and must not revoke the
+         *     link a calendar already uses.
+         */
+        put: operations["accounts_feed_create"];
         /** Issues a new calendar feed URL, revoking any previous one. */
         post: operations["accounts_feed_rotate"];
         /** Revokes the signed-in user's calendar feed URL. */
@@ -12781,6 +12786,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedStatus"];
+                };
+            };
+        };
+    };
+    accounts_feed_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new feed URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedUrl"];
+                };
+            };
+            /** @description A feed URL exists; it still works */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

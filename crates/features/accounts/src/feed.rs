@@ -59,20 +59,47 @@ impl Accounts {
             > 0)
     }
 
+    /// Issues a token only if the user has none, and returns the plaintext;
+    /// `Conflict` when they have one, which stays valid
+    /// (`CalendarFeeds.create/1`). One create-if-absent statement, so of two
+    /// tabs that both ask exactly one gets a token.
+    pub async fn create_calendar_feed(&self, user_id: Uuid) -> Result<String, AccountsError> {
+        let token = new_token();
+        let result = feeds::Entity::insert(self.feed_row(user_id, &token))
+            .on_conflict(
+                OnConflict::column(feeds::Column::UserId)
+                    .do_nothing()
+                    .to_owned(),
+            )
+            .exec_without_returning(self.db.conn())
+            .await;
+        match result {
+            Ok(1..) => Ok(token),
+            Ok(0) => Err(AccountsError::Conflict(
+                "The calendar feed already has a link".to_owned(),
+            )),
+            Err(err) if mydia_db::is_foreign_key_violation(&err) => Err(AccountsError::NotFound),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    fn feed_row(&self, user_id: Uuid, token: &str) -> feeds::ActiveModel {
+        let now = self.now();
+        feeds::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            user_id: Set(DbUuid(user_id)),
+            token_hash: Set(digest(token)),
+            last_used_at: Set(None),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+        }
+    }
+
     /// Issues a new token, replacing any existing one, and returns the
     /// plaintext (`CalendarFeeds.rotate/1`).
     pub async fn rotate_calendar_feed(&self, user_id: Uuid) -> Result<String, AccountsError> {
         let token = new_token();
-        let now = self.now();
-        let row = feeds::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            user_id: Set(DbUuid(user_id)),
-            token_hash: Set(digest(&token)),
-            last_used_at: Set(None),
-            inserted_at: Set(now),
-            updated_at: Set(now),
-        };
-        let result = feeds::Entity::insert(row)
+        let result = feeds::Entity::insert(self.feed_row(user_id, &token))
             .on_conflict(
                 OnConflict::column(feeds::Column::UserId)
                     .update_columns([
