@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { Flash } from "../accounts/adminUi";
 import {
   AdminList,
@@ -131,7 +132,7 @@ export function ProxySection({ onFlash }: { onFlash: (flash: Flash) => void }) {
                   <HeroIcon name="pause-circle" className="w-4 h-4 align-text-bottom" />{" "}
                   {t(
                     "Requests that use the built-in VPN are paused until it reconnects: %{reason}.",
-                    { reason: t(settings.vpn_paused) },
+                    { reason: serverText(settings.vpn_paused) },
                   )}
                 </span>
               )}
@@ -200,7 +201,7 @@ function TestResult({ pending, result }: { pending: boolean; result?: ProxyTestR
     return (
       <span className="text-error">
         {t("Proxy test failed: %{message}", {
-          message: result?.error ?? t("the test stopped unexpectedly"),
+          message: result?.error ? serverText(result.error) : t("the test stopped unexpectedly"),
         })}
       </span>
     );
@@ -280,7 +281,7 @@ function ProxyModal({
         autoComplete="off"
         className="input input-bordered w-full font-mono"
         hint={help}
-        error={errors[name] && t(errors[name])}
+        error={errors[name] && serverText(errors[name])}
         value={values[name] ?? ""}
         disabled={locked(name)}
         onChange={(e) => set(name, e.target.value)}

@@ -2,14 +2,13 @@ import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useEffect, useState } from "react";
 import { AdminPage } from "../../components/AdminPage";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminRow, RowAction, RowActions } from "./AdminKit";
 import {
   approvePlugin,
   installEntry,
   listInstalled,
   type PluginConfig,
-  pluginErrorMessage,
   pluginsKeys,
   removePlugin,
   revokePlugin,
@@ -68,7 +67,7 @@ export function AdminPluginsPage() {
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -81,7 +80,7 @@ export function AdminPluginsPage() {
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -121,7 +120,7 @@ export function AdminPluginsPage() {
       setFlash({
         kind: "error",
         text: t("Could not activate: %{reason}", {
-          reason: pluginErrorMessage(err, t("An error occurred")),
+          reason: errorText(err, t("An error occurred")),
         }),
       });
     },
@@ -136,7 +135,7 @@ export function AdminPluginsPage() {
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 

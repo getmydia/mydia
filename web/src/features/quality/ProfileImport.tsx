@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { SegmentedControl } from "../downloads/Segmented";
 import { AdminList, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
@@ -59,11 +59,7 @@ export function ImportProfileModal({
         {importUrl.isError && (
           <div role="alert" className="alert alert-error mt-4">
             <HeroIcon name="hero-exclamation-circle" className="w-5 h-5" />
-            <span className="text-sm">
-              {importUrl.error instanceof ApiFailure && importUrl.error.message
-                ? importUrl.error.message
-                : t("An error occurred")}
-            </span>
+            <span className="text-sm">{errorText(importUrl.error, t("An error occurred"))}</span>
           </div>
         )}
         <div className="modal-action">
@@ -118,7 +114,9 @@ export function PresetsModal({
         <div role="alert" className="alert alert-error mb-4">
           <span>
             {importPreset.error
-              ? t("Failed to import preset: %{errors}", { errors: importPreset.error.message })
+              ? t("Failed to import preset: %{errors}", {
+                  errors: errorText(importPreset.error, importPreset.error.message),
+                })
               : t("An error occurred")}
           </span>
         </div>

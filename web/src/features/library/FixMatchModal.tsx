@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { posterUrl } from "../../app/media";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { SegmentedControl } from "../collections/SegmentedControl";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
@@ -34,12 +35,12 @@ function titleWithYear(title: string, year: number | null | undefined): string {
 /** The `{"error": "..."}` message a failed request carries, when it has one. */
 function errorText(error: unknown): string | null {
   if (typeof error === "string" && error !== "") {
-    return error;
+    return serverText(error);
   }
   if (typeof error === "object" && error !== null && "error" in error) {
     const message = (error as { error?: unknown }).error;
     if (typeof message === "string" && message !== "") {
-      return message;
+      return serverText(message);
     }
   }
   return null;

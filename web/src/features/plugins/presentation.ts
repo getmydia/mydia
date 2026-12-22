@@ -487,11 +487,5 @@ export function pageWriteSurface(surface: string): string {
 /** `Presentation.title_for_type/1`, for the event-selection chips. */
 export function eventTypeTitle(eventType: string): string {
   const entry = PRESENTATION[eventType];
-  if (!entry) {
-    return eventType;
-  }
-  if (entry.untranslated) {
-    return entry.title;
-  }
-  return entry.context ? pt(entry.context, entry.title) : t(entry.title);
+  return entry ? t(entry.title) : eventType;
 }

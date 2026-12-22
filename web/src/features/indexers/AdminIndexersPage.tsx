@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   CooldownBadge,
   EngineSection,
@@ -46,7 +47,6 @@ import { useDefinitionLogin } from "./DefinitionLogin";
 import { HeroIcon } from "./heroicon";
 import { IndexerModal } from "./IndexerModal";
 import {
-  errorText,
   healthStatusBadgeClass,
   healthStatusLabel,
   healthVersion,
@@ -102,7 +102,7 @@ function libraryTestFlash(
     kind: "error" as const,
     text: t("%{message}: %{error}", {
       message: result.message,
-      error: result.error ?? t("Unknown error"),
+      error: result.error ? serverText(result.error) : t("Unknown error"),
     }),
   };
 }
@@ -148,7 +148,7 @@ export function AdminIndexersPage() {
         setFlash({
           kind: "error",
           text: t("Indexer connection failed: %{error}", {
-            error: health?.error ?? t("Unknown error"),
+            error: health?.error ? serverText(health.error) : t("Unknown error"),
           }),
         });
       }
@@ -484,7 +484,10 @@ export function AdminIndexersPage() {
                             </span>
                             <CooldownBadge indexerId={item.id} until={item.cooldown_until} />
                             {status === "unhealthy" && item.health.error && (
-                              <div className="tooltip tooltip-left" data-tip={item.health.error}>
+                              <div
+                                className="tooltip tooltip-left"
+                                data-tip={serverText(item.health.error)}
+                              >
                                 <HeroIcon
                                   name="hero-information-circle"
                                   className="w-4 h-4 text-error"

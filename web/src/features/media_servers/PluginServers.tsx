@@ -3,6 +3,7 @@ import { registerEventInvalidations } from "../../app/events";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import type { Flash } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import {
   checkInstance,
   deleteInstance,
@@ -10,7 +11,6 @@ import {
   type PluginMediaServer,
   type PluginSetupStep,
   pluginErrorCode,
-  pluginErrorMessage,
   pluginsKeys,
   removeInstanceEndpoint,
   setInstanceEnabled,
@@ -164,7 +164,7 @@ export function PluginServersSection({
         text:
           pluginErrorCode(err) === "not_found"
             ? t("That server no longer exists")
-            : pluginErrorMessage(err, t("An error occurred")),
+            : errorText(err, t("An error occurred")),
       }),
   };
 

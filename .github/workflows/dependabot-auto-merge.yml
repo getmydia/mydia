@@ -180,7 +180,7 @@ jobs:
               and .changedFiles > 0
               and (.files | length) == .changedFiles
               and all(.files[].path;
-                      test("^(player/lib/l10n/app_[A-Za-z_]+\\.arb|web/src/i18n/locales/[A-Za-z_]+\\.json)$"))
+                      test("^(player/lib/l10n/app_[A-Za-z_]+\\.arb|web/i18n/[A-Za-z_]+/LC_MESSAGES/(default|errors)\\.po)$"))
             ' > /dev/null
           }
 

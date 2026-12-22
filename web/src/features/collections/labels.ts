@@ -5,6 +5,7 @@
  * `CollectionLive.RuleLabels`. Unknown keys fall back to the server's text.
  */
 import type { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 
 type T = ReturnType<typeof useT>;
 
@@ -187,15 +188,6 @@ export function valuePlaceholder(t: T, op: string): string {
   return t("Value...");
 }
 
-const FIXED_ERRORS = [
-  "Invalid JSON",
-  "Rules must be a map or JSON string",
-  "match_type must be 'all' or 'any'",
-  "conditions must be a list",
-  "sort must be an object",
-  "limit must be a positive integer",
-];
-
 type Pattern = [RegExp, (m: string[], index: string) => string];
 
 function conditionPatterns(t: T): Pattern[] {
@@ -321,9 +313,6 @@ function conditionPatterns(t: T): Pattern[] {
 
 /** `RuleLabels.validation_error/1`: one `SmartRules.validate/1` sentence, translated when known. */
 export function validationError(t: T, error: string): string {
-  if (FIXED_ERRORS.includes(error)) {
-    return t(error);
-  }
   const sortField = /^sort\.field '(.*)' is invalid$/s.exec(error)?.[1];
   if (sortField !== undefined) {
     return t("sort.field '%{value}' is invalid", { value: sortField });
@@ -341,7 +330,7 @@ export function validationError(t: T, error: string): string {
       }
     }
   }
-  return error;
+  return serverText(error);
 }
 
 /** `RuleLabels.invalid_rules_message/1`. */
@@ -363,5 +352,5 @@ export function serverMessage(t: T, message: string | undefined, fallback: strin
   if (rules !== undefined) {
     return invalidRulesMessage(t, [rules]);
   }
-  return t(validationError(t, message));
+  return validationError(t, message);
 }

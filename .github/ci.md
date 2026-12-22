@@ -49,6 +49,10 @@ then points `:master` at the digest `Docker` already published.
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
+- **Pull requests build neither profile.** `release-build` and the Docker server
+  stage use the `pr` profile there: release without optimization, which still
+  catches what only a release build compiles, embeds or links. A failure specific
+  to LTO or optimization shows up in the push to `master`.
 - **A newer push cancels the runs before it, except the oldest that can still
   publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
   where it is for as long as pushes arrive faster than a run finishes. A run that
@@ -131,9 +135,9 @@ validates.
 Weblate's translation PRs (author `app/hosted-weblate`, branch
 `weblate-mydia-default`) go through the same gate and merge the same way, with
 one extra condition: every changed file must be an ARB under
-`player/lib/l10n/` or a JSON file under `web/src/i18n/locales/`. Translations come from a
-public platform and merge unreviewed, which is accepted because they are display
-text whose keys and placeholders CI checks. A Weblate PR that also carries code
+`player/lib/l10n/` or a `web/i18n/<locale>/LC_MESSAGES/{default,errors}.po`.
+Translations come from a public platform and merge unreviewed, which is accepted
+because they are display text whose placeholders CI checks. A Weblate PR that also carries code
 (a maintainer's locale wiring, say) waits for a human. The file check fails
 closed: head, `changedFiles` and paths come from one query, the head must be
 the SHA that woke the gate, and the list must be complete (`files` caps at

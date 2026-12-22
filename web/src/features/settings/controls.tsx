@@ -1,5 +1,6 @@
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { HeroIcon } from "../accounts/kit";
 
 export type Row = components["schemas"]["SettingRow"];
@@ -28,7 +29,7 @@ function optionLabel(key: string, value: string, t: (msgid: string) => string): 
 /** `AdminSettingsLive.Components.setting_value_control/1`. */
 export function SettingControl({ row, onSave }: { row: Row; onSave: (value: string) => void }) {
   const t = useT();
-  const label = t(row.label);
+  const label = serverText(row.label);
   const value = show(row.value);
   const editable = row.editable;
 

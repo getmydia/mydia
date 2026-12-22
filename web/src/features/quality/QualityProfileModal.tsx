@@ -246,7 +246,7 @@ export function QualityProfileModal({
     onSuccess: onSaved,
     onError: (e) => {
       setErrorMsg(
-        labelledError(t, e instanceof ApiFailure && e.message ? e.message : "An error occurred", {
+        labelledError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"), {
           name: t("Name"),
           quality_standards: t("Quality Standards"),
         }),

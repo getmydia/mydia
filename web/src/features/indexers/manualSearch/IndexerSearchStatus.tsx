@@ -1,5 +1,6 @@
 import type { components } from "../../../api/schema";
 import { useT } from "../../../i18n";
+import { serverText } from "../../../i18n/serverMessages";
 import { HeroIcon } from "../../library/HeroIcon";
 import type { ManualIndexerProgress } from "../api";
 import { pausedList, type Translate } from "../presentation";
@@ -20,7 +21,7 @@ function statusLabel(t: Translate, row: ManualIndexerProgress): string {
     case "timeout":
       return t("timed out");
     case "error":
-      return row.error || t("failed");
+      return row.error ? serverText(row.error) : t("failed");
   }
 }
 

@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   createIndexer,
@@ -13,7 +14,6 @@ import {
   testUnsavedIndexer,
   updateIndexer,
 } from "./api";
-import { errorText } from "./presentation";
 
 function parseOptionalInt(value: string): number | null {
   const trimmed = value.trim();
@@ -203,7 +203,7 @@ function IndexerForm({
         setTestMessage({
           ok: false,
           text: t("Connection failed: %{error}", {
-            error: health?.error || health?.status || t("Unknown error"),
+            error: serverText(health?.error || health?.status || "") || t("Unknown error"),
           }),
         });
       }

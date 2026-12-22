@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { meQuery, type User } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { formatDate } from "./adminUi";
 import { Field, HeroIcon } from "./kit";
 import type { Flash } from "./ProfilePasskeys";
@@ -85,7 +86,7 @@ export function TwoFactorSection({ user, onFlash }: { user: User; onFlash: (f: F
     void queryClient.invalidateQueries({ queryKey: statusQuery.queryKey });
   };
   const failed = (e: Error) =>
-    setError(e instanceof ApiFailure && e.message ? t(e.message) : t("An error occurred"));
+    setError(e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"));
 
   const start = useMutation({
     mutationFn: async () => {

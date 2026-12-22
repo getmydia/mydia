@@ -11,6 +11,7 @@ import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useTimeZone } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { addDays, todayIn } from "../library/calendarRange";
 import { shortDateUnpadded } from "../library/dateNames";
 import {
@@ -24,6 +25,7 @@ import {
   detail,
   eventTitle,
   FEED_HIDDEN_TYPES,
+  FIELD_LABELS,
   fieldLabel,
   presentation,
   SIMPLE_CHANGE_FIELDS,
@@ -110,8 +112,19 @@ function presetLabel(t: T, preset: DatePreset): string {
   }[preset];
 }
 
-const CATEGORIES = ["media", "downloads", "requests", "search", "system", "playback", "plugin"];
-const categoryLabel = (t: T, c: string) => (CATEGORIES.includes(c) ? t.pt("event category", c) : c);
+const CATEGORIES = [
+  "media",
+  "downloads",
+  "requests",
+  "search",
+  "system",
+  "playback",
+  "plugin",
+] as const;
+const categoryLabel = (t: T, c: string) => {
+  const known = CATEGORIES.find((k) => k === c);
+  return known ? t.pt("event category", known) : c;
+};
 
 const severityLabel = (t: T, s: string) =>
   s === "error" || s === "warning" ? t.pt("severity", s) : s;
@@ -189,40 +202,10 @@ function matchesFilters(
   return inCategory && matchesDate(event.inserted_at, date, zone, new Date());
 }
 
-const CHANGED_FIELD_CONTEXT = new Set([
-  "title",
-  "year",
-  "monitored",
-  "category",
-  "poster_override",
-  "overview",
-  "poster",
-  "backdrop",
-  "tagline",
-  "rating",
-  "runtime",
-  "genres",
-  "cast",
-  "crew",
-]);
-
 /** `EventText.field_label/1`. */
 function changedFieldLabel(t: T, field: unknown): string {
-  if (typeof field !== "string") {
-    return fieldLabel(field);
-  }
-  const label = fieldLabel(field);
-  if (CHANGED_FIELD_CONTEXT.has(field)) {
-    return t.pt("changed field", label);
-  }
-  if (
-    ["original_title", "monitor_new_seasons", "category_override", "tmdb_id", "tvdb_id"].includes(
-      field,
-    )
-  ) {
-    return t(label);
-  }
-  return label;
+  const known = typeof field === "string" ? FIELD_LABELS[field] : undefined;
+  return known ? t(known) : fieldLabel(field);
 }
 
 type ChangeValue = { text: string; none: boolean };
@@ -352,7 +335,7 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
               <span className="flex items-center gap-1">
                 <Icon name={actorIcon(event.actor_type)} className="h-3.5 w-3.5" />
                 {/* `actor_label` is an English msgid for known actors, the job's name otherwise. */}
-                {t(event.actor_label)}
+                {serverText(event.actor_label)}
               </span>
               <span className="flex items-center gap-1">
                 <Icon name="clock" className="h-3.5 w-3.5" />

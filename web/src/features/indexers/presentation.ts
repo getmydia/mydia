@@ -1,6 +1,5 @@
 import type { components } from "../../api/schema";
 import type { useT } from "../../i18n";
-import { ApiFailure } from "../accounts/adminUi";
 
 export type Translate = ReturnType<typeof useT>;
 export type ParsedQuality = components["schemas"]["ParsedQuality"];
@@ -14,11 +13,6 @@ export type IndexerHealth = components["schemas"]["IndexerHealth"];
 
 export type ResultTypeKind = components["schemas"]["ReleaseKind"];
 export type ResultTypeSource = components["schemas"]["ReleaseKindSource"];
-
-/** A thrown API failure's server message, or `fallback`. */
-export function errorText(error: unknown, fallback: string): string {
-  return error instanceof ApiFailure && error.message ? error.message : fallback;
-}
 
 export function indexerTypeLabel(t: Translate, type: string): string {
   switch (type) {

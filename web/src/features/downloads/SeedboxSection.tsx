@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { testSeedbox } from "./api";
 import { HeroIcon } from "./heroIcons";
 
@@ -153,7 +154,7 @@ export function SeedboxSection({
               {test.data === null
                 ? t("SFTP connection successful")
                 : t("SFTP connection failed: %{reason}", {
-                    reason: test.data ?? test.error?.message ?? "",
+                    reason: serverText(test.data ?? test.error?.message ?? ""),
                   })}
             </span>
           )}

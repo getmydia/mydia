@@ -1,6 +1,7 @@
 import { type FormEvent, useRef, useState } from "react";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, Modal } from "../accounts/adminUi";
 import {
   answerDefinitionLogin,
   beginDefinitionLogin,
@@ -9,7 +10,6 @@ import {
   type IndexerLoginResult,
 } from "./api";
 import { HeroIcon } from "./heroicon";
-import { errorText } from "./presentation";
 
 interface Login {
   definition: IndexerCardigannDefinition;
@@ -61,7 +61,9 @@ export function useDefinitionLogin({
     } else if (result?.status === "needs_input" && result.challenge) {
       setLogin({ ...current, challenge: result.challenge, busy: false });
     } else if (result) {
-      const error = result.error ?? t("The login request failed. Try again.");
+      const error = result.error
+        ? serverText(result.error)
+        : t("The login request failed. Try again.");
       if (current.challenge) {
         setLogin({ ...current, error, busy: false });
       } else {
@@ -88,7 +90,7 @@ export function useDefinitionLogin({
       succeed(current);
     } else if (result) {
       // A rejected answer: a fresh attempt gives a new image and keeps the dialog open.
-      await begin({ ...current, error: result.error ?? null });
+      await begin({ ...current, error: result.error ? serverText(result.error) : null });
     }
   };
 

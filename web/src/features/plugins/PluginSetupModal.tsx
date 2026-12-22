@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure } from "../accounts/adminUi";
 import { listUsers, mediaServersKeys } from "../media_servers/api";
 import { Hero } from "../small_admin/Hero";
@@ -66,7 +67,7 @@ export function PluginSetupModal({
         return;
       }
       setSession(next);
-      setError(next.error ?? null);
+      setError(next.error ? serverText(next.error) : null);
       setRefused(false);
       if (!next.error) {
         setShown((n) => n + 1);
@@ -83,7 +84,7 @@ export function PluginSetupModal({
         !session && instanceId && pluginErrorCode(err) === "not_found"
           ? t("This instance no longer exists.")
           : err instanceof ApiFailure && err.message
-            ? t("Setup could not start: %{reason}", { reason: err.message })
+            ? t("Setup could not start: %{reason}", { reason: serverText(err.message) })
             : t("Setup stopped unexpectedly. Try again."),
       );
       setLoading(false);
