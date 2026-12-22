@@ -26,9 +26,9 @@ impl VpnHealthSource for VpnHealth {
 /// The observations for `status`.
 ///
 /// `vpn_down` is the VPN's own blocking reason; a capability the container
-/// lacks (`Preflight.reasons/0`) skips the grace period. Elixir suppresses it
-/// when the built-in torrent client is blocked by the same reason (that alert
-/// names the cause); there is no built-in client here, so it always stands.
+/// lacks (`Preflight.reasons/0`) skips the grace period. The watcher drops it
+/// while the built-in torrent client is blocked by the VPN, since that alert
+/// names the cause.
 pub fn observations_for(status: &StatusSnapshot) -> VpnObservations {
     let down = status.blocking_reason().map(|reason| VpnObservation {
         title: "The built-in VPN is not working".to_owned(),

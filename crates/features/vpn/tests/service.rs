@@ -272,3 +272,41 @@ async fn service_restart_and_connectivity_test_cycle_gluetun() {
     assert!(matches!(err, VpnError::ControlHttp { status: 500, .. }));
     assert_eq!(err.kind(), ErrorKind::Unavailable);
 }
+
+/// Whether torrents are tunneled must read the same here and in the downloads
+/// slice, or its engine would wait for a tunnel this slice never checks.
+#[tokio::test]
+async fn an_unusable_through_vpn_value_falls_through_to_the_next_layer() {
+    for (env, stored, tunneled) in [
+        (None, None, true),
+        (Some("false"), None, false),
+        (Some("maybe"), None, true),
+        (Some("maybe"), Some("false"), false),
+        (Some("true"), Some("false"), true),
+    ] {
+        let test_db = TestDb::migrated(Backend::Sqlite).await;
+        if let Some(value) = stored {
+            mydia_db::harness::execute_all(
+                test_db.db(),
+                &[&format!(
+                    "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                     VALUES ('00000000-0000-4000-8000-000000000001', \
+                     'built_in_torrent.through_vpn', '{value}', 'downloads', \
+                     '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                )],
+            )
+            .await;
+        }
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: env
+                .map(|value| ("MYDIA_TORRENT_THROUGH_VPN".to_owned(), value.to_owned()))
+                .into_iter()
+                .collect(),
+        };
+        let config = load(&opts, test_db.db()).await.unwrap();
+        let vpn =
+            mydia_vpn::VpnConfig::from_config(&config, mydia_vpn::config::ConfigOptions::default());
+        assert_eq!(vpn.tunnel_torrents, tunneled, "{env:?} {stored:?}");
+    }
+}

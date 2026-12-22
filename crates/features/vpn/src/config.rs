@@ -23,8 +23,10 @@ pub const DEFAULT_API_PORT: u16 = 3_030;
 
 // The VPN runs whether or not the built-in torrent client does; only these
 // `built_in_torrent` values are read here (Elixir `Manager.build_config/2`).
-// They are read without naming the owner's SettingDef consts so the wiring
-// check still sees the downloads slice's own settings as unconsumed.
+// The downloads slice owns their SettingDefs and depends on this one, so they
+// are read by name, layer by layer as it reads them: a value one layer cannot
+// use falls through to the next, and both slices always agree on whether
+// torrents are tunneled.
 const THROUGH_VPN_ENV: &str = "MYDIA_TORRENT_THROUGH_VPN";
 const LISTEN_PORT_ENV: &str = "MYDIA_TORRENT_PORT";
 const API_PORT_ENV: &str = "MYDIA_TORRENT_API_PORT";
@@ -398,47 +400,45 @@ pub struct RestartConfig {
     pub api_port: u16,
 }
 
-fn parse_bool(value: &str) -> Option<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => Some(true),
-        "false" | "0" | "no" | "off" => Some(false),
-        _ => None,
-    }
-}
-
-fn built_in_value(config: &Config, field: &str, env_var: &str) -> Option<Value> {
-    if let Some(value) = config
-        .env_value(env_var)
-        .filter(|value| !value.trim().is_empty())
-    {
-        return Some(Value::String(value.to_owned()));
-    }
+/// The first layer (environment, stored row, YAML) whose value parses.
+fn built_in_value<T>(
+    config: &Config,
+    field: &str,
+    env_var: &str,
+    parse: impl Fn(&str) -> Option<T>,
+) -> Option<T> {
     let key = format!("{BUILT_IN_TORRENT_PREFIX}{field}");
-    if let Some(value) = config
-        .stored_rows_with_prefix(BUILT_IN_TORRENT_PREFIX)
-        .get(&key)
-    {
-        return Some(Value::String(value.clone()));
-    }
-    config
-        .yaml_raw("built_in_torrent")
-        .and_then(|value| value.get(field).cloned())
+    let env = config.env_value(env_var).and_then(|raw| parse(raw.trim()));
+    env.or_else(|| {
+        config
+            .stored_rows_with_prefix(BUILT_IN_TORRENT_PREFIX)
+            .get(&key)
+            .and_then(|raw| parse(raw.trim()))
+    })
+    .or_else(|| {
+        let raw = match config.yaml_raw("built_in_torrent")?.get(field)? {
+            Value::String(text) => text.trim().to_owned(),
+            Value::Null => return None,
+            other => other.to_string(),
+        };
+        parse(&raw)
+    })
 }
 
 fn built_in_bool(config: &Config, field: &str, env_var: &str) -> Option<bool> {
-    match built_in_value(config, field, env_var)? {
-        Value::Bool(value) => Some(value),
-        Value::String(value) => parse_bool(&value),
-        _ => None,
-    }
+    built_in_value(config, field, env_var, |raw| {
+        match raw.to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => Some(true),
+            "false" | "0" | "no" | "off" => Some(false),
+            _ => None,
+        }
+    })
 }
 
 fn built_in_int(config: &Config, field: &str, env_var: &str) -> Option<u16> {
-    match built_in_value(config, field, env_var)? {
-        Value::Number(number) => number.as_u64().and_then(|n| u16::try_from(n).ok()),
-        Value::String(value) => value.trim().parse::<u16>().ok(),
-        _ => None,
-    }
+    built_in_value(config, field, env_var, |raw| {
+        raw.parse::<u16>().ok().filter(|port| *port > 0)
+    })
 }
 
 fn present(value: Option<&str>) -> Option<String> {
