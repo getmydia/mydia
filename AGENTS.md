@@ -18,7 +18,7 @@ crates/
   kernel/      core, db, jobs, events, http, config, media, net (shared infrastructure)
   features/    one crate per feature slice
   shared/      crates shared with the player and the plugins (p2p core, plugin SDK, media names, subtitle
-               sync, the V3 release-name parser) and the Cardigann .NET guest
+               sync, the V3 release-name parser), the Cardigann .NET guest and the wasmtime crate that runs it
   server/      the binary: registers features, embeds the SPA, CLI
   relay/       mydia-relay, the metadata relay (its own binary and image; see crates/relay/AGENTS.md)
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)

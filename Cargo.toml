@@ -31,6 +31,7 @@ members = [
     "crates/kernel/net",
     "crates/relay",
     "crates/server",
+    "crates/shared/cardigann_engine",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_release_parser",
     "crates/shared/mydia_subsync",

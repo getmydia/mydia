@@ -1,0 +1,37 @@
+[package]
+name = "mydia-cardigann-engine"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[features]
+# Only for the `precompile` binary: every Cranelift backend and a parallel
+# compile, which would cost each server build time and size for nothing.
+precompile = ["dep:flate2", "wasmtime/all-arch", "wasmtime/parallel-compilation"]
+
+[dependencies]
+async-trait.workspace = true
+flate2 = { workspace = true, optional = true }
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "precompile"
+path = "src/bin/precompile.rs"
+required-features = ["precompile"]
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
