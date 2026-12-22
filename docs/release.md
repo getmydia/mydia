@@ -29,7 +29,7 @@ A `workflow_dispatch` run builds, signs when secrets are present, smoke-tests an
   gh workflow run release.yml --ref main -f version=0.0.0-dev
   gh run watch
   ```
-- [ ] Confirm `meta`, `web`, `macos` and `windows` succeeded and `publish` was skipped, and that no release was created:
+- [ ] Confirm `meta`, `web`, `macos-test`, `macos` and `windows` succeeded (`macos-test` is the only macOS run of the test suite, and the binaries upload even when it fails) and `publish` was skipped, and that no release was created:
   ```sh
   gh run view <run-id>
   gh release list --repo getmydia/mydia-rs
