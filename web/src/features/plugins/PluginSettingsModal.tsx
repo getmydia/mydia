@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
+import { ConfigSourceBadge } from "../accounts/kit";
 import {
   type PluginConfig,
   pluginErrorMessage,
@@ -109,7 +110,6 @@ function hintOf(field: Record<string, unknown>): string | undefined {
   return typeof field.hint === "string" ? field.hint : undefined;
 }
 
-// SIMPLIFIED(page:/admin/plugins): PluginConfig does not expose the env-declared setting keys (Elixir's DeclaredSettings.keys/1), so fields set through the environment or config file are neither disabled nor marked read-only and a save includes them (the server merges over the stored value).
 export function PluginSettingsModal({
   plugin,
   onClose,
@@ -194,7 +194,7 @@ export function PluginSettingsModal({
         continue;
       }
       const key = typeof field.key === "string" ? field.key : "";
-      if (!key) {
+      if (!key || plugin.env_keys.includes(key)) {
         continue;
       }
       const value = values[key];
@@ -214,9 +214,111 @@ export function PluginSettingsModal({
     saveSettings.mutate(settings);
   };
 
+  const renderField = (field: Record<string, unknown>) => {
+    const key = typeof field.key === "string" ? field.key : "";
+    const type = typeof field.type === "string" ? field.type : "string";
+    const label = fieldLabel(field);
+    const inputId = `setting-${key}`;
+
+    if (type === "events") {
+      const selected = Array.isArray(values[key]) ? (values[key] as string[]) : [];
+      return (
+        <div key={key} className="fieldset" id={`settings-field-${key}`}>
+          <span className="label">{label}</span>
+          <div className="filter flex-wrap">
+            {subscribedEvents.map((event) => (
+              <input
+                key={event}
+                id={`setting-${key}-${event.replaceAll(".", "-")}`}
+                type="checkbox"
+                className="btn btn-sm"
+                value={event}
+                aria-label={eventTypeTitle(event)}
+                checked={selected.includes(event)}
+                onChange={(e) => {
+                  const next = e.target.checked
+                    ? [...selected, event]
+                    : selected.filter((item) => item !== event);
+                  setValues((current) => ({ ...current, [key]: next }));
+                }}
+              />
+            ))}
+          </div>
+          {typeof field.hint === "string" && (
+            <p className="text-xs text-base-content/60">{field.hint}</p>
+          )}
+        </div>
+      );
+    }
+
+    const value = typeof values[key] === "string" ? (values[key] as string) : "";
+    const hint = type === "url" ? urlHint(t, field) : hintOf(field);
+    const labelEl = (
+      <label className="label" htmlFor={inputId}>
+        <span className="label-text">{label}</span>
+      </label>
+    );
+
+    if (type === "enum") {
+      const options = Array.isArray(field.options)
+        ? field.options.filter((option): option is string => typeof option === "string")
+        : [];
+      return (
+        <div key={key} className="space-y-1" id={`settings-field-${key}`}>
+          {labelEl}
+          <select
+            id={inputId}
+            className="select select-bordered w-full"
+            value={value}
+            onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+          >
+            {options.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+        </div>
+      );
+    }
+
+    if (type === "text") {
+      return (
+        <div key={key} className="space-y-1" id={`settings-field-${key}`}>
+          {labelEl}
+          <textarea
+            id={inputId}
+            className="textarea textarea-bordered w-full"
+            value={value}
+            onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+          />
+          {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+        </div>
+      );
+    }
+
+    return (
+      <div key={key} className="space-y-1" id={`settings-field-${key}`}>
+        {labelEl}
+        <input
+          id={inputId}
+          type={type === "secret" ? "password" : type === "url" ? "url" : "text"}
+          autoComplete={type === "secret" ? "off" : undefined}
+          placeholder={type === "secret" ? "••••••••" : undefined}
+          className="input input-bordered w-full"
+          value={value}
+          onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
+        />
+        {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+      </div>
+    );
+  };
+
   return (
     <Modal
       id="plugin-settings-modal"
+      icon="hero-cog-6-tooth"
       title={t("%{name} settings", { name: plugin.name })}
       onClose={onClose}
     >
@@ -227,112 +329,24 @@ export function PluginSettingsModal({
               .filter((field) => visibleField(field, values))
               .map((field) => {
                 const key = typeof field.key === "string" ? field.key : "";
-                const type = typeof field.type === "string" ? field.type : "string";
-                const label = fieldLabel(field);
-                const inputId = `setting-${key}`;
-
-                if (type === "events") {
-                  const selected = Array.isArray(values[key]) ? (values[key] as string[]) : [];
-                  return (
-                    <div key={key} className="fieldset" id={`settings-field-${key}`}>
-                      <span className="label">{label}</span>
-                      <div className="filter flex-wrap">
-                        {subscribedEvents.map((event) => (
-                          <input
-                            key={event}
-                            id={`setting-${key}-${event.replaceAll(".", "-")}`}
-                            type="checkbox"
-                            className="btn btn-sm"
-                            value={event}
-                            aria-label={eventTypeTitle(event)}
-                            checked={selected.includes(event)}
-                            onChange={(e) => {
-                              const next = e.target.checked
-                                ? [...selected, event]
-                                : selected.filter((item) => item !== event);
-                              setValues((current) => ({ ...current, [key]: next }));
-                            }}
-                          />
-                        ))}
-                      </div>
-                      {typeof field.hint === "string" && (
-                        <p className="text-xs text-base-content/60">{field.hint}</p>
-                      )}
-                    </div>
-                  );
+                if (!plugin.env_keys.includes(key)) {
+                  return renderField(field);
                 }
-
-                const value = typeof values[key] === "string" ? (values[key] as string) : "";
-                const hint = type === "url" ? urlHint(t, field) : hintOf(field);
-                const labelEl = (
-                  <label className="label" htmlFor={inputId}>
-                    <span className="label-text">{label}</span>
-                  </label>
-                );
-
-                if (type === "enum") {
-                  const options = Array.isArray(field.options)
-                    ? field.options.filter((option): option is string => typeof option === "string")
-                    : [];
-                  return (
-                    <div key={key} className="space-y-1" id={`settings-field-${key}`}>
-                      {labelEl}
-                      <select
-                        id={inputId}
-                        className="select select-bordered w-full"
-                        value={value}
-                        onChange={(e) =>
-                          setValues((current) => ({ ...current, [key]: e.target.value }))
-                        }
-                      >
-                        {options.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
-                      {hint && <p className="text-xs text-base-content/60">{hint}</p>}
-                    </div>
-                  );
-                }
-
-                if (type === "text") {
-                  return (
-                    <div key={key} className="space-y-1" id={`settings-field-${key}`}>
-                      {labelEl}
-                      <textarea
-                        id={inputId}
-                        className="textarea textarea-bordered w-full"
-                        value={value}
-                        onChange={(e) =>
-                          setValues((current) => ({ ...current, [key]: e.target.value }))
-                        }
-                      />
-                      {hint && <p className="text-xs text-base-content/60">{hint}</p>}
-                    </div>
-                  );
-                }
-
                 return (
-                  <div key={key} className="space-y-1" id={`settings-field-${key}`}>
-                    {labelEl}
-                    <input
-                      id={inputId}
-                      type={type === "secret" ? "password" : type === "url" ? "url" : "text"}
-                      autoComplete={type === "secret" ? "off" : undefined}
-                      placeholder={type === "secret" ? "••••••••" : undefined}
-                      className="input input-bordered w-full"
-                      value={value}
-                      onChange={(e) =>
-                        setValues((current) => ({ ...current, [key]: e.target.value }))
-                      }
-                    />
-                    {hint && <p className="text-xs text-base-content/60">{hint}</p>}
-                  </div>
+                  <fieldset key={key} disabled className="min-w-0 space-y-1">
+                    {renderField(field)}
+                    <p
+                      id={`settings-env-${key}`}
+                      className="flex items-center gap-2 text-xs text-base-content/60"
+                    >
+                      <ConfigSourceBadge source="environment_variable" size="xs" />
+                      {t("Set in the environment or config file. Change it there.")}
+                    </p>
+                  </fieldset>
                 );
               })}
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t("Cancel")}
             </button>

@@ -127,12 +127,21 @@ struct Resp {
 
 impl App {
     async fn new(backend: mydia_db::Backend) -> App {
+        Self::with_env(backend, &[]).await
+    }
+
+    async fn with_env(backend: mydia_db::Backend, extra: &[(&str, &str)]) -> App {
         let test_db = TestDb::migrated(backend).await;
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
         ]);
+        env.extend(
+            extra
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+        );
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env,
@@ -276,6 +285,61 @@ fn page_plugin_manifest(slug: &str) -> Value {
 fn wasm_b64() -> String {
     // base64("fake-wasm-bytes"), inlined to avoid a server dev-dependency.
     "ZmFrZS13YXNtLWJ5dGVz".to_owned()
+}
+
+#[tokio::test]
+async fn plugins_api_settings_declared_in_the_environment_are_read_only() {
+    for backend in backends() {
+        let slug = "page-plugin";
+        let app = App::with_env(
+            backend,
+            &[
+                ("PLUGIN_1_SLUG", slug),
+                (
+                    "PLUGIN_1_SETTINGS",
+                    r#"{"url": "https://env.example.net/api"}"#,
+                ),
+            ],
+        )
+        .await;
+        let admin = app.session("plugin-admin", Role::Admin).await;
+        let mut manifest = page_plugin_manifest(slug);
+        manifest["settings_schema"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"key": "note", "type": "string", "label": "Note"}));
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/plugins/sideload",
+                Some(json!({"manifest": manifest, "wasm_base64": wasm_b64()})),
+                &admin,
+            )
+            .await;
+        assert!(res.status.is_success(), "{} {}", res.status, res.body);
+
+        let res = app.call("GET", "/api/v1/plugins", None, &admin).await;
+        assert_eq!(res.body[0]["env_keys"], json!(["url"]), "{}", res.body);
+        assert_eq!(
+            res.body[0]["settings"]["url"],
+            json!("https://env.example.net/api")
+        );
+
+        // A save keeps the declared value and stores the rest.
+        let res = app
+            .call(
+                "PATCH",
+                &format!("/api/v1/plugins/{slug}/settings"),
+                Some(json!({"settings": {"url": "https://ui.example.net", "note": "kept"}})),
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            res.body["settings"],
+            json!({"url": "https://env.example.net/api", "note": "kept"})
+        );
+    }
 }
 
 #[tokio::test]

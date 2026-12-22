@@ -41,6 +41,7 @@ const installedPlugin = (over: Record<string, unknown> = {}) => ({
     },
     { key: "token", label: "Token", type: "secret" },
   ],
+  env_keys: [],
   inserted_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-01T00:00:00Z",
   ...over,
@@ -593,6 +594,40 @@ test("settings_modal_saves_fields_and_ceilings", async () => {
   const put = calls.find((call) => call.method === "PUT");
   expect(put?.body).toEqual({
     ceilings: { admin: "once", user: "always", guest: "session", readonly: "none" },
+  });
+});
+
+test("settings_modal_locks_fields_the_environment_declares", async () => {
+  const plugin = installedPlugin({
+    settings: { webhook_url: "https://hooks.example.com/1", channel: "news" },
+    settings_schema: [
+      { key: "webhook_url", label: "Webhook URL", type: "url" },
+      { key: "channel", label: "Channel", type: "string" },
+    ],
+    env_keys: ["webhook_url"],
+  });
+  const calls = stubApi(
+    base({
+      "GET /api/v1/plugins": { body: [plugin] },
+      "PATCH /api/v1/plugins/discord/settings": { body: plugin },
+    }),
+  );
+  renderApp("/admin/plugins");
+  const row = await findRow("Discord");
+  fireEvent.click(within(row).getByRole("button", { name: "Settings" }));
+
+  const dialog = within(screen.getByRole("dialog", { name: "Discord settings" }));
+  expect(dialog.getByLabelText("Webhook URL")).toBeDisabled();
+  expect(
+    dialog.getByText("Set in the environment or config file. Change it there."),
+  ).toBeInTheDocument();
+  expect(dialog.getByLabelText("Channel")).toBeEnabled();
+  fireEvent.change(dialog.getByLabelText("Channel"), { target: { value: "releases" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save settings" }));
+
+  expect(await screen.findByText("Discord settings saved.")).toBeInTheDocument();
+  expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({
+    settings: { channel: "releases" },
   });
 });
 

@@ -213,6 +213,9 @@ pub struct PluginConfigView {
     pub settings: Value,
     pub role_ceilings: Value,
     pub settings_schema: Vec<Value>,
+    /// Setting keys the environment or config file declares: read-only here,
+    /// and dropped from a settings save.
+    pub env_keys: Vec<String>,
     pub inserted_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -663,6 +666,7 @@ async fn config_view(
         settings: Value::Object(config.settings.clone()),
         role_ceilings: Value::Object(config.role_ceilings.clone()),
         settings_schema,
+        env_keys: service.declared_setting_keys(config).await,
         inserted_at: config.inserted_at,
         updated_at: config.updated_at,
     })
@@ -853,7 +857,12 @@ async fn update_settings(
     Json(input): Json<SettingsInput>,
 ) -> Result<Json<PluginConfigView>, ApiError> {
     let svc = service(&state);
-    svc.update_settings(&slug, input.settings).await?;
+    let config = svc.fetch_config(&slug).await?;
+    let mut settings = input.settings;
+    for key in svc.declared_setting_keys(&config).await {
+        settings.remove(&key);
+    }
+    svc.update_settings(&slug, settings).await?;
     let config = svc.fetch_config(&slug).await?;
     Ok(Json(config_view(&svc, &config).await?))
 }
