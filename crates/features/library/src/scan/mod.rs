@@ -20,6 +20,7 @@ use rand::Rng as _;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+pub(crate) use process::calculate_relative_path;
 pub use process::{ScanError, Scanner};
 
 use crate::hooks::{LibraryPathData, LibraryPathDirectory};

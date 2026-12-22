@@ -302,7 +302,7 @@ impl Scanner {
             deleted_files
         };
         let (deleted_files, new_files) = self
-            .relink_within(deleted_files, new_files, lp, &library_paths)
+            .relink_within(deleted_files, new_files, &library_paths)
             .await;
         self.trash_missing(&deleted_files, &lp.path).await?;
 
@@ -472,11 +472,10 @@ impl Scanner {
 
     /// `Relink.Scan.within/3`: pairs this library's deleted rows with its new
     /// paths (renames). Never fails the scan.
-    async fn relink_within(
+    pub(crate) async fn relink_within(
         &self,
         deleted: Vec<media_files::Model>,
         new_files: Vec<FoundFile>,
-        _lp: &LibraryPathData,
         library_paths: &[LibraryPathData],
     ) -> (Vec<media_files::Model>, Vec<FoundFile>) {
         if deleted.is_empty() || new_files.is_empty() {
@@ -584,7 +583,7 @@ impl Scanner {
         Ok(out)
     }
 
-    async fn roots_of(&self, rows: &[media_files::Model]) -> HashMap<Uuid, String> {
+    pub(crate) async fn roots_of(&self, rows: &[media_files::Model]) -> HashMap<Uuid, String> {
         let ids: Vec<Uuid> = rows
             .iter()
             .filter_map(|r| r.library_path_id.map(|i| i.0))
@@ -629,7 +628,11 @@ impl Scanner {
     /// `Relink.Scan.absent?/1`: the file is definitely not where the row
     /// says: a local library whose root exists and is non-empty, and no file
     /// at the row's path; for S3 only a definite not-found from a stat.
-    async fn absent(&self, row: &media_files::Model, roots: &HashMap<Uuid, String>) -> bool {
+    pub(crate) async fn absent(
+        &self,
+        row: &media_files::Model,
+        roots: &HashMap<Uuid, String>,
+    ) -> bool {
         let Some(root) = row.library_path_id.and_then(|l| roots.get(&l.0)) else {
             return false;
         };
@@ -989,7 +992,10 @@ async fn ensure_episode_link(
 /// `MediaFiles.calculate_relative_path/2`: the stored library (longest
 /// matching root, compared with a trailing `/`) and the path under it.
 /// Roots saved with native Windows separators compare in their stored form.
-fn calculate_relative_path(path: &str, lps: &[(Uuid, String)]) -> Option<(Uuid, String)> {
+pub(crate) fn calculate_relative_path(
+    path: &str,
+    lps: &[(Uuid, String)],
+) -> Option<(Uuid, String)> {
     let path = mydia_core::paths::to_stored(Path::new(path));
     lps.iter()
         .map(|(id, root)| (id, mydia_core::paths::to_stored(Path::new(root))))

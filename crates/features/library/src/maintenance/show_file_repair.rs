@@ -77,34 +77,7 @@ pub async fn match_files_to_episodes(lib: &Library, show_id: Uuid) -> Result<usi
         let Some(rel) = mf.relative_path.as_deref() else {
             continue;
         };
-        let filename = Path::new(rel)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(rel);
-        // `EpisodeLinks.resolve_file_episodes/3`: parse the basename with
-        // `ReleaseParser.parse/1` and require a season and at least one episode.
-        let parsed = mydia_release_parser::parse(filename);
-        let (Some(season), Some(episodes)) = (parsed.season, parsed.episodes) else {
-            continue;
-        };
-        if episodes.is_empty() {
-            continue;
-        }
-        if !show_title.is_empty()
-            && let Some(title) = parsed.title.as_deref().filter(|title| !title.is_empty())
-            && title_similarity(title, show_title) < TITLE_MATCH_THRESHOLD
-        {
-            continue;
-        }
-        let ep_nums: Vec<i32> = episodes;
-        let eps = episodes::Entity::find()
-            .filter(episodes::Column::MediaItemId.eq(DbUuid(show_id)))
-            .filter(episodes::Column::SeasonNumber.eq(season))
-            .filter(episodes::Column::EpisodeNumber.is_in(ep_nums))
-            .order_by_asc(episodes::Column::EpisodeNumber)
-            .all(lib.db.conn())
-            .await
-            .map_err(|e| e.to_string())?;
+        let eps = resolve_file_episodes(lib, rel, show_id, show_title).await?;
         if eps.is_empty() {
             continue;
         }
@@ -113,6 +86,42 @@ pub async fn match_files_to_episodes(lib: &Library, show_id: Uuid) -> Result<usi
         }
     }
     Ok(matched)
+}
+
+/// `EpisodeLinks.resolve_file_episodes/3`: the episodes of the show that the
+/// file name gives by season and number, by number; none when it gives no
+/// episode, or its title belongs to another show.
+pub(crate) async fn resolve_file_episodes(
+    lib: &Library,
+    relative_path: &str,
+    show_id: Uuid,
+    show_title: &str,
+) -> Result<Vec<episodes::Model>, String> {
+    let filename = Path::new(relative_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(relative_path);
+    let parsed = mydia_release_parser::parse(filename);
+    let (Some(season), Some(numbers)) = (parsed.season, parsed.episodes) else {
+        return Ok(Vec::new());
+    };
+    if numbers.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !show_title.is_empty()
+        && let Some(title) = parsed.title.as_deref().filter(|title| !title.is_empty())
+        && title_similarity(title, show_title) < TITLE_MATCH_THRESHOLD
+    {
+        return Ok(Vec::new());
+    }
+    episodes::Entity::find()
+        .filter(episodes::Column::MediaItemId.eq(DbUuid(show_id)))
+        .filter(episodes::Column::SeasonNumber.eq(season))
+        .filter(episodes::Column::EpisodeNumber.is_in(numbers))
+        .order_by_asc(episodes::Column::EpisodeNumber)
+        .all(lib.db.conn())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 async fn attach_file_to_episodes(

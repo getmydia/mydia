@@ -62,6 +62,16 @@ impl FixProvider {
     }
 }
 
+/// What refreshing an item's metadata should do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefreshDecision {
+    /// Read the item's own provider again. `ambiguous`: its files span
+    /// libraries with different providers.
+    Refetch { ambiguous: bool },
+    /// Its library uses another provider, on which it has to be found first.
+    Reidentify { provider: &'static str },
+}
+
 /// The library provider a show lives under (`ProviderSwitch.resolve_library_provider/1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LibraryProvider {
@@ -313,7 +323,7 @@ fn seasons_from_meta(meta: &Value) -> Vec<SeasonRef> {
 }
 
 /// `ImportCandidates.Store.provider_identity/1`'s clauses in Elixir's order.
-fn provider_identity(item: &media_items::Model) -> (Option<String>, Option<String>) {
+pub(crate) fn provider_identity(item: &media_items::Model) -> (Option<String>, Option<String>) {
     match item.metadata_source.as_deref() {
         Some(TMDB) => (Some(TMDB.to_owned()), item.tmdb_id.map(|id| id.to_string())),
         Some(TVDB) => (Some(TVDB.to_owned()), item.tvdb_id.map(|id| id.to_string())),
@@ -336,25 +346,25 @@ fn abort_db(abort: &Arc<Mutex<Option<FixMatchError>>>, error: FixMatchError) -> 
     DbError::UnknownState("fix match rolled back".to_owned())
 }
 
-struct StageCandidate {
-    lp_id: DbUuid,
-    rel: String,
-    anchor_key: String,
-    size: Option<i64>,
-    discovered_at: UtcSeconds,
-    provider_type: Option<String>,
-    provider_id: Option<String>,
-    title: String,
-    year: Option<i32>,
-    media_type: String,
-    parsed_info: String,
-    now: UtcSeconds,
+pub(crate) struct StageCandidate {
+    pub(crate) lp_id: DbUuid,
+    pub(crate) rel: String,
+    pub(crate) anchor_key: String,
+    pub(crate) size: Option<i64>,
+    pub(crate) discovered_at: UtcSeconds,
+    pub(crate) provider_type: Option<String>,
+    pub(crate) provider_id: Option<String>,
+    pub(crate) title: String,
+    pub(crate) year: Option<i32>,
+    pub(crate) media_type: String,
+    pub(crate) parsed_info: String,
+    pub(crate) now: UtcSeconds,
 }
 
 /// `ImportCandidates.stage_item_file/3` inside `txn`: upsert the candidate at
 /// `(library_path_id, relative_path)` under the item's provider identity,
 /// title and year.
-async fn upsert_candidate_txn(
+pub(crate) async fn upsert_candidate_txn(
     txn: &sea_orm::DatabaseTransaction,
     c: &StageCandidate,
 ) -> Result<(), DbError> {
@@ -627,6 +637,32 @@ impl Library {
             )),
             _ => Ok(LibraryProvider::Ambiguous),
         }
+    }
+
+    /// `ProviderSwitch.provider_refresh_decision/1`: whether refreshing
+    /// `item` re-reads its own provider, or its library now uses another one.
+    pub async fn provider_refresh_decision(
+        &self,
+        item: &media_items::Model,
+    ) -> Result<RefreshDecision, FixMatchError> {
+        let source = item.metadata_source.as_deref();
+        let known = source.and_then(FixProvider::parse).is_some();
+        if item.r#type != TV_SHOW || (item.metadata_source_pinned && known) {
+            return Ok(RefreshDecision::Refetch { ambiguous: false });
+        }
+        Ok(match self.resolve_library_provider(item).await? {
+            LibraryProvider::Ok(library)
+                if source.is_some_and(|source| source != library.as_str()) =>
+            {
+                RefreshDecision::Reidentify {
+                    provider: library.as_str(),
+                }
+            }
+            LibraryProvider::Ambiguous => RefreshDecision::Refetch { ambiguous: true },
+            LibraryProvider::Ok(_) | LibraryProvider::None => {
+                RefreshDecision::Refetch { ambiguous: false }
+            }
+        })
     }
 
     /// `ProviderSwitch.pin_for/2`: pin a show when its library has one

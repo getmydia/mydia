@@ -117,6 +117,14 @@ impl DownloadActivity for DownloadsActivity {
             .await
     }
 
+    async fn item_downloads(&self, media_item_id: Uuid) -> Result<HashSet<Uuid>, String> {
+        self.ids(
+            downloads::Column::Id,
+            Condition::all().add(downloads::Column::MediaItemId.eq(DbUuid(media_item_id))),
+        )
+        .await
+    }
+
     /// `Deletion.in_use?/2`'s downloads query: any row attached to
     /// `media_item_id` or one of `episode_ids`, in any state.
     async fn references_item(

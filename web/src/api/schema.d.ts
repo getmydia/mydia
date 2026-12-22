@@ -2991,6 +2991,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/files/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything known about one file. */
+        get: operations["library_get_file_details"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/files/{id}/extra": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Makes a file an extra or a version; automatic classification then leaves
+         *     it alone.
+         */
+        put: operations["library_classify_file"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/files/{id}/preferred": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks a file as the preferred version: it takes the item's quality profile. */
+        post: operations["library_prefer_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/files/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detaches a file from its item and sends it to the review inbox; the file
+         *     on disk is untouched.
+         */
+        post: operations["library_review_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/home": {
         parameters: {
             query?: never;
@@ -3483,6 +3557,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/batch/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts moving the items, with their files, into another library. */
+        post: operations["library_move_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/batch/move/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What moving the items would do. */
+        post: operations["library_preview_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/batch/move/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The libraries that can take all of the items. */
+        post: operations["library_list_move_targets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/batch/reclassify": {
         parameters: {
             query?: never;
@@ -3603,6 +3728,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/{id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The names an item's files would get. */
+        get: operations["library_list_item_renames"];
+        put?: never;
+        /** Renames the chosen files of an item. */
+        post: operations["library_rename_item_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/{id}/search": {
         parameters: {
             query?: never;
@@ -3659,6 +3802,40 @@ export interface paths {
          *     `x-mydia-csrf: 1`.
          */
         post: operations["library_api_search_season"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/seasons/{season}/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a season for a new skip segment detection. */
+        post: operations["library_reanalyze_season_segments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The skip segments detected in a show's seasons. */
+        get: operations["library_get_item_segments"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4430,6 +4607,68 @@ export interface paths {
         post?: never;
         /** Brings an ignored title back. Idempotent. */
         delete: operations["metadata_remove_ignore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/items/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh an item's metadata, and a show's episodes, from its provider
+         * @description The outcome arrives as the `metadata.item_action_finished` event.
+         */
+        post: operations["metadata_refresh_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/items/{id}/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-scan an item's folder: add new files, trash the rows of missing ones
+         * @description The outcome arrives as the `metadata.item_action_finished` event.
+         */
+        post: operations["metadata_rescan_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/items/{id}/season-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The TVDB episode orderings a show can use */
+        get: operations["metadata_get_season_order"];
+        /**
+         * Put a show in another TVDB episode ordering
+         * @description Episodes are renumbered in place, so files, watch history and monitoring
+         *     stay with them. Choosing the ordering in use only records the choice.
+         */
+        put: operations["metadata_set_season_order"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8664,6 +8903,46 @@ export interface components {
             key: string;
             reason: string;
         };
+        /**
+         * @description What was asked for.
+         * @enum {string}
+         */
+        ItemAction: "refresh" | "rescan";
+        /** @description Published when a refresh or re-scan ends, to whoever asked for it. */
+        ItemActionFinished: {
+            action: components["schemas"]["ItemAction"];
+            /** Format: uuid */
+            media_item_id: string;
+            outcome: components["schemas"]["ItemActionOutcome"];
+            /**
+             * Format: int32
+             * @description The season of a season re-scan.
+             */
+            season?: number | null;
+        };
+        /** @description How a refresh or re-scan ended. */
+        ItemActionOutcome: {
+            ambiguous: boolean;
+            /** @enum {string} */
+            result: "refreshed";
+        } | {
+            provider: string;
+            /** @enum {string} */
+            result: "reidentify";
+        } | {
+            errors: number;
+            found: number;
+            refreshed: number;
+            /** @enum {string} */
+            result: "rescanned";
+            /** @description Sent to the review inbox. */
+            staged: number;
+            trashed: number;
+        } | {
+            reason: string;
+            /** @enum {string} */
+            result: "failed";
+        };
         /** @description A media item card. */
         ItemCard: {
             category?: string | null;
@@ -9190,6 +9469,40 @@ export interface components {
             /** Format: int64 */
             expected: number;
         };
+        /** @description Everything known about one file. */
+        LibraryFileDetails: {
+            audio_codec?: string | null;
+            /** Format: int32 */
+            bitrate?: number | null;
+            codec?: string | null;
+            /** Format: int32 */
+            dolby_vision_profile?: number | null;
+            /** @description `Dolby Vision`, `HDR10+`, `HDR10` or `HLG`. */
+            hdr?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The stored metadata; `null` when empty. */
+            metadata?: Record<string, never> | null;
+            origin?: null | components["schemas"]["LibraryFileOrigin"];
+            /** @description The full path, or what is known of it. */
+            path?: string | null;
+            resolution?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+            /** Format: date-time */
+            verified_at?: string | null;
+        };
+        /** @description Whether a file is an extra or a version. */
+        LibraryFileExtraBody: {
+            extra: boolean;
+        };
+        /** @description The download a file was imported from. */
+        LibraryFileOrigin: {
+            /** @description The download was added in the client, not by Mydia. */
+            added_outside: boolean;
+            match_reason?: string | null;
+            title: string;
+        };
         LibraryGroupMatchInput: {
             media_type: string;
             provider_id: string;
@@ -9453,6 +9766,14 @@ export interface components {
              */
             quality_profile_id?: string | null;
         };
+        /** @description Skip segment detection for a show. */
+        LibraryItemSegments: {
+            /** @description The server can fingerprint audio. */
+            available: boolean;
+            /** @description The player is on; without it nothing is detected or shown. */
+            enabled: boolean;
+            seasons: components["schemas"]["LibrarySeasonSegments"][];
+        };
         LibraryJobEnqueued: {
             conflict: boolean;
             /** Format: int64 */
@@ -9612,6 +9933,53 @@ export interface components {
          * @enum {string}
          */
         LibraryMonitoringPreset: "all" | "missing" | "existing" | "future" | "none";
+        /** @description The items to move and where to. */
+        LibraryMoveBody: {
+            ids: string[];
+            /** Format: uuid */
+            library_path_id: string;
+        };
+        LibraryMoveExample: {
+            from: string;
+            to: string;
+        };
+        /** @description The items to move. */
+        LibraryMoveItemsBody: {
+            ids: string[];
+        };
+        /** @description What a move would do, over every chosen item. */
+        LibraryMovePreview: {
+            /** Format: int64 */
+            bytes: number;
+            copied: number;
+            /** @description Up to five examples, for a single item. */
+            examples: components["schemas"]["LibraryMoveExample"][];
+            files: number;
+            hardlinked: number;
+            /** @description Files left behind: another file of the item has their place. */
+            skipped: number;
+        };
+        /** @description The items refused for one reason. */
+        LibraryMoveRefusal: {
+            count: number;
+            reason: components["schemas"]["LibraryMoveRefusalReason"];
+        };
+        /**
+         * @description Why an item was not moved (`LibraryMove.Enqueue.error/0`).
+         * @enum {string}
+         */
+        LibraryMoveRefusalReason: "incompatible_library" | "disabled_library" | "already_there" | "import_in_progress" | "move_in_progress" | "restricted" | "failed";
+        /** @description Which items a move started for. */
+        LibraryMoveResult: {
+            /** @description The target library's name. */
+            library: string;
+            moving: number;
+            refusals: components["schemas"]["LibraryMoveRefusal"][];
+        };
+        /** @description The libraries the items can move to. */
+        LibraryMoveTargets: {
+            libraries: components["schemas"]["LibraryChoice"][];
+        };
         /**
          * @description Whether seasons that do not exist yet arrive monitored
          *     (`media_items.monitor_new_seasons`).
@@ -9781,6 +10149,32 @@ export interface components {
             unchanged: number;
             updated: number;
         };
+        /** @description The files to rename. */
+        LibraryRenameBody: {
+            file_ids: string[];
+        };
+        /** @description The item's files and the names they would get. */
+        LibraryRenameList: {
+            files: components["schemas"]["LibraryRenameRow"][];
+        };
+        /** @description How a rename went. */
+        LibraryRenameResult: {
+            failed: number;
+            renamed: number;
+        };
+        /** @description One file in the rename dialog. */
+        LibraryRenameRow: {
+            changed: boolean;
+            current_filename: string;
+            /** Format: uuid */
+            file_id: string;
+            proposed_filename: string;
+            /**
+             * Format: int32
+             * @description `null` on a movie.
+             */
+            season_number?: number | null;
+        };
         /** @enum {string} */
         LibraryReviewBand: "all" | "ready" | "needs_attention" | "no_match";
         /** @description One listing card. */
@@ -9891,6 +10285,26 @@ export interface components {
             size: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description A season's skip segments. */
+        LibrarySeasonSegments: {
+            credits?: null | components["schemas"]["LibrarySegmentSpan"];
+            files: number;
+            intro?: null | components["schemas"]["LibrarySegmentSpan"];
+            /** Format: int32 */
+            season_number: number;
+            sources: string[];
+            /** @description `pending`, `failed`, `detected`, `partial` or `not_found`. */
+            state: string;
+        };
+        /** @description One detected segment type over a season's files. */
+        LibrarySegmentSpan: {
+            /** Format: int64 */
+            end_ms: number;
+            /** @description Files that carry it. */
+            files: number;
+            /** Format: int64 */
+            start_ms: number;
         };
         LibrarySelectionFileCount: {
             /** Format: int64 */
@@ -11246,6 +11660,13 @@ export interface components {
             code: string;
             message: string;
         };
+        RescanBody: {
+            /**
+             * Format: int32
+             * @description Only this season of a show.
+             */
+            season?: number | null;
+        };
         ResetPasswordRequest: {
             password?: string | null;
             password_confirmation?: string | null;
@@ -11474,6 +11895,45 @@ export interface components {
             /** Format: int64 */
             tvdb_season_id?: number | null;
         };
+        /**
+         * @description A TVDB season ordering (`Mydia.Media.SeasonOrder`).
+         * @enum {string}
+         */
+        SeasonOrder: "official" | "dvd" | "absolute";
+        SeasonOrderBody: {
+            order: components["schemas"]["SeasonOrder"];
+        };
+        /** @description What asking for an ordering did. */
+        SeasonOrderChange: {
+            /** @enum {string} */
+            result: "confirmed";
+        } | {
+            episodes: number;
+            /** @enum {string} */
+            result: "remapped";
+        } | {
+            /** @description How many of the show's episodes an `incomplete_ordering` lacks. */
+            missing?: number | null;
+            reason: components["schemas"]["SeasonOrderRefusal"];
+            /** @enum {string} */
+            result: "refused";
+        };
+        /** @description The orderings a show can be put in. */
+        SeasonOrderInfo: {
+            /**
+             * @description `current` and whichever others TVDB publishes; empty for a show that
+             *     is not from TVDB.
+             */
+            available: components["schemas"]["SeasonOrder"][];
+            current: components["schemas"]["SeasonOrder"];
+            /**
+             * @description The episodes in each season of the DVD ordering, when one season is
+             *     so long that it is worth suggesting and nobody has chosen yet.
+             */
+            suggestion?: number[] | null;
+        };
+        /** @enum {string} */
+        SeasonOrderRefusal: "missing_tvdb_id" | "no_alternative_ordering" | "incomplete_ordering" | "missing_provider_ids" | "conflicting_mapping";
         SecondFactorResponse: {
             user: components["schemas"]["User"];
         };
@@ -19708,6 +20168,159 @@ export interface operations {
             };
         };
     };
+    library_get_file_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileDetails"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_classify_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryFileExtraBody"];
+            };
+        };
+        responses: {
+            /** @description Classified */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_prefer_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_review_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent to review */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_library_path`: the file predates library paths */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_get_home: {
         parameters: {
             query?: never;
@@ -21017,6 +21630,113 @@ export interface operations {
             };
         };
     };
+    library_move_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMoveBody"];
+            };
+        };
+        responses: {
+            /** @description What started and what was refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMoveResult"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_preview_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMoveBody"];
+            };
+        };
+        responses: {
+            /** @description The totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMovePreview"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_move_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMoveItemsBody"];
+            };
+        };
+        responses: {
+            /** @description The libraries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMoveTargets"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_reclassify_items: {
         parameters: {
             query?: never;
@@ -21340,6 +22060,84 @@ export interface operations {
             };
         };
     };
+    library_list_item_renames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files, by season and episode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameList"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_rename_item_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryRenameBody"];
+            };
+        };
+        responses: {
+            /** @description How many were renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameResult"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_api_search_item: {
         parameters: {
             query?: never;
@@ -21480,6 +22278,87 @@ export interface operations {
             };
             /** @description Not a TV show, or a negative season number */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reanalyze_season_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+                /** @description Season number */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The player is off */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_item_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The seasons with files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryItemSegments"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23510,6 +24389,152 @@ export interface operations {
             };
             /** @description Bad media type or ref */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_refresh_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_running` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_rescan_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescanBody"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_running` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_a_tv_show`: only a show has seasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_get_season_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonOrderInfo"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_set_season_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonOrderBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonOrderChange"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TVDB could not be read */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

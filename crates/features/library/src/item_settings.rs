@@ -75,7 +75,7 @@ pub struct ItemOptions {
     pub default_minimum_availability: String,
 }
 
-fn allowed_types(item: &media_items::Model) -> &'static [&'static str] {
+pub(crate) fn allowed_types(item: &media_items::Model) -> &'static [&'static str] {
     if item.r#type == "movie" {
         &["movies", "mixed"]
     } else {
@@ -123,7 +123,10 @@ impl Library {
         Ok(Some(TargetLibrary { name, reason }))
     }
 
-    async fn library_name(&self, path: &LibraryPathData) -> Result<String, LibraryError> {
+    pub(crate) async fn library_name(
+        &self,
+        path: &LibraryPathData,
+    ) -> Result<String, LibraryError> {
         let name = match &self.paths {
             Some(hook) => hook
                 .display_name(&path.id)
@@ -173,8 +176,7 @@ impl Library {
         })
     }
 
-    /// `MediaAddHelpers.candidate_libraries/1` labelled by
-    /// `LibraryPath.display_names/1`: a name two of them share gets its path.
+    /// `MediaAddHelpers.candidate_libraries/1`, labelled.
     async fn candidate_libraries(
         &self,
         item: &media_items::Model,
@@ -187,9 +189,22 @@ impl Library {
                 continue;
             };
             if path.monitored && allowed.contains(&path.r#type.as_str()) {
-                let name = self.library_name(&path).await?;
-                out.push((Choice { id, name }, path.path));
+                out.push((id, path));
             }
+        }
+        self.label_libraries(out).await
+    }
+
+    /// `LibraryPath.display_names/1`: a name two of `paths` share gets its
+    /// path.
+    pub(crate) async fn label_libraries(
+        &self,
+        paths: Vec<(Uuid, LibraryPathData)>,
+    ) -> Result<Vec<Choice>, LibraryError> {
+        let mut out = Vec::with_capacity(paths.len());
+        for (id, path) in paths {
+            let name = self.library_name(&path).await?;
+            out.push((Choice { id, name }, path.path));
         }
         let mut uses: HashMap<String, usize> = HashMap::new();
         for (choice, _) in &out {

@@ -248,7 +248,7 @@ impl ItemEdit {
 /// The activity actor for `p` (`Mydia.LibraryApi.Principal.actor_opts/1`):
 /// the user, or `system`/`library_api_key` for the Library API's environment
 /// key, which has no user.
-fn actor_type(p: &Principal) -> &'static str {
+pub(crate) fn actor_type(p: &Principal) -> &'static str {
     if p.method == AuthMethod::LibraryEnvKey {
         "system"
     } else {
@@ -312,7 +312,7 @@ impl Library {
         self.audit_as(actor_type(p), &actor_id(p), item, reason, changes);
     }
 
-    fn audit_as(
+    pub(crate) fn audit_as(
         &self,
         actor_type: &str,
         actor_id: &str,

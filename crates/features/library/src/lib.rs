@@ -29,6 +29,7 @@ pub mod home;
 pub mod hooks;
 pub mod ics;
 pub mod imports;
+pub mod item_actions;
 pub mod item_settings;
 mod items;
 mod jobs;
@@ -48,9 +49,11 @@ mod posix;
 pub mod posters;
 mod quality_hooks;
 mod ranking;
+pub mod rescan;
 pub mod scan;
 pub mod scope;
 pub mod search;
+pub mod season_order;
 pub mod segments;
 mod service;
 pub mod settings;
@@ -101,6 +104,7 @@ impl Feature for LibraryFeature {
             .merge(storage::api::routes())
             .merge(trash::api::routes())
             .merge(imports::api::routes())
+            .merge(item_actions::api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
@@ -109,6 +113,7 @@ impl Feature for LibraryFeature {
         doc.merge(trash::api::Doc::openapi());
         doc.merge(duplicates::api::Doc::openapi());
         doc.merge(imports::api::Doc::openapi());
+        doc.merge(item_actions::api::Doc::openapi());
         doc
     }
 

@@ -22,7 +22,7 @@ use mydia_config::SettingsRegistry;
 use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
-use mydia_events::EventBus;
+use mydia_events::{Audience, Envelope, EventBus};
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -83,6 +83,7 @@ struct Env {
     relay: FakeRelay,
     router: Router,
     fake: Arc<Fake>,
+    events: EventBus,
 }
 
 #[derive(Default)]
@@ -165,7 +166,7 @@ impl Env {
         }
         let state = AppState {
             db: db.db().clone(),
-            events,
+            events: events.clone(),
             config,
             clock,
             services: services.build(),
@@ -179,6 +180,7 @@ impl Env {
             relay,
             router,
             fake,
+            events,
         }
     }
 
@@ -1181,4 +1183,151 @@ async fn discover_regional_year_filter_intersects_the_source_window() {
         release_dates(&seen),
         (Some("2026-11-04".to_owned()), Some("2025-12-31".to_owned()))
     );
+}
+
+impl Env {
+    /// The outcome of the refresh or re-scan running now.
+    async fn finished(&self, rx: &mut tokio::sync::broadcast::Receiver<Envelope>) -> Envelope {
+        loop {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            if event.topic == "metadata.item_action_finished" {
+                return event;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn refreshing_an_item_answers_at_once_and_reports_the_outcome_to_the_caller() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env.user(Restrictions::default()).await;
+        let show = env
+            .item("tv_show", "Harbor Lights", None, Some(81189))
+            .await;
+        env.sql(&[format!(
+            "UPDATE media_items SET metadata_source = 'tvdb', seasons_refreshed_at = '{TS}' WHERE id = '{show}'"
+        )])
+        .await;
+        let mut rx = env.events.subscribe_all();
+        let uri = format!("/api/v1/metadata/items/{show}/refresh");
+        let (status, _) = env.call(Method::POST, &uri, Some(&user), None).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let event = env.finished(&mut rx).await;
+        assert_eq!(
+            event.audience,
+            Audience::UserOrMinRole(user.user_id, Role::Admin)
+        );
+        assert_eq!(
+            event.payload,
+            json!({
+                "media_item_id": show,
+                "action": "refresh",
+                "season": null,
+                "outcome": { "result": "refreshed", "ambiguous": false },
+            })
+        );
+        assert!(
+            !env.relay.hits("/tvdb/seasons/30272/extended").is_empty(),
+            "a refresh someone asked for ignores the season throttle"
+        );
+
+        let orphan = env.item("movie", "Paper Lanterns", None, None).await;
+        let uri = format!("/api/v1/metadata/items/{orphan}/refresh");
+        env.call(Method::POST, &uri, Some(&user), None).await;
+        assert_eq!(
+            env.finished(&mut rx).await.payload["outcome"],
+            json!({ "result": "failed", "reason": "missing_provider_id" })
+        );
+    }
+}
+
+#[tokio::test]
+async fn rescanning_reports_why_it_could_not_start() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env.user(Restrictions::default()).await;
+        let movie = env.item("movie", "Paper Lanterns", None, None).await;
+        let uri = format!("/api/v1/metadata/items/{movie}/rescan");
+        let mut rx = env.events.subscribe_all();
+        let (status, _) = env
+            .call(Method::POST, &uri, Some(&user), Some(json!({})))
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(
+            env.finished(&mut rx).await.payload["outcome"],
+            json!({ "result": "failed", "reason": "no_media_files" })
+        );
+        let (status, body) = env
+            .call(
+                Method::POST,
+                &uri,
+                Some(&user),
+                Some(json!({ "season": 1 })),
+            )
+            .await;
+        assert_eq!(
+            (status, &body["error"]["code"]),
+            (StatusCode::UNPROCESSABLE_ENTITY, &json!("not_a_tv_show"))
+        );
+        let (status, _) = env.call(Method::POST, &uri, None, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn a_show_is_switched_to_another_episode_ordering() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env.user(Restrictions::default()).await;
+        let show = env
+            .item("tv_show", "Harbor Lights", None, Some(81189))
+            .await;
+        let uri = format!("/api/v1/metadata/items/{show}/season-order");
+        assert_eq!(
+            env.get(&uri, &user).await,
+            json!({ "current": "official", "available": [], "suggestion": null }),
+            "not a TVDB show"
+        );
+        let mut rows = vec![format!(
+            "UPDATE media_items SET metadata_source = 'tvdb' WHERE id = '{show}'"
+        )];
+        for number in 1..=61 {
+            rows.push(format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, inserted_at, updated_at) \
+                 VALUES ('{}', '{show}', 1, {number}, '{TS}', '{TS}')",
+                Uuid::new_v4()
+            ));
+        }
+        env.sql(&rows).await;
+        assert_eq!(
+            env.get(&uri, &user).await,
+            json!({
+                "current": "official",
+                "available": ["official", "dvd", "absolute"],
+                "suggestion": [2, 1],
+            })
+        );
+
+        let put = |order: &str| {
+            env.call(
+                Method::PUT,
+                &uri,
+                Some(&user),
+                Some(json!({ "order": order })),
+            )
+        };
+        assert_eq!(put("official").await.1, json!({ "result": "confirmed" }));
+        assert_eq!(
+            env.get(&uri, &user).await["suggestion"],
+            Value::Null,
+            "a choice ends the suggestion"
+        );
+        let (status, body) = put("dvd").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["result"], "refused", "{body}");
+    }
 }

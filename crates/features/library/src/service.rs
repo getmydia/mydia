@@ -69,6 +69,9 @@ pub enum LibraryError {
     /// An external dependency or provider is unavailable.
     #[error("{0}")]
     Unavailable(String),
+    /// A step of a file operation failed.
+    #[error("{0}")]
+    Internal(String),
     /// The upgrade domain's own failure (a trash move, a hook, a DB step).
     #[error("upgrade: {0}")]
     Upgrades(String),
@@ -90,6 +93,7 @@ impl Classify for LibraryError {
             | LibraryError::Sections(_)
             | LibraryError::Favorites(_)
             | LibraryError::Requests(_)
+            | LibraryError::Internal(_)
             | LibraryError::Upgrades(_) => ErrorKind::Internal,
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,

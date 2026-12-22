@@ -71,6 +71,8 @@ mod home;
 #[path = "imports.rs"]
 mod imports;
 
+#[path = "item_actions.rs"]
+mod item_actions;
 #[path = "item_settings.rs"]
 mod item_settings;
 
@@ -95,6 +97,8 @@ mod media_rematch;
 #[path = "repair_jobs.rs"]
 mod repair_jobs;
 
+#[path = "rescan.rs"]
+mod rescan;
 #[path = "scan.rs"]
 mod scan;
 

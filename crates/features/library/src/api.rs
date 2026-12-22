@@ -277,7 +277,7 @@ pub(crate) async fn counts(
 }
 
 /// A path id; a malformed one is not found.
-fn parse_id(id: &str) -> Result<Uuid, LibraryError> {
+pub(crate) fn parse_id(id: &str) -> Result<Uuid, LibraryError> {
     Uuid::parse_str(id).map_err(|_| LibraryError::NotFound)
 }
 

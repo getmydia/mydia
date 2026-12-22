@@ -2,6 +2,8 @@
 //! Elixir default; a `language` of `None` is the configured
 //! `metadata.language`.
 
+use serde::{Deserialize, Serialize};
+
 use crate::types::{MediaKind, Provider};
 
 /// `search/3` options.
@@ -20,7 +22,10 @@ pub struct SearchOptions {
 }
 
 /// A TVDB season ordering (`Mydia.Media.SeasonOrder`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum SeasonOrder {
     #[default]
     Official,

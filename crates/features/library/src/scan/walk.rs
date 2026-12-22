@@ -52,7 +52,15 @@ pub fn video_file(path: &Path) -> bool {
 pub fn scan(root: &Path) -> Result<Vec<FoundFile>, WalkError> {
     validate(root)?;
     let mut files = Vec::new();
-    walk(root, &mut files);
+    walk(root, true, &mut files);
+    Ok(files)
+}
+
+/// `Scanner.scan(path, recursive: false)`: [`scan`] of one directory only.
+pub fn scan_flat(root: &Path) -> Result<Vec<FoundFile>, WalkError> {
+    validate(root)?;
+    let mut files = Vec::new();
+    walk(root, false, &mut files);
     Ok(files)
 }
 
@@ -95,7 +103,7 @@ fn validate(root: &Path) -> Result<(), WalkError> {
     }
 }
 
-fn walk(dir: &Path, files: &mut Vec<FoundFile>) {
+fn walk(dir: &Path, recursive: bool, files: &mut Vec<FoundFile>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         tracing::warn!(path = %dir.display(), "Failed to read directory");
         return;
@@ -114,8 +122,8 @@ fn walk(dir: &Path, files: &mut Vec<FoundFile>) {
             lmeta
         };
         if meta.is_dir() {
-            if path.file_name().and_then(|n| n.to_str()) != Some(TRASH_DIR) {
-                walk(&path, files);
+            if recursive && path.file_name().and_then(|n| n.to_str()) != Some(TRASH_DIR) {
+                walk(&path, true, files);
             }
         } else if meta.is_file() && video_file(&path) {
             let mtime = meta

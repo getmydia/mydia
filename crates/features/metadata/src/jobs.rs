@@ -132,7 +132,7 @@ const AIRING_HOT_MARGIN_DAYS: i64 = 1;
 static NUMBERED_EPISODE_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^episode\s*#?\d+$").expect("numbered episode regex"));
 
-fn system_admin() -> Principal {
+pub(crate) fn system_admin() -> Principal {
     Principal::new(
         Uuid::nil(),
         Role::Admin,
@@ -898,11 +898,12 @@ impl MetadataRefreshWorker {
         clippy::too_many_lines,
         reason = "refresh resolution, persistence and episode pass port of Refresh.run/2"
     )]
-    async fn refresh_one(
+    pub(crate) async fn refresh_one(
         &self,
         item: &media_items::Model,
         fetch_episodes: bool,
         recover_by_title: bool,
+        force: bool,
     ) -> Result<usize, String> {
         let Some(kind) = MediaKind::parse(&item.r#type) else {
             return Err(format!("unsupported media type {}", item.r#type));
@@ -1030,8 +1031,8 @@ impl MetadataRefreshWorker {
                 }
                 _ => None,
             };
-            let skip_episodes =
-                should_skip_season_refresh(&self.metadata, &refreshed_item, self.metadata.now());
+            let skip_episodes = !force
+                && should_skip_season_refresh(&self.metadata, &refreshed_item, self.metadata.now());
             if !(skip_episodes || (switched && tvdb_show.is_none())) {
                 let (episode_provider, episode_provider_id, episode_metadata) = match &tvdb_show {
                     Some((tvdb_id, metadata)) => (Provider::Tvdb, *tvdb_id, metadata),
@@ -1121,7 +1122,7 @@ impl MetadataRefreshWorker {
         let Ok(item) = self.library.item_for(&system_admin(), id).await else {
             return Outcome::Error("not_found".to_owned());
         };
-        match self.refresh_one(&item, fetch_episodes, true).await {
+        match self.refresh_one(&item, fetch_episodes, true, false).await {
             Ok(_) => Outcome::Ok,
             Err(reason) => Outcome::Error(reason),
         }
@@ -1152,7 +1153,7 @@ impl MetadataRefreshWorker {
                 self.reporter.as_ref(),
                 METADATA_REFRESH.name,
                 item.id.0,
-                self.refresh_one(item, true, true),
+                self.refresh_one(item, true, true, false),
             )
             .await
             {

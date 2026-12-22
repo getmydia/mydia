@@ -82,6 +82,13 @@ pub trait DownloadActivity: Send + Sync {
         Ok(false)
     }
 
+    /// The ids of the downloads whose `media_item_id` is `media_item_id`, in
+    /// any state (`LibraryMove.Enqueue.import_pending?/1`). Without an
+    /// override there are none.
+    async fn item_downloads(&self, _media_item_id: Uuid) -> Result<HashSet<Uuid>, String> {
+        Ok(HashSet::new())
+    }
+
     /// The client torrents of the downloads attached to a media item or its
     /// episodes (`Deletion.client_torrents/1`): `download_client` and
     /// `download_client_id` where both are set. Read before the delete

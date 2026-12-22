@@ -9,6 +9,7 @@ mod error;
 mod hooks_impl;
 mod ignores;
 pub mod image_url;
+mod item_actions;
 pub mod jobs;
 mod language;
 pub mod lookup;
@@ -66,11 +67,13 @@ impl Feature for MetadataFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes()
+        api::routes().merge(item_actions::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        let mut doc = api::Doc::openapi();
+        doc.merge(item_actions::Doc::openapi());
+        doc
     }
 
     fn settings(&self) -> Vec<SettingDef> {
