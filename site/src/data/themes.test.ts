@@ -6,12 +6,21 @@ import { SERVER_THEME_COUNT, playerThemes, serverThemes, serverThemesHeading } f
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
 describe('themes', () => {
-  it('every server theme id exists in Mydia.Accounts.Themes', () => {
-    const src = read('../../../lib/mydia/accounts/themes.ex');
+  // The built-in themes of the web UI, id to base colour, from its LIGHT and
+  // DARK maps.
+  const serverBases = () => {
+    const src = read('../../../web/src/app/theme.ts');
     const bases = new Map<string, string>();
-    for (const m of src.matchAll(/id: "([^"]+)"[^}]*?base: "(#[0-9a-fA-F]{6})"/g)) {
-      bases.set(m[1], m[2].toLowerCase());
+    for (const map of src.matchAll(/^const (?:LIGHT|DARK)\b[^{]*\{([^}]*)\}/gm)) {
+      for (const m of map[1].matchAll(/"?([\w-]+)"?: "(#[0-9a-fA-F]{6})"/g)) {
+        bases.set(m[1], m[2].toLowerCase());
+      }
     }
+    return bases;
+  };
+
+  it('every server theme id exists in the web UI', () => {
+    const bases = serverBases();
     expect(serverThemes).toHaveLength(6);
     for (const t of serverThemes) {
       expect(bases.has(t.id), t.id).toBe(true);
@@ -19,9 +28,8 @@ describe('themes', () => {
     }
   });
 
-  it('the /server heading count matches Mydia.Accounts.Themes', () => {
-    const src = read('../../../lib/mydia/accounts/themes.ex');
-    const count = [...src.matchAll(/id: "/g)].length;
+  it('the /server heading count matches the web UI', () => {
+    const count = serverBases().size;
     expect(SERVER_THEME_COUNT).toBe(count);
     expect(serverThemesHeading.startsWith(`${count} themes`)).toBe(true);
   });

@@ -76,7 +76,7 @@ Test / Player E2E
 ```
 
 Everything else is still advisory, including `Build / Android`, `Build / Linux`,
-`Build / macOS`, `Build / Windows`, `Flatpak / Build`, `Rust`, every `Check / *`,
+`Build / Windows`, `Flatpak / Build`, `Rust`, every `Check / *`,
 and the lockfile scanners. A break visible only to those still merges.
 
 `Build / Web` and `Test / Player` were promoted 2026-08-31, and the two jobs with
@@ -93,7 +93,7 @@ deliberate. The hang and network-block modes that kept `Build / Linux` out of
 the list belonged to the runner job; `player-linux` builds offline in the
 sandbox, and a check that passes once is cached. `Build / Linux` and
 `Check / Web icons` stay out of the ruleset because `Test` already carries
-them. `Build / Android`, `Build / macOS`, `Build / Windows` and
+them. `Build / Android`, `Build / Windows` and
 `Flatpak / Build` are not flake checks and remain advisory.
 
 `Test / Player E2E` was promoted 2026-09-16. It had been green on 63 of 63 master
@@ -344,7 +344,7 @@ codesign output above each one. Re-run later only when it is the timestamp
 message again; any other signing error is a real failure with its own cause.
 
 **Setup Flutter fails in about 25s with `Process completed with exit code 35`**, on
-any `ci-player.yml` job (today the Windows and macOS builds; `Build / Web` was
+any `ci-player.yml` job (today the Windows build; `Build / Web` was
 one until it moved to the `player-web` Nix check). Seen 2026-08-30 on PR #621.
 `subosito/flutter-action@v2` shells out to curl to fetch the SDK, and exit 35 is
 `CURLE_SSL_CONNECT_ERROR`, a TLS handshake failure against the download host. The

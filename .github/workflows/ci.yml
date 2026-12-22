@@ -14,7 +14,7 @@ name: CI
 #   Nix / Checks  the aggregator of plan, inputs and checks
 #   pins          master only: refresh the master-<name> pin of every output
 #   server        ci-server.yml: the server and the SPA, on Linux
-#   native        the server's clippy and tests on macOS and Windows
+#   native        the server's clippy and tests on Windows
 #   release-build the server with the release profile
 #   Build / Android  outside the sandbox; runs when the plan finds no
 #                 ciAndroid.stamp for this run's Android inputs
@@ -334,22 +334,15 @@ jobs:
     permissions:
       contents: read
 
-  # Native macOS and Windows builds (spec: https://board.mydia.dev/NEXT/pages/172):
+  # Native Windows build (spec: https://board.mydia.dev/NEXT/pages/172):
   # clippy and the test suite on SQLite. No devenv (Linux only), so no
   # Postgres, Redis or Node; the relay ships as a Linux image only and is
   # excluded. Outside `server` because the Linux image does not wait for it: a
-  # failure reds the run (`Test`), and :next still moves.
+  # failure reds the run (`Test`), and :next still moves. macOS runs the same
+  # steps in release-server.yml only: GitHub is short on macOS runners.
   native:
-    name: Server / test-${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            ffmpeg: brew install ffmpeg
-          - os: windows-latest
-            ffmpeg: choco install ffmpeg -y --no-progress
-    runs-on: ${{ matrix.os }}
+    name: Server / test-windows-latest
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
@@ -366,7 +359,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
-      - run: ${{ matrix.ffmpeg }}
+      - run: choco install ffmpeg -y --no-progress
       - name: Clippy
         run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
       # From here on the dependencies are complete, so rust-cache saves them
