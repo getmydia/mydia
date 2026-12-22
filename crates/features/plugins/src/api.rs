@@ -91,6 +91,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{slug}/setup/{session_id}/poll", post(setup_poll))
         .route("/{slug}/setup/{session_id}/cancel", post(setup_cancel))
         .route("/{slug}/page-session", post(page_session))
+        .route(
+            "/{slug}/page-session/{session_id}/token",
+            post(refresh_frame_token),
+        )
         .route("/{slug}/pending", post(get_pending))
         .route("/{slug}/pending/confirm", post(confirm_pending))
         .route("/{slug}/pending/deny", post(deny_pending))
@@ -147,6 +151,7 @@ pub(crate) fn routes() -> Router<AppState> {
         setup_poll,
         setup_cancel,
         page_session,
+        refresh_frame_token,
         get_pending,
         confirm_pending,
         deny_pending,
@@ -166,6 +171,7 @@ pub(crate) fn routes() -> Router<AppState> {
         PluginConnectableView,
         PluginGrantView,
         PluginAccountLinkView,
+        PluginFrameTokenView,
         PluginPendingWriteView,
         PluginConfirmResult,
         PluginJournalEntryView,
@@ -421,7 +427,11 @@ pub struct PluginGrantView {
 pub struct PluginAccountLinkView {
     pub id: String,
     pub instance_id: String,
+    /// Set in the signed-in user's own list.
+    pub instance_name: Option<String>,
     pub plugin_slug: String,
+    /// Set in the signed-in user's own list.
+    pub plugin_name: Option<String>,
     pub user_id: Option<String>,
     pub role: String,
     pub source: String,
@@ -436,7 +446,9 @@ impl From<account_links::LinkRecord> for PluginAccountLinkView {
         Self {
             id: link.id.to_string(),
             instance_id: link.instance_id.to_string(),
+            instance_name: None,
             plugin_slug: link.plugin_slug,
+            plugin_name: None,
             user_id: link.user_id.map(|u| u.to_string()),
             role: link.role,
             source: link.source,
@@ -1925,14 +1937,21 @@ async fn list_account_links(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<PluginAccountLinkView>>, ApiError> {
-    let links = account_links::list_for_user(&state.db, user.user_id).await?;
-    Ok(Json(
-        links
-            .into_iter()
-            .filter(|l| l.role == "user" && l.source != "user_flow")
-            .map(PluginAccountLinkView::from)
-            .collect(),
-    ))
+    let registry = service(&state).registry().clone();
+    let mut views = Vec::new();
+    for link in account_links::list_for_user(&state.db, user.user_id).await? {
+        if link.role != "user" || link.source == "user_flow" {
+            continue;
+        }
+        let instance = instances::get(&state.db, link.instance_id).await?;
+        let plugin = registry.lookup(&link.plugin_slug).ok();
+        views.push(PluginAccountLinkView {
+            instance_name: instance.map(|instance| instance.name),
+            plugin_name: plugin.map(|plugin| plugin.name),
+            ..PluginAccountLinkView::from(link)
+        });
+    }
+    Ok(Json(views))
 }
 
 // ── User: shelves ─────────────────────────────────────────────────────────
@@ -2118,41 +2137,10 @@ async fn page_session(
     State(state): State<AppState>,
     Path(slug): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let svc = service(&state);
-    let plugin = svc
-        .registry()
-        .lookup(&slug)
-        .map_err(|_| ApiError::not_found("plugin not found"))?;
-    if !plugin.enabled || !plugin.granted("surfaces:page") {
-        return Err(ApiError::not_found("plugin page not found"));
-    }
-    let Some((title, icon)) = plugin.page_meta() else {
-        return Err(ApiError::not_found("plugin page not found"));
-    };
-    let accounts = Accounts::new(state.db.clone(), state.clock.clone(), state.events.clone());
-    let user = accounts
-        .get_user(principal.user_id)
-        .await
-        .map_err(PluginError::from)?
-        .ok_or_else(|| {
-            ApiError::new(
-                mydia_core::error::ErrorKind::Unauthorized,
-                "unauthorized",
-                "unknown user",
-            )
-        })?;
+    let (title, icon) = page_of(&state, &slug)?;
     let session_id = Uuid::new_v4().to_string();
-    crate::grants::prune_sessions(&state.db, user.id, &slug, &session_id).await?;
-    let credential = frame_token::credential(&state, user.id)
-        .await?
-        .ok_or_else(|| PluginError::internal("no frame credential for the user"))?;
-    let claims = frame_token::FrameClaims {
-        slug: slug.clone(),
-        user_id: user.id,
-        session_id: session_id.clone(),
-        credential,
-    };
-    let token = frame_token::sign_claims(&state.config, &claims, state.clock.now())?;
+    let token = mint_frame_token(&state, &slug, principal.user_id, &session_id).await?;
+    crate::grants::prune_sessions(&state.db, principal.user_id, &slug, &session_id).await?;
     let choices = crate::grants::allowed_choices(&state.db, &slug, principal.role.as_str()).await?;
     Ok(Json(json!({
         "slug": slug,
@@ -2163,6 +2151,88 @@ async fn page_session(
         "frame_url": format!("/plugins/{slug}/app/?frame_token={token}"),
         "choices": choices,
     })))
+}
+
+/// The title and icon of a plugin that may show a page.
+fn page_of(state: &AppState, slug: &str) -> Result<(String, String), ApiError> {
+    let plugin = service(state)
+        .registry()
+        .lookup(slug)
+        .map_err(|_| ApiError::not_found("plugin not found"))?;
+    if !plugin.enabled || !plugin.granted("surfaces:page") {
+        return Err(ApiError::not_found("plugin page not found"));
+    }
+    plugin
+        .page_meta()
+        .ok_or_else(|| ApiError::not_found("plugin page not found"))
+}
+
+async fn mint_frame_token(
+    state: &AppState,
+    slug: &str,
+    user_id: Uuid,
+    session_id: &str,
+) -> Result<String, ApiError> {
+    let accounts = Accounts::new(state.db.clone(), state.clock.clone(), state.events.clone());
+    let user = accounts
+        .get_user(user_id)
+        .await
+        .map_err(PluginError::from)?
+        .ok_or_else(|| {
+            ApiError::new(
+                mydia_core::error::ErrorKind::Unauthorized,
+                "unauthorized",
+                "unknown user",
+            )
+        })?;
+    let credential = frame_token::credential(state, user.id)
+        .await?
+        .ok_or_else(|| PluginError::internal("no frame credential for the user"))?;
+    let claims = frame_token::FrameClaims {
+        slug: slug.to_owned(),
+        user_id: user.id,
+        session_id: session_id.to_owned(),
+        credential,
+    };
+    Ok(frame_token::sign_claims(
+        &state.config,
+        &claims,
+        state.clock.now(),
+    )?)
+}
+
+/// A fresh frame token for an open page.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = PluginFrameToken)]
+pub struct PluginFrameTokenView {
+    pub frame_token: String,
+}
+
+/// Signs a new frame token for an open page session, whose token expires
+/// after an hour (`PluginPageLive.Show`'s `:refresh_frame_token`).
+#[utoipa::path(
+    post,
+    path = "/{slug}/page-session/{session_id}/token",
+    operation_id = "plugins_refresh_frame_token",
+    tag = "plugins",
+    params(
+        ("slug" = String, Path, description = "Plugin slug"),
+        ("session_id" = String, Path, description = "Page session id")
+    ),
+    responses(
+        (status = 200, description = "Frame token", body = PluginFrameTokenView),
+        (status = 404, description = "The plugin shows no page")
+    )
+)]
+async fn refresh_frame_token(
+    CurrentUser(principal): CurrentUser,
+    State(state): State<AppState>,
+    Path((slug, session_id)): Path<(String, Uuid)>,
+) -> Result<Json<PluginFrameTokenView>, ApiError> {
+    page_of(&state, &slug)?;
+    let frame_token =
+        mint_frame_token(&state, &slug, principal.user_id, &session_id.to_string()).await?;
+    Ok(Json(PluginFrameTokenView { frame_token }))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

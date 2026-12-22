@@ -14,6 +14,8 @@ const link = (over: Record<string, unknown> = {}) => ({
   status: "active",
   external_user_id: "u1",
   external_username: "alice",
+  instance_name: "Home",
+  plugin_name: "Trakt",
   last_error: null,
   ...over,
 });
@@ -100,7 +102,7 @@ test("renders_connectable_states_linked_accounts_and_grant_permissions", async (
   expect(screen.getByText("Linked accounts")).toBeInTheDocument();
   expect(screen.getByText(/An administrator linked these accounts to you/)).toBeInTheDocument();
   expect(screen.getByText("alice")).toBeInTheDocument();
-  expect(screen.getByText("on trakt")).toBeInTheDocument();
+  expect(screen.getByText("on Home (Trakt)")).toBeInTheDocument();
   expect(screen.getByText("Active")).toHaveClass("badge-success");
 
   expect(screen.getByText("Plugin permissions")).toBeInTheDocument();

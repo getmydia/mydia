@@ -323,6 +323,16 @@ export async function pageSession(slug: string): Promise<PageSession> {
   return parsePageSession(body);
 }
 
+/** A new frame token for an open page session, whose token lasts an hour. */
+export async function refreshFrameToken(slug: string, sessionId: string): Promise<string> {
+  const { frame_token } = await unwrap(
+    api.POST(`${BASE}/{slug}/page-session/{session_id}/token`, {
+      params: { path: { slug, session_id: sessionId } },
+    }),
+  );
+  return frame_token;
+}
+
 export function getPending(slug: string, sessionId: string, ids: string[]) {
   return unwrap(
     api.POST(`${BASE}/{slug}/pending`, {

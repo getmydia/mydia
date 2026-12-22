@@ -697,6 +697,34 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
                 .contains(&json!("always"))
         );
 
+        // An open page renews its token and keeps its session.
+        let renewed = app
+            .call(
+                "POST",
+                &format!("/api/v1/plugins/{slug}/page-session/{session_id}/token"),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(renewed.status, StatusCode::OK, "{}", renewed.body);
+        let claims = mydia_plugins::frame_token::verify_claims(
+            &app.state.config,
+            renewed.body["frame_token"].as_str(),
+            app.state.clock.now(),
+        )
+        .unwrap();
+        assert_eq!(claims.session_id, session_id);
+        assert_eq!(claims.user_id, user_id);
+        let missing = app
+            .call(
+                "POST",
+                &format!("/api/v1/plugins/missing/page-session/{session_id}/token"),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(missing.status, StatusCode::NOT_FOUND);
+
         // Preflight needs no token and advertises CORS.
         let res = app
             .send(

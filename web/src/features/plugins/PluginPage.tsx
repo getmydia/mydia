@@ -12,10 +12,13 @@ import {
   pageSession,
   pluginErrorCode,
   pluginsKeys,
+  refreshFrameToken,
 } from "./api";
 import { pageWriteSurface } from "./presentation";
 
 const MAX_IDS = 50;
+/** Well inside the frame token's one hour lifetime. */
+const TOKEN_REFRESH_MS = 45 * 60 * 1000;
 
 function themeMessage(root: Element | null): { mydia: "theme"; theme: string } | null {
   const scheme = root?.getAttribute("data-color-scheme");
@@ -28,7 +31,7 @@ function themeMessage(root: Element | null): { mydia: "theme"; theme: string } |
   return null;
 }
 
-// SIMPLIFIED(page:/plugins/:slug): a plugin page that is missing, disabled or not granted surfaces:page renders an in-page unavailable notice (Elixir redirects to `/`); the frame token is not re-minted after 45 minutes because no API re-signs a token for an existing session (a reload mints a new page session).
+// SIMPLIFIED(page:/plugins/:slug): a plugin page that is missing, disabled or not granted surfaces:page renders an in-page unavailable notice (Elixir redirects to `/`).
 export function PluginPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -50,6 +53,21 @@ export function PluginPage() {
   useEffect(() => {
     document.title = session ? `${session.title} · Mydia` : `${t("Plugins")} · Mydia`;
   }, [session, t]);
+
+  const sessionId = session?.session_id;
+  useEffect(() => {
+    if (!sessionId) {
+      return;
+    }
+    const id = setInterval(() => {
+      refreshFrameToken(slug, sessionId).then(
+        (token) => frameRef.current?.contentWindow?.postMessage({ mydia: "token", token }, "*"),
+        // The frame keeps its token, and the next round tries again.
+        () => undefined,
+      );
+    }, TOKEN_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [slug, sessionId]);
 
   const postToFrame = (message: unknown) => {
     frameRef.current?.contentWindow?.postMessage(message, "*");

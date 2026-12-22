@@ -1,8 +1,9 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { AdminPage } from "../../components/AdminPage";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
-import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./AdminKit";
+import { AdminList, AdminRow, RowAction, RowActions } from "./AdminKit";
 import {
   approvePlugin,
   installEntry,
@@ -178,7 +179,11 @@ export function AdminPluginsPage() {
   );
 
   return (
-    <AdminPage count={installed.data ? pluginList.length : null} actions={browseStoreButton}>
+    <AdminPage
+      page="plugins"
+      count={installed.data ? pluginList.length : null}
+      actions={browseStoreButton}
+    >
       <FlashBanner flash={flash} />
 
       <p className="text-sm text-base-content/70">

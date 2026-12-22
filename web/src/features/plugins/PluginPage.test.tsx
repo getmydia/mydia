@@ -85,6 +85,26 @@ test("renders_sandboxed_iframe_posts_theme_and_links_activity", async () => {
   expect(spy).toHaveBeenCalledWith({ mydia: "theme", theme: "mydia-dark" }, "*");
 });
 
+test("an_open_page_gets_a_new_token_before_the_old_one_expires", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const calls = stubApi(
+      base({
+        "POST /api/v1/plugins/demo/page-session/sid-1/token": { body: { frame_token: "tok-2" } },
+      }),
+    );
+    renderApp("/plugins/demo");
+    await screen.findByRole("heading", { name: "Demo Page" });
+    const spy = stubPost(frame());
+    await vi.advanceTimersByTimeAsync(45 * 60 * 1000);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ mydia: "token", token: "tok-2" }, "*"));
+    expect(calls.filter((call) => call.path.endsWith("/token"))).toHaveLength(1);
+    expect(frame().getAttribute("src")).toBe("/plugins/demo/app/?frame_token=tok");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("unavailable_page_shows_notice_and_other_errors_retry", async () => {
   stubApi(
     base({

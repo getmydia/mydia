@@ -52,7 +52,6 @@ function LinkStatusBadge({ status }: { status: string }) {
   return <span className={`badge badge-sm ${linkBadgeClass(status)}`}>{label}</span>;
 }
 
-// SIMPLIFIED(page:/integrations): PluginAccountLinkView carries no instance name and a non-admin cannot list plugin names, so a linked account shows the plugin slug instead of Elixir's "instance (plugin)"; admin-granted links are listed as in Elixir.
 export function IntegrationsPage() {
   const t = useT();
   const me = useMe();
@@ -380,7 +379,10 @@ export function IntegrationsPage() {
                           {link.external_username || link.external_user_id}
                         </span>{" "}
                         <span className="text-base-content/60">
-                          {t("on %{plugin}", { plugin: link.plugin_slug })}
+                          {t("on %{instance} (%{plugin})", {
+                            instance: link.instance_name ?? link.plugin_slug,
+                            plugin: link.plugin_name ?? link.plugin_slug,
+                          })}
                         </span>
                       </span>
                       <LinkStatusBadge status={link.status} />
