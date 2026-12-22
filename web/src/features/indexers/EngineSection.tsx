@@ -74,6 +74,19 @@ function transitionTitle(t: Translate, { state }: CardigannTransition): string {
   }
 }
 
+/**
+ * Why an action failed. It is shown until the engine moves on from the stage
+ * `seen`, which is `null` while the page catches up after a refusal: what it
+ * learns then is what the refusal was about.
+ */
+type Problem = { text: string; seen: string | null };
+
+/** Everything but the progress, which would change several times a second. */
+function stage(status: CardigannEngineStatus): string {
+  const { enabled, locked, desired, active, transition } = status;
+  return [enabled, locked, desired, active, transition?.state].join(" ");
+}
+
 /** The server's reason, or `null` when it never answered. */
 function refusal(t: Translate, error: unknown): string | null {
   if (!(error instanceof ApiFailure)) {
@@ -104,7 +117,13 @@ export function EngineSection({
   // React would put the radio back for that long.
   const [picked, setPicked] = useState<CardigannEngineKind | null>(null);
   // Shown here and not at the top of the page, which a phone has scrolled away.
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  // Not `status`, which is a moment behind a write that has just happened.
+  const known = () =>
+    stage(queryClient.getQueryData<CardigannEngineStatus>(indexersKeys.engine()) ?? status);
+  if (problem?.seen != null && problem.seen !== known()) {
+    setProblem(null);
+  }
   const transition = status.transition ?? null;
 
   const alike = {
@@ -120,13 +139,21 @@ export function EngineSection({
   };
   const failed = (error: unknown, tell: (reason: string) => string) => {
     const reason = refusal(t, error);
-    setProblem(
+    const told: Problem =
       reason === null
-        ? t("Could not reach the server. Check your connection and try again.")
-        : tell(reason),
-    );
-    // A refusal means that this page shows an old state.
-    void queryClient.invalidateQueries({ queryKey: indexersKeys.engine() });
+        ? {
+            text: t("Could not reach the server. Check your connection and try again."),
+            seen: known(),
+          }
+        : { text: tell(reason), seen: null };
+    setProblem(told);
+    // A refusal means that this page shows an old state. This also gives up on
+    // a load that is still running and would bring one.
+    void queryClient.invalidateQueries({ queryKey: indexersKeys.engine() }).then(() => {
+      if (told.seen === null) {
+        setProblem((problem) => (problem === told ? { ...told, seen: known() } : problem));
+      }
+    });
   };
   const choose = useMutation({
     ...alike,
@@ -287,7 +314,7 @@ export function EngineSection({
       {problem && (
         <div id="cardigann-engine-problem" role="alert" className="alert alert-error flex">
           <HeroIcon name="hero-x-circle" className="w-5 h-5 shrink-0" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{problem}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{problem.text}</span>
         </div>
       )}
       {transition && (

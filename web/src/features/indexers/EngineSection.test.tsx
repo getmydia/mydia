@@ -56,9 +56,9 @@ function routes(initial: Status, extra: Routes = {}): Routes {
 
 async function openPage(initial: Status, extra: Routes = {}) {
   const calls = stubApi(routes(initial, extra));
-  renderApp("/admin/indexers");
+  const { queryClient } = renderApp("/admin/indexers");
   const section = await screen.findByRole("region", { name: "How library indexers run" });
-  return { calls, section: within(section) };
+  return { calls, queryClient, section: within(section) };
 }
 
 const change = () => fireEvent.click(screen.getByRole("button", { name: "Change" }));
@@ -556,4 +556,51 @@ test("a_running_switch_is_asked_for_every_ten_seconds", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("an_error_goes_once_the_engine_has_moved_on_and_not_with_mere_progress", async () => {
+  const downloading = (bytes: number) => switching({ state: "downloading", bytes, total: 20 * MB });
+  const { section } = await openPage(downloading(MB), { [`PUT ${ENGINE}`]: lostConnection });
+  click(card("Built-in"));
+  expect(await section.findByText(UNREACHABLE)).toBeInTheDocument();
+  await emit(downloading(2 * MB));
+  expect(section.getByText("2.0 / 20.0 MB")).toBeInTheDocument();
+  expect(section.getByText(UNREACHABLE)).toBeInTheDocument();
+
+  await emit(status({ desired: "prowlarr", active: "prowlarr" }));
+  expect(section.queryByText(UNREACHABLE)).not.toBeInTheDocument();
+});
+
+test("a_refusal_stays_when_the_page_catches_up_and_goes_with_the_next_change", async () => {
+  const failed = switching({ state: "failed", error: "It took too long." });
+  const { section } = await openPage(status(), {
+    // The page did not know of the lock yet.
+    [`GET ${ENGINE}`]: [{ body: status() }, { body: { ...failed, locked: true } }],
+    [`PUT ${ENGINE}`]: conflict("Set elsewhere"),
+  });
+  change();
+  click(card(PROWLARR_NAME));
+  const text = "Could not switch engine: Set elsewhere";
+  await section.findByText("Set by CARDIGANN_ENGINE");
+  await settled(() => {});
+  expect(section.getByText(text)).toBeInTheDocument();
+
+  await emit({ ...switching({ state: "pending" }), locked: true });
+  expect(section.queryByText(text)).not.toBeInTheDocument();
+});
+
+test("a_load_from_before_the_error_does_not_clear_it", async () => {
+  const held = heldReply();
+  const now = switching({ state: "failed", error: "It took too long." });
+  const { calls, queryClient, section } = await openPage(now, {
+    [`GET ${ENGINE}`]: [{ body: now }, held.reply, { body: now }],
+    [`PUT ${ENGINE}`]: lostConnection,
+  });
+  void queryClient.refetchQueries({ queryKey: ["indexers", "engine"] });
+  await waitFor(() => expect(requests(calls, "GET", ENGINE)).toHaveLength(2));
+  click(card("Built-in"));
+  expect(await section.findByText(UNREACHABLE)).toBeInTheDocument();
+  await held.answer(switching({ state: "loading" }));
+  expect(section.getByText(UNREACHABLE)).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 });
