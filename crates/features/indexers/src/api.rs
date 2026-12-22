@@ -32,7 +32,9 @@ use crate::definitions::{
 };
 use crate::error::IndexerError;
 use crate::health::{HealthResult, RateLimitStats};
-use crate::manual::{ManualGrabRequest, ManualSearchRequest, ManualSearchResponse};
+use crate::manual::{
+    FilePreviewResponse, ManualGrabRequest, ManualSearchRequest, ManualSearchResponse,
+};
 use crate::model::{
     BlockingDownload, ManualGrabOutcome, PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest,
     PriorAttempt, ProwlarrIndexer, SearchResult,
@@ -59,6 +61,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/search/stats", get(search_stats))
         .route("/search/failures", get(search_failures))
         .route("/grab", post(manual_grab))
+        .route("/grab/files", post(preview_grab_files))
         .route("/categories", get(list_categories))
         .route("/trackers", get(list_trackers))
         .route(
@@ -126,6 +129,7 @@ pub(crate) fn routes() -> Router<AppState> {
         search,
         manual_search,
         manual_grab,
+        preview_grab_files,
         search_stats,
         search_failures,
         list_categories,
@@ -753,6 +757,34 @@ pub(crate) async fn manual_grab(
 ) -> Result<(StatusCode, Json<ManualGrabOutcome>), ApiError> {
     let outcome = crate::manual::manual_grab(&state, &principal, request).await?;
     Ok((StatusCode::CREATED, Json(outcome)))
+}
+
+/// Lists a release's files with Mydia's picks before a manual grab
+/// (`Mydia.Downloads.preview_files/2`), so the operator can choose which ones
+/// to download. Nothing is added to the client; the grab's `file_choice` names
+/// the listing.
+#[utoipa::path(
+    post,
+    path = "/grab/files",
+    operation_id = "indexers_preview_grab_files",
+    tag = "indexers",
+    request_body = ManualGrabRequest,
+    responses(
+        (status = 200, description = "The files, or why they cannot be listed", body = FilePreviewResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Guest or readonly user"),
+        (status = 404, description = "Media item or episode not found", body = IndexerErrorBody),
+        (status = 422, description = "Invalid grab request", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn preview_grab_files(
+    State(state): State<AppState>,
+    AtLeast(principal): EditorUser,
+    Json(request): Json<ManualGrabRequest>,
+) -> Result<Json<FilePreviewResponse>, ApiError> {
+    Ok(Json(
+        crate::manual::preview_files(&state, &principal, request).await?,
+    ))
 }
 
 /// The FlareSolverr summary row: saved config, ENV lock and a live probe.

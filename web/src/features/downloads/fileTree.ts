@@ -1,24 +1,25 @@
 /** A torrent's flat file list as a selectable folder tree (`Mydia.Downloads.FileTree`). */
-import type { TorrentFile } from "./api";
 
+/** A listed file; `downloaded` only when the torrent is in a client. */
+export type TreeFile = { index: number; path: string; size: number; downloaded?: number };
 export type Selection = ReadonlySet<number>;
 export type SelectionState = "all" | "none" | "partial";
 
-export type FileNode = { kind: "file"; name: string; file: TorrentFile };
+export type FileNode = { kind: "file"; name: string; file: TreeFile };
 export type FolderNode = {
   kind: "folder";
   /** `""` for the root of a torrent with no single top-level folder. */
   path: string;
   name: string;
   children: TreeNode[];
-  files: TorrentFile[];
+  files: TreeFile[];
 };
 export type TreeNode = FileNode | FolderNode;
 
-type Entry = { segments: string[]; file: TorrentFile };
+type Entry = { segments: string[]; file: TreeFile };
 
 /** The tree; when every file sits under one top-level folder, that folder is the root. */
-export function buildTree(files: readonly TorrentFile[]): FolderNode {
+export function buildTree(files: readonly TreeFile[]): FolderNode {
   const root = folder(
     "",
     "",
@@ -56,21 +57,21 @@ function folder(path: string, name: string, entries: Entry[]): FolderNode {
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const naturally = (a: { name: string }, b: { name: string }) => collator.compare(a.name, b.name);
 
-export function selectionState(files: readonly TorrentFile[], selected: Selection): SelectionState {
+export function selectionState(files: readonly TreeFile[], selected: Selection): SelectionState {
   const count = files.filter((file) => selected.has(file.index)).length;
   return count === 0 ? "none" : count === files.length ? "all" : "partial";
 }
 
-export function sizeOf(files: readonly TorrentFile[]): number {
+export function sizeOf(files: readonly TreeFile[]): number {
   return files.reduce((sum, file) => sum + file.size, 0);
 }
 
-export function selectedSize(files: readonly TorrentFile[], selected: Selection): number {
+export function selectedSize(files: readonly TreeFile[], selected: Selection): number {
   return sizeOf(files.filter((file) => selected.has(file.index)));
 }
 
 /** Selects every one of `files`, or clears them when all are already selected. */
-export function toggle(selected: Selection, files: readonly TorrentFile[]): Selection {
+export function toggle(selected: Selection, files: readonly TreeFile[]): Selection {
   const next = new Set(selected);
   const clear = selectionState(files, selected) === "all";
   for (const { index } of files) {

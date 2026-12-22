@@ -18,6 +18,10 @@ export type ManualSearchEvent = components["schemas"]["ManualSearchEvent"];
 export type ManualIndexerProgress = components["schemas"]["ManualIndexerProgress"];
 export type ManualGrabRequest = components["schemas"]["ManualGrabRequest"];
 export type ManualGrabOutcome = components["schemas"]["ManualGrabOutcome"];
+export type FileChoice = components["schemas"]["FileChoice"];
+export type ManualFilePreview = components["schemas"]["ManualFilePreview"];
+export type FilePreviewResponse = components["schemas"]["FilePreviewResponse"];
+export type FilePreviewUnavailable = components["schemas"]["FilePreviewUnavailable"];
 export type ExistingFilesSummary = components["schemas"]["ExistingFilesSummary"];
 export type BlockingDownload = components["schemas"]["BlockingDownload"];
 export type IndexerScoreBreakdown = components["schemas"]["IndexerScoreBreakdown"];
@@ -297,6 +301,19 @@ export async function manualGrab(body: ManualGrabRequest): Promise<ManualGrabOut
   check(response.ok, error);
   if (!data) {
     throw new Error("could not start download");
+  }
+  return data;
+}
+
+/** Lists a release's files with Mydia's picks; adds nothing to the client. */
+export async function previewGrabFiles(
+  body: ManualGrabRequest,
+  signal?: AbortSignal,
+): Promise<FilePreviewResponse> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/grab/files", { body, signal });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not list the release's files");
   }
   return data;
 }

@@ -35,13 +35,14 @@ use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput}
 use mydia_indexers::definitions::{self, Definitions};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
 use mydia_indexers::hooks::{
-    DownloadGrab, GrabError, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize,
+    DownloadGrab, FilePreviewError, GrabError, GrabTarget, ReleaseBlacklist, TrackerGrabCounts,
+    UpgradeFinalize,
 };
 use mydia_indexers::jobs::{
     self, CARDIGANN_HEALTH_CHECK, DEFINITION_SYNC, INDEXER_STATS_CLEANUP, MOVIE_SEARCH,
     SearchLimits, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
 };
-use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
+use mydia_indexers::model::{ManualFilePreview, ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_indexers::service::IndexersService;
 use mydia_indexers::{IndexersFeature, stats};
 use mydia_jobs::{CronEntry, Job, JobState, UniqueStates, WorkerDef};
@@ -624,6 +625,17 @@ impl DownloadGrab for RecordingGrab {
             "automatic search tests never grab manually".to_owned(),
         ))
     }
+
+    async fn file_choice_available(&self) -> bool {
+        false
+    }
+
+    async fn preview_files(
+        &self,
+        _request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError> {
+        Err(FilePreviewError::Unsupported)
+    }
 }
 
 struct RecordingFinalize {
@@ -1062,6 +1074,17 @@ impl DownloadGrab for FailingGrab {
         _request: &ManualGrabInput,
     ) -> Result<ManualGrabOutcome, GrabError> {
         Err(GrabError::Conflict(self.reason.clone()))
+    }
+
+    async fn file_choice_available(&self) -> bool {
+        false
+    }
+
+    async fn preview_files(
+        &self,
+        _request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError> {
+        Err(FilePreviewError::Unsupported)
     }
 }
 

@@ -136,6 +136,7 @@ function searchAnswer(
       total: indexers.length,
       profile: true,
       cardigann: null,
+      file_choice: false,
       indexers: indexers.map((row) => ({ ...row, status: "pending", paused: [] })),
       ...context,
       ...start,
@@ -376,6 +377,99 @@ test("manual_search_retests_what_prowlarr_paused_before_searching_again", async 
     "/api/v1/indexers/hub/retest-paused",
     "/api/v1/indexers/search/manual",
   ]);
+});
+
+const PREVIEW = "POST /api/v1/indexers/grab/files";
+const GRAB = "POST /api/v1/indexers/grab";
+const file = (index: number, path: string, size: number, included: boolean) => ({
+  index,
+  path,
+  size,
+  included,
+  importable: path.endsWith(".mkv"),
+});
+
+test("choose_files_grabs_only_the_chosen_files", async () => {
+  const { calls } = await openDialog({
+    [SEARCH]: searchAnswer(
+      [release("Pack", 0), release("Usenet", 1, { result: { download_protocol: "nzb" } })],
+      undefined,
+      { file_choice: true },
+    ),
+    [PREVIEW]: {
+      body: {
+        status: "ready",
+        preview: {
+          id: "preview-1",
+          files: [
+            file(0, "Pack/one.mkv", GB, false),
+            file(1, "Pack/two.mkv", 2 * GB, true),
+            file(2, "Pack/notes.txt", 1024, false),
+          ],
+        },
+      },
+    },
+    [GRAB]: { body: { download: { id: "d1" } } },
+  });
+  await waitFor(() => expect(titles()).toHaveLength(2));
+  expect(document.getElementById("choose-files-1")).toBeNull();
+  element("choose-files-0").focus();
+  fireEvent.click(element("choose-files-0"));
+
+  expect(await screen.findByText("Mydia picked 1 of 3 file")).toBeInTheDocument();
+  const box = within(element("file-choice-box"));
+  const confirm = () => element("file-choice-confirm");
+  expect(confirm()).toHaveTextContent("Download selected (2.0 GB)");
+  expect(element("file-choice-tree").querySelector("progress")).toBeNull();
+
+  fireEvent.click(box.getByRole("checkbox", { name: /two\.mkv/ }));
+  fireEvent.click(box.getByRole("checkbox", { name: /notes\.txt/ }));
+  expect(box.getByText("Choose at least one video file.")).toBeInTheDocument();
+  expect(confirm()).toBeDisabled();
+  fireEvent.click(box.getByRole("checkbox", { name: /one\.mkv/ }));
+  fireEvent.click(confirm());
+
+  await waitFor(() =>
+    expect(calls.find((call) => call.path === "/api/v1/indexers/grab")?.body).toMatchObject({
+      result: { title: "Pack" },
+      media_item_id: MOVIE,
+      file_choice: { preview_id: "preview-1", indexes: [0, 2] },
+    }),
+  );
+  expect(document.getElementById("file-choice-modal")).toBeNull();
+});
+
+test("choose_files_offers_automatic_selection_when_the_list_fails", async () => {
+  const { calls } = await openDialog({
+    [SEARCH]: searchAnswer([release("Pack", 0)], undefined, { file_choice: true }),
+    [PREVIEW]: { body: { status: "unavailable", reason: "no_files" } },
+    [GRAB]: { body: { download: { id: "d1" } } },
+  });
+  await waitFor(() => expect(titles()).toHaveLength(1));
+  fireEvent.click(element("choose-files-0"));
+  expect(await screen.findByText("The torrent did not list any files.")).toBeInTheDocument();
+  fireEvent.click(element("file-choice-auto"));
+  await waitFor(() => {
+    const body = calls.find((call) => call.path === "/api/v1/indexers/grab")?.body;
+    expect(body).toMatchObject({ media_item_id: MOVIE });
+    expect(body).not.toHaveProperty("file_choice");
+  });
+});
+
+test("choose_files_marks_a_release_that_is_already_downloading", async () => {
+  await openDialog({
+    [SEARCH]: searchAnswer([release("Pack", 0)], undefined, { file_choice: true }),
+    [PREVIEW]: { body: { status: "unavailable", reason: "duplicate_download" } },
+  });
+  await waitFor(() => expect(titles()).toHaveLength(1));
+  fireEvent.click(element("choose-files-0"));
+  const alert = await within(await waitFor(() => element("file-choice-box"))).findByRole("alert");
+  expect(alert).toHaveTextContent("Already downloading");
+  expect(document.getElementById("file-choice-auto")).toBeNull();
+  fireEvent.click(element("file-choice-cancel"));
+  expect(document.getElementById("file-choice-modal")).toBeNull();
+  expect(document.getElementById("choose-files-0")).toBeNull();
+  expect(element("manual-search-result-0")).toHaveTextContent("Already downloading");
 });
 
 test("seeder_counts_are_cut_off_never_rounded_up", () => {

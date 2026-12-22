@@ -16,10 +16,10 @@ use std::collections::HashSet;
 use mydia_db::types::DbUuid;
 use mydia_events::activity::Severity;
 use mydia_indexers::configs::ConfigStore;
-use mydia_indexers::hooks::{DownloadGrab, GrabError, GrabTarget};
+use mydia_indexers::hooks::{DownloadGrab, FilePreviewError, GrabError, GrabTarget};
 use mydia_indexers::model::{
-    GrabDownload, ManualGrabInput, ManualGrabOutcome, ManualGrabTarget, SearchResult,
-    SearchResultMetadata, TrackerTerms,
+    FileChoice, GrabDownload, ManualFilePreview, ManualGrabInput, ManualGrabOutcome,
+    ManualGrabTarget, SearchResult, SearchResultMetadata, TrackerTerms,
 };
 use mydia_indexers::sightings;
 use mydia_library::Library;
@@ -33,6 +33,7 @@ use crate::clients::{DownloadClient, adapter_for};
 use crate::disk_guard::{self, BuiltInDisk};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::file_preview::FilePreview;
 use crate::history::NewDownload;
 use crate::model::{AddOptions, ClientConfig, Protocol, TorrentFileEntry, TorrentInput};
 use crate::seeding_limits;
@@ -73,6 +74,8 @@ pub struct InitiateDownloadOptions {
     /// Extra download metadata merged into the built record (the upgrade
     /// target/reason patch `attach_upgrade_target/3` stamps after a grab).
     pub metadata_patch: Option<Map<String, Value>>,
+    /// The operator's choice of files (`file_preview:` with `only_files:`).
+    pub file_choice: Option<FileChoice>,
 }
 
 /// `Downloads.Feature`'s `DownloadGrab` implementation: an automatic search
@@ -145,48 +148,12 @@ impl DownloadGrab for DownloadsGrab {
         &self,
         request: &ManualGrabInput,
     ) -> Result<ManualGrabOutcome, GrabError> {
-        let season_number = if request.episode_id.is_none() {
-            request.season_number.or_else(|| {
-                request
-                    .result
-                    .metadata
-                    .as_ref()
-                    .filter(|metadata| metadata.season_pack == Some(true))
-                    .and_then(|metadata| metadata.season_number)
-            })
-        } else {
-            None
-        };
-        let season_pack = season_number.map(|season_number| SeasonPack {
-            season_number,
-            episode_count: None,
-            episode_ids: Vec::new(),
-        });
-        let mut result = request.result.clone();
-        result.metadata = season_pack.as_ref().map(|pack| SearchResultMetadata {
-            season_pack: Some(true),
-            season_number: Some(pack.season_number),
-            ..SearchResultMetadata::default()
-        });
-        let options = InitiateDownloadOptions {
-            media_item_id: request.media_item_id,
-            episode_id: request.episode_id,
-            library_path_id: request.library_path_id,
-            client_name: request.client_name.clone(),
-            category: request.category.clone(),
-            manual: true,
-            enforce_blacklist: false,
-            season_pack,
-            actor_type: request
-                .actor_type
-                .clone()
-                .or_else(|| Some("user".to_owned())),
-            actor_id: request
-                .actor_id
-                .clone()
-                .or_else(|| Some("manual_search".to_owned())),
-            ..InitiateDownloadOptions::default()
-        };
+        let (result, options) = manual_grab_options(request);
+        if let Some(choice) = &options.file_choice {
+            self.downloads
+                .check_file_choice(choice.preview_id, &choice.indexes, &result)
+                .map_err(grab_error)?;
+        }
         let row = self
             .downloads
             .grab_async(&result, &options)
@@ -219,6 +186,67 @@ impl DownloadGrab for DownloadsGrab {
             },
         })
     }
+
+    async fn file_choice_available(&self) -> bool {
+        self.downloads.file_choice_available().await
+    }
+
+    async fn preview_files(
+        &self,
+        request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError> {
+        let (result, options) = manual_grab_options(request);
+        self.downloads.preview_files(&result, &options).await
+    }
+}
+
+/// `SearchEvents.grab_opts/2`: the release with its season-pack metadata and
+/// the options a manual grab or file preview uses.
+fn manual_grab_options(request: &ManualGrabInput) -> (SearchResult, InitiateDownloadOptions) {
+    let season_number = if request.episode_id.is_none() {
+        request.season_number.or_else(|| {
+            request
+                .result
+                .metadata
+                .as_ref()
+                .filter(|metadata| metadata.season_pack == Some(true))
+                .and_then(|metadata| metadata.season_number)
+        })
+    } else {
+        None
+    };
+    let season_pack = season_number.map(|season_number| SeasonPack {
+        season_number,
+        episode_count: None,
+        episode_ids: Vec::new(),
+    });
+    let mut result = request.result.clone();
+    result.metadata = season_pack.as_ref().map(|pack| SearchResultMetadata {
+        season_pack: Some(true),
+        season_number: Some(pack.season_number),
+        ..SearchResultMetadata::default()
+    });
+    let options = InitiateDownloadOptions {
+        media_item_id: request.media_item_id,
+        episode_id: request.episode_id,
+        library_path_id: request.library_path_id,
+        client_name: request.client_name.clone(),
+        category: request.category.clone(),
+        manual: true,
+        enforce_blacklist: false,
+        season_pack,
+        file_choice: request.file_choice.clone(),
+        actor_type: request
+            .actor_type
+            .clone()
+            .or_else(|| Some("user".to_owned())),
+        actor_id: request
+            .actor_id
+            .clone()
+            .or_else(|| Some("manual_search".to_owned())),
+        ..InitiateDownloadOptions::default()
+    };
+    (result, options)
 }
 
 /// Maps a `DownloadsError` onto the indexers hook's classified grab failure.
@@ -398,6 +426,17 @@ fn format_grab_error(error: &DownloadsError) -> String {
         message
     };
     formatted.chars().take(500).collect()
+}
+
+/// The first half of a client add, ready to hand to the client
+/// (`Queue.PreparedAdd`).
+#[derive(Clone)]
+pub(crate) struct PreparedAdd {
+    pub(crate) input: TorrentInput,
+    pub(crate) detected_type: Option<Protocol>,
+    pub(crate) download_type: Option<Protocol>,
+    pub(crate) content_type: Option<String>,
+    pub(crate) client: ClientConfig,
 }
 
 /// A release the add put in a client (`ClientSelection.add_to_client/2`).
@@ -629,7 +668,7 @@ impl Downloads {
         });
     }
 
-    async fn target_item(
+    pub(crate) async fn target_item(
         &self,
         options: &InitiateDownloadOptions,
         library: &Library,
@@ -743,30 +782,38 @@ impl Downloads {
         item: Option<&ApiItem>,
         terms: Option<&TrackerTerms>,
     ) -> Result<ClientAdd, DownloadsError> {
-        let prepared = self
-            .prepare_torrent_input(&result.download_url, Some(result.indexer.as_str()))
-            .await?;
-        self.refuse_banned_info_hash(&prepared.input, result, options.enforce_blacklist)
-            .await?;
-        let download_type = protocol_of(result).or(prepared.detected_type);
-        let content_type = resolve_content_type(options, item.map(|item| item.kind.as_str()));
-        let client = self
-            .select_download_client(options.client_name.as_deref(), download_type)
-            .await?;
+        let (prepared, selection, peers, listed) = match &options.file_choice {
+            None => {
+                let prepared = self.prepare_add(result, options, item).await?;
+                let (selection, peers, listed) = self
+                    .select_files(&prepared, result, options, library, item)
+                    .await;
+                (prepared, selection, peers, listed)
+            }
+            Some(choice) => {
+                let preview = self
+                    .file_preview(choice.preview_id, result, options, library, item)
+                    .await?;
+                let selection = self
+                    .confirm_file_choice(&preview, &choice.indexes, result, options, library, item)
+                    .await?;
+                let FilePreview {
+                    prepared,
+                    peers,
+                    listed,
+                    ..
+                } = (*preview).clone();
+                (prepared, Some(selection), Some(peers), listed)
+            }
+        };
+        let PreparedAdd {
+            input,
+            download_type,
+            content_type,
+            client,
+            ..
+        } = prepared;
         let adapter = adapter_for(client.client_type);
-        let input = prepared.input;
-        let (selection, peers, listed) = self
-            .select_files(
-                adapter,
-                &client,
-                &input,
-                download_type,
-                result,
-                options,
-                library,
-                item,
-            )
-            .await;
         let add_options = AddOptions {
             category: resolve_category(
                 &client,
@@ -816,19 +863,39 @@ impl Downloads {
         })
     }
 
+    /// `Queue.ClientSelection.prepare/2`: fetch the torrent or NZB, refuse a
+    /// banned hash, settle the download and content type and choose the
+    /// client. Nothing is added.
+    pub(crate) async fn prepare_add(
+        &self,
+        result: &SearchResult,
+        options: &InitiateDownloadOptions,
+        item: Option<&ApiItem>,
+    ) -> Result<PreparedAdd, DownloadsError> {
+        let prepared = self
+            .prepare_torrent_input(&result.download_url, Some(result.indexer.as_str()))
+            .await?;
+        self.refuse_banned_info_hash(&prepared.input, result, options.enforce_blacklist)
+            .await?;
+        let download_type = protocol_of(result).or(prepared.detected_type);
+        let client = self
+            .select_download_client(options.client_name.as_deref(), download_type)
+            .await?;
+        Ok(PreparedAdd {
+            input: prepared.input,
+            detected_type: prepared.detected_type,
+            download_type,
+            content_type: resolve_content_type(options, item.map(|item| item.kind.as_str())),
+            client,
+        })
+    }
+
     /// `Queue.ClientSelection.select_files/6`: lists a torrent's files and
     /// decides which ones to download. Any failure means "add every file":
     /// the selection is an optimisation, never a reason to refuse a grab.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "mirrors Queue.ClientSelection.select_files/6's arguments"
-    )]
     async fn select_files(
         &self,
-        adapter: &dyn DownloadClient,
-        client: &ClientConfig,
-        input: &TorrentInput,
-        download_type: Option<Protocol>,
+        prepared: &PreparedAdd,
         result: &SearchResult,
         options: &InitiateDownloadOptions,
         library: &Library,
@@ -838,17 +905,27 @@ impl Downloads {
         Option<Vec<String>>,
         Vec<TorrentFileEntry>,
     ) {
-        if !torrent_input_matches(input, download_type) {
+        let PreparedAdd {
+            input,
+            download_type,
+            client,
+            ..
+        } = prepared;
+        if !torrent_input_matches(input, *download_type) {
             return (None, None, Vec::new());
         }
-        match adapter
+        match adapter_for(client.client_type)
             .list_torrent_files(&self.adapter_config(client), input.clone())
             .await
         {
             Ok(listing) => {
-                let selection = self
-                    .safe_select(library, item, result, options, &listing.files)
-                    .await;
+                let selection = match self.wanted_context(library, item, result, options).await {
+                    Some(context) => {
+                        self.pick_wanted(library, &context, result, &listing.files)
+                            .await
+                    }
+                    None => None,
+                };
                 (selection, Some(listing.peers), listing.files)
             }
             Err(crate::clients::ClientError::Unsupported(_)) => (None, None, Vec::new()),
@@ -863,14 +940,14 @@ impl Downloads {
         }
     }
 
-    async fn safe_select(
+    /// `WantedFiles.context_for/2`; `None` when a lookup failed.
+    pub(crate) async fn wanted_context(
         &self,
         library: &Library,
         item: Option<&ApiItem>,
         result: &SearchResult,
         options: &InitiateDownloadOptions,
-        files: &[TorrentFileEntry],
-    ) -> Option<WantedFiles> {
+    ) -> Option<WantedFilesContext> {
         let input = ContextInput {
             media_item_id: options.media_item_id,
             episode_id: options.episode_id,
@@ -889,18 +966,28 @@ impl Downloads {
                 }
             },
         };
-        let context = match WantedFilesContext::for_grab(library, &input, item).await {
-            Ok(context) => context,
+        match WantedFilesContext::for_grab(library, &input, item).await {
+            Ok(context) => Some(context),
             Err(error) => {
                 tracing::warn!(
                     title = %result.title,
                     %error,
                     "File selection failed; adding every file"
                 );
-                return None;
+                None
             }
-        };
-        match crate::wanted_files::select_for_grab(library, &context, files).await {
+        }
+    }
+
+    /// `WantedFiles.select/2`; `None` when a lookup failed.
+    pub(crate) async fn pick_wanted(
+        &self,
+        library: &Library,
+        context: &WantedFilesContext,
+        result: &SearchResult,
+        files: &[TorrentFileEntry],
+    ) -> Option<WantedFiles> {
+        match crate::wanted_files::select_for_grab(library, context, files).await {
             Ok(selection) => Some(selection),
             Err(error) => {
                 tracing::warn!(
@@ -953,7 +1040,7 @@ impl Downloads {
     }
 
     /// `Queue.Duplicates.check_for_duplicate_download/2`.
-    async fn check_for_duplicate_download(
+    pub(crate) async fn check_for_duplicate_download(
         &self,
         result: &SearchResult,
         options: &InitiateDownloadOptions,
@@ -1209,7 +1296,7 @@ impl Downloads {
     /// `Queue.ClientSelection.select_download_client/1`: explicit enabled
     /// client by name, else lowest priority compatible enabled client (the
     /// managed built-in wins a priority tie).
-    async fn select_download_client(
+    pub(crate) async fn select_download_client(
         &self,
         client_name: Option<&str>,
         download_type: Option<Protocol>,

@@ -387,6 +387,38 @@ pub struct ManualGrabInput {
     pub category: Option<String>,
     pub actor_type: Option<String>,
     pub actor_id: Option<String>,
+    pub file_choice: Option<FileChoice>,
+}
+
+/// The files the operator chose from a listed torrent.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct FileChoice {
+    /// The id `POST /api/v1/indexers/grab/files` answered with.
+    pub preview_id: Uuid,
+    /// The indexes of the files to download; at least one importable video.
+    pub indexes: Vec<u32>,
+}
+
+/// One file of a listed torrent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PreviewFile {
+    pub index: u32,
+    /// Relative to the torrent's folder.
+    pub path: String,
+    pub size: i64,
+    /// Whether Mydia would download it on its own.
+    pub included: bool,
+    /// Whether it is a video the import would take; a choice needs one.
+    pub importable: bool,
+}
+
+/// A torrent's files and Mydia's picks, listed before a manual grab
+/// (`Mydia.Downloads.Queue.FilePreview`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ManualFilePreview {
+    /// Names this listing in the grab's `file_choice`.
+    pub id: Uuid,
+    pub files: Vec<PreviewFile>,
 }
 
 /// The optimistic download a manual grab created, without live client polling

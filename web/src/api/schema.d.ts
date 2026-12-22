@@ -2481,6 +2481,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/grab/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lists a release's files with Mydia's picks before a manual grab
+         *     (`Mydia.Downloads.preview_files/2`), so the operator can choose which ones
+         *     to download. Nothing is added to the client; the grab's `file_choice` names
+         *     the listing.
+         */
+        post: operations["indexers_preview_grab_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/prowlarr/{id}/indexers": {
         parameters: {
             query?: never;
@@ -8555,6 +8577,34 @@ export interface components {
          * @enum {string}
          */
         FieldSource: "environment_variable" | "database" | "yaml" | "default";
+        /** @description The files the operator chose from a listed torrent. */
+        FileChoice: {
+            /** @description The indexes of the files to download; at least one importable video. */
+            indexes: number[];
+            /**
+             * Format: uuid
+             * @description The id `POST /api/v1/indexers/grab/files` answered with.
+             */
+            preview_id: string;
+        };
+        /**
+         * @description Response of `POST /api/v1/indexers/grab/files`: the listed files, or why
+         *     there are none.
+         */
+        FilePreviewResponse: {
+            preview: components["schemas"]["ManualFilePreview"];
+            /** @enum {string} */
+            status: "ready";
+        } | {
+            reason: components["schemas"]["FilePreviewUnavailable"];
+            /** @enum {string} */
+            status: "unavailable";
+        };
+        /**
+         * @description Why `POST /api/v1/indexers/grab/files` has no file list.
+         * @enum {string}
+         */
+        FilePreviewUnavailable: "duplicate_download" | "already_have_files" | "unsupported" | "no_files" | "failed";
         /**
          * @description A file a run could not act on, and why: a trash or restore error, or a
          *     re-verification reason (a refusal reason, `would_leave_no_file` or
@@ -10823,6 +10873,18 @@ export interface components {
             /** @description Username. */
             username: string;
         };
+        /**
+         * @description A torrent's files and Mydia's picks, listed before a manual grab
+         *     (`Mydia.Downloads.Queue.FilePreview`).
+         */
+        ManualFilePreview: {
+            files: components["schemas"]["PreviewFile"][];
+            /**
+             * Format: uuid
+             * @description Names this listing in the grab's `file_choice`.
+             */
+            id: string;
+        };
         /** @description Result of a manual grab: the created download and its target. */
         ManualGrabOutcome: {
             download: components["schemas"]["GrabDownload"];
@@ -10837,6 +10899,7 @@ export interface components {
             client_name?: string | null;
             /** Format: uuid */
             episode_id?: string | null;
+            file_choice?: null | components["schemas"]["FileChoice"];
             /** Format: uuid */
             library_path_id?: string | null;
             /** Format: uuid */
@@ -10889,6 +10952,11 @@ export interface components {
             blocking_downloads: components["schemas"]["BlockingDownload"][];
             cardigann?: null | components["schemas"]["CardigannHealth"];
             existing_files?: null | components["schemas"]["ExistingFilesSummary"];
+            /**
+             * @description Whether the client a torrent grab would use can choose files, so
+             *     the rows offer "Choose files…".
+             */
+            file_choice: boolean;
             indexers: components["schemas"]["ManualIndexerProgress"][];
             /**
              * @description Whether a quality profile scores the rows; without one they are
@@ -11810,6 +11878,19 @@ export interface components {
             items: components["schemas"]["ItemCard"][];
             /** @description The rules as they would be stored. */
             rules: Record<string, never>;
+        };
+        /** @description One file of a listed torrent. */
+        PreviewFile: {
+            /** @description Whether it is a video the import would take; a choice needs one. */
+            importable: boolean;
+            /** @description Whether Mydia would download it on its own. */
+            included: boolean;
+            /** Format: int32 */
+            index: number;
+            /** @description Relative to the torrent's folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
         };
         /**
          * @description A release already tried for this target (`Mydia.Downloads.PriorAttempt`):
@@ -19395,6 +19476,62 @@ export interface operations {
             };
             /** @description Download client unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_preview_grab_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualGrabRequest"];
+            };
+        };
+        responses: {
+            /** @description The files, or why they cannot be listed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePreviewResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media item or episode not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Invalid grab request */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

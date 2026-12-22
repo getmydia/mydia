@@ -33,10 +33,10 @@ use uuid::Uuid;
 
 use crate::admin::CardigannHealth;
 use crate::configs::{TrackerRuleRecord, tracker_key};
-use crate::hooks::{DownloadGrab, ManualSearchDownloads, TrackerGrabCounts};
+use crate::hooks::{DownloadGrab, FilePreviewError, ManualSearchDownloads, TrackerGrabCounts};
 use crate::model::{
-    BlockingDownload, IndexerSearchError, ManualGrabInput, ManualGrabOutcome, ManualSearchContext,
-    PausedIndexer, PriorAttempt, SearchResult,
+    BlockingDownload, FileChoice, IndexerSearchError, ManualFilePreview, ManualGrabInput,
+    ManualGrabOutcome, ManualSearchContext, PausedIndexer, PriorAttempt, SearchResult,
 };
 use crate::ranking::{self, RankedResult, RankingOptions, ScoreBreakdown};
 use crate::selection::{ManualRankingInput, build_manual_ranking_options};
@@ -145,6 +145,9 @@ pub enum ManualSearchEvent {
         cardigann: Option<CardigannHealth>,
         existing_files: Option<ExistingFilesSummary>,
         blocking_downloads: Vec<BlockingDownload>,
+        /// Whether the client a torrent grab would use can choose files, so
+        /// the rows offer "Choose files…".
+        file_choice: bool,
     },
     /// `on_indexer_result`: one indexer settled and the ranked rows so far.
     IndexerResult { indexer: ManualIndexerProgress },
@@ -165,6 +168,34 @@ pub struct ManualGrabRequest {
     pub library_path_id: Option<Uuid>,
     pub client_name: Option<String>,
     pub category: Option<String>,
+    /// Download only these files of the torrent; every wanted file when
+    /// absent.
+    pub file_choice: Option<FileChoice>,
+}
+
+/// Why `POST /api/v1/indexers/grab/files` has no file list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FilePreviewUnavailable {
+    /// The release is already downloading.
+    DuplicateDownload,
+    /// Its files are already in the library.
+    AlreadyHaveFiles,
+    /// An NZB, or a download client that cannot choose files.
+    Unsupported,
+    /// The torrent listed no files.
+    NoFiles,
+    /// The torrent could not be fetched or listed.
+    Failed,
+}
+
+/// Response of `POST /api/v1/indexers/grab/files`: the listed files, or why
+/// there are none.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum FilePreviewResponse {
+    Ready { preview: ManualFilePreview },
+    Unavailable { reason: FilePreviewUnavailable },
 }
 
 struct ResolvedSearchContext {
@@ -592,6 +623,7 @@ struct ManualSearchStream {
     caps: HashMap<String, (i64, i64)>,
     existing_files: Option<ExistingFilesSummary>,
     blocking: Vec<BlockingDownload>,
+    file_choice: bool,
     cardigann: Option<CardigannHealth>,
     known_results: Vec<SearchResult>,
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
@@ -661,6 +693,10 @@ pub async fn manual_search_stream(
     let today = state.clock.now().date_naive();
     let existing_files = summarize_existing(&context, today);
     let blocking = blocking_downloads(state, &target).await;
+    let file_choice = match state.services.get::<dyn DownloadGrab>() {
+        Some(hook) => hook.file_choice_available().await,
+        None => false,
+    };
     let cardigann = service.cardigann_health().await.unwrap_or_else(|error| {
         tracing::warn!(%error, "Cardigann summary lookup failed");
         None
@@ -679,6 +715,7 @@ pub async fn manual_search_stream(
         caps,
         existing_files,
         blocking,
+        file_choice,
         cardigann,
         known_results: request.known_results,
         tx,
@@ -708,6 +745,7 @@ impl ManualSearchStream {
             caps,
             existing_files,
             blocking,
+            file_choice,
             cardigann,
             known_results,
             tx,
@@ -767,6 +805,7 @@ impl ManualSearchStream {
                             cardigann: cardigann.clone(),
                             existing_files: existing_files.clone(),
                             blocking_downloads: blocking.clone(),
+                            file_choice,
                         };
                         if !send_event(&tx, &event).await {
                             break;
@@ -981,6 +1020,49 @@ pub async fn manual_grab(
     principal: &Principal,
     request: ManualGrabRequest,
 ) -> Result<ManualGrabOutcome, crate::error::IndexerError> {
+    let input = grab_input(state, principal, request).await?;
+    grab_hook(state)?
+        .initiate_manual(&input)
+        .await
+        .map_err(crate::error::IndexerError::from)
+}
+
+/// `FileChoiceEvents.choose_files/2`: lists the release's files with Mydia's
+/// picks, adding nothing to the client.
+pub async fn preview_files(
+    state: &AppState,
+    principal: &Principal,
+    request: ManualGrabRequest,
+) -> Result<FilePreviewResponse, crate::error::IndexerError> {
+    let input = grab_input(state, principal, request).await?;
+    let reason = match grab_hook(state)?.preview_files(&input).await {
+        Ok(preview) => return Ok(FilePreviewResponse::Ready { preview }),
+        Err(FilePreviewError::DuplicateDownload) => FilePreviewUnavailable::DuplicateDownload,
+        Err(FilePreviewError::AlreadyHaveFiles) => FilePreviewUnavailable::AlreadyHaveFiles,
+        Err(FilePreviewError::Unsupported) => FilePreviewUnavailable::Unsupported,
+        Err(FilePreviewError::NoFiles) => FilePreviewUnavailable::NoFiles,
+        Err(FilePreviewError::Failed(_)) => FilePreviewUnavailable::Failed,
+    };
+    // Only the kind: a fetch error's message can carry the release URL, and
+    // with it a tracker passkey.
+    tracing::info!(title = %input.result.title, ?reason, "File preview unavailable");
+    Ok(FilePreviewResponse::Unavailable { reason })
+}
+
+fn grab_hook(
+    state: &AppState,
+) -> Result<std::sync::Arc<dyn DownloadGrab>, crate::error::IndexerError> {
+    state.services.get::<dyn DownloadGrab>().ok_or_else(|| {
+        crate::error::IndexerError::Internal("DownloadGrab hook is not registered".to_owned())
+    })
+}
+
+/// The release and its validated target.
+async fn grab_input(
+    state: &AppState,
+    principal: &Principal,
+    request: ManualGrabRequest,
+) -> Result<ManualGrabInput, crate::error::IndexerError> {
     if request.result.download_url.trim().is_empty() {
         return Err(invalid("download_url is required"));
     }
@@ -1023,10 +1105,7 @@ pub async fn manual_grab(
         return Err(invalid("media_item_id is required with season_number"));
     }
 
-    let hook = state.services.get::<dyn DownloadGrab>().ok_or_else(|| {
-        crate::error::IndexerError::Internal("DownloadGrab hook is not registered".to_owned())
-    })?;
-    let input = ManualGrabInput {
+    Ok(ManualGrabInput {
         result: request.result,
         media_item_id,
         episode_id: request.episode_id,
@@ -1036,8 +1115,6 @@ pub async fn manual_grab(
         category: request.category,
         actor_type: Some("user".to_owned()),
         actor_id: Some("manual_search".to_owned()),
-    };
-    hook.initiate_manual(&input)
-        .await
-        .map_err(crate::error::IndexerError::from)
+        file_choice: request.file_choice,
+    })
 }

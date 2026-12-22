@@ -64,6 +64,8 @@ pub struct Downloads {
     pub(crate) built_in: BuiltIn,
     /// One lock per download whose file selection is being changed.
     pub(crate) selection_locks: crate::torrent_files::SelectionLocks,
+    /// Listed torrents waiting for the operator's choice of files.
+    pub(crate) file_previews: crate::file_preview::FilePreviews,
 }
 
 impl Downloads {
@@ -73,6 +75,7 @@ impl Downloads {
         Self {
             built_in,
             selection_locks: Arc::default(),
+            file_previews: Arc::default(),
             db,
             config,
             clock,

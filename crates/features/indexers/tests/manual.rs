@@ -39,11 +39,11 @@ use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput};
 use mydia_indexers::hooks::{
-    DownloadGrab, GrabError, GrabTarget, ManualSearchDownloads, TrackerGrabCounts,
+    DownloadGrab, FilePreviewError, GrabError, GrabTarget, ManualSearchDownloads, TrackerGrabCounts,
 };
 use mydia_indexers::model::{
-    BlockingDownload, GrabDownload, ManualGrabInput, ManualGrabOutcome, ManualGrabTarget,
-    ManualSearchContext, PriorAttempt, SearchResult,
+    BlockingDownload, GrabDownload, ManualFilePreview, ManualGrabInput, ManualGrabOutcome,
+    ManualGrabTarget, ManualSearchContext, PreviewFile, PriorAttempt, SearchResult,
 };
 use mydia_quality::{
     QualityDirectory, QualityProfileInput, QualityProfileView, QualityService, QualityStandards,
@@ -593,6 +593,30 @@ impl DownloadGrab for FakeGrab {
             },
         })
     }
+
+    async fn file_choice_available(&self) -> bool {
+        true
+    }
+
+    async fn preview_files(
+        &self,
+        request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError> {
+        self.calls.lock().unwrap().push(request.clone());
+        if self.error.lock().unwrap().is_some() {
+            return Err(FilePreviewError::Failed("secret url".to_owned()));
+        }
+        Ok(ManualFilePreview {
+            id: Uuid::from_u128(9),
+            files: vec![PreviewFile {
+                index: 0,
+                path: "Pack/a.mkv".to_owned(),
+                size: 10,
+                included: true,
+                importable: true,
+            }],
+        })
+    }
 }
 
 struct FakeCounts {
@@ -981,6 +1005,7 @@ async fn manual_search_streams_progress_and_reports_the_fast_indexer_first() {
             .unwrap();
         assert_eq!(start["type"], "start", "{start}");
         assert_eq!(start["total"], 2);
+        assert_eq!(start["file_choice"], false);
         let pending = start["indexers"].as_array().unwrap();
         assert_eq!(pending.len(), 2);
         assert!(
@@ -1126,6 +1151,66 @@ async fn manual_search_names_paused_indexers_and_a_retry_keeps_the_known_results
                 "Retried Release 1999 1080p WEB-DL x264"
             ]
         );
+    }
+}
+
+#[tokio::test]
+async fn grab_files_lists_the_picks_and_the_grab_passes_the_choice_on() {
+    for backend in backends() {
+        let grab = Arc::new(FakeGrab::default());
+        let app = TestApp::new(
+            backend,
+            TestHooks {
+                grab: Some(grab.clone()),
+                ..TestHooks::default()
+            },
+        )
+        .await;
+        let mut body = json!({
+            "result": search_result_json("Test Show S01 1080p", "http://example.test/pack.torrent"),
+        });
+        let path = "/api/v1/indexers/grab/files";
+
+        let (status, response) = app
+            .call("POST", path, Some("user-token"), Some(body.clone()))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        let id = Uuid::from_u128(9);
+        assert_eq!(
+            response,
+            json!({"status": "ready", "preview": {"id": id, "files": [
+                {"index": 0, "path": "Pack/a.mkv", "size": 10, "included": true, "importable": true},
+            ]}})
+        );
+
+        body["file_choice"] = json!({"preview_id": id, "indexes": [0]});
+        let (status, response) = app
+            .call(
+                "POST",
+                "/api/v1/indexers/grab",
+                Some("user-token"),
+                Some(body.clone()),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+        let choice = grab.calls.lock().unwrap()[1].file_choice.clone().unwrap();
+        assert_eq!((choice.preview_id, choice.indexes), (id, vec![0]));
+
+        // A failure answers its kind only: the message may name the tracker URL.
+        *grab.error.lock().unwrap() = Some(GrabError::Internal(String::new()));
+        let (status, response) = app
+            .call("POST", path, Some("user-token"), Some(body.clone()))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            response,
+            json!({"status": "unavailable", "reason": "failed"})
+        );
+
+        let (status, _) = app
+            .call("POST", path, Some("readonly-token"), Some(body))
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 }
 

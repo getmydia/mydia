@@ -286,6 +286,7 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
                 category: None,
                 actor_type: Some("user".to_owned()),
                 actor_id: Some("manual_search".to_owned()),
+                file_choice: None,
             })
             .await
             .unwrap();
@@ -331,6 +332,7 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
                 category: None,
                 actor_type: Some("user".to_owned()),
                 actor_id: Some("manual_search".to_owned()),
+                file_choice: None,
             })
             .await
             .unwrap();
@@ -369,6 +371,7 @@ async fn manual_grab_skips_existing_files_and_blacklist_and_files_season_packs()
                 category: None,
                 actor_type: None,
                 actor_id: None,
+                file_choice: None,
             })
             .await
             .unwrap();
@@ -422,6 +425,7 @@ async fn manual_grab_returns_before_the_client_answers_and_publishes_success() {
                 category: None,
                 actor_type: Some("user".to_owned()),
                 actor_id: Some("manual_search".to_owned()),
+                file_choice: None,
             })
             .await
             .unwrap();
@@ -492,6 +496,7 @@ async fn manual_grab_publishes_failure_when_the_client_cannot_be_selected() {
                 category: None,
                 actor_type: Some("user".to_owned()),
                 actor_id: Some("manual_search".to_owned()),
+                file_choice: None,
             })
             .await
             .unwrap();

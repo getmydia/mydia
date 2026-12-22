@@ -26,6 +26,7 @@ mod error;
 pub mod events;
 pub mod external_policy;
 pub mod external_torrents;
+mod file_preview;
 pub mod file_selection;
 pub mod grab;
 mod grab_counts;

@@ -42,6 +42,14 @@ pub struct ContextInput {
     pub metadata_episode_ids: Vec<Uuid>,
 }
 
+/// Who chose the files of a selection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SelectionSource {
+    #[default]
+    Auto,
+    Manual,
+}
+
 /// A file selection (`WantedFiles.t/0`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WantedFiles {
@@ -51,6 +59,7 @@ pub struct WantedFiles {
     pub file_episodes: HashMap<u32, Uuid>,
     pub skipped_owned_episode_ids: Vec<Uuid>,
     pub skipped_files: usize,
+    pub source: SelectionSource,
 }
 
 impl WantedFilesContext {
@@ -128,7 +137,8 @@ impl WantedFiles {
     /// `WantedFiles.to_metadata/1`: the selection for download metadata
     /// (string keys). A selection that left files out also records
     /// `FileSelectionPolicy`'s final `"auto"` entry, so the policy treats the
-    /// torrent as decided and never re-selects files this selection skipped.
+    /// torrent as decided and never re-selects files this selection skipped;
+    /// the operator's own choice records `"manual"`, which is as final.
     #[must_use]
     pub fn to_metadata(&self) -> Map<String, Value> {
         let mut metadata = Map::new();
@@ -148,12 +158,17 @@ impl WantedFiles {
             "skipped_owned_episode_ids".to_owned(),
             json!(self.skipped_owned_episode_ids),
         );
-        if let Some(only_files) = &self.only_files
+        if self.source == SelectionSource::Manual {
+            metadata.insert(
+                crate::torrent_files::KEY.to_owned(),
+                json!({"source": "manual"}),
+            );
+        } else if let Some(only_files) = &self.only_files
             && !only_files.is_empty()
             && self.skipped_files > 0
         {
             metadata.insert(
-                "file_selection".to_owned(),
+                crate::torrent_files::KEY.to_owned(),
                 json!({"source": "auto", "skipped": self.skipped_files}),
             );
         }
@@ -274,6 +289,7 @@ fn finish(
                 .collect(),
             skipped_owned_episode_ids: Vec::new(),
             skipped_files: 0,
+            source: SelectionSource::Auto,
         };
     }
     let mut only_files: Vec<u32> = kept.iter().map(|entry| entry.file.index).collect();
@@ -290,6 +306,7 @@ fn finish(
         file_episodes,
         skipped_owned_episode_ids,
         skipped_files: files.len() - kept.len(),
+        source: SelectionSource::Auto,
     }
 }
 
@@ -353,6 +370,78 @@ pub async fn select_for_grab(
         }
     }
     Ok(select_with_owned(context, files, &owned))
+}
+
+/// Whether a choice of `indexes` keeps a video the importer would take.
+pub(crate) fn keeps_video(files: &[TorrentFileEntry], indexes: &[u32]) -> bool {
+    files
+        .iter()
+        .any(|file| indexes.contains(&file.index) && file_selection::importable(&file.path))
+}
+
+/// The one episode each video names, as `(file index, episode id)`.
+fn named_episodes(context: &WantedFilesContext, files: &[&TorrentFileEntry]) -> Vec<(u32, Uuid)> {
+    if context.media_item_kind.as_deref() != Some("tv_show") {
+        return Vec::new();
+    }
+    let videos: Vec<Classified<'_>> = files
+        .iter()
+        .filter_map(|file| classify(file))
+        .filter(|entry| entry.kind == FileKind::Video)
+        .collect();
+    let parsed: Vec<ParsedEntry<'_>> = videos.iter().map(parse_entry).collect();
+    let episodes = lookup_episodes(context, &parsed);
+    parsed
+        .iter()
+        .filter_map(|entry| {
+            episode_for(&entry.parsed, context, &episodes)
+                .map(|episode_id| (entry.entry.file.index, episode_id))
+        })
+        .collect()
+}
+
+/// `WantedFiles.manual/3`: the operator's own choice of `indexes`. Every
+/// chosen video is kept and mapped to the one episode it names, owned or not,
+/// of any season; the owned episodes of the videos left out are recorded,
+/// targeted ones included. `None` without an importable video.
+pub(crate) async fn manual_for_grab(
+    library: &Library,
+    context: &WantedFilesContext,
+    files: &[TorrentFileEntry],
+    indexes: &[u32],
+) -> Result<Option<WantedFiles>, DownloadsError> {
+    if !keeps_video(files, indexes) {
+        return Ok(None);
+    }
+    let context = WantedFilesContext {
+        season_number: None,
+        ..context.clone()
+    };
+    let (kept, unchosen): (Vec<&TorrentFileEntry>, Vec<&TorrentFileEntry>) =
+        files.iter().partition(|file| indexes.contains(&file.index));
+    let mut left_out: Vec<Uuid> = Vec::new();
+    for (_, episode_id) in named_episodes(&context, &unchosen) {
+        if !left_out.contains(&episode_id) {
+            left_out.push(episode_id);
+        }
+    }
+    if !left_out.is_empty() {
+        let owned = library
+            .episodes_with_files(&left_out)
+            .await
+            .map_err(|error| DownloadsError::internal(error.to_string()))?;
+        left_out.retain(|id| owned.contains(id));
+    }
+    let mut only_files: Vec<u32> = kept.iter().map(|file| file.index).collect();
+    only_files.sort_unstable();
+    Ok(Some(WantedFiles {
+        only_files: Some(only_files),
+        selected_bytes: kept.iter().map(|file| file.length).sum(),
+        file_episodes: named_episodes(&context, &kept).into_iter().collect(),
+        skipped_owned_episode_ids: left_out,
+        skipped_files: unchosen.len(),
+        source: SelectionSource::Manual,
+    }))
 }
 
 #[cfg(test)]

@@ -28,6 +28,8 @@ export type RowState =
 // One grid for the header and every row from `lg`, so the columns line up. Below
 // `lg` the rows flow and the column cells give way to badges under the title.
 const ROW_GRID = "lg:grid-cols-[3rem_minmax(0,1fr)_5rem_4.5rem_3.5rem_9rem_2.5rem]";
+// The same with room for the "Choose files…" button beside Download.
+const ROW_GRID_FILE_CHOICE = "lg:grid-cols-[3rem_minmax(0,1fr)_5rem_4.5rem_3.5rem_9rem_5.25rem]";
 
 const ACTION = "max-sm:btn-square sm:btn-sm lg:btn-square";
 
@@ -374,6 +376,7 @@ function GrabButton({
   reason,
   disabled,
   onGrab,
+  chooseFiles,
 }: {
   id: string;
   state: RowState | undefined;
@@ -381,6 +384,8 @@ function GrabButton({
   reason: string | null;
   disabled: boolean;
   onGrab: () => void;
+  /** The "Choose files…" button, for a state that can still be grabbed. */
+  chooseFiles: ReactNode;
 }) {
   const t = useT();
   const button = (
@@ -422,24 +427,34 @@ function GrabButton({
   if (state || prior) {
     // A blacklist entry is not a failed download, and a manual grab overrides it.
     const blacklisted = !state && prior?.kind === "blacklisted";
-    return button(
-      "btn-error",
-      !reason
-        ? t("Download this release")
-        : blacklisted
-          ? t("Blacklisted: %{reason}. Click to grab it anyway.", { reason })
-          : t("Failed: %{reason} — click to retry", { reason }),
-      icon("exclamation-triangle"),
-      blacklisted ? t("Grab anyway") : t("Failed — retry"),
-      onGrab,
+    return (
+      <>
+        {chooseFiles}
+        {button(
+          "btn-error",
+          !reason
+            ? t("Download this release")
+            : blacklisted
+              ? t("Blacklisted: %{reason}. Click to grab it anyway.", { reason })
+              : t("Failed: %{reason} — click to retry", { reason }),
+          icon("exclamation-triangle"),
+          blacklisted ? t("Grab anyway") : t("Failed — retry"),
+          onGrab,
+        )}
+      </>
     );
   }
-  return button(
-    "btn-primary",
-    t("Download this release"),
-    icon("arrow-down-tray"),
-    t("Download"),
-    onGrab,
+  return (
+    <>
+      {chooseFiles}
+      {button(
+        "btn-primary",
+        t("Download this release"),
+        icon("arrow-down-tray"),
+        t("Download"),
+        onGrab,
+      )}
+    </>
   );
 }
 
@@ -448,15 +463,19 @@ function ReleaseRow({
   profile,
   state,
   canGrab,
+  fileChoice,
   grabDisabled,
   onGrab,
+  onChooseFiles,
 }: {
   row: ManualSearchResult;
   profile: boolean;
   state: RowState | undefined;
   canGrab: boolean;
+  fileChoice: boolean;
   grabDisabled: boolean;
   onGrab: () => void;
+  onChooseFiles: () => void;
 }) {
   const t = useT();
   const [explained, setExplained] = useState(false);
@@ -470,7 +489,7 @@ function ReleaseRow({
   return (
     <li
       id={id}
-      className={`list-row border-b border-base-200 px-4 py-3 transition-colors last:border-b-0 hover:bg-base-200/50 lg:gap-3 ${ROW_GRID}`}
+      className={`list-row border-b border-base-200 px-4 py-3 transition-colors last:border-b-0 hover:bg-base-200/50 lg:gap-3 ${fileChoice ? ROW_GRID_FILE_CHOICE : ROW_GRID}`}
     >
       {profile ? (
         <button
@@ -568,6 +587,21 @@ function ReleaseRow({
             reason={reason}
             disabled={grabDisabled}
             onGrab={onGrab}
+            chooseFiles={
+              fileChoice &&
+              result.download_protocol !== "nzb" && (
+                <button
+                  type="button"
+                  id={`choose-files-${position}`}
+                  className={`btn btn-ghost ${ACTION} mr-1`}
+                  title={t("Choose files…")}
+                  disabled={grabDisabled}
+                  onClick={onChooseFiles}
+                >
+                  <HeroIcon name="folder-open" className="h-4 w-4" />
+                </button>
+              )
+            }
           />
         )}
       </div>
@@ -609,8 +643,10 @@ export function ResultsList({
   onSort,
   stateOf,
   canGrab,
+  fileChoice,
   grabDisabled,
   onGrab,
+  onChooseFiles,
 }: {
   rows: ManualSearchResult[];
   /** Whether a quality profile scores the rows; without one seeders take the score's place. */
@@ -619,8 +655,11 @@ export function ResultsList({
   onSort: (value: SortBy) => void;
   stateOf: (row: ManualSearchResult) => RowState | undefined;
   canGrab: boolean;
+  /** Whether the grab's client can choose files; torrents then get "Choose files…". */
+  fileChoice: boolean;
   grabDisabled: boolean;
   onGrab: (row: ManualSearchResult) => void;
+  onChooseFiles: (row: ManualSearchResult) => void;
 }) {
   const t = useT();
   const header = (value: SortBy, label: string) => (
@@ -630,7 +669,7 @@ export function ResultsList({
     <>
       <div
         id="manual-search-columns"
-        className={`sticky top-0 z-10 hidden gap-3 border-b border-base-300 bg-base-100 px-4 py-2 text-xs font-semibold text-base-content/60 lg:grid ${ROW_GRID}`}
+        className={`sticky top-0 z-10 hidden gap-3 border-b border-base-300 bg-base-100 px-4 py-2 text-xs font-semibold text-base-content/60 lg:grid ${fileChoice ? ROW_GRID_FILE_CHOICE : ROW_GRID}`}
       >
         {header("quality", profile ? t("Score") : t("Seeds"))}
         <span>{t("Release")}</span>
@@ -648,8 +687,10 @@ export function ResultsList({
             profile={profile}
             state={stateOf(row)}
             canGrab={canGrab}
+            fileChoice={fileChoice}
             grabDisabled={grabDisabled}
             onGrab={() => onGrab(row)}
+            onChooseFiles={() => onChooseFiles(row)}
           />
         ))}
       </ul>

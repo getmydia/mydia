@@ -30,11 +30,11 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::backoff::SearchBackoffs;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput};
-use mydia_indexers::hooks::{DownloadGrab, GrabError, GrabTarget};
+use mydia_indexers::hooks::{DownloadGrab, FilePreviewError, GrabError, GrabTarget};
 use mydia_indexers::jobs::{
     self, MOVIE_SEARCH, SearchLimits, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
 };
-use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
+use mydia_indexers::model::{ManualFilePreview, ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_jobs::{Job, JobState, Jobs, WorkerDef};
 use mydia_library::hooks::{EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads};
 use mydia_quality::{
@@ -139,6 +139,17 @@ impl DownloadGrab for RecordingGrab {
         _request: &ManualGrabInput,
     ) -> Result<ManualGrabOutcome, GrabError> {
         Err(GrabError::Internal("unused".to_owned()))
+    }
+
+    async fn file_choice_available(&self) -> bool {
+        false
+    }
+
+    async fn preview_files(
+        &self,
+        _request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError> {
+        Err(FilePreviewError::Unsupported)
     }
 }
 

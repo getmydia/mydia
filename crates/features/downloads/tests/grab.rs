@@ -20,7 +20,7 @@ use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use common::{ctx, make_job, spawn_router};
 use mydia_config::SettingsRegistry;
 use mydia_db::harness::{backends, execute_all};
@@ -28,16 +28,16 @@ use mydia_downloads::built_in::Runtime;
 use mydia_downloads::built_in::config::{BuiltInConfig, OtherClients, Section, SystemProbe};
 use mydia_downloads::built_in::engine::Credentials;
 use mydia_downloads::built_in::status::{EngineState, Status};
-use mydia_downloads::grab::InitiateDownloadOptions;
+use mydia_downloads::grab::{DownloadsGrab, InitiateDownloadOptions};
 use mydia_downloads::model::ClientConfigInput;
-use mydia_downloads::{DownloadsError, DownloadsFeature, SeasonPack};
+use mydia_downloads::{DownloadGrabCompleted, DownloadsError, DownloadsFeature, SeasonPack};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput};
-use mydia_indexers::hooks::DownloadGrab as _;
-use mydia_indexers::model::{SearchResult, TrackerTerms};
+use mydia_indexers::hooks::{DownloadGrab as _, FilePreviewError, GrabError};
+use mydia_indexers::model::{FileChoice, ManualGrabInput, SearchResult, TrackerTerms};
 use mydia_jobs::Outcome;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -948,7 +948,7 @@ async fn upgrade_grab_is_manual_and_stamps_target_and_reason() {
         result.download_protocol = Some("torrent".to_owned());
         result.guid = Some("guid-upgrade".to_owned());
 
-        let grab = mydia_downloads::DownloadsGrab::new(ctx.service.clone());
+        let grab = DownloadsGrab::new(ctx.service.clone());
         let target = mydia_indexers::hooks::GrabTarget {
             media_item_id: Some(movie_id),
             episode_id: None,
@@ -1099,6 +1099,150 @@ async fn initiate_download_adds_only_wanted_files_and_records_the_selection() {
             metadata["file_selection"],
             json!({"source": "auto", "skipped": 3})
         );
+    }
+}
+
+fn manual_input(result: &SearchResult, media_item_id: Uuid) -> ManualGrabInput {
+    ManualGrabInput {
+        result: result.clone(),
+        media_item_id: Some(media_item_id),
+        episode_id: None,
+        season_number: Some(1),
+        library_path_id: None,
+        client_name: None,
+        category: None,
+        actor_type: None,
+        actor_id: None,
+        file_choice: None,
+    }
+}
+
+#[tokio::test]
+async fn a_file_preview_adds_nothing_and_its_choice_is_what_gets_downloaded() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = MockRqbit::default();
+        let app = Router::new()
+            .route("/torrents", post(mock_rqbit_torrents))
+            // A client that cannot answer: the added torrent counts as active.
+            .route(
+                "/torrents/{id}",
+                get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+            )
+            .fallback(mock_rqbit_not_found)
+            .with_state(state.clone());
+        let url = spawn_router(app).await;
+        let grab = DownloadsGrab::new(ctx.service.clone());
+        assert!(!grab.file_choice_available().await, "no client yet");
+        ctx.service
+            .create_client_config(rqbit_config_input("rqbit-main", &url))
+            .await
+            .unwrap();
+        assert!(grab.file_choice_available().await);
+        let show_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), show_id, "tv_show", "Show").await;
+        let [ep1, ep2] = [Uuid::new_v4(), Uuid::new_v4()];
+        insert_episode(ctx.db.db(), ep1, show_id, 1, 1).await;
+        insert_episode(ctx.db.db(), ep2, show_id, 1, 2).await;
+        insert_media_file(ctx.db.db(), Some(show_id), Some(ep1), None, false).await;
+        let mut result = search_result("Show S01 COMPLETE 1080p", MAGNET);
+        result.download_protocol = Some("torrent".to_owned());
+        let mut input = manual_input(&result, show_id);
+
+        let preview = grab.preview_files(&input).await.unwrap();
+        // The owned E01, the sample and the nfo are left out of the picks.
+        let included: Vec<bool> = preview.files.iter().map(|file| file.included).collect();
+        assert_eq!(included, [false, true, true, false, true, false]);
+        assert_eq!(preview.files[3].path, "Sample/sample.mkv");
+        assert!(ctx.service.list_downloads().await.unwrap().is_empty());
+
+        // Only an nfo: refused before a row exists.
+        input.file_choice = Some(FileChoice {
+            preview_id: preview.id,
+            indexes: vec![5],
+        });
+        assert!(matches!(
+            grab.initiate_manual(&input).await,
+            Err(GrabError::Invalid(message)) if message == "no_importable_file"
+        ));
+        assert!(ctx.service.list_downloads().await.unwrap().is_empty());
+
+        // The owned E01 is chosen on purpose; E02 is left out but not owned.
+        input.file_choice = Some(FileChoice {
+            preview_id: preview.id,
+            indexes: vec![4, 0],
+        });
+        let mut completed = ctx.events.subscribe::<DownloadGrabCompleted>();
+        let outcome = grab.initiate_manual(&input).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), completed.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let requests = state.requests.lock().unwrap().clone();
+        let (listings, adds): (Vec<_>, Vec<_>) = requests
+            .iter()
+            .partition(|(query, _)| query.contains_key("list_only"));
+        assert_eq!((listings.len(), adds.len()), (1, 1), "listed once");
+        assert_eq!(adds[0].0["only_files"], "0,4");
+        assert_eq!(adds[0].0["initial_peers"], "1.2.3.4:6881");
+        let row = ctx
+            .service
+            .get_download(outcome.download.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let metadata: Value = serde_json::from_str(row.metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(metadata["selected_files"], json!([0, 4]));
+        assert_eq!(metadata["file_episodes"], json!({"0": ep1}));
+        assert_eq!(metadata["skipped_owned_episode_ids"], json!([]));
+        assert_eq!(metadata["file_selection"], json!({"source": "manual"}));
+
+        // The show's season is downloading now.
+        assert_eq!(
+            grab.preview_files(&input).await,
+            Err(FilePreviewError::DuplicateDownload)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_choice_whose_preview_is_gone_is_prepared_again() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let state = MockRqbit::default();
+        let app = Router::new()
+            .route("/torrents", post(mock_rqbit_torrents))
+            .with_state(state.clone());
+        let url = spawn_router(app).await;
+        ctx.service
+            .create_client_config(rqbit_config_input("rqbit-main", &url))
+            .await
+            .unwrap();
+        let grab = DownloadsGrab::new(ctx.service.clone());
+        let show_id = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), show_id, "tv_show", "Show").await;
+        let mut result = search_result("Show S01 COMPLETE 1080p", MAGNET);
+        result.download_protocol = Some("torrent".to_owned());
+        let mut input = manual_input(&result, show_id);
+        input.file_choice = Some(FileChoice {
+            preview_id: Uuid::new_v4(),
+            indexes: vec![1],
+        });
+        let mut completed = ctx.events.subscribe::<DownloadGrabCompleted>();
+        grab.initiate_manual(&input).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), completed.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let requests = state.requests.lock().unwrap().clone();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].0["only_files"], "1");
+
+        // An NZB has no files to choose from.
+        let mut nzb = manual_input(&search_result("Show S02 1080p", MAGNET), show_id);
+        nzb.result.download_protocol = Some("nzb".to_owned());
+        nzb.season_number = Some(2);
+        assert!(grab.preview_files(&nzb).await.is_err());
     }
 }
 

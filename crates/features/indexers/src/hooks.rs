@@ -21,8 +21,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::model::{
-    BlockingDownload, ManualGrabInput, ManualGrabOutcome, ManualSearchContext, PriorAttempt,
-    SearchResult,
+    BlockingDownload, ManualFilePreview, ManualGrabInput, ManualGrabOutcome, ManualSearchContext,
+    PriorAttempt, SearchResult,
 };
 
 /// Which media item an automatic search is buying for.
@@ -76,6 +76,34 @@ pub trait DownloadGrab: Send + Sync {
         &self,
         request: &ManualGrabInput,
     ) -> Result<ManualGrabOutcome, GrabError>;
+
+    /// Whether the client a torrent grab would use can choose files
+    /// (`Downloads.file_choice_available?/0`).
+    async fn file_choice_available(&self) -> bool;
+
+    /// Lists the release's files with Mydia's picks, adding nothing
+    /// (`Downloads.preview_files/2`). The grab's `file_choice` names the
+    /// listing.
+    async fn preview_files(
+        &self,
+        request: &ManualGrabInput,
+    ) -> Result<ManualFilePreview, FilePreviewError>;
+}
+
+/// Why a release's files could not be listed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FilePreviewError {
+    #[error("duplicate_download")]
+    DuplicateDownload,
+    #[error("already_have_files")]
+    AlreadyHaveFiles,
+    /// An NZB, or a client that cannot select files.
+    #[error("unsupported")]
+    Unsupported,
+    #[error("no_files")]
+    NoFiles,
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// Why a manual grab was refused, carrying the API error classification.

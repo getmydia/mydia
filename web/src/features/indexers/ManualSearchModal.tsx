@@ -14,6 +14,7 @@ import { formatFileSize } from "../library/PosterCard";
 import {
   type BlockingDownload,
   type ExistingFilesSummary,
+  type FileChoice,
   type ManualGrabRequest,
   type ManualIndexerProgress,
   type ManualSearchRequest,
@@ -22,6 +23,7 @@ import {
   manualSearch,
   retestPausedIndexers,
 } from "./api";
+import { FileChoiceDialog } from "./manualSearch/FileChoiceDialog";
 import { FilterDrawer, SortMenu } from "./manualSearch/FilterControls";
 import {
   filterOptions,
@@ -220,6 +222,8 @@ interface ManualSearchState {
   indexers: Record<string, ManualIndexerProgress>;
   cardigann: Cardigann | null;
   profile: boolean;
+  /** Whether the client a torrent grab would use can choose files. */
+  fileChoice: boolean;
   error: string | null;
 }
 
@@ -232,6 +236,7 @@ const SEARCHING: ManualSearchState = {
   indexers: {},
   cardigann: null,
   profile: true,
+  fileChoice: false,
   error: null,
 };
 
@@ -259,6 +264,8 @@ export function ManualSearchModal({
   // can finish before the response is read), applied once the id is known.
   const earlyGrabEvents = useRef(new Map<string, RowState>());
   const [searchState, setSearchState] = useState(SEARCHING);
+  /** The release whose files the "Choose files…" dialog lists. */
+  const [choosing, setChoosing] = useState<ManualSearchResult | null>(null);
   const search = useRef<AbortController | null>(null);
   // The last search or retry to have started. Retries run after it, one at a
   // time, since each sends the results listed so far to be ranked with its own.
@@ -299,6 +306,7 @@ export function ManualSearchModal({
               indexers: Object.fromEntries(event.indexers.map((row) => [row.indexer_id, row])),
               cardigann: event.cardigann ?? null,
               profile: event.profile,
+              fileChoice: event.file_choice,
               existingFiles: event.existing_files ?? null,
               blockingDownloads: event.blocking_downloads,
             }));
@@ -391,7 +399,8 @@ export function ManualSearchModal({
   };
 
   const grab = useMutation({
-    mutationFn: (row: ManualSearchResult) => manualGrab(grabRequest(target, row.result)),
+    mutationFn: ({ row, choice }: { row: ManualSearchResult; choice?: FileChoice }) =>
+      manualGrab({ ...grabRequest(target, row.result), ...(choice && { file_choice: choice }) }),
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one search when the dialog opens for this target
@@ -464,40 +473,46 @@ export function ManualSearchModal({
     onGrabEvent("download.grab_duplicate", payload),
   );
 
-  const grabRow = (row: ManualSearchResult) => {
+  const grabRow = (row: ManualSearchResult, choice?: FileChoice) => {
     const key = row.result.download_url;
+    setChoosing(null);
     setDownloadError(null);
     setRowStates((states) => ({ ...states, [key]: { kind: "grabbing" } }));
-    grab.mutate(row, {
-      onSuccess: (outcome) => {
-        const id = outcome.download.id;
-        grabRows.current.set(id, key);
-        const early = earlyGrabEvents.current.get(id);
-        earlyGrabEvents.current.clear();
-        // The optimistic row is in flight until its `download.grab_*` event.
-        setRowStates((states) => ({ ...states, [key]: early ?? { kind: "grabbing" } }));
-        void queryClient.invalidateQueries({ queryKey: ["downloads"] });
-        void queryClient.invalidateQueries({ queryKey: ["library"] });
-        void queryClient.invalidateQueries({ queryKey: ["nav", "downloads-active"] });
-        if (closeAfterGrab) {
-          toastFlash(
-            "info",
-            t('Grabbing "%{title}" — progress will appear on this page', {
-              title: row.result.title,
-            }),
+    grab.mutate(
+      { row, choice },
+      {
+        onSuccess: (outcome) => {
+          const id = outcome.download.id;
+          grabRows.current.set(id, key);
+          const early = earlyGrabEvents.current.get(id);
+          earlyGrabEvents.current.clear();
+          // The optimistic row is in flight until its `download.grab_*` event.
+          setRowStates((states) => ({ ...states, [key]: early ?? { kind: "grabbing" } }));
+          void queryClient.invalidateQueries({ queryKey: ["downloads"] });
+          void queryClient.invalidateQueries({ queryKey: ["library"] });
+          void queryClient.invalidateQueries({ queryKey: ["nav", "downloads-active"] });
+          if (closeAfterGrab) {
+            toastFlash(
+              "info",
+              t('Grabbing "%{title}" — progress will appear on this page', {
+                title: row.result.title,
+              }),
+            );
+            onClose();
+          }
+        },
+        onError: () => {
+          setRowStates((states) => {
+            const next = { ...states };
+            delete next[key];
+            return next;
+          });
+          setDownloadError(
+            t('Could not start download for "%{title}"', { title: row.result.title }),
           );
-          onClose();
-        }
+        },
       },
-      onError: () => {
-        setRowStates((states) => {
-          const next = { ...states };
-          delete next[key];
-          return next;
-        });
-        setDownloadError(t('Could not start download for "%{title}"', { title: row.result.title }));
-      },
-    });
+    );
   };
 
   const { results } = searchState;
@@ -508,7 +523,7 @@ export function ManualSearchModal({
   const options = useMemo(() => filterOptions(results, filters), [results, filters]);
   const displayQuery = searchState.query || initialQuery;
   const pending = searchState.status === "searching";
-  const pendingUrl = grab.isPending ? grab.variables?.result.download_url : undefined;
+  const pendingUrl = grab.isPending ? grab.variables?.row.result.download_url : undefined;
   const stateOf = ({ result }: ManualSearchResult): RowState | undefined =>
     rowStates[result.download_url] ??
     (pendingUrl === result.download_url ? { kind: "grabbing" } : undefined);
@@ -662,7 +677,9 @@ export function ManualSearchModal({
               stateOf={stateOf}
               canGrab={canGrab}
               grabDisabled={grab.isPending}
-              onGrab={grabRow}
+              fileChoice={searchState.fileChoice}
+              onGrab={(row) => grabRow(row)}
+              onChooseFiles={setChoosing}
             />
           )}
         </FilterDrawer>
@@ -670,6 +687,21 @@ export function ManualSearchModal({
       {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
       {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       <div className="modal-backdrop bg-black/50" onClick={onClose} />
+      {choosing && (
+        <FileChoiceDialog
+          title={choosing.result.title}
+          request={grabRequest(target, choosing.result)}
+          onConfirm={(choice) => grabRow(choosing, choice)}
+          onAuto={() => grabRow(choosing)}
+          onDuplicate={() =>
+            setRowStates((states) => ({
+              ...states,
+              [choosing.result.download_url]: { kind: "duplicate" },
+            }))
+          }
+          onClose={() => setChoosing(null)}
+        />
+      )}
     </div>
   );
 }
