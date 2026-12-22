@@ -3615,3 +3615,96 @@ async fn all_monitored_sweep_continues_after_a_failed_item_and_returns_ok() {
         assert_eq!(calls[0].1.media_item_id, Some(good_id));
     }
 }
+
+#[tokio::test]
+async fn a_search_started_from_an_items_page_tells_it_how_it_ended() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|req| {
+            let hit = req
+                .query_value("q")
+                .is_some_and(|query| query.starts_with("Quiet Orchard"));
+            let found = SEARCH_XML.replace("The Matrix", "Quiet Orchard");
+            let none = r#"<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>"#;
+            common::xml_response(200, if hit { found } else { none.to_owned() })
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let grab = Arc::new(RecordingGrab {
+            calls: Mutex::new(Vec::new()),
+        });
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn DownloadGrab> = grab.clone();
+            services.insert(hook).unwrap();
+        });
+        let mut events = state.events.subscribe_all();
+        let mut finished = || {
+            let mut found = Vec::new();
+            while let Ok(event) = events.try_recv() {
+                if event.topic == "indexers.item_search_finished" {
+                    found.push(event.payload.clone());
+                }
+            }
+            found
+        };
+        let worker = |name: &str| {
+            jobs::workers(&state)
+                .into_iter()
+                .find(|w| w.def().name == name)
+                .unwrap()
+        };
+
+        let movie = Uuid::new_v4();
+        insert_media_item(env.db.db(), movie, "movie", "Quiet Orchard", true).await;
+        let args = json!({
+            "mode": "specific", "media_item_id": movie.to_string(),
+            "bypass_delay": true, "ignore_availability": true,
+        });
+        let outcome = worker(MOVIE_SEARCH.name)
+            .perform(&job(MOVIE_SEARCH.name, args))
+            .await;
+        assert_eq!(outcome, mydia_jobs::Outcome::Ok);
+        let seen = finished();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["media_item_id"], movie.to_string());
+        assert_eq!(seen[0]["indexers_searched"], 1);
+        assert_eq!(seen[0]["downloads_started"], 1);
+        assert!(seen[0]["results_found"].as_u64().unwrap() > 0);
+
+        let show = Uuid::new_v4();
+        let episode = Uuid::new_v4();
+        insert_media_item(env.db.db(), show, "tv_show", "Harbor Lights", true).await;
+        insert_episode(env.db.db(), episode, show, 2, 1, true).await;
+        for (args, season, of_episode) in [
+            (json!({"mode": "show"}), Value::Null, Value::Null),
+            (
+                json!({"mode": "season", "season_number": 2}),
+                json!(2),
+                Value::Null,
+            ),
+            (
+                json!({"mode": "specific", "episode_id": episode.to_string()}),
+                Value::Null,
+                json!(episode.to_string()),
+            ),
+        ] {
+            let mut args = args;
+            args["media_item_id"] = json!(show.to_string());
+            worker(TV_SHOW_SEARCH.name)
+                .perform(&job(TV_SHOW_SEARCH.name, args))
+                .await;
+            let seen = finished();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0]["media_item_id"], show.to_string());
+            assert_eq!(seen[0]["season_number"], season);
+            assert_eq!(seen[0]["episode_id"], of_episode);
+            assert_eq!(seen[0]["downloads_started"], 0);
+        }
+
+        // The hourly sweeps are nobody's button.
+        worker(MOVIE_SEARCH.name)
+            .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+            .await;
+        assert_eq!(finished(), Vec::<Value>::new());
+    }
+}

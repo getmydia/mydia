@@ -42,6 +42,8 @@ pub struct ListDownloads {
     pub filter: Option<String>,
     pub media_item_id: Option<Uuid>,
     pub episode_id: Option<Uuid>,
+    /// Rows of this library item or of one of these episodes.
+    pub item: Option<(Uuid, HashSet<Uuid>)>,
     /// Elixir's `bounded: true`: wait at most the service's
     /// `client_status_wait` (~2 s) per client and fall back to its last
     /// cached status. Pages pass it; jobs acting on status must not.
@@ -992,6 +994,19 @@ impl Downloads {
         }
         if let Some(episode_id) = options.episode_id {
             rows.retain(|row| row.episode_id.as_ref().is_some_and(|id| id.0 == episode_id));
+        }
+        if let Some((item, episodes)) = &options.item {
+            rows.retain(|row| {
+                row.media_item_id.as_ref().is_some_and(|id| id.0 == *item)
+                    || row
+                        .episode_id
+                        .as_ref()
+                        .is_some_and(|id| episodes.contains(&id.0))
+            });
+            // Most items have no download, and then no client is asked.
+            if rows.is_empty() {
+                return Ok(Vec::new());
+            }
         }
         let configs = self.list_client_configs().await?;
         let enabled: Vec<ClientConfig> = configs.iter().filter(|c| c.enabled).cloned().collect();

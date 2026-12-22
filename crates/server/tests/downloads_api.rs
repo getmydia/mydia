@@ -1463,3 +1463,80 @@ async fn a_stalled_download_says_when_it_is_given_up_and_can_wait_longer() {
         assert!(waiting.body["data"]["last_progress_at"].is_string());
     }
 }
+
+#[tokio::test]
+async fn an_items_downloads_include_those_of_its_episodes() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let (show, movie) = (Uuid::new_v4(), Uuid::new_v4());
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        let ts = "2026-10-01T12:00:00Z";
+        let item = |id: Uuid, kind: &str| {
+            format!(
+                "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
+                 VALUES ('{id}', '{kind}', 'Harbor Lights', '{ts}', '{ts}')"
+            )
+        };
+        let episode = |id: Uuid, number: i32| {
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, \
+                 inserted_at, updated_at) VALUES ('{id}', '{show}', 2, {number}, '{ts}', '{ts}')"
+            )
+        };
+        let statements = [
+            item(show, "tv_show"),
+            item(movie, "movie"),
+            episode(first, 1),
+            episode(second, 2),
+        ];
+        let statements: Vec<&str> = statements.iter().map(String::as_str).collect();
+        execute_all(&app.state.db, &statements).await;
+
+        let downloads = app.downloads();
+        for new in [
+            NewDownload {
+                title: "Harbor.Lights.S02E01".to_owned(),
+                episode_id: Some(first),
+                ..NewDownload::default()
+            },
+            NewDownload {
+                title: "Harbor.Lights.S02".to_owned(),
+                media_item_id: Some(show),
+                metadata: Some(json!({
+                    "season_pack": true,
+                    "season_number": 2,
+                    "episode_ids": [second],
+                })),
+                ..NewDownload::default()
+            },
+            NewDownload {
+                title: "Harbor.Lights.2020".to_owned(),
+                media_item_id: Some(movie),
+                ..NewDownload::default()
+            },
+        ] {
+            downloads.create_download(new).await.unwrap();
+        }
+
+        let list = |id: Uuid| {
+            let path = format!("/api/v1/downloads/items/{id}");
+            let user = user.clone();
+            let app = &app;
+            async move { app.call("GET", &path, None, &user).await }
+        };
+        let reply = list(show).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let mut rows = reply.body["downloads"].as_array().unwrap().clone();
+        rows.sort_by_key(|row| row["title"].as_str().unwrap().to_owned());
+        let titles: Vec<&Value> = rows.iter().map(|row| &row["title"]).collect();
+        assert_eq!(titles, ["Harbor.Lights.S02", "Harbor.Lights.S02E01"]);
+        assert_eq!(rows[0]["season_pack"], 2);
+        assert_eq!(rows[0]["episode_ids"], json!([second]));
+        assert_eq!(rows[1]["season_pack"], Value::Null);
+        assert_eq!(rows[1]["episode_id"], json!(first));
+        assert_eq!(rows[1]["in_client"], false);
+
+        assert_eq!(list(Uuid::new_v4()).await.status, StatusCode::NOT_FOUND);
+    }
+}

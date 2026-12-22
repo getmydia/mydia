@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
@@ -64,8 +63,8 @@ pub fn default_output_dir() -> PathBuf {
     std::env::temp_dir().join("mydia").join("transcodes")
 }
 
-/// A download job changed, was created or was deleted (admin job lists
-/// refresh).
+/// A download job changed, was created or was deleted (job lists and the
+/// detail page of its file refresh).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DownloadJobUpdated {
     pub id: Uuid,
@@ -74,7 +73,7 @@ pub struct DownloadJobUpdated {
 impl Event for DownloadJobUpdated {
     const TOPIC: &'static str = "streaming.job_updated";
     fn audience(&self) -> Audience {
-        Audience::MinRole(Role::Admin)
+        Audience::Everyone
     }
 }
 
@@ -232,6 +231,27 @@ impl TranscodeJobs {
             .order_by_desc(transcode_jobs::Column::UpdatedAt)
             .all(self.db.conn())
             .await
+    }
+
+    /// The transcodes of `files`, by resolution. An `original` job is the
+    /// source file itself, so it is left out.
+    pub async fn transcodes_of(&self, files: &[Uuid]) -> Result<Vec<transcode_jobs::Model>, DbErr> {
+        let mut found = Vec::new();
+        for chunk in files.chunks(500) {
+            found.extend(
+                transcode_jobs::Entity::find()
+                    .filter(
+                        transcode_jobs::Column::MediaFileId
+                            .is_in(chunk.iter().copied().map(DbUuid)),
+                    )
+                    .filter(transcode_jobs::Column::Type.eq(TYPE))
+                    .filter(transcode_jobs::Column::Resolution.ne("original"))
+                    .order_by_desc(transcode_jobs::Column::UpdatedAt)
+                    .all(self.db.conn())
+                    .await?,
+            );
+        }
+        Ok(found)
     }
 
     async fn find(

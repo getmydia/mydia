@@ -241,6 +241,7 @@ impl Env {
         };
         let router = Router::new()
             .merge(StreamingFeature.legacy_routes())
+            .nest("/api/v1/streaming", StreamingFeature.routes())
             .with_state(state.clone());
         let env = Env {
             db,
@@ -1248,4 +1249,71 @@ fn sdl_matches_elixir_for_download_types() {
         sdl::definitions(&ours, &names),
         sdl::definitions(&theirs, &names)
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chosen_file_is_transcoded_ahead_and_listed_with_its_item() {
+    for backend in backends() {
+        let env = Env::new(backend, Encoder::Sleeper).await;
+        let user = env.user(Restrictions::default()).await;
+        let kept_out = env
+            .user(Restrictions::new(
+                Some(vec!["anime_movie".to_owned()]),
+                None,
+            ))
+            .await;
+        let (movie, file, _) = env.movie("movie", Some("1080p"), Some(10), false).await;
+        let list = format!("/api/v1/streaming/items/{movie}/transcodes");
+        let start = async |who: &Principal, resolution: &str| {
+            env.request(
+                Method::POST,
+                &format!("/api/v1/streaming/files/{file}/transcodes"),
+                Some(who),
+                &[],
+                Some(json!({ "resolution": resolution })),
+            )
+            .await
+        };
+        assert_eq!(
+            env.get(&list, &user).await.json(),
+            json!({"transcodes": []})
+        );
+
+        let started = start(&user, "720p").await;
+        assert_eq!(started.status, StatusCode::OK);
+        let started = started.json();
+        assert_eq!(started["media_file_id"], json!(file));
+        let job = started["job_id"].as_str().unwrap().to_owned();
+        env.wait_status(&user, &job, "transcoding").await;
+        // The same shared job as an offline download of the title.
+        assert_eq!(
+            env.prepare(&user, movie, "720p").await.json()["job_id"],
+            json!(job)
+        );
+        // The source itself is not a transcode.
+        env.prepare(&user, movie, "original").await;
+        let listed = env.get(&list, &user).await.json();
+        assert_eq!(listed["transcodes"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["transcodes"][0]["resolution"], "720p");
+        assert_eq!(listed["transcodes"][0]["status"], "transcoding");
+
+        assert_eq!(
+            start(&user, "original").await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(start(&kept_out, "480p").await.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            env.get(&list, &kept_out).await.status,
+            StatusCode::NOT_FOUND
+        );
+
+        let path = format!("/api/v1/download/job/{job}");
+        env.request(Method::DELETE, &path, Some(&user), &[], None)
+            .await;
+        assert_eq!(
+            env.get(&list, &user).await.json(),
+            json!({"transcodes": []})
+        );
+    }
 }

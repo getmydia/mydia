@@ -12,6 +12,7 @@
 pub(crate) mod api;
 pub mod manager;
 pub mod options;
+pub(crate) mod transcodes;
 
 use std::path::PathBuf;
 use std::sync::Arc;

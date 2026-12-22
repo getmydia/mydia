@@ -200,6 +200,7 @@ pub(crate) fn routes() -> Router<AppState> {
         ManualSearchRequest,
         ManualSearchResponse,
         crate::manual::ManualSearchEvent,
+        crate::search_events::ItemSearchFinished,
         crate::manual::ManualIndexerProgress,
         crate::service::IndexerProgressStatus,
         crate::manual::ManualSearchResult,

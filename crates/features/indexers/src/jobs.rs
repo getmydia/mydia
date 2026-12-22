@@ -3,9 +3,11 @@
 //! `IndexerStatsCleanup`, `MovieSearch`, `TVShowSearch`, `UpgradeSweep`,
 //! `UpgradeFinalize`).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use chrono::{DateTime, Utc};
+use mydia_events::EventBus;
 use mydia_http::AppState;
 use mydia_jobs::{
     CronEntry, Job, JobState, NewJob, Outcome, Unique, UniqueField, UniqueStates, Worker, WorkerDef,
@@ -315,6 +317,16 @@ struct SearchArgs {
     recheck: bool,
     ignore_availability: bool,
     reasons: Vec<UpgradeReason>,
+    tally: Arc<SearchTally>,
+}
+
+/// What a job's searches came to, for [`search_events::ItemSearchFinished`].
+#[derive(Debug, Default)]
+struct SearchTally {
+    searches: AtomicUsize,
+    indexers: AtomicUsize,
+    results: AtomicUsize,
+    grabbed: AtomicUsize,
 }
 
 impl SearchArgs {
@@ -350,7 +362,36 @@ impl SearchArgs {
             recheck: get("recheck").and_then(Value::as_bool) == Some(true),
             ignore_availability: get("ignore_availability").and_then(Value::as_bool) == Some(true),
             reasons: upgrades::reasons::decode(get("reasons")),
+            tally: Arc::default(),
         }
+    }
+
+    /// Tells the item's page how a search of one title, season or episode
+    /// ended (`broadcast_search_completed/2`).
+    fn announce(&self, events: &EventBus, job: &Job, item: Option<Uuid>, outcome: &Outcome) {
+        let Some(media_item_id) = item else {
+            return;
+        };
+        let count = |n: &AtomicUsize| n.load(Ordering::Relaxed);
+        let error = match outcome {
+            Outcome::Error(reason) => Some(reason.clone()),
+            _ => None,
+        };
+        events.publish(search_events::ItemSearchFinished {
+            media_item_id,
+            season_number: job
+                .arg("season_number")
+                .and_then(Value::as_i64)
+                .filter(|_| self.mode == "season"),
+            episode_id: job
+                .arg("episode_id")
+                .and_then(Value::as_str)
+                .and_then(|id| Uuid::parse_str(id).ok()),
+            indexers_searched: count(&self.tally.indexers),
+            results_found: count(&self.tally.results),
+            downloads_started: count(&self.tally.grabbed),
+            error,
+        });
     }
 }
 
@@ -469,7 +510,7 @@ fn event_target<'a>(ctx: &'a SearchContext<'a>) -> EventTarget<'a> {
 }
 
 async fn record_failure(
-    events: &mydia_events::EventBus,
+    events: &EventBus,
     backoffs: &SearchBackoffs,
     target: &EventTarget<'_>,
     ctx: &SearchContext<'_>,
@@ -517,7 +558,7 @@ async fn record_failure(
 }
 
 async fn reset_backoff(
-    events: &mydia_events::EventBus,
+    events: &EventBus,
     backoffs: &SearchBackoffs,
     target: &EventTarget<'_>,
     ctx: &SearchContext<'_>,
@@ -623,7 +664,7 @@ async fn defer_grab(
     search_events::search_deferred(state_events(state), target, Value::Object(metadata));
 }
 
-fn state_events(state: &AppState) -> &mydia_events::EventBus {
+fn state_events(state: &AppState) -> &EventBus {
     &state.events
 }
 
@@ -644,6 +685,14 @@ async fn search_and_grab(
         .search_all(&ctx.query, &opts)
         .await
         .map_err(|e| e.to_string())?;
+    let tally = &ctx.args.tally;
+    tally.searches.fetch_add(1, Ordering::Relaxed);
+    tally
+        .indexers
+        .fetch_max(response.indexers_searched, Ordering::Relaxed);
+    tally
+        .results
+        .fetch_add(response.results.len(), Ordering::Relaxed);
     let target = event_target(ctx);
 
     if response.results.is_empty() {
@@ -855,6 +904,7 @@ async fn search_and_grab(
                     if ctx.record_backoff {
                         reset_backoff(state_events(state), &backoffs, &target, ctx).await;
                     }
+                    tally.grabbed.fetch_add(1, Ordering::Relaxed);
                     Ok(SearchAttempt::Grabbed)
                 }
                 Err(reason) => {
@@ -1195,8 +1245,20 @@ impl Worker for MovieSearchWorker {
     }
 
     async fn perform(&self, job: &Job) -> Outcome {
-        let (service, library) = service_and_library(&self.state);
         let args = SearchArgs::parse(job);
+        let outcome = self.run(job, &args).await;
+        let searched = args.tally.searches.load(Ordering::Relaxed) > 0;
+        if args.mode == "specific" && (searched || !matches!(outcome, Outcome::Ok)) {
+            let movie = uuid_arg(&job.args, "media_item_id");
+            args.announce(&self.state.events, job, movie, &outcome);
+        }
+        outcome
+    }
+}
+
+impl MovieSearchWorker {
+    async fn run(&self, job: &Job, args: &SearchArgs) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
         match args.mode.as_str() {
             "all_monitored" => {
                 let movies = match load_items(&library, "movie").await {
@@ -1273,7 +1335,7 @@ impl Worker for MovieSearchWorker {
                             &service,
                             target,
                             ("movie", movie.id, None),
-                            &args,
+                            args,
                             true,
                         )
                         .await
@@ -1351,7 +1413,7 @@ impl Worker for MovieSearchWorker {
                         &service,
                         target,
                         ("movie", movie.id, None),
-                        &args,
+                        args,
                         false,
                     )
                     .await
@@ -1375,7 +1437,7 @@ impl Worker for MovieSearchWorker {
                 else {
                     return Outcome::Error("Invalid media_file_id".to_owned());
                 };
-                self.run_upgrade(movie_id, media_file_id, &args).await
+                self.run_upgrade(movie_id, media_file_id, args).await
             }
             other => Outcome::Error(format!("Unsupported mode: {other}")),
         }
@@ -2093,8 +2155,27 @@ impl Worker for TVShowSearchWorker {
     }
 
     async fn perform(&self, job: &Job) -> Outcome {
-        let (service, library) = service_and_library(&self.state);
         let args = SearchArgs::parse(job);
+        let outcome = self.run(job, &args).await;
+        let show = match args.mode.as_str() {
+            "show" | "season" => uuid_arg(&job.args, "media_item_id"),
+            "specific" => match uuid_arg(&job.args, "episode_id") {
+                Some(episode) => {
+                    let (_, library) = service_and_library(&self.state);
+                    library.episode_show(episode).await.ok().flatten()
+                }
+                None => None,
+            },
+            _ => None,
+        };
+        args.announce(&self.state.events, job, show, &outcome);
+        outcome
+    }
+}
+
+impl TVShowSearchWorker {
+    async fn run(&self, job: &Job, args: &SearchArgs) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
         match args.mode.as_str() {
             "all_monitored" => {
                 let shows = match load_items(&library, "tv_show").await {
@@ -2113,7 +2194,7 @@ impl Worker for TVShowSearchWorker {
                         break;
                     }
                     match self
-                        .search_show(&show, &service, None, &args, true, false)
+                        .search_show(&show, &service, None, args, true, false)
                         .await
                     {
                         Ok(outcome) => {
@@ -2193,7 +2274,7 @@ impl Worker for TVShowSearchWorker {
                     return Outcome::Ok;
                 }
                 match self
-                    .search_episode(&show, &episode, &service, &args, true, true)
+                    .search_episode(&show, &episode, &service, args, true, true)
                     .await
                 {
                     Ok(_) => Outcome::Ok,
@@ -2229,7 +2310,7 @@ impl Worker for TVShowSearchWorker {
                         &show,
                         &service,
                         season_filter,
-                        &args,
+                        args,
                         false,
                         force_season_pack,
                     )
@@ -2257,7 +2338,7 @@ impl Worker for TVShowSearchWorker {
                 else {
                     return Outcome::Error("Invalid media_file_id".to_owned());
                 };
-                self.run_upgrade_episode(episode_id, media_file_id, &args)
+                self.run_upgrade_episode(episode_id, media_file_id, args)
                     .await
             }
             "upgrade_season" => {
@@ -2282,7 +2363,7 @@ impl Worker for TVShowSearchWorker {
                 else {
                     return Outcome::Error("Invalid media_file_id".to_owned());
                 };
-                self.run_upgrade_season(media_item_id, season_number, media_file_id, &args)
+                self.run_upgrade_season(media_item_id, season_number, media_file_id, args)
                     .await
             }
             other => Outcome::Error(format!("Unsupported mode: {other}")),

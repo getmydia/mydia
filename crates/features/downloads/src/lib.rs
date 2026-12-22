@@ -35,6 +35,7 @@ mod grab_recency;
 pub mod health;
 pub mod history;
 pub mod importer;
+mod item_downloads;
 pub mod jobs;
 pub mod manual_search;
 pub mod match_files;
@@ -104,7 +105,9 @@ impl Feature for DownloadsFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes().merge(matching_api::routes())
+        api::routes()
+            .merge(matching_api::routes())
+            .merge(item_downloads::routes())
     }
 
     /// Phoenix ignores a trailing slash and the generated SPA client asks for
@@ -115,7 +118,9 @@ impl Feature for DownloadsFeature {
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi().merge_from(matching_api::Doc::openapi())
+        api::Doc::openapi()
+            .merge_from(matching_api::Doc::openapi())
+            .merge_from(item_downloads::Doc::openapi())
     }
 
     fn settings(&self) -> Vec<SettingDef> {

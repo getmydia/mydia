@@ -66,12 +66,15 @@ impl Feature for StreamingFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes().merge(dashboard::routes())
+        api::routes()
+            .merge(dashboard::routes())
+            .merge(downloads::transcodes::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::Doc::openapi();
         doc.merge(dashboard::Doc::openapi());
+        doc.merge(downloads::transcodes::Doc::openapi());
         doc
     }
 

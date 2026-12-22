@@ -3,12 +3,39 @@
 //! `activity.record` topic.
 
 use chrono::NaiveDate;
-use mydia_events::EventBus;
+use mydia_core::auth::Role;
 use mydia_events::activity::{ActivityRecord, Severity};
+use mydia_events::{Audience, Event, EventBus};
 use mydia_library::api_items::{ApiEpisode, ApiItem};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::backoff::BackoffInfo;
+
+/// A search of one title, season or episode is over, however it ended
+/// (`{:search_completed, media_item_id, stats}`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub(crate) struct ItemSearchFinished {
+    pub media_item_id: Uuid,
+    /// Of a search of one season.
+    pub season_number: Option<i64>,
+    /// Of a search of one episode.
+    pub episode_id: Option<Uuid>,
+    pub indexers_searched: usize,
+    pub results_found: usize,
+    pub downloads_started: usize,
+    pub error: Option<String>,
+}
+
+impl Event for ItemSearchFinished {
+    const TOPIC: &'static str = "indexers.item_search_finished";
+
+    fn audience(&self) -> Audience {
+        Audience::MinRole(Role::User)
+    }
+}
 
 /// Which item (and optional episode/season context) an event is about.
 pub(crate) struct EventTarget<'a> {
@@ -27,7 +54,7 @@ impl EventTarget<'_> {
         }
     }
 
-    fn resource(&self) -> (&'static str, uuid::Uuid) {
+    fn resource(&self) -> (&'static str, Uuid) {
         match self.episode {
             Some(episode) => ("episode", episode.id),
             None => ("media_item", self.media.id),
