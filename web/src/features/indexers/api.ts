@@ -1,6 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { useEventPayload } from "../../app/events";
 import { check } from "../accounts/adminUi";
 
 export type IndexerListItem = components["schemas"]["IndexerListItem"];
@@ -34,6 +35,8 @@ export type TrackerRuleInput = components["schemas"]["TrackerRuleInput"];
 export type IndexerProwlarrIndexer = components["schemas"]["IndexerProwlarrIndexer"];
 export type TrackerTerms = components["schemas"]["TrackerTerms"];
 export type FlareSolverrSummary = components["schemas"]["FlareSolverrSummary"];
+export type CardigannEngineKind = components["schemas"]["CardigannEngineKind"];
+export type CardigannTransition = components["schemas"]["CardigannTransition"];
 export type CardigannEngineStatus = components["schemas"]["CardigannEngineStatus"];
 export type SearchStatsSummary = components["schemas"]["IndexerSearchStatsSummary"];
 export type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
@@ -145,18 +148,91 @@ export function flaresolverrQuery() {
   });
 }
 
+/**
+ * How often the engine's state was written. Events, answers and loads overlap,
+ * and the state has no version, so a request that saw another write land while
+ * it ran cannot tell which of the two is newer.
+ */
+function engineWrites(client: QueryClient): number {
+  return client.getQueryState(indexersKeys.engine())?.dataUpdateCount ?? 0;
+}
+
+/** Repairs a missed event: the stream does not repeat those of a lost connection. */
+const ENGINE_POLL_MS = 10_000;
+
 export function cardigannEngineQuery() {
   return queryOptions({
     queryKey: indexersKeys.engine(),
-    queryFn: async (): Promise<CardigannEngineStatus> => {
+    queryFn: async ({ client }): Promise<CardigannEngineStatus> => {
+      const writes = engineWrites(client);
       const { data, error, response } = await api.GET("/api/v1/indexers/cardigann/engine");
       check(response.ok, error);
       if (!data) {
         throw new Error("could not load the Cardigann engine");
       }
-      return data;
+      // What was written meanwhile stays. Should it be the older one, the event
+      // of the change in between is still to come.
+      const current = client.getQueryData<CardigannEngineStatus>(indexersKeys.engine());
+      return current && engineWrites(client) !== writes ? current : data;
     },
+    refetchInterval: ({ state }) => (state.data?.transition ? ENGINE_POLL_MS : false),
   });
+}
+
+/**
+ * Shows each event at once. Refetching on events would do so once a second at
+ * most, and make the progress jump.
+ */
+export function useCardigannEngineEvents() {
+  const client = useQueryClient();
+  useEventPayload("indexers.cardigann_engine", (payload) => {
+    client.setQueryData(indexersKeys.engine(), payload as CardigannEngineStatus);
+  });
+}
+
+/** Runs one of the calls below and shows the state it answers with, or a newer one. */
+export async function changeCardigannEngine(
+  client: QueryClient,
+  call: () => Promise<CardigannEngineStatus>,
+): Promise<void> {
+  const writes = engineWrites(client);
+  const status = await call();
+  if (engineWrites(client) === writes) {
+    client.setQueryData(indexersKeys.engine(), status);
+  } else {
+    await client.invalidateQueries({ queryKey: indexersKeys.engine() });
+  }
+}
+
+export async function chooseCardigannEngine(
+  engine: CardigannEngineKind,
+): Promise<CardigannEngineStatus> {
+  const { data, error, response } = await api.PUT("/api/v1/indexers/cardigann/engine", {
+    body: { engine },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not switch the Cardigann engine");
+  }
+  return data;
+}
+
+export async function retryCardigannEngine(): Promise<CardigannEngineStatus> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/cardigann/engine/retry");
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not retry the Cardigann engine");
+  }
+  return data;
+}
+
+export async function removeCardigannEngineCache(): Promise<CardigannEngineStatus> {
+  const { data, error, response } = await api.DELETE("/api/v1/indexers/cardigann/engine/cache");
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not remove the cached Cardigann engine");
+  }
+  return data;
 }
 
 /** Per-indexer search stats over the last day or week, keyed by indexer id. */
