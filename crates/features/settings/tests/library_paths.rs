@@ -927,6 +927,41 @@ async fn sync_from_runtime_config_upserts_rows_and_is_idempotent() {
 }
 
 #[tokio::test]
+async fn sync_from_runtime_config_accepts_a_backend_the_environment_declares() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let f = fixture(
+            db,
+            &[
+                ("STORAGE_BACKEND_1_NAME", "bucket"),
+                ("STORAGE_BACKEND_1_ENDPOINT", "http://127.0.0.1:9000"),
+                ("STORAGE_BACKEND_1_BUCKET", "media"),
+                ("STORAGE_BACKEND_1_ACCESS_KEY_ID", "a"),
+                ("STORAGE_BACKEND_1_SECRET_ACCESS_KEY", "s"),
+                ("LIBRARY_PATH_1_PATH", "s3://bucket/movies"),
+                ("LIBRARY_PATH_1_TYPE", "movies"),
+                ("LIBRARY_PATH_2_PATH", "s3://unknown/movies"),
+                ("LIBRARY_PATH_2_TYPE", "movies"),
+            ],
+            "",
+        )
+        .await;
+        let stats = f.service.sync_from_runtime_config().await.unwrap();
+        assert_eq!((stats.synced, stats.disabled), (1, 0), "{backend:?}");
+        assert_eq!(
+            count(
+                db,
+                "SELECT COUNT(*) FROM library_paths WHERE path = 's3://bucket/movies'"
+            )
+            .await,
+            1,
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn sync_from_runtime_config_leaves_a_stored_auto_organize_alone() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;

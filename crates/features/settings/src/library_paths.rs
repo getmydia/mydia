@@ -685,8 +685,15 @@ impl LibraryPaths {
         )
     }
 
+    /// Built over the config, so that a backend the environment or YAML
+    /// declares counts as known.
     fn library(&self) -> Library {
-        Library::new(self.db.clone(), self.clock.clone(), self.events.clone())
+        Library::from_parts(
+            self.db.clone(),
+            self.clock.clone(),
+            self.events.clone(),
+            &self.config,
+        )
     }
 
     /// Enabled rows (monitored first, then by path), then the environment's
