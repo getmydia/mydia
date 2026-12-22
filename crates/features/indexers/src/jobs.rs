@@ -47,15 +47,22 @@ pub const INDEXER_STATS_CLEANUP: WorkerDef = WorkerDef::new("Mydia.Jobs.IndexerS
     .queue("maintenance")
     .max_attempts(3);
 
+/// Elixir compares only the args, which are the same for the movie and TV
+/// sweeps: at the top of the hour the sweep queued second was dropped as a
+/// duplicate of the other. Comparing the worker too lets both run on schedule.
+const SEARCH_UNIQUE: Unique = Unique::new()
+    .period(60)
+    .fields(&[UniqueField::Worker, UniqueField::Args]);
+
 pub const MOVIE_SEARCH: WorkerDef = WorkerDef::new("Mydia.Jobs.MovieSearch")
     .queue("search")
     .max_attempts(3)
-    .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
+    .unique(SEARCH_UNIQUE);
 
 pub const TV_SHOW_SEARCH: WorkerDef = WorkerDef::new("Mydia.Jobs.TVShowSearch")
     .queue("search")
     .max_attempts(3)
-    .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
+    .unique(SEARCH_UNIQUE);
 
 pub const UPGRADE_SWEEP: WorkerDef = WorkerDef::new("Mydia.Jobs.UpgradeSweep")
     .queue("search")
@@ -964,6 +971,49 @@ impl SearchLimits {
     }
 }
 
+fn uuid_arg(args: &Value, key: &str) -> Option<Uuid> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .and_then(|id| Uuid::parse_str(id).ok())
+}
+
+/// `SearchDeferral.pending_rechecks/1`: the args of the worker's scheduled
+/// grab-delay re-checks.
+async fn pending_rechecks(state: &AppState, worker: &WorkerDef) -> Vec<Value> {
+    let mut rechecks = Vec::new();
+    let Some(jobs) = state.services.get::<mydia_jobs::Jobs>() else {
+        return rechecks;
+    };
+    let mut offset = 0;
+    loop {
+        let page = match jobs
+            .history(&mydia_jobs::HistoryFilter {
+                worker: Some(worker.name.to_owned()),
+                state: Some(JobState::Scheduled),
+                limit: 1000,
+                offset,
+            })
+            .await
+        {
+            Ok(page) => page,
+            Err(error) => {
+                tracing::warn!(%error, worker = worker.name, "Could not read pending re-checks");
+                return rechecks;
+            }
+        };
+        let count = page.len() as u64;
+        rechecks.extend(
+            page.into_iter()
+                .map(|job| job.args)
+                .filter(|args| args.get("recheck").and_then(Value::as_bool) == Some(true)),
+        );
+        if count < 1000 {
+            return rechecks;
+        }
+        offset += count;
+    }
+}
+
 // ---- MovieSearch ----
 
 pub struct MovieSearchWorker {
@@ -1164,8 +1214,26 @@ impl Worker for MovieSearchWorker {
                     Err(error) => return Outcome::Error(error.to_string()),
                 };
                 let backoffs = SearchBackoffs::new(service.db().clone());
+                // `filter_movies_awaiting_recheck/1`: a movie the grab delay
+                // holds cannot be grabbed before its re-check.
+                let awaiting_recheck: std::collections::HashSet<Uuid> =
+                    pending_rechecks(&self.state, &MOVIE_SEARCH)
+                        .await
+                        .iter()
+                        .filter(|args| {
+                            matches!(
+                                args.get("mode").and_then(Value::as_str),
+                                Some("specific" | "upgrade")
+                            )
+                        })
+                        .filter_map(|args| uuid_arg(args, "media_item_id"))
+                        .collect();
                 let mut candidates = Vec::new();
                 for item in movies {
+                    if awaiting_recheck.contains(&item.id) {
+                        tracing::info!(media_item_id = %item.id, "Skipping movie waiting on the grab delay");
+                        continue;
+                    }
                     if !(item.monitored
                         && item.status.file_count.unwrap_or(0) == 0
                         && !matches!(item.status.state, Status::Downloaded | Status::Downloading))
@@ -1480,63 +1548,21 @@ impl TVShowSearchWorker {
     /// delay has a re-check scheduled (on its own or through its season), and
     /// searching it before then cannot grab anything.
     async fn episodes_awaiting_recheck(&self, show: &ApiItem) -> std::collections::HashSet<Uuid> {
-        let Some(jobs) = self.state.services.get::<mydia_jobs::Jobs>() else {
-            return std::collections::HashSet::new();
-        };
         let mut episode_ids = std::collections::HashSet::new();
         let mut seasons = std::collections::HashSet::new();
-        let mut offset = 0;
-        loop {
-            let page = match jobs
-                .history(&mydia_jobs::HistoryFilter {
-                    worker: Some(TV_SHOW_SEARCH.name.to_owned()),
-                    state: Some(JobState::Scheduled),
-                    limit: 1000,
-                    offset,
-                })
-                .await
-            {
-                Ok(page) => page,
-                Err(error) => {
-                    tracing::warn!(%error, "Could not read pending re-checks for TV search");
-                    break;
+        for args in pending_rechecks(&self.state, &TV_SHOW_SEARCH).await {
+            match args.get("mode").and_then(Value::as_str) {
+                Some("specific" | "upgrade_episode") => {
+                    episode_ids.extend(uuid_arg(&args, "episode_id"));
                 }
-            };
-            let count = page.len() as u64;
-            for job in page {
-                if job.args.get("recheck").and_then(Value::as_bool) != Some(true) {
-                    continue;
-                }
-                let mode = job.args.get("mode").and_then(Value::as_str);
-                match mode {
-                    Some("specific" | "upgrade_episode") => {
-                        if let Some(id) = job
-                            .args
-                            .get("episode_id")
-                            .and_then(Value::as_str)
-                            .and_then(|id| Uuid::parse_str(id).ok())
-                        {
-                            episode_ids.insert(id);
-                        }
+                Some("season" | "upgrade_season") => {
+                    let number = args.get("season_number").and_then(Value::as_i64);
+                    if let (Some(id), Some(number)) = (uuid_arg(&args, "media_item_id"), number) {
+                        seasons.insert((id, number));
                     }
-                    Some("season" | "upgrade_season") => {
-                        let id = job
-                            .args
-                            .get("media_item_id")
-                            .and_then(Value::as_str)
-                            .and_then(|id| Uuid::parse_str(id).ok());
-                        let number = job.args.get("season_number").and_then(Value::as_i64);
-                        if let (Some(id), Some(number)) = (id, number) {
-                            seasons.insert((id, number));
-                        }
-                    }
-                    _ => {}
                 }
+                _ => {}
             }
-            if count < 1000 {
-                break;
-            }
-            offset += count;
         }
         show.episodes
             .iter()

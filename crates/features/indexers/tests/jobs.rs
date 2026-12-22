@@ -162,7 +162,10 @@ fn cron_entries_and_worker_definitions_match_elixir() {
     );
     assert_eq!(
         MOVIE_SEARCH.unique.unwrap().fields,
-        &[mydia_jobs::UniqueField::Args]
+        &[
+            mydia_jobs::UniqueField::Worker,
+            mydia_jobs::UniqueField::Args
+        ]
     );
     check(&TV_SHOW_SEARCH, "search", 3);
     check(&UPGRADE_SWEEP, "search", 3);
@@ -2893,6 +2896,78 @@ fn searched(server: &FakeServer) -> Vec<String> {
         .iter()
         .filter_map(|request| request.query_value("q").map(str::to_owned))
         .collect()
+}
+
+/// Both sweeps are due at the top of the hour with the same args.
+#[tokio::test]
+async fn the_movie_and_tv_sweeps_queue_side_by_side() {
+    for backend in backends() {
+        let env = common::test_env(backend, &[], "").await;
+        let handle = mydia_jobs::Jobs::new(env.db.db().clone(), env.clock.clone());
+        for _ in 0..2 {
+            for worker in [TV_SHOW_SEARCH, MOVIE_SEARCH] {
+                handle
+                    .insert(worker.new_job(json!({"mode": "all_monitored"})))
+                    .await
+                    .unwrap();
+            }
+        }
+        for worker in [TV_SHOW_SEARCH, MOVIE_SEARCH] {
+            let queued = handle
+                .history(&mydia_jobs::HistoryFilter {
+                    worker: Some(worker.name.to_owned()),
+                    state: None,
+                    limit: 10,
+                    offset: 0,
+                })
+                .await
+                .unwrap();
+            assert_eq!(queued.len(), 1, "{backend:?} {}", worker.name);
+        }
+    }
+}
+
+#[tokio::test]
+async fn movie_sweep_skips_a_movie_waiting_on_its_grab_delay_recheck() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(200, torznab_xml(&[]))
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        let waiting = Uuid::new_v4();
+        insert_media_item(env.db.db(), waiting, "movie", "Waiting Movie", true).await;
+        insert_media_item(env.db.db(), Uuid::new_v4(), "movie", "Ready Movie", true).await;
+        let handle = Arc::new(mydia_jobs::Jobs::new(
+            env.db.db().clone(),
+            env.clock.clone(),
+        ));
+        handle
+            .insert(
+                MOVIE_SEARCH
+                    .new_job(json!({"mode": "specific", "media_item_id": waiting, "recheck": true}))
+                    .schedule_in(3600),
+            )
+            .await
+            .unwrap();
+        let state = build_state(&env, |services| {
+            services.insert(handle.clone()).unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == MOVIE_SEARCH.name)
+            .unwrap();
+        assert_eq!(
+            worker
+                .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        let queries = searched(&server);
+        assert_eq!(queries.len(), 1, "{queries:?}");
+        assert!(queries[0].starts_with("Ready Movie"), "{queries:?}");
+    }
 }
 
 #[tokio::test]
