@@ -657,6 +657,7 @@ jobs:
       - name: Create release archives
         env:
           APPIMAGE_RESULT: ${{ needs.player-appimage.result }}
+          WINDOWS_RESULT: ${{ needs.player-windows.result }}
         run: |
           cd artifacts
           [ -d "mydia-player-android-apk" ] && \
@@ -665,7 +666,7 @@ jobs:
           [ -d "mydia-player-macos-dmg" ] && \
             mv "mydia-player-macos-dmg/Mydia Player.dmg" mydia-player-macos-v${{ needs.prepare.outputs.version }}.dmg || true
 
-          [ -d "mydia-player-windows-installer" ] && \
+          [ "$WINDOWS_RESULT" = success ] && [ -d "mydia-player-windows-installer" ] && \
             mv mydia-player-windows-installer/mydia-player-windows-v${{ needs.prepare.outputs.version }}.exe . || true
 
           [ -d "mydia-player-linux-bundle" ] && \
