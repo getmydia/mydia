@@ -4,6 +4,8 @@ import { registerEventInvalidations } from "../../app/events";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { listMediaServers, type PluginSetupStep, pluginsKeys } from "../plugins/api";
+import { PluginSetupModal } from "../plugins/PluginSetupModal";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero, type HeroName } from "../small_admin/Hero";
 import {
@@ -26,6 +28,7 @@ import {
   testConfig,
 } from "./api";
 import { LinksModal } from "./LinksModal";
+import { PlexDeprecationBanner, PluginServersSection } from "./PluginServers";
 import {
   healthOf,
   healthStatusClass,
@@ -61,7 +64,8 @@ function healthIcon(status: string): HeroName {
 type Dialog =
   | { kind: "create" }
   | { kind: "edit"; server: MediaServerConfigView }
-  | { kind: "links"; server: MediaServerConfigView };
+  | { kind: "links"; server: MediaServerConfigView }
+  | { kind: "setup"; slug: string; instanceId: string | null; step: PluginSetupStep };
 
 function messageFor(err: unknown, fallback: string): string {
   return err instanceof ApiFailure && err.message ? err.message : fallback;
@@ -84,6 +88,10 @@ export function MediaServersPage() {
   const runs = useQuery({
     queryKey: mediaServersKeys.runs,
     queryFn: listAllSyncRuns,
+  });
+  const plugins = useQuery({
+    queryKey: pluginsKeys.mediaServers,
+    queryFn: listMediaServers,
   });
 
   useEffect(() => {
@@ -148,6 +156,7 @@ export function MediaServersPage() {
   });
 
   const serverList = configs.data ?? [];
+  const pluginInstances = plugins.data?.instances ?? [];
   const display = useTimeDisplay();
   const envReason = useEnvReadOnlyReason();
   const linkQueries = useQueries({
@@ -169,7 +178,7 @@ export function MediaServersPage() {
   return (
     <AdminPage
       page="media_servers"
-      count={serverList.length}
+      count={serverList.length + pluginInstances.length}
       actions={
         <div id="add-server-menu" className="dropdown dropdown-end w-full sm:w-auto">
           {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
@@ -181,6 +190,25 @@ export function MediaServersPage() {
             tabIndex={0}
             className="dropdown-content menu bg-base-100 rounded-box z-10 w-56 p-2 shadow border border-base-300"
           >
+            {plugins.data?.plugins.map((plugin) => (
+              <li key={plugin.slug}>
+                <button
+                  id={`add-server-plugin-${plugin.slug}`}
+                  type="button"
+                  onClick={() => {
+                    (document.activeElement as HTMLElement | null)?.blur();
+                    setDialog({
+                      kind: "setup",
+                      slug: plugin.slug,
+                      instanceId: null,
+                      step: "start",
+                    });
+                  }}
+                >
+                  {plugin.name}
+                </button>
+              </li>
+            ))}
             <li>
               <button
                 id="new-media-server"
@@ -198,18 +226,20 @@ export function MediaServersPage() {
       }
     >
       <FlashBanner flash={flash} />
+      <PlexDeprecationBanner names={plugins.data?.legacy_declarations ?? []} />
 
-      {configs.isPending && (
+      {(configs.isPending || plugins.isPending) && (
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
         <span className="loading loading-spinner" aria-label={t("Loading...")} />
       )}
-      {configs.isError && (
+      {(configs.isError || plugins.isError) && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
 
-      {configs.isSuccess && (
+      {/* The empty state waits for the plugins: with a plugin server there is none. */}
+      {configs.isSuccess && (serverList.length > 0 || plugins.data?.instances.length === 0) && (
         <AdminList
           id="media-servers"
           items={serverList}
@@ -389,6 +419,35 @@ export function MediaServersPage() {
         />
       )}
 
+      {pluginInstances.length > 0 && (
+        <PluginServersSection
+          instances={pluginInstances}
+          onFlash={setFlash}
+          onSetup={(instance, step) =>
+            setDialog({
+              kind: "setup",
+              slug: instance.plugin_slug,
+              instanceId: instance.id,
+              step,
+            })
+          }
+        />
+      )}
+
+      {dialog?.kind === "setup" && (
+        <PluginSetupModal
+          slug={dialog.slug}
+          instanceId={dialog.instanceId}
+          step={dialog.step}
+          onClose={(status) => {
+            setDialog(null);
+            if (status === "done") {
+              setFlash({ kind: "info", text: t("Server saved") });
+            }
+            void queryClient.invalidateQueries({ queryKey: pluginsKeys.mediaServers });
+          }}
+        />
+      )}
       {dialog?.kind === "create" && (
         <ServerFormModal
           server={null}

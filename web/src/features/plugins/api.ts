@@ -21,6 +21,13 @@ export type PluginShelfFailures = components["schemas"]["PluginShelfFailures"];
 export type PluginMessage = components["schemas"]["PluginMessage"];
 export type PluginInstallInput = components["schemas"]["PluginInstallInput"];
 export type PluginSideloadInput = components["schemas"]["PluginSideloadInput"];
+export type PluginMediaServers = components["schemas"]["PluginMediaServers"];
+export type PluginMediaServer = components["schemas"]["PluginMediaServer"];
+export type PluginEndpoint = components["schemas"]["PluginEndpoint"];
+export type PluginSetupSession = components["schemas"]["PluginSetupSession"];
+export type PluginSetupScreen = components["schemas"]["PluginSetupScreen"];
+export type PluginSetupField = components["schemas"]["PluginSetupField"];
+export type PluginSetupStep = components["schemas"]["SetupEntryStep"];
 export type PluginSettingsInput = components["schemas"]["PluginSettingsInput"];
 export type PluginCeilingsInput = components["schemas"]["PluginCeilingsInput"];
 export type PluginSourceInput = components["schemas"]["PluginSourceInput"];
@@ -81,6 +88,7 @@ export const pluginsKeys = {
   connectable: ["plugins", "connectable"] as const,
   grants: ["plugins", "grants"] as const,
   accountLinks: ["plugins", "account-links"] as const,
+  mediaServers: ["plugins", "media-servers"] as const,
   pages: ["plugins", "pages"] as const,
   pageSession: (slug: string) => ["plugins", "page-session", slug] as const,
 };
@@ -314,6 +322,78 @@ export function revokeGrant(id: string) {
 
 export function listAccountLinks() {
   return unwrap(api.GET(`${BASE}/account-links`));
+}
+
+export function listMediaServers() {
+  return unwrap(api.GET(`${BASE}/media-servers`));
+}
+
+/** Runs the plugin's schedule for one instance; answers once it has started. */
+export function syncInstance(slug: string, id: string) {
+  return unwrap(api.POST(`${BASE}/{slug}/instances/{id}/sync`, { params: { path: { slug, id } } }));
+}
+
+export function checkInstance(slug: string, id: string) {
+  return unwrap(
+    api.POST(`${BASE}/{slug}/instances/{id}/health`, { params: { path: { slug, id } } }),
+  );
+}
+
+export function setInstanceEnabled(slug: string, id: string, enabled: boolean) {
+  return unwrap(
+    api.PATCH(`${BASE}/{slug}/instances/{id}`, {
+      params: { path: { slug, id } },
+      body: { enabled },
+    }),
+  );
+}
+
+export function deleteInstance(slug: string, id: string) {
+  return unwrap(api.DELETE(`${BASE}/{slug}/instances/{id}`, { params: { path: { slug, id } } }));
+}
+
+export function removeInstanceEndpoint(slug: string, id: string, endpoint: PluginEndpoint) {
+  const { scheme, host, port } = endpoint;
+  return unwrap(
+    api.DELETE(`${BASE}/{slug}/instances/{id}/endpoints`, {
+      params: { path: { slug, id }, query: { scheme, host, port } },
+    }),
+  );
+}
+
+/** Starts a setup walk, on a new instance without `instanceId`. */
+export function startSetup(slug: string, instanceId: string | null, step: PluginSetupStep) {
+  return unwrap(
+    api.POST(`${BASE}/{slug}/setup/start`, {
+      params: { path: { slug } },
+      body: { instance_id: instanceId, step },
+    }),
+  );
+}
+
+export function advanceSetup(session: PluginSetupSession, input: Record<string, unknown>) {
+  return unwrap(
+    api.POST(`${BASE}/{slug}/setup/{session_id}/advance`, {
+      params: { path: { slug: session.slug, session_id: session.session_id } },
+      body: input,
+    }),
+  );
+}
+
+export function pollSetup(session: PluginSetupSession) {
+  return unwrap(
+    api.POST(`${BASE}/{slug}/setup/{session_id}/poll`, {
+      params: { path: { slug: session.slug, session_id: session.session_id } },
+    }),
+  );
+}
+
+export function cancelSetup(session: PluginSetupSession) {
+  return unwrap(
+    api.POST(`${BASE}/{slug}/setup/{session_id}/cancel`, {
+      params: { path: { slug: session.slug, session_id: session.session_id } },
+    }),
+  );
 }
 
 export async function pageSession(slug: string): Promise<PageSession> {
