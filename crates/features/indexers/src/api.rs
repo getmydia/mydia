@@ -990,7 +990,7 @@ pub(crate) async fn retry_cardigann_engine(
     State(state): State<AppState>,
     _admin: AdminUser,
 ) -> Json<crate::admin::CardigannEngineStatus> {
-    Json(service(&state).retry_cardigann_engine().await)
+    Json(service(&state).retry_cardigann_engine())
 }
 
 /// Deletes the downloaded engine.

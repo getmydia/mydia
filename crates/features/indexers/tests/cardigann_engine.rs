@@ -11,10 +11,12 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
-use std::io;
+use std::future::poll_fn;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -47,8 +49,8 @@ use mydia_net::gate::AddressPolicy;
 use mydia_settings::Settings;
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::json;
-use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -81,6 +83,9 @@ pub(crate) struct FakeSource {
     pub(crate) cached: Mutex<Option<u64>>,
     /// How often that size was looked up.
     measurements: AtomicUsize,
+    /// While this is set, looking it up waits for the sender to be dropped.
+    pub(crate) finish_measuring: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    cache_changed: watch::Sender<()>,
     /// A deletion waits for this when it is set.
     finish_deleting: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
 }
@@ -96,6 +101,8 @@ impl FakeSource {
             deletions: AtomicUsize::new(0),
             cached: Mutex::default(),
             measurements: AtomicUsize::new(0),
+            finish_measuring: Mutex::default(),
+            cache_changed: watch::Sender::new(()),
             finish_deleting: Mutex::default(),
         };
         (Arc::new(source), sender)
@@ -158,9 +165,16 @@ impl EngineSource for FakeSource {
         }
     }
 
-    fn cache_bytes(&self) -> Option<u64> {
+    fn cache_bytes(&self) -> io::Result<Option<u64>> {
         self.measurements.fetch_add(1, Ordering::SeqCst);
-        *self.cached.lock().unwrap()
+        if let Some(finish) = &*self.finish_measuring.lock().unwrap() {
+            let _ = finish.recv();
+        }
+        Ok(*self.cached.lock().unwrap())
+    }
+
+    fn cache_changes(&self) -> watch::Receiver<()> {
+        self.cache_changed.subscribe()
     }
 
     fn delete_cache(&self) -> io::Result<()> {
@@ -948,22 +962,117 @@ async fn the_cached_size_is_published_when_it_changes() {
         changed().await.transition.unwrap().state,
         TransitionState::Pending
     );
-    *bench.source.cached.lock().unwrap() = Some(28 * MB);
-    bench.steps.send(Step::Delivered).unwrap();
-    // Undone while loading: the file is there already.
-    let mut seen = changed().await;
-    while seen.cache_bytes != Some(28 * MB) {
-        seen = changed().await;
-    }
+    // Undone while the last of the file is written, which nothing stops.
     bench.save("builtin").await;
-    while seen.desired != EngineKind::Builtin {
-        seen = changed().await;
-    }
-    assert_eq!(seen.cache_bytes, Some(28 * MB));
+    assert_eq!(changed().await.desired, EngineKind::Builtin);
+    *bench.source.cached.lock().unwrap() = Some(28 * MB);
+    bench.source.cache_changed.send_replace(());
+    let written = CardigannEngineStatus {
+        cache_bytes: Some(28 * MB),
+        ..idle(EngineKind::Builtin, EngineKind::Builtin)
+    };
+    let seen = tokio::time::timeout(Duration::from_secs(5), changed()).await;
+    assert_eq!(seen.unwrap(), written);
 
     bench.engines.remove_cache().await.unwrap();
     let removed = changed().await;
     assert_eq!(removed, idle(EngineKind::Builtin, EngineKind::Builtin));
+}
+
+/// Dropping the future that started it does not stop work on the disk, so the
+/// source has to say when that is over. With the real source.
+#[tokio::test]
+async fn dropped_steps_still_report_the_cache_they_leave() {
+    async fn changed(changes: &mut watch::Receiver<()>) {
+        let limit = Duration::from_secs(30);
+        let change = tokio::time::timeout(limit, changes.changed());
+        change.await.unwrap().unwrap();
+    }
+    let Some(file) = guest_file() else { return };
+    let root = tempfile::tempdir().unwrap();
+    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let env = test_env(Backend::Sqlite, &vars, "").await;
+    let source = |artifact| {
+        let db = env.db.db().clone();
+        ProwlarrSource::new(Ok(artifact), db, env.config.clone(), env.clock.clone())
+    };
+
+    // Dropped once all of it has arrived, before it has its final name.
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(b"engine").unwrap();
+    let gzip = gzip.finish().unwrap();
+    let server = FakeServer::start(FakeServer::handler(move |_| {
+        (200, Vec::new(), gzip.clone())
+    }))
+    .await;
+    let sha256 = "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8";
+    let small = source(artifact(&server.base, sha256.to_owned()));
+    let mut changes = small.cache_changes();
+    // The end of the answer can still be on its way when the last byte is here,
+    // and a drop at that point does stop the writing. So more than one try.
+    for _ in 0..50 {
+        let arrived = AtomicBool::new(false);
+        let progress = |_, _| arrived.store(true, Ordering::SeqCst);
+        let mut deliver = small.deliver(&progress);
+        poll_fn(|context| {
+            let polled = deliver.as_mut().poll(context);
+            if polled.is_ready() || arrived.load(Ordering::SeqCst) {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+        .await;
+        drop(deliver);
+        changed(&mut changes).await;
+        if small.cache_bytes().unwrap().is_some() {
+            break;
+        }
+    }
+    assert_eq!(small.cache_bytes().unwrap(), Some(6));
+
+    // A dropped load removes that version all the same.
+    let newer = Artifact {
+        file_name: "cardigann-newer-linux-x86_64.cwasm".to_owned(),
+        ..artifact(&server.base, sha256_of(&file))
+    };
+    let newer = source(newer);
+    let mut changes = newer.cache_changes();
+    let mut load = newer.load(&file);
+    poll_fn(|context| {
+        assert!(load.as_mut().poll(context).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    drop(load);
+    changed(&mut changes).await;
+    assert_eq!(newer.cache_bytes().unwrap(), None);
+}
+
+/// A removal must stay on offer while nobody can tell how much there is.
+#[tokio::test]
+async fn an_unreadable_cache_keeps_its_last_size() {
+    let root = tempfile::tempdir().unwrap();
+    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let bench = Bench::new(Backend::Sqlite, &vars).await;
+    let bench = bench.with_artifact(artifact("http://127.0.0.1:9", "0".repeat(64)));
+    let dir = root.path().join("cardigann");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("cardigann-old-linux-x86_64.cwasm"), b"12345").unwrap();
+    bench.engines.measure_cache().await;
+    assert_eq!(bench.engines.snapshot().cache_bytes, Some(5));
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    // Not a directory, which even root cannot read as one.
+    std::fs::write(&dir, b"in its place").unwrap();
+    let ((), logs) = capture_logs(bench.engines.measure_cache()).await;
+    assert_eq!(bench.engines.snapshot().cache_bytes, Some(5));
+    assert!(logs.contains("not a directory"), "{logs}");
+    assert!(!logs.contains(root.path().to_str().unwrap()), "{logs}");
+
+    std::fs::remove_file(&dir).unwrap();
+    bench.engines.measure_cache().await;
+    assert_eq!(bench.engines.snapshot().cache_bytes, None);
 }
 
 /// A download that started during the deletion would lose its file.

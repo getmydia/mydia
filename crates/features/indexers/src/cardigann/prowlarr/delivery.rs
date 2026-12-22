@@ -17,7 +17,7 @@ use mydia_net::{BodyStream, Client, NetError};
 use mydia_system::tools::{ToolError, verify_sha256};
 use sha2::{Digest as _, Sha256};
 use tempfile::NamedTempFile;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, spawn_blocking};
 use tokio::time::timeout;
 
@@ -109,6 +109,17 @@ pub struct Delivery {
     dir: PathBuf,
     offline: Option<PathBuf>,
     limits: Limits,
+    changed: watch::Sender<()>,
+}
+
+/// Announces a change of the cache when dropped. Moved into blocking work,
+/// which goes on to its end when the future waiting for it is dropped.
+pub(super) struct AnnounceChange(pub(super) watch::Sender<()>);
+
+impl Drop for AnnounceChange {
+    fn drop(&mut self) {
+        self.0.send_replace(());
+    }
 }
 
 impl Delivery {
@@ -124,7 +135,16 @@ impl Delivery {
             dir,
             offline,
             limits: LIMITS,
+            changed: watch::Sender::new(()),
         }
+    }
+
+    /// Has `changed` told when a download is done writing, whether or not
+    /// anyone still waits for it.
+    #[must_use]
+    pub(super) fn announcing(mut self, changed: watch::Sender<()>) -> Self {
+        self.changed = changed;
+        self
     }
 
     /// A verified file on disk, downloaded only if missing or damaged.
@@ -209,7 +229,11 @@ impl Delivery {
         let artifact = self.artifact.clone();
         let target = target.to_owned();
         let limit = self.limits.file;
-        let writer = spawn_blocking(move || save(part, received, &artifact, &target, limit));
+        let changed = AnnounceChange(self.changed.clone());
+        let writer = spawn_blocking(move || {
+            let _changed = changed;
+            save(part, received, &artifact, &target, limit)
+        });
         let sent = self.forward(body, chunks, progress).await;
         let saved = writer.await.map_err(stopped)?;
         sent.and(saved)
@@ -286,13 +310,16 @@ impl Delivery {
     /// What [`Self::delete_cache`] would free, or `None` when there is nothing
     /// to delete. A download that may still be running does not count. Does
     /// blocking file work.
-    pub fn cache_bytes(&self) -> Option<u64> {
-        let mut files = self.files().ok()?;
+    ///
+    /// Fails when the directory cannot be read, which is not the same as none.
+    pub fn cache_bytes(&self) -> io::Result<Option<u64>> {
+        let mut files = self.files()?;
         files.retain(|(path, metadata)| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             !is_running_download(&name, metadata)
         });
-        (!files.is_empty()).then(|| files.iter().map(|(_, metadata)| metadata.len()).sum())
+        let bytes = files.iter().map(|(_, metadata)| metadata.len()).sum();
+        Ok((!files.is_empty()).then_some(bytes))
     }
 
     /// Deletes every version of the engine, and the directory if that empties

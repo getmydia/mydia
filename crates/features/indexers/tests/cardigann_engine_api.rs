@@ -283,6 +283,33 @@ async fn no_engine_is_fetched_while_cardigann_is_disabled() {
     assert!(!dir.exists());
 }
 
+/// A data directory on a share that went away must not keep anyone from
+/// switching, nor the page with the switch from opening.
+#[tokio::test]
+async fn a_hung_disk_holds_up_no_switch() {
+    let api = Api::new(Backend::Sqlite, &[]).await;
+    *api.bench.source.cached.lock().unwrap() = Some(119);
+    assert_eq!(api.ok("GET", ENGINE).await["cache_bytes"], 119);
+    let (disk, hung) = std::sync::mpsc::channel::<()>();
+    *api.bench.source.finish_measuring.lock().unwrap() = Some(hung);
+    let calls = async {
+        let (_, body) = api.choose("prowlarr").await;
+        assert_eq!(body["transition"]["state"], "pending");
+        assert_eq!(body["cache_bytes"], 119);
+        settle().await;
+        api.bench.step(offline()).await;
+        let body = api.ok("POST", RETRY).await;
+        assert_eq!(body["transition"]["state"], "pending");
+        let (_, body) = api.choose("builtin").await;
+        assert_eq!(body["transition"], Value::Null);
+        api.ok("GET", ENGINE).await
+    };
+    let body = tokio::time::timeout(Duration::from_secs(10), calls).await;
+    // Lets the measurements end, or the test would never.
+    drop(disk);
+    assert_eq!(body.unwrap()["cache_bytes"], 119);
+}
+
 #[tokio::test]
 async fn a_locked_engine_answers_409() {
     let api = Api::new(Backend::Sqlite, &[("CARDIGANN_ENGINE", "builtin")]).await;
@@ -338,6 +365,7 @@ async fn cache_removal_needs_an_idle_builtin() {
     let api = Api::new(Backend::Sqlite, &[]).await;
     let bench = &api.bench;
     *bench.source.cached.lock().unwrap() = Some(28 * MB);
+    assert_eq!(api.ok("GET", ENGINE).await["cache_bytes"], 28 * MB);
     let refused = async || {
         let (status, body) = api.call("DELETE", CACHE, None).await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");

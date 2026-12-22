@@ -673,8 +673,12 @@ impl EngineSource for FakeEngine {
         Ok(Arc::new(self.clone()))
     }
 
-    fn cache_bytes(&self) -> Option<u64> {
-        None
+    fn cache_bytes(&self) -> io::Result<Option<u64>> {
+        Ok(None)
+    }
+
+    fn cache_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        tokio::sync::watch::channel(()).1
     }
 
     fn delete_cache(&self) -> io::Result<()> {

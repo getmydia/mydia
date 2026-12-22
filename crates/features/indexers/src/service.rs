@@ -452,20 +452,18 @@ impl IndexersService {
 
     /// The Cardigann engine picker's status.
     pub async fn cardigann_engine(&self) -> CardigannEngineStatus {
-        self.cardigann.measure_cache().await;
-        self.cardigann.snapshot()
+        self.cardigann.measured_snapshot().await
     }
 
     /// Saves the choice and applies it. The answer already has the transition
-    /// that starts. Choosing the same engine again restarts nothing.
+    /// that starts. Choosing the same engine again restarts nothing. Does not
+    /// wait for the disk: the cached engine's size is the last one measured.
     pub async fn choose_cardigann_engine(
         &self,
         settings: &Settings,
         engine: &str,
         actor: Uuid,
     ) -> Result<CardigannEngineStatus, SettingsError> {
-        // First, so nothing waits between the switch and the answer.
-        self.cardigann.measure_cache().await;
         let key = CARDIGANN_ENGINE.key;
         settings.upsert(key, engine, Some(actor)).await?;
         // The watcher of the configuration does this too, but at some point.
@@ -474,8 +472,7 @@ impl IndexersService {
     }
 
     /// Repeats a failed switch now. Does nothing when none failed.
-    pub async fn retry_cardigann_engine(&self) -> CardigannEngineStatus {
-        self.cardigann.measure_cache().await;
+    pub fn retry_cardigann_engine(&self) -> CardigannEngineStatus {
         self.cardigann.retry_now();
         self.cardigann.snapshot()
     }

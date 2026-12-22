@@ -12,8 +12,10 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_net::Client;
 use mydia_net::gate::AddressPolicy;
+use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 
+use super::delivery::AnnounceChange;
 use super::{Artifact, Delivery, DeliveryError, LoadedEngine, ProwlarrAdapter};
 use crate::cardigann::engine::EngineSource;
 
@@ -28,6 +30,7 @@ pub struct ProwlarrSource {
     config: ConfigHandle,
     clock: Arc<dyn Clock>,
     policy: AddressPolicy,
+    cache_changed: watch::Sender<()>,
 }
 
 impl ProwlarrSource {
@@ -43,6 +46,7 @@ impl ProwlarrSource {
             config,
             clock,
             policy: AddressPolicy::PublicOnly,
+            cache_changed: watch::Sender::new(()),
         }
     }
 
@@ -61,7 +65,8 @@ impl ProwlarrSource {
         let offline = config.env_value(ENGINE_PATH_VAR);
         let offline = offline.filter(|path| !path.is_empty()).map(PathBuf::from);
         let dir = config.data_root().join("cardigann");
-        Ok(Delivery::new(Client::new(&config), artifact, dir, offline))
+        let delivery = Delivery::new(Client::new(&config), artifact, dir, offline);
+        Ok(delivery.announcing(self.cache_changed.clone()))
     }
 }
 
@@ -78,7 +83,9 @@ impl EngineSource for ProwlarrSource {
         let delivery = self.delivery()?;
         let artifact = self.artifact.clone()?;
         let path = path.to_owned();
+        let changed = AnnounceChange(self.cache_changed.clone());
         let guest = spawn_blocking(move || {
+            let _changed = changed;
             let guest = Guest::load(&path, &artifact.sha256);
             if guest.is_ok() {
                 delivery.prune();
@@ -103,8 +110,14 @@ impl EngineSource for ProwlarrSource {
         ))
     }
 
-    fn cache_bytes(&self) -> Option<u64> {
-        self.delivery().ok()?.cache_bytes()
+    fn cache_bytes(&self) -> io::Result<Option<u64>> {
+        // Without a pin for this platform there never was a download.
+        self.delivery()
+            .map_or(Ok(None), |delivery| delivery.cache_bytes())
+    }
+
+    fn cache_changes(&self) -> watch::Receiver<()> {
+        self.cache_changed.subscribe()
     }
 
     fn delete_cache(&self) -> io::Result<()> {

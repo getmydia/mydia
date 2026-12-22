@@ -22,8 +22,9 @@ use mydia_net::{Client, Egress};
 use mydia_settings::ConfigReloaded;
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::task::{AbortHandle, spawn_blocking};
-use tokio::time::{Instant, sleep, timeout_at};
+use tokio::sync::watch;
+use tokio::task::{AbortHandle, JoinHandle, spawn_blocking};
+use tokio::time::{Instant, sleep, timeout, timeout_at};
 use utoipa::ToSchema;
 
 use super::parse_definition;
@@ -57,6 +58,9 @@ const LONGEST_RETRY: Duration = Duration::from_mins(30);
 /// A download reports every chunk. Watchers need no more than four a second.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
+/// How long the status waits for the size of the cached engine.
+const MEASURE_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// Shown for a panic, whose own text is not meant for people.
 const PANICKED: &str = "getting the Cardigann engine ready failed unexpectedly";
 
@@ -75,7 +79,12 @@ pub trait EngineSource: Send + Sync {
 
     /// What [`Self::delete_cache`] would free, without a download that is still
     /// running, or `None` when there is nothing to delete. Blocking.
-    fn cache_bytes(&self) -> Option<u64>;
+    fn cache_bytes(&self) -> io::Result<Option<u64>>;
+
+    /// Changes whenever file work that can change [`Self::cache_bytes`] ends.
+    /// That can be long after the future that started it was dropped, since
+    /// blocking work cannot be cancelled.
+    fn cache_changes(&self) -> watch::Receiver<()>;
 
     /// Blocking.
     fn delete_cache(&self) -> io::Result<()>;
@@ -340,12 +349,19 @@ impl CardigannEngines {
         }
         // Before the setting is read, so no change is missed.
         let mut reloads = self.0.events.subscribe::<ConfigReloaded>();
+        let mut cache_changes = self.0.source.cache_changes();
         self.measure_soon();
         self.reconcile();
         let engines = self.clone();
         let task = tokio::spawn(async move {
-            while !matches!(reloads.recv().await, Err(RecvError::Closed)) {
-                engines.reconcile();
+            loop {
+                tokio::select! {
+                    reload = reloads.recv() => match reload {
+                        Err(RecvError::Closed) => return,
+                        _ => engines.reconcile(),
+                    },
+                    Ok(()) = cache_changes.changed() => drop(engines.measure_soon()),
+                }
             }
         });
         *watcher = Some(task.abort_handle());
@@ -468,7 +484,8 @@ impl CardigannEngines {
     }
 
     /// Looks up the size of the cached engine for [`Self::snapshot`], and
-    /// publishes it when it changed.
+    /// publishes it when it changed. When it cannot be told, the last one
+    /// stays: "none" would take away the way to remove it.
     pub async fn measure_cache(&self) {
         let measurement = {
             let mut state = self.state();
@@ -476,8 +493,15 @@ impl CardigannEngines {
             state.measurements
         };
         let source = self.0.source.clone();
-        let Ok(bytes) = spawn_blocking(move || source.cache_bytes()).await else {
-            return;
+        let bytes = match spawn_blocking(move || source.cache_bytes()).await {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(error)) => {
+                // The kind alone, which cannot name the directory.
+                let kind = error.kind();
+                tracing::warn!(%kind, "Cardigann: could not read the cached engine's size");
+                return;
+            }
+            Err(_) => return,
         };
         let mut state = self.state();
         // One that started later knows better.
@@ -491,11 +515,19 @@ impl CardigannEngines {
         }
     }
 
-    /// [`Self::measure_cache`] in the background, so a slow disk holds up no
-    /// switch, and one that is undone still leaves the right size behind.
-    fn measure_soon(&self) {
+    /// [`Self::measure_cache`] in the background, so a slow disk holds up
+    /// nothing.
+    fn measure_soon(&self) -> JoinHandle<()> {
         let engines = self.clone();
-        tokio::spawn(async move { engines.measure_cache().await });
+        tokio::spawn(async move { engines.measure_cache().await })
+    }
+
+    /// The state with the size of the cached engine as it is now, or as last
+    /// measured when the disk does not answer soon.
+    pub async fn measured_snapshot(&self) -> CardigannEngineStatus {
+        // Goes on after that, and publishes what it finds.
+        let _ = timeout(MEASURE_TIMEOUT, self.measure_soon()).await;
+        self.snapshot()
     }
 
     /// The state now, with the size of the cached engine as last measured.
@@ -656,9 +688,6 @@ impl CardigannEngines {
     async fn run_transition(self, generation: u64) {
         loop {
             let attempt = catch_panic(self.attempt(generation)).await;
-            // Loading removes older versions, and a file that fails its
-            // checksum is removed too.
-            self.measure_soon();
             let failed = match attempt {
                 Ok(Ok(())) => return,
                 Ok(Err(error)) => self.fail(generation, error.to_string(), error.permanent()),
@@ -682,8 +711,6 @@ impl CardigannEngines {
         let published = Mutex::new(None);
         let progress = |bytes, total| self.progress(generation, &published, bytes, total);
         let path = self.0.source.deliver(&progress).await?;
-        // The file stays when the switch is undone while it loads.
-        self.measure_soon();
         if !self.advance(generation, Transition::new(TransitionState::Loading)) {
             return Ok(());
         }
@@ -825,8 +852,12 @@ mod tests {
             std::future::pending().await
         }
 
-        fn cache_bytes(&self) -> Option<u64> {
-            None
+        fn cache_bytes(&self) -> io::Result<Option<u64>> {
+            Ok(None)
+        }
+
+        fn cache_changes(&self) -> watch::Receiver<()> {
+            watch::channel(()).1
         }
 
         fn delete_cache(&self) -> io::Result<()> {

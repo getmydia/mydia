@@ -448,7 +448,7 @@ async fn an_offline_file_is_verified_and_never_deleted() {
         "{error:?}"
     );
     delivery.prune();
-    assert_eq!(delivery.cache_bytes(), None);
+    assert_eq!(delivery.cache_bytes().unwrap(), None);
     delivery.delete_cache().unwrap();
     assert!(offline.exists());
 
@@ -491,23 +491,29 @@ fn deleting_the_cache_leaves_other_files() {
     let root = TempDir::new().unwrap();
     let dir = cache_dir(&root);
     let delivery = delivery("http://127.0.0.1:1/", sha256(b"x"), &dir);
-    assert_eq!(delivery.cache_bytes(), None);
+    assert_eq!(delivery.cache_bytes().unwrap(), None);
     delivery.delete_cache().unwrap();
+
+    // A directory that cannot be read may hold any number of them.
+    std::fs::write(&dir, b"in its place").unwrap();
+    let error = delivery.cache_bytes().unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotADirectory);
+    std::fs::remove_file(&dir).unwrap();
 
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join(FILE_NAME), b"12345").unwrap();
     std::fs::write(dir.join("cardigann-old.wasm"), b"123").unwrap();
     std::fs::write(dir.join("unrelated.txt"), b"1").unwrap();
-    assert_eq!(delivery.cache_bytes(), Some(8));
+    assert_eq!(delivery.cache_bytes().unwrap(), Some(8));
     // Another server may still be downloading this one.
     let part = dir.join("cardigann-new.cwasm.part-aaaaaa");
     std::fs::write(&part, b"1234567").unwrap();
-    assert_eq!(delivery.cache_bytes(), Some(8));
+    assert_eq!(delivery.cache_bytes().unwrap(), Some(8));
     age(&part, Duration::from_hours(2));
-    assert_eq!(delivery.cache_bytes(), Some(15));
+    assert_eq!(delivery.cache_bytes().unwrap(), Some(15));
     delivery.delete_cache().unwrap();
     assert_eq!(names(&dir), ["unrelated.txt"]);
-    assert_eq!(delivery.cache_bytes(), None);
+    assert_eq!(delivery.cache_bytes().unwrap(), None);
 
     std::fs::remove_file(dir.join("unrelated.txt")).unwrap();
     std::fs::write(dir.join(FILE_NAME), b"12345").unwrap();
