@@ -712,7 +712,7 @@ async fn a_challenge_that_cannot_be_solved_is_reported() {
     };
     assert_eq!(
         message,
-        "FlareSolverr: Error: net::ERR_FAILED at https://lantern.test/..."
+        "FlareSolverr: Error: net::ERR_FAILED at [redacted]"
     );
     assert!(host.report().challenged);
 }
@@ -787,6 +787,57 @@ async fn nothing_secret_is_logged() {
         logs.contains("method=\"POST\" host=\"127.0.0.1\" status=200"),
         "{logs}"
     );
-    assert!(logs.contains("Downloading failed (https://lantern.test/..."));
+    assert!(logs.contains("Downloading failed [redacted]"), "{logs}");
     assert!(!logs.contains("ERROR"), "guest lines go out at debug");
+}
+
+#[tokio::test]
+async fn guest_log_lines_lose_every_form_of_a_url() {
+    let host = GuestHost::new(options("lantern-redaction"));
+    let mut wrong = Vec::new();
+    for (message, kept) in [
+        (
+            "Fetching https://h.test/p4sskey?key=p4sskey now",
+            "Fetching [redacted] now",
+        ),
+        // An unescaped @ in the password.
+        ("At https://u:p@p4sskey@h.test/x", "At [redacted]"),
+        ("At HTTPS://h.test?p4sskey", "At [redacted]"),
+        ("At //h.test/p4sskey", "At [redacted]"),
+        (
+            "Magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fh.test%2Fp4sskey%2Fannounce",
+            "Magnet [redacted]",
+        ),
+        (
+            "Tracker https%3A%2F%2Fh.test%2Fp4sskey",
+            "Tracker [redacted]",
+        ),
+        (
+            r#"Reply {"link":"https:\/\/h.test\/p4sskey"} parsed"#,
+            "Reply [redacted] parsed",
+        ),
+        (
+            r"Reply https:\u002F\u002Fh.test\u002Fp4sskey",
+            "Reply [redacted]",
+        ),
+        ("Link /dl.php?passkey=p4sskey", "Link [redacted]"),
+        ("Link dl.php?p4sskey", "Link [redacted]"),
+        ("Link dl/p4sskey", "Link [redacted]"),
+        // A raw space splits the URL in two.
+        (
+            "Search https://h.test/?q=lantern festival&passkey=p4sskey",
+            "Search [redacted] [redacted]",
+        ),
+        ("One  /p4sskey  two", "One  [redacted]  two"),
+        (
+            "Found 12 rows on lantern.test:8080, 3 skipped (no title).",
+            "Found 12 rows on lantern.test:8080, 3 skipped (no title).",
+        ),
+    ] {
+        let ((), logs) = capture_logs(async { host.log(LogLevel::Info, message) }).await;
+        if logs.contains("p4sskey") || !logs.contains(&format!("guest: {kept} definition=")) {
+            wrong.push(logs);
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.concat());
 }

@@ -11,7 +11,7 @@
 //! method, host and status of a request are logged.
 
 use std::io::Read as _;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -29,7 +29,9 @@ use crate::adapters::newznab::retry_after_ms;
 use crate::cardigann::flaresolverr::{self, FlareSolverrFailure, SolveRequest, SolvedResponse};
 
 /// What Prowlarr's own HTTP client allows a request. Slow trackers take 30 to
-/// 50 seconds to answer.
+/// 50 seconds to answer. The limit is per send: a guest request that meets a
+/// challenge sends twice, with a solve between, and only the caller's deadline
+/// bounds the whole.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(100);
 
 /// The largest response body, compressed or not.
@@ -238,7 +240,7 @@ impl GuestHost {
         }
         result.map_err(|failure| {
             // Chrome's errors can quote the URL it was opening.
-            let message = without_url_paths(&failure.message());
+            let message = redacted(&failure.message());
             tracing::warn!(
                 definition = %self.options.definition_id,
                 "FlareSolverr did not solve a Cardigann challenge: {message}"
@@ -332,7 +334,7 @@ impl Host for GuestHost {
             definition = %self.options.definition_id,
             guest_level = ?level,
             "Cardigann guest: {}",
-            without_url_paths(message)
+            redacted(message)
         );
     }
 }
@@ -493,12 +495,18 @@ fn gate_failure(error: GateError) -> HttpError {
     }
 }
 
-/// `text` with every URL cut down to its scheme and host.
-fn without_url_paths(text: &str) -> String {
-    #[allow(clippy::expect_used, reason = "a constant pattern")]
-    static URL: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"(?i)\b(https?://)(?:[^\s/?#@]*@)?([^\s/?#]*)(?:[/?#]\S*)?")
-            .expect("a valid pattern")
-    });
-    URL.replace_all(text, "$1$2/...").into_owned()
+/// `text` without any word that could be part of a URL, whose path and query
+/// carry passkeys. Picking the URLs out instead would miss the escaped,
+/// percent-encoded and relative ones, and one with an `@` in its password.
+fn redacted(text: &str) -> String {
+    text.split_inclusive(char::is_whitespace)
+        .map(|piece| {
+            let word = piece.trim_end();
+            if word.contains(['/', '\\', '?', '=', '%', '&']) {
+                format!("[redacted]{}", &piece[word.len()..])
+            } else {
+                piece.to_owned()
+            }
+        })
+        .collect()
 }
