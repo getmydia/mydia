@@ -33,7 +33,7 @@
 //!
 //! Current Elixir main passes 1,786/2,305 = 77.5% and asserts only a smoke
 //! floor >= 70%. This port pins the exact Elixir pass count (and total), so
-//! any divergence from Elixir — including an accidental extra pass — fails:
+//! any other divergence from Elixir — including an accidental extra pass — fails:
 //! the target is identical results, not 100%. Known failure clusters are
 //! reported below.
 //!
@@ -79,6 +79,9 @@ const SUPPORTED_FIELDS: &[&str] = &[
 ];
 
 const ELIXIR_BASELINE_PASS: usize = 1786;
+/// Cases only this port passes: `series_pack` drops "Complete Series" from the
+/// title ("Series Title Complete Series S01 S04 ...").
+const SERIES_PACK_PASS: usize = 1;
 const ELIXIR_BASELINE_TOTAL: usize = 2305;
 
 #[derive(Debug, Clone)]
@@ -358,11 +361,12 @@ fn sonarr_and_radarr_corpus_pass_rate_meets_elixir_baseline() {
         "Corpus pass rate {:.1}% below 70% smoke-test floor. See cluster breakdown above.",
         rate * 100.0
     );
-    // Identical results to Elixir main: 1,786/2,305 (77.5%). Not 100% — the
-    // 519 known failures are expected to stay failures until Elixir fixes them.
+    // Elixir main passes 1,786/2,305 (77.5%), and `series_pack` adds one. The
+    // other known failures are expected to stay failures.
     assert_eq!(
-        pass_count, ELIXIR_BASELINE_PASS,
-        "Corpus pass count {pass_count}/{total} differs from Elixir's {ELIXIR_BASELINE_PASS}/{ELIXIR_BASELINE_TOTAL}. \
+        pass_count,
+        ELIXIR_BASELINE_PASS + SERIES_PACK_PASS,
+        "Corpus pass count {pass_count}/{total} differs from Elixir's {ELIXIR_BASELINE_PASS}/{ELIXIR_BASELINE_TOTAL} plus {SERIES_PACK_PASS}. \
          See cluster breakdown above."
     );
 }

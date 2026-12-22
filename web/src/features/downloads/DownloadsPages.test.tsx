@@ -551,6 +551,10 @@ test("downloads_external_tab_lists_rescans_and_matches_client_torrents", async (
     target: { value: "Lantern" },
   });
   fireEvent.click(await within(row).findByRole("button", { name: /Lantern Harbor/ }));
+  // Titles a sidebar section keeps out of Movies and TV can be matched too.
+  const searches = calls.filter((c) => c.path.startsWith("/api/v1/library/items?"));
+  expect(searches.length).toBeGreaterThan(0);
+  expect(searches.every((c) => c.path.includes("include_claimed=true"))).toBe(true);
   expect(await screen.findByText("Download matched and import queued")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/downloads/external/torrent-1/adopt")?.body).toEqual({
     media_item_id: REMATCH_MOVIE,

@@ -31,6 +31,8 @@ const BINDING_WIDENED_MAX: usize = 25;
 const SUGGESTION_FLOOR: f64 = 0.3;
 const BINDING_TIEBREAK_WEIGHT: f64 = 0.05;
 const TITLE_COVERAGE_FLOOR: f64 = 0.75;
+const ALTERNATIVE_TITLE_PENALTY: f64 = 0.05;
+const EXACT_ALTERNATIVE_CONFIDENCE: f64 = 0.99;
 
 static ARTICLE_WORD_RE: LazyLock<Regex> = LazyLock::new(|| {
     RegexBuilder::new(r"\b(the|a|an)\b")
@@ -295,7 +297,11 @@ fn calculate_movie_confidence(movie: &MatchCandidate, info: &ParsedFileInfo) -> 
     let (best_title, title_similarity, is_alternative) =
         best.unwrap_or_else(|| (movie.title.clone(), 0.0, false));
 
-    let alt_title_penalty = if is_alternative { -0.05 } else { 0.0 };
+    let alt_title_penalty = if is_alternative {
+        -ALTERNATIVE_TITLE_PENALTY
+    } else {
+        0.0
+    };
     let word_boundary_penalty =
         if word_boundary_substring(Some(best_title.as_str()), info.title.as_deref()) {
             -0.5
@@ -393,8 +399,7 @@ fn find_tv_match_by_title(
             .into_iter()
             .filter(|(_, confidence, _)| *confidence >= threshold)
             .collect();
-    matches.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
-    match matches.first() {
+    match best_show(&mut matches, info) {
         Some((show, confidence, _)) => match find_episode(show, info) {
             Some(episode) => Ok(TorrentMatch {
                 media_item: (*show).clone(),
@@ -408,11 +413,63 @@ fn find_tv_match_by_title(
     }
 }
 
-fn calculate_tv_show_confidence(show: &MatchCandidate, info: &ParsedFileInfo) -> f64 {
+/// The highest-ranked show, the plain confidence deciding what the binding
+/// bonus levels. None when only alternative titles name the release and two
+/// shows share the best one: it does not say which show it is.
+fn best_show<'m, 'c>(
+    matches: &'m mut [(&'c MatchCandidate, f64, f64)],
+    info: &ParsedFileInfo,
+) -> Option<&'m (&'c MatchCandidate, f64, f64)> {
+    let rank = |a: &(&MatchCandidate, f64, f64), b: &(&MatchCandidate, f64, f64)| {
+        b.2.partial_cmp(&a.2)
+            .unwrap_or(Ordering::Equal)
+            .then(b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal))
+    };
+    matches.sort_by(rank);
+    let best = matches.first()?;
+    let shared = matches
+        .get(1)
+        .is_some_and(|next| rank(best, next) == Ordering::Equal);
+    if shared && own_title_similarity(best.0, info) < best.1 {
+        tracing::info!(
+            title = ?info.title,
+            "Several shows share this alternative title; not matching"
+        );
+        return None;
+    }
+    Some(best)
+}
+
+fn own_title_similarity(show: &MatchCandidate, info: &ParsedFileInfo) -> f64 {
     string_similarity(
         &normalize_string(&show.title),
         &normalize_string_opt(info.title.as_deref()),
     )
+}
+
+/// The best title similarity over the show's titles. An alternative title
+/// that is the release's exactly ranks just under the show's own title; a
+/// merely similar one takes the movies' penalty.
+fn calculate_tv_show_confidence(show: &MatchCandidate, info: &ParsedFileInfo) -> f64 {
+    let release = normalize_string_opt(info.title.as_deref());
+    let own = own_title_similarity(show, info);
+    if release.is_empty() {
+        return own;
+    }
+    get_title_variants(show)
+        .iter()
+        .map(|(title, _)| normalize_string(title))
+        // A title in another script normalizes to nothing, or to a stray
+        // digit or letter.
+        .filter(|title| !title.is_empty())
+        .map(|title| {
+            if title == release {
+                EXACT_ALTERNATIVE_CONFIDENCE
+            } else {
+                string_similarity(&title, &release) - ALTERNATIVE_TITLE_PENALTY
+            }
+        })
+        .fold(own, f64::max)
 }
 
 fn find_episode(show: &MatchCandidate, info: &ParsedFileInfo) -> Option<MatchEpisode> {
@@ -483,8 +540,7 @@ fn find_tv_season_match_by_title(
             .into_iter()
             .filter(|(_, confidence, _)| *confidence >= threshold)
             .collect();
-    matches.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
-    match matches.first() {
+    match best_show(&mut matches, info) {
         Some((show, confidence, _)) => Ok(TorrentMatch {
             media_item: (*show).clone(),
             episode: None,
@@ -500,6 +556,14 @@ fn build_tv_season_match_reason(
     info: &ParsedFileInfo,
     confidence: f64,
 ) -> String {
+    if info.season.is_none() {
+        return format!(
+            "Matched series pack '{}' to '{}' with {}% confidence",
+            info.title.as_deref().unwrap_or(""),
+            show.title,
+            percentage(confidence)
+        );
+    }
     format!(
         "Matched season pack '{}' S{} to '{}' with {}% confidence",
         info.title.as_deref().unwrap_or(""),
@@ -1107,6 +1171,67 @@ mod tests {
         let found = find_match_in(&pool, &info, &opts()).unwrap();
         assert_eq!(found.media_item.id, movie_item.id);
         assert_eq!(found.confidence, 0.98);
+    }
+
+    #[test]
+    fn a_complete_series_matches_a_show_by_its_alternative_title() {
+        let mut harbor = show(Uuid::new_v4(), "Glass Harbor Kai", Vec::new());
+        harbor.alternative_titles = vec!["玻璃港".to_owned(), "Glass Harbor Z Kai".to_owned()];
+        // Closer to the release than the show's own title, but not its name.
+        let near = show(Uuid::new_v4(), "Glass Harbor Z", Vec::new());
+        let film = movie(
+            Uuid::new_v4(),
+            "Glass Harbor Z Kai",
+            Some(2024),
+            None,
+            &[],
+            None,
+        );
+        let pool = CandidatePool {
+            movies: vec![film],
+            tv_shows: vec![near, harbor.clone()],
+        };
+        let info = parse_release("Glass Harbor Z Kai The Complete Series (2009–2015)").unwrap();
+        let options = MatchOptions {
+            confidence_threshold: 0.9,
+            ..opts()
+        };
+        let found = find_match_in(&pool, &info, &options).unwrap();
+        assert_eq!(found.media_item.id, harbor.id);
+        assert!(found.episode.is_none());
+        assert_eq!(found.confidence, EXACT_ALTERNATIVE_CONFIDENCE);
+        assert_eq!(
+            find_top_candidates_in(&pool, &info, 3)[0].media_item_id,
+            harbor.id
+        );
+    }
+
+    #[test]
+    fn a_shows_own_title_outranks_the_same_alternative_title() {
+        let mut alias = show(Uuid::new_v4(), "Harbor Nights", Vec::new());
+        alias.alternative_titles = vec!["Glass Harbor".to_owned()];
+        let own = show(Uuid::new_v4(), "Glass Harbor", Vec::new());
+        let mut pool = CandidatePool {
+            movies: Vec::new(),
+            tv_shows: vec![alias.clone(), own.clone()],
+        };
+        let info = parse_release("Glass.Harbor.S01.1080p.WEB-DL").unwrap();
+        let found = find_match_in(&pool, &info, &opts()).unwrap();
+        assert_eq!(found.media_item.id, own.id);
+
+        // Without it, one show with that alternative title is the match, and
+        // two leave the choice to the user.
+        pool.tv_shows.pop();
+        let found = find_match_in(&pool, &info, &opts()).unwrap();
+        assert_eq!(found.media_item.id, alias.id);
+        let mut other = show(Uuid::new_v4(), "Copper Quay", Vec::new());
+        other.alternative_titles = vec!["Glass Harbor".to_owned()];
+        pool.tv_shows.push(other);
+        assert_eq!(
+            find_match_in(&pool, &info, &opts()).unwrap_err(),
+            MatchError::NoMatchFound
+        );
+        assert_eq!(find_top_candidates_in(&pool, &info, 3).len(), 2);
     }
 
     #[test]

@@ -309,7 +309,9 @@ fn candidate(file: &SourceFile, library_type: &str) -> (Value, bool) {
         "size": file.size,
         "skip_reason": skip_reason,
         "parsed_season": parsed.season,
-        "parsed_episode": parsed.primary_episode(),
+        "parsed_episode": parsed.primary_episode().or_else(|| {
+            mydia_release_parser::series_pack::leading_episode(&file.name)
+        }),
     });
     (row, probe)
 }
@@ -998,7 +1000,7 @@ async fn import_file(
     args: &ImportArgs,
     refresh_attempted: &mut HashSet<Uuid>,
 ) -> FileImportResult {
-    let parsed = paths::parse_import_file(ctx, &file.name);
+    let mut parsed = paths::parse_import_file(ctx, &file.name);
     let metadata = topic_map(ctx.download.metadata.as_ref());
     let is_season_pack = metadata.get("season_pack").and_then(Value::as_bool) == Some(true);
     let season_pack_season = metadata
@@ -1009,6 +1011,21 @@ async fn import_file(
         .item
         .as_ref()
         .is_some_and(|item| item.r#type == "tv_show");
+
+    if parsed.season.is_none()
+        && !parsed.episodes.is_empty()
+        && season_pack_season.is_none()
+        && let Some(show) = ctx.item.as_ref().filter(|_| is_tv_show)
+    {
+        parsed.season = match paths::show_only_season(lib, show.id.0).await {
+            Ok(season) => season,
+            Err(error) => {
+                return FileImportResult {
+                    outcome: FileOutcome::Error(ImportError::from_library(error)),
+                };
+            }
+        };
+    }
 
     let resolution = if is_tv_show
         && is_season_pack

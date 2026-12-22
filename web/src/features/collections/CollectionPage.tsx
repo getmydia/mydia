@@ -514,7 +514,9 @@ function AddItemsDialog({
       const kinds = ["movie", "tv_show"] as const;
       const pages = await Promise.all(
         kinds.map((type) =>
-          api.GET("/api/v1/library/items", { params: { query: { type, q, limit: 20 } } }),
+          api.GET("/api/v1/library/items", {
+            params: { query: { type, q, limit: 20, include_claimed: true } },
+          }),
         ),
       );
       const out: Result[] = [];

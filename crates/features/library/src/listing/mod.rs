@@ -76,6 +76,9 @@ pub struct ListingQuery {
     /// listing; when `None`, the `SectionExclusions` hook's claims are
     /// dropped (the built-in `/movies` and `/tv` pages).
     pub section: Option<ItemPredicate>,
+    /// Keep what the viewer's exclusive sections claim: a picker searches the
+    /// whole library, not one of its pages. Access restrictions still apply.
+    pub include_claimed: bool,
     /// Search text; empty means no search.
     pub q: String,
     pub library_path_id: Option<Uuid>,
@@ -96,6 +99,7 @@ impl ListingQuery {
         ListingQuery {
             kind: Some(kind),
             section: None,
+            include_claimed: false,
             q: String::new(),
             library_path_id: None,
             progress: None,
@@ -228,6 +232,7 @@ pub(crate) struct Entry {
     pub rating: f64,
     pub episode_total: Option<i64>,
     pub overview: Option<String>,
+    pub alternative_titles: Vec<String>,
 }
 
 impl Library {
@@ -242,7 +247,7 @@ impl Library {
         q: ListingQuery,
     ) -> Result<ListingPage, LibraryError> {
         let today = p.today(self.clock.now());
-        let claims = if q.section.is_none() {
+        let claims = if q.section.is_none() && !q.include_claimed {
             self.section_claims(p).await?
         } else {
             SectionClaims::default()
@@ -398,6 +403,7 @@ struct Meta {
     content_rating: Option<String>,
     poster_path: Option<String>,
     status: Option<String>,
+    alternative_titles: Vec<String>,
 }
 
 impl Meta {
@@ -416,6 +422,17 @@ impl Meta {
             content_rating: string("content_rating"),
             poster_path: string("poster_path"),
             status: string("status"),
+            alternative_titles: map
+                .get("alternative_titles")
+                .and_then(Value::as_array)
+                .map(|titles| {
+                    titles
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 }
@@ -485,6 +502,7 @@ fn to_entry(
         rating: meta.vote_average.unwrap_or(0.0),
         episode_total,
         overview: meta.overview,
+        alternative_titles: meta.alternative_titles,
     }
 }
 
@@ -545,7 +563,7 @@ fn filter_quality(entries: Vec<Entry>, quality: Option<Quality>) -> Vec<Entry> {
         .collect()
 }
 
-/// Splits rows into title matches (title, original title or year) and
+/// Splits rows into title matches (any of its titles, or the year) and
 /// overview-only matches, dropping the rest. Case-insensitive substring
 /// match. An empty query matches everything as titles.
 fn search(entries: Vec<Entry>, query: &str) -> (Vec<Entry>, Vec<Entry>) {
@@ -561,6 +579,7 @@ fn search(entries: Vec<Entry>, query: &str) -> (Vec<Entry>, Vec<Entry>) {
         if contains(Some(&e.row.title))
             || contains(e.row.original_title.as_deref())
             || contains(year.as_deref())
+            || e.alternative_titles.iter().any(|t| contains(Some(t)))
         {
             title.push(e);
         } else if contains(e.overview.as_deref()) {
