@@ -2,7 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
-import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
+import {
+  AdminList,
+  AdminModal,
+  AdminModalActions,
+  AdminRow,
+  EnvLockBadge,
+  RowAction,
+  RowActions,
+} from "./AdminList";
 import { AdminPage } from "./AdminPage";
 import {
   type ClientConfigInput,
@@ -14,13 +22,21 @@ import {
   createClient,
   deleteClient,
   downloadsKeys,
+  type HealthResult,
   testClient,
+  testClientInput,
   updateClient,
 } from "./api";
 import { BuiltInPanel } from "./BuiltInPanel";
-import type { Translate } from "./format";
-import { healthBadgeClass, healthDetails, healthLabel } from "./format";
+import {
+  formatDuration,
+  healthBadgeClass,
+  healthDetails,
+  healthLabel,
+  type Translate,
+} from "./format";
 import { HeroIcon } from "./heroIcons";
+import { type RemoteFetch, SeedboxSection } from "./SeedboxSection";
 
 const CLIENT_TYPES: { value: ClientType; label: string }[] = [
   { value: "qbittorrent", label: "qBittorrent" },
@@ -41,6 +57,10 @@ const CATEGORY_TYPES: ClientType[] = [
   "nzbget",
 ];
 const PRIORITY_PROFILE_TYPES: ClientType[] = CATEGORY_TYPES;
+/** The clients that can point at a remote host reachable over SFTP. */
+const REMOTE_FETCH_TYPES: ClientType[] = ["qbittorrent", "transmission", "rqbit", "rtorrent"];
+/** `StallDetector.escalation_minutes/1`: give up this many grace periods after flagging. */
+const STALL_ESCALATION = 3;
 const EXTERNAL_TORRENT_TYPES: ClientType[] = ["qbittorrent", "transmission", "rqbit"];
 const DEBRID_PROVIDERS = [
   ["real_debrid", "Real-Debrid"],
@@ -469,6 +489,25 @@ function connectionSuccessMessage(t: Translate, details: Record<string, unknown>
   return t("Connection successful! Connected");
 }
 
+/** The outcome of the form's own Test Connection button. */
+function TestResult({ health, error }: { health: HealthResult | null; error: Error | null }) {
+  const t = useT();
+  const healthy = health?.status === "healthy";
+  return (
+    <div role="status" className={`alert ${healthy ? "alert-success" : "alert-error"}`}>
+      <span>
+        {health && healthy
+          ? connectionSuccessMessage(t, healthDetails(health))
+          : t("Connection failed: %{error}", {
+              error: health
+                ? health.error || healthLabel(t, health)
+                : errorText(error, t("An error occurred")),
+            })}
+      </span>
+    </div>
+  );
+}
+
 function ClientModal({
   clientId,
   onClose,
@@ -522,6 +561,10 @@ function ClientForm({
   const existingSettings = asRecord(existing?.connection_settings);
   const existingCategories = asRecord(existing?.categories);
   const existingProfile = asRecord(existing?.priority_profile);
+  // A client from before per-content-type categories starts from its single
+  // one, which saving then writes for every type.
+  const legacyCategory =
+    Object.keys(existingCategories).length === 0 ? (existing?.category ?? "") : "";
   const initialType = existing?.type ?? "qbittorrent";
 
   const [name, setName] = useState(existing?.name ?? "");
@@ -554,9 +597,9 @@ function ClientForm({
   );
   const [provider, setProvider] = useState(String(existingSettings.provider ?? "real_debrid"));
   const [categories, setCategories] = useState<Record<string, string>>({
-    movie: String(existingCategories.movie ?? ""),
-    tv: String(existingCategories.tv ?? ""),
-    music: String(existingCategories.music ?? ""),
+    movie: String(existingCategories.movie ?? legacyCategory),
+    tv: String(existingCategories.tv ?? legacyCategory),
+    music: String(existingCategories.music ?? legacyCategory),
   });
   const [priorityProfile, setPriorityProfile] = useState<Record<string, string>>({
     verylow: String(existingProfile.verylow ?? ""),
@@ -565,6 +608,9 @@ function ClientForm({
     high: String(existingProfile.high ?? ""),
     veryhigh: String(existingProfile.veryhigh ?? ""),
   });
+  const [remoteFetch, setRemoteFetch] = useState<RemoteFetch>(
+    asRecord(existingSettings.remote_fetch),
+  );
   const [generalError, setGeneralError] = useState<string | null>(null);
 
   const isNetwork = type !== "blackhole" && type !== "debrid";
@@ -572,65 +618,79 @@ function ClientForm({
   const profileCapable = PRIORITY_PROFILE_TYPES.includes(type);
   const externalCapable = EXTERNAL_TORRENT_TYPES.includes(type);
 
+  const remoteFetchCapable = REMOTE_FETCH_TYPES.includes(type);
+
+  const input = (): ClientConfigInput => {
+    const settings: Record<string, unknown> = { ...existingSettings };
+    if (!remoteFetchCapable) {
+      delete settings.remote_fetch;
+    } else if (Object.keys(remoteFetch).length > 0) {
+      // The form shows these defaults, so they are what is saved.
+      settings.remote_fetch = { port: "22", auth_method: "password", ...remoteFetch };
+    }
+    if (type === "blackhole") {
+      settings.watch_folder = watchFolder.trim();
+      settings.completed_folder = completedFolder.trim();
+      settings.use_category_subfolders = useCategorySubfolders;
+    } else if (type === "debrid") {
+      settings.provider = provider;
+    }
+    const cleanedCategories: Record<string, string> = {};
+    for (const [key, value] of Object.entries(categories)) {
+      if (value.trim()) {
+        cleanedCategories[key] = value.trim();
+      }
+    }
+    const cleanedProfile: Record<string, string> = {};
+    for (const [key, value] of Object.entries(priorityProfile)) {
+      if (value.trim()) {
+        cleanedProfile[key] = value.trim();
+      }
+    }
+    const parsedPriority = Number.parseInt(priority, 10);
+    const parsedPort = Number.parseInt(port, 10);
+    const parsedGrace = Number.parseInt(graceMinutes, 10);
+    return {
+      name: name.trim(),
+      type,
+      enabled,
+      priority: Number.isFinite(parsedPriority) ? parsedPriority : 1,
+      ...(isNetwork
+        ? {
+            host: host.trim(),
+            port: Number.isFinite(parsedPort) ? parsedPort : undefined,
+            use_ssl: useSsl,
+            username: username.trim(),
+            url_base: urlBase.trim(),
+            web_ui_url: webUiUrl.trim(),
+            download_directory: downloadDirectory.trim(),
+          }
+        : {}),
+      ...(type === "debrid" ? { download_directory: downloadDirectory.trim() } : {}),
+      ...(password ? { password } : {}),
+      ...(apiKey ? { api_key: apiKey } : {}),
+      categories: categoryCapable ? cleanedCategories : {},
+      ...(categoryCapable ? { category: "" } : {}),
+      priority_profile: profileCapable ? cleanedProfile : {},
+      incomplete_grace_minutes: Number.isFinite(parsedGrace) ? parsedGrace : 60,
+      connection_settings: settings,
+      remove_completed: removeCompleted,
+      external_torrents: externalCapable ? externalTorrents : "auto",
+    };
+  };
+
   const save = useMutation({
-    mutationFn: async () => {
-      const settings: Record<string, unknown> = { ...existingSettings };
-      if (type === "blackhole") {
-        settings.watch_folder = watchFolder.trim();
-        settings.completed_folder = completedFolder.trim();
-        settings.use_category_subfolders = useCategorySubfolders;
-      } else if (type === "debrid") {
-        settings.provider = provider;
-      }
-      const cleanedCategories: Record<string, string> = {};
-      for (const [key, value] of Object.entries(categories)) {
-        if (value.trim()) {
-          cleanedCategories[key] = value.trim();
-        }
-      }
-      const cleanedProfile: Record<string, string> = {};
-      for (const [key, value] of Object.entries(priorityProfile)) {
-        if (value.trim()) {
-          cleanedProfile[key] = value.trim();
-        }
-      }
-      const parsedPriority = Number.parseInt(priority, 10);
-      const parsedPort = Number.parseInt(port, 10);
-      const parsedGrace = Number.parseInt(graceMinutes, 10);
-      const body: ClientConfigInput = {
-        name: name.trim(),
-        type,
-        enabled,
-        priority: Number.isFinite(parsedPriority) ? parsedPriority : 1,
-        ...(isNetwork
-          ? {
-              host: host.trim(),
-              port: Number.isFinite(parsedPort) ? parsedPort : undefined,
-              use_ssl: useSsl,
-              username: username.trim(),
-              url_base: urlBase.trim(),
-              web_ui_url: webUiUrl.trim(),
-              download_directory: downloadDirectory.trim(),
-            }
-          : {}),
-        ...(type === "debrid" ? { download_directory: downloadDirectory.trim() } : {}),
-        ...(password ? { password } : {}),
-        ...(apiKey ? { api_key: apiKey } : {}),
-        categories: categoryCapable ? cleanedCategories : {},
-        ...(categoryCapable ? { category: "" } : {}),
-        priority_profile: profileCapable ? cleanedProfile : {},
-        incomplete_grace_minutes: Number.isFinite(parsedGrace) ? parsedGrace : 60,
-        connection_settings: settings,
-        remove_completed: removeCompleted,
-        external_torrents: externalCapable ? externalTorrents : "auto",
-      };
-      return existing ? updateClient(existing.id, body) : createClient(body);
-    },
+    mutationFn: async () => (existing ? updateClient(existing.id, input()) : createClient(input())),
     onSuccess: onSaved,
     onError: (e) => {
       setGeneralError(errorText(e, t("Failed to save download client")));
     },
   });
+
+  const test = useMutation({
+    mutationFn: () => testClientInput(existing?.id ?? null, input()),
+  });
+  const grace = Number.parseInt(graceMinutes, 10) > 0 ? Number.parseInt(graceMinutes, 10) : 60;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -695,7 +755,10 @@ function ClientForm({
     </div>
   );
 
-  const placeholders = type === "qbittorrent" ? {} : (PRIORITY_PLACEHOLDERS[type] ?? {});
+  const placeholders =
+    type === "qbittorrent"
+      ? Object.fromEntries(PRIORITY_TIERS.map(([key]) => [key, t("(unset)")]))
+      : (PRIORITY_PLACEHOLDERS[type] ?? {});
 
   return (
     <AdminModal
@@ -703,6 +766,18 @@ function ClientForm({
       icon={existing ? "pencil-square" : "plus-circle"}
       title={existing ? t("Edit Download Client") : t("Add Download Client")}
       subtitle={existing ? t("Update client settings") : t("Configure a new download client")}
+      headerAside={
+        <label className="flex cursor-pointer items-center gap-2">
+          <span className="text-sm">{t("Enabled")}</span>
+          <input
+            id="download-client-enabled"
+            type="checkbox"
+            className="toggle toggle-success toggle-sm"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+        </label>
+      }
       onClose={onClose}
     >
       {generalError && (
@@ -744,22 +819,13 @@ function ClientForm({
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2">
-          <input
-            id="download-client-enabled"
-            type="checkbox"
-            className="toggle toggle-success toggle-sm"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />
-          <span className="label-text">{t("Enabled")}</span>
-        </label>
-
         <div className="divider my-1" />
 
         {isNetwork && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-base-content/80">{t("Connection")}</h4>
+            <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="server" className="w-4 h-4" /> {t("Connection")}
+            </h4>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {field("download-client-host", t("Host"), host, setHost, {
                 placeholder: "localhost",
@@ -832,7 +898,9 @@ function ClientForm({
 
         {type === "blackhole" && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-base-content/80">{t("Folder Settings")}</h4>
+            <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="folder" className="w-4 h-4" /> {t("Folder Settings")}
+            </h4>
             <p className="text-xs text-base-content/60">
               {t("Blackhole writes .torrent files to a watch folder for external processing.")}
             </p>
@@ -874,7 +942,9 @@ function ClientForm({
 
         {type === "debrid" && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-base-content/80">{t("Debrid Service")}</h4>
+            <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="cloud" className="w-4 h-4" /> {t("Debrid Service")}
+            </h4>
             <p className="alert alert-info text-sm">
               {t(
                 "Releases are submitted to your chosen provider and downloaded on their infrastructure. Your IP never participates in the swarm.",
@@ -922,18 +992,20 @@ function ClientForm({
 
         {categoryCapable && (
           <div className="space-y-2" id="download-client-categories">
-            <h4 className="text-sm font-medium text-base-content/80">{t("Categories")}</h4>
-            {existing?.category &&
-              !existingCategories.movie &&
-              !existingCategories.tv &&
-              !existingCategories.music && (
-                <div className="alert alert-warning text-sm py-2">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="tag" className="w-4 h-4" /> {t("Categories")}
+            </h4>
+            {legacyCategory !== "" && (
+              <div className="alert alert-warning text-sm py-2">
+                <HeroIcon name="information-circle" className="w-4 h-4" />
+                <span>
                   {t(
                     "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below.",
-                    { category: existing.category },
+                    { category: legacyCategory },
                   )}
-                </div>
-              )}
+                </span>
+              </div>
+            )}
             <p className="text-xs text-base-content/50">
               {t("Optional. Routes downloads to the right client-side category by content type.")}
             </p>
@@ -963,11 +1035,16 @@ function ClientForm({
 
         {externalCapable && (
           <div className="space-y-2" id="download-client-external-torrents-section">
-            <label
-              htmlFor="download-client-external-torrents"
-              className="text-sm font-medium text-base-content/80"
-            >
-              {t("External torrents")}
+            <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="inbox-stack" className="w-4 h-4" /> {t("External torrents")}
+            </h4>
+            <p className="text-xs text-base-content/50">
+              {t(
+                "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, External, where you can match it by hand.",
+              )}
+            </p>
+            <label htmlFor="download-client-external-torrents" className="label-text mb-1 block">
+              {t("Mode")}
             </label>
             <select
               id="download-client-external-torrents"
@@ -980,11 +1057,30 @@ function ClientForm({
               {type !== "rqbit" && <option value="category_only">{t("Only my category")}</option>}
               <option value="ignore">{t("Ignore")}</option>
             </select>
-            <p className="text-xs text-base-content/60">
-              {t(
-                "Ignore never imports from this client. Use this for a client you manage yourself.",
+            <ul className="list-inside list-disc space-y-1 text-xs text-base-content/50">
+              <li>
+                {t(
+                  "Automatic uses your category when you have one set, and adopts any library match otherwise.",
+                )}
+              </li>
+              <li>
+                {t(
+                  "Adopt any match imports every torrent here that matches something in your library.",
+                )}
+              </li>
+              {type !== "rqbit" && (
+                <li>
+                  {t(
+                    "Only my category imports only torrents tagged with this client's configured category.",
+                  )}
+                </li>
               )}
-            </p>
+              <li>
+                {t(
+                  "Ignore never imports from this client. Use this for a client you manage yourself.",
+                )}
+              </li>
+            </ul>
           </div>
         )}
 
@@ -1000,6 +1096,16 @@ function ClientForm({
             value={graceMinutes}
             onChange={(e) => setGraceMinutes(e.target.value)}
           />
+          <p className="mt-1 text-xs text-base-content/50">
+            {t(
+              "Flagged as stalled after %{grace} without progress. If it still hasn't moved %{escalation} later (%{total} total), Mydia removes it and searches for a different release.",
+              {
+                grace: formatDuration(t, grace * 60),
+                escalation: formatDuration(t, grace * STALL_ESCALATION * 60),
+                total: formatDuration(t, grace * (1 + STALL_ESCALATION) * 60),
+              },
+            )}
+          </p>
         </div>
 
         {profileCapable && (
@@ -1007,8 +1113,12 @@ function ClientForm({
             className="collapse collapse-arrow bg-base-200"
             id="download-client-priority-profile"
           >
-            <summary className="collapse-title text-sm font-medium">
-              {t("Advanced: Priority profile")}
+            <summary className="collapse-title flex flex-wrap items-center gap-2 text-sm font-medium">
+              <HeroIcon name="bolt" className="w-4 h-4 text-base-content/60" />
+              <span>{t("Advanced: Priority profile")}</span>
+              <span className="text-xs text-base-content/50">
+                {t("(overrides the per-tier value sent to the client)")}
+              </span>
             </summary>
             <div className="collapse-content space-y-2">
               <p className="text-xs text-base-content/50">
@@ -1041,7 +1151,24 @@ function ClientForm({
           </details>
         )}
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-base-200 px-4 py-3">
+        {remoteFetchCapable && <SeedboxSection value={remoteFetch} onChange={setRemoteFetch} />}
+
+        <div className="divider my-1" />
+        <h4 className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+          <HeroIcon name="cog-6-tooth" className="w-4 h-4" /> {t("Options")}
+        </h4>
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-base-200 px-4 py-3">
+          <span className="flex items-center gap-3">
+            <HeroIcon name="trash" className="w-4 h-4 shrink-0 text-base-content/60" />
+            <span>
+              <span className="block text-sm font-medium">{t("Remove After Import")}</span>
+              <span className="block text-xs text-base-content/50">
+                {t(
+                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. Usenet and similar clients remove immediately.",
+                )}
+              </span>
+            </span>
+          </span>
           <input
             id="download-client-remove-completed"
             type="checkbox"
@@ -1049,24 +1176,36 @@ function ClientForm({
             checked={removeCompleted}
             onChange={(e) => setRemoveCompleted(e.target.checked)}
           />
-          <span className="label-text">
-            {t("Remove After Import")}
-            <span className="block text-xs text-base-content/50">
-              {t(
-                "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. Usenet and similar clients remove immediately.",
-              )}
-            </span>
-          </span>
         </label>
+        {(test.isSuccess || test.isError) && (
+          <TestResult health={test.data ?? null} error={test.error} />
+        )}
 
-        <div className="modal-action">
+        <AdminModalActions>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          <button
+            type="button"
+            className="btn btn-outline btn-secondary gap-2"
+            disabled={test.isPending}
+            onClick={() => test.mutate()}
+          >
+            {test.isPending ? (
+              <>
+                <span className="loading loading-spinner loading-sm" /> {t("Testing...")}
+              </>
+            ) : (
+              <>
+                <HeroIcon name="signal" className="w-4 h-4" /> {t("Test Connection")}
+              </>
+            )}
+          </button>
+          <button type="submit" className="btn btn-primary gap-2" disabled={save.isPending}>
+            <HeroIcon name="check" className="w-4 h-4" />
             {save.isPending ? t("Saving...") : existing ? t("Save Changes") : t("Add Client")}
           </button>
-        </div>
+        </AdminModalActions>
       </form>
     </AdminModal>
   );

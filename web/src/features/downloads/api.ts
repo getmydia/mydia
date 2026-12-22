@@ -440,6 +440,30 @@ export async function testClient(id: string): Promise<HealthResult> {
   return data.data;
 }
 
+/** Tests the values in the client form, saved or not. */
+export async function testClientInput(
+  id: string | null,
+  config: ClientConfigInput,
+): Promise<HealthResult> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/clients/test", {
+    body: { id, config },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not test download client");
+  }
+  return data.data;
+}
+
+/** Opens an SFTP connection with the form's seedbox values; the reason when it fails. */
+export async function testSeedbox(remoteFetch: Record<string, unknown>): Promise<string | null> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/clients/test-seedbox", {
+    body: { remote_fetch: remoteFetch },
+  });
+  check(response.ok, error);
+  return data?.ok ? null : (data?.error ?? "");
+}
+
 export async function refreshClients(): Promise<string> {
   const { data, error, response } = await api.POST("/api/v1/downloads/clients/refresh");
   check(response.ok, error);

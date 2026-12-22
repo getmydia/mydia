@@ -211,6 +211,19 @@ async fn client_routes_legacy_shape_and_gating() {
         assert_eq!(show.status, StatusCode::OK, "{}", show.body);
         assert_eq!(show.body["data"]["name"], "blackhole-main");
         assert_eq!(show.body["data"]["health"]["details"]["version"], "1.0.0");
+        assert_eq!(show.body["data"]["connection_settings"], json!({}));
+        let show = app
+            .call(
+                "GET",
+                &format!("/api/v1/downloads/clients/{id}"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(
+            show.body["data"]["connection_settings"]["watch_folder"],
+            json!(watch.path().to_string_lossy())
+        );
 
         let test = app
             .call(
@@ -864,6 +877,75 @@ async fn built_in_torrent_client_routes() {
 }
 
 /// The client list reports what the Clients page shows without a second request per client.
+/// The client form tests the values it holds, saved or not; for a stored
+/// client it only sends what it shows, and the rest comes from the row.
+#[tokio::test]
+async fn client_form_values_can_be_tested_before_saving() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("bob", Role::User).await;
+        let watch = tempfile::tempdir().unwrap();
+        let completed = tempfile::tempdir().unwrap();
+        let folders = json!({
+            "watch_folder": watch.path().to_string_lossy(),
+            "completed_folder": completed.path().to_string_lossy()
+        });
+        let test = async |body: Value, cookie: &str| {
+            app.call("POST", "/api/v1/downloads/clients/test", Some(body), cookie)
+                .await
+        };
+
+        let unsaved = json!({"config": {"type": "blackhole", "connection_settings": folders}});
+        let ok = test(unsaved.clone(), &admin).await;
+        assert_eq!(ok.status, StatusCode::OK, "{}", ok.body);
+        assert_eq!(ok.body["data"]["status"], "healthy");
+        assert_eq!(test(unsaved, &user).await.status, StatusCode::FORBIDDEN);
+        let list = app
+            .call("GET", "/api/v1/downloads/clients", None, &admin)
+            .await;
+        assert_eq!(list.body["data"], json!([]), "a test stores nothing");
+
+        let broken = json!({"config": {
+            "type": "blackhole",
+            "connection_settings": {"watch_folder": "/nonexistent/a", "completed_folder": "/nonexistent/b"}
+        }});
+        let bad = test(broken, &admin).await;
+        assert_eq!(bad.status, StatusCode::OK, "{}", bad.body);
+        assert_eq!(bad.body["data"]["status"], "unhealthy");
+
+        let created = app
+            .call(
+                "POST",
+                "/api/v1/downloads/clients",
+                Some(json!({"name": "hole", "type": "blackhole", "connection_settings": folders})),
+                &admin,
+            )
+            .await;
+        let id = created.body["data"]["id"].as_str().unwrap();
+        let stored = test(json!({"id": id, "config": {}}), &admin).await;
+        assert_eq!(stored.body["data"]["status"], "healthy", "{}", stored.body);
+        let missing = test(
+            json!({"id": uuid::Uuid::new_v4().to_string(), "config": {}}),
+            &admin,
+        )
+        .await;
+        assert_eq!(missing.status, StatusCode::NOT_FOUND);
+
+        let seedbox = app
+            .call(
+                "POST",
+                "/api/v1/downloads/clients/test-seedbox",
+                Some(json!({"remote_fetch": {"auth_method": "password", "username": "me"}})),
+                &admin,
+            )
+            .await;
+        assert_eq!(seedbox.status, StatusCode::OK, "{}", seedbox.body);
+        assert_eq!(seedbox.body["ok"], false);
+        assert!(seedbox.body["error"].as_str().unwrap().contains("host"));
+    }
+}
+
 #[tokio::test]
 async fn client_summary_reports_page_fields() {
     for backend in backends() {

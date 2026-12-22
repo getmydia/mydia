@@ -1442,3 +1442,64 @@ test("downloads_change_match_is_hidden_unless_rematch_eligible", async () => {
   expect(document.getElementById(`drawer-rematch-${D3}`)).toBeNull();
   expect(within(detail).queryByRole("button", { name: "Change match" })).toBeNull();
 });
+
+test("client_form_keeps_the_legacy_category_tests_and_saves_the_seedbox", async () => {
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/clients": { body: { data: [clientSummary()] } },
+      [`GET /api/v1/downloads/clients/${CLIENT_ID}`]: {
+        body: { data: clientView({ category: "media", categories: {} }) },
+      },
+      "POST /api/v1/downloads/clients/test": {
+        body: {
+          data: { status: "healthy", checked_at: null, details: { version: "5.0" }, error: null },
+        },
+      },
+      "POST /api/v1/downloads/clients/test-seedbox": { body: { ok: false, error: "no route" } },
+      [`PATCH /api/v1/downloads/clients/${CLIENT_ID}`]: { body: { data: clientView() } },
+    }),
+  );
+  renderApp("/admin/clients");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  expect(await screen.findByLabelText("Movies")).toHaveValue("media");
+  const dialog = screen.getByRole("dialog", { name: "Edit Download Client" });
+  expect(within(dialog).getByText(/legacy single category media/)).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Stalled timeout (minutes)"), {
+    target: { value: "30" },
+  });
+  expect(
+    within(dialog).getByText(/Flagged as stalled after 30m without progress/),
+  ).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
+  expect(
+    await within(dialog).findByText("Connection successful! Version: 5.0"),
+  ).toBeInTheDocument();
+
+  fireEvent.click(
+    within(dialog).getByLabelText("Pull completed torrents from this client's host over SFTP"),
+  );
+  fireEvent.change(within(dialog).getByLabelText("SFTP Host"), {
+    target: { value: "box.example" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("SFTP Username"), { target: { value: "me" } });
+  fireEvent.change(within(dialog).getByLabelText("SFTP Password"), { target: { value: "pw" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test SFTP Connection" }));
+  expect(await within(dialog).findByText("SFTP connection failed: no route")).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({
+    categories: { movie: "media", tv: "media", music: "media" },
+    connection_settings: {
+      remote_fetch: {
+        enabled: true,
+        host: "box.example",
+        port: "22",
+        username: "me",
+        auth_method: "password",
+        password: "pw",
+      },
+    },
+  });
+});

@@ -48,6 +48,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{id}/rematch", post(rematch_download))
         .route("/clients", get(list_clients).post(create_client))
         .route("/clients/refresh", post(refresh_clients))
+        .route("/clients/test", post(test_client_input))
+        .route("/clients/test-seedbox", post(test_seedbox))
         .route(
             "/clients/{id}",
             get(show_client)
@@ -105,6 +107,8 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         update_client,
         delete_client,
         test_client,
+        test_client_input,
+        test_seedbox,
         refresh_clients,
         list_downloads,
         activity_summary,
@@ -681,7 +685,7 @@ pub(crate) async fn create_client(
 )]
 pub(crate) async fn show_client(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    CurrentUser(principal): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<ClientResponse>, Response> {
     let downloads = service(&state);
@@ -693,9 +697,14 @@ pub(crate) async fn show_client(
         .check_client_health(&config.id, false)
         .await
         .map_err(client_not_found)?;
-    Ok(Json(ClientResponse {
-        data: ClientView::new(&config, health),
-    }))
+    let mut data = ClientView::new(&config, health);
+    if !principal.is_admin() {
+        // The seedbox password or key lives in there; the edit form needs it,
+        // nobody else does.
+        data.username = None;
+        data.connection_settings = json!({});
+    }
+    Ok(Json(ClientResponse { data }))
 }
 
 /// Updates a download client configuration.
@@ -771,6 +780,75 @@ pub(crate) async fn test_client(
         .await
         .map_err(client_not_found)?;
     Ok(Json(HealthResponse { data: health }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct ClientTestRequest {
+    /// The stored client being edited; its values fill in what `config` omits.
+    pub id: Option<String>,
+    pub config: ClientConfigInput,
+}
+
+/// Tests the values in the client form, saved or not.
+#[utoipa::path(
+    post,
+    path = "/clients/test",
+    operation_id = "downloads_test_client_input",
+    tag = "downloads",
+    request_body = ClientTestRequest,
+    responses(
+        (status = 200, description = "Health result", body = HealthResponse),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Download client not found"),
+        (status = 422, description = "Unknown client type")
+    )
+)]
+pub(crate) async fn test_client_input(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Json(body): Json<ClientTestRequest>,
+) -> Result<Json<HealthResponse>, ApiError> {
+    let health = service(&state)
+        .test_client_input(body.id.as_deref(), &body.config)
+        .await?;
+    Ok(Json(HealthResponse { data: health }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct SeedboxTestRequest {
+    /// `connection_settings.remote_fetch` as the form holds it.
+    pub remote_fetch: serde_json::Value,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct SeedboxTestResponse {
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+/// Opens an SFTP connection with the seedbox values in the client form.
+#[utoipa::path(
+    post,
+    path = "/clients/test-seedbox",
+    operation_id = "downloads_test_seedbox",
+    tag = "downloads",
+    request_body = SeedboxTestRequest,
+    responses(
+        (status = 200, description = "Whether the connection opened", body = SeedboxTestResponse),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn test_seedbox(
+    AtLeast(_): AdminUser,
+    Json(body): Json<SeedboxTestRequest>,
+) -> Json<SeedboxTestResponse> {
+    let error = Downloads::test_seedbox_connection(&body.remote_fetch)
+        .await
+        .err();
+    Json(SeedboxTestResponse {
+        ok: error.is_none(),
+        error,
+    })
 }
 
 /// Forces a refresh of all download client health checks.

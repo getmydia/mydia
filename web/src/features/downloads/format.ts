@@ -85,24 +85,19 @@ export function formatRatio(ratio: number | null | undefined): string {
   return ratio.toFixed(2);
 }
 
+/** `CoreComponents.format_duration/2`: `1h 30m`, `2h`, `45m`, `30s`. */
 export function formatDuration(t: Translate, totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  function unit(count: number, one: string, many: string) {
-    return t.nt(`%{count} ${one}`, `%{count} ${many}`, count, { count });
-  }
-  if (days > 0) {
-    return `${unit(days, "day", "days")} ${unit(hours, "hour", "hours")}`;
-  }
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
   if (hours > 0) {
-    return `${unit(hours, "hour", "hours")} ${unit(minutes, "minute", "minutes")}`;
+    return mins > 0
+      ? t.pt("runtime", "%{hours}h %{mins}m", { hours, mins })
+      : t.pt("runtime", "%{hours}h", { hours });
   }
-  if (minutes > 0) {
-    return unit(minutes, "minute", "minutes");
-  }
-  return unit(seconds, "second", "seconds");
+  return mins > 0
+    ? t.pt("runtime", "%{mins}m", { mins })
+    : t.pt("runtime", "%{secs}s", { secs: seconds });
 }
 
 /** `MydiaWeb.DateTimeFormat.format(dt, :datetime, display)`: `Dec 17, 2026, 4:00 AM`. */

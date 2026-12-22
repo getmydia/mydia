@@ -49,7 +49,7 @@ impl Downloads {
         }
     }
 
-    async fn perform_health_check(&self, config: &ClientConfig) -> HealthResult {
+    pub(crate) async fn perform_health_check(&self, config: &ClientConfig) -> HealthResult {
         let adapter = adapter_for(config.client_type);
         let adapter_config = config.adapter_config();
         match adapter.test_connection(&adapter_config).await {

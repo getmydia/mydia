@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::entities::download_client_configs;
 use crate::error::DownloadsError;
-use crate::model::{ClientConfig, ClientConfigInput, ClientType, valid_web_ui_url};
+use crate::model::{ClientConfig, ClientConfigInput, ClientType, HealthResult, valid_web_ui_url};
 use crate::service::Downloads;
 
 pub const RUNTIME_CLIENT_PREFIX: &str = "runtime::download_client::";
@@ -295,6 +295,38 @@ fn validate_config(config: &ClientConfig) -> Result<(), DownloadsError> {
         }
     }
     Ok(())
+}
+
+/// `%DownloadClientConfig{}`: what a new client starts from.
+fn blank_config() -> ClientConfig {
+    ClientConfig {
+        id: String::new(),
+        name: String::new(),
+        client_type: ClientType::Qbittorrent,
+        enabled: true,
+        priority: 1,
+        host: None,
+        port: None,
+        use_ssl: false,
+        url_base: None,
+        web_ui_url: None,
+        username: None,
+        password: None,
+        api_key: None,
+        category: None,
+        categories: json!({}),
+        priority_profile: json!({}),
+        incomplete_grace_minutes: 60,
+        download_directory: None,
+        connection_settings: json!({}),
+        remove_completed: false,
+        external_torrents: "auto".to_owned(),
+        updated_by_id: None,
+        inserted_at: None,
+        updated_at: None,
+        runtime: false,
+        built_in: None,
+    }
 }
 
 fn apply_input(
@@ -1009,34 +1041,7 @@ impl Downloads {
         &self,
         input: ClientConfigInput,
     ) -> Result<ClientConfig, DownloadsError> {
-        let base = ClientConfig {
-            id: String::new(),
-            name: String::new(),
-            client_type: ClientType::Qbittorrent,
-            enabled: true,
-            priority: 1,
-            host: None,
-            port: None,
-            use_ssl: false,
-            url_base: None,
-            web_ui_url: None,
-            username: None,
-            password: None,
-            api_key: None,
-            category: None,
-            categories: json!({}),
-            priority_profile: json!({}),
-            incomplete_grace_minutes: 60,
-            download_directory: None,
-            connection_settings: json!({}),
-            remove_completed: false,
-            external_torrents: "auto".to_owned(),
-            updated_by_id: None,
-            inserted_at: None,
-            updated_at: None,
-            runtime: false,
-            built_in: None,
-        };
+        let base = blank_config();
         if input.client_type.is_none() {
             return Err(DownloadsError::invalid("type can't be blank"));
         }
@@ -1083,6 +1088,22 @@ impl Downloads {
         };
         let inserted = active.insert(self.db.conn()).await?;
         ClientConfig::try_from(inserted)
+    }
+
+    /// The client form's Test Connection button: probes the values in the
+    /// form, saved or not. With an `id` the stored client fills in what the
+    /// form leaves out, such as a password it does not show.
+    pub async fn test_client_input(
+        &self,
+        id: Option<&str>,
+        input: &ClientConfigInput,
+    ) -> Result<HealthResult, DownloadsError> {
+        let base = match id {
+            Some(id) => self.get_client_config(id).await?,
+            None => blank_config(),
+        };
+        let config = apply_input(base, input)?;
+        Ok(self.perform_health_check(&config).await)
     }
 
     pub async fn update_client_config(
