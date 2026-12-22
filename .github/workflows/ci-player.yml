@@ -37,7 +37,6 @@ on:
   push:
     branches:
       - master
-      - next
     paths:
       - 'player/**'
       - '!player/lib/l10n/app_*.arb'

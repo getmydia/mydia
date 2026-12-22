@@ -10,31 +10,35 @@ here silently replaces the project's front page with this document. It did, from
 46cbdfdb0 until it was noticed. Any new doc in this directory needs a name other
 than `README.md`.
 
-## The `next` branch's workflows
+## The workflows
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `master` calls `ci-docker.yml` and then moves `:master`, `:master-pg` and `:next`. |
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
-| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
+| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `ci-player.yml` | What Nix does not cover for the player. |
 | `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
 
-Production keeps running from `master`: nothing on `next` deploys the relay,
-moves `:latest`, `:beta` or `:master`, or publishes a server release
-(`release.yml` refuses anything but a dry run there).
+The metadata relay in production is still the Elixir one. It deploys from the
+`elixir` branch, which keeps `deploy-relay.yml`, as 0.21.x releases of the Elixir
+server do with that branch's `release.yml`. `relay-release.yml` here takes over at
+the cutover (`docs/relay/cutover.md`).
 
-### From a push to `next` to the `:next` tag
+### From a push to `master` to the `:master` tag
 
 Nothing waits for anything it does not need: lint, the test build, the web job,
-the Nix checks and the image all start at once. Only `Publish :next` waits, for
+the Nix checks and the image all start at once. Only `Publish :master` waits, for
 `Guards`, `Nix / Checks`, `Server`, `Rust / SMB integration` and `Docker`, and
-then points `:next` at the digest `Docker` already published.
+then points `:master` at the digest `Docker` already published.
 
-- **`:next` is verified, `:next-<commit>` is not.** The commit tag appears as soon
+- **`:master` is verified, `:master-<commit>` is not.** The commit tag appears as soon
   as the image is built and smoke-tested, whatever the checks of that commit say
   later. To know whether they passed, look at the commit's `CI` run.
+- **`:master-pg` and `:next` move with it.** `:next` is the same digest. `:master-pg`
+  is that image with `DATABASE_TYPE=postgres` as its default, because the Elixir
+  `-pg` images had the adapter compiled in and needed no variable.
 - **Windows and `Server / release-build` do not hold the image back.** They
   turn the run red through `Test`.
 - **No macOS runner starts on a push or a pull request.** GitHub is short on them.
@@ -46,12 +50,11 @@ then points `:next` at the digest `Docker` already published.
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
 - **A newer push cancels the runs before it, except the oldest that can still
-  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:next`
+  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
   where it is for as long as pushes arrive faster than a run finishes. A run that
   has published, or whose Linux checks failed, is canceled even if
-  Windows is still going. `Publish :next` itself is never canceled (its condition
+  Windows is still going. `Publish :master` itself is never canceled (its condition
   starts with `always()`), and never moves the tag back to an older commit.
-  `master` runs are not canceled.
 - **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
   compile time. Each uploads its own JUnit report, and `parity check` reads them
@@ -59,15 +62,15 @@ then points `:next` at the digest `Docker` already published.
 
 ### The Actions cache budget
 
-The Actions cache is limited to 10 GB for the whole repository, `master`
-included, and evicts the least recently used entries first. Keep large things out
+The Actions cache is limited to 10 GB for the whole repository
+and evicts the least recently used entries first. Keep large things out
 of it:
 
 - The Nix store comes from cache.nixos.org, cache.mydia.dev and devenv's cache.
 - Docker layers are `buildcache*` tags on the GHCR packages (`type=registry`).
 - No workflow caches the Flutter SDK (about 2 GB per platform).
 - The Rust caches (one per compiling server job, Windows included) are
-  written by `next` only, hold third-party crates only, and are saved once per
+  written by `master` only, hold third-party crates only, and are saved once per
   `Cargo.lock`.
 
 Check it with `gh api repos/getmydia/mydia/actions/cache/usage`.

@@ -64,14 +64,6 @@ jobs:
       sha: ${{ steps.get_version.outputs.sha }}
       testflight_notes: ${{ steps.testflight_notes.outputs.notes }}
     steps:
-      # Releases, and every store and updater feed behind them, are cut from
-      # master until next replaces it. A rehearsal from next is fine.
-      - name: Refuse a release from next
-        if: ${{ github.ref == 'refs/heads/next' && !inputs.dry_run }}
-        run: |
-          echo "::error::next publishes the :next image only; dispatch releases from master."
-          exit 1
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -363,8 +355,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          # One image serves both databases; the -pg names stay for the
-          # installs that follow them.
+          # One image serves both databases. The -pg names stay for the installs
+          # that follow them, with DATABASE_TYPE=postgres as their default: the
+          # Elixir -pg images needed no such variable, and an install without it
+          # would start on an empty SQLite database.
           SOURCES="${IMAGE}:${VERSION}-amd64 ${IMAGE}:${VERSION}-arm64"
 
           # The exact version tag is always applied. Floating tags are only
@@ -422,7 +416,12 @@ jobs:
             TAGS="${TAGS} -t ${IMAGE}:${MAJOR_MINOR}${SUFFIX} -t ${IMAGE}:${MAJOR}${SUFFIX} -t ${IMAGE}:latest${SUFFIX}"
           fi
 
-          docker buildx imagetools create ${TAGS} ${SOURCES}
+          if [ "$SUFFIX" = "-pg" ]; then
+            printf 'ARG TARGETARCH\nFROM %s-${TARGETARCH}\nENV DATABASE_TYPE=postgres\n' "${IMAGE}:${VERSION}" |
+              docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push ${TAGS} -
+          else
+            docker buildx imagetools create ${TAGS} ${SOURCES}
+          fi
 
           # Get the merged manifest digest for attestation
           DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}${SUFFIX}" --format '{{.Manifest.Digest}}')

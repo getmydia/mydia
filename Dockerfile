@@ -125,7 +125,7 @@ RUN cargo chef prepare --recipe-path /recipe.json
 FROM rust-toolchain AS server-deps
 COPY --from=server-recipe /root/.cargo/bin/cargo-chef /root/.cargo/bin/cargo-chef
 COPY --from=server-recipe /recipe.json /recipe.json
-# A Cargo profile: `release` for releases, `next` for the branch image.
+# A Cargo profile: `release` for releases, `next` for the `:master` image.
 ARG SERVER_PROFILE=release
 ENV SERVER_PROFILE=${SERVER_PROFILE}
 RUN cargo chef cook --profile "$SERVER_PROFILE" --locked --recipe-path /recipe.json -p mydia-server --bin mydia

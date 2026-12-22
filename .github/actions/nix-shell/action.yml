@@ -6,7 +6,7 @@ inputs:
   cargo-cache:
     description: >-
       'true' to restore the job's compiled dependencies from the Actions cache.
-      `next` saves them, once per Cargo.lock and only the third-party crates;
+      `master` saves them, once per Cargo.lock and only the third-party crates;
       other refs read them. A job that fails or is canceled saves nothing,
       because an entry is never replaced and would stay incomplete. A job that
       does more after compiling sets CACHE_ON_FAILURE=true in $GITHUB_ENV at
@@ -39,4 +39,4 @@ runs:
         key: ${{ hashFiles('devenv.lock') }}
         cmd-format: devenv shell -- {0}
         cache-bin: 'false'
-        save-if: ${{ github.ref == 'refs/heads/next' }}
+        save-if: ${{ github.ref == 'refs/heads/master' }}

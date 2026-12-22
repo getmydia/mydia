@@ -5,10 +5,10 @@ name: Release / Server
 # Windows binary, smoke-tests the exact artifacts and uploads them as workflow
 # artifacts (docs/release.md).
 #
-# Dispatch only while the server lives on the `next` branch: `v*` tags are cut
-# by release.yml from master. The tag path below (version from the tag,
-# `publish`) stays for the day next becomes master; it needs a `push: tags`
-# trigger and must then agree with release.yml on who creates the release.
+# Dispatch only: `v*` tags are cut by release.yml, which does not call this
+# workflow yet. The tag path below (version from the tag, `publish`) needs a
+# `push: tags` trigger and must then agree with release.yml on who creates the
+# release.
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +26,7 @@ env:
 
 jobs:
   # Validates the tag or dispatch input and, for tags, requires the tagged
-  # commit to be an ancestor of origin/main, before any build starts.
+  # commit to be an ancestor of origin/master, before any build starts.
   meta:
     name: Meta
     runs-on: ubuntu-latest
@@ -89,9 +89,9 @@ jobs:
             done
           fi
           if [ "$IS_RELEASE" = "true" ]; then
-            git fetch --no-tags origin main
+            git fetch --no-tags origin master
             if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
-              echo "::error::Tag '$TAG' points at $GITHUB_SHA, which is not an ancestor of origin/main"
+              echo "::error::Tag '$TAG' points at $GITHUB_SHA, which is not an ancestor of origin/master"
               exit 1
             fi
           fi
