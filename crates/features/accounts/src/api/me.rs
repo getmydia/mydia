@@ -2,7 +2,9 @@
 //! `/me/calendar-feed`).
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use mydia_config::ServerConfig;
 use mydia_http::auth::CurrentUser;
@@ -12,7 +14,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
 use super::{Auth, ErrorBody, UserBody, public_origin};
-use crate::ProfileUpdate;
+use crate::{AccountsError, ProfileUpdate};
 
 /// The signed-in user.
 #[utoipa::path(
@@ -66,6 +68,36 @@ pub(crate) async fn update(
             },
         )
         .await?;
+    Ok(Json(UserBody::load(accounts, p.user_id).await?))
+}
+
+/// The raw bytes of an image file.
+#[derive(ToSchema)]
+#[schema(value_type = String, format = Binary)]
+#[expect(dead_code, reason = "documents the request body")]
+pub(crate) struct ImageFile(Vec<u8>);
+
+/// Stores an uploaded image (JPG, PNG, WebP or GIF, at most 5 MB) as the
+/// signed-in user's avatar.
+#[utoipa::path(
+    put,
+    path = "/me/avatar",
+    operation_id = "accounts_upload_avatar",
+    tag = "accounts",
+    request_body(content = ImageFile, content_type = "application/octet-stream", description = "The image file"),
+    responses(
+        (status = 200, description = "The updated user", body = UserBody),
+        (status = 422, description = "Too large, or not an accepted image", body = ErrorBody),
+    )
+)]
+pub(crate) async fn upload_avatar(
+    CurrentUser(p): CurrentUser,
+    Auth(auth): Auth,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Json<UserBody>, ApiError> {
+    let accounts = auth.accounts();
+    let bytes = body.map_err(|_| AccountsError::invalid("", crate::avatar::TOO_LARGE))?;
+    accounts.store_avatar(p.user_id, &bytes).await?;
     Ok(Json(UserBody::load(accounts, p.user_id).await?))
 }
 

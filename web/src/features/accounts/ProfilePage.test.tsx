@@ -1,3 +1,5 @@
+// Vitest cannot send a jsdom File as a request body, so uploads use Node's.
+import { File } from "node:buffer";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { getLocale, setLocale } from "../../i18n";
@@ -502,4 +504,92 @@ test.each([
   stubApi(base());
   renderApp(`/profile?error=${code}`);
   expect(await screen.findByRole("alert")).toHaveTextContent(text);
+});
+
+test("uploads_an_avatar_when_the_profile_is_saved", async () => {
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} }),
+  );
+  const url = "/generated/avatars/avatar-1-2-ab.png";
+  let uploaded = false;
+  const calls = stubApi(
+    base({
+      "PATCH /api/v1/accounts/me": () => ({ body: { ...user(), avatar_url: null } }),
+      "PUT /api/v1/accounts/me/avatar": () => {
+        uploaded = true;
+        return { body: { ...user(), avatar_url: url } };
+      },
+    }),
+  );
+  renderApp("/profile");
+  const picker = await screen.findByLabelText("Avatar Image");
+  const pick = (name: string, bytes: (string | Uint8Array<ArrayBuffer>)[] = ["png bytes"]) =>
+    fireEvent.change(picker, { target: { files: [new File(bytes, name)] } });
+
+  pick("face.svg");
+  expect(
+    screen.getByText("Unacceptable file type. Please upload a JPG, PNG, WebP, or GIF."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+
+  pick("face.png", [new Uint8Array(5_000_001)]);
+  expect(screen.getByText("Image is too large (maximum 5MB)")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel upload" }));
+  expect(screen.queryByText("Image is too large (maximum 5MB)")).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Avatar Image"), {
+    target: { files: [new File(["png bytes"], "face.png")] },
+  });
+  expect(screen.getByText("9 bytes")).toBeInTheDocument();
+  expect(uploaded).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect(await screen.findByText("Profile updated successfully")).toBeInTheDocument();
+  const put = calls.find((c) => c.method === "PUT");
+  expect(put?.body).toBe("png bytes");
+  expect(put?.headers.get("content-type")).toBe("application/octet-stream");
+  expect(screen.getAllByAltText("Avatar")[0]).toHaveAttribute("src", url);
+});
+
+test("offers_imported_themes_after_the_built_in_ones", async () => {
+  const harbor = {
+    id: "custom-harbor",
+    label: "Harbor",
+    scheme: "dark",
+    base: "#112233",
+    css: "color-scheme:dark;--color-base-100:#112233;",
+  };
+  const dark = { ...user().preferences, theme: "dark", dark_theme: "custom-harbor" };
+  const calls = stubApi(
+    base({
+      "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, custom_themes: [harbor] } },
+      "GET /api/v1/accounts/me": { body: { ...user(), preferences: dark } },
+      "PATCH /api/v1/accounts/me/preferences": { body: dark },
+    }),
+  );
+  renderApp("/profile");
+  const option = await screen.findByRole("radio", { name: "Harbor" });
+  expect(option).toBeChecked();
+  expect(option.closest("fieldset")).toHaveAttribute("id", "dark-theme-gallery");
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe("custom-harbor"));
+  expect(document.getElementById("custom-themes-css")?.textContent).toBe(
+    '[data-theme="custom-harbor"]{color-scheme:dark;--color-base-100:#112233;}',
+  );
+  expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute("content", "#112233");
+  fireEvent.click(screen.getByRole("radio", { name: "Dracula" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ dark_theme: "dracula" }),
+  );
+});
+
+test("hides_the_player_setting_when_the_player_is_off", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: true } },
+    }),
+  );
+  renderApp("/profile");
+  await screen.findByLabelText("Display Name");
+  await waitFor(() => expect(document.getElementById("hide-player-toggle")).toBeNull());
 });

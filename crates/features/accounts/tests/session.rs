@@ -293,6 +293,7 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
                 "default_locale": "en",
                 "locales": ["en", "es", "pt_BR", "sr", "cnr"],
                 "instance_time_zone": "Etc/UTC",
+                "custom_themes": [],
             })
         );
         app.create_user("alice", Role::User, "password1").await;

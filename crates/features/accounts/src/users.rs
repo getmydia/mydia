@@ -4,6 +4,7 @@
 //! `Mydia.Accounts.AdminGuard`.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
@@ -55,6 +56,8 @@ pub struct Accounts {
     /// The `PluginUserData` hook, installed once every feature is provided
     /// (`Feature::start`); shared by every clone of this service.
     plugin_user_data: Arc<OnceLock<Arc<dyn PluginUserData>>>,
+    /// The `GeneratedMediaBase` override found in `Services`, for avatars.
+    pub(crate) generated_base: Arc<OnceLock<PathBuf>>,
     /// Pending TOTP enrolments (`two_factor.rs`), shared by every clone.
     pub(crate) pending_totp: crate::two_factor::PendingTotp,
 }
@@ -332,6 +335,7 @@ impl Accounts {
             events,
             issuer: None,
             plugin_user_data: Arc::new(OnceLock::new()),
+            generated_base: Arc::new(OnceLock::new()),
             pending_totp: crate::two_factor::PendingTotp::default(),
         }
     }
@@ -342,6 +346,12 @@ impl Accounts {
         if let Some(hook) = hook {
             let _ = self.plugin_user_data.set(hook);
         }
+    }
+
+    /// Stores avatars under `base` instead of the default. Only the first call
+    /// has an effect.
+    pub(crate) fn set_generated_base(&self, base: &mydia_config::GeneratedMediaBase) {
+        let _ = self.generated_base.set(base.0.clone());
     }
 
     /// The same service with `hook` installed (tests and boot wiring).
@@ -624,7 +634,8 @@ impl Accounts {
     }
 
     /// Updates display name and avatar URL (`User.profile_changeset/2`): the
-    /// avatar URL is trimmed and a blank one clears it.
+    /// avatar URL is trimmed and a blank one clears it. An uploaded avatar's
+    /// file is deleted once nothing points at it.
     pub async fn update_profile(
         &self,
         id: Uuid,
@@ -654,6 +665,7 @@ impl Accounts {
             .one(self.db.conn())
             .await?
             .ok_or(AccountsError::NotFound)?;
+        let previous = user.avatar_url.clone();
         let mut active = user.into_active_model();
         if let Some(name) = display_name {
             active.display_name = Set(name);
@@ -664,7 +676,11 @@ impl Accounts {
         if active.is_changed() {
             active.updated_at = Set(self.now());
         }
-        Ok(to_user(active.update(self.db.conn()).await?))
+        let updated = active.update(self.db.conn()).await?;
+        if updated.avatar_url != previous {
+            self.delete_avatar_file(id, previous.as_deref()).await;
+        }
+        Ok(to_user(updated))
     }
 
     /// Clears TOTP and deletes recovery codes and passkeys

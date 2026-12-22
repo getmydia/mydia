@@ -27,6 +27,13 @@ type Reply = ReplyBody | ((call: Call) => ReplyBody);
  */
 export function stubApi(routes: Record<string, Reply | Reply[]>) {
   const calls: Call[] = [];
+  const parse = (text: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text; // an uploaded file
+    }
+  };
   const used = new Map<string, number>();
   const fetchMock = vi.fn(async (input: Request | string | URL) => {
     const request = input instanceof Request ? input : new Request(String(input));
@@ -35,7 +42,7 @@ export function stubApi(routes: Record<string, Reply | Reply[]>) {
     const call: Call = {
       method: request.method,
       path: url.pathname + url.search,
-      body: text ? JSON.parse(text) : undefined,
+      body: text ? parse(text) : undefined,
       headers: request.headers,
     };
     calls.push(call);
@@ -73,6 +80,7 @@ export const BOOTSTRAP = {
   passkeys_available: false,
   default_locale: "en",
   locales: ["en", "es", "pt_BR", "sr", "cnr"],
+  custom_themes: [],
 };
 
 export function user(role: "guest" | "readonly" | "user" | "admin" = "admin") {

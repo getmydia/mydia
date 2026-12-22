@@ -5,6 +5,10 @@
  * `data-theme-mode`, and `data-radius` unless the radius is `theme`.
  * Ids and fallbacks follow `Mydia.Accounts.Themes`.
  */
+import type { components } from "../api/schema";
+
+export type CustomTheme = components["schemas"]["ThemeChoice"];
+
 const LIGHT: Record<string, string> = {
   "mydia-light": "#f8fafc",
   nord: "#eceff4",
@@ -23,6 +27,12 @@ const DARK: Record<string, string> = {
   mocha: "#1e1e2e",
   "zinc-dark": "#09090b",
 };
+/** The bases of the imported themes, by id (`setCustomThemes`). */
+let customLight: Record<string, string> = {};
+let customDark: Record<string, string> = {};
+const lightBases = () => ({ ...LIGHT, ...customLight });
+const darkBases = () => ({ ...DARK, ...customDark });
+
 const MODES = ["system", "light", "dark"];
 const RADII = ["theme", "sharp", "soft", "round"];
 
@@ -39,12 +49,15 @@ function pick(value: unknown, allowed: readonly string[], fallback: string): str
 
 let media: MediaQueryList | null = null;
 let current: ThemePrefs = {};
+let currentSource: "user" | "default" = "default";
 
 function resolve() {
   const root = document.documentElement;
   const mode = pick(current.theme, MODES, "system");
-  const light = pick(current.light_theme, Object.keys(LIGHT), "mydia-light");
-  const dark = pick(current.dark_theme, Object.keys(DARK), "mydia-dark");
+  const lights = lightBases();
+  const darks = darkBases();
+  const light = pick(current.light_theme, Object.keys(lights), "mydia-light");
+  const dark = pick(current.dark_theme, Object.keys(darks), "mydia-dark");
   const radius = pick(current.radius, RADII, "theme");
   const prefersDark = media?.matches ?? false;
   const slot = mode === "dark" || (mode !== "light" && prefersDark) ? "dark" : "light";
@@ -59,7 +72,20 @@ function resolve() {
     root.dataset.radius = radius;
   }
   // `id` was picked from the keys of the slot's map, so the lookup always hits.
-  root.style.backgroundColor = (slot === "dark" ? DARK[id] : LIGHT[id]) ?? "";
+  const base = (slot === "dark" ? darks[id] : lights[id]) ?? "";
+  root.style.backgroundColor = base;
+  setThemeColor(base);
+}
+
+/** The browser chrome colour follows the active theme (`theme_color_meta/1`). */
+function setThemeColor(color: string) {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.append(meta);
+  }
+  meta.content = color;
 }
 
 const MIRROR = "mydia-theme";
@@ -76,8 +102,8 @@ function readMirror(): ThemePrefs {
       return {};
     }
     if (
-      !(typeof m.light === "string" && m.light in LIGHT) ||
-      !(typeof m.dark === "string" && m.dark in DARK)
+      !(typeof m.light === "string" && m.light in lightBases()) ||
+      !(typeof m.dark === "string" && m.dark in darkBases())
     ) {
       return {};
     }
@@ -89,15 +115,19 @@ function readMirror(): ThemePrefs {
 
 function writeMirror() {
   const root = document.documentElement;
+  const lights = lightBases();
+  const darks = darkBases();
+  const light = pick(current.light_theme, Object.keys(lights), "mydia-light");
+  const dark = pick(current.dark_theme, Object.keys(darks), "mydia-dark");
   try {
     localStorage.setItem(
       MIRROR,
       JSON.stringify({
         mode: root.dataset.themeMode,
-        light: pick(current.light_theme, Object.keys(LIGHT), "mydia-light"),
-        dark: pick(current.dark_theme, Object.keys(DARK), "mydia-dark"),
-        lightBase: LIGHT[pick(current.light_theme, Object.keys(LIGHT), "mydia-light")],
-        darkBase: DARK[pick(current.dark_theme, Object.keys(DARK), "mydia-dark")],
+        light,
+        dark,
+        lightBase: lights[light],
+        darkBase: darks[dark],
         radius: root.dataset.radius ?? "theme",
       }),
     );
@@ -113,6 +143,7 @@ function writeMirror() {
  * `data-theme-source` does.
  */
 export function applyTheme(prefs: ThemePrefs, source: "user" | "default" = "user") {
+  currentSource = source;
   current = source === "user" ? prefs : readMirror();
   if (!media && typeof window !== "undefined" && typeof window.matchMedia === "function") {
     media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -122,4 +153,27 @@ export function applyTheme(prefs: ThemePrefs, source: "user" | "default" = "user
   if (source === "user") {
     writeMirror();
   }
+}
+
+const STYLE_ID = "custom-themes-css";
+
+/**
+ * Registers the instance's imported themes: a stylesheet rule for each, as
+ * `custom_theme_styles/1` puts in Elixir's root layout, and their ids and
+ * bases for the theme choice. The declarations are validated by the server.
+ */
+export function setCustomThemes(themes: readonly CustomTheme[]) {
+  const bases = (scheme: string) =>
+    Object.fromEntries(themes.filter((c) => c.scheme === scheme).map((c) => [c.id, c.base]));
+  customLight = bases("light");
+  customDark = bases("dark");
+  let style = document.getElementById(STYLE_ID);
+  if (!style) {
+    style = document.createElement("style");
+    style.id = STYLE_ID;
+    document.head.append(style);
+  }
+  style.textContent = themes.map((theme) => `[data-theme="${theme.id}"]{${theme.css}}`).join("\n");
+  // A choice that named one of them applied as the default until now.
+  applyTheme(current, currentSource);
 }

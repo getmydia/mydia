@@ -3,6 +3,8 @@ import { useSearch } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
+import { useShellFlags } from "../../app/navData";
+import type { CustomTheme } from "../../app/theme";
 import { useTimePrefs } from "../../app/timeDisplay";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { AddDefaultsCard } from "./AddDefaultsCard";
@@ -275,32 +277,125 @@ const GENERATED_AVATAR = "/generated/avatars/";
 const externalAvatarUrl = (url: string | null | undefined) =>
   url && !url.startsWith(GENERATED_AVATAR) ? url : "";
 
+const AVATAR_TYPES = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+const MAX_AVATAR_BYTES = 5_000_000;
+
+/** Why a picked file cannot be uploaded (`upload_error_to_string/1`), or null. */
+function avatarProblem(t: ReturnType<typeof useT>, file: File): string | null {
+  if (!AVATAR_TYPES.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+    return t("Unacceptable file type. Please upload a JPG, PNG, WebP, or GIF.");
+  }
+  return file.size > MAX_AVATAR_BYTES ? t("Image is too large (maximum 5MB)") : null;
+}
+
+/** The picked image before it is saved, with its problem if it has one. */
+function StagedAvatar({
+  file,
+  problem,
+  onCancel,
+}: {
+  file: File;
+  problem: string | null;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <div className="flex items-center gap-4 p-3 bg-base-200 rounded-lg">
+      <div className="avatar">
+        <div className="w-16 h-16 rounded-full overflow-hidden bg-base-300">
+          {src && <img src={src} alt="" className="w-full h-full object-cover" />}
+        </div>
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate">{file.name}</p>
+        <p className="text-xs text-base-content/60">{t("%{size} bytes", { size: file.size })}</p>
+        {problem && (
+          <div role="alert" className="text-xs text-error mt-1">
+            {problem}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        className="btn btn-ghost btn-xs btn-circle"
+        title={t("Cancel upload")}
+        aria-label={t("Cancel upload")}
+        onClick={onCancel}
+      >
+        <HeroIcon name="x-mark" className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
+
+async function patchProfile(body: { display_name?: string; avatar_url?: string }): Promise<User> {
+  const { data, error } = await api.PATCH("/api/v1/accounts/me", { body });
+  if (error || !data) {
+    throw new ApiFailure(errorMessage(error), error);
+  }
+  return data;
+}
+
+async function uploadAvatar(file: File): Promise<User> {
+  const { data, error } = await api.PUT("/api/v1/accounts/me/avatar", {
+    // The schema types a binary body as a string; the serializer sends the file itself.
+    body: file as unknown as string,
+    bodySerializer: (body) => body,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  if (error || !data) {
+    throw new ApiFailure(errorMessage(error), error);
+  }
+  return data;
+}
+
 function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(me.display_name ?? "");
   const [avatarUrl, setAvatarUrl] = useState(externalAvatarUrl(me.avatar_url));
+  const [staged, setStaged] = useState<File | null>(null);
+  const [picker, setPicker] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const problem = staged && avatarProblem(t, staged);
+  const unstage = () => {
+    setStaged(null);
+    // A new key empties the file input, so the same file can be picked again.
+    setPicker((n) => n + 1);
+  };
+  const saved = (user: User, text: string) => {
+    queryClient.setQueryData(meQuery.queryKey, user);
+    setError(null);
+    unstage();
+    onFlash({ kind: "info", text });
+  };
+  const failed = (e: Error) =>
+    setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
   const update = useMutation({
     mutationFn: async (avatar: string) => {
-      const { data, error } = await api.PATCH("/api/v1/accounts/me", {
-        body: { display_name: displayName.trim(), avatar_url: avatar },
-      });
-      if (error || !data) {
-        throw new ApiFailure(errorMessage(error), error);
-      }
-      return data;
+      const user = await patchProfile({ display_name: displayName.trim(), avatar_url: avatar });
+      // An uploaded image wins over the URL field, and is stored only once the rest is valid.
+      return staged ? uploadAvatar(staged) : user;
     },
-    onSuccess: (user) => {
-      queryClient.setQueryData(meQuery.queryKey, user);
-      setError(null);
-      onFlash({ kind: "info", text: t("Profile updated successfully") });
-    },
-    onError: (e: Error) =>
-      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onSuccess: (user) => saved(user, t("Profile updated successfully")),
+    onError: failed,
+  });
+  const remove = useMutation({
+    mutationFn: () => patchProfile({ avatar_url: "" }),
+    onSuccess: (user) => saved(user, t("Avatar removed")),
+    onError: failed,
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (problem) {
+      return;
+    }
     const typed = avatarUrl.trim();
     // A blank field keeps an uploaded avatar, as Elixir's `validate_profile` does.
     update.mutate(
@@ -325,14 +420,15 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
             <span className="label-text font-medium">{t("Avatar Image")}</span>
           </label>
           <div className="space-y-3">
+            {staged && <StagedAvatar file={staged} problem={problem} onCancel={unstage} />}
             <div className="flex items-center gap-2">
-              {/* SIMPLIFIED(accounts): the API has no avatar upload endpoint (Elixir stores the image
-                  under /generated/avatars/); the picker is shown disabled until one exists. */}
               <input
+                key={picker}
                 type="file"
                 name="avatar"
-                accept=".jpg,.jpeg,.png,.webp,.gif"
-                disabled
+                aria-label={t("Avatar Image")}
+                accept={AVATAR_TYPES.join(",")}
+                onChange={(e) => setStaged(e.target.files?.[0] ?? null)}
                 className="file-input file-input-bordered file-input-primary w-full"
               />
               {me.avatar_url && (
@@ -340,8 +436,8 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
                   type="button"
                   id="remove-avatar-btn"
                   className="btn btn-outline btn-error shrink-0"
-                  disabled={update.isPending}
-                  onClick={() => update.mutate("")}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate()}
                 >
                   <HeroIcon name="trash" className="w-4 h-4" /> {t("Remove Avatar")}
                 </button>
@@ -489,6 +585,7 @@ export function ProfilePage() {
   const t = useT();
   const me = useMe();
   const bootstrap = useBootstrap();
+  const flags = useShellFlags();
   const queryClient = useQueryClient();
   // `?error=<code>` is the OIDC link/unlink routes' flash.
   const { error: errorParam } = useSearch({ strict: false }) as { error?: string };
@@ -533,8 +630,19 @@ export function ProfilePage() {
   };
 
   const mode = str(prefs.theme, "system");
-  const light = str(prefs.light_theme, "mydia-light");
-  const dark = str(prefs.dark_theme, "mydia-dark");
+  const themesOf = (scheme: "light" | "dark") => [
+    ...(scheme === "light" ? LIGHT_THEMES : DARK_THEMES),
+    ...(bootstrap.data?.custom_themes ?? [])
+      .filter((c: CustomTheme) => c.scheme === scheme)
+      .map((c: CustomTheme) => [c.id, c.label] as const),
+  ];
+  const lightThemes = themesOf("light");
+  const darkThemes = themesOf("dark");
+  // A theme an admin deleted falls back to the default, as it does on screen.
+  const chosen = (value: unknown, themes: typeof lightThemes, fallback: string) =>
+    themes.some(([id]) => id === value) ? (value as string) : fallback;
+  const light = chosen(prefs.light_theme, lightThemes, "mydia-light");
+  const dark = chosen(prefs.dark_theme, darkThemes, "mydia-dark");
   const radius = str(prefs.radius, "theme");
   const language = str(prefs.interface_language, "auto");
   const zone = str(prefs.time_zone, "");
@@ -659,7 +767,7 @@ export function ProfilePage() {
                 id="light-theme-gallery"
                 title={t("Light theme")}
                 slot="light"
-                themes={LIGHT_THEMES}
+                themes={lightThemes}
                 selected={light}
                 inUse={mode === "light"}
                 onPick={(id) => save({ light_theme: id }, themeFailure)}
@@ -668,7 +776,7 @@ export function ProfilePage() {
                 id="dark-theme-gallery"
                 title={t("Dark theme")}
                 slot="dark"
-                themes={DARK_THEMES}
+                themes={darkThemes}
                 selected={dark}
                 inUse={mode === "dark"}
                 onPick={(id) => save({ dark_theme: id }, themeFailure)}
@@ -789,37 +897,41 @@ export function ProfilePage() {
               </p>
             </div>
 
-            <div className="divider my-2" />
+            {flags.player_enabled && (
+              <>
+                <div className="divider my-2" />
 
-            <div className="form-control w-full">
-              <span className="label-text font-medium">{t("Player")}</span>
-              <Hint>
-                {t(
-                  "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly.",
-                )}
-              </Hint>
-              <div className="fieldset mb-2">
-                <label>
-                  <span className="label">
-                    <input
-                      type="checkbox"
-                      id="hide-player-toggle"
-                      name="hide_player"
-                      value="true"
-                      className="toggle toggle-primary"
-                      checked={prefs.hide_player === true}
-                      onChange={(e) =>
-                        save(
-                          { hide_player: e.target.checked },
-                          t("Failed to update the player setting"),
-                        )
-                      }
-                    />
-                    {t("Hide the player")}
-                  </span>
-                </label>
-              </div>
-            </div>
+                <div className="form-control w-full">
+                  <span className="label-text font-medium">{t("Player")}</span>
+                  <Hint>
+                    {t(
+                      "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly.",
+                    )}
+                  </Hint>
+                  <div className="fieldset mb-2">
+                    <label>
+                      <span className="label">
+                        <input
+                          type="checkbox"
+                          id="hide-player-toggle"
+                          name="hide_player"
+                          value="true"
+                          className="toggle toggle-primary"
+                          checked={prefs.hide_player === true}
+                          onChange={(e) =>
+                            save(
+                              { hide_player: e.target.checked },
+                              t("Failed to update the player setting"),
+                            )
+                          }
+                        />
+                        {t("Hide the player")}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </>
+            )}
           </Card>
 
           <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />

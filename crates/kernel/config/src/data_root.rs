@@ -27,6 +27,23 @@ pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
     platform_data_root(env)
 }
 
+/// A generated-media base registered in `Services`, which slices use instead of
+/// [`generated_media_base`] (tests point it at a temporary directory).
+#[derive(Debug, Clone)]
+pub struct GeneratedMediaBase(pub PathBuf);
+
+/// The generated-media base (`GeneratedMedia.base_path/0`), holding covers,
+/// sprites, hosted posters and avatars: release builds use Elixir's production
+/// value, `/data/generated`; debug builds Elixir's development default,
+/// `priv/generated`.
+pub fn generated_media_base() -> PathBuf {
+    if cfg!(debug_assertions) {
+        PathBuf::from("priv/generated")
+    } else {
+        PathBuf::from("/data/generated")
+    }
+}
+
 /// Creates the data root directory and any missing parents.
 ///
 /// SQLite opens with `create_if_missing(true)` but cannot create a missing

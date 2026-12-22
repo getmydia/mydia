@@ -48,7 +48,7 @@ sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["fs", "time"] }
 tracing.workspace = true
 utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
@@ -60,6 +60,7 @@ mydia-accounts = { path = ".", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 rcgen.workspace = true
 sea-orm.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

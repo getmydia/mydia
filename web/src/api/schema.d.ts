@@ -206,6 +206,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stores an uploaded image (JPG, PNG, WebP or GIF, at most 5 MB) as the
+         *     signed-in user's avatar.
+         */
+        put: operations["accounts_upload_avatar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/me/calendar-feed": {
         parameters: {
             query?: never;
@@ -442,6 +462,23 @@ export interface paths {
         put?: never;
         /** Imports a daisyUI theme from its `@plugin` CSS block. */
         post: operations["accounts_import_theme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/themes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parses a theme without storing it, for the import dialog's live preview. */
+        post: operations["accounts_preview_theme"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3124,6 +3161,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/duplicates/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The number of eligible groups, without building the whole plan. */
+        get: operations["library_count_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/duplicates/execute": {
         parameters: {
             query?: never;
@@ -4335,6 +4389,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/paths/{id}/rename/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists what renaming the whole library would do. Admin only. */
+        get: operations["library_preview_path_rename"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/paths/{id}/reorganize": {
         parameters: {
             query?: never;
@@ -4352,6 +4423,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/paths/{id}/reorganize/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts what a reorganization would move, touching nothing. Admin only. */
+        get: operations["library_preview_path_reorganize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/paths/{id}/sidecar-cleanup": {
         parameters: {
             query?: never;
@@ -4363,6 +4451,23 @@ export interface paths {
         put?: never;
         /** Enqueues `Mydia.Jobs.SidecarCleanup` for one library path. Admin only. */
         post: operations["library_cleanup_path_sidecars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/paths/{id}/sidecar-cleanup/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the sidecars whose video is gone. Admin only. */
+        get: operations["library_preview_path_sidecars"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7940,6 +8045,11 @@ export interface components {
         };
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
+            /**
+             * @description Imported themes, which any page may have to draw (the login page too:
+             *     it uses the browser's last theme).
+             */
+            custom_themes: components["schemas"]["ThemeChoice"][];
             default_locale: string;
             /**
              * @description The instance time zone from `TZ`, or `Etc/UTC` (always present). The
@@ -8959,6 +9069,10 @@ export interface components {
              */
             suspects: string[];
         };
+        /** @description How many items the plan would offer for pruning. */
+        DuplicatesCount: {
+            count: number;
+        };
         /** @description The current plan. */
         DuplicatesPlan: {
             decisions: components["schemas"]["DuplicateDecision"][];
@@ -9474,6 +9588,11 @@ export interface components {
             /** @description `tmdb:<id>` or `tvdb:<id>`. */
             ref: string;
         };
+        /**
+         * Format: binary
+         * @description The raw bytes of an image file.
+         */
+        ImageFile: string;
         /** @description Number of items matching an effective-status filter. */
         ImportListItemCount: {
             /** Format: int64 */
@@ -11426,9 +11545,26 @@ export interface components {
         LibraryRenameBody: {
             file_ids: string[];
         };
+        LibraryRenameConflict: {
+            current_filename: string;
+            /** Format: uuid */
+            file_id: string;
+            /** @description `target_exists` or `duplicate_target`. */
+            reason: string;
+        };
         /** @description The item's files and the names they would get. */
         LibraryRenameList: {
             files: components["schemas"]["LibraryRenameRow"][];
+        };
+        /** @description What `rename` would do (`BulkRename.preview/1`). */
+        LibraryRenamePreview: {
+            /** @description Files whose name differs from the template, conflicts included. */
+            changed: number;
+            conflicts: components["schemas"]["LibraryRenameConflict"][];
+            /** @description The first files that would be renamed. */
+            sample: components["schemas"]["LibraryRenameSample"][];
+            total: number;
+            unchanged: number;
         };
         /** @description How a rename went. */
         LibraryRenameResult: {
@@ -11447,6 +11583,22 @@ export interface components {
              * @description `null` on a movie.
              */
             season_number?: number | null;
+        };
+        LibraryRenameSample: {
+            current_filename: string;
+            /** Format: uuid */
+            file_id: string;
+            proposed_filename: string;
+        };
+        /**
+         * @description What `reorganize` would do (`FileOrganizer.reorganize_library/2` with
+         *     `dry_run: true`).
+         */
+        LibraryReorganizePreview: {
+            errors: number;
+            moved: number;
+            skipped: number;
+            total: number;
         };
         /** @enum {string} */
         LibraryReviewBand: "all" | "ready" | "needs_attention" | "no_match";
@@ -11586,6 +11738,20 @@ export interface components {
         LibrarySidecarCleanupRequest: {
             /** @description Optional explicit orphan paths; when omitted, scans the library for orphans. */
             paths?: string[] | null;
+        };
+        LibrarySidecarFolder: {
+            /** @description Absolute paths, to send back to `sidecar-cleanup`. */
+            files: string[];
+            path: string;
+        };
+        /** @description The orphaned sidecars of a library (`SidecarCleanup.preview/1`). */
+        LibrarySidecarPreview: {
+            /** Format: int64 */
+            bytes: number;
+            count: number;
+            /** @description The trash directory the files would move to. */
+            destination: string;
+            folders: components["schemas"]["LibrarySidecarFolder"][];
         };
         /**
          * @description The 16 sort keys Elixir's listing accepts (`LibraryLisitng.sort_keys/0`).
@@ -12832,6 +12998,20 @@ export interface components {
             path: string;
             /** Format: int64 */
             size: number;
+        PreviewThemeRequest: {
+            css: string;
+        };
+        /** @description A theme as it would be imported. */
+        PreviewedTheme: {
+            base: string;
+            /** @description Declarations that are not daisyUI theme variables and are dropped. */
+            ignored: string[];
+            label: string;
+            scheme: string;
+            slug: string;
+            variables: {
+                [key: string]: unknown;
+            };
         };
         /**
          * @description A release already tried for this target (`Mydia.Downloads.PriorAttempt`):
@@ -14142,6 +14322,26 @@ export interface components {
             ok: boolean;
             sample_items: components["schemas"]["ProviderItem"][];
         };
+        /**
+         * @description A custom theme as every page needs it: what the picker lists and the CSS
+         *     that draws it.
+         */
+        ThemeChoice: {
+            /** @description The page background, `#rrggbb`. */
+            base: string;
+            /** @description Validated CSS declarations for the theme's rule. */
+            css: string;
+            /** @description The id stored in a user's preferences, `custom-<slug>`. */
+            id: string;
+            label: string;
+            /** @description `light` or `dark`. */
+            scheme: string;
+        };
+        /** @description The parsed theme, or why it cannot be imported. */
+        ThemePreview: {
+            errors: string[];
+            theme?: null | components["schemas"]["PreviewedTheme"];
+        };
         /** @description One media tool's state, source and location. */
         ToolStatus: {
             /** @description Why provisioning failed. */
@@ -15098,6 +15298,40 @@ export interface operations {
             };
         };
     };
+    accounts_upload_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The image file */
+        requestBody: {
+            content: {
+                "application/octet-stream": components["schemas"]["ImageFile"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Too large, or not an accepted image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     accounts_feed_status: {
         parameters: {
             query?: never;
@@ -15794,6 +16028,44 @@ export interface operations {
             };
             /** @description Invalid theme CSS */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_preview_theme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description The parsed theme or its problems */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemePreview"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22171,6 +22443,40 @@ export interface operations {
             };
         };
     };
+    library_count_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesCount"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_execute_duplicates: {
         parameters: {
             query?: never;
@@ -25203,6 +25509,49 @@ export interface operations {
             };
         };
     };
+    library_preview_path_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenamePreview"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The library is unavailable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_reorganize_path: {
         parameters: {
             query?: never;
@@ -25222,6 +25571,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_preview_path_reorganize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReorganizePreview"];
                 };
             };
             /** @description Not an admin */
@@ -25263,6 +25648,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description S3 or unavailable library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_preview_path_sidecars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySidecarPreview"];
                 };
             };
             /** @description Not an admin */

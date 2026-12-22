@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::Auth;
-use crate::{AccountsError, CustomTheme};
+use crate::{AccountsError, CustomTheme, parse_theme};
 
 /// A stored custom daisyUI theme.
 #[derive(Serialize, ToSchema)]
@@ -60,6 +60,62 @@ pub(crate) struct RenameThemeRequest {
     label: String,
 }
 
+/// A custom theme as every page needs it: what the picker lists and the CSS
+/// that draws it.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ThemeChoice {
+    /// The id stored in a user's preferences, `custom-<slug>`.
+    id: String,
+    label: String,
+    /// `light` or `dark`.
+    scheme: String,
+    /// The page background, `#rrggbb`.
+    base: String,
+    /// Validated CSS declarations for the theme's rule.
+    css: String,
+}
+
+/// Every custom theme that gets a rule, by label.
+pub(crate) fn choices(themes: Vec<CustomTheme>) -> Vec<ThemeChoice> {
+    themes
+        .into_iter()
+        .filter_map(|theme| {
+            Some(ThemeChoice {
+                css: theme.declarations()?,
+                id: theme.theme_id(),
+                label: theme.label,
+                scheme: theme.scheme,
+                base: theme.base,
+            })
+        })
+        .collect()
+}
+
+#[derive(Deserialize, ToSchema)]
+pub(crate) struct PreviewThemeRequest {
+    css: String,
+}
+
+/// A theme as it would be imported.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PreviewedTheme {
+    label: String,
+    slug: String,
+    scheme: String,
+    #[schema(value_type = std::collections::HashMap<String, serde_json::Value>)]
+    variables: serde_json::Map<String, Value>,
+    base: String,
+    /// Declarations that are not daisyUI theme variables and are dropped.
+    ignored: Vec<String>,
+}
+
+/// The parsed theme, or why it cannot be imported.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ThemePreview {
+    theme: Option<PreviewedTheme>,
+    errors: Vec<String>,
+}
+
 fn parse_id(raw: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(raw).map_err(|_| AccountsError::NotFound.into())
 }
@@ -95,6 +151,42 @@ pub(crate) async fn list(
             })
             .collect(),
     ))
+}
+
+/// Parses a theme without storing it, for the import dialog's live preview.
+#[utoipa::path(
+    post,
+    path = "/themes/preview",
+    operation_id = "accounts_preview_theme",
+    tag = "accounts",
+    request_body = PreviewThemeRequest,
+    responses(
+        (status = 200, description = "The parsed theme or its problems", body = ThemePreview),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn preview(
+    _admin: AdminUser,
+    Json(body): Json<PreviewThemeRequest>,
+) -> Json<ThemePreview> {
+    Json(match parse_theme(&body.css) {
+        Ok(theme) => ThemePreview {
+            theme: Some(PreviewedTheme {
+                label: theme.label,
+                slug: theme.slug,
+                scheme: theme.scheme,
+                variables: theme.variables,
+                base: theme.base,
+                ignored: theme.ignored,
+            }),
+            errors: Vec::new(),
+        },
+        Err(errors) => ThemePreview {
+            theme: None,
+            errors,
+        },
+    })
 }
 
 /// Imports a daisyUI theme from its `@plugin` CSS block.

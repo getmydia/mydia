@@ -197,6 +197,7 @@ impl From<AccountsError> for OidcError {
             AccountsError::Forbidden => Self::Internal("forbidden".to_owned()),
             AccountsError::Db(error) => Self::Db(error),
             AccountsError::Settings(error) => Self::Internal(error.to_string()),
+            AccountsError::Io(error) => Self::Internal(error.to_string()),
         }
     }
 }

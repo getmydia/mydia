@@ -135,6 +135,15 @@ impl CustomTheme {
         format!("custom-{}", self.slug)
     }
 
+    /// The theme's CSS declarations (`Layouts.custom_theme_declarations/2`):
+    /// canonical order, validated values only. `None` when the theme must not
+    /// reach a page's stylesheet.
+    pub fn declarations(&self) -> Option<String> {
+        validate_slug(&self.slug).ok()?;
+        let css = declarations(&self.scheme, &self.variables);
+        (!css.contains('<')).then_some(css)
+    }
+
     fn from_model(model: custom_themes::Model) -> Self {
         let variables = match model.variables {
             JsonMap(Value::Object(map)) => map,
@@ -151,6 +160,25 @@ impl CustomTheme {
             updated_at: model.updated_at.get(),
         }
     }
+}
+
+/// `color-scheme:dark;--name:value;...`.
+pub(crate) fn declarations(scheme: &str, variables: &Map<String, Value>) -> String {
+    let mut css = match scheme {
+        "light" | "dark" => format!("color-scheme:{scheme};"),
+        _ => String::new(),
+    };
+    for name in theme_variables() {
+        if let Some(Value::String(value)) = variables.get(&name)
+            && valid_value(&name, value)
+        {
+            css.push_str(&name);
+            css.push(':');
+            css.push_str(value);
+            css.push(';');
+        }
+    }
+    css
 }
 
 /// A parsed theme block (`Import.parse/1`).

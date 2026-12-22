@@ -14,6 +14,9 @@ mod common;
 #[path = "admin_api.rs"]
 mod admin_api;
 
+#[path = "avatar.rs"]
+mod avatar;
+
 #[path = "crypto.rs"]
 mod crypto;
 

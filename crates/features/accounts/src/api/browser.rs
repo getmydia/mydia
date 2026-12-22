@@ -57,6 +57,31 @@ pub(crate) fn routes() -> Router<AppState> {
             get(oidc_callback).post(oidc_callback_post),
         )
         .route("/admin/themes/{slug}/export.css", get(export_custom_theme))
+        .route("/generated/avatars/{name}", get(avatar_file))
+}
+
+/// An uploaded avatar. As in Elixir the file is public (its name is random)
+/// and cached for a year; a name that is not an avatar's is a 404.
+async fn avatar_file(Auth(auth): Auth, Path(name): Path<String>) -> Response {
+    let Some(content_type) = crate::avatar::content_type(&name) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(auth.accounts().avatar_dir().join(&name)).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "public, max-age=31536000"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    "default-src 'none'; sandbox",
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// `302 Found` to `to`.

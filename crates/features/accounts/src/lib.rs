@@ -3,6 +3,7 @@
 mod admin;
 mod api;
 mod authn;
+mod avatar;
 pub mod crypto;
 pub mod entities;
 mod error;
@@ -24,6 +25,7 @@ mod users;
 pub mod webauthn;
 
 pub use admin::PasswordChoice;
+pub use avatar::MAX_AVATAR_BYTES;
 pub use error::AccountsError;
 pub use keys::{ApiKeyInfo, ApiKeyState};
 pub use oidc::OidcError;
@@ -94,6 +96,9 @@ impl Feature for AccountsFeature {
             authenticator
                 .accounts()
                 .set_plugin_user_data(state.services.get::<dyn hooks::PluginUserData>());
+            if let Some(base) = state.services.get::<mydia_config::GeneratedMediaBase>() {
+                authenticator.accounts().set_generated_base(&base);
+            }
             authenticator.spawn_sweeper();
         }
     }

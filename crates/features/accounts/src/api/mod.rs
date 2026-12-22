@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::FromRequestParts;
+use axum::extract::{DefaultBodyLimit, FromRequestParts};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Uri};
@@ -81,6 +81,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/session/totp", post(session::second_factor))
         .route("/session/pending", get(session::pending_sign_in))
         .route("/me", get(me::show).patch(me::update))
+        .route(
+            "/me/avatar",
+            put(me::upload_avatar).layer(DefaultBodyLimit::max(crate::MAX_AVATAR_BYTES)),
+        )
         .route("/me/password", post(me::change_password))
         .route("/me/preferences", patch(me::update_preferences))
         .route("/me/passkeys", get(passkeys::list).post(passkeys::register))
@@ -116,6 +120,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api-keys/{id}/revoke", post(keys::revoke))
         .route("/api-keys/{id}", delete(keys::delete))
         .route("/themes", get(themes::list).post(themes::import))
+        .route("/themes/preview", post(themes::preview))
         .route("/themes/{id}", patch(themes::rename).delete(themes::delete))
 }
 
@@ -131,6 +136,7 @@ pub(crate) fn routes() -> Router<AppState> {
         session::pending_sign_in,
         me::show,
         me::update,
+        me::upload_avatar,
         me::change_password,
         me::update_preferences,
         passkeys::list,
@@ -159,6 +165,7 @@ pub(crate) fn routes() -> Router<AppState> {
         keys::revoke,
         keys::delete,
         themes::list,
+        themes::preview,
         themes::import,
         themes::rename,
         themes::delete,
@@ -180,6 +187,7 @@ pub(crate) fn routes() -> Router<AppState> {
         session::SecondFactorResponse,
         session::PendingSignIn,
         me::ProfileRequest,
+        me::ImageFile,
         me::PasswordRequest,
         me::FeedStatus,
         me::FeedUrl,
@@ -205,6 +213,10 @@ pub(crate) fn routes() -> Router<AppState> {
         keys::CreatedKey,
         themes::CustomThemeBody,
         themes::ImportThemeRequest,
+        themes::PreviewThemeRequest,
+        themes::PreviewedTheme,
+        themes::ThemePreview,
+        themes::ThemeChoice,
         themes::RenameThemeRequest,
         two_factor::ConfirmTotpRequest,
         two_factor::DisableTotpRequest,

@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use common::{App, backends_or_sqlite};
 use mydia_accounts::{AccountsError, CustomTheme, export_theme, parse_theme};
 use mydia_core::auth::Role;
+use serde_json::json;
 
 const THEME_CSS: &str = r#"@plugin "daisyui/theme" {
   name: "Harbor Dusk";
@@ -285,4 +286,111 @@ async fn theme_export_route_requires_admin_and_serves_css() {
 
         let _ = (admin_id, user_id);
     }
+}
+
+#[tokio::test]
+async fn preview_parses_without_storing_and_lists_problems() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        app.create_user("admin", Role::Admin, "password1").await;
+        app.create_user("viewer", Role::User, "password1").await;
+        let admin = app.session_for("admin", "password1").await;
+        let viewer = app.session_for("viewer", "password1").await;
+        let preview = |css: String, cookie: String| {
+            let app = &app;
+            async move {
+                app.json(
+                    "POST",
+                    "/api/v1/accounts/themes/preview",
+                    json!({ "css": css }),
+                    Some(&cookie),
+                )
+                .await
+            }
+        };
+
+        let css = THEME_CSS.replace("  --noise: 0;", "  --noise: 0;\n  --shadow: 1px;");
+        let ok = preview(css, admin.clone()).await;
+        assert_eq!(ok.status, StatusCode::OK, "{}", ok.body);
+        assert_eq!(ok.body["errors"], json!([]));
+        let theme = &ok.body["theme"];
+        assert_eq!(theme["slug"], "harbor-dusk");
+        assert_eq!(theme["scheme"], "dark");
+        assert_eq!(theme["variables"]["--color-primary"], "#3b82f6");
+        assert_eq!(theme["ignored"], json!(["--shadow"]));
+        assert!(
+            app.accounts()
+                .list_custom_themes()
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        let bad = preview(
+            THEME_CSS
+                .replace("#3b82f6", "red")
+                .replace("  --color-accent: #22c55e;\n", ""),
+            admin,
+        )
+        .await;
+        assert_eq!(bad.status, StatusCode::OK);
+        assert_eq!(bad.body["theme"], serde_json::Value::Null);
+        assert_eq!(
+            bad.body["errors"].as_array().unwrap().len(),
+            2,
+            "{}",
+            bad.body
+        );
+
+        let refused = preview(THEME_CSS.to_owned(), viewer).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn bootstrap_carries_the_css_of_every_custom_theme() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        app.accounts()
+            .import_custom_theme(THEME_CSS, false)
+            .await
+            .unwrap();
+        let res = app.get("/api/v1/accounts/bootstrap", None).await;
+        let themes = res.body["custom_themes"].as_array().unwrap();
+        assert_eq!(themes.len(), 1);
+        assert_eq!(themes[0]["id"], "custom-harbor-dusk");
+        assert_eq!(themes[0]["label"], "Harbor Dusk");
+        assert_eq!(themes[0]["scheme"], "dark");
+        assert_eq!(themes[0]["base"], "#112233");
+        let css = themes[0]["css"].as_str().unwrap();
+        assert!(
+            css.starts_with("color-scheme:dark;--color-base-100:#112233;"),
+            "{css}"
+        );
+        assert!(css.ends_with("--depth:1;--noise:0;"), "{css}");
+    }
+}
+
+#[test]
+fn declarations_drop_values_that_are_not_theme_values() {
+    let parsed = parse_theme(THEME_CSS).unwrap();
+    let mut theme = CustomTheme {
+        id: uuid::Uuid::nil(),
+        slug: parsed.slug,
+        label: parsed.label,
+        scheme: parsed.scheme,
+        variables: parsed.variables,
+        base: parsed.base,
+        inserted_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+    };
+    for value in ["red;}body{display:none", "</style><script>", "url(//x)"] {
+        theme
+            .variables
+            .insert("--color-primary".to_owned(), json!(value));
+        let css = theme.declarations().unwrap();
+        assert!(!css.contains("--color-primary:"), "{css}");
+    }
+    theme.slug = "x\"]{}".to_owned();
+    assert_eq!(theme.declarations(), None);
 }

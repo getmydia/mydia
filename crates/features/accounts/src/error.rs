@@ -26,6 +26,9 @@ pub enum AccountsError {
     /// The actor may not do this.
     #[error("forbidden")]
     Forbidden,
+    /// A file could not be stored.
+    #[error("could not store the file: {0}")]
+    Io(#[from] std::io::Error),
     /// A database statement failed.
     #[error(transparent)]
     Db(#[from] DbError),
@@ -52,7 +55,7 @@ impl From<sea_orm::DbErr> for AccountsError {
 impl Classify for AccountsError {
     fn kind(&self) -> ErrorKind {
         match self {
-            AccountsError::Hash(_) => ErrorKind::Internal,
+            AccountsError::Hash(_) | AccountsError::Io(_) => ErrorKind::Internal,
             AccountsError::Invalid { .. } => ErrorKind::Invalid,
             AccountsError::Conflict(_) => ErrorKind::Conflict,
             AccountsError::NotFound => ErrorKind::NotFound,

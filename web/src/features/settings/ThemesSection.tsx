@@ -1,26 +1,51 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { bootstrapQuery } from "../../app/auth";
 import { useT } from "../../i18n";
-import { check, type Flash, Modal } from "../accounts/adminUi";
+import { check, type Flash } from "../accounts/adminUi";
 import {
   AdminList,
   AdminModal,
+  AdminModalActions,
   AdminRow,
   AdminSection,
+  Field,
   HeroIcon,
   RowAction,
   RowActions,
 } from "../accounts/kit";
 
 type Theme = components["schemas"]["CustomThemeBody"];
+type Previewed = components["schemas"]["PreviewedTheme"];
+type Preview = components["schemas"]["ThemePreview"];
 
 const MAX_THEME_BYTES = 64 * 1024;
 const GENERATOR_URL = "https://daisyui.com/theme-generator/";
 
-/** The theme's own colours, set inline so the swatches work for any saved theme (`custom_theme_declarations/2`). */
-function themeStyle(theme: Theme): CSSProperties {
+/** The textarea's `phx-debounce`. */
+const PREVIEW_DELAY_MS = 300;
+
+/** Parses a theme on the server without storing it. */
+const previewQuery = (css: string) => ({
+  queryKey: ["admin", "theme-preview", css] as const,
+  queryFn: async (): Promise<Preview> => {
+    const { data, error } = await api.POST("/api/v1/accounts/themes/preview", { body: { css } });
+    if (error || !data) {
+      throw new Error("could not preview the theme", { cause: error });
+    }
+    return data;
+  },
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: 0,
+});
+
+/**
+ * The theme's own colours, set inline so they work for a saved theme and an
+ * unsaved preview alike (`custom_theme_declarations/2`).
+ */
+function themeStyle(theme: Pick<Theme, "scheme" | "variables">): CSSProperties {
   const style: Record<string, string> = {};
   if (theme.scheme === "light" || theme.scheme === "dark") {
     style.colorScheme = theme.scheme;
@@ -33,11 +58,21 @@ function themeStyle(theme: Theme): CSSProperties {
   return style as CSSProperties;
 }
 
+function SchemeBadge({ scheme }: { scheme: string }) {
+  const t = useT();
+  return (
+    <span className="badge badge-sm badge-outline gap-1">
+      <HeroIcon name={scheme === "dark" ? "moon" : "sun"} className="w-3 h-3" />
+      {scheme === "dark" ? t("Dark") : t("Light")}
+    </span>
+  );
+}
+
 export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [importOpen, setImportOpen] = useState(false);
-  const [renameTheme, setRenameTheme] = useState<Theme | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
 
   const themes = useQuery({
     queryKey: ["admin", "themes"] as const,
@@ -60,7 +95,12 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
           { label: theme.label },
         );
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "themes"] });
+  // The bootstrap carries every theme's CSS and the profile's picker list.
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "themes"] }),
+      queryClient.invalidateQueries({ queryKey: bootstrapQuery.queryKey }),
+    ]);
   const rows = themes.data ?? [];
 
   const remove = useMutation({
@@ -70,8 +110,8 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
       });
       check(response.ok, error);
     },
-    onSuccess: () => {
-      onFlash({ kind: "info", text: t("Theme deleted.") });
+    onSuccess: (_, theme) => {
+      onFlash({ kind: "info", text: t("Deleted %{label}", { label: theme.label }) });
       void refresh();
     },
     onError: () => {
@@ -155,19 +195,14 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                   )}
                 </>
               }
-              badges={
-                <span className="badge badge-sm badge-outline gap-1">
-                  <HeroIcon name={theme.scheme === "dark" ? "moon" : "sun"} className="w-3 h-3" />
-                  {theme.scheme === "dark" ? t("Dark") : t("Light")}
-                </span>
-              }
+              badges={<SchemeBadge scheme={theme.scheme} />}
               actions={
                 <RowActions id={`custom-theme-actions-${theme.slug}`}>
                   <RowAction
                     id={`rename-theme-${theme.slug}`}
                     icon="pencil"
                     title={t("Rename")}
-                    onClick={() => setRenameTheme(theme)}
+                    onClick={() => setRenaming(renaming === theme.id ? null : theme.id)}
                   />
                   <a
                     id={`export-theme-${theme.slug}`}
@@ -193,6 +228,19 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                   />
                 </RowActions>
               }
+              body={
+                renaming === theme.id && (
+                  <RenameThemeForm
+                    theme={theme}
+                    onClose={() => setRenaming(null)}
+                    onDone={(label) => {
+                      setRenaming(null);
+                      onFlash({ kind: "info", text: t("Renamed to %{label}", { label }) });
+                      void refresh();
+                    }}
+                  />
+                )
+              }
             />
           ))}
         </AdminList>
@@ -201,20 +249,9 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
       {importOpen && (
         <ImportThemeModal
           onClose={() => setImportOpen(false)}
-          onDone={() => {
+          onDone={(label) => {
             setImportOpen(false);
-            onFlash({ kind: "info", text: t("Theme imported.") });
-            void refresh();
-          }}
-        />
-      )}
-      {renameTheme && (
-        <RenameThemeModal
-          theme={renameTheme}
-          onClose={() => setRenameTheme(null)}
-          onDone={() => {
-            setRenameTheme(null);
-            onFlash({ kind: "info", text: t("Theme renamed.") });
+            onFlash({ kind: "info", text: t("Imported %{label}", { label }) });
             void refresh();
           }}
         />
@@ -223,39 +260,88 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
   );
 }
 
-function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/** `import_modal/1`: paste or upload, then a live preview of the parsed theme. */
+function ImportThemeModal({
+  onClose,
+  onDone,
+}: {
+  onClose: () => void;
+  onDone: (label: string) => void;
+}) {
   const t = useT();
+  const queryClient = useQueryClient();
   const [css, setCss] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [taken, setTaken] = useState(false);
+  // What the preview shows: the text once typing pauses, a chosen file at once.
+  const [settled, setSettled] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  // The label of the stored theme this one would replace.
+  const [taken, setTaken] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(css), PREVIEW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [css]);
+
+  const parsed = useQuery({
+    ...previewQuery(settled),
+    enabled: settled.trim() !== "",
+    // Keeps the last theme on screen while the next one is parsed.
+    placeholderData: (previous) => previous,
+  });
+  const preview = css.trim() === "" || settled.trim() === "" ? undefined : parsed.data;
+  const errors = problems.length > 0 ? problems : (preview?.errors ?? []);
+
   const create = useMutation({
     mutationFn: async (replace: boolean) => {
-      const { error, response } = await api.POST("/api/v1/accounts/themes", {
+      const { theme, errors } = await queryClient.fetchQuery(previewQuery(css));
+      if (!theme) {
+        return { errors };
+      }
+      const { data, error, response } = await api.POST("/api/v1/accounts/themes", {
         body: { css, replace },
       });
       if (response.status === 409) {
-        return false;
+        return { taken: theme.label };
       }
       check(response.ok, error);
-      return true;
+      return { imported: data?.label ?? theme.label };
     },
-    onSuccess: (stored) => (stored ? onDone() : setTaken(true)),
-    onError: (err: Error) => setError(err.message || t("An error occurred")),
+    onSuccess: (outcome) => {
+      if (outcome.imported !== undefined) {
+        onDone(outcome.imported);
+      } else if (outcome.taken !== undefined) {
+        setTaken(outcome.taken);
+      } else {
+        setProblems(outcome.errors);
+      }
+    },
+    onError: (err: Error) => setProblems([err.message || t("An error occurred")]),
   });
   const edit = (next: string) => {
     setCss(next);
-    setError(null);
-    setTaken(false);
+    setProblems([]);
+    setTaken(null);
   };
   const upload = async (file: File | undefined) => {
+    setFileError(null);
     if (!file) {
       return;
     }
-    if (file.size > MAX_THEME_BYTES) {
-      setError(t("The file is larger than 64 KB."));
+    if (!file.name.toLowerCase().endsWith(".css")) {
+      setFileError(`${file.name}: ${t("Only .css files can be imported.")}`);
       return;
     }
-    edit(await file.text());
+    if (file.size > MAX_THEME_BYTES) {
+      setFileError(`${file.name}: ${t("The file is larger than 64 KB.")}`);
+      return;
+    }
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      edit(text);
+      setSettled(text);
+    } catch {
+      setProblems([t("The file is not UTF-8 text.")]);
+    }
   };
   return (
     <AdminModal
@@ -266,10 +352,15 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
       onClose={onClose}
     >
       <form
+        id="import-theme-form"
         onSubmit={(e) => {
           e.preventDefault();
-          setError(null);
-          setTaken(false);
+          setTaken(null);
+          if (css.trim() === "") {
+            setProblems([t("Paste a theme's CSS or choose a .css file.")]);
+            return;
+          }
+          setProblems([]);
           create.mutate(false);
         }}
         className="space-y-4"
@@ -300,22 +391,31 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
           <p className="text-xs text-base-content/60">
             {t("An uploaded file is used instead of the pasted text. 64 KB at most.")}
           </p>
+          {fileError && (
+            <p role="alert" className="text-xs text-error">
+              {fileError}
+            </p>
+          )}
         </div>
-        {error && (
-          <div role="alert" className="alert alert-error items-start">
+        {errors.length > 0 && (
+          <div id="import-theme-errors" role="alert" className="alert alert-error items-start">
             <HeroIcon name="exclamation-circle" className="w-5 h-5 shrink-0" />
             <div className="text-sm">
               <p className="font-semibold">{t("This theme cannot be imported")}</p>
-              <p>{error}</p>
+              <ul className="list-disc ms-4 mt-1 space-y-0.5">
+                {errors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
             </div>
           </div>
         )}
-        {taken && (
-          <div role="alert" className="alert alert-warning">
+        {taken !== null && (
+          <div id="import-theme-collision" role="alert" className="alert alert-warning">
             <HeroIcon name="exclamation-triangle" className="w-5 h-5 shrink-0" />
             <span className="text-sm">
               {t("A theme called %{label} already exists. Replace it with this one?", {
-                label: /name:\s*["']?([^"';]+)/.exec(css)?.[1]?.trim() ?? "",
+                label: taken,
               })}
             </span>
             <button
@@ -329,77 +429,126 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
             </button>
           </div>
         )}
-        <div className="modal-action">
-          <button type="button" className="btn" onClick={onClose}>
+        {preview?.theme && problems.length === 0 && <ThemePreviewCard theme={preview.theme} />}
+        <AdminModalActions>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
           <button
+            id="import-theme-save"
             type="submit"
             className="btn btn-primary"
-            disabled={create.isPending || css.trim() === ""}
+            disabled={create.isPending}
           >
             {t("Import")}
           </button>
-        </div>
+        </AdminModalActions>
       </form>
     </AdminModal>
   );
 }
 
-function RenameThemeModal({
+/** The unsaved theme drawn in its own colours (`preview/1`). */
+function ThemePreviewCard({ theme }: { theme: Previewed }) {
+  const t = useT();
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-base-content/80">{t("Preview")}</span>
+        <SchemeBadge scheme={theme.scheme} />
+      </div>
+      <div
+        id="import-theme-preview"
+        data-theme={`custom-${theme.slug}`}
+        style={themeStyle(theme)}
+        className="rounded-box border border-base-300 bg-base-100 text-base-content p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="font-semibold [overflow-wrap:anywhere]">{theme.label}</h4>
+          <span className="badge badge-primary badge-sm">{t("New")}</span>
+        </div>
+        <p className="text-sm text-base-content/70">
+          {t("Body text sits on the base colour. Buttons, badges and links use the accents.")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <span className="btn btn-sm btn-primary pointer-events-none">{t("Primary")}</span>
+          <span className="btn btn-sm btn-secondary pointer-events-none">{t("Secondary")}</span>
+          <span className="btn btn-sm btn-accent pointer-events-none">{t("Accent")}</span>
+        </div>
+        <div className="flex flex-wrap gap-2 rounded-field bg-base-200 p-2">
+          <span className="badge badge-outline badge-sm font-mono">{`custom-${theme.slug}`}</span>
+          <span className="badge badge-ghost badge-sm">{theme.base}</span>
+        </div>
+      </div>
+      {theme.ignored.length > 0 && (
+        <div id="import-theme-ignored" className="alert alert-info items-start text-sm">
+          <HeroIcon name="information-circle" className="w-5 h-5 shrink-0" />
+          <span>
+            {t("Only daisyUI theme variables are imported. These were ignored: %{names}", {
+              names: theme.ignored.join(", "),
+            })}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The row's inline rename form. */
+function RenameThemeForm({
   theme,
   onClose,
   onDone,
 }: {
   theme: Theme;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (label: string) => void;
 }) {
   const t = useT();
   const [label, setLabel] = useState(theme.label);
   const [error, setError] = useState<string | null>(null);
   const rename = useMutation({
     mutationFn: async () => {
-      const { error, response } = await api.PATCH("/api/v1/accounts/themes/{id}", {
+      const { data, error, response } = await api.PATCH("/api/v1/accounts/themes/{id}", {
         params: { path: { id: theme.id } },
-        body: { label },
+        body: { label: label.trim() },
       });
       check(response.ok, error);
+      return data?.label ?? label.trim();
     },
     onSuccess: onDone,
     onError: (err: Error) => setError(err.message || t("An error occurred")),
   });
   return (
-    <Modal id="rename-theme" title={t("Rename Theme")} subtitle={theme.slug} onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError(null);
-          rename.mutate();
-        }}
-      >
-        <label className="form-control w-full">
-          <span className="label-text mb-1 block">{t("Theme name")}</span>
-          <input
-            className="input input-bordered w-full"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-        </label>
-        {error && (
-          <div role="alert" className="alert alert-error mt-3 text-sm">
-            <span>{error}</span>
-          </div>
-        )}
-        <div className="modal-action">
-          <button type="button" className="btn" onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={rename.isPending}>
-            {t("Save")}
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <form
+      id={`rename-theme-form-${theme.slug}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        rename.mutate();
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <Field
+          id={`rename-theme-input-${theme.slug}`}
+          label={t("Name")}
+          maxLength={60}
+          required
+          autoComplete="off"
+          autoFocus
+          containerClass="flex-1 min-w-48"
+          className="input input-sm w-full"
+          value={label}
+          error={error}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <button type="submit" className="btn btn-sm btn-primary" disabled={rename.isPending}>
+          {t("Save")}
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>
+          {t("Cancel")}
+        </button>
+      </div>
+    </form>
   );
 }

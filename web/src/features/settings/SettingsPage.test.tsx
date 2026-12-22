@@ -588,6 +588,19 @@ test("themes_section_imports_renames_and_deletes", async () => {
             ]
           : [theme()],
       }),
+      "POST /api/v1/accounts/themes/preview": {
+        body: {
+          theme: {
+            slug: "nord",
+            label: "Nord",
+            scheme: "dark",
+            variables: { "--color-primary": "#88c0d0" },
+            base: "#2e3440",
+            ignored: ["--shadow", "--glow"],
+          },
+          errors: [],
+        },
+      },
       "POST /api/v1/accounts/themes": (call: Call) => {
         if (!(call.body as { replace: boolean }).replace) {
           return { status: 409, body: { error: { code: "conflict", message: "taken" } } };
@@ -629,31 +642,82 @@ test("themes_section_imports_renames_and_deletes", async () => {
     target: { files: [new File([css], "nord.css", { type: "text/css" })] },
   });
   await waitFor(() => expect(within(importDialog).getByLabelText("Theme CSS")).toHaveValue(css));
+  // The unsaved theme is drawn in its own colours.
+  const preview = await waitFor(() => {
+    const el = document.getElementById("import-theme-preview");
+    if (!el) {
+      throw new Error("no preview");
+    }
+    return el;
+  });
+  expect(within(preview).getByRole("heading", { name: "Nord" })).toBeInTheDocument();
+  expect(within(preview).getByText("custom-nord")).toBeInTheDocument();
+  expect(preview.style.getPropertyValue("--color-primary")).toBe("#88c0d0");
+  expect(
+    within(importDialog).getByText(
+      "Only daisyUI theme variables are imported. These were ignored: --shadow, --glow",
+    ),
+  ).toBeInTheDocument();
   fireEvent.click(within(importDialog).getByRole("button", { name: "Import" }));
   expect(
     await within(importDialog).findByText(
-      "A theme called nord already exists. Replace it with this one?",
+      "A theme called Nord already exists. Replace it with this one?",
     ),
   ).toBeInTheDocument();
   fireEvent.click(within(importDialog).getByRole("button", { name: "Replace" }));
-  expect(await screen.findByText("Theme imported.")).toBeInTheDocument();
-  expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+  expect(await screen.findByText("Imported Nord")).toBeInTheDocument();
+  expect(
+    calls
+      .filter((c) => c.path === "/api/v1/accounts/themes" && c.method === "POST")
+      .map((c) => c.body),
+  ).toEqual([
     { css, replace: false },
     { css, replace: true },
   ]);
 
   fireEvent.click(within(section).getAllByRole("button", { name: "Rename" })[0]);
-  const renameDialog = await screen.findByRole("dialog", { name: "Rename Theme" });
-  fireEvent.change(within(renameDialog).getByLabelText("Theme name"), {
+  fireEvent.change(within(section).getByLabelText("Name"), {
     target: { value: "Dracula Updated" },
   });
-  fireEvent.click(within(renameDialog).getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("Theme renamed.")).toBeInTheDocument();
+  fireEvent.click(within(section).getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Renamed to Dracula Updated")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ label: "Dracula Updated" });
 
   fireEvent.click(within(section).getAllByRole("button", { name: "Delete" })[0]);
-  expect(await screen.findByText("Theme deleted.")).toBeInTheDocument();
+  expect(await screen.findByText("Deleted Dracula")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+});
+
+test("theme_import_lists_the_problems_and_refuses_other_files", async () => {
+  const calls = stubApi(
+    base({
+      "POST /api/v1/accounts/themes/preview": {
+        body: { theme: null, errors: ["Missing required colors: --color-primary", "Bad value"] },
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Import theme" }));
+  const dialog = await screen.findByRole("dialog", { name: "Import theme" });
+  const save = within(dialog).getByRole("button", { name: "Import" });
+  fireEvent.click(save);
+  expect(
+    await within(dialog).findByText("Paste a theme's CSS or choose a .css file."),
+  ).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Theme CSS"), { target: { value: "name: x" } });
+  expect(await within(dialog).findByText("Bad value")).toBeInTheDocument();
+  expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.click(save);
+  expect(await within(dialog).findByText("Bad value")).toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/v1/accounts/themes" && c.method === "POST")).toBe(
+    false,
+  );
+  fireEvent.change(within(dialog).getByLabelText("Or upload a .css file"), {
+    target: { files: [new File(["x"], "theme.txt")] },
+  });
+  expect(
+    await within(dialog).findByText("theme.txt: Only .css files can be imported."),
+  ).toBeInTheDocument();
 });
 
 test("crash_reporting_shows_its_figures_while_it_is_on", async () => {

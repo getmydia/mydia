@@ -43,6 +43,9 @@ pub(crate) struct Bootstrap {
     /// The instance time zone from `TZ`, or `Etc/UTC` (always present). The
     /// profile's time zone select names it as the server default.
     instance_time_zone: Option<String>,
+    /// Imported themes, which any page may have to draw (the login page too:
+    /// it uses the browser's last theme).
+    custom_themes: Vec<super::themes::ThemeChoice>,
 }
 
 /// `ui.default_locale` through its registered definition (`DEFAULT_UI_LANGUAGE`,
@@ -78,6 +81,7 @@ pub(crate) async fn bootstrap(
         default_locale: default_locale(&state),
         locales: LOCALES.to_vec(),
         instance_time_zone: Some(state.config.current().instance_time_zone()),
+        custom_themes: super::themes::choices(auth.accounts().list_custom_themes().await?),
     }))
 }
 

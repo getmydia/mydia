@@ -2,7 +2,7 @@ import { Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { getLocale, resolveLocale, setLocale, useT } from "../i18n";
 import { useBootstrap, useMe } from "./auth";
-import { applyTheme } from "./theme";
+import { applyTheme, setCustomThemes } from "./theme";
 import { useRouteTitle } from "./title";
 
 /**
@@ -31,6 +31,13 @@ export function Root() {
   useEffect(() => {
     applyTheme(prefs ?? {}, prefs ? "user" : "default");
   }, [prefs]);
+
+  const customThemes = bootstrap.data?.custom_themes;
+  useEffect(() => {
+    if (customThemes) {
+      setCustomThemes(customThemes);
+    }
+  }, [customThemes]);
 
   return <Outlet />;
 }
