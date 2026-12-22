@@ -7,12 +7,15 @@
 //! the data root, and the CLI posts to it while that server is up. Without the
 //! file (or with nothing listening there) the CLI installs offline.
 
+use std::future::poll_fn;
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use axum::body::{Body, Bytes, HttpBody as _};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderMap, header};
 use axum::middleware::{self, Next};
@@ -148,12 +151,26 @@ async fn require_token(State(expected): State<String>, request: Request, next: N
     if bearer_matches(request.headers(), &expected) {
         next.run(request).await
     } else {
+        drain(request.into_body()).await;
         ApiError::new(
             ErrorKind::Unauthorized,
             "unauthorized",
             "invalid admin channel token",
         )
         .into_response()
+    }
+}
+
+/// Reads and drops a refused request's body, up to [`MAX_BODY_BYTES`].
+/// Answering before the CLI has sent its package closes the connection under
+/// it, and the CLI then reports a reset instead of the refusal.
+async fn drain(mut body: Body) {
+    let mut read = 0;
+    while let Some(Ok(frame)) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
+        read += frame.data_ref().map_or(0, Bytes::len);
+        if read > MAX_BODY_BYTES {
+            return;
+        }
     }
 }
 
