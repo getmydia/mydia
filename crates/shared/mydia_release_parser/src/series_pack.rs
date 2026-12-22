@@ -32,8 +32,10 @@ static LEADING_EPISODE: LazyLock<Regex> = LazyLock::new(|| {
 /// What follows a number that is not one whole episode: more digits or
 /// letters ("1080p"), a range ("1-3") or a recap number ("13.5").
 static NOT_ONE_EPISODE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:[\p{L}\p{N}]|\s*[-–&+]\s*[0-9]+(?:[^\p{L}\p{N}]|$)|\.[0-9](?:[^\p{N}]|$))")
-        .expect("static pattern")
+    Regex::new(
+        r"^(?:[\p{L}\p{N}]|\s*[-–&+]\s*[0-9]+(?:[^\p{L}\p{N}]|$)|\.[0-9]{1,3}(?:[^\p{L}\p{N}]|$))",
+    )
+    .expect("static pattern")
 });
 
 /// Whether a release name says it holds a whole show.
@@ -106,6 +108,8 @@ mod tests {
             ("Episode 1-3.mkv", None),
             ("Episode 1 - 3.mkv", None),
             ("Episode 13.5 Recap.mkv", None),
+            ("Episode 13.25 Recap.mkv", None),
+            ("Episode.13.720p.mkv", Some(13)),
             ("Episode 1080p.mkv", None),
             ("Harbor Episode 4.mkv", None),
             ("Epic 5.mkv", None),

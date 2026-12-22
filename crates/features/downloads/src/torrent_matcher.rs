@@ -399,8 +399,7 @@ fn find_tv_match_by_title(
             .into_iter()
             .filter(|(_, confidence, _)| *confidence >= threshold)
             .collect();
-    matches.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
-    match matches.first() {
+    match best_show(&mut matches, info) {
         Some((show, confidence, _)) => match find_episode(show, info) {
             Some(episode) => Ok(TorrentMatch {
                 media_item: (*show).clone(),
@@ -414,12 +413,46 @@ fn find_tv_match_by_title(
     }
 }
 
+/// The highest-ranked show, the plain confidence deciding what the binding
+/// bonus levels. None when only alternative titles name the release and two
+/// shows share the best one: it does not say which show it is.
+fn best_show<'m, 'c>(
+    matches: &'m mut [(&'c MatchCandidate, f64, f64)],
+    info: &ParsedFileInfo,
+) -> Option<&'m (&'c MatchCandidate, f64, f64)> {
+    let rank = |a: &(&MatchCandidate, f64, f64), b: &(&MatchCandidate, f64, f64)| {
+        b.2.partial_cmp(&a.2)
+            .unwrap_or(Ordering::Equal)
+            .then(b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal))
+    };
+    matches.sort_by(rank);
+    let best = matches.first()?;
+    let shared = matches
+        .get(1)
+        .is_some_and(|next| rank(best, next) == Ordering::Equal);
+    if shared && own_title_similarity(best.0, info) < best.1 {
+        tracing::info!(
+            title = ?info.title,
+            "Several shows share this alternative title; not matching"
+        );
+        return None;
+    }
+    Some(best)
+}
+
+fn own_title_similarity(show: &MatchCandidate, info: &ParsedFileInfo) -> f64 {
+    string_similarity(
+        &normalize_string(&show.title),
+        &normalize_string_opt(info.title.as_deref()),
+    )
+}
+
 /// The best title similarity over the show's titles. An alternative title
 /// that is the release's exactly ranks just under the show's own title; a
 /// merely similar one takes the movies' penalty.
 fn calculate_tv_show_confidence(show: &MatchCandidate, info: &ParsedFileInfo) -> f64 {
     let release = normalize_string_opt(info.title.as_deref());
-    let own = string_similarity(&normalize_string(&show.title), &release);
+    let own = own_title_similarity(show, info);
     if release.is_empty() {
         return own;
     }
@@ -507,8 +540,7 @@ fn find_tv_season_match_by_title(
             .into_iter()
             .filter(|(_, confidence, _)| *confidence >= threshold)
             .collect();
-    matches.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
-    match matches.first() {
+    match best_show(&mut matches, info) {
         Some((show, confidence, _)) => Ok(TorrentMatch {
             media_item: (*show).clone(),
             episode: None,
@@ -1172,6 +1204,34 @@ mod tests {
             find_top_candidates_in(&pool, &info, 3)[0].media_item_id,
             harbor.id
         );
+    }
+
+    #[test]
+    fn a_shows_own_title_outranks_the_same_alternative_title() {
+        let mut alias = show(Uuid::new_v4(), "Harbor Nights", Vec::new());
+        alias.alternative_titles = vec!["Glass Harbor".to_owned()];
+        let own = show(Uuid::new_v4(), "Glass Harbor", Vec::new());
+        let mut pool = CandidatePool {
+            movies: Vec::new(),
+            tv_shows: vec![alias.clone(), own.clone()],
+        };
+        let info = parse_release("Glass.Harbor.S01.1080p.WEB-DL").unwrap();
+        let found = find_match_in(&pool, &info, &opts()).unwrap();
+        assert_eq!(found.media_item.id, own.id);
+
+        // Without it, one show with that alternative title is the match, and
+        // two leave the choice to the user.
+        pool.tv_shows.pop();
+        let found = find_match_in(&pool, &info, &opts()).unwrap();
+        assert_eq!(found.media_item.id, alias.id);
+        let mut other = show(Uuid::new_v4(), "Copper Quay", Vec::new());
+        other.alternative_titles = vec!["Glass Harbor".to_owned()];
+        pool.tv_shows.push(other);
+        assert_eq!(
+            find_match_in(&pool, &info, &opts()).unwrap_err(),
+            MatchError::NoMatchFound
+        );
+        assert_eq!(find_top_candidates_in(&pool, &info, 3).len(), 2);
     }
 
     #[test]
