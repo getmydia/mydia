@@ -83,7 +83,8 @@ services:
       # Keep the same secrets so 2FA and paired devices keep working
       - SECRET_KEY_BASE=...
       - GUARDIAN_SECRET_KEY=...
-      # PostgreSQL only: point at the copied database, not your live one
+      # PostgreSQL only: point at the copied database, not your live one.
+      # Leave DATABASE_URL out: it would win over DATABASE_NAME.
       # - DATABASE_TYPE=postgres
       # - DATABASE_NAME=mydia_copy
     volumes:

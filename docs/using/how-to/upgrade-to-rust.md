@@ -64,7 +64,8 @@ services:
       # Everything your current service has, including both secrets
       - SECRET_KEY_BASE=...
       - GUARDIAN_SECRET_KEY=...
-      # PostgreSQL only: the second database, never your real one
+      # PostgreSQL only: the second database, never your real one.
+      # Leave DATABASE_URL out: it would win over DATABASE_NAME.
       # - DATABASE_TYPE=postgres
       # - DATABASE_NAME=mydia_copy
     volumes:
