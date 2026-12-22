@@ -72,6 +72,9 @@ docker compose up -d mydia
 docker compose logs -f mydia
 ```
 
+Add `stop_grace_period: 30s` to the service as well. Stopping can wait up to 15
+seconds for a running job, and Docker kills a container after 10 by default.
+
 Volumes, ports, `PUID`/`PGID`, GPU devices and the capabilities for the built-in
 VPN stay as they are. People have to sign in again in the web interface.
 
