@@ -561,6 +561,7 @@ For PostgreSQL deployments (using `latest-pg` image):
 | `DATABASE_USER` | Database username | `postgres` |
 | `DATABASE_PASSWORD` | Database password | - |
 | `DATABASE_SSL_MODE` | `disable` never uses TLS. `require` always does, without checking the server's certificate. `verify-ca` checks the certificate, and `verify-full` also checks the host name. Anything else uses TLS when the server offers it | `prefer` |
+| `PGSSLROOTCERT` | File with certificate authorities to trust besides the public ones, for `verify-ca` and `verify-full` | - |
 | `POOL_SIZE` | Connection pool size | `10` |
 
 ## Remote Access (P2P)

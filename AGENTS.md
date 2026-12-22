@@ -27,7 +27,8 @@ plugins/       WebAssembly plugin guests bundled in the server; plugins-extra/ a
 parity/        inventory generator, reports, the GraphQL contract, and the Elixir helpers that drive the Elixir server
 Dockerfile     the server image; Dockerfile.relay the relay's (relay-v* tags, docs/relay/cutover.md)
 docker/ vendor/  the built-in VPN's helpers and patched gluetun and passt
-nix/           flake checks for the player, plugins and out-of-workspace crates (nix/ci/README.md)
+nix/           the server's Nix package (nix/packages), the NixOS module (nix/module.nix) and flake checks for
+               the player, plugins and out-of-workspace crates (nix/ci/README.md)
 docs/          user documentation (docs.mydia.dev), and, unpublished, docs/plan, docs/decisions, docs/relay, docs/release.md
 site/ infra/   the website and the Kubernetes manifests
 ```
@@ -52,7 +53,7 @@ Settings: a slice declares each key it owns as a `const SettingDef` in `src/sett
 
 Paths: stored paths (database columns, strings passed between slices, API fields) use `/` on every OS. Convert at the filesystem boundary with `mydia_core::paths::{to_stored, to_native}` (`absolute`, `relative` and `expand` work on stored strings; all are the identity on Unix); never store `to_string_lossy()` of a native path.
 
-Data root: `mydia_config::data_root(env)` (`Config::data_root`) resolves `MYDIA_DATA_DIR` (or `--data-dir`, which sets it) non-empty, else macOS `~/Library/Application Support/mydia`, Windows `%ProgramData%\mydia`, Linux `priv/data`. Boot (`run_with`, the CLI's database boot) and `mydia service install` create the root when missing (`ensure_data_root`); `mydia_db::connect` also creates a SQLite file's missing parent directories (as exqlite does; never for in-memory URLs), so a custom `DATABASE_PATH` under a missing directory connects; `mydia service install` writes the absolute data root and config path into the plist/Windows command line. Certificates, the p2p keypair, relay cache, provisioned tools (`<data root>/tools`) and, on macOS/Windows, the default SQLite `mydia_dev.db` derive from it; Linux keeps the relative `mydia_dev.db`.
+Data root: `mydia_config::data_root(env)` (`Config::data_root`) resolves `MYDIA_DATA_DIR` (or `--data-dir`, which sets it) non-empty, else macOS `~/Library/Application Support/mydia`, Windows `%ProgramData%\mydia`, Linux `priv/data`. Boot (`run_with`, the CLI's database boot) and `mydia service install` create the root when missing (`ensure_data_root`); `mydia_db::connect` also creates a SQLite file's missing parent directories (as exqlite does; never for in-memory URLs), so a custom `DATABASE_PATH` under a missing directory connects; `mydia service install` writes the absolute data root and config path into the plist/Windows command line. Generated media (covers, thumbnails, posters, avatars) live apart from it, in `generated_media_base()`: `MYDIA_GENERATED_DIR`, else `/data/generated` (debug builds `priv/generated`). Certificates, the p2p keypair, relay cache, provisioned tools (`<data root>/tools`) and, on macOS/Windows, the default SQLite `mydia_dev.db` derive from it; Linux keeps the relative `mydia_dev.db`.
 
 Array columns (`TextArray`) need the entity's `before_save` re-encode hook; bulk writes and filters on array columns go through a `mydia-db` dialect helper (to be added with the first consumer).
 
