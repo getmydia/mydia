@@ -1,11 +1,19 @@
 //! The network of the Cardigann guest
 //! (`Mydia.Indexers.Cardigann.Wasm.HostHttp`).
 //!
-//! Definitions fetched from the internet choose the URLs, so every request
-//! passes `mydia_net::gate`. Each one is a single exchange: the guest follows
-//! redirects itself and scopes its cookies to their hosts, so the host never
-//! carries a Cookie header anywhere the guest did not send it. The host also
-//! keeps the definition's `requestDelay` and solves Cloudflare challenges.
+//! Definitions fetched from the internet choose the URLs, so every request the
+//! host itself makes passes `mydia_net::gate`. FlareSolverr's Chrome makes
+//! requests of its own, which do not: it gets a URL that passed, and its page
+//! is dropped unless the URL it ended on passes too. Two things get past that.
+//! A tracker can redirect Chrome to the operator's network, and Chrome sends
+//! that request even though the guest never sees the answer. And a tracker
+//! whose name resolves to one address for the check and another for Chrome
+//! (DNS rebinding) can have a page from that network returned.
+//!
+//! Each request is a single exchange: the guest follows redirects itself and
+//! scopes its cookies to their hosts, so the host never carries a Cookie
+//! header anywhere the guest did not send it. The host also keeps the
+//! definition's `requestDelay` and solves Cloudflare challenges.
 //!
 //! Bodies, header values and URL paths and queries carry credentials. Only the
 //! method, host and status of a request are logged.
@@ -19,7 +27,7 @@ use axum::http::{HeaderName, HeaderValue};
 use mydia_cardigann_engine::{Header, Host, HttpError, HttpReq, HttpResp, LogLevel};
 use mydia_net::gate::{self, AddressPolicy, GateError, public_ip};
 use mydia_net::{Client, Method, NetError, RawReply};
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 use url::Url;
 
 use crate::adapters::cardigann::{
@@ -111,6 +119,7 @@ impl GuestHost {
         // A challenge despite a cached clearance means that clearance is stale.
         flaresolverr::clearance_delete(url);
         let solved = self.solve(solve).await?;
+        self.check_final_url(&solved).await?;
         flaresolverr::clearance_put(
             url,
             &solved.cookies,
@@ -247,6 +256,26 @@ impl GuestHost {
             );
             HttpError::Other(message)
         })
+    }
+
+    /// Refuses a solve that ended on a page the guest could not have asked for:
+    /// Chrome follows the tracker's redirects unchecked.
+    async fn check_final_url(&self, solved: &SolvedResponse) -> Result<(), HttpError> {
+        let check = async {
+            let url = gate::parse_url(solved.url.as_deref().unwrap_or_default())?;
+            let policy = self.options.policy;
+            self.options.net.resolve(&url, policy).await.map(drop)
+        };
+        timeout(REQUEST_TIMEOUT, check)
+            .await
+            .map_err(|_| timed_out())?
+            .map_err(|error| {
+                tracing::warn!(
+                    definition = %self.options.definition_id,
+                    "Dropped the page FlareSolverr ended on: {error}"
+                );
+                gate_failure(error)
+            })
     }
 
     fn net_failure(&self, net: &Client, request: &Request, error: &NetError) -> HttpError {

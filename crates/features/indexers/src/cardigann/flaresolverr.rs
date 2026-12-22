@@ -78,6 +78,8 @@ impl FlareSolverrSettings {
 /// A solved FlareSolverr request (`FlareSolverr.Response`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SolvedResponse {
+    /// The page Chrome ended on, after any redirect.
+    pub url: Option<String>,
     pub http_status: Option<u16>,
     pub body: String,
     pub headers: Vec<(String, String)>,
@@ -308,6 +310,7 @@ fn parse_solution(body: &Value) -> SolvedResponse {
         _ => Vec::new(),
     };
     SolvedResponse {
+        url: field("url").as_str().map(str::to_owned),
         http_status: field("status").as_u64().map(|status| status as u16),
         body: field("response").as_str().unwrap_or_default().to_owned(),
         headers,

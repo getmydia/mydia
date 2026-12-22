@@ -606,10 +606,22 @@ async fn guarded_tracker() -> Server {
 
 /// A `FlareSolverr` whose Chrome earns `cookie` and renders `page`.
 async fn flaresolverr(cookie: &'static str, page: &'static str) -> Server {
-    Server::start(move |_| {
+    flaresolverr_ending_at(cookie, page, Value::clone).await
+}
+
+/// As [`flaresolverr`], with the address its Chrome ended on, given the one it
+/// was asked for.
+async fn flaresolverr_ending_at(
+    cookie: &'static str,
+    page: &'static str,
+    end: impl Fn(&Value) -> Value + Send + Sync + 'static,
+) -> Server {
+    Server::start(move |seen| {
+        let asked: Value = serde_json::from_slice(&seen.body).unwrap();
         let reply = json!({
             "status": "ok",
             "solution": {
+                "url": end(&asked["url"]),
                 "status": 200,
                 "response": page,
                 "headers": {"Content-Type": "text/html", "Content-Encoding": "gzip"},
@@ -712,6 +724,43 @@ async fn the_rendered_page_stands_in_when_the_clearance_does_not_carry_over() {
     assert_eq!(solver.seen().len(), 1);
     assert!(clearance_lookup(&url, 0).is_none());
     assert!(!host.report().challenged);
+}
+
+#[tokio::test]
+async fn a_page_flaresolverr_was_redirected_to_is_checked_like_a_request() {
+    // Link-local stands for the operator's network: the tracker is on
+    // loopback, which the policy has to allow here.
+    let router = json!("http://169.254.169.254/latest/meta-data");
+    // With a clearance that does not carry over the page itself would be the
+    // answer, with one that does it would be cached.
+    for (case, (cookie, end)) in [
+        ("useless", router.clone()),
+        ("earned", router),
+        ("earned", json!("http://2852039166/")),
+        ("earned", json!("chrome-error://chromewebdata/")),
+        ("earned", json!(null)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let tracker = guarded_tracker().await;
+        let answer = end.clone();
+        let solver = flaresolverr_ending_at(cookie, "router admin", move |_| answer.clone()).await;
+        let host = GuestHost::new(HostOptions {
+            flaresolverr: solving(&solver),
+            ..options(&format!("lantern-redirected-{case}"))
+        });
+        let url = tracker.url("/search");
+        let result = host.http_request(get(&url)).await;
+        assert!(
+            matches!(result, Err(HttpError::Blocked(_))),
+            "{end}: {result:?}"
+        );
+        assert_eq!(solver.seen().len(), 1);
+        assert_eq!(tracker.seen().len(), 1, "{end}");
+        assert!(clearance_lookup(&url, 0).is_none(), "{end}");
+        assert!(host.report().challenged, "{end}");
+    }
 }
 
 #[tokio::test]
