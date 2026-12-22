@@ -1,22 +1,21 @@
 //! SSRF-resistant outbound HTTP gate (`Mydia.Plugins.Net.Gate`).
 //!
-//! Every plugin egress goes through [`request`]: parse and reject numeric/
-//! userinfo URLs, enforce an exact hostname allowlist or approved endpoint,
-//! resolve and validate every address (private/loopback/link-local/CGNAT/
-//! ULA/multicast/reserved), pin the connection to the validated IP (mydia-net
-//! `resolve` override keeps TLS SNI + Host), never follow redirects, and cap
-//! the body. Requests go through mydia-net's `other` egress category, so the
-//! configured `proxy.*` rules apply and a `proxy.target = vpn` request is
+//! Every plugin egress goes through [`request`]: parse the URL, enforce an
+//! exact hostname allowlist or approved endpoint, resolve, validate and pin
+//! the address and never follow redirects (all from `mydia_net::gate`), and
+//! cap the body. Requests go through mydia-net's `other` egress category, so
+//! the configured `proxy.*` rules apply and a `proxy.target = vpn` request is
 //! refused with `ProxyUnavailable` while the VPN gate is down. Each call
 //! publishes a `plugin.http_request` activity record.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use mydia_config::Config;
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
-use mydia_net::{Client, Egress, Method as NetMethod, NetError, RawRequest};
+use mydia_net::gate::{self, AddressPolicy, GateError, Target, public_ip};
+use mydia_net::{Client, Egress, Method as NetMethod, NetError};
 use serde_json::{Value, json};
 
 use crate::error::{PluginError, PluginErrorType};
@@ -134,18 +133,14 @@ async fn perform(
     opts: &GateOptions,
     config: &Config,
 ) -> Result<GateResponse, PluginError> {
-    let parsed = parse_url(url)?;
+    let parsed = gate::parse_url(url).map_err(map_gate_error)?;
     let host = parsed
         .host_str()
-        .ok_or_else(|| invalid_url("missing host"))?
-        .to_owned();
-    let port = parsed
-        .port_or_known_default()
-        .ok_or_else(|| invalid_url("missing port"))?;
+        .ok_or_else(|| PluginError::new(PluginErrorType::InvalidUrl, "missing host"))?;
 
     let approved = approved_endpoint(&parsed, &opts.approved_endpoints);
     if !approved {
-        check_allowlist(&host, &opts.allowed_hosts)?;
+        check_allowlist(host, &opts.allowed_hosts)?;
     }
 
     // Plugin egress is the `other` category. A request the proxy cannot carry
@@ -154,61 +149,35 @@ async fn perform(
     let gateway = Client::for_category(Egress::Other, config);
     gateway.check_url(parsed.as_str()).map_err(map_net_error)?;
 
-    let addrs = resolve(&host, port).await?;
-    let ip = validate_resolved(&addrs, opts.allow_private, approved)?;
+    let policy = if opts.allow_private {
+        AddressPolicy::Any
+    } else if approved {
+        AddressPolicy::Approved
+    } else {
+        AddressPolicy::PublicOnly
+    };
+    let target = gate::resolve(&parsed, policy)
+        .await
+        .map_err(map_gate_error)?;
 
     // An approved endpoint pinned to a private address goes direct (the proxy
     // cannot reach the operator's LAN, or treats loopback as its own), as
     // `Mydia.Net.ProxyAdapter` does.
-    let net = if public_ip(ip) {
+    let net = if public_ip(target.addr.ip()) {
         gateway
     } else {
         Client::direct()
     };
-    perform_request(&parsed, &host, port, ip, opts, &net).await
+    perform_request(&target, opts, &net).await
 }
 
-fn invalid_url(message: &str) -> PluginError {
-    PluginError::new(PluginErrorType::InvalidUrl, message)
-}
-
-fn parse_url(url: &str) -> Result<url::Url, PluginError> {
-    let parsed = url::Url::parse(url).map_err(|_| invalid_url("malformed URL"))?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(invalid_url("scheme must be http or https"));
-    }
-    if parsed.host_str().is_none_or(str::is_empty) {
-        return Err(invalid_url("missing host"));
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(invalid_url("userinfo in URL is not allowed"));
-    }
-    // `url` normalizes WHATWG integer/hex IPv4 hosts ("2130706433",
-    // "0x7f000001") into dotted quad form, so inspect the host as written.
-    let raw_host = raw_authority_host(url);
-    if raw_host.starts_with("0x")
-        || raw_host.starts_with("0X")
-        || (!raw_host.is_empty() && raw_host.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Err(invalid_url(&format!("ambiguous numeric host: {raw_host}")));
-    }
-    Ok(parsed)
-}
-
-/// The host exactly as written in the authority part of `url`.
-fn raw_authority_host(url: &str) -> String {
-    let Some((_, rest)) = url.split_once("://") else {
-        return String::new();
+fn map_gate_error(error: GateError) -> PluginError {
+    let (kind, message) = match error {
+        GateError::InvalidUrl(message) => (PluginErrorType::InvalidUrl, message),
+        GateError::Blocked(message) => (PluginErrorType::Blocked, message),
+        GateError::Unresolvable(message) => (PluginErrorType::NetworkError, message),
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    if let Some(rest) = host_port.strip_prefix('[') {
-        return rest.split(']').next().unwrap_or_default().to_owned();
-    }
-    host_port
-        .split_once(':')
-        .map_or(host_port, |(host, _)| host)
-        .to_owned()
+    PluginError::new(kind, message)
 }
 
 fn approved_endpoint(parsed: &url::Url, endpoints: &[Endpoint]) -> bool {
@@ -233,147 +202,6 @@ fn check_allowlist(host: &str, allowed: &[String]) -> Result<(), PluginError> {
     }
 }
 
-async fn resolve(host: &str, port: u16) -> Result<Vec<IpAddr>, PluginError> {
-    let trimmed = host.trim_matches(|c| c == '[' || c == ']');
-    if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return Ok(vec![ip]);
-    }
-    match tokio::net::lookup_host((host, port)).await {
-        Ok(addrs) => {
-            let ips: Vec<IpAddr> = addrs.map(|a| a.ip()).collect();
-            if ips.is_empty() {
-                Err(PluginError::new(
-                    PluginErrorType::NetworkError,
-                    format!("no addresses for {host}"),
-                ))
-            } else {
-                Ok(ips)
-            }
-        }
-        Err(error) => Err(PluginError::new(
-            PluginErrorType::NetworkError,
-            format!("could not resolve {host}: {error}"),
-        )),
-    }
-}
-
-/// Validates every resolved address (deny-if-any-private) and returns the
-/// IP to pin the connection to.
-pub fn validate_resolved(
-    ips: &[IpAddr],
-    allow_private: bool,
-    approved_endpoint: bool,
-) -> Result<IpAddr, PluginError> {
-    let Some(first) = ips.first().copied() else {
-        return Err(PluginError::new(
-            PluginErrorType::NetworkError,
-            "no addresses",
-        ));
-    };
-    if allow_private {
-        return Ok(first);
-    }
-    if approved_endpoint {
-        if let Some(blocked) = ips.iter().find(|ip| never_approvable(**ip)) {
-            return Err(PluginError::new(
-                PluginErrorType::Blocked,
-                format!("destination resolves to an address that cannot be approved: {blocked}"),
-            ));
-        }
-        return Ok(first);
-    }
-    if let Some(blocked) = ips.iter().find(|ip| !public_ip(**ip)) {
-        return Err(PluginError::new(
-            PluginErrorType::Blocked,
-            format!("destination resolves to a private/blocked IP: {blocked}"),
-        ));
-    }
-    Ok(first)
-}
-
-/// Addresses no operator approval can make reachable: link-local (cloud
-/// metadata), `0.0.0.0/8`, `::`, multicast and reserved.
-pub fn never_approvable(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let octets = v4.octets();
-            octets[0] == 0 || octets[0] >= 224 || (octets[0] == 169 && octets[1] == 254)
-        }
-        IpAddr::V6(v6) => {
-            let segs = v6.segments();
-            if segs == [0, 0, 0, 0, 0, 0, 0, 0] {
-                return true;
-            }
-            if let Some(v4) = embedded_v4(v6) {
-                return never_approvable(IpAddr::V4(v4));
-            }
-            (segs[0] & 0xFFC0) == 0xFE80 || (segs[0] & 0xFF00) == 0xFF00
-        }
-    }
-}
-
-/// True when `ip` is a public unicast address; IPv4-mapped and NAT64 IPv6
-/// addresses validate their embedded IPv4.
-pub fn public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => public_ipv4(v4),
-        IpAddr::V6(v6) => {
-            let segs = v6.segments();
-            if segs == [0, 0, 0, 0, 0, 0, 0, 0] || segs == [0, 0, 0, 0, 0, 0, 0, 1] {
-                return false;
-            }
-            if let Some(v4) = embedded_v4(v6) {
-                return public_ipv4(v4);
-            }
-            if (segs[0] & 0xFE00) == 0xFC00
-                || (segs[0] & 0xFFC0) == 0xFE80
-                || (segs[0] & 0xFF00) == 0xFF00
-                || (segs[0] == 0x2001 && segs[1] == 0x0DB8)
-            {
-                return false;
-            }
-            true
-        }
-    }
-}
-
-fn public_ipv4(v4: Ipv4Addr) -> bool {
-    let o = v4.octets();
-    !(o[0] == 0
-        || o[0] == 10
-        || o[0] == 127
-        || (o[0] == 169 && o[1] == 254)
-        || (o[0] == 172 && (16..=31).contains(&o[1]))
-        || (o[0] == 192 && o[1] == 168)
-        || (o[0] == 192 && o[1] == 0)
-        || (o[0] == 100 && (64..=127).contains(&o[1]))
-        || (o[0] == 198 && (18..=19).contains(&o[1]))
-        || o[0] >= 224)
-}
-
-/// The IPv4 embedded in an IPv4-mapped (`::ffff:a.b.c.d`) or NAT64
-/// (`64:ff9b::/96`) address.
-fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
-    let s = v6.segments();
-    if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0xFFFF {
-        return Some(Ipv4Addr::new(
-            (s[6] >> 8) as u8,
-            (s[6] & 0xFF) as u8,
-            (s[7] >> 8) as u8,
-            (s[7] & 0xFF) as u8,
-        ));
-    }
-    if s[0] == 0x0064 && s[1] == 0xFF9B && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
-        return Some(Ipv4Addr::new(
-            (s[6] >> 8) as u8,
-            (s[6] & 0xFF) as u8,
-            (s[7] >> 8) as u8,
-            (s[7] & 0xFF) as u8,
-        ));
-    }
-    None
-}
-
 fn normalize_method(method: &str) -> Result<NetMethod, PluginError> {
     let down = method.trim().to_ascii_lowercase();
     let parsed = match down.as_str() {
@@ -396,26 +224,16 @@ fn normalize_method(method: &str) -> Result<NetMethod, PluginError> {
 }
 
 async fn perform_request(
-    parsed: &url::Url,
-    host: &str,
-    port: u16,
-    ip: IpAddr,
+    target: &Target,
     opts: &GateOptions,
     net: &Client,
 ) -> Result<GateResponse, PluginError> {
     let method = normalize_method(&opts.method)?;
-    let addr = SocketAddr::new(ip, port);
-    let host_trimmed = host.trim_matches(|c| c == '[' || c == ']');
-    let mut request = RawRequest::method(
-        method,
-        parsed.as_str(),
-        Duration::from_millis(opts.timeout_ms),
-    )
-    .no_redirects()
-    .max_bytes(opts.max_bytes);
-    if host_trimmed.parse::<IpAddr>().is_err() {
-        request = request.resolve(host_trimmed, addr);
-    }
+    let mut request = target
+        .request(method, Duration::from_millis(opts.timeout_ms))
+        .max_bytes(opts.max_bytes);
+    // The target's Host header goes after the caller's headers.
+    let host_header = std::mem::take(&mut request.headers);
     for (name, value) in &opts.headers {
         reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| PluginError::invalid_request(format!("invalid header name {name}")))?;
@@ -424,17 +242,7 @@ async fn perform_request(
         })?;
         request = request.header(name.clone(), value.clone());
     }
-    // The Host header keeps the original authority even when the connection
-    // is pinned to the IP literal.
-    if let Some(authority) = parsed.host_str() {
-        let host_header = match parsed.port() {
-            Some(p) => format!("{authority}:{p}"),
-            None => authority.to_owned(),
-        };
-        if reqwest::header::HeaderValue::from_str(&host_header).is_ok() {
-            request = request.header("host", host_header);
-        }
-    }
+    request.headers.extend(host_header);
     if let Some(body) = &opts.body {
         request = request.raw_body(body.clone(), None);
     }
@@ -570,43 +378,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn public_and_private_ip_classification_matches_elixir() {
-        for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
-            assert!(public_ip(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in [
-            "127.0.0.1",
-            "10.0.0.1",
-            "172.16.0.1",
-            "192.168.1.1",
-            "169.254.169.254",
-            "100.64.0.1",
-            "0.0.0.0",
-            "224.0.0.1",
-            "240.0.0.1",
-            "::1",
-            "::",
-            "fc00::1",
-            "fe80::1",
-            "::ffff:169.254.169.254",
-            "64:ff9b::a9fe:a9fe",
-        ] {
-            assert!(!public_ip(ip.parse().unwrap()), "{ip}");
-        }
-        assert!(never_approvable("169.254.169.254".parse().unwrap()));
-        assert!(!never_approvable("127.0.0.1".parse().unwrap()));
-    }
-
-    #[test]
-    fn parse_url_rejects_unsafe_forms() {
-        assert!(parse_url("ftp://example.com").is_err());
-        assert!(parse_url("https://user:pass@example.com/").is_err());
-        assert!(parse_url("http://2130706433/").is_err());
-        assert!(parse_url("http://0x7f000001/").is_err());
-        assert!(parse_url("https://example.com/a").is_ok());
-    }
-
-    #[test]
     fn allowlist_is_exact_and_case_insensitive() {
         let allowed = vec!["Discord.com".to_owned()];
         assert!(check_allowlist("discord.com", &allowed).is_ok());
@@ -615,23 +386,12 @@ mod tests {
     }
 
     #[test]
-    fn validate_resolved_blocks_any_private_answer() {
-        let public: IpAddr = "8.8.8.8".parse().unwrap();
-        let private: IpAddr = "10.0.0.5".parse().unwrap();
-        assert_eq!(validate_resolved(&[public], false, false).unwrap(), public);
-        assert!(validate_resolved(&[public, private], false, false).is_err());
-        assert_eq!(validate_resolved(&[private], false, true).unwrap(), private);
-        assert!(validate_resolved(&["169.254.169.254".parse().unwrap()], false, true).is_err());
-        assert_eq!(validate_resolved(&[private], true, false).unwrap(), private);
-    }
-
-    #[test]
     fn approved_endpoint_matches_scheme_host_port() {
         let ep = Endpoint::from_url("http://media.lan:32400/web").unwrap();
         assert_eq!(ep.label(), "http://media.lan:32400");
-        let parsed = parse_url("http://media.lan:32400/status").unwrap();
+        let parsed = gate::parse_url("http://media.lan:32400/status").unwrap();
         assert!(approved_endpoint(&parsed, std::slice::from_ref(&ep)));
-        let other = parse_url("http://media.lan:32401/status").unwrap();
+        let other = gate::parse_url("http://media.lan:32401/status").unwrap();
         assert!(!approved_endpoint(&other, &[ep]));
     }
 }

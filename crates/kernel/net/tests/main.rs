@@ -13,3 +13,6 @@ mod client;
 
 #[path = "download.rs"]
 mod download;
+
+#[path = "gate.rs"]
+mod gate;

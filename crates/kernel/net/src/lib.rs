@@ -5,6 +5,7 @@
 
 mod bypass;
 mod client;
+pub mod gate;
 mod proxy;
 mod raw;
 pub mod vpn;
