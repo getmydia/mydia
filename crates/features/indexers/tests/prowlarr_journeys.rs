@@ -154,6 +154,14 @@ fn torrent_file() -> Answer {
     (200, vec![("content-type".to_owned(), kind)], torrent())
 }
 
+/// As the framework of these sites writes it, link included: the definitions
+/// tell a refused key by that link.
+fn to_login() -> Answer {
+    let (status, headers, _) = redirect("/login");
+    let body = "<html><body>Redirecting to <a href=\"/login\">/login</a>.</body></html>";
+    (status, headers, body.into())
+}
+
 fn emberline(seen: &RequestRecord, _: &Sessions) -> Answer {
     let file = format!("/torrent/download/101.{RSS_KEY}");
     let path = seen.path.as_str();
@@ -164,7 +172,7 @@ fn emberline(seen: &RequestRecord, _: &Sessions) -> Answer {
     let member = key.is_some_and(|key| *key == format!("Bearer {API_KEY}"));
     let base = format!("http://{}", seen.headers["host"]);
     match path {
-        "/api/torrents" | "/api/torrents/filter" if !member => redirect("/login"),
+        "/api/torrents" | "/api/torrents/filter" if !member => to_login(),
         "/api/torrents" => FakeServer::json(200, &json!({"data": []})),
         "/api/torrents/filter" => FakeServer::json(
             200,
@@ -184,7 +192,6 @@ fn emberline(seen: &RequestRecord, _: &Sessions) -> Answer {
                 }
             }]}),
         ),
-        "/login" => page("<a href=\"/login\">Log in</a>"),
         _ => FakeServer::text(404, ""),
     }
 }
@@ -451,9 +458,17 @@ async fn an_api_key_searches_and_grabs() {
     let Some(file) = guest_file() else { return };
     let yaml = include_str!("fixtures/private_trackers/emberline-api.yml");
     for backend in backends() {
-        let settings = json!({"apikey": API_KEY});
+        let settings = json!({"apikey": "revoked"});
         let journey = Journey::start(backend, &file, yaml, emberline, settings).await;
-        let ((), logs) = capture_logs(async {
+        let ((), logs) = Box::pin(capture_logs(async {
+            assert_eq!(journey.search().await.unwrap_err(), "authentication_failed");
+            let tested = journey.service.test_cardigann_definition(&journey.id).await;
+            let tested = tested.unwrap();
+            assert!(!tested.success);
+            assert_eq!(tested.message, "Login failed");
+            assert_ne!(journey.status().await, "needs_login");
+
+            journey.configure(json!({"apikey": API_KEY})).await;
             let release = journey.search().await.unwrap();
             assert_eq!(
                 release.title,
@@ -462,17 +477,19 @@ async fn an_api_key_searches_and_grabs() {
             assert_eq!(release.seeders, Some(42));
             assert_eq!(release.size, 8_589_934_592);
             journey.grab_file(&release).await;
-        })
+        }))
         .await;
         assert_no_secrets(&logs);
         let searches = journey.tracker.seen("GET", "/api/torrents/filter");
+        // Asked once with the right key, which needs no login.
+        let right = format!("Bearer {API_KEY}");
+        let searches: Vec<_> = searches
+            .iter()
+            .filter(|seen| seen.headers["authorization"] == right)
+            .collect();
         assert_eq!(searches.len(), 1);
-        assert_eq!(
-            searches[0].headers["authorization"],
-            format!("Bearer {API_KEY}")
-        );
         assert_eq!(searches[0].query_value("name"), Some("Fictional"));
-        assert_eq!(journey.engines_used().await, ["prowlarr"]);
+        assert_eq!(journey.engines_used().await, ["prowlarr", "prowlarr"]);
     }
 }
 

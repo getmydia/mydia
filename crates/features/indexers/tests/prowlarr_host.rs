@@ -115,6 +115,7 @@ fn options(definition_id: &str) -> HostOptions {
         },
         trusted_origins: HashSet::new(),
         login_urls: Vec::new(),
+        login_by_get: false,
     }
 }
 
@@ -687,6 +688,42 @@ async fn a_login_is_followed_through_its_requests() {
                 path => server.url(&format!("/{path}")),
             };
             let _ = host.http_request(request(method, &url, &[], None)).await;
+        }
+        assert_eq!(host.report().login, expected, "{requests:?}");
+    }
+}
+
+/// With a `get` login the request for the login URL is the login, and the guest
+/// goes back to the search whatever it is answered.
+#[tokio::test]
+async fn a_get_login_is_followed_through_its_requests() {
+    let server = Server::start(|seen| {
+        let path = seen.uri.trim_start_matches(['/', 'a', 'l']);
+        respond(path.parse().unwrap(), &[], "")
+    })
+    .await;
+    for (requests, expected) in [
+        (&["l200"][..], LoginStage::NotReached),
+        (&["a200", "a200"], LoginStage::NotReached),
+        (&["a302", "l200"], LoginStage::Answered),
+        (&["a401", "l401"], LoginStage::Answered),
+        (&["a200", "l302"], LoginStage::Answered),
+        (&["a200", "l302", "a200"], LoginStage::Accepted),
+        (&["a200", "l200", "a200"], LoginStage::Accepted),
+        (&["a200", "l503"], LoginStage::Broken),
+        (&["a200", "l429"], LoginStage::Broken),
+        (&["a503", "l200"], LoginStage::Broken),
+        (&["a200", "l403", "a200"], LoginStage::Broken),
+    ] {
+        let login = |status| Url::parse(&server.url(&format!("/l{status}"))).unwrap();
+        let host = GuestHost::new(HostOptions {
+            login_urls: [200, 302, 401, 403, 429, 503].map(login).to_vec(),
+            login_by_get: true,
+            ..options("lantern-get-login-stages")
+        });
+        for path in requests {
+            let url = server.url(&format!("/{path}"));
+            host.http_request(get(&url)).await.unwrap();
         }
         assert_eq!(host.report().login, expected, "{requests:?}");
     }

@@ -149,6 +149,7 @@ impl ProwlarrAdapter {
             flaresolverr: FlareSolverrOptions::for_definition(req.model, &self.config),
             trusted_origins: scope::guest_origins(req.parsed, &parse_config(req.model)),
             login_urls: login_urls(req),
+            login_by_get: login_by_get(req),
         })
     }
 
@@ -491,33 +492,73 @@ fn mirrors(req: &EngineRequest<'_>) -> Vec<String> {
 }
 
 /// The address a login starts at on each link: the page with the form, or where
-/// a `post` login goes. The other methods submit nothing.
+/// a `post` or `get` login goes. A `cookie` login sends nothing.
+///
+/// None for a `get` login on a page that is also a search path. A request for
+/// it does not tell whether the guest logs in or searches, and an empty search
+/// would look like a refused login.
 fn login_urls(req: &EngineRequest<'_>) -> Vec<Url> {
     let login = req.parsed.login.as_ref();
-    let Some(login) = login.filter(|l| matches!(l.method.as_str(), "form" | "post")) else {
+    let Some(login) = login.filter(|l| matches!(l.method.as_str(), "form" | "post" | "get")) else {
         return Vec::new();
     };
-    let config = parse_config(req.model);
-    let mut urls = Vec::new();
-    for link in req.parsed.current_links() {
-        let context = build_context(
-            req.parsed,
-            "",
-            &config,
-            None,
-            None,
-            None,
-            None,
-            None,
-            &[],
-            Some(&link),
-        );
-        let path = login.path.as_deref();
-        let path = path.and_then(|template| try_render(template, &context));
-        let path = path.filter(|path| !path.is_empty());
-        urls.extend(path.and_then(|path| Url::parse(&scope::resolve(&link, &path)).ok()));
+    let Some(path) = &login.path else {
+        return Vec::new();
+    };
+    let urls: Vec<_> = on_each_link(req, path).into_iter().flatten().collect();
+    if login_by_get(req) {
+        let mut searches = req.parsed.search.paths.iter();
+        let shared = searches.any(|search| {
+            let varies = [".Keywords", ".Query", ".Categories"]
+                .iter()
+                .any(|variable| search.path.contains(variable));
+            varies
+                || on_each_link(req, &search.path).iter().any(|search| {
+                    let page = search.as_ref().map(page);
+                    page.is_none() || urls.iter().any(|login| Some(self::page(login)) == page)
+                })
+        });
+        if shared {
+            return Vec::new();
+        }
     }
     urls
+}
+
+fn login_by_get(req: &EngineRequest<'_>) -> bool {
+    let login = req.parsed.login.as_ref();
+    login.is_some_and(|login| login.method == "get")
+}
+
+/// `path` with the settings filled in, on each of the definition's links.
+/// `None` where that gives no address.
+fn on_each_link(req: &EngineRequest<'_>, path: &str) -> Vec<Option<Url>> {
+    let config = parse_config(req.model);
+    let links = req.parsed.current_links().into_iter();
+    links
+        .map(|link| {
+            let context = build_context(
+                req.parsed,
+                "",
+                &config,
+                None,
+                None,
+                None,
+                None,
+                None,
+                &[],
+                Some(&link),
+            );
+            let path = try_render(path, &context).filter(|path| !path.is_empty())?;
+            Url::parse(&scope::resolve(&link, &path)).ok()
+        })
+        .collect()
+}
+
+/// A URL without its query, which a login and a search can share a page by.
+fn page(url: &Url) -> (&str, Option<&str>, Option<u16>, &str) {
+    let port = url.port_or_known_default();
+    (url.scheme(), url.host_str(), port, url.path())
 }
 
 /// Whether a search that came back empty stopped at a login that needs a

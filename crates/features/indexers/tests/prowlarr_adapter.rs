@@ -1507,6 +1507,136 @@ async fn a_wrong_password_is_reported() {
     }
 }
 
+/// Logs in by asking for `path` with the credentials, as definitions with an
+/// API key do.
+fn quill_get(path: &str) -> String {
+    QUILL.replace(
+        "path: login.php\n  method: form\n  form: form#login",
+        &format!("path: \"{path}\"\n  method: get"),
+    )
+}
+
+/// The engine swallows this one too, and no request failed: without the login
+/// it reads like a tracker that has nothing.
+#[tokio::test]
+async fn a_refused_get_login_is_reported() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        for (search, login) in [
+            ("page", "page"),
+            ("redirect", "page"),
+            ("page", "redirect"),
+            ("redirect", "redirect"),
+        ] {
+            // The engine does not follow this redirect, it reads its body.
+            let server = serve(move |seen| match seen.path.as_str() {
+                "/account" => {
+                    let (_, headers, _) = redirect("/login.php");
+                    let answer = match login {
+                        "redirect" => (302, headers, REFUSED.into()),
+                        _ => FakeServer::text(200, REFUSED),
+                    };
+                    with_cookie(answer, "sid=anon")
+                }
+                _ if search == "redirect" => redirect("/login.php"),
+                _ => FakeServer::text(200, LOGGED_OUT),
+            })
+            .await;
+            let bench = Bench::new(&guest, backend, &[]).await;
+            let yaml = linked(&quill_get("account"), &[&server.base]);
+            let model = bench.insert(&yaml, credentials()).await;
+            store_session(bench.env.db.db(), &model, &["sid=old"], start()).await;
+            let run = bench.search(&model).await;
+            let failed = IndexerError::AuthenticationFailed("Login failed".to_owned());
+            assert_eq!(run.result, Err(failed), "{search} {login}");
+            let health = bench.reload(&model).await.health_status;
+            assert_eq!(health.as_deref(), Some("unknown"));
+            assert_eq!(bench.cookies().await, ["sid=old"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_empty_search_after_an_accepted_get_login_is_no_failure() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        for redirects in [false, true] {
+            let server = serve(move |seen| match seen.path.as_str() {
+                "/account" if redirects => with_cookie(redirect("/index.php"), "uid=5"),
+                "/account" => with_cookie(FakeServer::text(200, NO_ROWS), "uid=5"),
+                _ => FakeServer::text(200, NO_MENU),
+            })
+            .await;
+            let bench = Bench::new(&guest, backend, &[]).await;
+            let yaml = linked(&quill_get("account"), &[&server.base]);
+            let model = bench.insert(&yaml, credentials()).await;
+            assert_eq!(bench.search(&model).await.result, Ok(Vec::new()));
+            assert_eq!(paths(&server, "GET"), ["/search", "/account", "/search"]);
+            assert_eq!(bench.cookies().await, ["uid=5"]);
+        }
+    }
+}
+
+/// On a path that is a search path too, a request says nothing about which of
+/// the two it was, so no answer there may count as a refused login.
+#[tokio::test]
+async fn a_get_login_on_a_search_path_never_fails_a_search() {
+    let Some(guest) = guest() else { return };
+    let server = serve(|_| FakeServer::text(200, REFUSED)).await;
+    for login in [
+        "search".to_owned(),
+        "/search".to_owned(),
+        "search?view=html".to_owned(),
+        format!("{}/search", server.base),
+    ] {
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(&quill_get(&login), &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        assert_eq!(bench.search(&model).await.result, Ok(Vec::new()), "{login}");
+    }
+
+    // One of several search paths is enough, whichever this search uses.
+    let branch = "    - path: \"{{ if .Keywords }}search{{ else }}account{{ end }}\"";
+    for paths in [
+        "    - path: search\n    - path: account\n      categories: [99]",
+        branch,
+    ] {
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(&quill_get("account"), &[&server.base]);
+        let yaml = yaml.replace("    - path: search", paths);
+        let model = bench.insert(&yaml, credentials()).await;
+        assert_eq!(bench.search(&model).await.result, Ok(Vec::new()), "{paths}");
+    }
+}
+
+/// A login that met an outage says nothing about the credentials.
+#[tokio::test]
+async fn an_outage_during_a_get_login_is_reported_as_one() {
+    let Some(guest) = guest() else { return };
+    for (status, expected) in [
+        (
+            503,
+            IndexerError::search_failed_status("Server error: HTTP 503", 503),
+        ),
+        (
+            429,
+            IndexerError::rate_limited("Rate limit exceeded", None, None, None),
+        ),
+    ] {
+        let server = serve(move |seen| match seen.path.as_str() {
+            "/account" => with_cookie(FakeServer::text(status, REFUSED), "sid=anon"),
+            _ => FakeServer::text(200, LOGGED_OUT),
+        })
+        .await;
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(&quill_get("account"), &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=old"], start()).await;
+        assert_eq!(bench.search(&model).await.result, Err(expected));
+        assert_eq!(bench.cookies().await, ["sid=old"]);
+    }
+}
+
 /// The engine logs in again on every search of such a tracker, and only the
 /// repeated search tells the accepted login from a refused one.
 #[tokio::test]
@@ -1556,7 +1686,12 @@ async fn an_empty_search_after_an_accepted_login_is_no_failure() {
 #[tokio::test]
 async fn an_empty_search_with_a_valid_session_is_no_failure() {
     let Some(guest) = guest() else { return };
-    for yaml in [QUILL.to_owned(), quill_post(), quill_2fa()] {
+    for yaml in [
+        QUILL.to_owned(),
+        quill_post(),
+        quill_2fa(),
+        quill_get("account"),
+    ] {
         let server = always(200, NO_ROWS).await;
         let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
         let yaml = linked(&yaml, &[&server.base]);

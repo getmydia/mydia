@@ -80,8 +80,13 @@ pub struct HostOptions {
     /// The `host:port` of every site that may see this definition's
     /// credentials (`scope::guest_origins`).
     pub trusted_origins: HashSet<String>,
-    /// The definition's login path and submitpath, on each of its links.
+    /// The definition's login path on each of its links. Empty when a request
+    /// for it would not tell a login from a search.
     pub login_urls: Vec<Url>,
+    /// Asking for one of them is the login itself, not a look at its form. The
+    /// guest does not follow a redirect it is answered with: that is the last
+    /// answer of such a login.
+    pub login_by_get: bool,
 }
 
 /// What the guest did about logging in, which it does on its own when an answer
@@ -120,7 +125,8 @@ struct Step {
     /// The answer to the request before this one, `None` for no answer.
     before: Option<u16>,
     to_login: bool,
-    post: bool,
+    /// Could send the credentials, rather than ask for the form.
+    submits: bool,
     status: Option<u16>,
     redirects: bool,
 }
@@ -134,8 +140,8 @@ impl LoginStage {
             // that serves both from one URL.
             Self::NotReached if !step.to_login || step.before.is_none() => Self::NotReached,
             Self::NotReached if !refused_at_worst(step.before) => Self::Broken,
-            // A `post` login has no page to ask for first.
-            Self::NotReached | Self::Asked | Self::Shown if step.post => step.submitted(),
+            // A `post` or `get` login has no page to ask for first.
+            Self::NotReached | Self::Asked | Self::Shown if step.submits => step.submitted(),
             Self::NotReached | Self::Asked => match step.status {
                 Some(..=399) if step.redirects => Self::Asked,
                 Some(..=399) => Self::Shown,
@@ -482,9 +488,9 @@ impl Host for GuestHost {
         let step = Step {
             before,
             to_login,
-            post: matches!(request.method, Method::Post),
+            submits: self.options.login_by_get || matches!(request.method, Method::Post),
             status,
-            redirects: result.as_ref().is_ok_and(redirects),
+            redirects: !self.options.login_by_get && result.as_ref().is_ok_and(redirects),
         };
         self.update(|report| {
             report.last_status = status;
