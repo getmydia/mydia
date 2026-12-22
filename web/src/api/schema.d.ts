@@ -19754,7 +19754,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an admin */
+            /** @description Neither an admin nor an editor */
             403: {
                 headers: {
                     [name: string]: unknown;
