@@ -43,8 +43,11 @@ export function HeroIcon({ name, className }: { name: string; className?: string
     WebkitMaskRepeat: "no-repeat",
     backgroundColor: "currentColor",
     verticalAlign: "middle",
-    display: "inline-block",
   };
+  // An inline display would beat a responsive class such as `hidden 2xl:inline-block`.
+  if (!/\bhidden\b/.test(className ?? "")) {
+    style.display = "inline-block";
+  }
   if (!className || !SIZING.test(className)) {
     style.width = `${size * 0.25}rem`;
     style.height = `${size * 0.25}rem`;
