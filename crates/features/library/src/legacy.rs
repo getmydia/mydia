@@ -15,7 +15,6 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use mydia_core::auth::Principal;
-use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use mydia_http::auth::{AdminUser, CurrentUser};
 use mydia_http::{ApiError, AppState};
@@ -25,6 +24,7 @@ use serde_json::{Value, json};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::browse::episodes_as_stored;
 use crate::detail::{Meta, effective_poster};
 use crate::entities::episodes;
 use crate::export::{ExportFormat, to_csv, to_files_csv, to_json};
@@ -55,14 +55,8 @@ impl Library {
         let id = Uuid::parse_str(id).map_err(|_| LibraryError::NotFound)?;
         let item = self.visible_item(p, id).await?;
         let meta = Meta::parse(item.metadata.as_deref());
-        let eps = episodes::Entity::find()
-            .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
-            .order_by_stored(
-                self.db.backend(),
-                episodes::Entity,
-                episodes::Column::InsertedAt,
-                episodes::Column::Id,
-            )
+        let eps = episodes::Entity::find().filter(episodes::Column::MediaItemId.eq(DbUuid(id)));
+        let eps = episodes_as_stored(eps, self.db.backend())
             .all(self.db.conn())
             .await?;
         let episodes: Vec<Value> = eps

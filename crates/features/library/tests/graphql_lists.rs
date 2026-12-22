@@ -745,8 +745,8 @@ async fn calendar_ties_keep_the_stored_order() {
             );
         }
         if backend == Backend::Postgres {
-            // One second for every row: the id decides.
-            stored.sort_unstable();
+            // One second for every row: the numbers decide.
+            stored = vec![stored[1], stored[3], stored[2], stored[0]];
         }
         let state = state(&db, ServicesBuilder::default()).await;
         let body = run(

@@ -50,6 +50,27 @@ pub struct ShowBundle {
     pub covered: HashSet<Uuid>,
 }
 
+/// Orders episodes as stored. A show's episodes are written together, within
+/// one second, so on Postgres their numbers decide before their ids.
+pub(crate) fn episodes_as_stored(
+    select: Select<episodes::Entity>,
+    backend: Backend,
+) -> Select<episodes::Entity> {
+    match backend {
+        Backend::Sqlite => select.order_by_stored(
+            backend,
+            episodes::Entity,
+            episodes::Column::InsertedAt,
+            episodes::Column::Id,
+        ),
+        Backend::Postgres => select
+            .order_by_asc(episodes::Column::InsertedAt)
+            .order_by_asc(episodes::Column::SeasonNumber)
+            .order_by_asc(episodes::Column::EpisodeNumber)
+            .order_by_asc(episodes::Column::Id),
+    }
+}
+
 fn item_versions(items: &[Uuid]) -> Select<media_files::Entity> {
     let keys: Vec<DbUuid> = items.iter().copied().map(DbUuid).collect();
     versions().filter(media_files::Column::MediaItemId.is_in(keys))

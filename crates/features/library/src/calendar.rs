@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::browse::episodes_as_stored;
 use crate::detail::{Meta, effective_poster};
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::listing::MediaKind;
@@ -479,14 +480,7 @@ impl Library {
         let select = scope::restrict_episodes(select, p);
         let ids = || ids_of(select.clone(), episodes::Column::Id);
 
-        let rows = select
-            .clone()
-            .order_by_stored(
-                self.db.backend(),
-                episodes::Entity,
-                episodes::Column::InsertedAt,
-                episodes::Column::Id,
-            )
+        let rows = episodes_as_stored(select.clone(), self.db.backend())
             .all(conn)
             .await?;
         if rows.is_empty() {

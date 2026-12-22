@@ -6,7 +6,6 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use mydia_db::dialect::ScanOrder as _;
 use mydia_db::dialect::json_text;
 use mydia_db::types::{DbDate, DbUuid};
 use sea_orm::sea_query::{Expr, ExprTrait as _};
@@ -17,6 +16,7 @@ use sea_orm::{
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::browse::episodes_as_stored;
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::files::versions;
 use crate::hooks::ActiveDownloads;
@@ -272,12 +272,7 @@ impl Library {
             let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
             let select = episodes::Entity::find().filter(episodes::Column::MediaItemId.is_in(keys));
             let select = if as_stored {
-                select.order_by_stored(
-                    self.db.backend(),
-                    episodes::Entity,
-                    episodes::Column::InsertedAt,
-                    episodes::Column::Id,
-                )
+                episodes_as_stored(select, self.db.backend())
             } else {
                 select
                     .order_by_asc(episodes::Column::SeasonNumber)
