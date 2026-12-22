@@ -133,6 +133,10 @@ impl SettingRow {
                 Value::String(s) if s.is_empty() => Value::Null,
                 _ => Value::String(MASK.to_owned()),
             },
+            // The proxy URL can hold a password.
+            Some(Value::String(url)) if def.key == "proxy.url" && !url.trim().is_empty() => {
+                Value::String(mydia_net::masked_proxy_url(&url).unwrap_or_else(|| MASK.to_owned()))
+            }
             Some(v) => v,
             None => Value::Null,
         };

@@ -4735,8 +4735,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/library/upgrades/health": {
     "/api/v1/library/unrated/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many titles have no age rating: any age limit on an account hides
+         *     them.
+         */
+        get: operations["library_count_unrated"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/upgrades/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -4745,11 +4764,6 @@ export interface paths {
         };
         /** The status page's stuck-upgrades alert (`Mydia.Health.upgrade_health/0`). */
         get: operations["library_get_upgrade_health"];
-        /**
-         * How many titles have no age rating: any age limit on an account hides
-         *     them.
-         */
-        get: operations["library_count_unrated"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13029,6 +13043,7 @@ export interface components {
             path: string;
             /** Format: int64 */
             size: number;
+        };
         PreviewThemeRequest: {
             css: string;
         };
@@ -26312,7 +26327,7 @@ export interface operations {
             };
         };
     };
-    library_get_upgrade_health: {
+    library_count_unrated: {
         parameters: {
             query?: never;
             header?: never;
@@ -26321,13 +26336,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Upgrades that never finished */
+            /** @description The count */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpgradeHealth"];
+                    "application/json": components["schemas"]["LibraryUnratedCount"];
                 };
             };
             /** @description Not signed in */
@@ -26346,7 +26361,7 @@ export interface operations {
             };
         };
     };
-    library_count_unrated: {
+    library_get_upgrade_health: {
         parameters: {
             query?: never;
             header?: never;
@@ -26355,13 +26370,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The count */
+            /** @description Upgrades that never finished */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LibraryUnratedCount"];
+                    "application/json": components["schemas"]["UpgradeHealth"];
                 };
             };
             /** @description Not signed in */

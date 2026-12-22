@@ -395,6 +395,13 @@ fn display_url(url: &Url) -> String {
     format!("{}://{credentials}{}", url.scheme(), endpoint(url))
 }
 
+/// `raw` as it may be shown, its password masked; `None` when it is not a
+/// proxy URL, which could hold a password anywhere.
+#[must_use]
+pub fn masked_url(raw: &str) -> Option<String> {
+    parse_raw(raw).ok().map(|url| display_url(&url))
+}
+
 /// The proxy as the settings page shows it
 /// (`AdminSettingsLive.ProxySettings`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

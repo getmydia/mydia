@@ -4720,6 +4720,7 @@ dependencies = [
  "mydia-events",
  "mydia-http",
  "mydia-library",
+ "mydia-net",
  "mydia-quality",
  "mydia-streaming",
  "mydia-system",

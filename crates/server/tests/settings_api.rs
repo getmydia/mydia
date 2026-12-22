@@ -1461,3 +1461,31 @@ async fn legacy_config_masks_secret_keys() {
         }
     }
 }
+
+#[tokio::test]
+async fn general_masks_the_proxy_password() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let admin = app.admin().await;
+        for (url, shown) in [
+            (
+                "http://me:s3cret@proxy.example:3128",
+                "http://me:****@proxy.example:3128",
+            ),
+            ("http://proxy.example:3128", "http://proxy.example:3128"),
+        ] {
+            let path = "/api/v1/settings/general/proxy.url";
+            let res = app
+                .call("PUT", path, Some(json!({"value": url})), &admin)
+                .await;
+            assert!(res.status.is_success(), "{backend:?} {}", res.body);
+            assert!(!res.body.to_string().contains("s3cret"), "{}", res.body);
+            let res = app.call("GET", path, None, &admin).await;
+            assert_eq!(res.body["value"], shown, "{backend:?}");
+            let res = app
+                .call("GET", "/api/v1/settings/general", None, &admin)
+                .await;
+            assert!(!res.body.to_string().contains("s3cret"), "{backend:?}");
+        }
+    }
+}
