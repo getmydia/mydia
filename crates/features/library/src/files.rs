@@ -30,7 +30,8 @@ pub enum FileRef {
     Version(Uuid),
     /// A movie (`media_items.id`): its best version file.
     Movie(Uuid),
-    /// An episode (`episodes.id`): its best version file.
+    /// An episode (`episodes.id`): the best version file covering it, also
+    /// for the later episodes of a multi-episode file.
     Episode(Uuid),
 }
 
@@ -380,16 +381,8 @@ impl Library {
             }
             FileRef::Episode(id) => {
                 self.visible_episode(p, id).await?;
-                let files = versions()
-                    .filter(media_files::Column::EpisodeId.eq(DbUuid(id)))
-                    .order_by_stored(
-                        self.db.backend(),
-                        media_files::Entity,
-                        media_files::Column::InsertedAt,
-                        media_files::Column::Id,
-                    )
-                    .all(self.db.conn())
-                    .await?;
+                let mut covering = self.covering_episode_files(&[id]).await?;
+                let files = covering.remove(&id).unwrap_or_default();
                 choose(files).ok_or(LibraryError::NoFiles)?
             }
         };

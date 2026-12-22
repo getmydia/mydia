@@ -841,3 +841,33 @@ fn sdl_matches_elixir_for_library_item_types() {
         sdl::definitions(&theirs, &defined)
     );
 }
+
+/// `Episode.media_files` joins through `media_file_episodes` and is ordered
+/// by file id, so a later episode of a multi-episode file plays that file,
+/// and equal versions resolve to the lowest id.
+#[tokio::test]
+async fn an_episode_plays_every_file_that_covers_it() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let fx = env.fixture();
+        let show = fx.insert_show(Item::new("Harbour Nine")).await;
+        let first = fx.insert_episode(show, 1, None, true).await;
+        let later = fx.insert_episode(show, 2, None, true).await;
+        let mut files = Vec::new();
+        for _ in 0..6 {
+            files.push(fx.insert_episode_file(&[first, later], File::new()).await);
+        }
+        let (_db, state) = env.state().await;
+        let lib = Library::from_state(&state);
+        for episode in [first, later] {
+            let r = FileRef::Episode(episode);
+            let best = lib.playable_file(&user(), r).await.unwrap();
+            assert!(files.contains(&best.id), "{backend:?}");
+            let queued = lib
+                .playable_file_by_resolution_priority(&user(), r)
+                .await
+                .unwrap();
+            assert_eq!(Some(&queued.id), files.iter().min(), "{backend:?}");
+        }
+    }
+}

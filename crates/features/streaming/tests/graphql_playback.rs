@@ -510,5 +510,74 @@ async fn a_card_for_a_later_episode_of_a_file_carries_the_file() {
             1,
             "{backend:?}"
         );
+        // Several files come by id, whatever order they were linked in.
+        let mut ids = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        ids.sort_unstable();
+        env.sql(&["DELETE FROM media_file_episodes".to_owned()])
+            .await;
+        for id in ids.iter().rev() {
+            env.sql(&[
+                format!(
+                    "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, \
+                     metadata, inserted_at, updated_at) VALUES ('{id}', '{}', '{}', '{id}.mkv', \
+                     '{{}}', '{TS}', '{TS}')",
+                    eps[1], env.library
+                ),
+                format!(
+                    "INSERT INTO media_file_episodes (id, media_file_id, episode_id, \
+                     inserted_at, updated_at) VALUES ('{}', '{id}', '{}', '{TS}', '{TS}')",
+                    Uuid::new_v4(),
+                    eps[1]
+                ),
+            ])
+            .await;
+        }
+        let body = env
+            .gql(&user, http(), "{ continueWatching { files { id } } }")
+            .await;
+        let files: Vec<&str> = body["data"]["continueWatching"][0]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(files, ids.map(|id| id.to_string()), "{backend:?}");
+    }
+}
+
+/// Without a category Elixir's query reads the movies, then the shows, each
+/// by id (SQLite plans its two file subqueries that way), and a stable sort
+/// keeps that order for equal keys.
+#[tokio::test]
+async fn unwatched_ties_are_movies_then_shows_by_id() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let user = env.user(Restrictions::default()).await;
+        let (mut movies, mut shows) = (Vec::new(), Vec::new());
+        for n in 0..4 {
+            shows.push(env.show(&format!("Show {n}"), "tv_show", &[(1, 1)]).await.0);
+            movies.push(env.movie(&format!("Film {n}"), "movie").await.0);
+        }
+        movies.sort_unstable();
+        shows.sort_unstable();
+        let expected: Vec<String> = movies.iter().chain(&shows).map(Uuid::to_string).collect();
+        for direction in ["ASC", "DESC"] {
+            let body = env
+                .gql(
+                    &user,
+                    http(),
+                    &format!(
+                        "{{ unwatched(sort: {{field: YEAR, direction: {direction}}}) {{ id }} }}"
+                    ),
+                )
+                .await;
+            let ids: Vec<&str> = body["data"]["unwatched"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| i["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(ids, expected, "{backend:?} {direction}");
+        }
     }
 }

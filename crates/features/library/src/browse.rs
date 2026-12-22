@@ -317,10 +317,11 @@ impl Library {
         Ok(out)
     }
 
-    /// The version files covering each episode, by id, in the order their
-    /// links were stored (`Episode.media_files`, a `many_to_many` through
-    /// `media_file_episodes`). A file that only names the episode in
-    /// `media_files.episode_id` comes last; every write path links it too.
+    /// The version files covering each episode, ordered by file id
+    /// (`Episode.media_files`, a `many_to_many` through
+    /// `media_file_episodes` with `preload_order: [asc: :id]`). A file that
+    /// only names the episode in `media_files.episode_id` counts too; every
+    /// write path links it as well.
     async fn covering_file_ids(
         &self,
         eps: &[Uuid],
@@ -338,12 +339,6 @@ impl Library {
                 .column(media_file_episodes::Column::MediaFileId)
                 .filter(media_file_episodes::Column::EpisodeId.is_in(keys.clone()))
                 .filter(media_file_episodes::Column::MediaFileId.in_subquery(versions))
-                .order_by_stored(
-                    self.db.backend(),
-                    media_file_episodes::Entity,
-                    media_file_episodes::Column::InsertedAt,
-                    media_file_episodes::Column::Id,
-                )
                 .into_tuple()
                 .all(self.db.conn())
                 .await?;
@@ -353,22 +348,17 @@ impl Library {
                     .column(media_files::Column::EpisodeId)
                     .column(media_files::Column::Id)
                     .filter(media_files::Column::EpisodeId.is_in(keys))
-                    .order_by_stored(
-                        self.db.backend(),
-                        media_files::Entity,
-                        media_files::Column::InsertedAt,
-                        media_files::Column::Id,
-                    )
                     .into_tuple::<(DbUuid, DbUuid)>()
                     .all(self.db.conn())
                     .await?,
             );
             for (episode, file) in rows {
-                let files = out.entry(episode.0).or_default();
-                if !files.contains(&file.0) {
-                    files.push(file.0);
-                }
+                out.entry(episode.0).or_default().push(file.0);
             }
+        }
+        for files in out.values_mut() {
+            files.sort_unstable();
+            files.dedup();
         }
         Ok(out)
     }
@@ -440,8 +430,10 @@ impl Library {
     /// the items of `kind` `p` may see that own a media file (a movie by
     /// `media_files.media_item_id`, a show through an episode's
     /// `media_files.episode_id`; as Elixir's `filter_by_has_files/1`, a
-    /// trashed file still counts). `kind` `None` is both kinds. In stored
-    /// order, the tie order of every sort.
+    /// trashed file still counts). `kind` `None` is both kinds. The order is
+    /// the tie order of every sort: as stored, but with neither a kind nor a
+    /// category the movies then the shows, each by id, because `SQLite` then
+    /// has no index to scan and reads the two file subqueries in turn.
     pub async fn list_with_files(
         &self,
         p: &Principal,
@@ -474,15 +466,19 @@ impl Library {
         if let Some(category) = category {
             select = select.filter(media_items::Column::Category.eq(category));
         }
-        Ok(select
-            .order_by_stored(
+        let select = if kind.is_none() && category.is_none() {
+            select
+                .order_by_asc(media_items::Column::Type)
+                .order_by_asc(media_items::Column::Id)
+        } else {
+            select.order_by_stored(
                 self.db.backend(),
                 media_items::Entity,
                 media_items::Column::InsertedAt,
                 media_items::Column::Id,
             )
-            .all(self.db.conn())
-            .await?)
+        };
+        Ok(select.all(self.db.conn()).await?)
     }
 
     /// `MediaResolver.resolve_similar/3`: the recommended TMDB ids that are
