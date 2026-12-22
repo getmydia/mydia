@@ -16,6 +16,7 @@ import {
 
 type Theme = components["schemas"]["CustomThemeBody"];
 
+const MAX_THEME_BYTES = 64 * 1024;
 const GENERATOR_URL = "https://daisyui.com/theme-generator/";
 
 /** The theme's own colours, set inline so the swatches work for any saved theme (`custom_theme_declarations/2`). */
@@ -48,6 +49,16 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
       return data;
     },
   });
+
+  const deletePrompt = (theme: Theme) =>
+    theme.selections === 0
+      ? t("Delete %{label}? Nobody has picked it.", { label: theme.label })
+      : t.nt(
+          "Delete %{label}? %{count} user has picked it and will go back to the default theme.",
+          "Delete %{label}? %{count} users have picked it and will go back to the default theme.",
+          theme.selections,
+          { label: theme.label },
+        );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "themes"] });
   const rows = themes.data ?? [];
@@ -128,7 +139,22 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                   <span id={`custom-theme-label-${theme.slug}`}>{theme.label}</span>
                 </>
               }
-              descriptor={<span className="font-mono">{`custom-${theme.slug}`}</span>}
+              descriptor={
+                <>
+                  <span className="font-mono">{`custom-${theme.slug}`}</span>
+                  {theme.selections > 0 && (
+                    <span>
+                      {" "}
+                      ·{" "}
+                      {t.nt(
+                        "picked by %{count} user",
+                        "picked by %{count} users",
+                        theme.selections,
+                      )}
+                    </span>
+                  )}
+                </>
+              }
               badges={
                 <span className="badge badge-sm badge-outline gap-1">
                   <HeroIcon name={theme.scheme === "dark" ? "moon" : "sun"} className="w-3 h-3" />
@@ -160,7 +186,7 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
                     destructive
                     disabled={remove.isPending}
                     onClick={() => {
-                      if (window.confirm(t("Delete %{label}?", { label: theme.label }))) {
+                      if (window.confirm(deletePrompt(theme))) {
                         remove.mutate(theme);
                       }
                     }}
@@ -200,18 +226,37 @@ export function ThemesSection({ onFlash }: { onFlash: (flash: Flash) => void }) 
 function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const t = useT();
   const [css, setCss] = useState("");
-  const [replace, setReplace] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [taken, setTaken] = useState(false);
   const create = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (replace: boolean) => {
       const { error, response } = await api.POST("/api/v1/accounts/themes", {
         body: { css, replace },
       });
+      if (response.status === 409) {
+        return false;
+      }
       check(response.ok, error);
+      return true;
     },
-    onSuccess: onDone,
+    onSuccess: (stored) => (stored ? onDone() : setTaken(true)),
     onError: (err: Error) => setError(err.message || t("An error occurred")),
   });
+  const edit = (next: string) => {
+    setCss(next);
+    setError(null);
+    setTaken(false);
+  };
+  const upload = async (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+    if (file.size > MAX_THEME_BYTES) {
+      setError(t("The file is larger than 64 KB."));
+      return;
+    }
+    edit(await file.text());
+  };
   return (
     <AdminModal
       id="import-theme-modal"
@@ -224,30 +269,64 @@ function ImportThemeModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
-          create.mutate();
+          setTaken(false);
+          create.mutate(false);
         }}
+        className="space-y-4"
       >
-        <label className="form-control w-full">
-          <span className="label-text mb-1 block">{t("Theme CSS")}</span>
+        <label className="block">
+          <span className="mb-1 block text-sm">{t("Theme CSS")}</span>
           <textarea
-            className="textarea textarea-bordered h-48 w-full font-mono text-xs"
-            aria-label={t("Theme CSS")}
+            rows={9}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={'@plugin "daisyui/theme" {\n  name: "mytheme";\n  ...\n}'}
+            className="textarea w-full bg-base-200/50 font-mono text-xs leading-relaxed focus:bg-base-100"
             value={css}
-            onChange={(e) => setCss(e.target.value)}
+            onChange={(e) => edit(e.target.value)}
           />
         </label>
-        <label className="mt-3 flex items-center gap-2">
+        <div className="space-y-1">
+          <label htmlFor="import-theme-file" className="text-sm font-medium text-base-content/80">
+            {t("Or upload a .css file")}
+          </label>
           <input
-            type="checkbox"
-            className="checkbox checkbox-sm"
-            checked={replace}
-            onChange={(e) => setReplace(e.target.checked)}
+            id="import-theme-file"
+            type="file"
+            accept=".css"
+            className="file-input file-input-bordered file-input-sm w-full"
+            onChange={(e) => void upload(e.target.files?.[0])}
           />
-          <span className="text-sm">{t("Replace an existing theme with the same name")}</span>
-        </label>
+          <p className="text-xs text-base-content/60">
+            {t("An uploaded file is used instead of the pasted text. 64 KB at most.")}
+          </p>
+        </div>
         {error && (
-          <div role="alert" className="alert alert-error mt-3 text-sm">
-            <span>{error}</span>
+          <div role="alert" className="alert alert-error items-start">
+            <HeroIcon name="exclamation-circle" className="w-5 h-5 shrink-0" />
+            <div className="text-sm">
+              <p className="font-semibold">{t("This theme cannot be imported")}</p>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+        {taken && (
+          <div role="alert" className="alert alert-warning">
+            <HeroIcon name="exclamation-triangle" className="w-5 h-5 shrink-0" />
+            <span className="text-sm">
+              {t("A theme called %{label} already exists. Replace it with this one?", {
+                label: /name:\s*["']?([^"';]+)/.exec(css)?.[1]?.trim() ?? "",
+              })}
+            </span>
+            <button
+              id="replace-theme-button"
+              type="button"
+              className="btn btn-sm btn-warning"
+              disabled={create.isPending}
+              onClick={() => create.mutate(true)}
+            >
+              {t("Replace")}
+            </button>
           </div>
         )}
         <div className="modal-action">

@@ -26,6 +26,8 @@ pub(crate) struct CustomThemeBody {
     #[schema(value_type = std::collections::HashMap<String, serde_json::Value>)]
     variables: serde_json::Map<String, Value>,
     base: String,
+    /// Users who picked it; only the list counts them.
+    selections: u64,
     inserted_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -39,6 +41,7 @@ impl From<CustomTheme> for CustomThemeBody {
             scheme: theme.scheme,
             variables: theme.variables,
             base: theme.base,
+            selections: 0,
             inserted_at: theme.inserted_at,
             updated_at: theme.updated_at,
         }
@@ -77,9 +80,20 @@ pub(crate) async fn list(
     _admin: AdminUser,
     Auth(auth): Auth,
 ) -> Result<Json<Vec<CustomThemeBody>>, ApiError> {
-    let themes = auth.accounts().list_custom_themes().await?;
+    let accounts = auth.accounts();
+    let themes = accounts.list_custom_themes().await?;
+    let counts = accounts.theme_selection_counts().await?;
     Ok(Json(
-        themes.into_iter().map(CustomThemeBody::from).collect(),
+        themes
+            .into_iter()
+            .map(|theme| {
+                let selections = counts.get(&theme.theme_id()).copied().unwrap_or(0);
+                CustomThemeBody {
+                    selections,
+                    ..CustomThemeBody::from(theme)
+                }
+            })
+            .collect(),
     ))
 }
 

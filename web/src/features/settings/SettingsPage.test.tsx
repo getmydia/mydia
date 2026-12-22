@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -520,6 +520,7 @@ test("themes_section_imports_renames_and_deletes", async () => {
     scheme: "dark",
     variables: {},
     base: "100%",
+    selections: 0,
     inserted_at: "2026-12-15T00:00:00Z",
     updated_at: "2026-12-15T00:00:00Z",
     ...over,
@@ -534,7 +535,10 @@ test("themes_section_imports_renames_and_deletes", async () => {
             ]
           : [theme()],
       }),
-      "POST /api/v1/accounts/themes": () => {
+      "POST /api/v1/accounts/themes": (call: Call) => {
+        if (!(call.body as { replace: boolean }).replace) {
+          return { status: 409, body: { error: { code: "conflict", message: "taken" } } };
+        }
         imported = true;
         return {
           status: 201,
@@ -567,15 +571,23 @@ test("themes_section_imports_renames_and_deletes", async () => {
 
   fireEvent.click(within(section).getByRole("button", { name: "Import theme" }));
   const importDialog = await screen.findByRole("dialog", { name: "Import theme" });
-  fireEvent.change(within(importDialog).getByLabelText("Theme CSS"), {
-    target: { value: "@plugin css" },
+  const css = '@plugin "daisyui/theme" { name: "nord"; }';
+  fireEvent.change(within(importDialog).getByLabelText("Or upload a .css file"), {
+    target: { files: [new File([css], "nord.css", { type: "text/css" })] },
   });
+  await waitFor(() => expect(within(importDialog).getByLabelText("Theme CSS")).toHaveValue(css));
   fireEvent.click(within(importDialog).getByRole("button", { name: "Import" }));
+  expect(
+    await within(importDialog).findByText(
+      "A theme called nord already exists. Replace it with this one?",
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(within(importDialog).getByRole("button", { name: "Replace" }));
   expect(await screen.findByText("Theme imported.")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-    css: "@plugin css",
-    replace: false,
-  });
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+    { css, replace: false },
+    { css, replace: true },
+  ]);
 
   fireEvent.click(within(section).getAllByRole("button", { name: "Rename" })[0]);
   const renameDialog = await screen.findByRole("dialog", { name: "Rename Theme" });

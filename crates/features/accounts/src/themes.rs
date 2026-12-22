@@ -2,6 +2,8 @@
 //! export. Ports `Mydia.Accounts.{CustomTheme,CustomThemes}` and
 //! `Mydia.Accounts.Themes.{Color,Import}`.
 
+use std::collections::{BTreeSet, HashMap};
+
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, JsonMap};
 use regex::Regex;
@@ -12,7 +14,7 @@ use sea_orm::{
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::entities::custom_themes;
+use crate::entities::{custom_themes, user_preferences};
 use crate::{Accounts, AccountsError};
 
 /// How many custom themes an instance may hold (`CustomThemes.max_themes/0`).
@@ -703,6 +705,23 @@ impl Accounts {
             .all(self.db.conn())
             .await?;
         Ok(rows.into_iter().map(CustomTheme::from_model).collect())
+    }
+
+    /// Users per selected theme id (`selection_counts/0`), from one read of
+    /// every preference row; the same theme in both slots counts once.
+    pub async fn theme_selection_counts(&self) -> Result<HashMap<String, u64>, AccountsError> {
+        let rows = user_preferences::Entity::find().all(self.db.conn()).await?;
+        let mut counts = HashMap::new();
+        for preferences in rows.iter().filter_map(|row| row.preferences.as_ref()) {
+            let picked: BTreeSet<&str> = ["light_theme", "dark_theme"]
+                .iter()
+                .filter_map(|slot| preferences.0.get(*slot).and_then(Value::as_str))
+                .collect();
+            for theme in picked {
+                *counts.entry(theme.to_owned()).or_default() += 1;
+            }
+        }
+        Ok(counts)
     }
 
     /// One custom theme by slug.

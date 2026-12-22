@@ -226,6 +226,8 @@ async fn custom_theme_is_valid_for_its_own_preference_slot() {
             .await
             .unwrap_err();
         assert!(matches!(error, AccountsError::Invalid { .. }), "{error:?}");
+        let counts = accounts.theme_selection_counts().await.unwrap();
+        assert_eq!(counts.get("custom-harbor-dusk"), Some(&1));
     }
 }
 
