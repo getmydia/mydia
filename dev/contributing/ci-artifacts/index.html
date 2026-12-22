@@ -3467,42 +3467,33 @@
 <h1 id="using-ci-builds">Using CI builds</h1>
 <p>Every push to <code>master</code> or <code>main</code>, and every pull request, that touches <code>player/</code>,
 <code>native/</code>, <code>priv/graphql/schema.graphql</code>, <code>rust-toolchain.toml</code> or
-<code>.github/workflows/ci-player.yml</code> produces downloadable Windows and macOS player
-builds from the <code>ci-player.yml</code> workflow. A change that only edits translations
+<code>.github/workflows/ci-player.yml</code> produces a downloadable Windows player
+build from the <code>ci-player.yml</code> workflow. A change that only edits translations
 (<code>player/lib/l10n/app_*.arb</code> other than <code>app_en.arb</code>) does not trigger it, and
 neither does anything outside those paths, so there is nothing to download for
 them. The Android APK comes from the main <code>ci.yml</code> workflow, which builds it
 on every push and pull request. These builds are the fastest way to try a change
 before it reaches a release.</p>
-<p>CI builds are not release builds. They are ad-hoc signed and never notarized, so
-Sparkle auto-update does not work on them. If you are testing the updater, use a
-release DMG instead.</p>
+<p>CI builds are not release builds. The Windows build is unsigned and the APK
+carries a debug key.</p>
 <p>Artifacts are kept for 7 days.</p>
 <h2 id="finding-a-run">Finding a run</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci-player.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">   </span><span class="c1"># Windows, macOS</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci-player.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">   </span><span class="c1"># Windows</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">          </span><span class="c1"># Android</span>
 </code></pre></div>
 <p>Take the run ID from the leftmost column of the row you want.</p>
 <h2 id="macos">macOS</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>-n<span class="w"> </span>mydia-player-macos-app
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ditto<span class="w"> </span>-x<span class="w"> </span>-k<span class="w"> </span>mydia-player-macos.zip<span class="w"> </span>.
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>xattr<span class="w"> </span>-cr<span class="w"> </span><span class="s2">"Mydia Player.app"</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>open<span class="w"> </span><span class="s2">"Mydia Player.app"</span>
+<p>CI does not build the macOS player on pushes or pull requests, because macOS
+runners are scarce. To try a change on a Mac, build it from your checkout with
+<code>./dev player macos build</code>, or use the DMG from a release. Maintainers can build
+a signed DMG of a branch with the <code>Player / On-Demand Build</code> workflow:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--ref<span class="w"> </span>&lt;branch&gt;<span class="w"> </span>-f<span class="w"> </span><span class="nv">ref</span><span class="o">=</span>&lt;branch&gt;<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_macos</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_ios</span><span class="o">=</span><span class="nb">false</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_android</span><span class="o">=</span><span class="nb">false</span>
 </code></pre></div>
-<p>There are two archives here, which is expected. <code>gh run download</code> unwraps
-GitHub's own artifact zip and leaves <code>mydia-player-macos.zip</code> on disk. That inner
-archive is the app bundle, packaged with <code>ditto</code> so its framework symlinks
-survive the trip. Extract it with <code>ditto -x -k</code> or by double clicking it in
-Finder. Both preserve symlinks; some third party unzip tools do not, and a
-bundle whose symlinks have been replaced by copies will not launch.</p>
-<p><code>xattr -cr</code> clears the quarantine attribute. Quarantine is set by the
-downloading application, not unconditionally by macOS: browsers and other
-LaunchServices-aware clients set it, but <code>gh run download</code> does not, so for the
-steps above this command is usually a no-op. Run it anyway; it is harmless when
-there is nothing to clear, and it is what makes the app launch if you instead
-download the artifact through the Actions UI in a browser. Without it,
-Gatekeeper refuses to launch a quarantined app, because a CI build carries an
-ad-hoc signature rather than a notarized Developer ID one.</p>
+<p>Name the branch in both places: <code>--ref</code> picks the workflow file, and <code>ref</code> picks
+the commit to build, which is <code>master</code> when left out. iOS and Android are on by
+default, and an iOS build is uploaded to TestFlight.</p>
 <h2 id="linux">Linux</h2>
 <p>CI publishes no Linux build. It still compiles the player for Linux on every
 change, but in a Nix build whose libraries live in the Nix store, so the result
