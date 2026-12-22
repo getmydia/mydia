@@ -8,5 +8,7 @@
 //! test file must be added below: `integration_tests_are_one_binary`
 //! (mydia-server) fails otherwise.
 
+#[path = "json.rs"]
+mod json;
 #[path = "plug_crypto.rs"]
 mod plug_crypto;
