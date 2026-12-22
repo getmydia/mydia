@@ -676,10 +676,23 @@ async fn local_case(
     let lib = Library::new(db, format_clock(), EventBus::new(16)).with_library_paths(Arc::new(
         TestPaths::new(vec![TestPaths::lp(lp_id, &root_path, "movies")]),
     ));
+    let preview = lib.preview_disk_removal(movie).await.unwrap();
+    assert!(
+        folder.join("film.mkv").exists(),
+        "a preview removes nothing"
+    );
     let result = lib
         .delete_media_item(movie, true, "user", "u")
         .await
         .unwrap();
+    assert_eq!(preview.remove, result.folders_removed, "{backend:?}");
+    let kept: Vec<String> = preview.keep.iter().map(|k| k.path.clone()).collect();
+    assert_eq!(kept, result.folders_kept, "{backend:?}");
+    assert_eq!(preview.loose_files, 0, "{backend:?}");
+    if foreign_media {
+        assert_eq!(preview.keep[0].holds[0].name, "Other Movie.mkv");
+        assert_eq!(preview.keep[0].holds.len(), 1, "samples do not count");
+    }
     let folder_exists = folder.exists();
     let foreign_remains = foreign_media && folder.join("Other Movie.mkv").exists();
     (
@@ -712,6 +725,88 @@ async fn local_delete_keeps_folder_with_foreign_media() {
         assert!(result.folders_removed.is_empty(), "{backend:?}");
         assert_eq!(result.folders_kept, vec![folder.clone()], "{backend:?}");
         assert!(folder_exists && foreign_remains, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_delete_preview_names_what_keeps_a_folder_and_counts_loose_files() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db().clone();
+        let root = tempfile::tempdir().unwrap();
+        let root_path = mydia_core::paths::to_stored(root.path());
+        let fx = Fixture::new(&db);
+        let lp_id = fx.insert_library_path(&root_path).await;
+        let movie = fx.insert_movie(Item::new("Film").library(lp_id)).await;
+        let other = fx.insert_movie(Item::new("Other").library(lp_id)).await;
+        std::fs::create_dir_all(root.path().join("Shared/Extras")).unwrap();
+        for (path, item) in [
+            ("Shared/film.mkv", movie),
+            ("Shared/other.mkv", other),
+            ("film.2160p.mkv", movie),
+        ] {
+            std::fs::write(root.path().join(path), b"video").unwrap();
+            insert_file_row(&db, lp_id, item, path, None, 5).await;
+        }
+        // The same file is not named twice, once as a row and once on disk.
+        std::fs::write(root.path().join("Shared/unknown.mkv"), b"video").unwrap();
+        let lib = Library::new(db, format_clock(), EventBus::new(16)).with_library_paths(Arc::new(
+            TestPaths::new(vec![TestPaths::lp(lp_id, &root_path, "movies")]),
+        ));
+
+        let preview = lib.preview_disk_removal(movie).await.unwrap();
+        assert!(preview.remove.is_empty(), "{backend:?}");
+        assert_eq!(preview.loose_files, 1, "{backend:?}");
+        assert_eq!(preview.keep.len(), 1, "{backend:?}");
+        assert_eq!(preview.keep[0].path, format!("{root_path}/Shared"));
+        let holds: Vec<&str> = preview.keep[0]
+            .holds
+            .iter()
+            .map(|content| content.name.as_str())
+            .collect();
+        assert_eq!(holds, ["other.mkv", "unknown.mkv"], "{backend:?}");
+    }
+}
+
+/// `DiskRemoval.prune_after/1`: a trashed row names no folder of the item, yet
+/// the directory it left empty goes with it. A directory that still holds
+/// something stays.
+#[tokio::test]
+async fn delete_prunes_the_empty_folder_a_trashed_file_left_behind() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let db = tdb.db().clone();
+        let root = tempfile::tempdir().unwrap();
+        let root_path = mydia_core::paths::to_stored(root.path());
+        let fx = Fixture::new(&db);
+        let lp_id = fx.insert_library_path(&root_path).await;
+        let movie = fx.insert_movie(Item::new("Film").library(lp_id)).await;
+        for path in ["New/film.mkv", "Old/Disc 1/film.mkv", "Mixed/film.720p.mkv"] {
+            let full = root.path().join(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            insert_file_row(&db, lp_id, movie, path, None, 5).await;
+        }
+        std::fs::write(root.path().join("New/film.mkv"), b"video").unwrap();
+        std::fs::write(root.path().join("Mixed/notes.txt"), b"notes").unwrap();
+        execute_all(
+            &db,
+            &[
+                "UPDATE media_files SET trashed_at = '2026-08-18T21:01:36Z' \
+               WHERE relative_path <> 'New/film.mkv'",
+            ],
+        )
+        .await;
+        let lib = Library::new(db, format_clock(), EventBus::new(16)).with_library_paths(Arc::new(
+            TestPaths::new(vec![TestPaths::lp(lp_id, &root_path, "movies")]),
+        ));
+
+        lib.delete_media_item(movie, true, "user", "u")
+            .await
+            .unwrap();
+        assert!(!root.path().join("New").exists(), "{backend:?}");
+        assert!(!root.path().join("Old").exists(), "{backend:?}");
+        assert!(root.path().join("Mixed/notes.txt").exists(), "{backend:?}");
+        assert!(root.path().exists(), "{backend:?}");
     }
 }
 

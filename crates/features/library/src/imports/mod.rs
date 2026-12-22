@@ -3,6 +3,7 @@
 //! and `/review` SPA pages remain pending).
 
 pub mod api;
+pub mod find_file;
 pub mod ingest;
 pub mod jobs;
 pub mod media_import;

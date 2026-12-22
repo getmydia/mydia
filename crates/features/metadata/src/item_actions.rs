@@ -192,7 +192,7 @@ fn failed(reason: &impl ToString) -> ItemActionOutcome {
     }
 }
 
-async fn visible_item(
+pub(crate) async fn visible_item(
     state: &AppState,
     user: &EditorUser,
     id: &str,

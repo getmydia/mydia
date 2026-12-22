@@ -5,6 +5,7 @@ mod api;
 mod cache;
 pub mod content_rating;
 pub mod entities;
+mod episode_fetch;
 mod error;
 mod hooks_impl;
 mod ignores;
@@ -16,6 +17,7 @@ pub mod lookup;
 pub mod matcher;
 pub mod nfo;
 mod options;
+mod posters;
 pub mod regional_sources;
 mod related;
 mod relay;
@@ -72,6 +74,8 @@ impl Feature for MetadataFeature {
     fn routes(&self) -> Router<AppState> {
         api::routes()
             .merge(item_actions::routes())
+            .merge(posters::routes())
+            .merge(episode_fetch::routes())
             .merge(related::routes())
             .merge(release_match::routes())
     }
@@ -79,6 +83,8 @@ impl Feature for MetadataFeature {
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::Doc::openapi();
         doc.merge(item_actions::Doc::openapi());
+        doc.merge(posters::Doc::openapi());
+        doc.merge(episode_fetch::Doc::openapi());
         doc.merge(related::Doc::openapi());
         doc.merge(release_match::Doc::openapi());
         doc

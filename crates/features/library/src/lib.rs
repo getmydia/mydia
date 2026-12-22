@@ -104,7 +104,9 @@ impl Feature for LibraryFeature {
             .merge(storage::api::routes())
             .merge(trash::api::routes())
             .merge(imports::api::routes())
+            .merge(imports::find_file::api::routes())
             .merge(item_actions::api::routes())
+            .merge(posters::api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
@@ -113,7 +115,9 @@ impl Feature for LibraryFeature {
         doc.merge(trash::api::Doc::openapi());
         doc.merge(duplicates::api::Doc::openapi());
         doc.merge(imports::api::Doc::openapi());
+        doc.merge(imports::find_file::api::Doc::openapi());
         doc.merge(item_actions::api::Doc::openapi());
+        doc.merge(posters::api::Doc::openapi());
         doc
     }
 

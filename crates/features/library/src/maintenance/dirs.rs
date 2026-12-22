@@ -75,6 +75,11 @@ pub fn join_storage(root: &str, rel: &str) -> String {
     }
 }
 
+/// The last part of a stored path.
+pub(crate) fn basename(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 /// Computes `path` relative to `root` (`Path.relative_to/2` semantics).
 pub fn relative_to(path: &str, root: &str) -> String {
     if path.starts_with("s3://") || root.starts_with("s3://") {

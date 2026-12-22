@@ -443,7 +443,7 @@ pub fn folders_for<S: ::std::hash::BuildHasher>(
     roots: &HashMap<Uuid, String, S>,
     all_library_roots: &[String],
 ) -> Vec<Folder> {
-    let mut by_abs: HashMap<String, Folder> = HashMap::new();
+    let mut all: Vec<Folder> = Vec::new();
     for f in files {
         if f.trashed_at.is_some() || f.extra_kind.is_some() {
             continue;
@@ -461,14 +461,15 @@ pub fn folders_for<S: ::std::hash::BuildHasher>(
             continue;
         }
         let folder_abs = dirs::join_storage(root, &anchor.anchor_path);
-        by_abs.entry(folder_abs.clone()).or_insert(Folder {
-            library_path_id: lp_id,
-            library_root: root.clone(),
-            relative: anchor.anchor_path,
-            absolute: folder_abs,
-        });
+        if all.iter().all(|folder| folder.absolute != folder_abs) {
+            all.push(Folder {
+                library_path_id: lp_id,
+                library_root: root.clone(),
+                relative: anchor.anchor_path,
+                absolute: folder_abs,
+            });
+        }
     }
-    let all: Vec<Folder> = by_abs.into_values().collect();
     let mut kept = Vec::new();
     for f in &all {
         let nested = all.iter().any(|other| {
@@ -501,52 +502,138 @@ async fn claimed(
     Ok(count > 0)
 }
 
-pub(crate) async fn folder_has_blockers(lib: &Library, folder: &Folder) -> bool {
+/// Something in a folder that is not the item's, and so keeps the folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Blocker {
+    /// Its path within the library.
+    pub relative: String,
+    /// A directory that could not be listed, so what it holds is unknown.
+    pub unreadable: bool,
+}
+
+const BLOCKER_LIMIT: usize = 5;
+
+/// `ItemFolders.blockers/2`: at most [`BLOCKER_LIMIT`] things in `folder` that
+/// are not the item's, database rows first: files of anything else, import
+/// candidates, videos on disk without a row, and directories that could not be
+/// listed. `ignore` are the item's own files. A failed read counts as an
+/// unreadable folder, so it never lets one go.
+pub(crate) async fn blockers(
+    lib: &Library,
+    folder: &Folder,
+    ignore: &[media_files::Model],
+) -> Vec<Blocker> {
+    let unreadable = |relative: &str| Blocker {
+        relative: relative.to_owned(),
+        unreadable: true,
+    };
+    let rows = match row_blockers(lib, folder, ignore).await {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(path = %folder.absolute, %error, "Could not check an item folder");
+            return vec![unreadable(&folder.relative)];
+        }
+    };
+    let in_library = |relative: &str| dirs::join_storage(&folder.library_root, relative);
+    let skip: HashSet<String> = ignore
+        .iter()
+        .filter(|f| f.library_path_id.map(|id| id.0) == Some(folder.library_path_id))
+        .filter_map(|f| f.relative_path.as_deref().map(in_library))
+        .chain(rows.iter().map(|relative| in_library(relative)))
+        .collect();
+    let mut found: Vec<Blocker> = rows
+        .into_iter()
+        .map(|relative| Blocker {
+            relative,
+            unreadable: false,
+        })
+        .collect();
+    if found.len() >= BLOCKER_LIMIT {
+        return found;
+    }
+    let relative_to_library = |path: &str| dirs::relative_to(path, &folder.library_root);
+    if !is_s3_path(&folder.library_root) {
+        let limit = BLOCKER_LIMIT - found.len();
+        found.extend(
+            disk_blockers(&folder.absolute, &skip, limit)
+                .await
+                .into_iter()
+                .map(|(path, unreadable)| Blocker {
+                    relative: relative_to_library(&path),
+                    unreadable,
+                }),
+        );
+        return found;
+    }
+    let listed = match lib.storage().location(&folder.library_root).await {
+        Ok(location) => location.child(&folder.relative).list().await,
+        Err(error) => Err(error),
+    };
+    let Ok(entries) = listed else {
+        found.push(unreadable(&folder.relative));
+        return found;
+    };
+    let mut videos: Vec<String> = entries
+        .iter()
+        .map(|entry| dirs::join_storage(&folder.absolute, &entry.relative_path))
+        .filter(|path| foreign_video(path, dirs::basename(path)) && !skip.contains(path))
+        .collect();
+    videos.sort();
+    videos.truncate(BLOCKER_LIMIT - found.len());
+    found.extend(videos.iter().map(|path| Blocker {
+        relative: relative_to_library(path),
+        unreadable: false,
+    }));
+    found
+}
+
+/// The files and import candidates recorded under `folder`, other than
+/// `ignore`: their paths within the library, at most [`BLOCKER_LIMIT`].
+async fn row_blockers(
+    lib: &Library,
+    folder: &Folder,
+    ignore: &[media_files::Model],
+) -> Result<Vec<String>, sea_orm::DbErr> {
     let prefix = format!("{}/", folder.relative.trim_end_matches('/'));
-    let mf_rows: Vec<Option<String>> = media_files::Entity::find()
+    let ignored: HashSet<Uuid> = ignore.iter().map(|f| f.id.0).collect();
+    let files: Vec<(DbUuid, Option<String>)> = media_files::Entity::find()
         .select_only()
+        .column(media_files::Column::Id)
         .column(media_files::Column::RelativePath)
         .filter(media_files::Column::LibraryPathId.eq(DbUuid(folder.library_path_id)))
         .filter(media_files::Column::TrashedAt.is_null())
         .into_tuple()
         .all(lib.db.conn())
-        .await
-        .unwrap_or_default();
-    if mf_rows.iter().flatten().any(|rel| rel.starts_with(&prefix)) {
-        return true;
-    }
-
-    let cand_rows: Vec<String> = import_candidates::Entity::find()
+        .await?;
+    let candidates: Vec<String> = import_candidates::Entity::find()
         .select_only()
         .column(import_candidates::Column::RelativePath)
         .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(folder.library_path_id)))
         .into_tuple()
         .all(lib.db.conn())
-        .await
-        .unwrap_or_default();
-    if cand_rows.iter().any(|rel| rel.starts_with(&prefix)) {
-        return true;
-    }
+        .await?;
+    let under = |paths: Vec<String>| {
+        let mut paths: Vec<String> = paths
+            .into_iter()
+            .filter(|path| path.starts_with(&prefix))
+            .collect();
+        paths.sort();
+        paths
+    };
+    let mut found = under(
+        files
+            .into_iter()
+            .filter(|(id, _)| !ignored.contains(&id.0))
+            .filter_map(|(_, path)| path)
+            .collect(),
+    );
+    found.extend(under(candidates));
+    found.truncate(BLOCKER_LIMIT);
+    Ok(found)
+}
 
-    if is_s3_path(&folder.library_root) {
-        let storage = lib.storage();
-        let Ok(location) = storage.location(&folder.library_root).await else {
-            return true;
-        };
-        let Ok(entries) = location.child(&folder.relative).list().await else {
-            return true;
-        };
-        entries.iter().any(|entry| {
-            let path = dirs::join_storage(&folder.absolute, &entry.relative_path);
-            let name = Path::new(&entry.relative_path)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(&entry.relative_path);
-            foreign_video(&path, name)
-        })
-    } else {
-        local_disk_has_video_blocker(&folder.absolute).await
-    }
+async fn has_blockers(lib: &Library, folder: &Folder) -> bool {
+    !blockers(lib, folder, &[]).await.is_empty()
 }
 
 /// `SampleDetector` exclusion applied to disk blockers: a video that is a
@@ -585,7 +672,7 @@ pub(crate) async fn finish_folder(lib: &Library, folder: &Folder) -> FolderFinis
     if !root_is_dir || !folder_is_dir {
         return FolderFinish::Absent;
     }
-    if folder_has_blockers(lib, folder).await {
+    if has_blockers(lib, folder).await {
         tracing::info!(
             path = %folder.absolute,
             "Kept item folder: it holds other media"
@@ -636,7 +723,7 @@ async fn finish_s3_folder(lib: &Library, folder: &Folder) -> FolderFinish {
             return FolderFinish::Absent;
         }
     }
-    if folder_has_blockers(lib, folder).await {
+    if has_blockers(lib, folder).await {
         tracing::info!(
             path = %folder.absolute,
             "Kept item folder: it holds other media"
@@ -659,29 +746,50 @@ async fn finish_s3_folder(lib: &Library, folder: &Folder) -> FolderFinish {
     }
 }
 
-async fn local_disk_has_video_blocker(root: &str) -> bool {
-    let mut stack = vec![root.to_owned()];
-    while let Some(dir) = stack.pop() {
-        let Ok(mut rd) = tokio::fs::read_dir(&dir).await else {
-            return true;
-        };
-        while let Ok(Some(entry)) = rd.next_entry().await {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name == TRASH_DIR_NAME {
-                continue;
+/// The first `limit` videos under `root`, in name order, that are not in `skip`,
+/// and the directories that could not be listed (`true`). Never follows a
+/// symlink and leaves the trash out; what vanishes meanwhile is not there.
+async fn disk_blockers(root: &str, skip: &HashSet<String>, limit: usize) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut stack = vec![(root.to_owned(), true)];
+    while let Some((path, is_dir)) = stack.pop() {
+        if found.len() >= limit {
+            break;
+        }
+        if !is_dir {
+            if foreign_video(&path, dirs::basename(&path)) && !skip.contains(&path) {
+                found.push((path, false));
             }
-            let path = dirs::join_storage(&dir, &name);
-            let Ok(meta) = tokio::fs::symlink_metadata(&path).await else {
-                continue;
-            };
-            if meta.file_type().is_dir() {
-                stack.push(path);
-            } else if meta.file_type().is_file() && foreign_video(&path, &name) {
-                return true;
-            }
+            continue;
+        }
+        match list_dir(&path).await {
+            Ok(entries) => stack.extend(entries.into_iter().rev()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => found.push((path, true)),
         }
     }
-    false
+    found
+}
+
+/// The files and directories (`true`) of `dir`, in name order.
+async fn list_dir(dir: &str) -> std::io::Result<Vec<(String, bool)>> {
+    let mut reader = tokio::fs::read_dir(mydia_core::paths::to_native(dir)).await?;
+    let mut entries = Vec::new();
+    while let Some(entry) = reader.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == TRASH_DIR_NAME {
+            continue;
+        }
+        let Ok(meta) = tokio::fs::symlink_metadata(entry.path()).await else {
+            continue;
+        };
+        let kind = meta.file_type();
+        if kind.is_dir() || kind.is_file() {
+            entries.push((dirs::join_storage(dir, &name), kind.is_dir()));
+        }
+    }
+    entries.sort();
+    Ok(entries)
 }
 
 /// Sweeps recorded source files whose DB rows have already moved into `target`
@@ -1079,7 +1187,7 @@ pub async fn carry_leftovers(
         {
             continue;
         }
-        if folder_has_blockers(lib, folder).await {
+        if has_blockers(lib, folder).await {
             continue;
         }
         let visited = carry_walk(lib, &storage, &folder.absolute, &base, target, &keep_set).await;

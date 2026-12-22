@@ -19,7 +19,9 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, IntoActiveModel as _,
     QueryFilter as _, QuerySelect as _, Set,
 };
+use serde::Serialize;
 use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
@@ -29,6 +31,35 @@ use crate::maintenance::move_item;
 use crate::scan::anchor::anchor_for;
 use crate::scan::parse::parse_with_path;
 use crate::{Library, LibraryError};
+
+/// What deleting an item from disk would do (`Mydia.Media.DiskRemoval.Preview`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDeletePreview)]
+pub struct DeletePreview {
+    /// Folders that go with everything in them.
+    pub remove: Vec<String>,
+    /// Folders that stay because they also hold something else.
+    pub keep: Vec<KeptPreview>,
+    /// The item's files that are in none of these folders.
+    pub loose_files: u64,
+}
+
+/// A folder that would stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDeletePreviewKept)]
+pub struct KeptPreview {
+    pub path: String,
+    /// At most five things in it that are not the item's.
+    pub holds: Vec<FolderContent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDeletePreviewContent)]
+pub struct FolderContent {
+    pub name: String,
+    /// A folder that could not be listed, so what it holds is unknown.
+    pub unreadable: bool,
+}
 
 /// What deleting an item did on disk (`Mydia.Media.DiskRemoval`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -205,18 +236,6 @@ async fn upsert_candidate(
     Ok(())
 }
 
-/// `PosterStore.delete/1`: removes the hosted poster file for a
-/// `/generated/posters/<name>` URL, ignoring every other value.
-async fn delete_hosted_poster(base: &std::path::Path, poster: Option<&str>) {
-    let Some(name) = poster.and_then(|url| url.strip_prefix("/generated/posters/")) else {
-        return;
-    };
-    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
-        return;
-    }
-    let _ = tokio::fs::remove_file(base.join("posters").join(name)).await;
-}
-
 impl Library {
     /// `Mydia.Media.in_use?/2`: whether anything other than `user_id`'s own
     /// bookkeeping depends on the item — a media file (a movie's directly or
@@ -294,6 +313,81 @@ impl Library {
         Ok(false)
     }
 
+    /// Every file of an item and of its episodes, trashed ones included.
+    async fn files_to_delete(
+        &self,
+        id: Uuid,
+        episode_ids: &[DbUuid],
+    ) -> Result<Vec<media_files::Model>, LibraryError> {
+        let mut of_item = Condition::any().add(media_files::Column::MediaItemId.eq(DbUuid(id)));
+        if !episode_ids.is_empty() {
+            of_item = of_item.add(media_files::Column::EpisodeId.is_in(episode_ids.to_vec()));
+        }
+        Ok(media_files::Entity::find()
+            .filter(of_item)
+            .all(self.db.conn())
+            .await?)
+    }
+
+    /// The roots of the libraries `files` are in, and the folders the item of
+    /// these files has to itself unless something else is in them.
+    async fn item_folders(
+        &self,
+        files: &[media_files::Model],
+    ) -> Result<(HashMap<Uuid, String>, Vec<move_item::Folder>), LibraryError> {
+        let libraries: Vec<Uuid> = files
+            .iter()
+            .filter_map(|f| f.library_path_id.map(|v| v.0))
+            .collect();
+        let roots = self.library_roots(&libraries).await?;
+        let all_roots = self.all_library_roots().await?;
+        let folders = move_item::folders_for(files, &roots, &all_roots);
+        Ok((roots, folders))
+    }
+
+    /// `Mydia.Media.preview_disk_removal/1`: what deleting an item from disk
+    /// would remove, without removing any of it. The delete checks every
+    /// folder again.
+    pub async fn preview_disk_removal(&self, id: Uuid) -> Result<DeletePreview, LibraryError> {
+        let episode_ids: Vec<DbUuid> = episodes::Entity::find()
+            .select_only()
+            .column(episodes::Column::Id)
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        let files = self.files_to_delete(id, &episode_ids).await?;
+        let (roots, folders) = self.item_folders(&files).await?;
+        let loose_files = files
+            .iter()
+            .filter(|f| f.trashed_at.is_none())
+            .filter_map(|f| storage_path(f, &roots))
+            .filter(|path| !folders.iter().any(|f| dirs::inside(path, &f.absolute)))
+            .count();
+        let mut preview = DeletePreview {
+            loose_files: loose_files as u64,
+            ..DeletePreview::default()
+        };
+        for folder in folders {
+            let blockers = move_item::blockers(self, &folder, &files).await;
+            if blockers.is_empty() {
+                preview.remove.push(folder.absolute);
+                continue;
+            }
+            preview.keep.push(KeptPreview {
+                path: folder.absolute,
+                holds: blockers
+                    .into_iter()
+                    .map(|blocker| FolderContent {
+                        name: dirs::basename(&blocker.relative).to_owned(),
+                        unreadable: blocker.unreadable,
+                    })
+                    .collect(),
+            });
+        }
+        Ok(preview)
+    }
+
     /// `Mydia.Media.delete_media_item/3`: delete the item (cascading its
     /// database rows) and, when `delete_files`, remove its files and empty
     /// folders from storage. With `delete_files` false its files are parked as
@@ -320,17 +414,7 @@ impl Library {
             .await?;
         let episode_ids: Vec<DbUuid> = item_eps.iter().map(|e| e.id).collect();
 
-        let cond = if episode_ids.is_empty() {
-            Condition::all().add(media_files::Column::MediaItemId.eq(DbUuid(id)))
-        } else {
-            Condition::any()
-                .add(media_files::Column::MediaItemId.eq(DbUuid(id)))
-                .add(media_files::Column::EpisodeId.is_in(episode_ids.clone()))
-        };
-        let planned_files = media_files::Entity::find()
-            .filter(cond)
-            .all(self.db.conn())
-            .await?;
+        let planned_files = self.files_to_delete(id, &episode_ids).await?;
 
         let mut torrents: Vec<ClientTorrentRef> = Vec::new();
         let episode_uuids: Vec<Uuid> = episode_ids.iter().map(|e| e.0).collect();
@@ -351,13 +435,7 @@ impl Library {
         let mut seen: HashSet<ClientTorrentRef> = HashSet::new();
         torrents.retain(|torrent| seen.insert(torrent.clone()));
 
-        let lp_ids: Vec<Uuid> = planned_files
-            .iter()
-            .filter_map(|f| f.library_path_id.map(|v| v.0))
-            .collect();
-        let roots = self.library_roots(&lp_ids).await?;
-        let all_roots = self.all_library_roots().await?;
-        let folders = move_item::folders_for(&planned_files, &roots, &all_roots);
+        let (roots, folders) = self.item_folders(&planned_files).await?;
 
         // Files linked to the show's episodes only through the join table
         // still belong to this show's parking pass (Elixir's
@@ -531,7 +609,7 @@ impl Library {
             }),
         });
 
-        delete_hosted_poster(&self.generated_base, item.poster_override.as_deref()).await;
+        crate::posters::store::delete(&self.generated_base, item.poster_override.as_deref()).await;
 
         let mut result = DeleteMediaItemResult::default();
         if !delete_files {
@@ -602,6 +680,18 @@ impl Library {
                     result.folders_kept.push(folder.absolute);
                 }
                 move_item::FolderFinish::Absent => {}
+            }
+        }
+
+        // `DiskRemoval.prune_after/1`: a folder that is not the item's own
+        // (a season of a kept show, the old folder of a file that went
+        // missing) goes too once the deletes left it empty.
+        for file in &planned_files {
+            if let Some((_, path)) = removed_paths.iter().find(|(id, _)| *id == file.id.0)
+                && let Some(root) = file.library_path_id.and_then(|lp| roots.get(&lp.0))
+                && let Some((dir, _)) = path.rsplit_once('/')
+            {
+                dirs::prune_empty(dir, root).await;
             }
         }
         Ok(result)

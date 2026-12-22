@@ -38,6 +38,7 @@ regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 md-5 = "0.11"
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "rt", "io-util", "process", "time"] }

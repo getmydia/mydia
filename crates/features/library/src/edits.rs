@@ -302,7 +302,7 @@ impl Library {
     }
 
     /// `Events.media_item_updated/5` with actor `user`/`p`.
-    fn audit(
+    pub(crate) fn audit(
         &self,
         p: &Principal,
         item: &media_items::Model,

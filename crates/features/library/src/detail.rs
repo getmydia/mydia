@@ -22,6 +22,8 @@ use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::item_settings::{SearchStart, TargetLibrary};
 use crate::listing::status::{self, EpisodeCounts};
 use crate::listing::{Availability, MediaKind, Status};
+use crate::maintenance::dirs;
+use crate::storage::is_s3_path;
 use crate::{Library, LibraryError, scope};
 
 /// Crew jobs the page lists (`Helpers.get_crew/1`).
@@ -41,6 +43,10 @@ const CAST: usize = 8;
 /// (TMDB paths or full URLs); the client builds the URLs.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = LibraryMediaDetail)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about one item"
+)]
 pub struct MediaDetail {
     pub id: Uuid,
     #[serde(rename = "type")]
@@ -97,6 +103,8 @@ pub struct MediaDetail {
     pub status: Option<String>,
     /// The effective poster: `poster_override`, else `metadata.poster_path`.
     pub poster_path: Option<String>,
+    /// `poster_path` was chosen by hand and can be reset.
+    pub poster_override: bool,
     pub backdrop_path: Option<String>,
     /// The first eight cast members.
     pub cast: Vec<CastMember>,
@@ -146,6 +154,8 @@ pub struct Video {
 #[schema(as = LibraryMediaFile)]
 pub struct MediaFileView {
     pub id: Uuid,
+    /// `MediaFile.display_path/1`: where the file is, or its path in the
+    /// library for a file in object storage.
     pub path: Option<String>,
     pub relative_path: Option<String>,
     pub size: Option<i64>,
@@ -251,11 +261,17 @@ pub struct EpisodeDetail {
     pub files: Vec<MediaFileView>,
 }
 
-impl From<media_files::Model> for MediaFileView {
-    fn from(f: media_files::Model) -> Self {
+impl MediaFileView {
+    fn new(f: media_files::Model, roots: &HashMap<Uuid, String>) -> Self {
+        let absolute = f
+            .library_path_id
+            .and_then(|id| roots.get(&id.0))
+            .filter(|root| !is_s3_path(root))
+            .zip(f.relative_path.as_deref())
+            .map(|(root, relative)| dirs::join_storage(root, relative));
         MediaFileView {
             id: f.id.0,
-            path: f.path,
+            path: absolute.or_else(|| f.relative_path.clone()).or(f.path),
             relative_path: f.relative_path,
             size: f.size,
             resolution: f.resolution,
@@ -527,6 +543,8 @@ impl Library {
             _ => None,
         };
 
+        let roots = self.roots_of(&own).await?;
+
         Ok(MediaDetail {
             id,
             target_library: self.target_library(&item).await?,
@@ -566,17 +584,34 @@ impl Library {
             content_rating: meta.str("content_rating"),
             status: meta.str("status"),
             poster_path: effective_poster(&item, &meta),
+            poster_override: item.poster_override.is_some(),
             backdrop_path: meta.present("backdrop_path"),
             cast: cast(&meta),
             crew: crew(&meta),
             videos: videos(&meta),
             availability,
-            files: own.into_iter().map(MediaFileView::from).collect(),
+            files: own
+                .into_iter()
+                .map(|f| MediaFileView::new(f, &roots))
+                .collect(),
             seasons,
             inserted_at: item.inserted_at.get(),
             updated_at: item.updated_at.get(),
             title: item.title,
         })
+    }
+
+    /// The roots of the libraries `files` are in.
+    async fn roots_of(
+        &self,
+        files: impl IntoIterator<Item = &media_files::Model>,
+    ) -> Result<HashMap<Uuid, String>, LibraryError> {
+        let libraries: HashSet<Uuid> = files
+            .into_iter()
+            .filter_map(|f| f.library_path_id.map(|id| id.0))
+            .collect();
+        self.library_roots(&libraries.into_iter().collect::<Vec<_>>())
+            .await
     }
 
     /// A show's seasons, newest first, with the listing's episode counts
@@ -593,6 +628,7 @@ impl Library {
             .all(self.db.conn())
             .await?;
         let mut files = episode_files(self.db.conn(), id).await?;
+        let roots = self.roots_of(files.values().flatten()).await?;
         // Only aired episodes without files can show as downloading.
         let candidates: Vec<Uuid> = eps
             .iter()
@@ -654,7 +690,10 @@ impl Library {
                     status,
                     still_path: em.str("still_path"),
                     overview: em.str("overview"),
-                    files: ep_files.into_iter().map(MediaFileView::from).collect(),
+                    files: ep_files
+                        .into_iter()
+                        .map(|f| MediaFileView::new(f, &roots))
+                        .collect(),
                 });
         }
         let seasons = by_season

@@ -27,6 +27,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_jobs::{Jobs, NewJob};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_metadata::MetadataFeature;
 use serde_json::{Value, json};
@@ -150,6 +151,9 @@ impl Env {
         let fake = Arc::new(Fake::default());
         let mut services = ServicesBuilder::default();
         services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+        services
+            .insert(Arc::new(Jobs::new(db.db().clone(), clock.clone())))
+            .unwrap();
         MetadataFeature
             .provide(
                 &ProvideCtx {
@@ -1706,5 +1710,96 @@ async fn regional_titles_mix_movies_and_shows_newest_first() {
     ] {
         let (status, _) = env.call(Method::GET, uri, Some(&who), None).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn an_items_posters_come_from_every_provider_best_rated_first() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env.user(Restrictions::default()).await;
+        let show = env
+            .item("tv_show", "Harbor Lights", Some(900), Some(901))
+            .await;
+        let (tmdb, tvdb) = ("/tmdb/tv/shows/900/images", "/tvdb/series/901/extended");
+        env.relay.answer(
+            tmdb,
+            json!({"backdrops": [], "logos": [], "posters": [
+                {"file_path": "/unrated.jpg"},
+                {"file_path": "/good.jpg", "vote_average": 5.1, "iso_639_1": "en"},
+                {"file_path": "/best.jpg", "vote_average": 5.9},
+                {"file_path": "/good.jpg", "vote_average": 5.1},
+                {"file_path": ""},
+            ]}),
+        );
+        env.relay.answer(
+            tvdb,
+            json!({"data": {"artworks": [
+                {"type": 2, "image": "https://img.test/poster.jpg", "language": "fra"},
+                {"type": 3, "image": "https://img.test/background.jpg"},
+            ]}}),
+        );
+        let uri = format!("/api/v1/metadata/items/{show}/posters");
+        assert_eq!(
+            env.get(&uri, &user).await["posters"],
+            json!([
+                {"source": "tmdb", "path": "/best.jpg", "language": null},
+                {"source": "tmdb", "path": "/good.jpg", "language": "en"},
+                {"source": "tmdb", "path": "/unrated.jpg", "language": null},
+                {"source": "tvdb", "path": "https://img.test/poster.jpg", "language": "fra"},
+            ])
+        );
+
+        // One provider is enough. The picker has a retry button, so a
+        // failure is reported at once.
+        env.relay.fail(tmdb, 503);
+        assert_eq!(
+            env.get(&uri, &user).await["posters"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(env.relay.hits(tmdb).len(), 2, "no retry");
+        env.relay.fail(tvdb, 500);
+        let (status, _) = env.call(Method::GET, &uri, Some(&user), None).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+        let local = env.item("movie", "Home Video", None, None).await;
+        let uri = format!("/api/v1/metadata/items/{local}/posters");
+        assert_eq!(env.get(&uri, &user).await, json!({"posters": []}));
+    }
+}
+
+#[tokio::test]
+async fn a_shows_pending_episode_fetch_is_reported() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env.user(Restrictions::default()).await;
+        let show = env.item("tv_show", "Harbor Lights", Some(900), None).await;
+        let other = env.item("tv_show", "Quiet Orchard", Some(902), None).await;
+        let uri = |id: Uuid| format!("/api/v1/metadata/items/{id}/episode-fetch");
+        assert_eq!(
+            env.get(&uri(show), &user).await,
+            json!({"pending": false}),
+            "nothing queued"
+        );
+
+        let clock = Arc::new(FixedClock::new(now()));
+        let jobs = Jobs::new(env.db.db().clone(), clock);
+        let job = NewJob::new(
+            "Mydia.Jobs.EpisodeFetch",
+            json!({"media_item_id": show.to_string()}),
+        )
+        .queue("media");
+        let queued = jobs.insert(job).await.unwrap().job;
+        assert_eq!(env.get(&uri(show), &user).await, json!({"pending": true}));
+        assert_eq!(env.get(&uri(other), &user).await, json!({"pending": false}));
+
+        jobs.cancel(queued.id).await.unwrap();
+        assert_eq!(env.get(&uri(show), &user).await, json!({"pending": false}));
+        let missing = uri(Uuid::new_v4());
+        let (status, _) = env.call(Method::GET, &missing, Some(&user), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }

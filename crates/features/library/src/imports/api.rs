@@ -133,7 +133,7 @@ fn library(state: &AppState) -> Library {
     Library::from_state(state)
 }
 
-fn jobs_for(state: &AppState) -> Jobs {
+pub(super) fn jobs_for(state: &AppState) -> Jobs {
     state.services.get::<Jobs>().map_or_else(
         || Jobs::new(state.db.clone(), state.clock.clone()),
         |jobs| (*jobs).clone(),

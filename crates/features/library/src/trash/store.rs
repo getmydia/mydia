@@ -12,6 +12,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::maintenance::dirs::basename;
 use crate::storage::{self, Storage, StorageError, StorageErrorKind, TRASH_DIR_NAME, join};
 
 /// Where a trashed row's bytes are, as recorded on the row.
@@ -133,10 +134,6 @@ pub fn default_root(path: &str) -> String {
 
 fn same_filesystem(a: &Path, b: &Path) -> bool {
     crate::fs_identity::same_volume(a, b)
-}
-
-fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
 }
 
 fn dirname(path: &str) -> &str {

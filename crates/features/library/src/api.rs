@@ -62,6 +62,7 @@ pub(crate) fn routes() -> Router<AppState> {
             get(item).patch(update_item).delete(delete_item),
         )
         .route("/items/{id}/options", get(item_options))
+        .route("/items/{id}/delete-preview", get(delete_preview))
         .route("/files/{id}", delete(delete_file))
         .route("/items/{id}/category/reset", post(reset_category))
         .route(
@@ -83,13 +84,18 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::duplicates::api::routes())
 }
 
-/// Routes outside `/api`: the iCal feed and poster-candidate thumbnails.
+/// Routes outside `/api`: the iCal feed, poster-candidate thumbnails and
+/// hosted posters.
 pub(crate) fn browser_routes() -> Router<AppState> {
     Router::new()
         .route("/calendar/feed/{token}", get(calendar_feed))
         .route(
             "/media/{id}/poster-candidates/{library_path_id}/{*path}",
             get(poster_candidate),
+        )
+        .route(
+            "/generated/posters/{name}",
+            get(crate::posters::api::hosted_poster),
         )
 }
 
@@ -102,6 +108,7 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         item_options,
         update_item,
         delete_item,
+        delete_preview,
         delete_file,
         reset_category,
         update_episode,
@@ -145,6 +152,9 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         BatchReclassifyBody,
         ReclassifySummary,
         DeleteItemResponse,
+        crate::delete::DeletePreview,
+        crate::delete::KeptPreview,
+        crate::delete::FolderContent,
         KeptFolder,
         DeleteFileResponse,
         Updated,
@@ -521,6 +531,31 @@ impl From<crate::delete::DeleteMediaItemResult> for DeleteItemResponse {
             folders_kept,
         }
     }
+}
+
+/// What deleting an item from disk would remove and keep, for the delete
+/// dialog (`Mydia.Media.preview_disk_removal/1`).
+#[utoipa::path(
+    get,
+    path = "/items/{id}/delete-preview",
+    operation_id = "library_get_delete_preview",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    responses(
+        (status = 200, description = "What would go and what would stay", body = crate::delete::DeletePreview),
+        (status = 403, description = "May not delete media"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn delete_preview(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+) -> Result<Json<crate::delete::DeletePreview>, ApiError> {
+    let id = parse_id(&id)?;
+    let lib = library(&state);
+    lib.visible_item(&p, id).await?;
+    Ok(Json(lib.preview_disk_removal(id).await?))
 }
 
 /// Deletes a media item and, with `delete_files`, its files and empty folders
@@ -1296,7 +1331,9 @@ async fn poster_candidate(
             .into_response(),
         Err(crate::posters::PosterReadError::Forbidden) => StatusCode::FORBIDDEN.into_response(),
         Err(
-            crate::posters::PosterReadError::NotFound | crate::posters::PosterReadError::TooLarge,
+            crate::posters::PosterReadError::NotFound
+            | crate::posters::PosterReadError::TooLarge
+            | crate::posters::PosterReadError::NotAnImage,
         ) => StatusCode::NOT_FOUND.into_response(),
     }
 }

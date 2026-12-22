@@ -25,6 +25,7 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, ProvideCtx};
+use mydia_library::GeneratedMediaBase;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -35,6 +36,7 @@ struct App {
     router: Router,
     state: AppState,
     _db: TestDb,
+    _generated: tempfile::TempDir,
 }
 
 impl App {
@@ -64,7 +66,11 @@ impl App {
             clock: clock.clone(),
             config,
         };
+        let generated = tempfile::tempdir().unwrap();
         let mut services = ServicesBuilder::default();
+        services
+            .insert(Arc::new(GeneratedMediaBase(generated.path().to_owned())))
+            .unwrap();
         for f in &features {
             f.provide(&ctx, &mut services).unwrap();
         }
@@ -81,6 +87,7 @@ impl App {
             router,
             state,
             _db: test_db,
+            _generated: generated,
         }
     }
 
@@ -702,5 +709,52 @@ async fn delete_file_route_reports_a_file_that_stayed_on_disk() {
         assert_eq!(status, StatusCode::OK, "{backend:?}: {body}");
         assert_eq!(body, json!({"file_delete_failed": true}), "{backend:?}");
         assert!(locked.join("d.mkv").exists());
+    }
+}
+
+#[tokio::test]
+async fn an_uploaded_poster_is_hosted_until_it_is_reset() {
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let item = movie(&app.state.db, "Film", None).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let guest = app.session("guest", Role::Guest).await;
+        let upload = async |bytes: &'static [u8], cookie: &str| {
+            let request = Request::put(format!("/api/v1/library/items/{item}/poster/upload"))
+                .header("x-mydia-csrf", "1")
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(bytes))
+                .unwrap();
+            app.router.clone().oneshot(request).await.unwrap().status()
+        };
+        assert_eq!(upload(PNG, &guest).await, StatusCode::FORBIDDEN);
+        assert_eq!(
+            upload(b"not an image", &admin).await,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(upload(PNG, &admin).await, StatusCode::NO_CONTENT);
+
+        let path = format!("/api/v1/library/items/{item}");
+        let (_, body, _) = app.call("GET", &path, None, &admin).await;
+        assert_eq!(body["poster_override"], true, "{backend:?}: {body}");
+        let poster = body["poster_path"].as_str().unwrap().to_owned();
+        assert!(poster.starts_with("/generated/posters/"), "{poster}");
+        let get = async |path: &str| {
+            let request = Request::get(path).body(Body::empty()).unwrap();
+            app.router.clone().oneshot(request).await.unwrap()
+        };
+        let image = get(&poster).await;
+        assert_eq!(image.status(), StatusCode::OK, "{backend:?}");
+        assert_eq!(image.headers()[header::CONTENT_TYPE], "image/png");
+
+        let (status, _, _) = app
+            .call("DELETE", &format!("{path}/poster"), None, &admin)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, body, _) = app.call("GET", &path, None, &admin).await;
+        assert_eq!(body["poster_override"], false, "{backend:?}: {body}");
+        assert_eq!(get(&poster).await.status(), StatusCode::NOT_FOUND);
     }
 }

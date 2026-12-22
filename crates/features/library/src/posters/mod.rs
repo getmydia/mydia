@@ -1,21 +1,34 @@
-//! Poster candidates from the library folder(s) of a media item
-//! (`Mydia.Media.Posters` candidate listing/reading and `PosterStore` format detection).
+//! The poster an item shows instead of its provider's (`Mydia.Media.Posters`):
+//! another of the provider's, an upload, or an image file from the folder(s)
+//! of the item's files.
+
+pub(crate) mod api;
+pub(crate) mod store;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
 use mydia_core::auth::Principal;
-use mydia_db::types::DbUuid;
+use mydia_core::error::{Classify, ErrorKind};
+use mydia_db::types::{DbUuid, UtcSeconds};
 use regex::Regex;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, QuerySelect as _, Set,
+};
+use serde::Serialize;
+use serde_json::json;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::entities::{episodes, media_files};
+use crate::edits::ItemUpdated;
+use crate::entities::{episodes, media_files, media_items};
+use crate::scope;
 use crate::storage::{Location, StorageErrorKind};
 use crate::{Library, LibraryError};
 
-const MAX_CANDIDATE_BYTES: u64 = 10_000_000;
+pub(crate) const MAX_POSTER_BYTES: u64 = 10_000_000;
 const PREFERRED_NAMES: [&str; 3] = ["poster", "folder", "cover"];
 
 #[allow(clippy::expect_used, reason = "static pattern, exercised by tests")]
@@ -25,7 +38,8 @@ static SEASON_DIR: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// An image file in a media item's folder that can be chosen as its poster.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryPosterCandidate)]
 pub struct PosterCandidate {
     pub library_path_id: Uuid,
     pub relative_path: String,
@@ -42,6 +56,52 @@ pub enum PosterReadError {
     NotFound,
     #[error("too large")]
     TooLarge,
+    #[error("not an image")]
+    NotAnImage,
+}
+
+/// The poster an item should show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PosterChoice {
+    /// One of the provider's, by its path (`/abc.jpg`) or URL.
+    Provider(String),
+    /// The bytes of an uploaded image.
+    Upload(Vec<u8>),
+    /// One of the item's poster candidates.
+    LibraryFile {
+        library_path_id: Uuid,
+        relative_path: String,
+    },
+    /// Whatever the provider's metadata says.
+    Default,
+}
+
+/// Why a poster was not changed.
+#[derive(Debug, thiserror::Error)]
+pub enum PosterError {
+    #[error("not a JPEG, PNG or WebP image")]
+    UnsupportedFormat,
+    #[error("the image is larger than 10 MB")]
+    TooLarge,
+    #[error("that poster cannot be used")]
+    InvalidPoster,
+    #[error("the file is not in the item's folder")]
+    FileNotFound,
+    #[error("the poster could not be stored: {0}")]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+}
+
+impl Classify for PosterError {
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::UnsupportedFormat | Self::TooLarge | Self::InvalidPoster => ErrorKind::Invalid,
+            Self::FileNotFound => ErrorKind::NotFound,
+            Self::Io(_) => ErrorKind::Internal,
+            Self::Library(error) => error.kind(),
+        }
+    }
 }
 
 /// Detects JPEG, PNG or WebP by magic bytes (`PosterStore.detect_format/1`).
@@ -106,6 +166,105 @@ fn sort_key(c: &PosterCandidate) -> (usize, String) {
 }
 
 impl Library {
+    /// `Posters.set_provider_poster/3`, `set_uploaded_poster/3`,
+    /// `set_poster_from_library_file/4` and `reset_poster/2`. A hosted file the
+    /// item no longer uses is deleted.
+    pub async fn set_poster(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        choice: PosterChoice,
+    ) -> Result<(), PosterError> {
+        if !p.can_edit_media() {
+            return Err(LibraryError::Forbidden.into());
+        }
+        let current = self.visible_item(p, id).await?.poster_override;
+        let base = &self.generated_base;
+        let poster = match choice {
+            PosterChoice::Default => None,
+            // A hosted path would let one item show, and later delete, the
+            // upload of another.
+            PosterChoice::Provider(path)
+                if path.starts_with("/generated/")
+                    || !(path.starts_with('/') || path.starts_with("http")) =>
+            {
+                return Err(PosterError::InvalidPoster);
+            }
+            PosterChoice::Provider(path) => Some(path),
+            PosterChoice::Upload(bytes) => Some(store::write(base, id, &bytes).await?),
+            PosterChoice::LibraryFile {
+                library_path_id,
+                relative_path,
+            } => {
+                let (bytes, _) = self
+                    .read_poster_candidate(p, id, library_path_id, &relative_path)
+                    .await
+                    .map_err(|e| match e {
+                        PosterReadError::Forbidden => LibraryError::Forbidden.into(),
+                        PosterReadError::NotFound => PosterError::FileNotFound,
+                        PosterReadError::TooLarge => PosterError::TooLarge,
+                        PosterReadError::NotAnImage => PosterError::UnsupportedFormat,
+                    })?;
+                Some(store::write(base, id, &bytes).await?)
+            }
+        };
+        match self.save_poster(p, id, poster.clone()).await {
+            Ok(previous) => {
+                if previous != poster {
+                    store::delete(base, previous.as_deref()).await;
+                }
+                Ok(())
+            }
+            Err(error) => {
+                if poster != current {
+                    store::delete(base, poster.as_deref()).await;
+                }
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Writes and audits the override; returns the one it replaces.
+    async fn save_poster(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        poster: Option<String>,
+    ) -> Result<Option<String>, LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let viewer = p.clone();
+        let wanted = poster.clone();
+        let (item, previous) = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let query = media_items::Entity::find_by_id(DbUuid(id));
+                    let Some(row) = scope::restrict(query, &viewer).one(txn).await? else {
+                        return Ok(None);
+                    };
+                    let previous = row.poster_override.clone();
+                    if previous == wanted {
+                        return Ok(Some((row, previous)));
+                    }
+                    let mut am = row.into_active_model();
+                    am.poster_override = Set(wanted);
+                    am.updated_at = Set(now);
+                    Ok(Some((am.update(txn).await?, previous)))
+                })
+            })
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+        if previous != poster {
+            let changes = [(
+                "poster_override".to_owned(),
+                json!({"old": previous, "new": poster}),
+            )];
+            self.audit(p, &item, "Poster changed", changes.into_iter().collect());
+            self.events.publish(ItemUpdated { id });
+        }
+        Ok(previous)
+    }
+
     /// Image files (`.jpg .jpeg .png .webp`) sitting directly in the folder(s)
     /// of a media item's untrashed files (`Posters.list_library_poster_candidates/1`).
     pub async fn list_library_poster_candidates(
@@ -197,7 +356,7 @@ impl Library {
             .into_iter()
             .find(|c| c.library_path_id == library_path_id && c.relative_path == relative_path)
             .ok_or(PosterReadError::NotFound)?;
-        if candidate.size > MAX_CANDIDATE_BYTES {
+        if candidate.size > MAX_POSTER_BYTES {
             return Err(PosterReadError::TooLarge);
         }
         let roots = self
@@ -216,7 +375,7 @@ impl Library {
             .read_range(0, candidate.size)
             .await
             .map_err(|_| PosterReadError::NotFound)?;
-        let content_type = detect_image_content_type(&bytes).ok_or(PosterReadError::NotFound)?;
+        let content_type = detect_image_content_type(&bytes).ok_or(PosterReadError::NotAnImage)?;
         Ok((bytes, content_type))
     }
 }

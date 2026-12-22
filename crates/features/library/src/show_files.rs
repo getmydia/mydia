@@ -5,8 +5,10 @@
 use std::collections::{HashMap, HashSet};
 
 use mydia_db::types::DbUuid;
+use sea_orm::sea_query::Query;
 use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    QuerySelect as _,
 };
 use uuid::Uuid;
 
@@ -79,6 +81,34 @@ impl Library {
             }
         }
         Ok(out)
+    }
+
+    /// The untrashed files of `item`: its own and those of its episodes.
+    pub async fn file_ids_of(&self, item: Uuid) -> Result<Vec<Uuid>, LibraryError> {
+        let episodes = Query::select()
+            .column(episodes::Column::Id)
+            .from(episodes::Entity)
+            .and_where(episodes::Column::MediaItemId.eq(DbUuid(item)))
+            .to_owned();
+        let linked = Query::select()
+            .column(media_file_episodes::Column::MediaFileId)
+            .from(media_file_episodes::Entity)
+            .and_where(media_file_episodes::Column::EpisodeId.in_subquery(episodes.clone()))
+            .to_owned();
+        let ids: Vec<DbUuid> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::Id)
+            .filter(media_files::Column::TrashedAt.is_null())
+            .filter(
+                Condition::any()
+                    .add(media_files::Column::MediaItemId.eq(DbUuid(item)))
+                    .add(media_files::Column::EpisodeId.in_subquery(episodes))
+                    .add(media_files::Column::Id.in_subquery(linked)),
+            )
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        Ok(ids.into_iter().map(|id| id.0).collect())
     }
 
     /// For each of `episode_ids`, the version files covering it (by

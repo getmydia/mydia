@@ -38,7 +38,7 @@ const EPISODE_TRANSLATION_TIMEOUT: Duration = Duration::from_secs(15);
 const EPISODE_TRANSLATION_CONCURRENCY: usize = 5;
 /// `Req.Steps`'s `max_retries: 3` as `HTTP.new_request/1` sets it: the first
 /// request plus three retries.
-const MAX_RETRIES: u32 = 3;
+pub(crate) const MAX_RETRIES: u32 = 3;
 
 /// What a request produced besides a 2xx JSON body.
 enum Fail {
@@ -86,6 +86,8 @@ pub(crate) struct Relay {
     pub(crate) registry: IdRegistry,
     /// Multiplier for retry delays (1.0 in production; tests set 0).
     pub(crate) backoff_scale: f64,
+    /// How often a transient failure is tried again.
+    pub(crate) max_retries: u32,
 }
 
 impl Relay {
@@ -108,7 +110,7 @@ impl Relay {
 
     /// Sends `GET url` with Req's `:transient` retry policy
     /// (`Req.Steps.retry/1`): HTTP 408/429/500/502/503/504 and timeout,
-    /// refused or closed transports retry up to [`MAX_RETRIES`] times.
+    /// refused or closed transports retry up to `max_retries` times.
     async fn get_url(&self, url: &str) -> Result<Value, Fail> {
         let request = RawRequest::get(url, TIMEOUT).header("accept", "application/json");
         let mut retry_count = 0u32;
@@ -125,7 +127,7 @@ impl Relay {
                 Err(err) if transient_error(err) => None,
                 _ => return decode(outcome),
             };
-            if retry_count >= MAX_RETRIES {
+            if retry_count >= self.max_retries {
                 return decode(outcome);
             }
             let delay = match retry_after {
@@ -134,7 +136,7 @@ impl Relay {
             } * self.backoff_scale;
             let delay = Duration::from_secs_f64(delay.max(0.0));
             let delay_ms = delay.as_millis();
-            let attempts_left = MAX_RETRIES - retry_count;
+            let attempts_left = self.max_retries - retry_count;
             match &outcome {
                 Ok(reply) => tracing::warn!(
                     "retry: got response with status {}, will retry in {}ms, {} attempts left",

@@ -16,7 +16,7 @@ use crate::error::MetadataError;
 use crate::options::{
     DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
 };
-use crate::relay::Relay;
+use crate::relay::{MAX_RETRIES, Relay};
 use crate::settings;
 use crate::types::{
     Collection, CuratedList, Genre, ImagesResponse, MediaKind, MediaMetadata, Provider,
@@ -111,6 +111,7 @@ impl Metadata {
             cache: self.cache.clone(),
             registry: self.registry.clone(),
             backoff_scale: self.retry_backoff_scale,
+            max_retries: MAX_RETRIES,
         }
     }
 
@@ -266,13 +267,18 @@ impl Metadata {
             .await
     }
 
-    /// `fetch_images_by_ref/3` (not cached).
+    /// `fetch_images_by_ref/3` (not cached). A failure is not tried again:
+    /// someone is waiting for the images and can retry.
     pub async fn fetch_images(
         &self,
         r: Ref,
         opts: &ImageOptions,
     ) -> Result<ImagesResponse, MetadataError> {
-        self.relay().images(r, opts).await
+        let relay = Relay {
+            max_retries: 0,
+            ..self.relay()
+        };
+        relay.images(r, opts).await
     }
 
     /// `fetch_collection_cached/3` (24 hours): a TMDB franchise.
