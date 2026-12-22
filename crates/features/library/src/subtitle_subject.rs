@@ -5,10 +5,13 @@
 //! No access checks: callers have already authorized the file.
 
 use mydia_db::types::DbUuid;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
+use sea_orm::{
+    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    QueryTrait as _,
+};
 use uuid::Uuid;
 
-use crate::entities::{episodes, media_files, media_items};
+use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::ranking::{self, Ranked};
 use crate::{Library, LibraryError, PlayableFile};
 
@@ -157,7 +160,9 @@ impl Library {
             .collect())
     }
 
-    /// The untrashed files of a series' season, in episode order.
+    /// The untrashed files of a series' season, in episode order and, for
+    /// each episode, by id (`Episode.media_files`). A file covering several
+    /// episodes comes once for each, as in Elixir.
     pub async fn season_file_ids(
         &self,
         media_item_id: Uuid,
@@ -171,12 +176,21 @@ impl Library {
         eps.sort_by_key(|e| e.episode_number);
         let mut out = Vec::new();
         for ep in eps {
-            let files = media_files::Entity::find()
-                .filter(media_files::Column::EpisodeId.eq(ep.id))
+            let linked = media_file_episodes::Entity::find()
+                .select_only()
+                .column(media_file_episodes::Column::MediaFileId)
+                .filter(media_file_episodes::Column::EpisodeId.eq(ep.id))
+                .into_query();
+            let files: Vec<DbUuid> = media_files::Entity::find()
+                .select_only()
+                .column(media_files::Column::Id)
+                .filter(media_files::Column::Id.in_subquery(linked))
                 .filter(media_files::Column::TrashedAt.is_null())
+                .order_by_asc(media_files::Column::Id)
+                .into_tuple()
                 .all(self.db.conn())
                 .await?;
-            out.extend(files.into_iter().map(|f| f.id.0));
+            out.extend(files.into_iter().map(|f| f.0));
         }
         Ok(out)
     }

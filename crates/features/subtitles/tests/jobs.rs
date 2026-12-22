@@ -167,24 +167,39 @@ impl JobEnv {
         id
     }
 
+    async fn episode(&self, show: Uuid, season: i32, episode: i32) -> Uuid {
+        let id = Uuid::new_v4();
+        self.exec(&format!(
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, inserted_at, updated_at) \
+             VALUES ('{id}', '{show}', {season}, {episode}, '{TS}', '{TS}')"
+        ))
+        .await;
+        id
+    }
+
     async fn episode_file(&self, show: Uuid, season: i32, episode: i32, rel: &str) -> Uuid {
-        let ep = Uuid::new_v4();
+        let ep = self.episode(show, season, episode).await;
         let file = Uuid::new_v4();
         let disk = self.dir.path().join(rel);
         std::fs::create_dir_all(disk.parent().unwrap()).unwrap();
         std::fs::write(&disk, b"video").unwrap();
-        self.exec(&format!(
-            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, inserted_at, updated_at) \
-             VALUES ('{ep}', '{show}', {season}, {episode}, '{TS}', '{TS}')"
-        ))
-        .await;
         self.exec(&format!(
             "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, metadata, inserted_at, updated_at) \
              VALUES ('{file}', '{ep}', '{}', '{rel}', '{{}}', '{TS}', '{TS}')",
             self.library
         ))
         .await;
+        self.link(file, ep).await;
         file
+    }
+
+    async fn link(&self, file: Uuid, episode: Uuid) {
+        self.exec(&format!(
+            "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, updated_at) \
+             VALUES ('{}', '{file}', '{episode}', '{TS}', '{TS}')",
+            Uuid::new_v4()
+        ))
+        .await;
     }
 
     async fn sidecar(&self, file: Uuid, lang: &str) -> Uuid {
@@ -278,6 +293,10 @@ async fn subtitle_search_worker_searches_missing_languages_and_enqueues_resync()
         let f2 = env.episode_file(show, 1, 2, "s01e02/Show.S01E02.mkv").await;
         // File 2 already has English; only Spanish should be searched for it.
         env.sidecar(f2, "en").await;
+        // A special whose file also covers the season's third episode.
+        let special = env.episode_file(show, 0, 7, "s00e07/Show.S00E07.mkv").await;
+        let third = env.episode(show, 1, 3).await;
+        env.link(special, third).await;
 
         let engine = env.engine();
         let inserted = env
@@ -313,11 +332,15 @@ async fn subtitle_search_worker_searches_missing_languages_and_enqueues_resync()
             .collect();
         assert_eq!(
             searches,
-            vec![(1, "en,es".to_owned()), (2, "es".to_owned())],
+            vec![
+                (1, "en,es".to_owned()),
+                (2, "es".to_owned()),
+                (7, "en,es".to_owned())
+            ],
             "{backend:?}"
         );
 
-        // Both files auto-downloaded and enqueued SubtitleResync on :subsync.
+        // Every file auto-downloaded and enqueued SubtitleResync on :subsync.
         let downloaded_f1 = subtitles::Entity::find()
             .filter(subtitles::Column::MediaFileId.eq(DbUuid(f1)))
             .all(env.state.db.conn())
@@ -333,7 +356,7 @@ async fn subtitle_search_worker_searches_missing_languages_and_enqueues_resync()
             })
             .await
             .unwrap();
-        assert_eq!(resync_jobs.len(), 2, "{backend:?}");
+        assert_eq!(resync_jobs.len(), 3, "{backend:?}");
         assert!(resync_jobs.iter().all(|j| j.queue == "subsync"));
     }
 }
