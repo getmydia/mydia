@@ -1,6 +1,6 @@
 # Shared crates
 
-Copied from `mydia/native` at commit `619dc8b13c1ad5e5caded506599d79a455e45f99`.
+Copied from `mydia/native` at commit `446ce771ce1272d1e3186d307da61e11c56ce1a9`.
 Drift is reconciled when the repositories merge. `mydia_p2p_core` must stay
 protocol-identical to the player's copy.
 

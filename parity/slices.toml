@@ -13,7 +13,7 @@
 #
 # After editing: `cargo run -p mydia-parity -- sync`, then `-- report`.
 
-tracked_mydia_commit = "870a9ecb0"
+tracked_mydia_commit = "446ce771c"
 
 # One entry per entry under lib/mydia/ at the tracked commit. `jobs` is left out on
 # purpose: every Oban worker is mapped by module below, so a new worker is
