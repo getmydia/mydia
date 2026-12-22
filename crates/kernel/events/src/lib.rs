@@ -11,6 +11,7 @@
 
 pub mod access;
 pub mod activity;
+pub mod built_in;
 pub mod tools;
 pub mod vpn;
 
