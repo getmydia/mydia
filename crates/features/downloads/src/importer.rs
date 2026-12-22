@@ -90,7 +90,7 @@ pub(crate) fn list_files_recursive(dir: &Path) -> Vec<SourceEntry> {
             out.extend(list_files_recursive(&path));
         } else if meta.is_file() {
             out.push(SourceEntry {
-                path: path.to_string_lossy().into_owned(),
+                path: mydia_core::paths::to_stored(&path),
                 size: i64::try_from(meta.len()).ok(),
             });
         }
