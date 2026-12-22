@@ -66,9 +66,12 @@ Linux, uploads the assets to the draft, and publishes it.
 
 The Windows player bundles a GPLv3 `libmpv-2.dll`, so the workflow also adds a
 link to its source to the release notes, and refuses to publish when that
-archive is missing. That happens only after a libmpv bump whose source was not
-uploaded: follow the error, then re-run the failed jobs. See "The Windows libmpv
-is a current shinchiro build" in `player/docs/packaging.md`.
+archive is missing. After a libmpv bump whose source was not uploaded, follow
+the error, then re-run the failed jobs. A draft pinned to a commit without
+`player/tool/bundle_windows_licenses.ps1` also stops there, with no source URL;
+re-running keeps the same commit, so re-pin the draft to a newer one and
+dispatch again. See "The Windows libmpv is a current shinchiro build" in
+`player/docs/packaging.md`.
 
 For a stable release it then deploys versioned documentation. Prereleases skip
 the docs deploy.
