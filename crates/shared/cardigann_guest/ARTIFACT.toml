@@ -1,0 +1,10 @@
+guest = "0bde244cc324797d"
+wasmtime = "51.0.0"
+config = 1
+
+# SHA-256 of each uncompressed .cwasm
+[sha256]
+linux-x86_64 = "e0303d646af86aacdb24406a10ffaea7226ff3a6db0aff74bd77876776f46fea"
+linux-aarch64 = "7e217b75c9be51fc05c7b57911cdad86e1b15d6f5e173ce892eb483371f326b4"
+macos-aarch64 = "2504367570bec37e36c425ae0cf3f4e498535a80295c8e0afc4b048bd0a54c4b"
+windows-x86_64 = "e194e4b5ce2e342cfeae6a2ab474c1521fb244cda72fe363e5b1b0f600bef940"
