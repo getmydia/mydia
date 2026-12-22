@@ -1,8 +1,8 @@
 # Contributing to Mydia
 
-This is the `next` branch: Mydia Server in Rust, its web UI in TypeScript, the
-player in Flutter and the plugins in Rust. The Elixir server lives on `master`.
-A fix users need now goes to `master`; `master` is merged into `next` regularly.
+Mydia Server is written in Rust, its web UI in TypeScript, the player in Flutter
+and the plugins in Rust. The Elixir server it replaced (0.21 and earlier) is on
+the `elixir` branch, which only takes fixes for 0.21 and the metadata relay.
 
 Set up a checkout with [Development Setup](docs/contributing/setup.md). The
 architecture and the rules for each part are in [`AGENTS.md`](AGENTS.md).

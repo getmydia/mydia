@@ -32,4 +32,4 @@ If you are starting from nothing, begin with a
 - [Plex, Jellyfin and Stash in the player](connect-other-servers.md) - browse and play from other media servers (experimental)
 - [Remote access](remote-access.md) - connect the mobile app to your instance from anywhere
 - [Beta builds](beta-builds.md) - try player prereleases on any platform
-- [Try the next server](try-next.md) - run the Rust preview of Mydia Server
+- [Upgrade to the Rust server](upgrade-to-rust.md) - move from the Elixir server (0.21 and earlier) to the Rust one

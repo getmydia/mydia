@@ -201,7 +201,7 @@ A rerun on the same tag reuses the existing GitHub Release and overwrites its as
 - **Relay tags.** `relay-v*` tags are not server releases; they belong to `relay-release.yml` and the metadata relay image (`docs/relay/cutover.md`).
 - **Spec and plan.** Design and implementation plan live on Lific: https://board.mydia.dev/NEXT/pages/180 and https://board.mydia.dev/NEXT/pages/181.
 
-## On the `next` branch
+## Current state
 
-`release-server.yml` runs only when started by hand until `next` replaces
-`master`, because the `v*` tags still belong to the current server.
+`release-server.yml` runs only when started by hand. `v*` tags and the GitHub
+Release come from `release.yml`, which does not attach these binaries yet.

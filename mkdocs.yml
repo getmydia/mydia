@@ -134,7 +134,7 @@ nav:
           - using/how-to/connect-other-servers.md
           - using/how-to/remote-access.md
           - using/how-to/beta-builds.md
-          - using/how-to/try-next.md
+          - using/how-to/upgrade-to-rust.md
       - Reference:
           - using/reference/index.md
           - using/reference/environment-variables.md

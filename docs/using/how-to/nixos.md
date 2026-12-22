@@ -2,12 +2,18 @@
 
 This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.
 
+!!! warning "Pin the flake to 0.21"
+    The module runs the Elixir server and has not been ported to the
+    [Rust server](upgrade-to-rust.md) yet, so the main branch does not provide
+    it. Pin the flake to the `v0.21.0` tag, as below. To run the Rust server on
+    NixOS, use the Docker image with `virtualisation.oci-containers`.
+
 ## Flake Configuration
 
 ```nix
 # flake.nix
 {
-  inputs.mydia.url = "github:getmydia/mydia";
+  inputs.mydia.url = "github:getmydia/mydia/v0.21.0";
 
   outputs = { self, nixpkgs, mydia }: {
     nixosConfigurations.myserver = nixpkgs.lib.nixosSystem {
@@ -129,12 +135,12 @@ services.mydia.downloadClients = {
 ## Worked Examples
 
 The repository carries three complete configurations you can copy:
-[`minimal.nix`](https://github.com/getmydia/mydia/blob/master/examples/nixos/minimal.nix),
-[`full.nix`](https://github.com/getmydia/mydia/blob/master/examples/nixos/full.nix),
+[`minimal.nix`](https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/minimal.nix),
+[`full.nix`](https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/full.nix),
 and
-[`with-oidc.nix`](https://github.com/getmydia/mydia/blob/master/examples/nixos/with-oidc.nix).
+[`with-oidc.nix`](https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/with-oidc.nix).
 The module itself is
-[`nix/module.nix`](https://github.com/getmydia/mydia/blob/master/nix/module.nix),
+[`nix/module.nix`](https://github.com/getmydia/mydia/blob/v0.21.0/nix/module.nix),
 which is the authoritative option list if this page ever falls behind.
 
 ## Next Steps
