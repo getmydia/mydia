@@ -29,11 +29,17 @@ import {
   type SeasonFilePlan,
   seasonFilePlan,
 } from "./deleteUi";
+import { FileMenuProvider } from "./detail/fileMenu";
 import { HeroColumn } from "./detail/HeroColumn";
 import { HistorySection, historyQuery } from "./detail/HistoryRail";
 import { MediaFilesSection } from "./detail/MediaFiles";
+import { MoveDialog } from "./detail/MoveDialog";
 import { bestFile, playerUrl } from "./detail/model";
 import { Overview } from "./detail/Overview";
+import { RenameModal } from "./detail/RenameModal";
+import { SeasonOrderControls } from "./detail/SeasonOrder";
+import { SegmentRow, SegmentsUnavailable, useSegments } from "./detail/Segments";
+import { useItemActions } from "./detail/useItemActions";
 import { FixMatchModal } from "./FixMatchModal";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
@@ -688,6 +694,9 @@ function Detail({ item }: { item: Detail }) {
   const [smartSpaceOpen, setSmartSpaceOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [fixMatchOpen, setFixMatchOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const actions = useItemActions(item, () => setFixMatchOpen(true));
   const [searchTarget, setSearchTarget] = useState<ManualSearchTarget | null>(null);
   const openManualSearch = (target: ManualSearchTarget) => setSearchTarget(target);
 
@@ -701,6 +710,8 @@ function Detail({ item }: { item: Detail }) {
   const episodes = item.seasons.flatMap((s) => s.episodes);
   const availableEpisodes = episodes.filter((e) => e.files.length > 0).length;
   const totalSize = item.seasons.reduce((n, s) => n + s.size, 0);
+  const hasFiles = item.files.length > 0 || availableEpisodes > 0;
+  const segments = useSegments(item.id, item.type === "tv_show");
   const next = useNextEpisode(item);
   const history = useQuery(historyQuery(item.id));
   // The column is kept while the events load, so the page does not jump.
@@ -781,7 +792,15 @@ function Detail({ item }: { item: Detail }) {
                   )}
                 </div>
                 {canEdit && (
-                  <div className="flex flex-shrink-0 items-center gap-0.5">
+                  <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-0.5">
+                    <TitleAction
+                      id="refresh-metadata-button"
+                      icon="arrow-path"
+                      label={t("Refresh metadata")}
+                      busy={actions.running?.action === "refresh"}
+                      disabled={actions.running !== null}
+                      onClick={actions.refresh}
+                    />
                     <div className="tooltip tooltip-bottom" data-tip={t("Fix match")}>
                       <button
                         type="button"
@@ -793,6 +812,32 @@ function Detail({ item }: { item: Detail }) {
                         <HeroIcon name="magnifying-glass" className="h-4 w-4 2xl:h-5 2xl:w-5" />
                       </button>
                     </div>
+                    {hasFiles && (
+                      <>
+                        <TitleAction
+                          id="rescan-files-button"
+                          icon="folder-arrow-down"
+                          label={t("Re-scan files")}
+                          busy={
+                            actions.running?.action === "rescan" && actions.running.season === null
+                          }
+                          disabled={actions.running !== null}
+                          onClick={() => actions.rescan()}
+                        />
+                        <TitleAction
+                          id="rename-files-button"
+                          icon="document-text"
+                          label={t("Rename files")}
+                          onClick={() => setRenameOpen(true)}
+                        />
+                        <TitleAction
+                          id="move-library-button"
+                          icon="arrows-right-left"
+                          label={t("Move to library")}
+                          onClick={() => setMoveOpen(true)}
+                        />
+                      </>
+                    )}
                     <div className="tooltip tooltip-left" data-tip={t("Delete")}>
                       <button
                         type="button"
@@ -937,7 +982,25 @@ function Detail({ item }: { item: Detail }) {
                     </div>
                   </div>
                 </div>
+                <div className="card-body p-4 pt-0 pb-0">
+                  {segments?.enabled && !segments.available && <SegmentsUnavailable />}
+                  <SeasonOrderControls item={item} canEdit={canEdit} />
+                </div>
                 <SeasonList
+                  segments={
+                    segments?.enabled && segments.available
+                      ? (season) => (
+                          <SegmentRow
+                            itemId={item.id}
+                            season={season}
+                            status={segments.seasons.find((s) => s.season_number === season)}
+                            canEdit={canEdit}
+                          />
+                        )
+                      : undefined
+                  }
+                  onRescanSeason={canEdit ? (season) => actions.rescan(season) : undefined}
+                  rescanningSeason={actions.running?.season}
                   seasons={item.seasons}
                   defaultSeason={next?.episode.season_number}
                   canEdit={canEdit}
@@ -1043,6 +1106,8 @@ function Detail({ item }: { item: Detail }) {
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
         />
       )}
+      {renameOpen && <RenameModal itemId={item.id} onClose={() => setRenameOpen(false)} />}
+      {moveOpen && <MoveDialog ids={[item.id]} onClose={() => setMoveOpen(false)} />}
       {fixMatchOpen && <FixMatchModal item={item} onClose={() => setFixMatchOpen(false)} />}
       {smartSpaceOpen && (
         <SmartSpaceOverrideModal
@@ -1109,6 +1174,42 @@ function Detail({ item }: { item: Detail }) {
   );
 }
 
+/** One of the icon buttons beside the title. */
+function TitleAction({
+  id,
+  icon,
+  label,
+  busy = false,
+  disabled = false,
+  onClick,
+}: {
+  id: string;
+  icon: string;
+  label: string;
+  busy?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="tooltip tooltip-bottom" data-tip={label}>
+      <button
+        type="button"
+        id={id}
+        className="btn btn-ghost btn-sm btn-square 2xl:btn-md"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {busy ? (
+          <span className="loading loading-spinner loading-xs" />
+        ) : (
+          <HeroIcon name={icon} className="h-4 w-4 2xl:h-5 2xl:w-5" />
+        )}
+      </button>
+    </div>
+  );
+}
+
 function CategoryBadgeOrFallback({ item }: { item: Detail }) {
   const t = useT();
   return item.category ? (
@@ -1136,5 +1237,9 @@ export function DetailPage() {
   if (!data) {
     return <NotFound />;
   }
-  return <Detail item={data} />;
+  return (
+    <FileMenuProvider>
+      <Detail item={data} />
+    </FileMenuProvider>
+  );
 }

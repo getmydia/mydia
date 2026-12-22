@@ -4,6 +4,7 @@ import { CopyStreamLink } from "../../streaming/CopyStreamLink";
 import { SubtitleButton, SubtitleTrackBadges } from "../../subtitles/SubtitleManager";
 import { HeroIcon } from "../HeroIcon";
 import { formatFileSize } from "../PosterCard";
+import { useFileMenu } from "./fileMenu";
 import { type Detail, fileName, type MediaFile, shortenCodec } from "./model";
 
 /** `AudioTrackComponents.audio_tracks/1`; the language only when tracks differ in it. */
@@ -78,6 +79,8 @@ export function FileActions({
   subtitleButtonId,
   playUrl,
   canEdit,
+  itemKind,
+  demotable = false,
   onDeleteFile,
 }: {
   file: MediaFile;
@@ -85,9 +88,18 @@ export function FileActions({
   subtitleButtonId: string;
   playUrl?: string;
   canEdit: boolean;
+  /** What the file belongs to, for "Not this ...". */
+  itemKind: "episode" | "movie" | "show";
+  demotable?: boolean;
   onDeleteFile?: (file: MediaFile) => void;
 }) {
   const t = useT();
+  const actions = useFileMenu();
+  const notThis = {
+    episode: { label: t("Not this episode"), aria: t("This file is not this episode") },
+    movie: { label: t("Not this movie"), aria: t("This file is not this movie") },
+    show: { label: t("Not this show"), aria: t("This file is not this show") },
+  }[itemKind];
   const cls = STRIP[container];
   const menu = `file-actions-menu-${file.id}`;
   const anchor = `--file-actions-${file.id}`;
@@ -112,6 +124,18 @@ export function FileActions({
         className={cls.square}
         iconClassName={cls.icon}
       />
+      {actions && (
+        <button
+          id={`file-details-open-${file.id}`}
+          type="button"
+          className={cls.square}
+          aria-label={t("View file details")}
+          title={t("View file details")}
+          onClick={() => actions.showDetails(file)}
+        >
+          <HeroIcon name="information-circle" className={cls.icon} />
+        </button>
+      )}
       {canEdit && onDeleteFile && (
         <>
           <button
@@ -131,6 +155,52 @@ export function FileActions({
             className="dropdown dropdown-end menu ms-0 w-56 rounded-box border border-base-300 bg-base-100 p-2 whitespace-normal shadow-lg before:hidden"
             style={{ positionAnchor: anchor, positionTryFallbacks: "flip-block" } as CSSProperties}
           >
+            {actions && (
+              <>
+                <li>
+                  <button
+                    id={`mark-preferred-${file.id}`}
+                    type="button"
+                    popoverTarget={menu}
+                    popoverTargetAction="hide"
+                    className="gap-2"
+                    onClick={() => actions.prefer(file)}
+                  >
+                    <HeroIcon name="star" className="h-4 w-4" /> {t("Mark as preferred")}
+                  </button>
+                </li>
+                <li />
+                {demotable && (
+                  <li>
+                    <button
+                      id={`demote-${file.id}`}
+                      type="button"
+                      popoverTarget={menu}
+                      popoverTargetAction="hide"
+                      className="gap-2"
+                      onClick={() => actions.setExtra(file, true)}
+                    >
+                      <HeroIcon name="chevron-double-down" className="h-4 w-4" />{" "}
+                      {t("Move to extras")}
+                    </button>
+                  </li>
+                )}
+                <li>
+                  <button
+                    id={`not-this-item-${file.id}`}
+                    type="button"
+                    popoverTarget={menu}
+                    popoverTargetAction="hide"
+                    className="gap-2"
+                    aria-label={notThis.aria}
+                    onClick={() => actions.review(file)}
+                  >
+                    <HeroIcon name="arrow-uturn-left" className="h-4 w-4" /> {notThis.label}
+                  </button>
+                </li>
+                <li />
+              </>
+            )}
             <li>
               <button
                 id={`file-delete-${file.id}`}
@@ -161,6 +231,7 @@ export function MediaFilesSection({
   onDeleteFile?: (file: MediaFile) => void;
 }) {
   const t = useT();
+  const actions = useFileMenu();
   if (item.files.length === 0) {
     return null;
   }
@@ -209,6 +280,8 @@ export function MediaFilesSection({
                     container="mfrow"
                     subtitleButtonId={`subtitle-open-file-${file.id}`}
                     canEdit={canEdit}
+                    itemKind={item.type === "movie" ? "movie" : "show"}
+                    demotable
                     onDeleteFile={onDeleteFile}
                   />
                 </div>
@@ -224,22 +297,35 @@ export function MediaFilesSection({
             <ul className="menu mt-2 w-full flex-nowrap rounded-box bg-base-100 p-0">
               {extras.map((file) => (
                 <li key={file.id} id={`extra-${file.id}`} className="min-w-0 flex-nowrap">
-                  <div className="flex min-w-0 flex-col items-stretch gap-1 rounded-none p-4">
-                    <p
-                      className="line-clamp-2 font-mono text-sm wrap-anywhere"
-                      title={file.path ?? undefined}
-                    >
-                      {fileName(t, file)}
-                    </p>
-                    <div className="flex flex-wrap gap-2 text-xs text-base-content/60">
-                      <span className="badge badge-ghost badge-sm">{file.extra_kind}</span>
-                      {file.extra_source && (
-                        <span className="badge badge-ghost badge-sm">
-                          {t("detected by %{source}", { source: file.extra_source })}
-                        </span>
-                      )}
-                      <span className="font-mono">{formatFileSize(file.size)}</span>
+                  <div className="flex min-w-0 flex-col items-stretch gap-3 rounded-none p-4 @md/mfrow:flex-row @md/mfrow:items-center @md/mfrow:justify-between">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <p
+                        className="line-clamp-2 font-mono text-sm wrap-anywhere"
+                        title={file.path ?? undefined}
+                      >
+                        {fileName(t, file)}
+                      </p>
+                      <div className="flex flex-wrap gap-2 text-xs text-base-content/60">
+                        <span className="badge badge-ghost badge-sm">{file.extra_kind}</span>
+                        {file.extra_source && (
+                          <span className="badge badge-ghost badge-sm">
+                            {t("detected by %{source}", { source: file.extra_source })}
+                          </span>
+                        )}
+                        <span className="font-mono">{formatFileSize(file.size)}</span>
+                      </div>
                     </div>
+                    {canEdit && actions && (
+                      <button
+                        id={`promote-${file.id}`}
+                        type="button"
+                        className="btn btn-ghost self-end @md/mfrow:self-auto @md/mfrow:btn-sm"
+                        title={t("This is a version, not an extra")}
+                        onClick={() => actions.setExtra(file, false)}
+                      >
+                        <HeroIcon name="chevron-double-up" className="h-4 w-4" /> {t("Version")}
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { components } from "../../api/schema";
 import { useShellFlags } from "../../app/navData";
 import { getLocale, useT } from "../../i18n";
@@ -306,6 +306,7 @@ function EpisodeFile({
           playerEnabled ? playerUrl("episode", episode.id, file.id, episode.title) : undefined
         }
         canEdit={canEdit}
+        itemKind="episode"
         onDeleteFile={onDeleteFile}
       />
     </div>
@@ -689,6 +690,9 @@ function SeasonSection({
   onAutoSearchEpisode,
   onManualSearchSeason,
   onManualSearchEpisode,
+  onRescanSeason,
+  rescanning = false,
+  segments,
   smartSpace,
 }: {
   season: Season;
@@ -707,6 +711,10 @@ function SeasonSection({
   onAutoSearchEpisode?: (episode: Episode) => void;
   onManualSearchSeason?: (seasonNumber: number) => void;
   onManualSearchEpisode?: (episode: Episode) => void;
+  onRescanSeason?: (seasonNumber: number) => void;
+  rescanning?: boolean;
+  /** The season's skip-segment row. */
+  segments?: ReactNode;
   smartSpace?: SmartSpaceControls;
 }) {
   const t = useT();
@@ -829,6 +837,23 @@ function SeasonSection({
               <HeroIcon name="magnifying-glass" className="h-4 w-4" />
             </button>
           )}
+          {onRescanSeason && (
+            <button
+              type="button"
+              id={`season-${season.season_number}-rescan`}
+              className={TOOL}
+              aria-label={t("Re-scan")}
+              title={t("Re-scan")}
+              disabled={rescanning}
+              onClick={() => onRescanSeason(season.season_number)}
+            >
+              {rescanning ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                <HeroIcon name="arrow-path" className="h-4 w-4" />
+              )}
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"
@@ -872,6 +897,7 @@ function SeasonSection({
           )}
         </div>
       </div>
+      {expanded && segments}
       {expanded && (
         <div id={`season-${season.season_number}-episodes`}>
           <Chunks
@@ -908,6 +934,9 @@ export function SeasonList({
   onAutoSearchEpisode,
   onManualSearchSeason,
   onManualSearchEpisode,
+  onRescanSeason,
+  rescanningSeason,
+  segments,
   smartSpace,
 }: {
   seasons: Season[];
@@ -926,6 +955,9 @@ export function SeasonList({
   onAutoSearchEpisode?: (episode: Episode) => void;
   onManualSearchSeason?: (seasonNumber: number) => void;
   onManualSearchEpisode?: (episode: Episode) => void;
+  onRescanSeason?: (seasonNumber: number) => void;
+  rescanningSeason?: number | null;
+  segments?: (seasonNumber: number) => ReactNode;
   smartSpace?: SmartSpaceControls;
 }) {
   const [toggled, setToggled] = useState<Set<number> | null>(null);
@@ -962,6 +994,9 @@ export function SeasonList({
           onAutoSearchEpisode={onAutoSearchEpisode}
           onManualSearchSeason={onManualSearchSeason}
           onManualSearchEpisode={onManualSearchEpisode}
+          onRescanSeason={onRescanSeason}
+          rescanning={rescanningSeason === s.season_number}
+          segments={segments?.(s.season_number)}
           smartSpace={smartSpace}
         />
       ))}
