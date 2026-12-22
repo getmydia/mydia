@@ -26,8 +26,9 @@ use tokio::task::{AbortHandle, spawn_blocking};
 use tokio::time::{Instant, sleep, timeout_at};
 use utoipa::ToSchema;
 
+use super::parse_definition;
 use super::prowlarr::{
-    DeliveryError, ENGINE_PATH_VAR, EngineKind, EngineRequest, EngineRun, LoadedEngine,
+    DeliveryError, ENGINE_PATH_VAR, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
 };
 use super::session::SessionManager;
 use crate::adapters::SearchOptions;
@@ -35,6 +36,7 @@ use crate::adapters::cardigann::{
     CardigannConfig, SearchOutcome, search_defined, search_defined_with_session,
 };
 use crate::definitions::configured_cardigann_engine;
+use crate::download::{self, CardigannDownloadResolution};
 use crate::error::IndexerError;
 use crate::model::SearchResult;
 
@@ -135,6 +137,14 @@ impl BuiltinEngine {
             error => error,
         }))
     }
+
+    async fn resolve_download(
+        &self,
+        name: &str,
+        url: &str,
+    ) -> Result<CardigannDownloadResolution, IndexerError> {
+        download::resolve_download(&self.net(), &self.db, name, url).await
+    }
 }
 
 /// A probe counts the parsed rows before Cardigann's validity rule, as Elixir's
@@ -225,9 +235,9 @@ impl Event for CardigannEngineChanged {
     }
 }
 
-/// Runs searches on the active engine, and follows the `cardigann.engine`
-/// setting. Clones share everything. Nothing is downloaded before
-/// [`Self::start`].
+/// Runs searches and grabs on the active engine, and follows the
+/// `cardigann.engine` setting. Clones share everything. Nothing is downloaded
+/// before [`Self::start`].
 #[derive(Clone)]
 pub struct CardigannEngines(Arc<Inner>);
 
@@ -494,6 +504,67 @@ impl CardigannEngines {
         let builtin = &self.0.builtin;
         let now = self.0.clock.now();
         builtin.probe(&builtin.net(), &req, query, now).await
+    }
+
+    /// Resolves the link of the release that `name` listed, with the engine
+    /// that is active now. The built-in engine takes over when the other one
+    /// breaks, but not when the tracker refuses.
+    ///
+    /// An error means that nobody found out what the link leads to.
+    pub async fn resolve_download(
+        &self,
+        name: &str,
+        url: &str,
+    ) -> Result<CardigannDownloadResolution, IndexerError> {
+        if url.starts_with("magnet:") {
+            return Ok(CardigannDownloadResolution::NotApplicable);
+        }
+        if let Some(loaded) = self.loaded()
+            && let Some(resolution) = self.resolve_with(&*loaded, name, url).await?
+        {
+            return Ok(resolution);
+        }
+        self.0.builtin.resolve_download(name, url).await
+    }
+
+    /// `None` leaves it to the built-in engine.
+    async fn resolve_with(
+        &self,
+        engine: &dyn LoadedEngine,
+        name: &str,
+        url: &str,
+    ) -> Result<Option<CardigannDownloadResolution>, IndexerError> {
+        let deadline = Instant::now() + CALL_TIMEOUT;
+        let BuiltinEngine { db, config } = &self.0.builtin;
+        let Some(model) = download::release_definition(db, config, name, url).await? else {
+            return Ok(None);
+        };
+        // The built-in engine logs this, and has the link fetched as it is.
+        let Ok(parsed) = parse_definition(&model.definition) else {
+            return Ok(None);
+        };
+        let request = EngineRequest {
+            model: &model,
+            parsed: &parsed,
+            deadline,
+        };
+        let answer = timeout_at(deadline, engine.download(request, url)).await;
+        Ok(match answer {
+            Ok(Ok(resolved)) => Some(CardigannDownloadResolution::Resolved(resolved)),
+            Ok(Err(GrabFailure::Engine(reason))) => {
+                tracing::warn!(
+                    indexer = %model.indexer_id,
+                    "The Prowlarr engine could not grab, using the built-in one: {reason}"
+                );
+                None
+            }
+            Ok(Err(GrabFailure::Tracker(error))) => {
+                Some(CardigannDownloadResolution::Failed(error))
+            }
+            Err(_) => Some(CardigannDownloadResolution::Failed(IndexerError::Timeout(
+                "Timed out".to_owned(),
+            ))),
+        })
     }
 
     fn loaded(&self) -> Option<Arc<dyn LoadedEngine>> {

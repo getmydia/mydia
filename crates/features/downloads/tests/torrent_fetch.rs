@@ -11,8 +11,12 @@
 use crate::common;
 
 use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
@@ -21,13 +25,26 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use common::{ctx, ctx_with_env, spawn_router};
+use mydia_config::SettingsRegistry;
 use mydia_core::clock::Clock as _;
+use mydia_db::Backend;
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_downloads::blacklist::BanOptions;
 use mydia_downloads::model::{ClientConfigInput, TorrentInput};
+use mydia_downloads::{Downloads, DownloadsFeature, PreparedInput};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_indexers::adapters::SearchOptions;
+use mydia_indexers::cardigann::engine::{BuiltinEngine, CardigannEngines, EngineSource};
+use mydia_indexers::cardigann::prowlarr::{
+    DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
+};
+use mydia_indexers::download::ResolvedDownload;
 use mydia_indexers::entities::{cardigann_definitions, cardigann_search_sessions};
 use mydia_indexers::model::SearchResult;
+use mydia_indexers::service::IndexersService;
+use mydia_indexers::{IndexerError, IndexersFeature};
 use sea_orm::{ActiveModelTrait as _, Set};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -592,4 +609,319 @@ async fn adapter_config_carries_the_indexers_egress_client() {
         assert!(debug.contains("proxied: true"), "{backend:?} {debug}");
         assert!(debug.contains("Indexers"), "{backend:?} {debug}");
     }
+}
+
+/// Prowlarr's engine as `CardigannEngines` sees it, answering every grab with
+/// the same thing.
+#[derive(Clone)]
+struct FakeEngine {
+    answer: Arc<dyn Fn() -> Result<ResolvedDownload, GrabFailure> + Send + Sync>,
+    grabbed: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeEngine {
+    fn new(
+        answer: impl Fn() -> Result<ResolvedDownload, GrabFailure> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            answer: Arc::new(answer),
+            grabbed: Arc::default(),
+        }
+    }
+
+    fn bytes(body: &'static [u8]) -> Self {
+        Self::new(|| Ok(ResolvedDownload::Torrent(body.to_vec())))
+    }
+
+    fn grabs(&self) -> usize {
+        self.grabbed.lock().unwrap().len()
+    }
+}
+
+#[async_trait]
+impl LoadedEngine for FakeEngine {
+    async fn search(
+        &self,
+        _req: EngineRequest<'_>,
+        _query: &str,
+        _opts: &SearchOptions,
+    ) -> EngineRun<Vec<SearchResult>> {
+        panic!("no test here searches")
+    }
+
+    async fn download(
+        &self,
+        _req: EngineRequest<'_>,
+        url: &str,
+    ) -> Result<ResolvedDownload, GrabFailure> {
+        self.grabbed.lock().unwrap().push(url.to_owned());
+        (self.answer)()
+    }
+}
+
+#[async_trait]
+impl EngineSource for FakeEngine {
+    async fn deliver(
+        &self,
+        _progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<PathBuf, DeliveryError> {
+        Ok(PathBuf::from("engine"))
+    }
+
+    async fn load(&self, _path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError> {
+        Ok(Arc::new(self.clone()))
+    }
+
+    fn cache_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    fn delete_cache(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A tracker, and a server that grabs from it.
+struct GrabBench {
+    _ctx: common::Ctx,
+    state: AppState,
+    site: MockSite,
+    base: String,
+    downloads: Arc<Downloads>,
+}
+
+impl GrabBench {
+    /// Wired as at boot, with `engine` active, or the built-in one without it.
+    async fn new(
+        backend: Backend,
+        engine: Option<&FakeEngine>,
+        routes: &[RouteSpec<'_>],
+        download_block: &str,
+    ) -> Self {
+        let site = MockSite::new(routes);
+        let base = spawn_site(site.clone()).await;
+        let vars: &[(&str, &str)] = if engine.is_some() {
+            &[("CARDIGANN_ENGINE", "prowlarr")]
+        } else {
+            &[]
+        };
+        let ctx = ctx_with_env(backend, vars).await;
+        insert_definition(
+            &ctx,
+            "Harbor",
+            &[format!("{base}/")],
+            &definition_yaml("harbor", "Harbor", &format!("{base}/"), download_block),
+            false,
+        )
+        .await;
+
+        let provide_ctx = ProvideCtx {
+            db: ctx.db.db().clone(),
+            events: ctx.events.clone(),
+            clock: ctx.clock.clone(),
+            config: ctx.config.clone(),
+        };
+        let mut services = ServicesBuilder::default();
+        DownloadsFeature
+            .provide(&provide_ctx, &mut services)
+            .unwrap();
+        if let Some(engine) = engine {
+            let engines = CardigannEngines::new(
+                Arc::new(engine.clone()),
+                BuiltinEngine::new(provide_ctx.db.clone(), provide_ctx.config.clone()),
+                provide_ctx.config.clone(),
+                provide_ctx.events.clone(),
+                provide_ctx.clock.clone(),
+            );
+            engines.reconcile();
+            while engines.active() != EngineKind::Prowlarr {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let indexers = IndexersService::new(
+                provide_ctx.db.clone(),
+                provide_ctx.config.clone(),
+                provide_ctx.clock.clone(),
+                provide_ctx.events.clone(),
+            )
+            .with_cardigann_engines(engines);
+            services.insert(Arc::new(indexers)).unwrap();
+        } else {
+            IndexersFeature
+                .provide(&provide_ctx, &mut services)
+                .unwrap();
+        }
+        let state = AppState {
+            db: provide_ctx.db,
+            events: provide_ctx.events,
+            config: provide_ctx.config,
+            clock: provide_ctx.clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::new(vec![]).unwrap()),
+        };
+        // Taken before the start, as the hooks `provide` registers are.
+        let downloads = state.services.get::<Downloads>().unwrap();
+        DownloadsFeature.start(&state);
+        Self {
+            _ctx: ctx,
+            state,
+            site,
+            base,
+            downloads,
+        }
+    }
+
+    async fn grab(&self, path: &str) -> Result<PreparedInput, String> {
+        self.downloads
+            .prepare_torrent_input(&format!("{}{path}", self.base), Some("Harbor"))
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    fn requests(&self) -> usize {
+        self.site.cookie_headers().len()
+    }
+}
+
+const TORRENT_ROUTE: RouteSpec<'static> = ("/dl/1", 200, &[], TORRENT_BODY);
+const NOT_A_TORRENT: &str =
+    "download_failed: Downloaded content was not a torrent, NZB, or magnet link";
+
+#[tokio::test]
+async fn engine_bytes_are_used_without_fetching_the_link() {
+    for backend in backends() {
+        let engine = FakeEngine::bytes(TORRENT_BODY);
+        let bench = GrabBench::new(backend, Some(&engine), &[TORRENT_ROUTE], "").await;
+        let prepared = bench.grab("/dl/1").await.unwrap();
+        assert_eq!(
+            prepared.detected_type,
+            Some(mydia_downloads::model::Protocol::Torrent)
+        );
+        let TorrentInput::File(bytes) = prepared.input else {
+            panic!("expected file input");
+        };
+        // As for a fetched torrent, public trackers are added.
+        assert!(bytes.starts_with(b"d8:announce"), "{backend:?}");
+        assert_eq!(
+            *engine.grabbed.lock().unwrap(),
+            [format!("{}/dl/1", bench.base)]
+        );
+        assert_eq!(bench.requests(), 0, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn engine_magnet_is_used() {
+    let engine = FakeEngine::new(|| Ok(ResolvedDownload::Magnet(sample_magnet())));
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[TORRENT_ROUTE], "").await;
+    let prepared = bench.grab("/dl/1").await.unwrap();
+    let TorrentInput::Magnet(magnet) = prepared.input else {
+        panic!("expected magnet");
+    };
+    assert!(magnet.starts_with(&sample_magnet()), "{magnet}");
+    assert!(magnet.contains("&tr="), "{magnet}");
+    assert_eq!(bench.requests(), 0);
+}
+
+#[tokio::test]
+async fn engine_bytes_can_be_an_nzb() {
+    let nzb = b"<?xml version=\"1.0\"?><nzb></nzb>";
+    let engine = FakeEngine::bytes(nzb);
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
+    let prepared = bench.grab("/dl/1").await.unwrap();
+    assert_eq!(
+        prepared.detected_type,
+        Some(mydia_downloads::model::Protocol::Nzb)
+    );
+    assert_eq!(prepared.input, TorrentInput::File(nzb.to_vec()));
+}
+
+#[tokio::test]
+async fn an_engine_crash_falls_back_to_the_builtin() {
+    let block = "download:\n  selectors:\n    - selector: a.file\n      attribute: href\n";
+    let page: RouteSpec<'_> = (
+        "/t/1",
+        200,
+        &[],
+        br#"<a class="file" href="/dl/1">file</a>"#,
+    );
+    let engine = FakeEngine::new(|| Err(GrabFailure::Engine("it trapped".to_owned())));
+    for backend in backends() {
+        let routes = [page, TORRENT_ROUTE];
+        let bench = GrabBench::new(backend, Some(&engine), &routes, block).await;
+        let prepared = bench.grab("/t/1").await.unwrap();
+        assert_eq!(
+            prepared.detected_type,
+            Some(mydia_downloads::model::Protocol::Torrent)
+        );
+    }
+    assert_eq!(engine.grabs(), backends().len());
+
+    // The built-in engine falls back to the link when its block fails.
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[TORRENT_ROUTE], block).await;
+    let prepared = bench.grab("/dl/1").await.unwrap();
+    assert_eq!(
+        prepared.detected_type,
+        Some(mydia_downloads::model::Protocol::Torrent)
+    );
+}
+
+#[tokio::test]
+async fn a_tracker_failure_is_final() {
+    for backend in backends() {
+        let engine = FakeEngine::new(|| {
+            let error = IndexerError::search_failed_status("HTTP 403", 403);
+            Err(GrabFailure::Tracker(error))
+        });
+        let bench = GrabBench::new(backend, Some(&engine), &[TORRENT_ROUTE], "").await;
+        let error = bench.grab("/dl/1").await.unwrap_err();
+        assert_eq!(error, "download_failed: HTTP 403");
+        assert_eq!(engine.grabs(), 1);
+        assert_eq!(bench.requests(), 0, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_html_page_is_not_a_torrent() {
+    let html = b"<html>login</html>";
+    let engine = FakeEngine::bytes(html);
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
+    assert_eq!(bench.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
+    assert_eq!(bench.requests(), 0);
+
+    let builtin = GrabBench::new(Backend::Sqlite, None, &[("/dl/1", 200, &[], html)], "").await;
+    assert_eq!(builtin.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
+}
+
+#[tokio::test]
+async fn the_builtin_path_is_unchanged() {
+    let block = "download:\n  selectors:\n    - selector: a.file\n      attribute: href\n";
+    for backend in backends() {
+        let bench = GrabBench::new(backend, None, &[TORRENT_ROUTE], block).await;
+        let prepared = bench.grab("/dl/1").await.unwrap();
+        assert_eq!(
+            prepared.detected_type,
+            Some(mydia_downloads::model::Protocol::Torrent)
+        );
+        // The block's request, then the link's redirect check and download.
+        assert_eq!(bench.requests(), 3, "{backend:?}");
+    }
+}
+
+/// The API and the jobs work on what `from_state` returns.
+#[tokio::test]
+async fn a_service_from_the_state_grabs_with_the_shared_engine() {
+    let engine = FakeEngine::bytes(TORRENT_BODY);
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[TORRENT_ROUTE], "").await;
+    let mut state = bench.state.clone();
+    let mut services = ServicesBuilder::default();
+    let indexers = state.services.get::<IndexersService>().unwrap();
+    services.insert(indexers).unwrap();
+    state.services = services.build();
+    let link = format!("{}/dl/1", bench.base);
+    Downloads::from_state(&state)
+        .prepare_torrent_input(&link, Some("Harbor"))
+        .await
+        .unwrap();
+    assert_eq!(engine.grabs(), 1);
+    assert_eq!(bench.requests(), 0);
 }

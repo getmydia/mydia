@@ -394,13 +394,15 @@ impl IndexersService {
         crate::download::credential_allowed_for(&self.db, indexer_name, download_url).await
     }
 
-    /// `Indexers.resolve_cardigann_download/2`.
+    /// `Indexers.resolve_cardigann_download/2`, with the active engine.
     pub async fn resolve_cardigann_download(
         &self,
         indexer_name: &str,
         download_url: &str,
     ) -> Result<crate::download::CardigannDownloadResolution, IndexerError> {
-        crate::download::resolve_download(&self.net(), &self.db, indexer_name, download_url).await
+        self.cardigann
+            .resolve_download(indexer_name, download_url)
+            .await
     }
 
     /// `Mydia.Indexers.FlareSolverr.get/2`, returning the solved body.

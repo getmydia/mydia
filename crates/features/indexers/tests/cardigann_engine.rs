@@ -34,8 +34,8 @@ use mydia_indexers::cardigann::prowlarr::{
     Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
     ProwlarrSource,
 };
-use mydia_indexers::configs::TrackerRuleInput;
-use mydia_indexers::download::ResolvedDownload;
+use mydia_indexers::configs::{IndexerConfigInput, TrackerRuleInput};
+use mydia_indexers::download::{CardigannDownloadResolution, ResolvedDownload};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
 use mydia_indexers::error::IndexerError;
 use mydia_indexers::model::SearchResult;
@@ -172,9 +172,13 @@ struct Seen {
 }
 
 type Answer = Box<dyn Fn() -> EngineRun<Vec<SearchResult>> + Send + Sync>;
+type Grab = Box<dyn Fn() -> Result<ResolvedDownload, GrabFailure> + Send + Sync>;
 
 struct FakeEngine {
     answer: Answer,
+    grab: Grab,
+    /// The links it was asked to grab, and the time it had for each.
+    grabbed: Arc<Mutex<Vec<(String, Duration)>>>,
     /// Calls wait for this when it is set.
     gate: Option<Arc<Notify>>,
     seen: Arc<Mutex<Vec<Seen>>>,
@@ -185,6 +189,8 @@ impl FakeEngine {
     fn new(answer: impl Fn() -> EngineRun<Vec<SearchResult>> + Send + Sync + 'static) -> Self {
         Self {
             answer: Box::new(answer),
+            grab: Box::new(|| panic!("this test does not grab")),
+            grabbed: Arc::default(),
             gate: None,
             seen: Arc::default(),
             dropped: Arc::default(),
@@ -193,6 +199,14 @@ impl FakeEngine {
 
     fn empty() -> Self {
         Self::new(|| run(Ok(Vec::new())))
+    }
+
+    fn grabbing(
+        grab: impl Fn() -> Result<ResolvedDownload, GrabFailure> + Send + Sync + 'static,
+    ) -> Self {
+        let mut engine = Self::empty();
+        engine.grab = Box::new(grab);
+        engine
     }
 }
 
@@ -223,10 +237,15 @@ impl LoadedEngine for FakeEngine {
 
     async fn download(
         &self,
-        _req: EngineRequest<'_>,
-        _url: &str,
+        req: EngineRequest<'_>,
+        url: &str,
     ) -> Result<ResolvedDownload, GrabFailure> {
-        panic!("no test here grabs")
+        let left = req.deadline - Instant::now();
+        self.grabbed.lock().unwrap().push((url.to_owned(), left));
+        if let Some(gate) = &self.gate {
+            gate.notified().await;
+        }
+        (self.grab)()
     }
 }
 
@@ -1255,4 +1274,144 @@ async fn cooldowns_and_query_limits_still_apply() {
     search(&service).await;
     search(&service).await;
     assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+fn engine_magnet() -> ResolvedDownload {
+    ResolvedDownload::Magnet("magnet:?xt=urn:btih:engine".to_owned())
+}
+
+/// The name of [`LANTERN`].
+const LANTERN_NAME: &str = "Lantern";
+
+#[tokio::test]
+async fn a_grab_uses_the_active_engine() {
+    for backend in backends() {
+        let engine = FakeEngine::grabbing(|| Ok(engine_magnet()));
+        let grabbed = engine.grabbed.clone();
+        let bench = Bench::active(backend, engine).await;
+        let server = tracker(200).await;
+        let model = bench.insert(&server.base).await;
+        assert_eq!(model.name, LANTERN_NAME);
+        let link = format!("{}/dl/1", server.base);
+        let service = bench.service();
+        let answer = service.resolve_cardigann_download(LANTERN_NAME, &link);
+        assert_eq!(
+            answer.await.unwrap(),
+            CardigannDownloadResolution::Resolved(engine_magnet())
+        );
+        assert_eq!(requests(&server), 0);
+        let grabbed = grabbed.lock().unwrap().clone();
+        assert_eq!(grabbed.len(), 1);
+        assert_eq!(grabbed[0].0, link);
+        assert!(grabbed[0].1 <= Duration::from_mins(2), "{grabbed:?}");
+        assert!(grabbed[0].1 > Duration::from_secs(110), "{grabbed:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_magnet_skips_the_engine() {
+    let engine = FakeEngine::grabbing(|| Ok(engine_magnet()));
+    let grabbed = engine.grabbed.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("https://lantern.invalid").await;
+    let answer = bench
+        .engines
+        .resolve_download(LANTERN_NAME, "magnet:?xt=urn:btih:given")
+        .await;
+    assert_eq!(answer.unwrap(), CardigannDownloadResolution::NotApplicable);
+    assert_eq!(grabbed.lock().unwrap().len(), 0);
+}
+
+/// Prowlarr and Jackett put the tracker's name on their releases, and the
+/// library lists the same trackers.
+#[tokio::test]
+async fn releases_of_other_indexers_skip_the_engine() {
+    for backend in backends() {
+        let engine = FakeEngine::grabbing(|| Ok(engine_magnet()));
+        let grabbed = engine.grabbed.clone();
+        let bench = Bench::active(backend, engine).await;
+        let model = bench.insert("https://lantern.invalid").await;
+        let service = bench.service();
+        for (name, url) in [
+            ("Some Torznab", "http://jackett.invalid:9117"),
+            ("Prowlarr", "http://prowlarr.invalid:9696/sub"),
+        ] {
+            let input = IndexerConfigInput {
+                name: Some(name.to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(url.to_owned()),
+                api_key: Some("key".to_owned()),
+                ..IndexerConfigInput::default()
+            };
+            service.create_indexer(input).await.unwrap();
+        }
+        let resolve = async |name: &str, url: &str| {
+            let answer = bench.engines.resolve_download(name, url).await;
+            answer.unwrap()
+        };
+        let skipped = CardigannDownloadResolution::NotApplicable;
+        let tracker_link = "https://files.invalid/dl/1";
+        let proxied = "http://Prowlarr.invalid:9696/1/download?link=x";
+        assert_eq!(resolve("Some Torznab", tracker_link).await, skipped);
+        assert_eq!(resolve(LANTERN_NAME, proxied).await, skipped);
+        assert_eq!(grabbed.lock().unwrap().len(), 0);
+
+        let resolved = CardigannDownloadResolution::Resolved(engine_magnet());
+        assert_eq!(resolve(LANTERN_NAME, tracker_link).await, resolved);
+
+        // Every known tracker has a definition, most of them never enabled.
+        let mut disabled: cardigann_definitions::ActiveModel = model.into();
+        disabled.enabled = Set(false);
+        disabled.update(bench.env.db.db().conn()).await.unwrap();
+        assert_eq!(resolve(LANTERN_NAME, tracker_link).await, skipped);
+        assert_eq!(grabbed.lock().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_grab_failure_is_final_only_when_the_tracker_failed() {
+    let refused = || IndexerError::rate_limited("Rate limit exceeded", Some(60_000), None, None);
+    let engine = FakeEngine::grabbing(move || Err(GrabFailure::Tracker(refused())));
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("https://lantern.invalid").await;
+    let link = "https://lantern.invalid/dl/1";
+    let answer = bench.engines.resolve_download(LANTERN_NAME, link).await;
+    assert_eq!(
+        answer.unwrap(),
+        CardigannDownloadResolution::Failed(refused())
+    );
+
+    // The definition has no `download:` block, so the built-in engine leaves
+    // the link as it is.
+    let engine = FakeEngine::grabbing(|| Err(GrabFailure::Engine("it trapped".to_owned())));
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("https://lantern.invalid").await;
+    let answer = bench.engines.resolve_download(LANTERN_NAME, link).await;
+    assert_eq!(answer.unwrap(), CardigannDownloadResolution::NotApplicable);
+}
+
+#[tokio::test]
+async fn a_grab_ends_after_two_minutes() {
+    let mut engine = FakeEngine::grabbing(|| Ok(engine_magnet()));
+    engine.gate = Some(Arc::default());
+    let grabbed = engine.grabbed.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("https://lantern.invalid").await;
+    let engines = bench.engines.clone();
+    let grab = tokio::spawn(async move {
+        let link = "https://lantern.invalid/dl/1";
+        engines.resolve_download(LANTERN_NAME, link).await
+    });
+    while grabbed.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::pause();
+    advance(100).await;
+    assert!(!grab.is_finished());
+    advance(20).await;
+    assert!(grab.is_finished());
+    assert_eq!(
+        grab.await.unwrap().unwrap(),
+        CardigannDownloadResolution::Failed(IndexerError::Timeout("Timed out".to_owned()))
+    );
 }

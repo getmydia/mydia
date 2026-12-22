@@ -26,7 +26,7 @@ impl RateLimitSource {
 }
 
 /// Adapter/search error (`Mydia.Indexers.Adapter.Error`).
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum IndexerError {
     #[error("{0}")]
     NotFound(String),

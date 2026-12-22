@@ -24,6 +24,7 @@ use crate::cardigann::template::render;
 use crate::cardigann::{
     FieldSpec, ParsedDefinition, TemplateContext, parse_definition, value_to_string,
 };
+use crate::configs::ConfigStore;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
 
@@ -43,11 +44,15 @@ pub enum ResolvedDownload {
     Torrent(Vec<u8>),
 }
 
-/// Outcome of consulting a definition's `download:` block.
+/// What the Cardigann engine made of a release's link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CardigannDownloadResolution {
+    /// The link is the download.
     NotApplicable,
     Resolved(ResolvedDownload),
+    /// The tracker was asked and refused or did not answer. Report this, and
+    /// send it nothing more.
+    Failed(IndexerError),
 }
 
 /// `CardigannDownload` sends its requests through the search engine's
@@ -106,6 +111,38 @@ async fn definition_by_name(
         .one(db.conn())
         .await?;
     Ok(row.map(DefinitionRow::from_model))
+}
+
+/// The enabled definition a release came from, or `None` when it came from
+/// another indexer.
+///
+/// Prowlarr and Jackett name the tracker as their release's indexer, and that
+/// can be the name of a definition here. Their links lead back to them, and the
+/// tracker's session has no business there, so the link decides.
+pub(crate) async fn release_definition(
+    db: &mydia_db::Db,
+    config: &ConfigHandle,
+    name: &str,
+    download_url: &str,
+) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
+    let definition = cardigann_definitions::Entity::find()
+        .filter(cardigann_definitions::Column::Name.eq(name))
+        .filter(cardigann_definitions::Column::Enabled.eq(true))
+        .one(db.conn())
+        .await?;
+    if definition.is_none() {
+        return Ok(None);
+    }
+    let origin = scope::origin_of(download_url);
+    let indexers = ConfigStore::new(db.clone(), config.clone())
+        .list_indexers()
+        .await?;
+    let from_another = origin.is_some()
+        && indexers
+            .iter()
+            .filter_map(|indexer| indexer.resolved().base_url)
+            .any(|base| scope::origin_of(&base) == origin);
+    Ok(definition.filter(|_| !from_another))
 }
 
 fn parse_cookies(raw: &str) -> Vec<String> {

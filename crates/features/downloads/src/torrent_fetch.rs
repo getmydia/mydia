@@ -6,7 +6,7 @@
 //! `FlareSolverr` when the indexer asks for it, and enriches torrents with the
 //! public trackers.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use mydia_indexers::download::{
@@ -167,7 +167,7 @@ fn cookie_header(cookies: &[String]) -> String {
 
 struct Fetcher {
     downloads: Downloads,
-    indexers: IndexersService,
+    indexers: Arc<IndexersService>,
     indexer_name: Option<String>,
     cookie_header: String,
     raw_cookies: Vec<String>,
@@ -176,12 +176,7 @@ struct Fetcher {
 
 impl Fetcher {
     async fn new(downloads: &Downloads, indexer_name: Option<&str>) -> Self {
-        let indexers = IndexersService::new(
-            downloads.db.clone(),
-            downloads.config.clone(),
-            downloads.clock.clone(),
-            downloads.events.clone(),
-        );
+        let indexers = downloads.indexers();
         let config = match indexer_name {
             Some(name) => match indexers.cardigann_download_config(name).await {
                 Ok(Some(config)) => config,
@@ -288,6 +283,11 @@ impl Fetcher {
                         return classify_body(&body).map_err(fetch_failed);
                     }
                 },
+                // Fetching the link would ask the tracker again.
+                Ok(CardigannDownloadResolution::Failed(error)) => {
+                    tracing::warn!(indexer = %name, %error, "The tracker did not hand out the file");
+                    return Err(fetch_failed(error.to_string()));
+                }
                 Err(error) => {
                     tracing::warn!(
                         indexer = %name,
