@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { registerEventInvalidations } from "../../app/events";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import { listMediaServers, type PluginSetupStep, pluginsKeys } from "../plugins/api";
 import { PluginSetupModal } from "../plugins/PluginSetupModal";
 import { AdminPage } from "../small_admin/AdminPage";
@@ -67,10 +68,6 @@ type Dialog =
   | { kind: "links"; server: MediaServerConfigView }
   | { kind: "setup"; slug: string; instanceId: string | null; step: PluginSetupStep };
 
-function messageFor(err: unknown, fallback: string): string {
-  return err instanceof ApiFailure && err.message ? err.message : fallback;
-}
-
 export function MediaServersPage() {
   const t = useT();
   const queryClient = useQueryClient();
@@ -115,7 +112,9 @@ export function MediaServersPage() {
       } else {
         setFlash({
           kind: "error",
-          text: t("Connection failed: %{reason}", { reason: result.error ?? result.status }),
+          text: t("Connection failed: %{reason}", {
+            reason: serverText(result.error ?? result.status),
+          }),
         });
       }
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.health });
@@ -124,7 +123,7 @@ export function MediaServersPage() {
       setFlash({
         kind: "error",
         text: t("Connection failed: %{reason}", {
-          reason: messageFor(err, t("That media server no longer exists")),
+          reason: errorText(err, t("That media server no longer exists")),
         }),
       });
     },
@@ -139,7 +138,7 @@ export function MediaServersPage() {
     onError: (err, server) => {
       setFlash({
         kind: "error",
-        text: messageFor(err, t("Failed to start watched sync for %{name}", { name: server.name })),
+        text: errorText(err, t("Failed to start watched sync for %{name}", { name: server.name })),
       });
     },
   });
@@ -151,7 +150,7 @@ export function MediaServersPage() {
       refreshAll();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: messageFor(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -294,10 +293,10 @@ export function MediaServersPage() {
                     {serverHealth.error && (
                       <div
                         data-test="health-error"
-                        title={serverHealth.error}
+                        title={serverText(serverHealth.error)}
                         className="text-error/80 break-words"
                       >
-                        {serverHealth.error}
+                        {serverText(serverHealth.error)}
                       </div>
                     )}
                     {watched && (
@@ -318,7 +317,7 @@ export function MediaServersPage() {
                         )}
                         {lastRun.status === "error" && lastRun.error && (
                           <div id={`sync-error-${server.id}`} className="text-error/80 break-words">
-                            {lastRun.error}
+                            {serverText(lastRun.error)}
                           </div>
                         )}
                       </div>

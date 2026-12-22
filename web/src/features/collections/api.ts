@@ -113,11 +113,6 @@ export function refreshAll(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ["library"] });
 }
 
-/** The server's message of a failed call (`ApiFailure`), if any. */
-export function failureMessage(e: unknown): string | undefined {
-  return e instanceof ApiFailure && e.message ? e.message : undefined;
-}
-
 /** `ApiFailure` carrying the HTTP status, so callers can tell 403 from 422. */
 export class StatusFailure extends ApiFailure {
   constructor(

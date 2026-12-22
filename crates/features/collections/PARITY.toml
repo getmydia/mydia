@@ -199,7 +199,7 @@ evidence = [
     "collections.spec.ts::admin_smart_space_page_loads",
     "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Several Smart Space msgids are not in the imported locales yet (English until the next i18n import)."
+notes = "Some Smart Space texts have no Spanish or Brazilian Portuguese translation yet, as in Elixir (English until Weblate has one)."
 
 [[entry]]
 id = "page:/collections"

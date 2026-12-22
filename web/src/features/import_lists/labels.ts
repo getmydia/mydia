@@ -1,4 +1,5 @@
 import type { components } from "../../api/schema";
+import { type Msgid, msgid } from "../../i18n";
 import type { ImportListItemCounts, ItemFilter } from "./api";
 
 type Vars = Record<string, string | number>;
@@ -10,24 +11,24 @@ export type Translate = {
 };
 type LibraryPath = components["schemas"]["LibraryPath"];
 
-export const SOURCE_OPTIONS: { label: string; value: string; group: boolean }[] = [
-  { label: "-- TMDB Preset Lists --", value: "", group: true },
-  { label: "Trending", value: "tmdb_trending", group: false },
-  { label: "Popular", value: "tmdb_popular", group: false },
-  { label: "Upcoming (Movies)", value: "tmdb_upcoming", group: false },
-  { label: "Now Playing (Movies)", value: "tmdb_now_playing", group: false },
-  { label: "On The Air (TV)", value: "tmdb_on_the_air", group: false },
-  { label: "Airing Today (TV)", value: "tmdb_airing_today", group: false },
-  { label: "-- Custom Lists --", value: "", group: true },
-  { label: "TMDB User List", value: "tmdb_list", group: false },
-  { label: "Custom URL (JSON)", value: "custom_url", group: false },
+export const SOURCE_OPTIONS: { label: Msgid; value: string; group: boolean }[] = [
+  { label: msgid("-- TMDB Preset Lists --"), value: "", group: true },
+  { label: msgid("Trending"), value: "tmdb_trending", group: false },
+  { label: msgid("Popular"), value: "tmdb_popular", group: false },
+  { label: msgid("Upcoming (Movies)"), value: "tmdb_upcoming", group: false },
+  { label: msgid("Now Playing (Movies)"), value: "tmdb_now_playing", group: false },
+  { label: msgid("On The Air (TV)"), value: "tmdb_on_the_air", group: false },
+  { label: msgid("Airing Today (TV)"), value: "tmdb_airing_today", group: false },
+  { label: msgid("-- Custom Lists --"), value: "", group: true },
+  { label: msgid("TMDB User List"), value: "tmdb_list", group: false },
+  { label: msgid("Custom URL (JSON)"), value: "custom_url", group: false },
 ];
 
-export const SYNC_INTERVAL_OPTIONS: { label: string; value: number }[] = [
-  { label: "Every hour", value: 60 },
-  { label: "Every 6 hours", value: 360 },
-  { label: "Every 12 hours", value: 720 },
-  { label: "Every 24 hours", value: 1440 },
+export const SYNC_INTERVAL_OPTIONS: { label: Msgid; value: number }[] = [
+  { label: msgid("Every hour"), value: 60 },
+  { label: msgid("Every 6 hours"), value: 360 },
+  { label: msgid("Every 12 hours"), value: 720 },
+  { label: msgid("Every 24 hours"), value: 1440 },
 ];
 
 const MOVIE_ONLY_TYPES = ["tmdb_upcoming", "tmdb_now_playing"];

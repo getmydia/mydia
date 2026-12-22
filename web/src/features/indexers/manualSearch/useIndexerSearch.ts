@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flash } from "../../../components/Flash";
 import { useT } from "../../../i18n";
+import { errorText } from "../../accounts/adminUi";
 import {
   type BlockingDownload,
   type ExistingFilesSummary,
@@ -10,7 +11,7 @@ import {
   manualSearch,
   retestPausedIndexers,
 } from "../api";
-import { errorText, retestFlash } from "../presentation";
+import { retestFlash } from "../presentation";
 import type { Cardigann } from "./IndexerSearchStatus";
 
 type IndexerSearchState = {

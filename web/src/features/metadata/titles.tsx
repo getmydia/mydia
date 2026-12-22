@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { AddConfigModal } from "./AddConfigModal";
 import {
   DiscoverDetailModal,
@@ -34,9 +35,9 @@ function addErrorMessage(t: T, code: string, message: string): string {
     case "restricted":
       return t("This title is outside what your account is allowed to access.");
     case "metadata":
-      return t("Failed to fetch metadata: %{reason}", { reason: message });
+      return t("Failed to fetch metadata: %{reason}", { reason: serverText(message) });
     case "invalid":
-      return t("Failed to add: %{errors}", { errors: message });
+      return t("Failed to add: %{errors}", { errors: serverText(message) });
     default:
       return t("Could not add that item");
   }
@@ -66,7 +67,7 @@ function requestErrorMessage(
     return t("You do not have permission to request media");
   }
   if (status === 422 || code === "invalid") {
-    return t("Could not submit the request: %{errors}", { errors: message ?? "" });
+    return t("Could not submit the request: %{errors}", { errors: serverText(message ?? "") });
   }
   return t("Could not submit the request. Please try again.");
 }

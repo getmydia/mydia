@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
 import {
@@ -137,7 +137,7 @@ export function QualityProfilesPage() {
       void refresh();
     },
     onError: (e) => {
-      const msg = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const msg = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: msg });
     },
   });
@@ -161,7 +161,7 @@ export function QualityProfilesPage() {
         setAffected(/\d+/.exec(e.message)?.[0] ?? null);
         return;
       }
-      const msg = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const msg = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: msg });
       setDeleting(null);
       setForceDelete(false);

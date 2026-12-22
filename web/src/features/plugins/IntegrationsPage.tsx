@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useMe } from "../../app/auth";
 import { t as globalT, useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AppLink } from "./AdminKit";
 import {
   connectPoll,
@@ -12,7 +12,6 @@ import {
   listConnectable,
   listGrants,
   type PluginConnectable,
-  pluginErrorMessage,
   pluginsKeys,
   revokeGrant,
 } from "./api";
@@ -106,7 +105,7 @@ export function IntegrationsPage() {
     },
     onError: (err) => {
       setDisconnectTarget(null);
-      setFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -116,7 +115,7 @@ export function IntegrationsPage() {
       void queryClient.invalidateQueries({ queryKey: pluginsKeys.grants });
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 

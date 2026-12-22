@@ -7,9 +7,17 @@ import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner, failureText, formatDate, Modal } from "./adminUi";
+import {
+  check,
+  errorText,
+  type Flash,
+  FlashBanner,
+  failureText,
+  formatDate,
+  Modal,
+} from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
-import { labelledError } from "./messages";
+import { labelledError, roleLabel } from "./messages";
 
 type AdminUser = components["schemas"]["AdminUser"];
 type PasswordMode = components["schemas"]["PasswordModeBody"];
@@ -133,9 +141,6 @@ export function AdminUsersPage() {
     setDialog(null);
   };
 
-  const roleLabel = (role: string) =>
-    ({ admin: t("Admin"), user: t("User"), readonly: t("Read Only"), guest: t("Guest") })[role] ??
-    role;
   const roleBadge = (role: string) =>
     ({
       admin: "badge-error",
@@ -200,7 +205,7 @@ export function AdminUsersPage() {
             <option value="all">{t("All Roles")}</option>
             {[...ROLES].reverse().map((r) => (
               <option key={r} value={r}>
-                {roleLabel(r)}
+                {roleLabel(t, r)}
               </option>
             ))}
           </select>
@@ -254,7 +259,7 @@ export function AdminUsersPage() {
           {
             label: t("Role"),
             cell: (u) => (
-              <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(u.role)}</span>
+              <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(t, u.role)}</span>
             ),
           },
           {
@@ -325,7 +330,6 @@ export function AdminUsersPage() {
         <RoleModal
           user={dialog.user}
           isLastAdmin={lastAdmin(dialog.user)}
-          roleLabel={roleLabel}
           onClose={() => setDialog(null)}
           onDone={done}
           onNotify={notify}
@@ -576,7 +580,7 @@ function CreateUserModal({
     },
     onError: (e: Error) =>
       setError(
-        labelledError(t, e.message || "Failed to create user", {
+        labelledError(e.message || t("Failed to create user"), {
           username: t("Username"),
           email: t("Email"),
           password: t("Password"),
@@ -684,11 +688,10 @@ function CreateUserModal({
 function RoleModal({
   user,
   isLastAdmin,
-  roleLabel,
   onClose,
   onDone,
   onFail,
-}: ModalProps & { isLastAdmin: boolean; roleLabel: (r: string) => string }) {
+}: ModalProps & { isLastAdmin: boolean }) {
   const t = useT();
   const [role, setRole] = useState<Role>(user.role);
   const change = useMutation({
@@ -737,7 +740,7 @@ function RoleModal({
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {roleLabel(r)}
+                {roleLabel(t, r)}
               </option>
             ))}
           </select>
@@ -797,7 +800,7 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
       if (e.message === "This user has no local password to reset") {
         onFail(t("This user has no local password to reset"));
       } else {
-        setError(e.message || t("Failed to reset password"));
+        setError(errorText(e, t("Failed to reset password")));
       }
     },
   });

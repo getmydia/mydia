@@ -140,8 +140,3 @@ export async function rescanSubtitles(fileId: string): Promise<SubtitleRescanRes
   }
   return data;
 }
-
-/** The server's message of a failed call (`ApiFailure`), if any. */
-export function failureMessage(e: unknown): string | undefined {
-  return e instanceof ApiFailure && e.message ? e.message : undefined;
-}

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   type AddPendingStats,
@@ -85,7 +85,7 @@ export function ImportListItemsModal({
       void refresh();
     },
     onError: (e) => {
-      const message = e instanceof ApiFailure && e.message ? e.message : "";
+      const message = errorText(e, "");
       onFlash({
         kind: "error",
         text: message
@@ -115,7 +115,7 @@ export function ImportListItemsModal({
       void refresh();
     },
     onError: (e) => {
-      const message = e instanceof ApiFailure && e.message ? e.message : "";
+      const message = errorText(e, "");
       onFlash({ kind: "error", text: message || t("An error occurred") });
     },
   });

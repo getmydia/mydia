@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { ApiFailure, Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { ApiFailure, errorText, Modal } from "../accounts/adminUi";
 import {
   type CreateImportListInput,
   createImportList,
@@ -51,10 +52,10 @@ function formErrorLines(t: Translate, e: unknown, listType: string): string[] {
     for (const [prefix, label] of fields) {
       if (part.startsWith(prefix)) {
         const rest = part.slice(prefix.length);
-        return `${label}: ${rest === "can't be blank" ? t("can't be blank") : rest}`;
+        return `${label}: ${serverText(rest)}`;
       }
     }
-    return part;
+    return serverText(part);
   });
 }
 
@@ -138,7 +139,7 @@ export function ImportListFormModal({
     },
     onError: (e) => {
       setTestResult(null);
-      setTestError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+      setTestError(errorText(e, t("An error occurred")));
     },
   });
 

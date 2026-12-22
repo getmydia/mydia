@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure, check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
@@ -38,29 +39,12 @@ type FieldErrors = Partial<Record<Field, string>>;
 /** A changeset message as Elixir words it. */
 function fieldMessage(t: Translate, message: string): string {
   switch (message) {
-    case "can't be blank":
-      return t("can't be blank");
-    case "has already been taken":
-      return t("has already been taken");
     case "use letters, digits, dot, dash or underscore":
       return t("use letters, digits, dot, dash or underscore");
     case "must be http(s)://host[:port]":
       return t("must be http(s)://host[:port]");
-    default: {
-      const max = /^should be at most (\d+) character\(s\)$/.exec(message);
-      if (max) {
-        const count = Number(max[1]);
-        return t.nt(
-          "should be at most %{count} character(s)",
-          "should be at most %{count} character(s)",
-          count,
-          {
-            count,
-          },
-        );
-      }
-      return message;
-    }
+    default:
+      return serverText(message);
   }
 }
 
@@ -92,7 +76,7 @@ function sentence(t: Translate, message: string): string {
     case "That storage backend no longer exists":
       return t("That storage backend no longer exists");
     default:
-      return message || t("it could not be deleted");
+      return message ? serverText(message) : t("it could not be deleted");
   }
 }
 

@@ -7,6 +7,8 @@ import { useEventPayload } from "../../app/events";
 import { posterUrl } from "../../app/media";
 import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText } from "../accounts/adminUi";
 import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
 import { HeroIcon } from "../library/HeroIcon";
 import { AddConfigFields, useAddConfig, useCandidateLibraries } from "../metadata/AddConfigFields";
@@ -22,7 +24,7 @@ import {
   type ManualSearchResult,
   manualGrab,
 } from "./api";
-import { errorText, formatSize, type Translate } from "./presentation";
+import { formatSize, type Translate } from "./presentation";
 
 type MetadataMatch = components["schemas"]["ReleaseMatch"]["matches"][number];
 
@@ -133,7 +135,7 @@ export function useReleaseDownload() {
       case "forbidden":
         return t("You do not have permission to add media items");
       default:
-        return t("Failed to add to library: %{reason}", { reason: message });
+        return t("Failed to add to library: %{reason}", { reason: serverText(message) });
     }
   };
 

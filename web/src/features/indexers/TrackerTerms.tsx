@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
-import { type Flash, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   AdminList,
@@ -21,7 +21,7 @@ import {
   updateTrackerRule,
 } from "./api";
 import { HeroIcon } from "./heroicon";
-import { errorText, limitsSummary, termsSummary } from "./presentation";
+import { limitsSummary, termsSummary } from "./presentation";
 import { ConfirmDialog } from "./ui";
 
 type EditingRule = { mode: "new" | "edit"; tracker: string; rule: TrackerRuleConfig | null };

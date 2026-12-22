@@ -473,8 +473,3 @@ export function pluginErrorCode(error: unknown): string | undefined {
   }
   return undefined;
 }
-
-/** The server message of a failed plugin call, when there is one. */
-export function pluginErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiFailure && error.message ? error.message : fallback;
-}

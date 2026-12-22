@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminTable, RowAction } from "./AdminList";
 import { AdminPage } from "./AdminPage";
 import {
@@ -15,10 +15,6 @@ import {
 } from "./api";
 import { failureReasonLabel, formatDisplayDateTime } from "./format";
 import { HeroIcon } from "./heroIcons";
-
-function errorText(e: unknown, fallback: string): string {
-  return e instanceof ApiFailure && e.message ? e.message : fallback;
-}
 
 /** `/admin/release-blacklist` (`AdminReleaseBlacklistLive.Index`). */
 export function AdminReleaseBlacklistPage() {

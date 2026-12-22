@@ -1,51 +1,28 @@
+import { type Catalog, catalogs } from "virtual:i18n";
 import { useSyncExternalStore } from "react";
 
-type Vars = Record<string, string | number>;
-type Entry = string | string[];
-type Catalog = Record<string, Entry>;
+export type Vars = Record<string, string | number>;
 
-export const SUPPORTED_LOCALES = ["en", "es", "pt_BR", "sr", "cnr"] as const;
+export const SUPPORTED_LOCALES: readonly string[] = ["en", ...Object.keys(catalogs)];
 
-const loaders: Partial<Record<string, () => Promise<{ default: Catalog }>>> = {
-  es: () => import("./locales/es.json"),
-  pt_BR: () => import("./locales/pt_BR.json"),
-  sr: () => import("./locales/sr.json"),
-  cnr: () => import("./locales/cnr.json"),
-};
-
-// Order of CLDR categories matching each locale's gettext `Plural-Forms`
-// msgstr[n] index. Categories not listed map to the last form.
-const PLURAL_ORDER: Record<string, string[]> = {
-  es: ["one", "other"],
-  pt_BR: ["one", "other"], // plural=n > 1: 0 and 1 share form 0, as CLDR pt `one`
-  sr: ["one", "few", "other"],
-  cnr: ["one", "few", "other"],
-};
+const ENGLISH: Catalog = { messages: {}, plural: (n) => (n === 1 ? 0 : 1) };
 
 let locale = "en";
-let catalog: Catalog = {};
+let catalog = ENGLISH;
 let version = 0;
 const listeners = new Set<() => void>();
-let rules = new Intl.PluralRules("en");
-
-function intlTag(code: string): string {
-  // Intl does not know `cnr` in all runtimes; its plural rules equal sr's.
-  const tag = code.replace("_", "-");
-  return Intl.PluralRules.supportedLocalesOf([tag]).length > 0 ? tag : tag === "cnr" ? "sr" : "en";
-}
 
 let loadToken = 0;
 
 export async function setLocale(code: string): Promise<void> {
   const token = ++loadToken;
-  const load = loaders[code];
-  const next = load ? (await load()).default : {};
+  const entry = Object.hasOwn(catalogs, code) ? catalogs[code] : undefined;
+  const next = entry ? (await entry.load()).default : ENGLISH;
   if (token !== loadToken) {
     return; // a newer setLocale superseded this one
   }
-  locale = load ? code : "en";
+  locale = entry ? code : "en";
   catalog = next;
-  rules = new Intl.PluralRules(intlTag(locale));
   version++;
   for (const l of listeners) {
     l();
@@ -65,15 +42,31 @@ function interpolate(s: string, vars?: Vars): string {
 
 const CTX = "\u0004";
 
-export function t(msgid: string, vars?: Vars): string {
-  return pt("", msgid, vars);
+declare const MSGID: unique symbol;
+/** A text marked with [`msgid`]. */
+export type Msgid = string & { readonly [MSGID]: true };
+
+/**
+ * Marks a text for translation where it is written, in a table, to be shown
+ * later with `t(row.label)`; `context` is its msgctxt, if any. The extractor
+ * finds a text only as a literal, so `t` of a plain `string` fails its check.
+ * gettext calls this `gettext_noop`.
+ */
+export const msgid = (text: string, context?: string): Msgid =>
+  (context === undefined ? text : context + CTX + text) as Msgid;
+
+/** A msgid's English text, without its context. */
+export const english = (id: string): string => id.slice(id.indexOf(CTX) + 1);
+
+export function t(id: string, vars?: Vars): string {
+  return pt("", id, vars);
 }
 
-/** Context-aware lookup (gettext `pgettext`): `context` is the Elixir msgctxt. */
-export function pt(context: string, msgid: string, vars?: Vars): string {
-  const e = catalog[context ? context + CTX + msgid : msgid];
+/** Context-aware lookup (gettext `pgettext`): `context` is the msgctxt. */
+export function pt(context: string, id: string, vars?: Vars): string {
+  const e = catalog.messages[context ? context + CTX + id : id];
   const first = Array.isArray(e) ? e[0] : undefined;
-  const s = typeof e === "string" ? e : (first ?? msgid);
+  const s = typeof e === "string" ? e : (first ?? english(id));
   return interpolate(s, vars);
 }
 
@@ -89,11 +82,9 @@ export function npt(
   vars?: Vars,
 ): string {
   const all = { ...vars, count: n };
-  const e = catalog[context ? context + CTX + singular : singular];
+  const e = catalog.messages[context ? context + CTX + singular : singular];
   if (Array.isArray(e) && e.length > 0) {
-    const order = PLURAL_ORDER[locale] ?? ["one", "other"];
-    const idx = order.indexOf(rules.select(n));
-    const form = e[idx === -1 ? e.length - 1 : Math.min(idx, e.length - 1)];
+    const form = e[Math.min(catalog.plural(n), e.length - 1)];
     if (form !== undefined) {
       return interpolate(form, all);
     }
@@ -145,5 +136,5 @@ export function useT(): typeof t & { pt: typeof pt; nt: typeof nt; npt: typeof n
     },
     () => version,
   );
-  return Object.assign((msgid: string, vars?: Vars) => t(msgid, vars), { pt, nt, npt });
+  return Object.assign((id: string, vars?: Vars) => t(id, vars), { pt, nt, npt });
 }

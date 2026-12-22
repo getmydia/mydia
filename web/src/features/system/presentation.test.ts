@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { detail, FEED_HIDDEN_TYPES, PRESENTATION, presentation } from "./presentation";
+import { msgid, t } from "../../i18n";
+import { detail, eventTitle, FEED_HIDDEN_TYPES, PRESENTATION, presentation } from "./presentation";
 
 const ev = (type: string, metadata: Record<string, unknown> = {}, severity = "info") => ({
   type,
@@ -13,8 +14,7 @@ test("the_table_registers_every_elixir_type", () => {
   expect(PRESENTATION["media_item.updated"]).toEqual({
     icon: "arrow-path",
     color: "text-info",
-    title: "Updated",
-    context: "event title",
+    title: msgid("Updated", "event title"),
   });
 });
 
@@ -22,8 +22,8 @@ test("unknown_types_fall_back_to_severity_and_a_humanized_key", () => {
   expect(presentation(ev("legacy.thing_done", {}, "error"))).toMatchObject({
     icon: "exclamation-circle",
     color: "text-error",
-    title: "Legacy thing done",
   });
+  expect(eventTitle(t, { type: "legacy.thing_done" })).toBe("Legacy thing done");
   expect(presentation(ev("plugin.http_request", {}, "warning")).color).toBe("text-warning");
 });
 

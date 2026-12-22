@@ -1,15 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useT } from "../../i18n";
-import { type Flash, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, Modal } from "../accounts/adminUi";
 import { ConfigSourceBadge } from "../accounts/kit";
-import {
-  type PluginConfig,
-  pluginErrorMessage,
-  pluginsKeys,
-  putCeilings,
-  updateSettings,
-} from "./api";
+import { type PluginConfig, pluginsKeys, putCeilings, updateSettings } from "./api";
 import { asMap, asStringList, eventTypeTitle, isMap } from "./presentation";
 
 const CEILING_ROLES = ["admin", "user", "guest", "readonly"] as const;
@@ -171,7 +165,7 @@ export function PluginSettingsModal({
       onClose();
     },
     onError: (err) => {
-      onFlash({ kind: "error", text: pluginErrorMessage(err, t("An error occurred")) });
+      onFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 

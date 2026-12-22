@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -64,15 +65,7 @@ function errorText(t: Translate, message: string): string {
           : field === "type"
             ? t.pt("subtitle provider", "Type")
             : t("Priority");
-      const known: Record<string, string> = {
-        "can't be blank": t("can't be blank"),
-        "has already been taken": t("has already been taken"),
-        "is invalid": t("is invalid"),
-        "must be greater than or equal to 0": t("must be greater than or equal to %{number}", {
-          number: 0,
-        }),
-      };
-      return `${label}: ${known[rest] ?? rest}`;
+      return `${label}: ${serverText(rest)}`;
     }
   }
   const sentences: Record<string, string> = {
@@ -91,7 +84,7 @@ function errorText(t: Translate, message: string): string {
       "Cannot edit a runtime-configured provider. Configure it in the database instead.",
     ),
   };
-  return sentences[message] ?? message;
+  return sentences[message] ?? serverText(message);
 }
 
 function failure(t: Translate, e: unknown, fallback: string): string[] {

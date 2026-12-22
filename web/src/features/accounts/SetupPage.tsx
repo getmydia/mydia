@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
 import { signedIn, useBootstrap } from "../../app/auth";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { AuthCard } from "./AuthCard";
 import { Field } from "./kit";
 import { authErrorMessage, errorCode, errorMessage } from "./messages";
@@ -44,7 +45,7 @@ export function SetupPage() {
         setError(
           code === "local_auth_disabled"
             ? authErrorMessage(t, code)
-            : (errorMessage(error) ?? authErrorMessage(t, "internal")),
+            : serverText(errorMessage(error) ?? "") || authErrorMessage(t, "internal"),
         );
         return;
       }

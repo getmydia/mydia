@@ -2,8 +2,8 @@
 
 use mydia_config::{SettingDef, SettingKind};
 
-/// Interface languages Elixir ships: `priv/gettext/<code>/LC_MESSAGES/*.po`
-/// at commit 870a9ecb0 (`Mydia.Locale.available?/1`), `en` first.
+/// Interface languages: `en`, then those translated in
+/// `web/i18n/<code>/LC_MESSAGES/*.po` (a web test checks none is missing).
 pub const LOCALES: &[&str] = &["en", "es", "pt_BR", "sr", "cnr"];
 
 /// `ui.default_locale`: the interface language for requests whose user and

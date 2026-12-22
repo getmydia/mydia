@@ -15,6 +15,7 @@ import { NotFound } from "../../app/NotFound";
 import { useTimeZone } from "../../app/timeDisplay";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { flashNext } from "../collections/flash";
 import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
 import { useTitles } from "../metadata/titles";
@@ -539,7 +540,10 @@ function useDeletes(item: Detail) {
       } else if (result.ok) {
         toastFlash("info", fileDeleteSuccessMessage(t, mode));
       } else {
-        toastFlash("error", result.message ?? t("Failed to delete media file"));
+        toastFlash(
+          "error",
+          result.message ? serverText(result.message) : t("Failed to delete media file"),
+        );
       }
       void refresh(queryClient);
     },

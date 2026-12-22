@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import { useT } from "../../i18n";
+import { errorText } from "../accounts/adminUi";
 import { HeroIcon } from "../library/HeroIcon";
 import {
   deleteSubtitle,
   downloadSubtitle,
-  failureMessage,
   rescanSubtitles,
   resyncSubtitle,
   type SubtitleSearchCandidate,
@@ -251,7 +251,7 @@ function SubtitleManager({
       setFlash({
         kind: "error",
         text: t("Failed to delete subtitle: %{reason}", {
-          reason: failureMessage(e) ?? t("unknown error"),
+          reason: errorText(e, t("unknown error")),
         }),
       });
       void refreshTracks();
@@ -274,7 +274,7 @@ function SubtitleManager({
     onError: (e) => {
       setFlash({
         kind: "error",
-        text: failureMessage(e) ?? t("Subtitle rescan failed unexpectedly"),
+        text: errorText(e, t("Subtitle rescan failed unexpectedly")),
       });
     },
   });
@@ -674,7 +674,7 @@ function SubtitleSearchModal({
     onError: (error) =>
       setDownloadError(
         t("Subtitle download failed: %{reason}", {
-          reason: failureMessage(error) ?? t("check the server logs for details."),
+          reason: errorText(error, t("check the server logs for details.")),
         }),
       ),
   });
@@ -1108,8 +1108,7 @@ function SubtitleUploadModal({
       });
     },
     onSuccess: onUploaded,
-    onError: (e) =>
-      setError(failureMessage(e) ?? (e instanceof Error ? e.message : t("An error occurred"))),
+    onError: (e) => setError(errorText(e, e instanceof Error ? e.message : t("An error occurred"))),
   });
 
   const submit = (e: FormEvent) => {

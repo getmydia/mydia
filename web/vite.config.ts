@@ -2,9 +2,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { i18nCatalogs } from "./i18n/plugin.ts";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), i18nCatalogs()],
   // The devenv shell sets VITE_PORT and PORT per worktree (devenv.nix).
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
@@ -27,6 +28,6 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "visual/**/*.test.mjs"],
+    include: ["src/**/*.test.{ts,tsx}", "i18n/**/*.test.ts", "visual/**/*.test.mjs"],
   },
 });
