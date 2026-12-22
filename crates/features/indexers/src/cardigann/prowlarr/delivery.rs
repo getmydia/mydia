@@ -19,6 +19,7 @@ use sha2::{Digest as _, Sha256};
 use tempfile::NamedTempFile;
 use tokio::sync::mpsc;
 use tokio::task::{JoinError, spawn_blocking};
+use tokio::time::timeout;
 
 use super::Artifact;
 
@@ -32,6 +33,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
 const LIMITS: Limits = Limits {
     download: 64 * 1024 * 1024,
     file: 256 * 1024 * 1024,
+    idle: Duration::from_mins(1),
 };
 
 /// Unpacked this many bytes at a time. Gzip packs at most about 1000 to 1, so
@@ -58,7 +60,7 @@ pub enum DeliveryError {
     NoPin,
     #[error("there is no Cardigann engine for {0}")]
     UnsupportedPlatform(String),
-    /// Carries the file's name.
+    /// Carries the file's name, never its path.
     #[error("{0} does not match the checksum in this build")]
     ChecksumMismatch(String),
     #[error("the Cardigann engine does not run on this server: {0}")]
@@ -95,6 +97,9 @@ impl From<NetError> for DeliveryError {
 struct Limits {
     download: u64,
     file: u64,
+    /// How long the server may send nothing. A connection that died silently
+    /// would otherwise hold the download until [`DOWNLOAD_TIMEOUT`].
+    idle: Duration,
 }
 
 /// Keeps the engine's file in the cache directory.
@@ -133,23 +138,40 @@ impl Delivery {
         progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
     ) -> Result<PathBuf, DeliveryError> {
         if let Some(path) = &self.offline {
+            let name = || {
+                let name = path.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned()
+            };
             return match self.verify(path).await? {
                 Ok(()) => Ok(path.clone()),
                 Err(ToolError::ChecksumMismatch { .. }) => {
-                    Err(DeliveryError::ChecksumMismatch(path.display().to_string()))
+                    Err(DeliveryError::ChecksumMismatch(name()))
                 }
-                Err(error) => Err(DeliveryError::Write(format!("{}: {error}", path.display()))),
+                Err(error) => Err(DeliveryError::Write(format!("{}: {error}", name()))),
             };
         }
         let target = self.dir.join(&self.artifact.file_name);
         match self.verify(&target).await? {
-            Ok(()) => return Ok(target),
+            Ok(()) => {
+                let dir = self.dir.clone();
+                spawn_blocking(move || make_private(&dir))
+                    .await
+                    .map_err(stopped)?;
+                return Ok(target);
+            }
             Err(ToolError::ChecksumMismatch { .. }) => tracing::warn!(
                 file = %self.artifact.file_name,
                 "Cardigann engine: the file on disk is damaged, downloading it again"
             ),
-            // Mostly a missing file. One that cannot be read is no better.
-            Err(_) => {}
+            Err(error) => {
+                if !matches!(tokio::fs::try_exists(&target).await, Ok(false)) {
+                    tracing::warn!(
+                        file = %self.artifact.file_name,
+                        %error,
+                        "Cardigann engine: could not read the file on disk, downloading it again"
+                    );
+                }
+            }
         }
         self.download(&target, progress).await?;
         Ok(target)
@@ -179,10 +201,8 @@ impl Delivery {
             .map_err(stopped)?
             .map_err(write_error)?;
 
-        let body = self
-            .net
-            .get_stream(&self.artifact.url, DOWNLOAD_TIMEOUT)
-            .await?;
+        let request = self.net.get_stream(&self.artifact.url, DOWNLOAD_TIMEOUT);
+        let body = self.unless_idle(request).await?;
         // The part file belongs to the thread that writes it, which removes it
         // unless it receives the end of the download.
         let (chunks, received) = mpsc::channel(QUEUED_CHUNKS);
@@ -208,7 +228,7 @@ impl Delivery {
             return Err(too_large(limit));
         }
         let mut received = 0;
-        while let Some(chunk) = body.chunk().await? {
+        while let Some(chunk) = self.unless_idle(body.chunk()).await? {
             received += chunk.len() as u64;
             if received > limit {
                 return Err(too_large(limit));
@@ -221,6 +241,19 @@ impl Delivery {
         }
         let _ = chunks.send(Chunk::End).await;
         Ok(())
+    }
+
+    /// Fails when the server is silent for too long.
+    async fn unless_idle<T>(
+        &self,
+        answer: impl Future<Output = Result<T, NetError>>,
+    ) -> Result<T, DeliveryError> {
+        match timeout(self.limits.idle, answer).await {
+            Ok(answer) => Ok(answer?),
+            Err(_) => Err(DeliveryError::Download(
+                "the server stopped answering".to_owned(),
+            )),
+        }
     }
 
     /// Deletes what other versions of the server left behind, keeping the
@@ -260,14 +293,15 @@ impl Delivery {
     }
 
     /// Deletes every version of the engine, and the directory if that empties
-    /// it. Does blocking file work.
+    /// it. A file that cannot be deleted does not keep the others; the first
+    /// error is returned. Does blocking file work, and does not look for a
+    /// download that is still running.
     pub fn delete_cache(&self) -> io::Result<()> {
-        for (path, _) in self.files()? {
-            std::fs::remove_file(path)?;
-        }
+        let paths = self.files()?.into_iter().map(|(path, _)| path);
+        let deleted = delete_all(paths);
         // Fails when something else is in there, which then stays.
         let _ = std::fs::remove_dir(&self.dir);
-        Ok(())
+        deleted
     }
 
     /// The engine's files in the cache directory, without the operator's own
@@ -303,6 +337,19 @@ impl Delivery {
     }
 }
 
+fn delete_all(paths: impl Iterator<Item = PathBuf>) -> io::Result<()> {
+    let mut result = Ok(());
+    for path in paths {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound && result.is_ok() => {
+                result = Err(error);
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
 enum Chunk {
     Data(Bytes),
     /// Tells a finished download from one that was dropped.
@@ -313,18 +360,25 @@ enum Chunk {
 /// that is deleted when dropped.
 fn create_part(dir: &Path, prefix: &str) -> io::Result<NamedTempFile> {
     std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        // Network shares often refuse this. The checksum is what decides
-        // whether a file is used, so that is no reason to do without.
-        if let Err(error) = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)) {
-            tracing::debug!(%error, "Cardigann engine: could not make its directory private");
-        }
-    }
+    make_private(dir);
     // Mode 0600 on Unix.
     tempfile::Builder::new().prefix(prefix).tempfile_in(dir)
 }
+
+/// Network shares often refuse this. The checksum is what decides whether a
+/// file is used, so that is no reason to do without.
+#[cfg(unix)]
+fn make_private(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    if let Err(error) = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)) {
+        tracing::warn!(%error, "Cardigann engine: could not make its directory private");
+    }
+}
+
+/// Elsewhere the directory has the permissions of the one it is in.
+#[cfg(not(unix))]
+fn make_private(_dir: &Path) {}
 
 /// Unpacks and hashes the download into `part`, and renames it to `target` if
 /// it is the pinned file. A rename, because a running engine may have the old
@@ -363,10 +417,13 @@ fn save(
     if !hex(&file.hasher.finalize()).eq_ignore_ascii_case(&artifact.sha256) {
         return Err(DeliveryError::ChecksumMismatch(artifact.file_name.clone()));
     }
-    file.part
-        .persist(target)
-        .map_err(|error| write_error(error.error))?;
-    Ok(())
+    match file.part.persist(target) {
+        Ok(_) => Ok(()),
+        // Windows does not replace a file a running engine has mapped. If that
+        // one is what was downloaded, nothing is missing.
+        Err(_) if verify_sha256(target, &artifact.sha256).is_ok() => Ok(()),
+        Err(error) => Err(write_error(error.error)),
+    }
 }
 
 struct Unpacked {
@@ -415,7 +472,12 @@ fn damaged(error: io::Error) -> DeliveryError {
     reason = "the signature `map_err` calls"
 )]
 fn write_error(error: io::Error) -> DeliveryError {
-    DeliveryError::Write(error.to_string())
+    // `tempfile` wraps the system's error in one that names the full path,
+    // which people should not be shown.
+    DeliveryError::Write(match error.raw_os_error() {
+        Some(_) => error.to_string(),
+        None => error.kind().to_string(),
+    })
 }
 
 #[allow(
@@ -438,7 +500,7 @@ mod tests {
     use flate2::Compression;
     use flate2::write::GzEncoder;
     use tokio::net::TcpListener;
-    use tokio_stream::iter;
+    use tokio_stream::{StreamExt as _, iter};
 
     use super::*;
 
@@ -470,6 +532,7 @@ mod tests {
         let limits = Limits {
             download: 64 * KB as u64,
             file: 256 * KB as u64,
+            idle: LIMITS.idle,
         };
         let data = vec![0; 200 * KB];
         let bomb = vec![0; 300 * KB];
@@ -498,5 +561,91 @@ mod tests {
                 assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_is_given_up_on() {
+        let body = gzip(&vec![7; 200 * KB], Compression::none());
+        for sends_body in [true, false] {
+            let body = body.clone();
+            let router = Router::new().fallback(move || {
+                let start = body[..KB].to_vec();
+                async move {
+                    if !sends_body {
+                        std::future::pending::<()>().await;
+                    }
+                    let start = iter([Ok::<_, io::Error>(start)]);
+                    Body::from_stream(start.chain(tokio_stream::pending()))
+                }
+            });
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let artifact = Artifact {
+                file_name: "cardigann-new.cwasm".to_owned(),
+                url: format!("http://{}/", listener.local_addr().unwrap()),
+                sha256: String::new(),
+            };
+            tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            let dir = tempfile::tempdir().unwrap();
+            let delivery = Delivery {
+                limits: Limits {
+                    idle: Duration::from_millis(200),
+                    ..LIMITS
+                },
+                ..Delivery::new(Client::direct(), artifact, dir.path().to_owned(), None)
+            };
+            let ensured = timeout(Duration::from_secs(20), delivery.ensure(&|_, _| {}));
+            let error = ensured.await.unwrap().unwrap_err();
+            assert!(matches!(&error, DeliveryError::Download(_)), "{error:?}");
+            assert!(!error.permanent());
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+    }
+
+    /// Stands in for Windows, which refuses to replace a mapped file: here the
+    /// rename fails because the part file is gone.
+    #[test]
+    fn a_failed_rename_is_fine_when_the_target_is_already_right() {
+        let data = b"the engine";
+        for (existing, fits) in [(&data[..], true), (b"another", false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let target = dir.path().join("cardigann-new.cwasm");
+            std::fs::write(&target, existing).unwrap();
+            let part = create_part(dir.path(), "cardigann-new.cwasm.part-").unwrap();
+            std::fs::remove_file(part.path()).unwrap();
+            let (chunks, received) = mpsc::channel(2);
+            let packed = gzip(data, Compression::fast());
+            chunks.blocking_send(Chunk::Data(packed.into())).ok();
+            chunks.blocking_send(Chunk::End).ok();
+            let artifact = Artifact {
+                file_name: "cardigann-new.cwasm".to_owned(),
+                url: String::new(),
+                sha256: hex(&Sha256::digest(data)),
+            };
+            let saved = save(part, received, &artifact, &target, LIMITS.file);
+            if fits {
+                saved.unwrap();
+            } else {
+                let error = saved.unwrap_err();
+                assert!(matches!(&error, DeliveryError::Write(_)), "{error:?}");
+                let text = error.to_string();
+                assert!(!text.contains(&*dir.path().to_string_lossy()), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn deleting_goes_on_after_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        for name in ["a", "b"] {
+            std::fs::write(path(name), b"x").unwrap();
+        }
+        // Deleting a directory as a file fails.
+        std::fs::create_dir(path("stuck")).unwrap();
+        delete_all([path("gone"), path("a")].into_iter()).unwrap();
+        let error = delete_all([path("gone"), path("stuck"), path("b")].into_iter()).unwrap_err();
+        assert_ne!(error.kind(), io::ErrorKind::NotFound);
+        assert!(!path("a").exists());
+        assert!(!path("b").exists());
     }
 }

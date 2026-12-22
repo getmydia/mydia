@@ -387,5 +387,9 @@ fn load_rejects_a_foreign_file() {
     std::fs::write(&path, [0; 4096]).unwrap();
 
     let result = Guest::load(&path, &support::sha256_of(&path));
-    assert!(matches!(result, Err(LoadError::Incompatible(_))));
+    let Err(LoadError::Incompatible(reason)) = result else {
+        panic!("a foreign file loaded");
+    };
+    assert!(!reason.is_empty());
+    assert!(!reason.contains(&*dir.path().to_string_lossy()), "{reason}");
 }

@@ -26,6 +26,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
+use crate::common::capture_logs;
+
 const FILE_NAME: &str = "cardigann-new-linux-x86_64.cwasm";
 const PIN: &str = r#"
 guest = "00112233aabbccdd"
@@ -180,6 +182,32 @@ async fn only_this_account_can_read_the_cache() {
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&path), 0o600);
+
+    // A file that is already there needs a private directory just as much.
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    ensure(&delivery(&url, sha256(&data), &dir)).await.unwrap();
+    assert_eq!(mode(&dir), 0o700);
+}
+
+/// A download of 28 MB should not go unexplained.
+#[tokio::test]
+async fn an_unreadable_cached_file_is_logged() {
+    let data = payload();
+    let (url, _) = serve(StatusCode::OK, gzip(&data)).await;
+    let warning = "could not read the file on disk";
+    let root = TempDir::new().unwrap();
+    let dir = cache_dir(&root);
+    let (result, log) = capture_logs(ensure(&delivery(&url, sha256(&data), &dir))).await;
+    result.unwrap();
+    assert!(!log.contains(warning), "{log}");
+
+    // A directory in the file's place cannot be read as one.
+    std::fs::remove_file(dir.join(FILE_NAME)).unwrap();
+    std::fs::create_dir(dir.join(FILE_NAME)).unwrap();
+    let (result, log) = capture_logs(ensure(&delivery(&url, sha256(&data), &dir))).await;
+    assert!(log.contains(warning), "{log}");
+    let error = result.unwrap_err();
+    assert!(matches!(error, DeliveryError::Write(_)), "{error:?}");
 }
 
 #[tokio::test]
@@ -416,7 +444,7 @@ async fn an_offline_file_is_verified_and_never_deleted() {
     std::fs::write(&offline, b"another engine").unwrap();
     let error = ensure(&delivery).await.unwrap_err();
     assert!(
-        matches!(error, DeliveryError::ChecksumMismatch(_)),
+        matches!(&error, DeliveryError::ChecksumMismatch(name) if name == "cardigann-by-hand.cwasm"),
         "{error:?}"
     );
     delivery.prune();
@@ -428,6 +456,8 @@ async fn an_offline_file_is_verified_and_never_deleted() {
     std::fs::remove_file(&offline).unwrap();
     let error = ensure(&delivery).await.unwrap_err();
     assert!(!error.permanent(), "{error:?}");
+    let text = error.to_string();
+    assert!(!text.contains(&*dir.to_string_lossy()), "{text}");
     assert_eq!(requests.load(Ordering::SeqCst), 0);
 }
 

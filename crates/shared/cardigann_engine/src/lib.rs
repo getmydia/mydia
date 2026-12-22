@@ -293,8 +293,9 @@ fn start_ticker(engine: &Engine) -> io::Result<()> {
     Ok(())
 }
 
+/// Only the cause: what wasmtime wraps it in names the file's full path.
 fn incompatible(error: impl Into<wasmtime::Error>) -> LoadError {
-    LoadError::Incompatible(format!("{:#}", error.into()))
+    LoadError::Incompatible(error.into().root_cause().to_string())
 }
 
 fn sha256_hex(path: &Path) -> io::Result<String> {
