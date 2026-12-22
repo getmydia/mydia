@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { labelledError } from "../accounts/messages";
 import { useDebouncedValue } from "../library/useDebouncedValue";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
 import { AdminPage } from "./AdminPage";
@@ -172,10 +173,10 @@ function PathMappingModal({
   const save = useMutation({
     mutationFn: async () => {
       if (!remotePrefix.trim()) {
-        throw new Error(t("remote_prefix can't be blank"));
+        throw new Error("remote_prefix can't be blank");
       }
       if (!localPrefix.trim()) {
-        throw new Error(t("local_prefix can't be blank"));
+        throw new Error("local_prefix can't be blank");
       }
       const input = {
         remote_prefix: remotePrefix.trim(),
@@ -189,9 +190,13 @@ function PathMappingModal({
     },
     onError: (e) =>
       setError(
-        e instanceof Error && !(e instanceof ApiFailure)
-          ? e.message
-          : errorText(e, t("Failed to save path mapping")),
+        labelledError(
+          t,
+          e instanceof Error && !(e instanceof ApiFailure)
+            ? e.message
+            : errorText(e, "Failed to save path mapping"),
+          { remote_prefix: t("Remote prefix"), local_prefix: t("Local prefix") },
+        ),
       ),
   });
 

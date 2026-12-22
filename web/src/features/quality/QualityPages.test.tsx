@@ -126,8 +126,15 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   const dialog = screen.getByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "4K" } });
+  // A cleared number is saved as its default, not as 0.
+  for (const input of within(dialog).getAllByDisplayValue(/^(85|5)$/)) {
+    fireEvent.change(input, { target: { value: "" } });
+  }
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Profile" }));
   expect(await screen.findByText("Quality profile saved successfully")).toBeInTheDocument();
+  expect(
+    calls.find((c) => c.method === "POST" && c.path === "/api/v1/quality/profiles")?.body,
+  ).toMatchObject({ upgrade_until_score: 85, min_upgrade_margin: 5, grab_delay_hours: 0 });
 });
 
 test("quality_profile_delete_handles_in_use_confirmation", async () => {

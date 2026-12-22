@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, Modal } from "../accounts/adminUi";
 import { AppLink } from "../accounts/kit";
+import { labelledError } from "../accounts/messages";
 import { HeroIcon } from "../indexers/heroicon";
 import {
   type CustomFormat,
@@ -163,14 +164,14 @@ export function QualityProfileModal({
   );
   const [grabDelayHours, setGrabDelayHours] = useState(String(existing?.grab_delay_hours ?? 0));
 
-  const initStd = existing?.quality_standards ?? { preferred_resolutions: ["1080p"] };
+  const initStd: QualityStandards = existing?.quality_standards ?? {};
   const [videoCodecs, setVideoCodecs] = useState(initStd.preferred_video_codecs ?? []);
   const [audioCodecs, setAudioCodecs] = useState(initStd.preferred_audio_codecs ?? []);
   const [audioChannels, setAudioChannels] = useState(initStd.preferred_audio_channels ?? []);
   const [minResolution, setMinResolution] = useState(initStd.min_resolution ?? "");
   const [maxResolution, setMaxResolution] = useState(initStd.max_resolution ?? "");
   const [preferredResolutions, setPreferredResolutions] = useState(
-    initStd.preferred_resolutions ?? ["1080p"],
+    initStd.preferred_resolutions ?? [],
   );
   const [preferredSources, setPreferredSources] = useState(initStd.preferred_sources ?? []);
   const [excludedSources, setExcludedSources] = useState(initStd.excluded_sources ?? []);
@@ -217,13 +218,14 @@ export function QualityProfileModal({
         hdr_formats: orNull(hdrFormats),
         require_hdr: requireHdr,
       };
+      // A cleared number falls back to its default, as a new profile has it.
       const payload = {
         name,
         description,
         upgrades_allowed: upgradesAllowed,
-        upgrade_until_score: Number(upgradeUntilScore),
-        min_upgrade_margin: Number(minUpgradeMargin),
-        grab_delay_hours: Number(grabDelayHours),
+        upgrade_until_score: numberOrNull(upgradeUntilScore) ?? 85,
+        min_upgrade_margin: numberOrNull(minUpgradeMargin) ?? 5,
+        grab_delay_hours: numberOrNull(grabDelayHours) ?? 0,
         quality_standards: standards,
       };
       const saved = existing
@@ -243,7 +245,12 @@ export function QualityProfileModal({
     },
     onSuccess: onSaved,
     onError: (e) => {
-      setErrorMsg(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+      setErrorMsg(
+        labelledError(t, e instanceof ApiFailure && e.message ? e.message : "An error occurred", {
+          name: t("Name"),
+          quality_standards: t("Quality Standards"),
+        }),
+      );
     },
   });
 

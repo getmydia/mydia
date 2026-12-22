@@ -11,6 +11,11 @@ test("quality_profiles_page_creates_scores_and_deletes_profile", async ({ page }
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Name", { exact: true }).fill("E2E Profile");
+  await dialog.getByRole("tab", { name: "Quality Standards" }).click();
+  await dialog
+    .getByRole("group", { name: "Preferred Resolutions" })
+    .getByRole("checkbox", { name: "1080p" })
+    .check();
   await dialog.getByRole("button", { name: "Save Profile" }).click();
   await expect(page.getByText("Quality profile saved successfully")).toBeVisible();
   const row = page.locator("#quality-profiles > div").filter({ hasText: "E2E Profile" });

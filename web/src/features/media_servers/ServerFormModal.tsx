@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure } from "../accounts/adminUi";
+import { labelledError } from "../accounts/messages";
 import { Hero } from "../small_admin/Hero";
 import { AdminModal, AdminModalActions, FormInput } from "../small_admin/kit";
 import {
@@ -49,7 +50,13 @@ export function ServerFormModal({
       onSaved(saved);
     },
     onError: (err) => {
-      setError(err instanceof ApiFailure && err.message ? err.message : t("An error occurred"));
+      setError(
+        labelledError(
+          t,
+          err instanceof ApiFailure && err.message ? err.message : "An error occurred",
+          { name: t("Name"), url: t("Server URL"), token: t("API Token") },
+        ),
+      );
     },
   });
 

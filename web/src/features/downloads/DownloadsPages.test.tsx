@@ -1405,7 +1405,7 @@ test("admin_path_mappings_empty_error_and_validation", async () => {
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add Mapping" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-    "remote_prefix has already been taken",
+    "Remote prefix: has already been taken",
   );
 });
 
