@@ -480,7 +480,7 @@ notes = "Queue search, max_attempts 3, unique 3600 s on worker+args over incompl
 [[entry]]
 id = "page:/admin/indexers"
 status = "ported"
-notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, unsaved-config connection test (POST /api/v1/indexers/test), Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Paused-indexer retest backend route (POST /api/v1/indexers/{id}/retest-paused, `Indexers.retest_paused_prowlarr_indexers/1`) re-reads the connection's health afterwards, and the page names the paused indexers with a Retest button. Missing: plugin indexers tab, Cardigann search-session/login routes, global FlareSolverr settings modal (no API)."
+notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, unsaved-config connection test (POST /api/v1/indexers/test), Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Paused-indexer retest backend route (POST /api/v1/indexers/{id}/retest-paused, `Indexers.retest_paused_prowlarr_indexers/1`) re-reads the connection's health afterwards, and the page names the paused indexers with a Retest button. A definition whose tracker asks for a captcha or a 2FA code has a Log in action (`POST /cardigann/definitions/{id}/login`, `/login/answers`); the FlareSolverr settings have their own modal, which checks the values before saving. Elixir has no plugin indexers tab."
 
 [[entry]]
 id = "page:/search"

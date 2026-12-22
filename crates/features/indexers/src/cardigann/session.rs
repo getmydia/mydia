@@ -238,7 +238,7 @@ impl<'a> SessionManager<'a> {
     }
 }
 
-fn parse_config(model: &cardigann_definitions::Model) -> Value {
+pub(crate) fn parse_config(model: &cardigann_definitions::Model) -> Value {
     model
         .config
         .as_deref()

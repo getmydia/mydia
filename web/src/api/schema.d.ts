@@ -1489,6 +1489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/path-mappings/directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the directories on Mydia's own filesystem a partly typed local
+         *     prefix may mean.
+         */
+        get: operations["downloads_list_path_mapping_directories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/path-mappings/suggestions": {
         parameters: {
             query?: never;
@@ -2407,6 +2427,46 @@ export interface paths {
         /** Updates a Cardigann definition's FlareSolverr flags. */
         put: operations["indexers_definition_flaresolverr"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts logging in to a Cardigann definition, for a tracker that asks a
+         *     person for a captcha or a one-time code.
+         */
+        post: operations["indexers_begin_definition_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/login/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answers a login's captcha or one-time code. An attempt can be answered
+         *     once: after a failure, begin the login again.
+         */
+        post: operations["indexers_answer_definition_login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5699,6 +5759,26 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["plugins_page_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/page-session/{session_id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs a new frame token for an open page session, whose token expires
+         *     after an hour (`PluginPageLive.Show`'s `:refresh_frame_token`).
+         */
+        post: operations["plugins_refresh_frame_token"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9481,6 +9561,38 @@ export interface components {
         IndexerListResponse: {
             data: components["schemas"]["IndexerListItem"][];
         };
+        /** @description The answers to a login challenge. */
+        IndexerLoginAnswers: {
+            /** @description One answer per challenge field. */
+            answers: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            challenge_id: string;
+        };
+        /** @description What the tracker asks before it lets someone in. */
+        IndexerLoginChallenge: {
+            /** @description The answers it needs: `captcha`, `2facode`. */
+            fields: string[];
+            /**
+             * Format: uuid
+             * @description Names this attempt when answering it.
+             */
+            id: string;
+            /** @description The captcha image as a `data:` URL. */
+            image?: string | null;
+        };
+        IndexerLoginResult: {
+            challenge?: null | components["schemas"]["IndexerLoginChallenge"];
+            /** @description Set when the status is `failed`. */
+            error?: string | null;
+            status: components["schemas"]["IndexerLoginStatus"];
+        };
+        /**
+         * @description How a login attempt went.
+         * @enum {string}
+         */
+        IndexerLoginStatus: "logged_in" | "needs_input" | "failed";
         IndexerMessageResponse: {
             message: string;
         };
@@ -11871,7 +11983,11 @@ export interface components {
             external_username?: string | null;
             id: string;
             instance_id: string;
+            /** @description Set in the signed-in user's own list. */
+            instance_name?: string | null;
             last_error?: string | null;
+            /** @description Set in the signed-in user's own list. */
+            plugin_name?: string | null;
             plugin_slug: string;
             role: string;
             source: string;
@@ -11947,6 +12063,10 @@ export interface components {
         PluginEndpointsInput: {
             endpoints: unknown[];
             replace?: boolean;
+        };
+        /** @description A fresh frame token for an open page. */
+        PluginFrameToken: {
+            frame_token: string;
         };
         PluginGrant: {
             /** Format: date-time */
@@ -17719,6 +17839,29 @@ export interface operations {
             };
         };
     };
+    downloads_list_path_mapping_directories: {
+        parameters: {
+            query?: {
+                /** @description The path typed so far */
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching directories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingSuggestionsResponse"];
+                };
+            };
+        };
+    };
     downloads_list_path_mapping_suggestions: {
         parameters: {
             query?: never;
@@ -19998,6 +20141,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_begin_definition_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How the login went */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerLoginResult"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_answer_definition_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerLoginAnswers"];
+            };
+        };
+        responses: {
+            /** @description How the login went */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerLoginResult"];
                 };
             };
             /** @description Not found */
@@ -27753,6 +27964,38 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    plugins_refresh_frame_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Page session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frame token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginFrameToken"];
+                };
+            };
+            /** @description The plugin shows no page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -32,6 +32,7 @@ use crate::definitions::{
 };
 use crate::error::IndexerError;
 use crate::health::{HealthResult, RateLimitStats};
+use crate::login_flow::{IndexerLoginAnswers, IndexerLoginResult};
 use crate::manual::{
     FilePreviewResponse, ManualGrabRequest, ManualSearchRequest, ManualSearchResponse,
 };
@@ -109,6 +110,14 @@ pub(crate) fn routes() -> Router<AppState> {
             put(definition_flaresolverr),
         )
         .route("/cardigann/definitions/{id}/test", post(test_definition))
+        .route(
+            "/cardigann/definitions/{id}/login",
+            post(begin_definition_login),
+        )
+        .route(
+            "/cardigann/definitions/{id}/login/answers",
+            post(answer_definition_login),
+        )
         .route("/prowlarr/{id}/indexers", get(list_prowlarr_indexers))
         .route(
             "/{id}",
@@ -157,6 +166,8 @@ pub(crate) fn routes() -> Router<AppState> {
         configure_definition,
         definition_flaresolverr,
         test_definition,
+        begin_definition_login,
+        answer_definition_login,
         list_prowlarr_indexers,
         get_indexer,
         update_indexer,
@@ -1388,6 +1399,54 @@ pub(crate) async fn test_definition(
     Path(id): Path<String>,
 ) -> Result<Json<CardigannTestResult>, ApiError> {
     Ok(Json(service(&state).test_cardigann_definition(&id).await?))
+}
+
+/// Starts logging in to a Cardigann definition, for a tracker that asks a
+/// person for a captcha or a one-time code.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/login",
+    operation_id = "indexers_begin_definition_login",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "How the login went", body = IndexerLoginResult),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn begin_definition_login(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<IndexerLoginResult>, ApiError> {
+    Ok(Json(service(&state).begin_definition_login(&id).await?))
+}
+
+/// Answers a login's captcha or one-time code. An attempt can be answered
+/// once: after a failure, begin the login again.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/login/answers",
+    operation_id = "indexers_answer_definition_login",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    request_body = IndexerLoginAnswers,
+    responses(
+        (status = 200, description = "How the login went", body = IndexerLoginResult),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn answer_definition_login(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(body): Json<IndexerLoginAnswers>,
+) -> Result<Json<IndexerLoginResult>, ApiError> {
+    Ok(Json(
+        service(&state)
+            .complete_definition_login(&id, &body)
+            .await?,
+    ))
 }
 
 /// Lists indexers in a Prowlarr instance.

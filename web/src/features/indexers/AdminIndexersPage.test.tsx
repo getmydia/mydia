@@ -234,6 +234,12 @@ test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
   await waitFor(() => expect(within(dialog).getByLabelText("Timeout (ms)")).toHaveValue(60000));
   expect(within(dialog).getByLabelText("Max Timeout (ms)")).toBeDisabled();
   fireEvent.click(within(dialog).getByLabelText("Enabled"));
+  fireEvent.change(within(dialog).getByLabelText("Timeout (ms)"), { target: { value: "0" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(await within(dialog).findByText("can't be blank")).toBeInTheDocument();
+  expect(within(dialog).getByText("must be greater than 0")).toBeInTheDocument();
+  expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
+  fireEvent.change(within(dialog).getByLabelText("Timeout (ms)"), { target: { value: "60000" } });
   fireEvent.change(within(dialog).getByLabelText("URL"), { target: { value: "http://fs:8191" } });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
@@ -797,4 +803,54 @@ test("admin_indexers_library_config_shows_the_definitions_settings", async () =>
   ).toEqual({
     config: { sort: "7", freeleech: false, legacy: "kept", cookie: "uid=1", rss_key: "" },
   });
+});
+
+test("admin_indexers_logs_in_to_a_tracker_that_asks_for_a_captcha", async () => {
+  const challenge = (id: string) => ({
+    body: {
+      status: "needs_input",
+      challenge: { id, fields: ["captcha", "2facode"], image: `data:image/png;base64,${id}` },
+      error: null,
+    },
+  });
+  const login = `/api/v1/indexers/cardigann/definitions/${DEF_ID}/login`;
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/indexers/cardigann/definitions": [
+        { body: [definition({ health_status: "needs_login" })] },
+        { body: [definition()] },
+      ],
+      [`POST ${login}`]: [challenge("Zmlyc3Q="), challenge("c2Vjb25k")],
+      [`POST ${login}/answers`]: [
+        { body: { status: "failed", challenge: null, error: "Login failed: Bad code" } },
+        { body: { status: "logged_in", challenge: null, error: null } },
+      ],
+    }),
+  );
+  renderApp("/admin/indexers");
+  fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Log in to ApiFake" }));
+  expect(dialog.getByAltText("Captcha")).toHaveAttribute("src", "data:image/png;base64,Zmlyc3Q=");
+
+  const answer = (captcha: string, code: string) => {
+    fireEvent.change(dialog.getByLabelText("Text in the image"), { target: { value: captcha } });
+    fireEvent.change(dialog.getByLabelText("Two-factor code"), { target: { value: code } });
+    fireEvent.click(dialog.getByRole("button", { name: "Log in" }));
+  };
+  answer("0000", "111111");
+  expect(await dialog.findByText("Login failed: Bad code")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(dialog.getByAltText("Captcha")).toHaveAttribute("src", "data:image/png;base64,c2Vjb25k"),
+  );
+  expect(dialog.getByLabelText("Text in the image")).toHaveValue("");
+
+  answer("1234", "222222");
+  expect(await screen.findByText("Logged in to ApiFake")).toBeInTheDocument();
+  expect(callsTo(calls, "POST", `${login}/answers`).map((call) => call.body)).toEqual([
+    { challenge_id: "Zmlyc3Q=", answers: { captcha: "0000", "2facode": "111111" } },
+    { challenge_id: "c2Vjb25k", answers: { captcha: "1234", "2facode": "222222" } },
+  ]);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Log in" })).not.toBeInTheDocument(),
+  );
 });

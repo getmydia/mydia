@@ -33,6 +33,7 @@ use mydia_indexers::cardigann::login::{self, LoginBegin};
 use mydia_indexers::cardigann::parse_definition;
 use mydia_indexers::definitions::Definitions;
 use mydia_indexers::entities::{cardigann_definitions, cardigann_search_sessions};
+use mydia_indexers::login_flow::{IndexerLoginAnswers, IndexerLoginStatus};
 use mydia_indexers::service::IndexersService;
 use mydia_net::Client;
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
@@ -1351,4 +1352,120 @@ async fn cardigann_search_marks_the_definition_as_requiring_flaresolverr() {
         .unwrap();
     assert_eq!(row.flaresolverr_required, Some(true));
     assert_eq!(row.flaresolverr_enabled, Some(true));
+}
+
+/// A person logs in to a parked definition: the captcha is shown, a wrong
+/// answer fails and spends the attempt, a right one stores the session.
+#[tokio::test]
+async fn cardigann_login_by_a_person_unparks_the_definition() {
+    let tracker = FakeServer::start(FakeServer::handler(|request| {
+        match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/login") => html(
+                200,
+                r#"<html><body><form action="/login/do" method="post">
+  <input id="username" name="username" type="text">
+  <input id="captcha" name="captcha" type="text">
+  <img class="captcha" src="/captcha.png">
+</form></body></html>"#,
+            ),
+            ("GET", "/captcha.png") => (
+                200,
+                vec![("content-type".to_owned(), "image/png".to_owned())],
+                b"PNGDATA".to_vec(),
+            ),
+            ("POST", "/login/do") if request.body.contains("captcha=1234") => {
+                redirect("/", &["session=fresh; Path=/"])
+            }
+            ("POST", "/login/do") => html(
+                200,
+                r#"<html><body><div class="error">Bad code</div></body></html>"#,
+            ),
+            ("GET", "/") if cookie_of(request, "session") == Some("fresh") => {
+                html(200, LOGGED_IN_PAGE)
+            }
+            ("GET", "/") => html(200, LOGGED_OUT_PAGE),
+            _ => FakeServer::text(404, "not found"),
+        }
+    }))
+    .await;
+    let env = common::test_env(
+        mydia_db::Backend::Sqlite,
+        &[("ENABLE_CARDIGANN", "true")],
+        "",
+    )
+    .await;
+    let yaml = definition_yaml(
+        &tracker.base,
+        r##"login:
+  method: form
+  path: login
+  submitpath: login/do
+  selectors: true
+  inputs:
+    "#username": "{{ .Config.username }}"
+  captcha:
+    type: image
+    selector: img.captcha
+    input: "#captcha"
+  error:
+    - selector: div.error
+  test:
+    path: /
+    selector: a[href="/logout"]
+"##,
+    );
+    let model = insert_definition(
+        &env.db,
+        &tracker.base,
+        &yaml,
+        json!({"username": "user"}),
+        (false, false),
+    )
+    .await;
+    let service = IndexersService::from_state(&app_state(&env));
+    let id = model.id.0.to_string();
+    let parked = service.test_cardigann_definition(&id).await.unwrap();
+    assert_eq!(parked.status, "needs_login");
+
+    let answer = async |challenge_id, captcha: &str| {
+        service
+            .complete_definition_login(
+                &id,
+                &IndexerLoginAnswers {
+                    challenge_id,
+                    answers: BTreeMap::from([("captcha".to_owned(), captcha.to_owned())]),
+                },
+            )
+            .await
+            .unwrap()
+    };
+
+    let begun = service.begin_definition_login(&id).await.unwrap();
+    assert_eq!(begun.status, IndexerLoginStatus::NeedsInput);
+    let challenge = begun.challenge.unwrap();
+    assert_eq!(challenge.fields, vec!["captcha"]);
+    assert_eq!(
+        challenge.image.as_deref(),
+        Some("data:image/png;base64,UE5HREFUQQ==")
+    );
+    let wrong = answer(challenge.id, "0000").await;
+    assert_eq!(wrong.status, IndexerLoginStatus::Failed);
+    assert_eq!(wrong.error.as_deref(), Some("Login failed: Bad code"));
+    assert_eq!(health_status(&env.db, &model).await, "needs_login");
+    let spent = answer(challenge.id, "1234").await;
+    assert_eq!(spent.status, IndexerLoginStatus::Failed);
+
+    let expired = service.begin_definition_login(&id).await.unwrap();
+    env.clock.advance(chrono::Duration::minutes(11));
+    let late = answer(expired.challenge.unwrap().id, "1234").await;
+    assert_eq!(late.status, IndexerLoginStatus::Failed);
+
+    let begun = service.begin_definition_login(&id).await.unwrap();
+    let done = answer(begun.challenge.unwrap().id, "1234").await;
+    assert_eq!(done.status, IndexerLoginStatus::LoggedIn);
+    assert_eq!(
+        stored_cookies(&env.db, &model).await,
+        Some(vec!["session=fresh".to_owned()])
+    );
+    assert_eq!(health_status(&env.db, &model).await, "healthy");
 }

@@ -533,6 +533,39 @@ export async function testDefinition(id: string): Promise<IndexerCardigannTestRe
   return data;
 }
 
+export type IndexerLoginResult = components["schemas"]["IndexerLoginResult"];
+export type IndexerLoginChallenge = components["schemas"]["IndexerLoginChallenge"];
+
+/** Starts logging in to a definition's tracker. */
+export async function beginDefinitionLogin(id: string): Promise<IndexerLoginResult> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/login",
+    { params: { path: { id } } },
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not start the login");
+  }
+  return data;
+}
+
+/** Answers what the tracker asked for `challengeId`. */
+export async function answerDefinitionLogin(
+  id: string,
+  challengeId: string,
+  answers: Record<string, string>,
+): Promise<IndexerLoginResult> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/indexers/cardigann/definitions/{id}/login/answers",
+    { params: { path: { id } }, body: { challenge_id: challengeId, answers } },
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not finish the login");
+  }
+  return data;
+}
+
 export type FlareSolverrTestResult = components["schemas"]["FlareSolverrTestResult"];
 export type SettingRow = components["schemas"]["SettingRow"];
 

@@ -42,6 +42,7 @@ import {
   trackersQuery,
 } from "./api";
 import { DefinitionConfigModal, LibraryBrowserModal } from "./CardigannLibrary";
+import { useDefinitionLogin } from "./DefinitionLogin";
 import { HeroIcon } from "./heroicon";
 import { IndexerModal } from "./IndexerModal";
 import {
@@ -281,6 +282,11 @@ export function AdminIndexersPage() {
           reason: errorText(err, t("Unknown error")),
         }),
       }),
+  });
+
+  const login = useDefinitionLogin({
+    onFlash: setFlash,
+    onLoggedIn: () => void refreshDefinitions(),
   });
 
   const indexerRows = indexers.data ?? [];
@@ -652,6 +658,15 @@ export function AdminIndexersPage() {
                 }
                 actions={
                   <RowActions>
+                    {definition.health_status === "needs_login" && (
+                      <RowAction
+                        id={`indexer-login-${definition.id}`}
+                        icon="hero-key"
+                        title={t("Log in")}
+                        disabled={login.busyId === definition.id}
+                        onClick={() => login.begin(definition)}
+                      />
+                    )}
                     <RowAction
                       id={`configure-library-indexer-${definition.id}`}
                       icon="hero-cog-6-tooth"
@@ -742,6 +757,7 @@ export function AdminIndexersPage() {
           }}
         />
       )}
+      {login.dialog}
       {deletingLibrary && (
         <ConfirmDialog
           id="library-indexer-remove"

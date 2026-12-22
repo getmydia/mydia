@@ -505,6 +505,8 @@ function SourceBadge({ source }: { source: string | undefined }) {
   return <span className={`badge badge-xs ${cls}`}>{label}</span>;
 }
 
+type FlareSolverrKey = (typeof FLARESOLVERR_KEYS)[number];
+
 /**
  * `FlareSolverrComponents.flaresolverr_modal/1`: the four `flaresolverr.*`
  * settings with their ENV/DB/Default source (env-sourced fields are read-only),
@@ -524,6 +526,7 @@ export function FlareSolverrModal({
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [testResult, setTestResult] = useState<FlareSolverrTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<Partial<Record<FlareSolverrKey, string>>>({});
 
   useEffect(() => {
     if (rows && !form) {
@@ -560,8 +563,33 @@ export function FlareSolverrModal({
     onError: (e: Error) => setError(e.message),
   });
 
+  /** `flaresolverr_changeset/2`: what stops the form from being saved. */
+  const problems = (): typeof invalid => {
+    const found: typeof invalid = {};
+    const env = (key: FlareSolverrKey) => rows?.[key]?.source === "environment_variable";
+    // A field the environment sets is read-only, so it is not checked.
+    const value = (key: FlareSolverrKey) => (env(key) ? "" : (form?.[key] ?? "").trim());
+    if (
+      form?.["flaresolverr.enabled"] === "true" &&
+      !env("flaresolverr.url") &&
+      value("flaresolverr.url") === ""
+    ) {
+      found["flaresolverr.url"] = t("can't be blank");
+    }
+    for (const key of ["flaresolverr.timeout", "flaresolverr.max_timeout"] as const) {
+      if (value(key) !== "" && Number(value(key)) <= 0) {
+        found[key] = t("must be greater than %{number}", { number: 0 });
+      }
+    }
+    const [timeout, maximum] = [value("flaresolverr.timeout"), value("flaresolverr.max_timeout")];
+    if (timeout !== "" && maximum !== "" && Number(maximum) < Number(timeout)) {
+      found["flaresolverr.max_timeout"] ??= t("must be greater than or equal to timeout");
+    }
+    return found;
+  };
+
   const field = (
-    key: (typeof FLARESOLVERR_KEYS)[number],
+    key: FlareSolverrKey,
     label: string,
     type: "checkbox" | "text" | "number",
     placeholder?: string,
@@ -602,6 +630,11 @@ export function FlareSolverrModal({
             onChange={(e) => setForm((f) => ({ ...(f ?? {}), [key]: e.target.value }))}
           />
         )}
+        {invalid[key] && (
+          <p role="alert" className="mt-1.5 text-sm text-error">
+            {invalid[key]}
+          </p>
+        )}
       </div>
     );
   };
@@ -619,7 +652,11 @@ export function FlareSolverrModal({
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
-          save.mutate();
+          const found = problems();
+          setInvalid(found);
+          if (Object.keys(found).length === 0) {
+            save.mutate();
+          }
         }}
       >
         <p className="text-sm text-base-content/70 mb-4">

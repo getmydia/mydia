@@ -43,6 +43,7 @@ pub mod grab_delay;
 pub mod health;
 pub mod hooks;
 pub mod jobs;
+pub mod login_flow;
 pub mod manual;
 pub mod model;
 pub mod profile_limits;

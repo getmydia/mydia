@@ -28,6 +28,7 @@ use crate::definitions::{
 use crate::error::{IndexerError, RateLimitSource};
 use crate::health::{HealthResult, RateLimitStats, RuntimeState, health_details};
 use crate::hooks::{TrackerGrabCounts, TrackerGrabRecency};
+use crate::login_flow::PendingLogins;
 use crate::model::{
     IndexerSearchError, PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest, ProwlarrIndexer,
     SearchResult,
@@ -181,6 +182,7 @@ pub struct IndexersService {
     runtime: RuntimeState,
     services: Option<Services>,
     pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    pub(crate) pending_logins: PendingLogins,
 }
 
 impl IndexersService {
@@ -194,6 +196,7 @@ impl IndexersService {
             runtime,
             services: None,
             health_scheduler: Arc::default(),
+            pending_logins: PendingLogins::default(),
         }
     }
 
@@ -250,7 +253,7 @@ impl IndexersService {
         Definitions::new(self.db.clone())
     }
 
-    fn net(&self) -> Client {
+    pub(crate) fn net(&self) -> Client {
         Client::for_category(Egress::Indexers, &self.config.current())
     }
 
