@@ -494,3 +494,38 @@ async fn trash_api_lists_restores_purges_and_bulk() {
         assert_eq!(body, json!({"swept": 0, "bytes": 0, "skipped": 0}));
     }
 }
+
+#[tokio::test]
+async fn unrated_count_is_admin_only_and_skips_rated_titles() {
+    const PATH: &str = "/api/v1/library/unrated/count";
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("viewer", Role::User).await;
+        for (title, age) in [
+            ("Quiet Harbor", "NULL"),
+            ("Paper Moons", "12"),
+            ("Tin Sky", "0"),
+        ] {
+            execute_all(
+                &app.state.db,
+                &[&format!(
+                    "INSERT INTO media_items (id, type, title, monitored, content_rating_age, inserted_at, updated_at) \
+                     VALUES ('{}', 'movie', '{title}', true, {age}, '{TS}', '{TS}')",
+                    Uuid::new_v4()
+                )],
+            )
+            .await;
+        }
+        assert_eq!(
+            app.call("GET", PATH, None, "").await.0,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            app.call("GET", PATH, None, &user).await.0,
+            StatusCode::FORBIDDEN
+        );
+        let (status, body, _) = app.call("GET", PATH, None, &admin).await;
+        assert_eq!((status, body), (StatusCode::OK, json!({"count": 1})));
+    }
+}

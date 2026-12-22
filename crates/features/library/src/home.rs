@@ -159,6 +159,15 @@ impl Library {
             .collect())
     }
 
+    /// `Media.count_unrated_items/1` for the system scope: titles without an
+    /// age rating.
+    pub async fn count_unrated_items(&self) -> Result<u64, LibraryError> {
+        Ok(media_items::Entity::find()
+            .filter(media_items::Column::ContentRatingAge.is_null())
+            .count(self.db.conn())
+            .await?)
+    }
+
     /// The home page's library widgets for `p`.
     pub async fn home(&self, p: &Principal) -> Result<Home, LibraryError> {
         let now = self.clock.now();

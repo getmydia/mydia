@@ -17,6 +17,9 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user() },
     "GET /api/v1/accounts/me/passkeys": { body: [] },
+    "GET /api/v1/accounts/me/2fa": {
+      body: { enabled_at: "2026-03-04T05:06:07Z", recovery_codes_remaining: 10 },
+    },
     "GET /api/v1/settings/library-paths/options": { body: [] },
     "GET /api/v1/quality/profiles": { body: [] },
     "GET /api/v1/health": HEALTH,
@@ -196,21 +199,21 @@ test("list_rename_and_delete_passkeys", async () => {
   expect(await screen.findByText("Laptop")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Rename" }));
   const renameDialog = await screen.findByRole("dialog");
-  fireEvent.change(within(renameDialog).getByLabelText("Passkey name"), {
+  fireEvent.change(within(renameDialog).getByLabelText("Name"), {
     target: { value: "Work" },
   });
   fireEvent.click(within(renameDialog).getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("Passkey renamed")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   const patch = calls.find((c) => c.method === "PATCH");
   expect(patch?.body).toEqual({ name: "Work" });
 
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   const deleteDialog = await screen.findByRole("dialog");
-  fireEvent.change(within(deleteDialog).getByLabelText("Current Password"), {
+  fireEvent.change(within(deleteDialog).getByLabelText("Current password"), {
     target: { value: "password1" },
   });
   fireEvent.click(within(deleteDialog).getByRole("button", { name: "Remove" }));
-  expect(await screen.findByText("Passkey deleted")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   const del = calls.find((c) => c.method === "DELETE");
   expect(del?.body).toEqual({ password: "password1" });
 });
@@ -222,6 +225,7 @@ test("adds_a_passkey_with_the_webauthn_credential", async () => {
     type: "public-key",
     response: { clientDataJSON: new ArrayBuffer(4), attestationObject: new ArrayBuffer(4) },
   }));
+  create.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
   Object.defineProperty(navigator, "credentials", { configurable: true, value: { create } });
   // Elixir offers a passkey only on a secure origin with a host name (jsdom serves http://localhost:3000).
   Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
@@ -247,18 +251,25 @@ test("adds_a_passkey_with_the_webauthn_credential", async () => {
     await screen.findByText(/Sign in with your fingerprint/);
     fireEvent.click(screen.getByRole("button", { name: "Add a passkey" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Current Password"), {
+    fireEvent.change(within(dialog).getByLabelText("Current password"), {
       target: { value: "password1" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Passkey name"), { target: { value: "Phone" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("Passkey added")).toBeInTheDocument();
-    expect(create).toHaveBeenCalled();
+    // A cancelled prompt keeps the dialog open for another try.
+    expect(
+      await within(dialog).findByText("The passkey request was cancelled or timed out."),
+    ).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Current password"), {
+      target: { value: "password1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(create).toHaveBeenCalledTimes(2);
     const register = calls.find(
       (c) => c.method === "POST" && c.path === "/api/v1/accounts/me/passkeys",
     );
     expect(register?.body).toMatchObject({
-      name: "Phone",
+      name: expect.stringMatching(/^Passkey/),
       credential: { id: "newcred", type: "public-key", response: { clientDataJSON: "AAAAAA" } },
     });
   } finally {
@@ -362,18 +373,24 @@ test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Set up two-factor authentication" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText(secret)).toBeInTheDocument();
-  expect(within(dialog).queryByLabelText("Current Password")).not.toBeInTheDocument();
-  fireEvent.change(within(dialog).getByLabelText("Authentication code"), {
+  await waitFor(() => expect(document.querySelector("#totp-qr svg")).not.toBeNull());
+  expect(within(dialog).queryByLabelText("Current password")).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("6-digit code"), {
     target: { value: "123456" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Enable two-factor authentication" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
   expect(await screen.findByText("abcde-fghij")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/setup")?.body).toBeUndefined();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/confirm")?.body).toEqual({
     code: "123456",
   });
-  fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  expect(await screen.findByText("Two-factor authentication enabled")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
+    "href",
+    `data:text/plain;charset=utf-8,${encodeURIComponent("abcde-fghij\n23456-klmno\n")}`,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "I saved these" }));
+  expect(screen.queryByText("abcde-fghij")).not.toBeInTheDocument();
+  expect(await screen.findByText(/10 recovery codes left/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
 });
 
@@ -387,18 +404,16 @@ test("disables_two_factor_after_confirming_password_and_code", async () => {
   renderApp("/profile");
   fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("Current Password"), {
+  fireEvent.change(within(dialog).getByLabelText("Current password"), {
     target: { value: "password1" },
   });
   expect(dialog.querySelector("input[autocomplete='one-time-code']")).not.toBeNull();
-  // Both fields are required before the request.
-  fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
-  expect(within(dialog).getByRole("alert")).toHaveTextContent("can't be blank");
+  expect(within(dialog).getByLabelText("Current password")).toBeRequired();
   fireEvent.change(within(dialog).getByLabelText("Authentication code or recovery code"), {
     target: { value: "123456" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
-  expect(await screen.findByText("Two-factor authentication disabled")).toBeInTheDocument();
+  expect(await screen.findByText("Two-factor authentication turned off.")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/api/v1/accounts/me/2fa/disable")?.body).toEqual({
     password: "password1",
     code: "123456",
@@ -417,7 +432,7 @@ test("regenerates_recovery_codes_with_a_second_factor_only", async () => {
   renderApp("/profile");
   fireEvent.click(await screen.findByRole("button", { name: "New recovery codes" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).queryByLabelText("Current Password")).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("Current password")).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText("Authentication code"), {
     target: { value: "123456" },
   });

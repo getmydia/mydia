@@ -77,6 +77,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/calendar", get(calendar))
         .route("/calendar/missing", get(calendar_missing))
         .route("/home", get(home))
+        .route("/unrated/count", get(count_unrated))
         .route("/storage", get(storage))
         .route("/upgrades/health", get(upgrade_health))
         .route("/scan", post(trigger_scan))
@@ -135,6 +136,7 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         home,
         storage,
         upgrade_health,
+        count_unrated,
         trigger_scan,
         reorganize_path,
         preview_reorganize,
@@ -1022,6 +1024,34 @@ pub(crate) async fn upgrade_health(
     Ok(Json(UpgradeHealth {
         stuck_upgrades: library(&state).stuck_upgrades().await?,
     }))
+}
+
+/// Titles without an age rating.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryUnratedCount)]
+pub(crate) struct UnratedCount {
+    count: u64,
+}
+
+/// How many titles have no age rating: any age limit on an account hides
+/// them.
+#[utoipa::path(
+    get,
+    path = "/unrated/count",
+    operation_id = "library_count_unrated",
+    tag = "library",
+    responses(
+        (status = 200, description = "The count", body = UnratedCount),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn count_unrated(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<UnratedCount>, ApiError> {
+    let count = library(&state).count_unrated_items().await?;
+    Ok(Json(UnratedCount { count }))
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]

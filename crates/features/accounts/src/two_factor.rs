@@ -6,7 +6,8 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use rand::RngCore as _;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _,
+    PaginatorTrait as _, QueryFilter as _,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -101,6 +102,24 @@ async fn hash_recovery_codes(codes: Vec<String>) -> Result<Vec<String>, Accounts
 }
 
 impl Accounts {
+    /// When TOTP was turned on (`None` while it is off) and
+    /// `Accounts.recovery_codes_remaining/1`.
+    pub async fn two_factor_status(
+        &self,
+        user_id: Uuid,
+    ) -> Result<(Option<DateTime<Utc>>, u64), AccountsError> {
+        let user = users::Entity::find_by_id(DbUuid(user_id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(AccountsError::NotFound)?;
+        let remaining = user_recovery_codes::Entity::find()
+            .filter(user_recovery_codes::Column::UserId.eq(DbUuid(user_id)))
+            .filter(user_recovery_codes::Column::UsedAt.is_null())
+            .count(self.db.conn())
+            .await?;
+        Ok((user.totp_enabled_at.map(UtcSeconds::get), remaining))
+    }
+
     /// `Accounts.begin_totp_enrollment/1`: generates a fresh TOTP secret and
     /// its `otpauth://` URI, persisting nothing in the database. The service
     /// holds the secret in memory for the user (a second call replaces it)

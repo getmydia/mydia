@@ -9,6 +9,7 @@ import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner, failureText, formatDate, Modal } from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
+import { labelledError } from "./messages";
 
 type AdminUser = components["schemas"]["AdminUser"];
 type PasswordMode = components["schemas"]["PasswordModeBody"];
@@ -18,10 +19,10 @@ const ROLES: Role[] = ["guest", "readonly", "user", "admin"];
 /** `Mydia.Media.MediaCategory.all/0`. */
 const CATEGORIES = [
   "movie",
-  "tv_show",
   "anime_movie",
-  "anime_series",
   "cartoon_movie",
+  "tv_show",
+  "anime_series",
   "cartoon_series",
 ] as const;
 const AGES = [0, 7, 12, 14, 16, 18] as const;
@@ -573,7 +574,14 @@ function CreateUserModal({
         onClose();
       }
     },
-    onError: (e: Error) => setError(e.message || t("Failed to create user")),
+    onError: (e: Error) =>
+      setError(
+        labelledError(t, e.message || "Failed to create user", {
+          username: t("Username"),
+          email: t("Email"),
+          password: t("Password"),
+        }),
+      ),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -968,6 +976,16 @@ function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
     user.restrictions.allowed_categories ?? [],
   );
   const [age, setAge] = useState<string>(user.restrictions.max_content_age?.toString() ?? "");
+  const unrated = useQuery({
+    queryKey: ["library", "unrated-count"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/unrated/count");
+      if (error || !data) {
+        throw new Error("could not count the unrated titles", { cause: error });
+      }
+      return data;
+    },
+  });
 
   const known = {
     "Admins always have full access": t("Admins always have full access"),
@@ -1055,6 +1073,14 @@ function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
               </option>
             ))}
           </select>
+          {unrated.data && (
+            <p className="mt-2 text-sm opacity-70" id="unrated-count">
+              {t(
+                "Setting any limit also hides titles with no rating. %{count} of your library items currently have none.",
+                { count: unrated.data.count },
+              )}
+            </p>
+          )}
         </fieldset>
         <div className="modal-action">
           <button

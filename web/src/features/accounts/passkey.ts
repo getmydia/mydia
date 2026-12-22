@@ -153,6 +153,30 @@ export function passkeysSupported(): boolean {
   return true;
 }
 
+const BROWSERS = [
+  [/Edg\//, "Edge"],
+  [/Firefox\//, "Firefox"],
+  [/Chrome\//, "Chrome"],
+  [/Safari\//, "Safari"],
+] as const;
+
+const PLATFORMS = [
+  [/iPhone|iPad|iPod/, "iOS"],
+  [/Android/, "Android"],
+  [/Mac OS X|Macintosh/, "macOS"],
+  [/Windows/, "Windows"],
+  [/CrOS/, "ChromeOS"],
+  [/Linux/, "Linux"],
+] as const;
+
+/** The name a new passkey is stored under; the user can rename it. */
+export function deviceName(userAgent: string): string {
+  const match = (table: readonly (readonly [RegExp, string])[]) =>
+    table.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const known = [match(BROWSERS), match(PLATFORMS)].filter(Boolean);
+  return known.length > 0 ? `Passkey on ${known.join(", ")}` : "Passkey";
+}
+
 class PasskeyRequestError extends Error {}
 
 export type PasskeyFailure = { reason: "cancelled" | "duplicate" | "failed" };

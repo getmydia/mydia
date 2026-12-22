@@ -217,6 +217,7 @@ test("cannot_delete_self_and_delete_asks_for_confirmation", async () => {
 test("library_access_saves_categories_and_age", async () => {
   const calls = stubApi(
     base({
+      "GET /api/v1/library/unrated/count": { body: { count: 41 } },
       "PUT /api/v1/accounts/users/00000000-0000-4000-8000-000000000002/restrictions": {
         body: { allowed_categories: ["movie"], max_content_age: 12 },
       },
@@ -230,6 +231,9 @@ test("library_access_saves_categories_and_age", async () => {
   ).not.toBeInTheDocument();
   const row = within(main).getByText("bob@example.com").closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Library access" }));
+  expect(
+    await screen.findByText(/41 of your library items currently have none/),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Movies" }));
   fireEvent.change(screen.getByLabelText("Maximum age rating"), { target: { value: "12" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

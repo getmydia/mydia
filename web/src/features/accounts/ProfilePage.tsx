@@ -951,7 +951,7 @@ export function ProfilePage() {
                   <HeroIcon name="key" className="w-4 h-4" /> {t("Change Password")}
                 </button>
                 <TwoFactorSection user={user} onFlash={setFlash} />
-                <PasskeysSection hasPassword={hasPassword} onFlash={setFlash} />
+                <PasskeysSection hasPassword={hasPassword} />
               </>
             ) : (
               <div className="alert">

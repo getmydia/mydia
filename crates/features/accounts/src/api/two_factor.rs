@@ -4,6 +4,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, Utc};
 use mydia_http::ApiError;
 use mydia_http::auth::CurrentUser;
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,39 @@ pub(crate) struct TotpSetupResponse {
 pub(crate) struct RecoveryCodesResponse {
     /// The new recovery codes (shown once).
     recovery_codes: Vec<String>,
+}
+
+/// The account's second factor.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct TwoFactorStatus {
+    /// When TOTP was turned on; `null` while it is off.
+    enabled_at: Option<DateTime<Utc>>,
+    /// Recovery codes that have not been used.
+    recovery_codes_remaining: u64,
+}
+
+/// When two-factor authentication was turned on and how many recovery codes
+/// are left.
+#[utoipa::path(
+    get,
+    path = "/me/2fa",
+    operation_id = "accounts_get_two_factor",
+    tag = "accounts",
+    responses(
+        (status = 200, description = "Two-factor status", body = TwoFactorStatus),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+    )
+)]
+pub(crate) async fn status(
+    CurrentUser(p): CurrentUser,
+    Auth(auth): Auth,
+) -> Result<Json<TwoFactorStatus>, ApiError> {
+    let (enabled_at, recovery_codes_remaining) =
+        auth.accounts().two_factor_status(p.user_id).await?;
+    Ok(Json(TwoFactorStatus {
+        enabled_at,
+        recovery_codes_remaining,
+    }))
 }
 
 fn secret_key_base(auth: &AccountsAuthenticator) -> Result<String, ApiError> {

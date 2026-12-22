@@ -145,6 +145,26 @@ export interface paths {
         patch: operations["accounts_update_me"];
         trace?: never;
     };
+    "/api/v1/accounts/me/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When two-factor authentication was turned on and how many recovery codes
+         *     are left.
+         */
+        get: operations["accounts_get_two_factor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/me/2fa/confirm": {
         parameters: {
             query?: never;
@@ -4716,6 +4736,7 @@ export interface paths {
         trace?: never;
     };
     "/api/v1/library/upgrades/health": {
+    "/api/v1/library/unrated/count": {
         parameters: {
             query?: never;
             header?: never;
@@ -4724,6 +4745,11 @@ export interface paths {
         };
         /** The status page's stuck-upgrades alert (`Mydia.Health.upgrade_health/0`). */
         get: operations["library_get_upgrade_health"];
+        /**
+         * How many titles have no age rating: any age limit on an account hides
+         *     them.
+         */
+        get: operations["library_count_unrated"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11816,6 +11842,11 @@ export interface components {
          * @enum {string}
          */
         LibraryTargetReason: "explicit" | "existing_files" | "type_default" | "first_compatible";
+        /** @description Titles without an age rating. */
+        LibraryUnratedCount: {
+            /** Format: int64 */
+            count: number;
+        };
         /** @description How many rows an edit wrote. */
         LibraryUpdated: {
             /** Format: int64 */
@@ -14541,6 +14572,19 @@ export interface components {
             /** @description The worker module of a scheduled job, e.g. `Mydia.Jobs.LibraryScanner`. */
             worker: string;
         };
+        /** @description The account's second factor. */
+        TwoFactorStatus: {
+            /**
+             * Format: date-time
+             * @description When TOTP was turned on; `null` while it is off.
+             */
+            enabled_at?: string | null;
+            /**
+             * Format: int64
+             * @description Recovery codes that have not been used.
+             */
+            recovery_codes_remaining: number;
+        };
         UndoOutcome: {
             failed: components["schemas"]["FileProblem"][];
             restored: components["schemas"]["DuplicateFile"][];
@@ -15178,6 +15222,35 @@ export interface operations {
             };
             /** @description Invalid input */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_get_two_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Two-factor status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26255,6 +26328,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpgradeHealth"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_count_unrated: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUnratedCount"];
                 };
             };
             /** @description Not signed in */

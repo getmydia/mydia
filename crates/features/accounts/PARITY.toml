@@ -499,16 +499,17 @@ notes = "The page manages keys and shows the LIBRARY_API_KEY card; the REST list
 
 [[entry]]
 id = "page:/admin/users"
-status = "ported"
+status = "verified"
 evidence = [
     "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
     "mydia-accounts::integration::admin_api::create_user_auto_password_returns_it_once",
     "mydia-accounts::integration::admin_api::reset_password_and_second_factors",
     "mydia-accounts::integration::admin_api::restrictions_round_trip",
     "mydia-accounts::integration::admin_api::demote_last_admin_is_422_with_elixir_message",
+    "mydia-server::integration::library_admin_api::unrated_count_is_admin_only_and_skips_rated_titles",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "The last-admin hint now disables both the role select and its submit button, and the table's Requests column reads GET /api/v1/requests/stats per user. Remaining gap: the access modal's unrated-items count sentence (#unrated-count; no library REST API reports Media.count_unrated_items yet — needs a cross-slice library API)."
+notes = "The last-admin hint now disables both the role select and its submit button, and the table's Requests column reads GET /api/v1/requests/stats per user. The access modal's unrated-items sentence reads GET /api/v1/library/unrated/count (Media.count_unrated_items)."
 
 [[entry]]
 id = "page:/profile"
@@ -518,11 +519,12 @@ evidence = [
     "mydia-accounts::integration::session::me_updates_profile_password_and_preferences",
     "mydia-accounts::integration::passkeys::profile_passkey_endpoints_list_add_rename_and_delete",
     "mydia-accounts::integration::two_factor::setup_confirm_generates_recovery_codes_and_regenerates",
+    "mydia-accounts::integration::two_factor::status_reports_the_date_and_the_recovery_codes_left",
     "mydia-accounts::integration::avatar::an_upload_is_served_and_replaced_and_removed",
     "mydia-accounts::integration::avatar::refuses_what_is_not_a_small_image",
     "mydia-accounts::integration::avatar::serves_nothing_but_avatars_and_spares_other_users_files",
 ]
-notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration (disable asks password plus code; regeneration asks only a TOTP/recovery code), and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Avatars upload through `PUT /api/v1/accounts/me/avatar` and are served by `GET /generated/avatars/{name}` with nosniff and a sandbox CSP; unlike Elixir, the type is read from the bytes and not from the file name. SIMPLIFIED: the language options' completion percentages are constants of the imported catalogs (the API does not report `Mydia.Locale.available/0`)."
+notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration (disable asks password plus code; regeneration asks only a TOTP/recovery code) with a QR code, the date it was turned on and the codes left (GET /api/v1/accounts/me/2fa), and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Avatars upload through `PUT /api/v1/accounts/me/avatar` and are served by `GET /generated/avatars/{name}` with nosniff and a sandbox CSP; unlike Elixir, the type is read from the bytes and not from the file name. SIMPLIFIED: the language options' completion percentages are constants of the imported catalogs (the API does not report `Mydia.Locale.available/0`)."
 
 [[entry]]
 id = "page:/setup"

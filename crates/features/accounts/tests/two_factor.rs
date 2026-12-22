@@ -18,7 +18,10 @@ use mydia_accounts::crypto::totp;
 use mydia_accounts::entities::user_recovery_codes;
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock as _;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
+use sea_orm::{
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _,
+    IntoActiveModel as _, QueryFilter as _,
+};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -538,6 +541,44 @@ async fn regenerate_requires_a_valid_code_even_without_totp() {
         assert_eq!(
             res.body["error"]["message"],
             "No two-factor setup in progress. Start again."
+        );
+    }
+}
+
+#[tokio::test]
+async fn status_reports_the_date_and_the_recovery_codes_left() {
+    for backend in backends_or_sqlite() {
+        let app = App::new(backend).await;
+        let id = app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        let status = async || {
+            let res = app.get("/api/v1/accounts/me/2fa", Some(&cookie)).await;
+            assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+            res.body
+        };
+        assert_eq!(
+            status().await,
+            json!({"enabled_at": null, "recovery_codes_remaining": 0})
+        );
+        enable_totp(&app, &cookie).await;
+        let body = status().await;
+        assert!(body["enabled_at"].is_string(), "{body}");
+        assert_eq!(body["recovery_codes_remaining"], 10);
+
+        // A used code no longer counts.
+        let used = user_recovery_codes::Entity::find()
+            .filter(user_recovery_codes::Column::UserId.eq(mydia_db::types::DbUuid(id)))
+            .one(app.state.db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut used = used.into_active_model();
+        used.used_at = Set(Some(mydia_db::types::UtcSeconds::new(app.clock.now())));
+        used.update(app.state.db.conn()).await.unwrap();
+        assert_eq!(status().await["recovery_codes_remaining"], 9);
+        assert_eq!(
+            app.get("/api/v1/accounts/me/2fa", None).await.status,
+            StatusCode::UNAUTHORIZED
         );
     }
 }

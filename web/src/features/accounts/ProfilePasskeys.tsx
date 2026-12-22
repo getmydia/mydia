@@ -6,13 +6,15 @@ import { meQuery, type User } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { formatDate } from "./adminUi";
-import { HeroIcon } from "./kit";
+import { Field, HeroIcon } from "./kit";
 import { authErrorMessage } from "./messages";
 import {
   type CreatedCredential,
   type CreationOptions,
   decodeCreationOptions,
+  deviceName,
   encodeRegistration,
+  passkeyErrorMessage,
   passkeysSupported,
 } from "./passkey";
 
@@ -56,7 +58,13 @@ function Modal({
   children: ReactNode;
 }) {
   return (
-    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div
+      className="modal modal-open"
+      id="passkey-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={id}
+    >
       <div className="modal-box">
         <h3 id={id} className="mb-4 text-lg font-bold">
           {title}
@@ -70,19 +78,14 @@ function Modal({
   );
 }
 
-export function PasskeysSection({
-  hasPassword,
-  onFlash,
-}: {
-  hasPassword: boolean;
-  onFlash: (f: Flash) => void;
-}) {
+export function PasskeysSection({ hasPassword }: { hasPassword: boolean }) {
   const t = useT();
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  // The browser is asking the user for the passkey.
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<Passkey | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -93,6 +96,9 @@ export function PasskeysSection({
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["profile", "passkeys"] });
 
+  const failed = (e: Error) =>
+    setError(e instanceof ApiFailure && e.message ? t(e.message) : t("An error occurred"));
+
   const add = useMutation({
     mutationFn: async () => {
       const options = await api.POST("/api/v1/accounts/me/passkeys/options", {
@@ -101,22 +107,23 @@ export function PasskeysSection({
       if (options.error || !options.data) {
         throw new ApiFailure(message(options.error), options.error);
       }
-      if (typeof navigator === "undefined" || !navigator.credentials?.create) {
-        throw new ApiFailure(t("Passkeys are not supported in this browser"), undefined);
-      }
       const raw = options.data.publicKey as unknown as CreationOptions;
-      const created = (await navigator.credentials.create({
-        publicKey: decodeCreationOptions(raw),
-      })) as CreatedCredential | null;
-      if (!created) {
-        throw new ApiFailure(t("Passkey registration was cancelled"), undefined);
+      setWaiting(true);
+      let credential: ReturnType<typeof encodeRegistration>;
+      try {
+        credential = encodeRegistration(
+          (await navigator.credentials.create({
+            publicKey: decodeCreationOptions(raw),
+          })) as CreatedCredential,
+        );
+      } catch (e) {
+        throw new ApiFailure(passkeyErrorMessage(t, e), e);
       }
       const { data, error } = await api.POST("/api/v1/accounts/me/passkeys", {
         body: {
-          credential: encodeRegistration(
-            created,
-          ) as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
-          name: name.trim() || null,
+          credential:
+            credential as unknown as components["schemas"]["RegisterPasskeyRequest"]["credential"],
+          name: deviceName(navigator.userAgent),
         },
       });
       if (error || !data) {
@@ -126,14 +133,14 @@ export function PasskeysSection({
     },
     onSuccess: () => {
       setAddOpen(false);
-      setPassword("");
-      setName("");
       setError(null);
       void refresh();
-      onFlash({ kind: "info", text: t("Passkey added") });
     },
-    onError: (e: Error) =>
-      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: failed,
+    onSettled: () => {
+      setWaiting(false);
+      setPassword("");
+    },
   });
 
   const rename = useMutation({
@@ -146,16 +153,17 @@ export function PasskeysSection({
         body: { name: renameValue.trim() },
       });
       if (!response.ok) {
-        throw new ApiFailure(message(error), error);
+        throw new ApiFailure(
+          response.status === 422 ? t("Name must be 1 to 100 characters") : message(error),
+          error,
+        );
       }
     },
     onSuccess: () => {
       setRenameTarget(null);
       void refresh();
-      onFlash({ kind: "info", text: t("Passkey renamed") });
     },
-    onError: (e: Error) =>
-      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: failed,
   });
 
   const remove = useMutation({
@@ -175,10 +183,8 @@ export function PasskeysSection({
       setDeleteTarget(null);
       setDeletePassword("");
       void refresh();
-      onFlash({ kind: "info", text: t("Passkey deleted") });
     },
-    onError: (e: Error) =>
-      setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
+    onError: failed,
   });
 
   const submitAdd = (e: FormEvent) => {
@@ -274,40 +280,43 @@ export function PasskeysSection({
       {addOpen && (
         <Modal title={t("Add a passkey")} id="passkey-add-title" onClose={() => setAddOpen(false)}>
           {error && (
-            <div role="alert" className="alert alert-error mb-4">
+            <div role="alert" className="alert alert-error mb-4" id="passkey-modal-error">
+              <HeroIcon name="exclamation-circle" className="w-5 h-5" />
               <span>{error}</span>
             </div>
           )}
-          <form onSubmit={submitAdd} className="space-y-4">
-            <label className="form-control w-full">
-              <span className="label-text mb-1 block">{t("Current Password")}</span>
-              <input
+          {waiting ? (
+            <>
+              <div className="flex items-center gap-3">
+                <span className="loading loading-spinner loading-md" />
+                <span>{t("Follow your browser's prompt to create the passkey.")}</span>
+              </div>
+              <div className="modal-action">
+                <button type="button" className="btn btn-ghost" onClick={() => setAddOpen(false)}>
+                  {t("Cancel")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <form onSubmit={submitAdd}>
+              <Field
                 type="password"
-                required
+                label={t("Current password")}
                 autoComplete="current-password"
-                className="input input-bordered w-full"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </label>
-            <label className="form-control w-full">
-              <span className="label-text mb-1 block">{t("Passkey name")}</span>
-              <input
-                className="input input-bordered w-full"
-                placeholder={t("Laptop")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={() => setAddOpen(false)}>
-                {t("Cancel")}
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={add.isPending}>
-                {t("Continue")}
-              </button>
-            </div>
-          </form>
+              <div className="modal-action">
+                <button type="button" className="btn btn-ghost" onClick={() => setAddOpen(false)}>
+                  {t("Cancel")}
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={add.isPending}>
+                  {t("Continue")}
+                </button>
+              </div>
+            </form>
+          )}
         </Modal>
       )}
 
@@ -318,7 +327,8 @@ export function PasskeysSection({
           onClose={() => setRenameTarget(null)}
         >
           {error && (
-            <div role="alert" className="alert alert-error mb-4">
+            <div role="alert" className="alert alert-error mb-4" id="passkey-modal-error">
+              <HeroIcon name="exclamation-circle" className="w-5 h-5" />
               <span>{error}</span>
             </div>
           )}
@@ -328,16 +338,15 @@ export function PasskeysSection({
               setError(null);
               rename.mutate();
             }}
-            className="space-y-4"
           >
-            <label className="form-control w-full">
-              <span className="label-text mb-1 block">{t("Passkey name")}</span>
-              <input
-                className="input input-bordered w-full"
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-              />
-            </label>
+            <Field
+              type="text"
+              label={t("Name")}
+              maxLength={100}
+              required
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+            />
             <div className="modal-action">
               <button type="button" className="btn btn-ghost" onClick={() => setRenameTarget(null)}>
                 {t("Cancel")}
@@ -357,7 +366,8 @@ export function PasskeysSection({
           onClose={() => setDeleteTarget(null)}
         >
           {error && (
-            <div role="alert" className="alert alert-error mb-4">
+            <div role="alert" className="alert alert-error mb-4" id="passkey-modal-error">
+              <HeroIcon name="exclamation-circle" className="w-5 h-5" />
               <span>{error}</span>
             </div>
           )}
@@ -372,19 +382,15 @@ export function PasskeysSection({
               setError(null);
               remove.mutate();
             }}
-            className="space-y-4"
           >
-            <label className="form-control w-full">
-              <span className="label-text mb-1 block">{t("Current Password")}</span>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                className="input input-bordered w-full"
-                value={deletePassword}
-                onChange={(e) => setDeletePassword(e.target.value)}
-              />
-            </label>
+            <Field
+              type="password"
+              label={t("Current password")}
+              autoComplete="current-password"
+              required
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+            />
             <div className="modal-action">
               <button type="button" className="btn btn-ghost" onClick={() => setDeleteTarget(null)}>
                 {t("Cancel")}

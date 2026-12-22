@@ -93,6 +93,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/me/passkeys/{id}",
             patch(passkeys::rename).delete(passkeys::delete),
         )
+        .route("/me/2fa", get(two_factor::status))
         .route("/me/2fa/setup", post(two_factor::setup))
         .route("/me/2fa/confirm", post(two_factor::confirm))
         .route("/me/2fa/disable", post(two_factor::disable))
@@ -144,6 +145,7 @@ pub(crate) fn routes() -> Router<AppState> {
         passkeys::register,
         passkeys::rename,
         passkeys::delete,
+        two_factor::status,
         two_factor::setup,
         two_factor::confirm,
         two_factor::disable,

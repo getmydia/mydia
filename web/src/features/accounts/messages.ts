@@ -90,3 +90,20 @@ export function errorMessage(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/**
+ * A server's `<field> <message>` with the form's label for the field:
+ * `remote_prefix can't be blank` as `Remote prefix: can't be blank`.
+ */
+export function labelledError(
+  t: (msgid: string) => string,
+  message: string,
+  labels: Record<string, string>,
+): string {
+  for (const [field, label] of Object.entries(labels)) {
+    if (message.startsWith(`${field} `)) {
+      return `${label}: ${t(message.slice(field.length + 1))}`;
+    }
+  }
+  return t(message);
+}
