@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Once, PoisonError, RwLock};
 use std::time::Duration;
 
+use bytes::Bytes;
 use mydia_config::Config;
 use reqwest::header::HeaderValue;
 use serde::Serialize;
@@ -69,6 +70,29 @@ pub struct JsonReply {
 struct ExplicitProxy {
     url: Url,
     auth: Option<HeaderValue>,
+}
+
+/// The body of a 2xx answer, read as it arrives ([`Client::get_stream`]).
+pub struct BodyStream {
+    response: reqwest::Response,
+    /// Kept because reqwest's own counts down as the body is read.
+    length: Option<u64>,
+}
+
+impl BodyStream {
+    /// The whole length the server announced.
+    pub fn content_length(&self) -> Option<u64> {
+        self.length
+    }
+
+    /// The next bytes, or `None` at the end. A body shorter than announced is
+    /// an error.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, NetError> {
+        self.response
+            .chunk()
+            .await
+            .map_err(|e| NetError::Request(describe(e)))
+    }
 }
 
 struct Clients {
@@ -421,6 +445,23 @@ impl Client {
             .text()
             .await
             .map_err(|e| NetError::Request(describe(e)))
+    }
+
+    /// `GET url`, expecting a 2xx body, for a caller that processes it while it
+    /// downloads and sets its own size limit. `timeout` bounds the whole
+    /// exchange, reading the body included.
+    pub async fn get_stream(&self, url: &str, timeout: Duration) -> Result<BodyStream, NetError> {
+        let url = self.url(url)?;
+        let inner = self.clients().inner.clone();
+        let response = self.send(inner.get(url).timeout(timeout)).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(NetError::Status(status.as_u16()));
+        }
+        Ok(BodyStream {
+            length: response.content_length(),
+            response,
+        })
     }
 
     /// `GET url`, streaming a 2xx body into `dest` in chunks (never buffered

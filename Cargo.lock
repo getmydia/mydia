@@ -4203,6 +4203,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "bytes",
  "chrono",
  "chrono-tz",
  "ego-tree",
@@ -4228,10 +4229,12 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
+ "toml",
  "tower",
  "tracing",
  "tracing-subscriber",
@@ -4430,6 +4433,7 @@ name = "mydia-net"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "mydia-config",
  "mydia-db",
  "percent-encoding",

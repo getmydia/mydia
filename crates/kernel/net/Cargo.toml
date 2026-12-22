@@ -6,6 +6,7 @@ license.workspace = true
 autotests = false
 
 [dependencies]
+bytes.workspace = true
 mydia-config = { path = "../config" }
 percent-encoding = "2"
 # `rustls-no-provider`: the ring provider iroh already uses is installed

@@ -48,6 +48,9 @@ mod jobs;
 #[path = "manual.rs"]
 mod manual;
 
+#[path = "prowlarr_delivery.rs"]
+mod prowlarr_delivery;
+
 #[path = "prowlarr_host.rs"]
 mod prowlarr_host;
 

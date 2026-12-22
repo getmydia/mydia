@@ -144,6 +144,7 @@ time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
 tokio-util = { version = "0.7", default-features = false, features = ["io"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "0.8"
 tracing = "0.1"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"

@@ -9,6 +9,7 @@ autotests = false
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
+bytes.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 ego-tree.workspace = true
@@ -34,9 +35,12 @@ sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
 tokio-stream.workspace = true
+toml.workspace = true
 tracing.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
@@ -48,7 +52,6 @@ axum = { workspace = true, features = ["tokio", "http1"] }
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 serde_json.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros", "test-util"] }
 tower = { workspace = true, features = ["util"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
