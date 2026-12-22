@@ -156,7 +156,7 @@ export const readCatalog = (locale: string): Catalog => ({
 export function pluralExpression(locale: string): string {
   const header = readMessages(poPath(locale, "default")).find((m) => m.msgid === "")?.msgstr[0];
   const formula = /^Plural-Forms:.*\bplural=([^;\n]+)/m.exec(header ?? "")?.[1]?.trim();
-  if (!formula || !/^(?:\bn\b|\d+|[\s()?:%=!<>&|])+$/.test(formula)) {
+  if (!formula || !/^(?:\bn\b|[\d\s()?:%=!<>&|])+$/.test(formula)) {
     throw new Error(`web/i18n/${locale}: missing or unsupported Plural-Forms: ${formula}`);
   }
   return formula;
