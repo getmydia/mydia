@@ -1458,6 +1458,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#media-folders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Media folders
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#secrets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1514,6 +1525,50 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hardware-transcoding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware transcoding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-the-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change the package
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrade-from-021" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.21
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-included" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is not included
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3553,6 +3608,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#media-folders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Media folders
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#secrets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3613,6 +3679,50 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#hardware-transcoding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware transcoding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-the-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change the package
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrade-from-021" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.21
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-included" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is not included
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#worked-examples" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3657,16 +3767,14 @@
 <h1 id="nixos-deployment">NixOS Deployment</h1>
 <p>This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.</p>
 <div class="admonition warning">
-<p class="admonition-title">Pin the flake to 0.21</p>
-<p>The module runs the Elixir server and has not been ported to the
-<a href="../upgrade-to-rust/">Rust server</a> yet, so the main branch does not provide
-it. Pin the flake to the <code>v0.21.0</code> tag, as below. To run the Rust server on
-NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
+<p class="admonition-title">Coming from 0.21?</p>
+<p>The module now runs the <a href="../upgrade-to-rust/">Rust server</a>. Start 0.21.0 once
+and back up before you switch. See <a href="#upgrade-from-021">Upgrade from 0.21</a>.</p>
 </div>
 <h2 id="flake-configuration">Flake Configuration</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># flake.nix</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="p">{</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  inputs<span class="o">.</span>mydia<span class="o">.</span><span class="ss">url</span> <span class="o">=</span> <span class="s2">"github:getmydia/mydia/v0.21.0"</span><span class="p">;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  inputs<span class="o">.</span>mydia<span class="o">.</span><span class="ss">url</span> <span class="o">=</span> <span class="s2">"github:getmydia/mydia"</span><span class="p">;</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>  <span class="ss">outputs</span> <span class="o">=</span> <span class="p">{</span> self<span class="p">,</span> nixpkgs<span class="p">,</span> mydia <span class="p">}:</span> <span class="p">{</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    nixosConfigurations<span class="o">.</span><span class="ss">myserver</span> <span class="o">=</span> nixpkgs<span class="o">.</span>lib<span class="o">.</span>nixosSystem <span class="p">{</span>
@@ -3675,6 +3783,11 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>  <span class="p">};</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">}</span>
 </code></pre></div>
+<p>The module installs the package from the same flake: the server, the web player
+and the tools they need, such as ffmpeg. The first build compiles the server and
+can take a while. x86-64 and ARM (aarch64) Linux are supported.</p>
+<p>Leave out <code>inputs.mydia.inputs.nixpkgs.follows</code>: the package is built and tested
+with the nixpkgs the flake pins.</p>
 <h2 id="module-configuration">Module Configuration</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># configuration.nix</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">{</span>
@@ -3683,10 +3796,15 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="ss">host</span> <span class="o">=</span> <span class="s2">"mydia.example.com"</span><span class="p">;</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="ss">secretKeyBaseFile</span> <span class="o">=</span> <span class="s2">"/run/secrets/mydia/secret_key_base"</span><span class="p">;</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="ss">guardianSecretKeyFile</span> <span class="o">=</span> <span class="s2">"/run/secrets/mydia/guardian_secret_key"</span><span class="p">;</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="ss">mediaLibraries</span> <span class="o">=</span> <span class="p">[</span> <span class="s2">"/mnt/media/movies"</span> <span class="s2">"/mnt/media/tv"</span> <span class="p">];</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="ss">mediaLibraries</span> <span class="o">=</span> <span class="p">[</span> <span class="s2">"/mnt/media"</span> <span class="p">];</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>  <span class="p">};</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
 </code></pre></div>
+<p>Create the first user after the switch:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>sudo<span class="w"> </span>mydia-cli<span class="w"> </span>user<span class="w"> </span>add<span class="w"> </span>you@example.com<span class="w"> </span>you<span class="w"> </span>--role<span class="o">=</span>admin
+</code></pre></div>
+<p><code>mydia-cli</code> is on every user's path and needs root. It uses the service's
+database and settings. <code>sudo mydia-cli --help</code> lists the other commands.</p>
 <h2 id="module-options">Module Options</h2>
 <p>Every option lives under <code>services.mydia</code>.</p>
 <h3 id="core">Core</h3>
@@ -3710,7 +3828,7 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 <td><code>package</code></td>
 <td>package</td>
 <td>the flake's</td>
-<td>Which build to run</td>
+<td>Which build to run. One package serves both databases.</td>
 </tr>
 <tr>
 <td><code>host</code></td>
@@ -3728,7 +3846,7 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 <td><code>listenAddress</code></td>
 <td>str</td>
 <td><code>"127.0.0.1"</code></td>
-<td>Bind address. Change it or put a proxy in front.</td>
+<td>Bind address: an IPv4 address, or <code>"::"</code> for all. Change it or put a proxy in front.</td>
 </tr>
 <tr>
 <td><code>dataDir</code></td>
@@ -3740,7 +3858,13 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 <td><code>mediaLibraries</code></td>
 <td>list of paths</td>
 <td><code>[]</code></td>
-<td>Paths the service is granted read access to</td>
+<td>Folders the service may write to. See <a href="#media-folders">Media folders</a>.</td>
+</tr>
+<tr>
+<td><code>torrentDownloadDir</code></td>
+<td>path</td>
+<td><code>"${dataDir}/downloads"</code></td>
+<td>Where the built-in torrent client saves downloads</td>
 </tr>
 <tr>
 <td><code>user</code> / <code>group</code></td>
@@ -3770,7 +3894,24 @@ NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
 </table>
 <p><code>extraEnvironment</code> is the escape hatch: anything in
 <a href="../../reference/environment-variables/">Environment Variables</a> can be set through
-it, including feature flags such as <code>ENABLE_PLAYER</code> and <code>ENABLE_REMOTE_ACCESS</code>.</p>
+it, including feature flags such as <code>ENABLE_PLAYER</code> and <code>ENABLE_REMOTE_ACCESS</code>.
+These values end up in the Nix store, which every user can read, so do not put
+secrets there.</p>
+<p><code>openFirewall</code> opens only <code>port</code>. Open these yourself if you need them:</p>
+<ul>
+<li>TCP 4443, for the mobile app to reach the server directly on your network.</li>
+<li>TCP and UDP 51413, for the built-in torrent client to accept connections.</li>
+</ul>
+<h3 id="media-folders">Media folders</h3>
+<p>The service sees the rest of the system as read-only. <code>mediaLibraries</code> lists what
+it may write to: your libraries, and the folder your download client saves to.</p>
+<p>If downloads and libraries share a disk, list the folder that contains both
+(<code>/mnt/media</code>) instead of each one. Mydia can then hard link a download into the
+library. With separate entries it has to copy, which takes time and disk space.</p>
+<p>The service also needs ordinary file permissions there. The usual way is a shared
+group:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>users<span class="o">.</span>users<span class="o">.</span>mydia<span class="o">.</span><span class="ss">extraGroups</span> <span class="o">=</span> <span class="p">[</span> <span class="s2">"media"</span> <span class="p">];</span>
+</code></pre></div>
 <h3 id="secrets">Secrets</h3>
 <table>
 <thead>
@@ -3795,11 +3936,9 @@ it, including feature flags such as <code>ENABLE_PLAYER</code> and <code>ENABLE_
 </table>
 <p>Both are read from files rather than set inline, so secrets never land in the Nix
 store.</p>
-<p>Each file must exist and be non-empty. An empty secrets file is now a startup
-failure naming the variable, rather than something the service boots through:
-a blank signing key would otherwise be accepted and used to both sign and
-verify tokens. Generate one with <code>mix guardian.gen.secret</code> or
-<code>openssl rand -base64 48</code>.</p>
+<p>Each must hold at least 32 characters. Generate one with
+<code>openssl rand -base64 48</code>. The service does not start with a missing or empty
+file, and its log names the variable.</p>
 <h3 id="database">Database</h3>
 <table>
 <thead>
@@ -3815,7 +3954,7 @@ verify tokens. Generate one with <code>mix guardian.gen.secret</code> or
 <td><code>database.type</code></td>
 <td><code>"sqlite"</code> or <code>"postgres"</code></td>
 <td><code>"sqlite"</code></td>
-<td>Backend. Must match the package variant.</td>
+<td>Backend</td>
 </tr>
 <tr>
 <td><code>database.path</code></td>
@@ -3827,7 +3966,7 @@ verify tokens. Generate one with <code>mix guardian.gen.secret</code> or
 <td><code>database.host</code></td>
 <td>str</td>
 <td><code>"localhost"</code></td>
-<td>Postgres host</td>
+<td>Postgres host. Not used with <code>createLocally</code>.</td>
 </tr>
 <tr>
 <td><code>database.port</code></td>
@@ -3851,22 +3990,28 @@ verify tokens. Generate one with <code>mix guardian.gen.secret</code> or
 <td><code>database.passwordFile</code></td>
 <td>path or null</td>
 <td><code>null</code></td>
-<td>Not needed with local peer auth</td>
+<td>File with the password. Not needed with <code>createLocally</code>.</td>
 </tr>
 <tr>
 <td><code>database.createLocally</code></td>
 <td>bool</td>
 <td><code>true</code></td>
-<td>Provision a local PostgreSQL instance</td>
+<td>Provision a local PostgreSQL instance. Mydia signs in as its system user, without a password. <code>database.name</code> and <code>database.user</code> must be the same.</td>
 </tr>
 <tr>
 <td><code>database.sslMode</code></td>
 <td><code>"verify"</code> or <code>"disable"</code></td>
 <td><code>"disable"</code></td>
-<td>Use <code>verify</code> for remote Postgres over SSL</td>
+<td><code>verify</code> requires TLS and checks the certificate. Not used with <code>createLocally</code>.</td>
 </tr>
 </tbody>
 </table>
+<p>With <code>sslMode = "verify"</code> the certificate must come from an authority your system
+trusts. To add a private one:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>security<span class="o">.</span>pki<span class="o">.</span><span class="ss">certificateFiles</span> <span class="o">=</span> <span class="p">[</span> <span class="l">./my-ca.pem</span> <span class="p">];</span>
+</code></pre></div>
+<p>A self-signed server certificate is refused. Create an authority and have it
+sign the server's certificate.</p>
 <h3 id="oidc">OIDC</h3>
 <table>
 <thead>
@@ -3920,17 +4065,21 @@ verify tokens. Generate one with <code>mix guardian.gen.secret</code> or
 caveat there if you are not serving Mydia over https.</p>
 <h3 id="download-clients">Download clients</h3>
 <p><code>downloadClients</code> is an attribute set. Each entry takes <code>type</code>, <code>host</code>, <code>port</code>,
-<code>username</code>, <code>passwordFile</code>, and <code>useSsl</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>services<span class="o">.</span>mydia<span class="o">.</span><span class="ss">downloadClients</span> <span class="o">=</span> <span class="p">{</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>  <span class="ss">main</span> <span class="o">=</span> <span class="p">{</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="ss">type</span> <span class="o">=</span> <span class="s2">"qbittorrent"</span><span class="p">;</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="ss">host</span> <span class="o">=</span> <span class="s2">"localhost"</span><span class="p">;</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="ss">port</span> <span class="o">=</span> <span class="mi">8080</span><span class="p">;</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="ss">username</span> <span class="o">=</span> <span class="s2">"admin"</span><span class="p">;</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="ss">passwordFile</span> <span class="o">=</span> <span class="s2">"/run/secrets/mydia/qbittorrent_password"</span><span class="p">;</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>  <span class="p">};</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">};</span>
+<code>username</code>, <code>passwordFile</code>, and <code>useSsl</code>. The types are <code>qbittorrent</code>,
+<code>transmission</code>, <code>rqbit</code>, <code>rtorrent</code>, <code>sabnzbd</code> and <code>nzbget</code>. For SABnzbd,
+<code>passwordFile</code> holds the API key.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>services<span class="o">.</span>mydia<span class="o">.</span><span class="ss">downloadClients</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  <span class="ss">main</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="ss">type</span> <span class="o">=</span> <span class="s2">"qbittorrent"</span><span class="p">;</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="ss">host</span> <span class="o">=</span> <span class="s2">"localhost"</span><span class="p">;</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="ss">port</span> <span class="o">=</span> <span class="mi">8080</span><span class="p">;</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="ss">username</span> <span class="o">=</span> <span class="s2">"admin"</span><span class="p">;</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="ss">passwordFile</span> <span class="o">=</span> <span class="s2">"/run/secrets/mydia/qbittorrent_password"</span><span class="p">;</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>  <span class="p">};</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="p">};</span>
 </code></pre></div>
+<p>The entry's name is the client's name in Mydia. A client you added in the web
+interface under the same name wins.</p>
 <h3 id="flaresolverr">FlareSolverr</h3>
 <table>
 <thead>
@@ -3963,20 +4112,84 @@ caveat there if you are not serving Mydia over https.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="hardware-transcoding">Hardware transcoding</h2>
+<p>The service has access to the GPU. Turn on the graphics drivers, and add the video
+driver your card needs:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>hardware<span class="o">.</span><span class="ss">graphics</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>  <span class="ss">enable</span> <span class="o">=</span> <span class="no">true</span><span class="p">;</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>  <span class="ss">extraPackages</span> <span class="o">=</span> <span class="p">[</span> pkgs<span class="o">.</span>intel-media-driver <span class="p">];</span> <span class="c1"># Intel, Broadwell and newer</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">};</span>
+</code></pre></div>
+<p>AMD needs nothing beyond <code>enable</code>.</p>
+<h2 id="change-the-package">Change the package</h2>
+<p><code>override</code> changes what the package contains:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>services<span class="o">.</span>mydia<span class="o">.</span><span class="ss">package</span> <span class="o">=</span> mydia<span class="o">.</span>packages<span class="o">.</span>x86_64-linux<span class="o">.</span>default<span class="o">.</span>override <span class="p">{</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>  <span class="ss">webPlayer</span> <span class="o">=</span> <span class="no">null</span><span class="p">;</span>    <span class="c1"># leave out the web player</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>  <span class="ss">ffmpeg</span> <span class="o">=</span> pkgs<span class="o">.</span>ffmpeg<span class="p">;</span> <span class="c1"># another ffmpeg build</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="p">};</span>
+</code></pre></div>
+<h2 id="upgrade-from-021">Upgrade from 0.21</h2>
+<p>Your configuration carries over: the options have the same names, and the data
+stays where it is.</p>
+<ol>
+<li>Pin the flake to <code>github:getmydia/mydia/v0.21.0</code>, switch, and open the web
+   interface once. The Rust server opens a database only if 0.21.0 has brought it
+   up to date. Otherwise it refuses to start and changes nothing.</li>
+<li>
+<p>Stop Mydia and make a copy to go back to. Use your own paths and names if you
+   changed <code>dataDir</code> or the <code>database</code> options:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>stop<span class="w"> </span>mydia
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>sudo<span class="w"> </span>cp<span class="w"> </span>-a<span class="w"> </span>/var/lib/mydia<span class="w"> </span>/var/lib/mydia-before-rust
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># Only if databasePath is outside dataDir</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>sudo<span class="w"> </span>cp<span class="w"> </span>-a<span class="w"> </span>/srv/mydia/mydia.db*<span class="w"> </span>/var/lib/mydia-before-rust/
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="c1"># PostgreSQL only. For a server on another machine, add -h and -U</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>sudo<span class="w"> </span>-u<span class="w"> </span>postgres<span class="w"> </span>pg_dump<span class="w"> </span>mydia<span class="w"> </span>&gt;<span class="w"> </span>mydia.sql
+</code></pre></div>
+<p>Check that the copy holds <code>mydia.db</code>, or that <code>mydia.sql</code> has the
+line <code>PostgreSQL database dump complete</code> near its end.</p>
+</li>
+<li>
+<p>Remove the version from the flake's URL, run <code>nix flake update mydia</code>, and
+   switch.</p>
+</li>
+</ol>
+<p>Check these if you use them:</p>
+<ul>
+<li><strong><code>downloadClients</code></strong>: 0.21 ignored them, so you may have added the same client in
+  the web interface. Both now show up. Remove one, or give them the same name.
+  For a client on another machine, set <code>useSsl</code> if it offers TLS: without it the
+  password crosses the network unencrypted.</li>
+<li><strong><code>mediaLibraries</code></strong>: 0.21 could only read these folders. Mydia can now write to
+  them, which importing and deleting need. Remove a folder from the list to keep it
+  read-only.</li>
+<li><strong><code>database.sslMode = "verify"</code></strong>: 0.21 connected without TLS. A connection to
+  another machine now fails unless the server offers a certificate your system
+  trusts.</li>
+<li><strong><code>database.createLocally</code></strong>: 0.21 let every account on the machine open the
+  database. Now only Mydia's system user can, over the Unix socket.</li>
+<li><strong><code>databasePath</code></strong> is now <code>database.path</code>. The old name still works, with a
+  warning.</li>
+</ul>
+<p>To go back, stop Mydia, restore the copy and the dump, and pin 0.21.0 again. See
+<a href="../upgrade-to-rust/#go-back">Go back</a>.</p>
+<h2 id="what-is-not-included">What is not included</h2>
+<p>The <a href="../../reference/environment-variables/#built-in-torrent-client">built-in VPN</a>
+works only in the Docker image. On NixOS, run a VPN on the system, or a download
+client behind one.</p>
 <h2 id="worked-examples">Worked Examples</h2>
 <p>The repository carries three complete configurations you can copy:
-<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/minimal.nix"><code>minimal.nix</code></a>,
-<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/full.nix"><code>full.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/minimal.nix"><code>minimal.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/full.nix"><code>full.nix</code></a>,
 and
-<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/with-oidc.nix"><code>with-oidc.nix</code></a>.
+<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/with-oidc.nix"><code>with-oidc.nix</code></a>.
 The module itself is
-<a href="https://github.com/getmydia/mydia/blob/v0.21.0/nix/module.nix"><code>nix/module.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/master/nix/module.nix"><code>nix/module.nix</code></a>,
 which is the authoritative option list if this page ever falls behind.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li><a href="../manage-libraries/">Managing Libraries</a> - Point Mydia at the paths you listed in <code>mediaLibraries</code></li>
 <li><a href="../reverse-proxy/">Reverse Proxy</a> - Put TLS in front of <code>listenAddress</code></li>
-<li><a href="../backup-restore/">Backing Up and Restoring</a> - The unit snapshots the SQLite database before migrating, nothing backs up the rest of <code>dataDir</code> for you</li>
+<li><a href="../backup-restore/">Backing Up and Restoring</a> - Mydia snapshots the SQLite database before migrating, nothing backs up the rest of <code>dataDir</code> for you</li>
 <li><a href="../monitor-and-logs/">Monitoring and Logs</a> - Where to look when the unit misbehaves</li>
 </ul>
 
